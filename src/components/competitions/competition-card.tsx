@@ -182,7 +182,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             <span className="competition-cover-label">
               {competition.primaryTopic
                 ? getCompetitionTopicLabel(competition.primaryTopic)
-                : "Kompetisi"}
+                : "Lomba"}
             </span>
           </>
         )}

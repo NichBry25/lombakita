@@ -144,6 +144,7 @@ import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 import { decideNameCheck } from "@/server/institution-verification/name-check-service";
 import { reviewVerificationSubmission } from "@/server/institution-verification/submission-service";
 import { tickByOrganizationDomain } from "@/server/institution-verification/tick-service";
+import { verifyInstitution } from "@/server/institution-verification/verification-service";
 import { PATCH as identityRoute } from "@/app/api/platform-ops/institutions/[institutionId]/identity/route";
 import { POST as submitRoute } from "@/app/api/v1/institutions/[institutionSlug]/verification/submit/route";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
@@ -349,7 +350,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -370,7 +371,7 @@ const createPublishableDraft = async (
 };
 
 const createPublishedCompetition = async (tx: Database, owner: Owner): Promise<string> => {
-  const competitionId = await createPublishableDraft(tx, owner, `Kompetisi ${freshPart()}`);
+  const competitionId = await createPublishableDraft(tx, owner, `Lomba ${freshPart()}`);
   await transitionCompetitionStatus(owner.ownerId, competitionId, "published", tx);
   return competitionId;
 };
@@ -384,10 +385,10 @@ const COMPANY_DOCUMENTS = ["npwp", "nib"].map((documentType) => ({
   contentType: "application/pdf",
 }));
 
-const submitDocuments = async (tx: Database, owner: Owner): Promise<string> => {
+const postDocuments = (tx: Database, owner: Owner): Promise<Response> => {
   routeState.transaction = tx;
   routeState.actorUserId = owner.ownerId;
-  const response = await submitRoute(
+  return submitRoute(
     new Request(`http://localhost/api/v1/institutions/${owner.slug}/verification/submit`, {
       method: "POST",
       headers: { "content-type": "application/json", [SESSION_USER_HEADER]: owner.ownerId },
@@ -395,6 +396,10 @@ const submitDocuments = async (tx: Database, owner: Owner): Promise<string> => {
     }),
     { params: Promise.resolve({ institutionSlug: owner.slug }) },
   );
+};
+
+const submitDocuments = async (tx: Database, owner: Owner): Promise<string> => {
+  const response = await postDocuments(tx, owner);
   expect(response.status).toBe(201);
   const body = (await response.json()) as { submissionId?: string };
   return body.submissionId!;
@@ -956,6 +961,13 @@ describe.skipIf(skipWithoutDatabase)(
         const owner = await seedCommittedPathATick();
         const staffId = await seedCommittedStaff();
         const database = asDatabase(control);
+        // A ticked workspace sends documents only as the name proof staff asked for.
+        await decideNameCheck(
+          staffId,
+          owner.institutionId,
+          { decision: "require_proof", reason: PROOF_REASON },
+          database,
+        );
         const requestId = await submitDocuments(database, owner);
         const before = await readWorkspace(database, owner.institutionId);
         const holderPid = await backendPidOf(holder);
@@ -994,6 +1006,54 @@ describe.skipIf(skipWithoutDatabase)(
         expect(searchSpy()).not.toHaveBeenCalled();
         expect(noticePayloads().filter((payload) => payload.kind === "renamed_by_staff")).toEqual(
           [],
+        );
+      } finally {
+        await sweep();
+        expect(await survivors()).toEqual({ users: 0, institutions: 0, auditLogs: 0 });
+      }
+    }, 60_000);
+
+    it("documents sent while staff give the tick directly are refused once the tick commits", async () => {
+      try {
+        const database = asDatabase(control);
+        const owner = await buildTickOwner(database);
+        createdUserIds.push(owner.ownerId);
+        createdInstitutionIds.push(owner.institutionId);
+        const staffId = await seedCommittedStaff();
+        const holderPid = await backendPidOf(holder);
+        const racerPid = await backendPidOf(racer);
+
+        const outcome = await holdTransactionWhile(
+          holder,
+          (tx) =>
+            verifyInstitution({
+              institutionId: owner.institutionId,
+              targetStatus: "verified",
+              reason: "Centang langsung dari staf.",
+              actorUserId: staffId,
+              db: tx,
+            }),
+          async () => {
+            const running = settle(postDocuments(asDatabase(racer), owner));
+            await awaitBlockedBy(control, racerPid, holderPid, "the document request");
+            return { racer: running };
+          },
+        );
+
+        expect(outcome.ok).toBe(true);
+        const response = outcome.ok ? outcome.value : null;
+        const body = (await response?.json()) as { error?: { code: string } } | undefined;
+        expect({ status: response?.status, code: body?.error?.code }).toEqual({
+          status: 409,
+          code: "institution_already_verified",
+        });
+        const waitingRequests = await database
+          .select({ id: schema.institutionVerificationSubmissions.id })
+          .from(schema.institutionVerificationSubmissions)
+          .where(eq(schema.institutionVerificationSubmissions.institutionId, owner.institutionId));
+        expect(waitingRequests).toEqual([]);
+        expect((await readWorkspace(database, owner.institutionId)).verificationStatus).toBe(
+          "verified",
         );
       } finally {
         await sweep();

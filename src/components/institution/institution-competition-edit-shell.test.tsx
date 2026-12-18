@@ -28,13 +28,13 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
-import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 import { InstitutionCompetitionEditShell } from "./institution-competition-edit-shell";
 import { CompetitionCabangEditor } from "./competition-cabang-editor";
 import { CompetitionEligibilityEditor } from "./competition-eligibility-editor";
 import { CompetitionFeeSection } from "./competition-fee-section";
 import { CompetitionPrizesEditor } from "./competition-prizes-editor";
 import { CompetitionRoundsEditor } from "./competition-rounds-editor";
+import { CANCELLATION_SECTION_LOCK_REASON } from "@/lib/competitions/publish-locks";
 import { CompetitionTopicsEditor } from "./competition-topics-editor";
 
 const { mockPush, mockReplace } = vi.hoisted(() => ({
@@ -81,7 +81,7 @@ const COMPETITION = {
   id: "comp_1",
   slug: "lomba-contoh-2026",
   title: "Lomba Contoh 2026",
-  description: "Deskripsi kompetisi untuk pengujian.",
+  description: "Deskripsi lomba untuk pengujian.",
   mode: "individual",
   location: "online",
   minTeamSize: null,
@@ -101,11 +101,11 @@ const READY = { canPublish: true, blockers: [] as const };
 
 // The exact sentence `competition-publish-messages.ts` renders for that code.
 const UNVERIFIED_REASON =
-  "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.";
-const VALIDATION_REASON = "Data kompetisi belum lengkap atau belum valid.";
+  "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.";
+const VALIDATION_REASON = "Data lomba belum lengkap atau belum valid.";
 // The server's message is never shown: a refused load with no known code shows the load fallback.
-const SERVER_LOAD_FAILED_MESSAGE = "Gagal memuat kompetisi.";
-const LOAD_FAILED_MESSAGE = "Data kompetisi gagal dimuat. Muat ulang halaman lalu coba lagi.";
+const SERVER_LOAD_FAILED_MESSAGE = "Gagal memuat lomba.";
+const LOAD_FAILED_MESSAGE = "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.";
 
 const BLOCKED_BY_CHECKLIST = {
   canPublish: false,
@@ -172,10 +172,16 @@ const CATEGORIES_FREE = {
 };
 
 const CATEGORIES_URL = "/api/v1/competitions/comp_1/categories";
+const ROUNDS_URL = "/api/v1/competitions/comp_1/rounds";
+const CONTACTS_URL = "/api/v1/competitions/comp_1/contacts";
+
+// The saved contacts step 5 reads for its summary: none, so the row reads Belum diisi.
+const SAVED_CONTACTS_ANSWER = { contacts: [], isDraft: true, suggestion: null };
 
 // Answers in the order the shell asks, and records what it asked, so a test that drifts out of
 // sequence fails loudly instead of silently reading the wrong response. The stored cabang the shell
-// reads beside its own reads are answered outside the queue and the calls list.
+// reads beside its own reads, the stages of the Linimasa and the saved contacts of step 5's
+// summary are answered outside the queue and the calls list.
 const stubFetchSequence = (
   responses: Array<() => Response>,
   categories: unknown = CATEGORIES_FREE,
@@ -187,6 +193,10 @@ const stubFetchSequence = (
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === CATEGORIES_URL && init?.method === undefined) return okJson(categories);
+      if (String(input) === ROUNDS_URL && init?.method === undefined) return okJson({ rounds: [] });
+      if (String(input) === CONTACTS_URL && init?.method === undefined) {
+        return okJson(SAVED_CONTACTS_ANSWER);
+      }
       calls.push(`${init?.method ?? "GET"} ${String(input)}`);
       const next = queue.shift();
       if (!next) throw new Error(`unexpected request: ${calls[calls.length - 1]}`);
@@ -210,6 +220,41 @@ const mount = () =>
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
   );
+
+// The single page with the stages part, whose Linimasa holds the dates.
+const mountWithLinimasa = () =>
+  render(
+    <UIPrimitivesProvider>
+      <PageTransitionProvider>
+        <InstitutionCompetitionEditShell
+          institutionSlug="institusi-contoh"
+          competitionId="comp_1"
+          expectedUserId="org_1"
+          initialPublishReadiness={BLOCKED}
+        >
+          <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />
+        </InstitutionCompetitionEditShell>
+      </PageTransitionProvider>
+    </UIPrimitivesProvider>,
+  );
+
+// A draft's Linimasa offers suggested stages in its gaps, and a published one a "+".
+const ADD_STAGE_NAME = /^Tambah tahapan$|tambahkan sebagai tahapan$/;
+const addStageButton = async (): Promise<HTMLElement> => {
+  const [first] = await screen.findAllByRole("button", { name: ADD_STAGE_NAME });
+  if (!first) throw new Error("the Linimasa offers no way to add a stage");
+  return first;
+};
+// A stage's fields show once its point on the line is chosen.
+const openStage = async (title: string) => {
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${title}`) }));
+};
+
+// The Linimasa shows the fields of one date at a time, so a date is opened before its field is read.
+const openDateField = async (label: string): Promise<HTMLInputElement> => {
+  fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${label}`) }));
+  return screen.getByLabelText(new RegExp(`^${label}`)) as HTMLInputElement;
+};
 
 const publishButton = () => screen.getByRole("button", { name: "Terbitkan" });
 const saveButton = () => screen.getByRole("button", { name: "Simpan" });
@@ -248,14 +293,9 @@ describe("InstitutionCompetitionEditShell save body", () => {
       name: "Izinkan peserta membatalkan pendaftaran sendiri",
     });
     fireEvent.click(cancellationCheckbox);
-    fireEvent.change(
-      screen.getByLabelText(
-        /^Batas pembatalan \(hari sebelum acara mulai\)(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-      {
-        target: { value: "3" },
-      },
-    );
+    fireEvent.change(screen.getByLabelText(/^Batas pembatalan(?: \* \(wajib\)| \(opsional\))?$/), {
+      target: { value: "3" },
+    });
     fireEvent.click(cancellationCheckbox);
     fireEvent.click(saveButton());
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3));
@@ -416,7 +456,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
   };
   const loadPublishedTeam = () => okJson({ competition: PUBLISHED_TEAM, publishReadiness: READY });
   const SLUG_REASON =
-    "Slug tidak dapat diubah setelah kompetisi terbit, agar tautan yang sudah dibagikan tetap berfungsi.";
+    "Slug tidak dapat diubah setelah lomba terbit, agar tautan yang sudah dibagikan tetap berfungsi.";
   const PUBLISHED_TEAM_AWAITING_DATE_CHECK = {
     ...PUBLISHED_TEAM,
     dateCheckRequiredAt: new Date().toISOString(),
@@ -424,9 +464,8 @@ describe("InstitutionCompetitionEditShell after publish", () => {
   const loadPublishedTeamAwaitingDateCheck = () =>
     okJson({ competition: PUBLISHED_TEAM_AWAITING_DATE_CHECK, publishReadiness: READY });
   const START_REASON =
-    "Setelah kompetisi terbit, tanggal mulai acara hanya dapat diundur, selama acara belum dimulai.";
-  const CANCEL_REASON = "Setelah kompetisi terbit, izin pembatalan tidak dapat dicabut.";
-  const CUTOFF_REASON = "Setelah kompetisi terbit, batas pembatalan hanya dapat dikurangi.";
+    "Setelah lomba terbit, tanggal mulai acara hanya dapat diundur, selama acara belum dimulai.";
+  const CUTOFF_REASON = "Setelah lomba terbit, batas pembatalan hanya dapat dikurangi.";
   const toLocalInput = (date: Date): string => {
     const local = new Date(date);
     local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
@@ -440,15 +479,15 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     const slugInput = screen.getByLabelText(/^Slug/) as HTMLInputElement;
 
     expect({
-      disabled: slugInput.disabled,
+      readOnly: slugInput.readOnly,
       describedBy: slugInput.getAttribute("aria-describedby"),
       reason: document.getElementById("slug-lock")?.textContent,
-    }).toEqual({ disabled: true, describedBy: "slug-lock", reason: SLUG_REASON });
+    }).toEqual({ readOnly: true, describedBy: "slug-lock", reason: SLUG_REASON });
   });
 
   describe("the location", () => {
     const LOCATION_REASON =
-      "Setelah kompetisi terbit, lokasi tidak dapat dikosongkan atau dipersempit. Memilih Hybrid selalu diizinkan.";
+      "Setelah lomba terbit, lokasi tidak dapat dikosongkan atau dipersempit. Memilih Hybrid selalu diizinkan.";
     const loadPublishedAt = (location: string | null) => () =>
       okJson({
         competition: { ...COMPETITION, status: "published", location },
@@ -479,7 +518,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       }).toEqual({ line: "alert", requests: 1 });
     });
 
-    it("shows the lock line under the location before anything is chosen", async () => {
+    it("shows the lock reason in the info beside the location heading before anything is chosen", async () => {
       stubFetchSequence([loadPublishedAt("online")]);
       mount();
       await screen.findByRole("button", { name: "Simpan" });
@@ -487,7 +526,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       expect({
         line: document.getElementById("location-lock")?.textContent,
         role: document.getElementById("location-lock")?.getAttribute("role"),
-      }).toEqual({ line: LOCATION_REASON, role: null });
+      }).toEqual({ line: LOCATION_REASON, role: "tooltip" });
     });
 
     it("sends a move to hybrid of a published competition, and only that field", async () => {
@@ -573,13 +612,50 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     });
   });
 
-  it("moves focus to the first field in error and says how many when Simpan is pressed with one", async () => {
+  it("brings the card its address names on screen once the form shows", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    window.location.hash = "#kontak-peserta";
+    stubFetchSequence([loadPublishedTeam]);
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionCompetitionEditShell
+            institutionSlug="institusi-contoh"
+            competitionId="comp_1"
+            expectedUserId="org_1"
+            initialPublishReadiness={BLOCKED}
+            step={1}
+            contactEditor={<p>Kontak panitia uji</p>}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+    const contactCard = (await screen.findByText("Kontak panitia uji")).parentElement;
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(contactCard?.id).toBe("kontak-peserta");
+    expect(scrollIntoView.mock.contexts[0]).toBe(contactCard);
+    window.location.hash = "";
+    scrollIntoView.mockRestore();
+  });
+
+  it("scrolls nowhere when the address names no card", async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
     stubFetchSequence([loadPublishedTeam]);
     mount();
     await screen.findByRole("button", { name: "Simpan" });
 
-    const eventStart = screen.getByLabelText(/^Acara mulai/);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    scrollIntoView.mockRestore();
+  });
+
+  it("moves focus to the first field in error and says how many when Simpan is pressed with one", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    stubFetchSequence([loadPublishedTeam]);
+    mountWithLinimasa();
+    await screen.findByRole("button", { name: "Simpan" });
+
+    const eventStart = await openDateField("Acara mulai");
     fireEvent.change(eventStart, {
       target: {
         value: toLocalInput(new Date(new Date(PUBLISHED_TEAM.eventStartAt).getTime() - DAY)),
@@ -592,16 +668,16 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       status: document.querySelector('p.sr-only[role="status"]')?.textContent,
       scrolledTo: scrollIntoView.mock.contexts[0],
       requests: vi.mocked(fetch).mock.calls.length,
-    }).toEqual({ status: "Periksa 1 isian", scrolledTo: eventStart, requests: 1 });
+    }).toEqual({ status: "Periksa 1 isian", scrolledTo: eventStart, requests: 2 });
     scrollIntoView.mockRestore();
   });
 
   it("holds back an earlier event start of a published competition and says why", async () => {
     stubFetchSequence([loadPublishedTeam]);
-    mount();
+    mountWithLinimasa();
     await screen.findByRole("button", { name: "Simpan" });
 
-    fireEvent.change(screen.getByLabelText(/^Acara mulai/), {
+    fireEvent.change(await openDateField("Acara mulai"), {
       target: {
         value: toLocalInput(new Date(new Date(PUBLISHED_TEAM.eventStartAt).getTime() - 5 * DAY)),
       },
@@ -612,7 +688,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       text: document.getElementById("event-start-lock")?.textContent,
       saveDisabled: saveButton().hasAttribute("disabled"),
       requests: vi.mocked(fetch).mock.calls.length,
-    }).toEqual({ line: "alert", text: START_REASON, saveDisabled: false, requests: 1 });
+    }).toEqual({ line: "alert", text: START_REASON, saveDisabled: false, requests: 2 });
   });
 
   it("locks the right to cancel of a published competition that allows it, and holds back a larger cutoff", async () => {
@@ -646,11 +722,12 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       loweredSaveDisabled,
     }).toEqual({
       checkboxDisabled: true,
-      cancelReason: CANCEL_REASON,
+      cancelReason: CANCELLATION_SECTION_LOCK_REASON,
       cutoffReason: CUTOFF_REASON,
       raisedLine: "alert",
       raisedSaveDisabled: false,
-      loweredLine: null,
+      // The card's one lock line covers a cutoff the server would take, so no line stays under it.
+      loweredLine: undefined,
       loweredSaveDisabled: false,
     });
   });
@@ -681,10 +758,10 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       resultAnnouncementAt: new Date(now + 10 * DAY).toISOString(),
     };
     stubFetchSequence([() => okJson({ competition: started, publishReadiness: READY })]);
-    mount();
+    mountWithLinimasa();
     await screen.findByRole("button", { name: "Simpan" });
 
-    fireEvent.change(screen.getByLabelText(/^Acara berakhir/), {
+    fireEvent.change(await openDateField("Acara berakhir"), {
       target: { value: toLocalInput(new Date(now + DAY)) },
     });
 
@@ -697,7 +774,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       line: "alert",
       text: "Setelah acara dimulai, tanggal berakhir acara hanya dapat diundur.",
       saveDisabled: false,
-      requests: 1,
+      requests: 2,
     });
   });
 
@@ -712,7 +789,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(saveButton());
     const toast = await screen.findByText(
-      "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
+      "Lomba ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
     );
 
     expect({
@@ -720,7 +797,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       fallback: screen.queryByText("Perubahan gagal disimpan. Coba lagi."),
       dialog: screen.queryByRole("alertdialog"),
     }).toEqual({
-      toast: "Kompetisi ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
+      toast: "Lomba ini baru saja diubah atau diterbitkan. Muat ulang halaman lalu coba lagi.",
       fallback: null,
       dialog: null,
     });
@@ -737,7 +814,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
     fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(saveButton());
     const toast = await screen.findByText(
-      "Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+      "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
     );
 
     expect({
@@ -746,7 +823,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       dialog: screen.queryByRole("alertdialog"),
     }).toEqual({
       toast:
-        "Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+        "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
       fallback: null,
       dialog: null,
     });
@@ -920,20 +997,23 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const SECTION_HEADINGS_BY_STEP = {
     1: ["Informasi utama"],
     2: ["Lokasi"],
-    3: ["Jadwal kompetisi"],
+    3: ["Linimasa"],
     4: ["Kebijakan pembatalan peserta"],
   } as const;
   const ALL_SECTION_HEADINGS = [
     "Lokasi",
     "Informasi utama",
-    "Jadwal kompetisi",
+    "Linimasa",
     "Kebijakan pembatalan peserta",
   ];
   const STEP_FIELD_LABELS = {
     1: ["Judul", "Deskripsi", "Slug", "Tautan buku panduan"],
-    2: ["Lokasi"],
-    3: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
-    4: ["Batas pembatalan (hari sebelum acara mulai)"],
+    // Lokasi names its card, and its select sits on the heading's line.
+    2: [],
+    // The Linimasa holds the dates, one open at a time, outside the main form.
+    3: [],
+    // Batas pembatalan shows once participants may cancel.
+    4: [],
   } as const;
   const STEP_CHILD_TEXT = {
     1: "Sub-editor langkah 1",
@@ -961,35 +1041,44 @@ describe("InstitutionCompetitionEditShell steps", () => {
           stepChildren={{
             1: <p>{STEP_CHILD_TEXT[1]}</p>,
             2: <p>{STEP_CHILD_TEXT[2]}</p>,
-            3: <p>{STEP_CHILD_TEXT[3]}</p>,
+            3: (
+              <>
+                <p>{STEP_CHILD_TEXT[3]}</p>
+                <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />
+              </>
+            ),
             4: <p>{STEP_CHILD_TEXT[4]}</p>,
           }}
         >
           <p>{ALL_CHILDREN_TEXT}</p>
+          <CompetitionRoundsEditor competitionId="comp_1" expectedUserId="org_1" />
         </InstitutionCompetitionEditShell>
       </PageTransitionProvider>
     </UIPrimitivesProvider>
   );
 
-  const indicatorLine = () => document.querySelector(".step-indicator-text")?.textContent;
-  const sectionHeadings = () =>
-    screen.queryAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  // The line under the title, without the required-field legend some steps end with.
+  const indicatorLine = () =>
+    document.querySelector(".tile-header-sub-line")?.textContent?.replace(/ · \* wajib diisi$/, "");
   const withoutMarker = (labelText: string | null) =>
     labelText?.replace(/ \* \(wajib\)$| \(opsional\)$/, "") ?? null;
+  const sectionHeadings = () =>
+    screen
+      .queryAllByRole("heading", { level: 2 })
+      .map((heading) => withoutMarker(heading.textContent));
   const fieldLabels = () =>
     [...document.querySelectorAll(".competition-edit-form .form-label")].map((label) =>
       withoutMarker(label.textContent),
     );
   const readinessNote = () => document.getElementById("publish-readiness-message");
   const clickPreviousStepArrow = () => {
-    const [stepRowArrow] = screen.getAllByRole("button", { name: "Kembali ke langkah sebelumnya" });
-    fireEvent.click(stepRowArrow!);
+    fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
   };
-  const sectionNav = () => screen.getByRole("navigation", { name: "Bagian kompetisi" });
+  const sectionNav = () => screen.getByRole("navigation", { name: "Bagian lomba" });
   const summaryTerms = () =>
-    [...document.querySelectorAll(".management-detail-grid dt")].map((term) => term.textContent);
+    [...document.querySelectorAll(".edit-summary-rows dt")].map((term) => term.textContent);
   const summaryValue = (term: string) => {
-    const terms = [...document.querySelectorAll(".management-detail-grid dt")].filter(
+    const terms = [...document.querySelectorAll(".edit-summary-rows dt")].filter(
       (element) => element.textContent === term,
     );
     expect(terms, term).toHaveLength(1);
@@ -1033,7 +1122,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(step));
 
     await screen.findByRole("button", { name: "Lanjut" });
-    expect(indicatorLine()).toBe(`Langkah ${step} dari 5: ${STEP_TITLES[step]}`);
+    expect(indicatorLine()).toBe(`Langkah ${step} dari 5 · ${STEP_TITLES[step]}`);
     const expectedHeadings: readonly string[] = SECTION_HEADINGS_BY_STEP[step];
     for (const heading of ALL_SECTION_HEADINGS) {
       expect(sectionHeadings().includes(heading), heading).toBe(expectedHeadings.includes(heading));
@@ -1046,13 +1135,15 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
   });
 
-  it("the hosted editor shows the poster section on step 1", async () => {
+  it("the hosted editor shows the posters inside Dokumen lomba on step 1", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     render(shellAt(1, []));
 
     await screen.findByRole("button", { name: "Lanjut" });
-    expect(screen.getByRole("heading", { level: 2, name: "Poster lomba" })).toBeTruthy();
+    const section = screen.getByRole("heading", { level: 2, name: "Dokumen lomba" });
+    const posters = screen.getByRole("heading", { level: 3, name: "Poster lomba" });
+    expect(section.closest("section")?.contains(posters)).toBe(true);
     expect(
       screen.getByText(
         "Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan.",
@@ -1074,24 +1165,18 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(screen.queryByText(/siap diterbitkan/)).toBeNull();
     const barControls = [
       ...document.querySelectorAll(
-        ".form-action-bar-panel .ui-icon-button, .form-action-bar-panel .ui-button",
+        ".form-action-bar-panel .edit-bar-leave, .form-action-bar-panel .ui-button",
       ),
-    ].map((control) => control.getAttribute("aria-label") ?? control.textContent);
+    ].map((control) => control.textContent);
     if (step === 1) {
-      // Step 1 has no door and no arrow in the step row: the bar holds the back arrow.
-      expect(barControls).toEqual(["Kembali ke Kompetisi", "Lanjut"]);
-      expect(screen.queryByRole("button", { name: "Kembali ke langkah sebelumnya" })).toBeNull();
+      // Step 1 leaves without saving and has no step before it.
+      expect(barControls).toEqual(["Keluar", "Lanjut"]);
       return;
     }
-    const door = screen.getByRole("button", { name: "Simpan dan keluar" });
-    expect(barControls).toEqual(["Simpan dan keluar", "Lanjut"]);
-    expect(door.getAttribute("data-variant")).toBe("outline");
-    expect(door.textContent).toBe("");
-    // The step row holds the one back arrow of steps 2 to 4.
-    expect(screen.getAllByRole("button", { name: "Kembali ke langkah sebelumnya" })).toHaveLength(
-      1,
-    );
-    expect(screen.queryByRole("button", { name: "Kembali ke Kompetisi" })).toBeNull();
+    // Steps 2 to 4 save what still waits before they leave, and go back one step with Kembali.
+    // Steps 2 and 3 do not save as the author types, so their door says it saves.
+    const door = step === 4 ? "Keluar" : "Simpan dan keluar";
+    expect(barControls).toEqual([door, "Kembali", "Lanjut"]);
   });
 
   it("keeps the bar to the door and Lanjut when a date is out of order, and focuses the field", async () => {
@@ -1100,7 +1185,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(3));
 
     const next = await screen.findByRole("button", { name: "Lanjut" });
-    const eventEnd = screen.getByLabelText(/Acara berakhir/);
+    const eventEnd = await openDateField("Acara berakhir");
     fireEvent.change(eventEnd, {
       target: {
         value: toLocalInput(new Date(new Date(COMPETITION.eventStartAt).getTime() - DAY)),
@@ -1114,10 +1199,84 @@ describe("InstitutionCompetitionEditShell steps", () => {
       saves: patchBodies().length,
       barText: document.querySelector(".form-action-bar-panel")?.textContent,
       barControls: document.querySelectorAll(
-        ".form-action-bar-panel .ui-button, .form-action-bar-panel .ui-icon-button",
+        ".form-action-bar-panel .ui-button, .form-action-bar-panel .edit-bar-leave",
       ).length,
-    }).toEqual({ status: "Periksa 1 isian", saves: 0, barText: "Lanjut", barControls: 2 });
+    }).toEqual({
+      status: "Periksa 1 isian",
+      saves: 0,
+      barText: "Simpan dan keluarKembaliLanjut",
+      barControls: 3,
+    });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("does not save the dates step on its own", async () => {
+    stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(3));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    const eventEnd = await openDateField("Acara berakhir");
+    fireEvent.change(eventEnd, {
+      target: {
+        value: toLocalInput(new Date(new Date(COMPETITION.eventEndAt).getTime() + DAY)),
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(patchBodies()).toHaveLength(0);
+    expect(document.querySelector(".edit-bar-autosave")).toBeNull();
+  }, 8000);
+
+  it("stays on step 1 when Keluar finds a required field empty", async () => {
+    stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Keluar" }));
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(patchBodies()).toHaveLength(0);
+    expect(mockPush).not.toHaveBeenCalled();
+  }, 8000);
+
+  it("saves a draft step on its own two seconds after typing, with no reload", async () => {
+    const calls = stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
+    expect(patchBodies()).toHaveLength(0);
+
+    await waitFor(
+      () => expect(document.querySelector(".edit-bar-autosave")?.textContent).toBe("Tersimpan"),
+      { timeout: 4000 },
+    );
+    expect(calls).toEqual(["GET /api/v1/competitions/comp_1", "PATCH /api/v1/competitions/comp_1"]);
+    expect(patchBodies()[0]?.title).toBe("Lomba Contoh Baru");
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("saves a draft step at once when the author leaves a field", async () => {
+    const calls = stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    const title = screen.getByLabelText(/^Judul/);
+    fireEvent.change(title, { target: { value: "Lomba Contoh Baru" } });
+    fireEvent.blur(title);
+
+    await waitFor(() =>
+      expect(calls).toEqual([
+        "GET /api/v1/competitions/comp_1",
+        "PATCH /api/v1/competitions/comp_1",
+      ]),
+    );
+    expect(patchBodies()[0]?.title).toBe("Lomba Contoh Baru");
   });
 
   it("shows step 5 with its summary and its own bar", async () => {
@@ -1126,12 +1285,13 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     const publish = await screen.findByRole("button", { name: "Terbitkan" });
-    expect(indicatorLine()).toBe("Langkah 5 dari 5: Tinjau dan terbitkan");
+    expect(indicatorLine()).toBe("Langkah 5 dari 5 · Tinjau dan terbitkan");
     expect(sectionHeadings()).toEqual([
       STEP_TITLES[1],
       STEP_TITLES[2],
       STEP_TITLES[3],
       STEP_TITLES[4],
+      "Pedoman lomba",
     ]);
     expect(fieldLabels()).toEqual([]);
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
@@ -1139,42 +1299,36 @@ describe("InstitutionCompetitionEditShell steps", () => {
     }
     expect(publish.getAttribute("data-variant")).toBe("primary");
     expect(publish.hasAttribute("disabled")).toBe(false);
-    const exit = screen.getByRole("link", { name: "Keluar dari editor" });
+    const exit = screen.getByRole("link", { name: "Keluar" });
     expect(exit.getAttribute("href")).toBe(LIST_URL);
-    expect(exit.getAttribute("data-variant")).toBe("outline");
-    expect(screen.getAllByRole("button", { name: "Kembali ke langkah sebelumnya" })).toHaveLength(
-      1,
-    );
+    expect(screen.getAllByRole("button", { name: "Kembali" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Lanjut" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Simpan dan keluar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
     expect(readinessNote()).toBeNull();
     expect(screen.queryByText("Draf belum bisa diterbitkan.")).toBeNull();
   });
 
-  it("shows the Pedoman kompetisi panel on step 5 of a draft", async () => {
+  it("shows the Pedoman lomba panel on step 5 of a draft", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     render(shellAt(5));
 
-    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman lomba" });
     const panel = heading.closest("section") as HTMLElement;
-    const items = within(panel)
-      .getAllByRole("listitem")
-      .map((item) => item.textContent);
-    expect(items).toEqual(COMPETITION_GUIDELINES.map((guideline) => guideline.text));
+    expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
     expect(
       within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
     ).toBe("/panduan#pedoman");
   });
 
-  it("shows the Pedoman kompetisi panel on step 5 of a draft that cannot be published yet", async () => {
+  it("shows the Pedoman lomba panel on step 5 of a draft that cannot be published yet", async () => {
     const competition = { ...COMPETITION, category: null, mode: null };
     stubFetchSequence([() => okJson({ competition, publishReadiness: BLOCKED_BY_CHECKLIST })]);
 
     render(shellAt(5));
 
     expect(await screen.findByText("Draf belum bisa diterbitkan.")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "Pedoman kompetisi" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Pedoman lomba" })).toBeTruthy();
   });
 
   describe("the step 5 notice and review bar", () => {
@@ -1195,9 +1349,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellAt(5));
 
       await screen.findByText("Draf belum bisa diterbitkan.");
-      expect(barNote()).toBe("1 isian belum lengkap");
-      expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
-      expect(reasonLines()).toEqual(["Lengkapi bidang wajib sebelum menerbitkan: Lokasi."]);
+      expect(barNote()).toBe("1 isian wajib belum diisi");
+      expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
+      expect(reasonLines()).toEqual(["Lengkapi Lokasi."]);
     });
 
     it("lists each reason on its own line and says only that it cannot be published when more than fields block it", async () => {
@@ -1220,15 +1374,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       await screen.findByText("Draf belum bisa diterbitkan.");
       expect(barNote()).toBe("Belum bisa diterbitkan");
-      expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
-      expect(reasonLines()).toEqual([
-        `${UNVERIFIED_REASON} Ajukan verifikasi`,
-        "Lengkapi bidang wajib sebelum menerbitkan: Lokasi.",
-      ]);
+      expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
+      expect(reasonLines()).toEqual([`${UNVERIFIED_REASON} Ajukan verifikasi`, "Lengkapi Lokasi."]);
       expect(screen.getByRole("link", { name: "Ajukan verifikasi" }).getAttribute("href")).toBe(
         "/institution/institusi-contoh/verification",
       );
-      expect(screen.getByRole("link", { name: "Keluar dari editor" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Keluar" })).toBeTruthy();
     });
 
     it("leaves out the notice and offers Terbitkan when nothing blocks publishing", async () => {
@@ -1248,19 +1399,22 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(2));
 
     await screen.findByRole("button", { name: "Simpan" });
-    expect(indicatorLine()).toBeUndefined();
-    const links = within(sectionNav()).getAllByRole("link");
+    expect(indicatorLine()).toBe("Perubahan yang memengaruhi peserta akan mengirim notifikasi.");
+    const links = [
+      ...sectionNav().querySelectorAll<HTMLAnchorElement>(".competition-edit-nav-step"),
+    ];
+    // Numbered like a draft's steps, the number first.
     expect(links.map((link) => link.textContent)).toEqual([
-      STEP_TITLES[1],
-      STEP_TITLES[2],
-      STEP_TITLES[3],
-      STEP_TITLES[4],
+      `1${STEP_TITLES[1]}`,
+      `2${STEP_TITLES[2]}`,
+      `3${STEP_TITLES[3]}`,
+      `4${STEP_TITLES[4]}`,
     ]);
     links.forEach((link, index) => {
       const isCurrent = index === 1;
       expect(link.getAttribute("href")).toBe(`${EDIT_URL}?langkah=${index + 1}`);
       expect(link.getAttribute("aria-current")).toBe(isCurrent ? "page" : null);
-      expect(link.className).toBe("section-tab");
+      expect(link.className).toBe("competition-edit-nav-step");
     });
     const expectedHeadings: readonly string[] = SECTION_HEADINGS_BY_STEP[2];
     for (const heading of ALL_SECTION_HEADINGS) {
@@ -1272,10 +1426,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(shown, `child of step ${childStep}`).toBe(childStep === 2);
     }
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
-    expect(screen.getByRole("button", { name: "Kembali ke Lomba Contoh 2026" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kembali" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lanjut" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Simpan dan keluar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
@@ -1285,9 +1439,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const view = render(shellAt(1));
 
     fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
-    expect(transitionMessage("Menyimpan kompetisi…")).toBe(true);
+    expect(transitionMessage("Menyimpan lomba…")).toBe(true);
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`));
-    expect(transitionMessage("Menyimpan kompetisi…")).toBe(true);
+    expect(transitionMessage("Menyimpan lomba…")).toBe(true);
 
     view.rerender(shellAt(2));
 
@@ -1329,7 +1483,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(null));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`));
-    expect(screen.getByLabelText("Memuat formulir kompetisi")).toBeTruthy();
+    expect(screen.getByLabelText("Memuat formulir lomba")).toBeTruthy();
     expect(document.querySelector("form")).toBeNull();
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
       expect(screen.queryByText(text), text).toBeNull();
@@ -1343,7 +1497,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(null));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${EDIT_URL}?langkah=1`));
-    expect(screen.getByLabelText("Memuat formulir kompetisi")).toBeTruthy();
+    expect(screen.getByLabelText("Memuat formulir lomba")).toBeTruthy();
     expect(document.querySelector("form")).toBeNull();
     for (const text of [...Object.values(STEP_CHILD_TEXT), ALL_CHILDREN_TEXT]) {
       expect(screen.queryByText(text), text).toBeNull();
@@ -1357,7 +1511,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${EDIT_URL}?langkah=1`));
-    expect(screen.getByLabelText("Memuat formulir kompetisi")).toBeTruthy();
+    expect(screen.getByLabelText("Memuat formulir lomba")).toBeTruthy();
     expect(document.querySelector("form")).toBeNull();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
   });
@@ -1370,7 +1524,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("button", { name: "Lanjut" });
     const later = new Date(COMPETITION.eventEndAt);
     later.setDate(later.getDate() + 3);
-    fireEvent.change(screen.getByLabelText(/Acara berakhir/), {
+    fireEvent.change(await openDateField("Acara berakhir"), {
       target: { value: toLocalInput(later) },
     });
 
@@ -1453,7 +1607,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    await screen.findByRole("link", { name: "Keluar dari editor" });
+    await screen.findByRole("link", { name: "Keluar" });
     const editLabels = [
       "Edit informasi dasar",
       "Edit detail dan peserta",
@@ -1478,6 +1632,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Deskripsi",
       "Slug",
       "Buku panduan",
+      "Kontak panitia",
       "Lokasi",
       "Pendaftaran mulai",
       "Acara mulai",
@@ -1498,14 +1653,14 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    await screen.findByRole("link", { name: "Keluar dari editor" });
+    await screen.findByRole("link", { name: "Keluar" });
     await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
     expect(summaryValue("Kota")).toBe("Bandung");
     expect(summaryValue("Buku panduan")).toBe("https://example.com/panduan.pdf");
     expect(summaryTerms().indexOf("Kota")).toBe(summaryTerms().indexOf("Lokasi") + 1);
   });
 
-  it("shows the whole description on a row of its own", async () => {
+  it("shows the whole description in its row", async () => {
     const competition = { ...COMPETITION, description: "Baris satu\nBaris dua" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
@@ -1513,11 +1668,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     await screen.findByRole("button", { name: "Terbitkan" });
     expect(summaryValue("Deskripsi")).toBe("Baris satu\nBaris dua");
-    expect(
-      screen
-        .getByText("Deskripsi", { selector: "dt" })
-        .parentElement?.classList.contains("management-detail-wide"),
-    ).toBe(true);
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
   });
 
@@ -1552,14 +1702,18 @@ describe("InstitutionCompetitionEditShell steps", () => {
     }
   });
 
-  it("shows a dash and no button for an empty description", async () => {
+  it("marks an empty required description as not filled, with no button", async () => {
     const competition = { ...COMPETITION, description: "" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
     render(shellAt(5));
 
-    await screen.findByRole("link", { name: "Keluar dari editor" });
-    expect(summaryValue("Deskripsi")).toBe("—");
+    await screen.findByRole("link", { name: "Keluar" });
+    expect(summaryValue("Deskripsi")).toBe("Belum diisi");
+    const descriptionValue = screen
+      .getByText("Deskripsi", { selector: "dt" })
+      .nextElementSibling?.querySelector(".summary-missing");
+    expect(descriptionValue?.getAttribute("data-required")).toBe("true");
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
   });
 
@@ -1595,7 +1749,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Buang perubahan" }));
 
-    expect(transitionMessage("Membuka bagian kompetisi…")).toBe(true);
+    expect(transitionMessage("Membuka bagian lomba…")).toBe(true);
     expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=3`);
 
     view.rerender(shellAt(3));
@@ -1665,7 +1819,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("button", { name: "Simpan" });
     for (const section of [1, 2, 3, 4] as const) {
       view.rerender(shellAt(section));
-      fireEvent.click(screen.getByRole("button", { name: "Kembali ke Lomba Contoh 2026" }));
+      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
       expect(mockPush).toHaveBeenLastCalledWith(
         "/institution/institusi-contoh/competitions/lomba-contoh-2026",
       );
@@ -1691,10 +1845,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(3));
 
     await screen.findByRole("button", { name: "Lanjut" });
-    const eventStart = screen.getByLabelText(/^Acara mulai/) as HTMLInputElement;
-    const registrationStart = screen.getByLabelText(/^Pendaftaran mulai/) as HTMLInputElement;
+    const registrationStart = (await openDateField("Pendaftaran mulai")).value;
+    const eventStartFloor = (await openDateField("Acara mulai")).min;
 
-    expect(eventStart.min).toBe(registrationStart.value);
+    expect(eventStartFloor).toBe(registrationStart);
   });
 
   it("runs Lanjut when a step form is submitted", async () => {
@@ -1721,7 +1875,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
 
-    expect(await screen.findByText("Kompetisi diterbitkan.")).toBeTruthy();
+    expect(await screen.findByText("Lomba diterbitkan.")).toBeTruthy();
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith(
         "/institution/institusi-contoh/competitions/lomba-contoh-2026",
@@ -1751,7 +1905,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     await screen.findByRole("button", { name: "Lanjut" });
     expect(labelsOf(["Pendaftaran berakhir", "Pengumuman hasil"])).toEqual([null, null]);
-    expect(fieldLabels()).toEqual(["Pendaftaran mulai", "Acara mulai", "Acara berakhir"]);
+    expect(screen.getByRole("heading", { level: 2, name: "Linimasa" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     await waitFor(() => expect(patchBodies()).toHaveLength(1));
@@ -1810,7 +1964,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    await screen.findByRole("link", { name: "Keluar dari editor" });
+    await screen.findByRole("link", { name: "Keluar" });
     await waitFor(() => expect(summaryValue("Cabang lomba")).toBe("Biologi, Fisika"));
     expect(summaryTerms()).not.toContain("Mode");
     expect(summaryTerms()).not.toContain("Minimum pendaftaran");
@@ -1961,9 +2115,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     const changeFeeWindow = async () => {
       fireEvent.change(
-        await screen.findByLabelText(
-          /^Batas waktu pembayaran \(hari\)(?: \* \(wajib\)| \(opsional\))?$/,
-        ),
+        await screen.findByLabelText(/^Batas waktu pembayaran(?: \* \(wajib\)| \(opsional\))?$/),
         {
           target: { value: "5" },
         },
@@ -1971,7 +2123,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     };
 
     const expectStepBarIdle = () => {
-      for (const name of ["Lanjut", "Simpan dan keluar"]) {
+      for (const name of ["Lanjut", "Keluar"]) {
         const button = screen.getByRole("button", { name });
         expect(button.hasAttribute("disabled"), name).toBe(false);
         expect(button.hasAttribute("aria-busy"), name).toBe(false);
@@ -2024,7 +2176,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       }
     });
 
-    it.each(["Lanjut", "Simpan dan keluar"])(
+    it.each(["Lanjut", "Keluar"])(
       "stops at the first failure behind %s and keeps what was typed",
       async (action) => {
         const calls = stubFetchRoutes({
@@ -2049,7 +2201,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         expect(mockPush).not.toHaveBeenCalled();
         expect(screen.queryByText("Perubahan tersimpan.")).toBeNull();
         expect(inputValue("Nama hadiah")).toBe("Medali");
-        expect(inputValue("Batas waktu pembayaran (hari)")).toBe("5");
+        expect(inputValue("Batas waktu pembayaran")).toBe("5");
         expectStepBarIdle();
         const patchIndex = calls.findIndex(({ key }) => key === `PATCH ${COMPETITION_URL}`);
         expect(patchIndex).toBeGreaterThanOrEqual(0);
@@ -2117,7 +2269,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       await screen.findByRole("button", { name: "Lanjut" });
       const windowInput = await screen.findByLabelText(
-        /^Batas waktu pembayaran \(hari\)(?: \* \(wajib\)| \(opsional\))?$/,
+        /^Batas waktu pembayaran(?: \* \(wajib\)| \(opsional\))?$/,
       );
       expect(screen.queryByRole("checkbox", { name: "Pendaftaran berbayar" })).toBeNull();
       expect(
@@ -2171,7 +2323,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
-      fireEvent.click(await screen.findByRole("button", { name: "Tambah tahapan" }));
+      fireEvent.click(await addStageButton());
       fireEvent.change(screen.getByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/), {
         target: { value: "Penyisihan" },
       });
@@ -2190,7 +2342,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
-      await screen.findByRole("button", { name: "Tambah tahapan" });
+      await addStageButton();
       clickPreviousStepArrow();
 
       expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`);
@@ -2463,16 +2615,25 @@ describe("InstitutionCompetitionEditShell steps", () => {
       {
         row: "a round with only a description",
         step: 3 as const,
-        addRow: "Tambah tahapan",
-        type: () =>
+        addRow: ADD_STAGE_NAME,
+        // A suggested stage comes with its name, so the name is cleared first.
+        type: () => {
+          fireEvent.change(
+            screen.getByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
+            { target: { value: "" } },
+          );
           fireEvent.change(screen.getByLabelText(/^Deskripsi(?: \* \(wajib\)| \(opsional\))?$/), {
             target: { value: "Babak awal" },
-          }),
+          });
+        },
         typedIsKept: () => inputValue("Deskripsi") === "Babak awal",
-        clear: () =>
+        // A stage added in a gap starts halfway between its neighbours, so its start is cleared too.
+        clear: () => {
           fireEvent.change(screen.getByLabelText(/^Deskripsi(?: \* \(wajib\)| \(opsional\))?$/), {
             target: { value: "" },
-          }),
+          });
+          fireEvent.change(screen.getByLabelText(/^Mulai$/), { target: { value: "" } });
+        },
         refusal: `Tahapan & linimasa belum tersimpan. ${ROUND_TITLE_REASON}`,
         partWrite: `PUT ${COMPETITION_URL}/rounds`,
         blankBody: { rounds: [] },
@@ -2484,7 +2645,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
         render(shellWithPartsAt(step));
 
-        fireEvent.click(await screen.findByRole("button", { name: addRow }));
+        const [addControl] = await screen.findAllByRole("button", { name: addRow });
+        fireEvent.click(addControl!);
         type();
         fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
@@ -2652,7 +2814,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         await screen.findByRole("heading", { level: 1, name: /^Lomba Contoh Baru/ }),
       ).toBeTruthy();
       await waitFor(() => expect(unloadIsPrevented()).toBe(false));
-      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke Lomba Contoh/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
 
       expect(mockPush).toHaveBeenCalledWith(
         "/institution/institusi-contoh/competitions/lomba-contoh-2026",
@@ -2675,7 +2837,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(
         await screen.findByText("Topik belum tersimpan. Pilih topik dari daftar yang tersedia."),
       ).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke Lomba Contoh/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
       const dialog = await screen.findByRole("alertdialog");
       fireEvent.click(within(dialog).getByRole("button", { name: "Buang perubahan" }));
 
@@ -2765,18 +2927,19 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
-      const [storedTitle] = await screen.findAllByLabelText(
-        /^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Tambah tahapan" }));
-      fireEvent.change(storedTitle!, { target: { value: "Penyisihan Daring" } });
+      // A stage added in a gap starts halfway between its neighbours, so its start is cleared to
+      // leave it blank.
+      fireEvent.click(await addStageButton());
+      fireEvent.change(screen.getByLabelText(/^Mulai$/), { target: { value: "" } });
+      await openStage("Penyisihan");
+      fireEvent.change(screen.getByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/), {
+        target: { value: "Penyisihan Daring" },
+      });
       fireEvent.click(saveButton());
 
       expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
-      const blankTitles = screen
-        .queryAllByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/)
-        .filter((input) => (input as HTMLInputElement).value === "");
-      expect(blankTitles).toEqual([]);
+      expect(screen.queryByRole("button", { name: /^Tahapan baru/ })).toBeNull();
+      await openStage("Penyisihan Daring");
       expect(
         (
           screen.getAllByLabelText(
@@ -2785,7 +2948,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         ).map((input) => input.value),
       ).toEqual(["Penyisihan Daring"]);
       await waitFor(() => expect(unloadIsPrevented()).toBe(false));
-      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke Lomba Contoh/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
 
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
@@ -2852,9 +3015,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(4));
 
-      expect(
-        await screen.findByText("Hadiah tidak dapat diubah setelah kompetisi terbit."),
-      ).toBeTruthy();
+      // The lock reason itself sits in the ⓘ beside Hadiah, which this bare editor has no row for.
+      await screen.findByText("Medali");
       expect(screen.getByText("Medali")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Tambah hadiah" })).toBeNull();
       expect(screen.queryByLabelText(/^Nama hadiah/)).toBeNull();
@@ -2963,7 +3125,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           eventEnd.setSeconds(0, 0);
           const localEventEnd = new Date(eventEnd);
           localEventEnd.setMinutes(localEventEnd.getMinutes() - localEventEnd.getTimezoneOffset());
-          fireEvent.change(screen.getByLabelText(/Acara berakhir/), {
+          fireEvent.change(await openDateField("Acara berakhir"), {
             target: { value: localEventEnd.toISOString().slice(0, 16) },
           });
         }
@@ -3061,6 +3223,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
+      await openStage("Penyisihan");
+
       fireEvent.change(
         await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
         {
@@ -3112,6 +3276,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       render(shellWithPartsAt(3));
 
+      await openStage("Penyisihan");
+
       fireEvent.change(
         await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
         { target: { value: "Penyisihan Daring" } },
@@ -3120,7 +3286,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       expect(
         await screen.findByText(
-          "Tahapan & linimasa belum tersimpan. Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+          "Tahapan & linimasa belum tersimpan. Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
         ),
       ).toBeTruthy();
       expect(
@@ -3216,6 +3382,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           refusedKey: `PUT ${COMPETITION_URL}/rounds`,
           routes: { [`GET ${COMPETITION_URL}/rounds`]: [() => okJson({ rounds: [storedRound] })] },
           change: async () => {
+            await openStage("Penyisihan");
             fireEvent.change(
               await screen.findByLabelText(/^Nama tahapan(?: \* \(wajib\)| \(opsional\))?$/),
               { target: { value: "Penyisihan Daring" } },
@@ -3326,7 +3493,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
         render(shellWithPartsAt(5));
 
         expect(await screen.findByText(CONSENT_REQUIRED_REASON)).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(
+          true,
+        );
         expect(publishCalls(calls)).toEqual([]);
 
         fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
@@ -3398,11 +3567,11 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
 describe("InstitutionCompetitionEditShell host check on the whole-page editor", () => {
   const NEEDED_SENTENCE =
-    "Kompetisi pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
+    "Lomba pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
   const PENDING_SENTENCE =
-    "Staf Lombakita sedang memeriksa kompetisi ini. Perkiraan 1x24 jam pada hari kerja.";
+    "Staf Lombakita sedang memeriksa lomba ini. Perkiraan 1x24 jam pada hari kerja.";
   const OTHER_DRAFT_SENTENCE =
-    'Kompetisi "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain.';
+    'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
   const TURNED_DOWN_SENTENCE =
     "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.";
   const GET_COMPETITION = "GET /api/v1/competitions/comp_1";
@@ -3518,33 +3687,33 @@ describe("InstitutionCompetitionEditShell host check on the whole-page editor", 
 
     expect(
       await screen.findByText(
-        "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim kompetisi.",
+        "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
       ),
     ).toBeTruthy();
     expect(calls).toEqual([GET_COMPETITION, POST_PUBLISH]);
   });
 });
 
-describe("the Pedoman kompetisi panel", () => {
-  it("shows the Pedoman kompetisi panel on the whole-page editor of a draft", async () => {
+describe("the Pedoman lomba panel", () => {
+  it("shows the Pedoman lomba panel on the whole-page editor of a draft", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
     mount();
 
-    const heading = await screen.findByRole("heading", { level: 3, name: "Pedoman kompetisi" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Pedoman lomba" });
     const panel = heading.closest("section") as HTMLElement;
     expect(
       within(panel).getByRole("link", { name: "Baca panduan lengkap" }).getAttribute("href"),
     ).toBe("/panduan#pedoman");
   });
 
-  it("shows no Pedoman kompetisi panel on a published competition", async () => {
+  it("shows no Pedoman lomba panel on a published competition", async () => {
     const competition = { ...COMPETITION, status: "published" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
     mount();
 
     await screen.findByRole("button", { name: "Simpan" });
-    expect(screen.queryByRole("heading", { name: "Pedoman kompetisi" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Pedoman lomba" })).toBeNull();
   });
 });

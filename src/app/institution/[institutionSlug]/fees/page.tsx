@@ -3,11 +3,13 @@ import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
+import type { ReactNode } from "react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import {
   EmptyState,
   Feedback,
-  PageHeader,
   Table,
+  TileHeader,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
@@ -20,17 +22,29 @@ type Props = { params: Promise<{ institutionSlug: string }> };
 
 const LINE_COLUMNS: readonly TableColumn[] = [
   { key: "date", header: "Tanggal", kind: "date" },
-  { key: "competition", header: "Kompetisi", kind: "wrap" },
+  { key: "competition", header: "Lomba", kind: "long" },
   { key: "grossAmount", header: "Biaya pendaftaran", kind: "number" },
   { key: "rate", header: "Tarif saat itu", kind: "number" },
   { key: "fee", header: "Biaya layanan", kind: "number" },
 ];
 
-const describeCompetition = (line: FeeStatementLine): string => {
+// A correction carries a Koreksi chip after the competition and its reason on a muted line under it.
+const describeCompetition = (line: FeeStatementLine): ReactNode => {
   const title = line.competitionTitle ?? "—";
-  const correction = line.entryType === "reversed" ? " (koreksi)" : "";
-  const reason = line.reason ? ` · ${line.reason}` : "";
-  return `${title}${correction}${reason}`;
+  const isCorrection = line.entryType === "reversed";
+  return (
+    <>
+      <span className="fee-line-name">
+        {title}
+        {isCorrection ? (
+          <span className="status-badge" data-status="neutral">
+            Koreksi
+          </span>
+        ) : null}
+      </span>
+      {line.reason ? <p className="fee-line-reason">{line.reason}</p> : null}
+    </>
+  );
 };
 
 // THE RATE AS IT STOOD ON THIS LINE, read from the accrual's own snapshot. Rendering today's rate
@@ -43,13 +57,14 @@ const describeRateAtThatTime = (line: FeeStatementLine): string => {
 
 // `Math.abs` because the stored amount on a `reversed` row is already negative. Formatting it
 // as-is under an explicit "−" prints the sign twice.
-const describeServiceFee = (line: FeeStatementLine): string => {
-  const sign = line.entryType === "reversed" ? "−" : "";
-  return `${sign}${formatRupiah(Math.abs(line.amount), line.currency)}`;
+const describeServiceFee = (line: FeeStatementLine): ReactNode => {
+  const amount = formatRupiah(Math.abs(line.amount), line.currency);
+  if (line.entryType !== "reversed") return <strong>{amount}</strong>;
+  return <strong className="fee-line-correction">{`−${amount}`}</strong>;
 };
 
 const ACKNOWLEDGEMENT_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name" },
+  { key: "name", header: "Nama", kind: "name", wide: true },
   { key: "rate", header: "Tarif disetujui", kind: "number" },
   { key: "fee", header: "Untuk biaya", kind: "number" },
   { key: "approvedAt", header: "Disetujui", kind: "date" },
@@ -121,11 +136,14 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
     },
   }));
 
+  const hasCorrections = statement.reversedAmount > 0;
+
   return (
-    <main className="page-shell app-page">
-      <PageHeader
+    <main className="page-shell app-page card-stack-page">
+      <TileHeader
+        tile={<MotifTile seedText="Biaya layanan tercatat" />}
         title="Biaya layanan tercatat"
-        description="Biaya layanan Lombakita yang tercatat atas setiap pembayaran peserta yang Anda verifikasi."
+        subLine="Atas setiap pembayaran peserta yang Anda verifikasi."
         backHref={`/institution/${institutionSlug}`}
       />
 
@@ -134,59 +152,65 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
         yang berjalan.
       </Feedback>
 
-      <div className="stack-md">
-        <h2>Ringkasan</h2>
-        <dl className="detail-grid">
+      <section className="brand-band palm-block" aria-labelledby="fee-summary-heading">
+        <h2 id="fee-summary-heading">Ringkasan</h2>
+        <dl className="stat-columns">
           <div>
             <dt>Total tercatat</dt>
-            <dd className="data-text">{formatRupiah(statement.accruedAmount, currency)}</dd>
+            <dd>{formatRupiah(statement.accruedAmount, currency)}</dd>
           </div>
-          {statement.reversedAmount > 0 ? (
+          {hasCorrections ? (
             <div>
               <dt>Koreksi</dt>
-              <dd className="data-text">−{formatRupiah(statement.reversedAmount, currency)}</dd>
+              <dd>−{formatRupiah(statement.reversedAmount, currency)}</dd>
             </div>
           ) : null}
-          <div>
+          <div className={hasCorrections ? "fee-summary-total" : undefined}>
             <dt>Belum ditagihkan</dt>
-            <dd className="data-text">{formatRupiah(statement.outstandingAmount, currency)}</dd>
+            <dd>{formatRupiah(statement.outstandingAmount, currency)}</dd>
           </div>
         </dl>
-      </div>
+      </section>
 
-      <section className="content-section">
-        <h2>Rincian</h2>
+      <section className="page-card">
+        <div className="page-card-head">
+          <h2>Rincian</h2>
+        </div>
         {statement.lines.length === 0 ? (
           <EmptyState
             kind="nothing-yet"
             size="compact"
             title="Belum ada biaya layanan"
-            description="Biaya layanan tercatat saat Anda memverifikasi pembayaran peserta pertama."
+            description="Tercatat saat Anda memverifikasi pembayaran peserta pertama."
           />
         ) : (
           <Table label="Rincian" columns={LINE_COLUMNS} rows={lineRows} />
         )}
       </section>
 
-      <section className="content-section">
-        <h2>Persetujuan tarif</h2>
-        <p className="muted-copy">
-          Tarif yang Anda setujui sebelum mengaktifkan pendaftaran berbayar, tersimpan apa adanya
-          pada saat persetujuan.
-        </p>
+      <section className="page-card">
+        <div className="page-card-head">
+          <h2>Persetujuan tarif</h2>
+        </div>
         {statement.acknowledgements.length === 0 ? (
           <EmptyState
             kind="nothing-yet"
             size="compact"
             title="Belum ada persetujuan tarif"
-            description="Persetujuan tercatat saat Anda mengaktifkan pendaftaran berbayar pada sebuah kompetisi."
+            description="Tercatat saat Anda mengaktifkan pendaftaran berbayar pada sebuah lomba."
           />
         ) : (
-          <Table
-            label="Persetujuan tarif"
-            columns={ACKNOWLEDGEMENT_COLUMNS}
-            rows={acknowledgementRows}
-          />
+          <>
+            <p className="muted-copy">
+              Tarif yang Anda setujui sebelum mengaktifkan pendaftaran berbayar, tersimpan apa
+              adanya.
+            </p>
+            <Table
+              label="Persetujuan tarif"
+              columns={ACKNOWLEDGEMENT_COLUMNS}
+              rows={acknowledgementRows}
+            />
+          </>
         )}
       </section>
     </main>

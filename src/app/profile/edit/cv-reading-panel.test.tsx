@@ -48,7 +48,7 @@ describe("CvReadingPanel", () => {
     const { onImported, onFinished } = renderPanel();
 
     expect(screen.getByRole("status").textContent).toContain("Membaca CV...");
-    await screen.findByRole("heading", { name: "Hasil baca CV" });
+    await screen.findByRole("heading", { name: "CV" });
     expect(
       screen.getByText(
         "Bagian di bawah ini akan menggantikan isi profil Anda. Hapus centang pada bagian yang tidak ingin diganti.",
@@ -88,7 +88,7 @@ describe("CvReadingPanel", () => {
         .mockResolvedValueOnce(jsonResponse({ ok: true })),
     );
     const { onImported } = renderPanel();
-    await screen.findByRole("heading", { name: "Hasil baca CV" });
+    await screen.findByRole("heading", { name: "CV" });
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
@@ -99,7 +99,7 @@ describe("CvReadingPanel", () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ proposal: PROPOSAL }));
     vi.stubGlobal("fetch", fetchMock);
     const { onFinished, onImported } = renderPanel();
-    await screen.findByRole("heading", { name: "Hasil baca CV" });
+    await screen.findByRole("heading", { name: "CV" });
 
     fireEvent.click(screen.getByRole("button", { name: "Abaikan" }));
 
@@ -119,14 +119,14 @@ describe("CvReadingPanel", () => {
         ),
     );
     const { onFinished } = renderPanel();
-    await screen.findByRole("heading", { name: "Hasil baca CV" });
+    await screen.findByRole("heading", { name: "CV" });
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     });
 
     expect(await screen.findByText("Gagal menyimpan hasil baca CV. Coba lagi.")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Hasil baca CV" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "CV" })).toBeTruthy();
     expect(onFinished).not.toHaveBeenCalled();
   });
 
@@ -137,7 +137,7 @@ describe("CvReadingPanel", () => {
     expect(
       await screen.findByText("CV ini tidak bisa dibaca otomatis. Isi profil secara manual."),
     ).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Hasil baca CV" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "CV" })).toBeNull();
     expect(onFinished).toHaveBeenCalledOnce();
   });
 });

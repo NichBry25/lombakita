@@ -218,7 +218,7 @@ describe("processSubmissionReceivedJob", () => {
   it("writes the individual inbox row and sends the email on the happy path", async () => {
     mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
     mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
-    const individualBody = 'Karyamu diterima: karya.pdf untuk kompetisi "Hackathon 2026".';
+    const individualBody = 'Karyamu diterima: karya.pdf untuk lomba "Hackathon 2026".';
 
     await processSubmissionReceivedJob(makeReceivedJob());
 
@@ -243,7 +243,7 @@ describe("processSubmissionReceivedJob", () => {
     );
     mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
     const teamBody =
-      'Karya Tim Alpha diterima: karya.pdf (diunggah Andi) untuk kompetisi "Hackathon 2026".';
+      'Karya Tim Alpha diterima: karya.pdf (diunggah Andi) untuk lomba "Hackathon 2026".';
 
     await processSubmissionReceivedJob(makeReceivedJob());
 
@@ -288,7 +288,7 @@ describe("processSubmissionReceivedJob", () => {
 
     expect(mockWriteInboxNotificationSafely.mock.calls[0]![1]).toEqual(
       expect.objectContaining({
-        body: 'Karyamu diterima: karya-versi-1.pdf untuk kompetisi "Hackathon 2026".',
+        body: 'Karyamu diterima: karya-versi-1.pdf untuk lomba "Hackathon 2026".',
       }),
     );
     // The recipient, the competition and the registration are the only rows it reads.
@@ -326,7 +326,7 @@ describe("processResultPublishedJob", () => {
       userId: "stud_1",
       type: "result_published",
       title: "Hasil diumumkan",
-      body: 'Hasil kompetisi "Hackathon 2026" telah diumumkan.',
+      body: 'Hasil lomba "Hackathon 2026" telah diumumkan.',
       registrationLink: { kind: "same_cabang_as_registration", registrationId: "reg_1" },
     });
     expect(mockWriteInboxNotificationSafely).not.toHaveBeenCalled();

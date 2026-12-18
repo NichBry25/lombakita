@@ -168,14 +168,62 @@ describe("InstitutionSettingsShell payment instructions refusals", () => {
       </UIPrimitivesProvider>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Simpan informasi pembayaran" }));
+    fireEvent.change(await screen.findByLabelText(/Nama bank/), {
+      target: { value: "Bank Baru" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di institusi ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("Informasi pembayaran gagal disimpan. Coba lagi.")).toBeNull();
+  });
+});
+
+describe("the bar's one Simpan", () => {
+  it("saves the changed profile and payment details in one press and leaves the unchanged identity", async () => {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = `${init?.method ?? "GET"} ${String(input)}`;
+        requests.push(request);
+        if (request === `PATCH ${PROFILE_URL}`) return jsonResponse(200, PROFILE);
+        if (request === `PUT ${PAYMENT_INSTRUCTIONS_URL}`) {
+          return jsonResponse(200, { instructions: null });
+        }
+        return answerByUrlAndMethod(input, init);
+      }),
+    );
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionSettingsShell
+            institutionSlug="academy"
+            expectedUserId="user-42"
+            tickPath={null}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+
+    fireEvent.change(await screen.findByLabelText(/Nama Narahubung/), {
+      target: { value: "Narahubung Baru" },
+    });
+    fireEvent.change(await screen.findByLabelText(/Nama bank/), {
+      target: { value: "Bank Baru" },
+    });
+    expect(screen.getByText("Belum disimpan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Informasi pembayaran disimpan.")).toBeTruthy();
+    expect(screen.getByText("Profil penyelenggara berhasil disimpan.")).toBeTruthy();
+    expect(requests).toContain(`PATCH ${PROFILE_URL}`);
+    expect(requests).toContain(`PUT ${PAYMENT_INSTRUCTIONS_URL}`);
+    expect(requests).not.toContain(`PATCH ${SETTINGS_URL}`);
+    await waitFor(() => expect(screen.queryByText("Belum disimpan")).toBeNull());
   });
 });
 
@@ -245,7 +293,9 @@ describe("the organizer profile section of settings", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Profil penyelenggara" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Simpan profil" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Simpan profil" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Simpan informasi pembayaran" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Simpan" })).toHaveLength(1);
   });
 
   it("keeps the organizer profile section hidden when the profile read fails", async () => {
@@ -281,9 +331,9 @@ const WEBSITE_LABEL = /^Website(?: \* \(wajib\)| \(opsional\))?$/;
 
 const WARNING_TITLE = "Centang akan dicabut";
 const NAME_WARNING_BODY =
-  "Nama baru berbeda dari nama yang sudah diperiksa, jadi ruang kerja ini kehilangan centangnya. Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
+  "Nama baru berbeda dari nama yang sudah diperiksa, jadi institusi ini kehilangan centangnya. Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
 const WEBSITE_WARNING_BODY =
-  "Mengganti situs web ruang kerja yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
+  "Mengganti situs web institusi yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
 const REMOVAL_UNCONFIRMED_SENTENCE = "Perubahan ini mencabut centang. Setujui peringatannya dulu.";
 const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio media sosial Anda ke alamat baru.";
 
@@ -385,7 +435,7 @@ describe("the warning before a settings change removes the tick", () => {
     fireEvent.change(await screen.findByLabelText(WEBSITE_LABEL), {
       target: { value: "https://www.other.example" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan profil" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: WARNING_TITLE });
     expect(within(dialog).getByText(WEBSITE_WARNING_BODY)).toBeTruthy();

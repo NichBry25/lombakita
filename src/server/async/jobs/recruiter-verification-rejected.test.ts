@@ -27,7 +27,7 @@ import {
 
 const USER_ROW = { email: "host@seed.lombakita.local" };
 
-const TURN_DOWN_TITLE = "Kompetisi Anda belum dapat tayang";
+const TURN_DOWN_TITLE = "Lomba Anda belum dapat tayang";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
 const NOTE = "Nomor kontak tidak aktif.";
 const TURN_DOWN_BODY = `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`;

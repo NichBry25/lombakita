@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
-import { BatchDocumentRequestForm } from "./batch-document-request-form";
+import { BatchDocumentRequestForm, type BatchTarget } from "./batch-document-request-form";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -16,8 +16,15 @@ const renderForm = (askingPausedUntilStart: boolean) =>
       <BatchDocumentRequestForm
         institutionSlug="komunitas-pena"
         competitionId="comp-1"
-        targets={[{ registrationId: "reg-1", label: "Rina", isTeam: false }]}
-        allEligibleIds={["reg-1"]}
+        targets={[
+          {
+            registrationId: "reg-1",
+            registrationIds: ["reg-1"],
+            label: "Rina",
+            isTeam: false,
+            unmet: false,
+          },
+        ]}
         maxBatchSize={100}
         askingPausedUntilStart={askingPausedUntilStart}
       />
@@ -38,5 +45,113 @@ describe("the batch document section between the registration close and the even
 
     expect(screen.getByRole("button", { name: "Buka" })).toBeTruthy();
     expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+  });
+});
+
+const target = (index: number, overrides: Partial<BatchTarget> = {}): BatchTarget => ({
+  registrationId: `reg-${index}`,
+  registrationIds: [`reg-${index}`],
+  label: `Peserta ${String(index).padStart(2, "0")}`,
+  isTeam: false,
+  unmet: false,
+  ...overrides,
+});
+
+const renderList = (targets: BatchTarget[], maxBatchSize = 200) => {
+  render(
+    <UIPrimitivesProvider>
+      <BatchDocumentRequestForm
+        institutionSlug="komunitas-pena"
+        competitionId="comp-1"
+        targets={targets}
+        maxBatchSize={maxBatchSize}
+        askingPausedUntilStart={false}
+      />
+    </UIPrimitivesProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Buka" }));
+};
+
+const listedNames = () =>
+  Array.from(document.querySelectorAll(".document-request-people-list label")).map(
+    (node) => node.textContent,
+  );
+
+describe("the participant list of the Minta dokumen panel", () => {
+  it("shows 20 to a page and keeps the selection across pages", () => {
+    renderList(Array.from({ length: 25 }, (_, index) => target(index + 1)));
+
+    expect(listedNames()).toHaveLength(20);
+    fireEvent.click(screen.getByRole("button", { name: "Pilih halaman ini (20)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Selanjutnya" }));
+
+    expect(listedNames()).toEqual([
+      "Peserta 21",
+      "Peserta 22",
+      "Peserta 23",
+      "Peserta 24",
+      "Peserta 25",
+    ]);
+    expect(screen.getByText("Peserta (20 dipilih)")).toBeTruthy();
+    expect(screen.getByText("20 peserta dipilih, termasuk peserta di halaman lain.")).toBeTruthy();
+  });
+
+  it("searches by name on Cari and filters to Belum memenuhi", () => {
+    renderList([
+      target(1, { label: "Rina" }),
+      target(2, { label: "Tim Garuda", isTeam: true, unmet: true }),
+      target(3, { label: "Rudi", unmet: true }),
+    ]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /Cari peserta/ }), {
+      target: { value: "r" },
+    });
+    expect(listedNames()).toEqual(["Rina", "Tim Garuda", "Rudi"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+    expect(listedNames()).toEqual(["Rina", "Tim Garuda", "Rudi"]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /Cari peserta/ }), {
+      target: { value: "rudi" },
+    });
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: /Cari peserta/ }), { key: "Enter" });
+    expect(listedNames()).toEqual(["Rudi"]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /Cari peserta/ }), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dokumen" }));
+    fireEvent.click(screen.getByRole("option", { name: "Belum memenuhi" }));
+    expect(listedNames()).toEqual(["Tim Garuda", "Rudi"]);
+  });
+
+  it("sends every row behind a picked team", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ created: [1, 2], skipped: [] }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderList([
+      target(1, {
+        label: "Tim Garuda",
+        isTeam: true,
+        registrationIds: ["reg-1", "reg-1b"],
+      }),
+      target(2, { label: "Rina" }),
+    ]);
+
+    fireEvent.click(screen.getByLabelText("Tim Garuda"));
+    fireEvent.change(screen.getByLabelText(/Dokumen yang diminta/), {
+      target: { value: "Kartu pelajar" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Minta" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).registrationIds).toEqual(["reg-1", "reg-1b"]);
+    vi.unstubAllGlobals();
   });
 });

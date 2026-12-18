@@ -22,9 +22,9 @@ import { processHostTrustRemovedJob, type HostTrustRemovedJob } from "./host-tru
 
 const USER_ROW = { email: "host@seed.lombakita.local" };
 
-const REASON = "Kontak palsu di beberapa kompetisi.";
+const REASON = "Kontak palsu di beberapa lomba.";
 const REMOVED_TITLE = "Status tepercaya Anda dicabut";
-const REMOVED_BODY = `Alasan: ${REASON} Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.`;
+const REMOVED_BODY = `Alasan: ${REASON} Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.`;
 
 const removedJob = (data: Record<string, unknown>): HostTrustRemovedJob =>
   ({ id: "job_t", data }) as unknown as HostTrustRemovedJob;
@@ -64,7 +64,7 @@ describe("processHostTrustRemovedJob", () => {
     );
 
     const body =
-      "Alasan: Kontak palsu. Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.";
+      "Alasan: Kontak palsu. Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.";
     expect(mockWriteNotification).toHaveBeenCalledWith(
       expect.anything(),
       "u_1",

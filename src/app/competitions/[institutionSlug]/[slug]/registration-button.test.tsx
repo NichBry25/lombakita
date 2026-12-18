@@ -12,6 +12,9 @@ const base = {
   isCancelled: false,
 };
 
+// The words a reader sees on the control, without its markup.
+const visibleTextOf = (html: string): string => html.replace(/<[^>]+>/g, "").trim();
+
 const HOST_OFFER_PATH =
   "/auth/verify-role?as=candidate&callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open";
 
@@ -24,7 +27,7 @@ describe("RegistrationButton", () => {
     expect(html).toContain(
       'href="/auth/login?callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open"',
     );
-    expect(html).toContain("Daftar kompetisi");
+    expect(visibleTextOf(html)).toBe("Daftar");
     expect(html).not.toContain("disabled");
   });
 
@@ -34,7 +37,7 @@ describe("RegistrationButton", () => {
     );
 
     expect(html).toContain("disabled");
-    expect(html).toContain("Daftar kompetisi");
+    expect(visibleTextOf(html)).toBe("Daftar");
     expect(html).not.toContain("href");
   });
 
@@ -74,7 +77,7 @@ describe("RegistrationButton", () => {
     expect(html).toContain(
       'href="/auth/verify-role?as=candidate&amp;callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open"',
     );
-    expect(html).toContain("Daftar kompetisi");
+    expect(visibleTextOf(html)).toBe("Daftar");
     expect(html).not.toContain("disabled");
   });
 
@@ -90,7 +93,23 @@ describe("RegistrationButton", () => {
     );
 
     expect(html).toContain("disabled");
-    expect(html).toContain("Pendaftaran ditutup");
+    expect(html).toContain('aria-label="Pendaftaran ditutup"');
+    expect(visibleTextOf(html)).toBe("Ditutup");
     expect(html).not.toContain("href");
+  });
+
+  it("says registration is closed only for the review on a frozen competition", () => {
+    const html = renderToStaticMarkup(
+      <RegistrationButton
+        {...base}
+        ctaState="closed"
+        isSignedIn={false}
+        isCandidate={false}
+        isUnderReview
+      />,
+    );
+
+    expect(html).toContain('aria-label="Pendaftaran ditutup sementara"');
+    expect(visibleTextOf(html)).toBe("Ditutup sementara");
   });
 });

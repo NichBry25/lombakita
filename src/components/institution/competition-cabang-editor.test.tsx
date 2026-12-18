@@ -13,6 +13,12 @@ import {
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import { CompetitionCabangEditor } from "./competition-cabang-editor";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/institution/inst/competitions/comp/edit",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const SEVERAL_CABANG_GROUP_LINK_HELP =
   "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
 
@@ -74,6 +80,7 @@ const stubRoutes = (
     locked?: boolean;
     putAnswer?: () => Response;
     minimumLowerableCategoryIds?: string[];
+    prizesAnswer?: () => Response;
   } = {},
 ) => {
   const calls: Call[] = [];
@@ -84,7 +91,9 @@ const stubRoutes = (
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, init });
-      if (url.includes("/prizes")) return jsonAnswer({ prizes: [], locked: false });
+      if (url.includes("/prizes")) {
+        return options.prizesAnswer?.() ?? jsonAnswer({ prizes: [], locked: false });
+      }
       if (init?.method === "PUT" && options.putAnswer) return options.putAnswer();
       return jsonAnswer({ categories, locked, minimumLowerableCategoryIds });
     }),
@@ -104,11 +113,20 @@ const mountEditor = async (expectedUserId = "user_owner", firstCardName = "Caban
       </CompetitionEditorPartsContext.Provider>
     </UIPrimitivesProvider>,
   );
-  await screen.findByRole("article", { name: firstCardName });
+  if (firstCardName === "Detail lomba") {
+    await screen.findByRole("group", { name: "Detail lomba" });
+    return;
+  }
+  await screen.findAllByRole("tab");
 };
 
-const cabangCard = (number: number) =>
-  within(screen.getByRole("article", { name: `Cabang ${number}` }));
+// Several cabang sit in tabs, so a cabang's fields are read after its tab is opened.
+const cabangCard = (number: number) => {
+  const tab = screen.getAllByRole("tab")[number - 1];
+  if (!tab) throw new Error(`no tab for cabang ${number}`);
+  fireEvent.click(tab);
+  return within(screen.getByRole("group", { name: `Cabang ${number}` }));
+};
 
 const cabangPart = (): CompetitionEditorPart => {
   const part = reportedParts.get("cabang");
@@ -142,7 +160,7 @@ describe("the hosted cabang editor", () => {
     stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    expect(screen.getByRole("article", { name: "Cabang 2" })).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Biologi", "Fisika"]);
     expect(screen.queryByRole("button", { name: "Naikkan cabang 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Turunkan cabang 1" })).toBeNull();
     expect(screen.queryByLabelText(/^Biaya dihitung/)).toBeNull();
@@ -155,13 +173,15 @@ describe("the hosted cabang editor", () => {
         "Berbayar",
       ]);
       expect(card.getByLabelText(/^Minimum peserta/)).toBeTruthy();
-      expect(card.getByLabelText(/^Tanggal pengumuman hasil/)).toBeTruthy();
+      expect(card.getByLabelText(/^Pengumuman hasil/)).toBeTruthy();
       expect(card.getByLabelText(/^Jam pengumuman/)).toBeTruthy();
-      expect(card.getByRole("heading", { name: "Hadiah" })).toBeTruthy();
+      expect(card.getByText("Hadiah")).toBeTruthy();
     }
+    expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    expect(screen.getByText("2/20")).toBeTruthy();
     expect(
       screen.getByText(
-        "Satu cabang untuk setiap lomba yang diikuti peserta, sebanyak-banyaknya 20. Daftar cabang terkunci setelah lomba tayang.",
+        "Satu cabang untuk setiap lomba yang diikuti peserta. Daftar cabang terkunci setelah lomba tayang.",
       ),
     ).toBeTruthy();
   });
@@ -264,6 +284,24 @@ describe("the hosted cabang editor", () => {
     expect(screen.queryByText(/must be in the future/)).toBeNull();
   });
 
+  it("puts the prize lock reason the prizes editor reports in the info beside Hadiah", async () => {
+    const correctionsOnly =
+      "Setelah lomba terbit, hadiah hanya bisa ditambah, nominalnya dinaikkan, atau judulnya diperbaiki.";
+    stubRoutes(TWO_CABANG, {
+      locked: true,
+      prizesAnswer: () => jsonAnswer({ prizes: [], locked: true, correctionsOnly: true }),
+    });
+    await mountEditor();
+
+    await waitFor(() =>
+      expect(
+        cabangCard(1)
+          .getAllByRole("tooltip")
+          .some((tooltip) => tooltip.textContent?.includes(correctionsOnly)),
+      ).toBe(true),
+    );
+  });
+
   it("locks the list and the waves of a published competition", async () => {
     stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();
@@ -271,7 +309,11 @@ describe("the hosted cabang editor", () => {
     const card = cabangCard(1);
     const isDisabled = (element: HTMLElement) =>
       (element as HTMLButtonElement | HTMLInputElement).disabled;
-    expect(screen.queryByRole("button", { name: "Tambah cabang" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tambah cabang lomba" })).toBeNull();
+    const tooltipTexts = screen.getAllByRole("tooltip").map((tooltip) => tooltip.textContent);
+    expect(
+      tooltipTexts.some((text) => text?.includes("Daftar cabang terkunci setelah terbit")),
+    ).toBe(true);
     expect(screen.queryByRole("button", { name: "Hapus cabang 1" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hapus cabang 2" })).toBeNull();
     expect({
@@ -281,10 +323,9 @@ describe("the hosted cabang editor", () => {
       firstAmount: isDisabled(card.getByLabelText(/^Biaya \(rupiah\) 1/)),
       firstEnd: isDisabled(card.getByLabelText(/^Sampai tanggal 1/)),
       secondAmount: isDisabled(card.getByLabelText(/^Biaya \(rupiah\) 2/)),
-      untilClose: isDisabled(card.getByRole("checkbox", { name: "sampai pendaftaran ditutup" })),
       removeWave: isDisabled(card.getByRole("button", { name: "Hapus gelombang 1" })),
       addWave: isDisabled(card.getByRole("button", { name: "Tambah gelombang" })),
-      minimum: isDisabled(card.getByLabelText(/^Minimum peserta/)),
+      minimum: (card.getByLabelText(/^Minimum peserta/) as HTMLInputElement).readOnly,
       title: isDisabled(card.getByLabelText(/^Nama cabang/)),
     }).toEqual({
       mode: true,
@@ -293,7 +334,6 @@ describe("the hosted cabang editor", () => {
       firstAmount: true,
       firstEnd: true,
       secondAmount: true,
-      untilClose: true,
       removeWave: true,
       addWave: true,
       minimum: true,
@@ -304,8 +344,8 @@ describe("the hosted cabang editor", () => {
   describe("the minimum of a published cabang", () => {
     const ONLY_LOWERED = "Minimum peserta hanya bisa diturunkan.";
     const CLOSED_LINE = "Minimum peserta tidak bisa diubah setelah pendaftaran cabang ditutup.";
-    const DRAFT_HELP =
-      "Kosongkan bila tidak ada minimum. Satu peserta individu atau satu tim dihitung satu pendaftaran.";
+    const MINIMUM_HINT =
+      "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.";
 
     const minimumInput = (number: number) =>
       cabangCard(number).getByLabelText(/^Minimum peserta/) as HTMLInputElement;
@@ -314,21 +354,27 @@ describe("the hosted cabang editor", () => {
       fireEvent.change(minimumInput(number), { target: { value } });
     };
 
+    // The closing reason sits in the ⓘ beside the label, which the field points at.
+    const closingReasonOf = (number: number): boolean => {
+      const ids = minimumInput(number).getAttribute("aria-describedby")?.split(" ") ?? [];
+      return ids.some((id) => document.getElementById(id)?.textContent?.includes(CLOSED_LINE));
+    };
+
     const loweringMessageShown = (number: number): boolean =>
       cabangCard(number).queryByText(ONLY_LOWERED) !== null;
 
-    it("keeps the minimum of an open cabang editable and the other one disabled with the closing line", async () => {
+    it("keeps the minimum of an open cabang editable and the other one read-only with the closing line", async () => {
       stubRoutes(TWO_CABANG, { locked: true, minimumLowerableCategoryIds: ["cat_1"] });
       await mountEditor();
 
       expect({
-        biologiDisabled: minimumInput(1).disabled,
-        fisikaDisabled: minimumInput(2).disabled,
-        closingLineInFisika: cabangCard(2).queryByText(CLOSED_LINE) !== null,
-        closingLineInBiologi: cabangCard(1).queryByText(CLOSED_LINE) !== null,
+        biologiReadOnly: minimumInput(1).readOnly,
+        fisikaReadOnly: minimumInput(2).readOnly,
+        closingLineInFisika: closingReasonOf(2),
+        closingLineInBiologi: closingReasonOf(1),
       }).toEqual({
-        biologiDisabled: false,
-        fisikaDisabled: true,
+        biologiReadOnly: false,
+        fisikaReadOnly: true,
         closingLineInFisika: true,
         closingLineInBiologi: false,
       });
@@ -426,11 +472,11 @@ describe("the hosted cabang editor", () => {
       typeMinimum(1, "9");
 
       expect({
-        disabled: minimumInput(1).disabled,
-        help: cabangCard(1).queryByText(DRAFT_HELP) !== null,
+        readOnly: minimumInput(1).readOnly,
+        hint: cabangCard(1).queryByText(MINIMUM_HINT) !== null,
         message: loweringMessageShown(1),
         blocksSave: cabangPart().blocksSave,
-      }).toEqual({ disabled: false, help: true, message: false, blocksSave: false });
+      }).toEqual({ readOnly: false, hint: true, message: false, blocksSave: false });
     });
   });
 
@@ -438,14 +484,14 @@ describe("the hosted cabang editor", () => {
     const calls = stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang lomba" }));
 
     const prizeUrls = calls.map((call) => call.url).filter((url) => url.includes("/prizes"));
     const newCard = cabangCard(3);
     expect(prizeUrls).toContain(`/api/v1/competitions/${COMPETITION_ID}/prizes?categoryId=cat_1`);
     expect(prizeUrls).toContain(`/api/v1/competitions/${COMPETITION_ID}/prizes?categoryId=cat_2`);
     expect(newCard.getByText("Simpan cabang ini dulu untuk mengisi hadiahnya.")).toBeTruthy();
-    expect(newCard.queryByRole("heading", { name: "Hadiah" })).toBeNull();
+    expect(screen.getAllByRole("tab")[2]?.getAttribute("aria-selected")).toBe("true");
     expect(cabangPart().label).toBe("Cabang lomba");
     expect(reportedParts.has("cabang")).toBe(true);
   });
@@ -454,7 +500,7 @@ describe("the hosted cabang editor", () => {
     stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    const inputs = screen.getAllByLabelText(/^Tautan grup peserta/) as HTMLInputElement[];
+    const inputs = screen.getAllByLabelText(/^Tautan grup/) as HTMLInputElement[];
     expect(inputs.map((input) => input.type)).toEqual(["url", "url"]);
     expect(screen.getAllByText(SEVERAL_CABANG_GROUP_LINK_HELP)).toHaveLength(2);
   });
@@ -463,8 +509,8 @@ describe("the hosted cabang editor", () => {
     stubRoutes([{ ...BIOLOGI, groupLink: "https://t.me/stored" }, FISIKA]);
     await mountEditor();
 
-    const first = cabangCard(1).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
-    const second = cabangCard(2).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    const first = cabangCard(1).getByLabelText(/^Tautan grup/) as HTMLInputElement;
+    const second = cabangCard(2).getByLabelText(/^Tautan grup/) as HTMLInputElement;
     expect({ first: first.value, second: second.value }).toEqual({
       first: "https://t.me/stored",
       second: "",
@@ -475,7 +521,7 @@ describe("the hosted cabang editor", () => {
     const calls = stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup peserta/), {
+    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup/), {
       target: { value: "https://t.me/abc" },
     });
     const result = await saveCabangPart();
@@ -495,7 +541,7 @@ describe("the hosted cabang editor", () => {
     const calls = stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();
 
-    const input = cabangCard(1).getByLabelText(/^Tautan grup peserta/) as HTMLInputElement;
+    const input = cabangCard(1).getByLabelText(/^Tautan grup/) as HTMLInputElement;
     const wasDisabled = input.disabled;
     fireEvent.change(input, { target: { value: "https://t.me/abc" } });
     await saveCabangPart();
@@ -511,7 +557,7 @@ describe("the hosted cabang editor", () => {
   });
 
   it("marks the group link field with the message of a refusal", async () => {
-    const message = "Tautan grup peserta harus diawali http:// atau https://.";
+    const message = "Tautan grup harus diawali http:// atau https://.";
     stubRoutes(TWO_CABANG, {
       putAnswer: () =>
         jsonAnswer(
@@ -527,12 +573,12 @@ describe("the hosted cabang editor", () => {
     });
     await mountEditor();
 
-    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup peserta/), {
+    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup/), {
       target: { value: "chat.example/g" },
     });
     const result = await saveCabangPart();
 
-    const field = cabangCard(1).getByLabelText(/^Tautan grup peserta/);
+    const field = cabangCard(1).getByLabelText(/^Tautan grup/);
     expect(result).toEqual({ ok: false, errorMessage: message });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(cabangCard(1).getByText(message)).toBeTruthy();
@@ -544,15 +590,17 @@ describe("the hosted cabang editor with one cabang", () => {
     stubRoutes([BIOLOGI]);
     await mountEditor("user_owner", "Detail lomba");
 
-    const card = within(screen.getByRole("article", { name: "Detail lomba" }));
+    const card = within(screen.getByRole("group", { name: "Detail lomba" }));
     expect(screen.queryByRole("heading", { name: "Cabang lomba" })).toBeNull();
     expect(screen.queryByText(/^Satu cabang untuk setiap lomba/)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Cabang 1" })).toBeNull();
-    expect(screen.queryByRole("article", { name: "Cabang 1" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Cabang 1" })).toBeNull();
     expect(screen.queryByLabelText(/^Nama cabang/)).toBeNull();
     expect(screen.queryByLabelText(/^Deskripsi cabang/)).toBeNull();
-    expect(card.getByLabelText(/^Deskripsi singkat/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tambah cabang" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Detail lomba" })).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(card.getByLabelText(/^Deskripsi/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tambah cabang lomba" })).toBeTruthy();
     await waitFor(() => expect(cabangPart().label).toBe("Detail lomba"));
   });
 
@@ -560,8 +608,7 @@ describe("the hosted cabang editor with one cabang", () => {
     stubRoutes([BIOLOGI]);
     await mountEditor("user_owner", "Detail lomba");
 
-    await screen.findByRole("heading", { name: "Hadiah" });
-    expect(reportedParts.get("prizes:cat_1")?.label).toBe("Hadiah");
+    await waitFor(() => expect(reportedParts.get("prizes:cat_1")?.label).toBe("Hadiah"));
 
     cleanup();
     reportedParts.clear();
@@ -573,9 +620,9 @@ describe("the hosted cabang editor with one cabang", () => {
         </CompetitionEditorPartsContext.Provider>
       </UIPrimitivesProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah cabang lomba" }));
 
-    const card = within(screen.getByRole("article", { name: "Detail lomba" }));
+    const card = within(screen.getByRole("group", { name: "Detail lomba" }));
     expect(card.getByText("Simpan detail lomba dulu untuk mengisi hadiahnya.")).toBeTruthy();
     expect(screen.queryByText("Simpan cabang ini dulu untuk mengisi hadiahnya.")).toBeNull();
   });
@@ -585,7 +632,7 @@ describe("the hosted cabang editor with one cabang", () => {
     await mountEditor("user_owner", "Detail lomba");
 
     fireEvent.change(
-      within(screen.getByRole("article", { name: "Detail lomba" })).getByLabelText(
+      within(screen.getByRole("group", { name: "Detail lomba" })).getByLabelText(
         /^Minimum peserta/,
       ),
       { target: { value: "7" } },
@@ -607,15 +654,15 @@ describe("the hosted cabang editor with one cabang", () => {
     stubRoutes([BIOLOGI]);
     await mountEditor("user_owner", "Detail lomba");
 
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang lomba" }));
 
     expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
-    expect(screen.queryByRole("article", { name: "Detail lomba" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Detail lomba" })).toBeNull();
     expect((cabangCard(1).getByLabelText(/^Nama cabang/) as HTMLInputElement).value).toBe(
       COMPETITION_TITLE,
     );
     expect((cabangCard(2).getByLabelText(/^Nama cabang/) as HTMLInputElement).value).toBe("");
-    expect(cabangCard(1).getByLabelText(/^Deskripsi cabang/)).toBeTruthy();
+    expect(cabangCard(1).getByLabelText(/^Deskripsi/)).toBeTruthy();
     expect(cabangPart().label).toBe("Cabang lomba");
   });
 

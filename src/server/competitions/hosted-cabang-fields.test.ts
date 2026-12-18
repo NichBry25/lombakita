@@ -253,7 +253,7 @@ describe("readHostedCategories", () => {
 
     expect(category!.groupLink).toBe(linkOfLength(2048));
     expect(refusalOf([rawCabang({ groupLink: linkOfLength(2049) })])).toEqual(
-      invalidValue("Tautan grup peserta terlalu panjang. Maksimal 2048 karakter.", [
+      invalidValue("Tautan grup terlalu panjang. Maksimal 2048 karakter.", [
         "categories.0.groupLink",
       ]),
     );
@@ -271,7 +271,7 @@ describe("readHostedCategories", () => {
 
     expect(refusals).toEqual(
       refusedLinks.map(() =>
-        invalidValue("Tautan grup peserta harus diawali http:// atau https://.", [
+        invalidValue("Tautan grup harus diawali http:// atau https://.", [
           "categories.0.groupLink",
         ]),
       ),
@@ -280,7 +280,7 @@ describe("readHostedCategories", () => {
 
   it("refuses a group link that is not text with the text message", () => {
     expect(refusalOf([rawCabang({ groupLink: 5 })])).toEqual(
-      invalidValue("Tautan grup peserta harus berupa teks.", ["categories.0.groupLink"]),
+      invalidValue("Tautan grup harus berupa teks.", ["categories.0.groupLink"]),
     );
   });
 });

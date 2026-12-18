@@ -112,6 +112,7 @@ import {
 } from "@/server/competitions/competition-public-service";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import {
+  countOpenTakedownRequests,
   releaseRepostLinks,
   REPOST_MODERATION_AUDIT_EVENTS,
   takedownRepostForReports,
@@ -914,8 +915,23 @@ describeDb("the takedown request of a repost (real database)", () => {
       if (!relabelledRow) throw new Error("No contact row");
       await seedStaff(tx);
 
-      const queue = await reply(await queueRoute());
+      const queue = await reply(
+        await queueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/takedown-requests"),
+        ),
+      );
       const queued = queue.body.queue.requests.find((request) => request.id === requested.body.id);
+      const requestsPage = await reply(
+        await queueRoute(
+          new Request(
+            "https://lombakita.test/api/platform-ops/reposts/takedown-requests?section=requests&page=1",
+          ),
+        ),
+      );
+      expect(requestsPage.body).toEqual({
+        queue: { requests: queue.body.queue.requests.slice(0, 20), takenDown: [] },
+        total: queue.body.queue.requests.length,
+      });
       const decided = await decide(requested.body.id, {
         action: "remove_contact",
         note: null,
@@ -1002,6 +1018,33 @@ describeDb("the takedown request of a repost (real database)", () => {
 // ── Staff decisions on a request ─────────────────────────────────────────────────────────────
 
 describeDb("the staff decision on a takedown request (real database)", () => {
+  it("the count of open requests rises with each request and falls when staff take the repost down", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane);
+      const countBefore = await countOpenTakedownRequests(staff.id, tx);
+
+      const whole = await requestTakedown(competitionId, { scope: "whole_listing" });
+      await requestTakedown(
+        competitionId,
+        { scope: "whole_listing" },
+        REQUESTER_IP,
+        "kontak.panitia@contoh.test",
+      );
+      const countWhileOpen = await countOpenTakedownRequests(staff.id, tx);
+      const decided = await decide(whole.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+      const countAfterTakedown = await countOpenTakedownRequests(staff.id, tx);
+
+      expect(decided.status).toBe(200);
+      expect(countWhileOpen).toBe(countBefore + 2);
+      expect(countAfterTakedown).toBe(countBefore);
+    });
+  });
+
   it("take down on a request", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);
@@ -1332,7 +1375,11 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const downRequest = await requestTakedown(downId);
       await decide(downRequest.body.id, { action: "take_down", note: STAFF_NOTE });
 
-      const queue = await reply(await queueRoute());
+      const queue = await reply(
+        await queueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/takedown-requests"),
+        ),
+      );
 
       expect(queue.status).toBe(200);
       const listed = queue.body.queue.requests.filter(

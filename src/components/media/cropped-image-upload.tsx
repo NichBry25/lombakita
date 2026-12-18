@@ -39,11 +39,15 @@ export function CroppedImageUpload({
   currentUrl,
   copy,
   preview,
+  controls = "buttons",
 }: {
   expectedUserId: string;
   currentUrl: string | null;
   copy: CroppedImageUploadCopy;
   preview: ReactNode;
+  // "icons" draws round icon buttons named by uploadLabel and leaves the hint to the caller, who
+  // shows it in an ⓘ beside the field's label.
+  controls?: "buttons" | "icons";
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -106,21 +110,55 @@ export function CroppedImageUpload({
     router.refresh();
   };
 
+  const filePicker = (
+    // The visible button is the real control. This input is only its file picker, so it is kept
+    // out of the tab order rather than sitting there unlabeled.
+    <input
+      ref={inputRef}
+      type="file"
+      accept={ACCEPT}
+      className="pf-visually-hidden"
+      tabIndex={-1}
+      aria-hidden="true"
+      onChange={(e) => onFile(e.target.files?.[0])}
+    />
+  );
+
+  // The preview itself opens the file picker, and lights up on hover to say so. Only a stored
+  // image gets a control of its own: its delete button.
+  if (controls === "icons") {
+    return (
+      <>
+        {filePicker}
+        <button
+          type="button"
+          className="pf-media-pick"
+          aria-label={copy.uploadLabel}
+          disabled={isRemoving}
+          onClick={() => inputRef.current?.click()}
+        >
+          {preview}
+        </button>
+        {currentUrl && (
+          <div className="pf-media-icon-actions">
+            <IconButton
+              icon="trash"
+              label={copy.removeLabel}
+              variant="outline"
+              loading={isRemoving}
+              onClick={onRemove}
+            />
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       {preview}
       <div className="pf-media-actions">
-        {/* The visible Button is the real control; this input is only its file picker, so it is
-            kept out of the tab order rather than sitting there unlabeled. */}
-        <input
-          ref={inputRef}
-          type="file"
-          accept={ACCEPT}
-          className="pf-visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => onFile(e.target.files?.[0])}
-        />
+        {filePicker}
         <Button
           type="button"
           variant="outline"

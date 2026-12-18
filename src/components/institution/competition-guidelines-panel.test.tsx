@@ -14,23 +14,21 @@ vi.mock("next/link", () => {
   };
 });
 
-import { COMPETITION_GUIDELINES_INTRO } from "@/components/competitions/competition-guidelines-list";
+import { COMPETITION_GUIDELINES_SHORT_LINE } from "@/components/institution/competition-guidelines-card";
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
-import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
 
 const html = renderToStaticMarkup(<CompetitionGuidelinesPanel />);
 
 describe("CompetitionGuidelinesPanel", () => {
-  it("names its section by the Pedoman kompetisi heading", () => {
+  it("names its section by the Pedoman lomba heading", () => {
     expect(html).toContain('<section aria-labelledby="competition-guidelines-heading"');
     expect(html).toContain('class="ui-panel stack-sm"');
-    expect(html).toContain('<h3 id="competition-guidelines-heading">Pedoman kompetisi</h3>');
+    expect(html).toContain('<h3 id="competition-guidelines-heading">Pedoman lomba</h3>');
   });
 
-  it("shows the intro and every guideline in module order", () => {
-    expect(html).toContain(`<p>${COMPETITION_GUIDELINES_INTRO}</p>`);
-    const items = [...html.matchAll(/<li>(.*?)<\/li>/g)].map(([, text]) => text);
-    expect(items).toEqual(COMPETITION_GUIDELINES.map((guideline) => guideline.text));
+  it("says in one line what the guidelines are and leaves the list to the guide page", () => {
+    expect(html).toContain(COMPETITION_GUIDELINES_SHORT_LINE);
+    expect(html).not.toContain("<li>");
   });
 
   it("links the guidelines section of the guide", () => {

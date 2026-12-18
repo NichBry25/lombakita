@@ -16,10 +16,18 @@ import {
   FormTextarea,
   Icon,
   IconButton,
+  InfoHint,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { PersonalDataCard, type PersonalDataValues } from "./personal-data-card";
 import { ProfileCollectionsEditor } from "./profile-collections-editor";
-import { AvatarUpload, BannerUpload, ResumeSection } from "./profile-media-controls";
+import {
+  AVATAR_HINT,
+  AvatarUpload,
+  BANNER_HINT,
+  BannerUpload,
+  ResumeSection,
+} from "./profile-media-controls";
 
 // A key "<code>.<field>" holds the sentence for a refusal about one field.
 const PROFILE_ERROR_COPY: Partial<Record<string, string>> = {
@@ -47,6 +55,8 @@ const refusalCopyKey = (
 type Props = {
   profile: OwnerProfileResponse;
   expectedUserId: string;
+  // The private fields of a candidate, or null for an account that has none to edit.
+  personalData: PersonalDataValues | null;
 };
 
 const fieldValue = (f: ProfileFieldValue<string | number>): string => {
@@ -92,7 +102,7 @@ function FieldInput({
   );
 }
 
-export function ProfileEditShell({ profile, expectedUserId }: Props) {
+export function ProfileEditShell({ profile, expectedUserId, personalData }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
   // The profile page titles itself with the saved display name, or the handle when there is none.
@@ -179,12 +189,14 @@ export function ProfileEditShell({ profile, expectedUserId }: Props) {
 
   return (
     <div className="profile-edit">
+      {personalData ? (
+        <PersonalDataCard expectedUserId={expectedUserId} initial={personalData} />
+      ) : null}
+
       <form className="profile-edit-form" onSubmit={handleSubmit}>
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>Alamat profil publik</h2>
-            </div>
+        <section className="page-card">
+          <div className="page-card-head">
+            <h2>Alamat profil publik</h2>
           </div>
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="profile-username" required>
@@ -199,28 +211,36 @@ export function ProfileEditShell({ profile, expectedUserId }: Props) {
           </div>
         </section>
 
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>Identitas publik</h2>
+        <section className="page-card">
+          <div className="page-card-head">
+            <h2>Identitas publik</h2>
+          </div>
+          <div className="pf-identity-media">
+            <BannerUpload expectedUserId={expectedUserId} currentUrl={currentBannerUrl} />
+            <div className="pf-identity-media-row">
+              <AvatarUpload expectedUserId={expectedUserId} currentUrl={currentAvatarUrl} />
+              <p className="pf-identity-media-labels">
+                <span>
+                  <FormLabelText optional>Foto profil</FormLabelText>
+                  <InfoHint text={AVATAR_HINT} label="Info foto profil" />
+                </span>
+                <span>
+                  <FormLabelText optional>Sampul profil</FormLabelText>
+                  <InfoHint text={BANNER_HINT} label="Info sampul profil" />
+                </span>
+              </p>
             </div>
           </div>
-          <FieldInput
-            label="Nama tampil"
-            name="displayName"
-            value={displayName}
-            onChange={setDisplayName}
-          />
+          <div className="pf-field-pair">
+            <FieldInput
+              label="Nama tampil"
+              name="displayName"
+              value={displayName}
+              onChange={setDisplayName}
+            />
+            <FieldInput label="Lokasi" name="location" value={location} onChange={setLocation} />
+          </div>
           <FieldInput label="Bio" name="bio" value={bio} onChange={setBio} multiline />
-          <FieldInput label="Lokasi" name="location" value={location} onChange={setLocation} />
-          <div className="form-field profile-edit-field">
-            <FormLabelText optional>Foto profil</FormLabelText>
-            <AvatarUpload expectedUserId={expectedUserId} currentUrl={currentAvatarUrl} />
-          </div>
-          <div className="form-field profile-edit-field">
-            <FormLabelText optional>Sampul profil</FormLabelText>
-            <BannerUpload expectedUserId={expectedUserId} currentUrl={currentBannerUrl} />
-          </div>
         </section>
       </form>
 

@@ -65,20 +65,20 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.0</span>");
-    expect(html).toContain("<span>Berlaku sejak 9 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 9 Desember 2026</span>");
+    expect(html).toContain("<span>Versi 2.1</span>");
+    expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 16 Desember 2026</span>");
   });
 
-  it("names Anthropic as a recipient and says what the Isi dari postingan button sends and keeps", () => {
+  it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
     const html = renderPage();
 
     expect(html).toContain(
       "Anthropic, yang membaca keterangan, gambar poster, dokumen, dan halaman situs info lomba " +
-        "ketika Anda memakai tombol Isi dari postingan atau Isi dari poster atau buku panduan;",
+        "ketika Anda memakai tombol Isian AI;",
     );
     expect(html).toContain(
-      "Saat Anda memakai tombol Isi dari postingan, keterangan, gambar poster, dokumen yang " +
+      "Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, dokumen yang " +
         "Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic untuk " +
         "dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut. Dokumen dihapus " +
         "setelah dibaca, atau paling lambat 2 hari setelah diunggah.",
@@ -136,7 +136,7 @@ describe("PrivacyPage", () => {
       expect(html).not.toContain("Ada satu jenis berkas");
       expect(html).not.toContain("Ada dua jenis berkas");
       expect(listItemsAfter(html, "<strong>Dihapus otomatis.</strong>")).toEqual([
-        "dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi berakhir.",
+        "dokumen yang diminta penyelenggara pada sebuah lomba, 90 hari setelah lomba berakhir.",
         "email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.",
       ]);
     });
@@ -146,7 +146,7 @@ describe("PrivacyPage", () => {
 
       expect(html).toContain(
         "<strong>Catatan penghapusan peserta.</strong> Jika penyelenggara menghapus Anda dari " +
-          "sebuah kompetisi, kami menyimpan catatan penghapusan itu: nama Anda saat itu, " +
+          "sebuah lomba, kami menyimpan catatan penghapusan itu: nama Anda saat itu, " +
           "penyelenggara yang menghapus, alasan, dan waktunya. Catatan ini disimpan tanpa batas " +
           "waktu dan dapat dibaca oleh tim Lombakita. Jika akun Anda dihapus, nama Anda pada " +
           "catatan itu diganti dengan keterangan bahwa akun telah dihapus.",
@@ -173,9 +173,9 @@ describe("PrivacyPage", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "<strong>Berkas ruang kerja.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi " +
-          "sebuah ruang kerja adalah milik ruang kerja itu, bukan milik satu akun. Berkas ini " +
-          "tersimpan selama ruang kerjanya ada. Jika ruang kerja hanya dikelola satu akun dan " +
+        "<strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi " +
+          "sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas ini " +
+          "tersimpan selama institusinya ada. Jika institusi hanya dikelola satu akun dan " +
           "akun itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS " +
           "yang masih dirujuk catatan pembayaran.",
       );
@@ -198,14 +198,14 @@ describe("PrivacyPage", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "Jika Anda pemilik terakhir sebuah ruang kerja yang masih memiliki anggota lain, " +
-          "kepemilikannya perlu dipindahkan terlebih dahulu. Ruang kerja yang hanya Anda kelola " +
+        "Jika Anda pemilik terakhir sebuah institusi yang masih memiliki anggota lain, " +
+          "kepemilikannya perlu dipindahkan terlebih dahulu. Institusi yang hanya Anda kelola " +
           "dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan " +
-          "kompetisinya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. " +
-          "Permintaan Anda perlu menunggu jika ruang kerja itu masih memiliki bukti transfer " +
+          "lombanya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. " +
+          "Permintaan Anda perlu menunggu jika institusi itu masih memiliki bukti transfer " +
           "yang menunggu pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih " +
-          "terbuka. Jika ruang kerja lain yang Anda ikuti masih memakai nama bawaannya atau " +
-          "alamat yang sama dengan nama pengguna Anda, nama atau alamat ruang kerja itu perlu " +
+          "terbuka. Jika institusi lain yang Anda ikuti masih memakai nama bawaannya atau " +
+          "alamat yang sama dengan nama pengguna Anda, nama atau alamat institusi itu perlu " +
           "diganti terlebih dahulu. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu " +
           "perlu didaftarkan atau dibubarkan terlebih dahulu.",
       );
@@ -271,9 +271,9 @@ describe("PrivacyPage", () => {
   describe("§10, the contact persons a host lists for a competition", () => {
     it("says the contacts are public on the competition page and can appear in search engines", () => {
       expect(renderPage()).toContain(
-        "Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak " +
+        "Saat menerbitkan lomba, penyelenggara mencantumkan satu sampai sepuluh kontak " +
           "panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. Kontak itu " +
-          "tampil untuk semua orang di halaman kompetisi tersebut, termasuk pengunjung yang belum " +
+          "tampil untuk semua orang di halaman lomba tersebut, termasuk pengunjung yang belum " +
           "masuk, dan dapat muncul di mesin pencari. Penyelenggara hanya boleh mencantumkan orang " +
           "yang sudah setuju kontaknya tampil.",
       );
@@ -292,21 +292,21 @@ describe("PrivacyPage", () => {
 
       expect(html).toContain(
         "Orang yang tercantum sebagai kontak panitia dapat meminta tim Lombakita menghapus " +
-          "kontaknya lewat laporan pada halaman kompetisi. Jika sebuah akun dihapus, kontak " +
+          "kontaknya lewat laporan pada halaman lomba. Jika sebuah akun dihapus, kontak " +
           "panitia yang memakai nomor ponsel dari pendaftaran penyelenggara akun itu yang sudah " +
           "disetujui, atau, untuk penyelenggara terverifikasi, dari pendaftaran penyelenggara " +
-          "mana pun milik akun itu, dihapus dari setiap kompetisi yang memakainya.",
+          "mana pun milik akun itu, dihapus dari setiap lomba yang memakainya.",
       );
       expect(html).not.toContain("pemilik atau staf");
     });
 
-    it("says what the poster and guidebook button sends to Anthropic and keeps", () => {
+    it("says what the Isian AI button of the lomba form sends to Anthropic and keeps", () => {
       expect(renderPage()).toContain(
-        "Saat penyelenggara memakai tombol Isi dari poster atau buku panduan, gambar poster " +
-          "kompetisinya, dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya " +
+        "Saat penyelenggara memakai tombol Isian AI di formulir lomba, gambar poster " +
+          "lombanya, dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya " +
           "dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan teks situs tersebut. " +
           "Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah. Setiap " +
-          "pembacaan dihitung dalam batas pemakaian yang sama dengan tombol Isi dari postingan.",
+          "pembacaan dihitung dalam batas pemakaian yang sama dengan pembacaan di formulir repost.",
       );
     });
 
@@ -315,7 +315,7 @@ describe("PrivacyPage", () => {
       const paragraph =
         "Setelah hasil sebuah cabang diumumkan, nama peserta atau nama tim beserta nama anggota " +
         "tim yang ditandai penyelenggara sebagai pemenang, beserta peringkatnya, tampil di " +
-        "halaman kompetisi untuk umum. Peringkat lain tidak ditampilkan. Jika akun pemenang " +
+        "halaman lomba untuk umum. Peringkat lain tidak ditampilkan. Jika akun pemenang " +
         "dihapus, namanya tidak lagi ditampilkan.";
       const sectionStart = html.indexOf('id="kontak-penyelenggara"');
       const sectionEnd = html.indexOf('id="data-penyelenggara-pemeriksaan-centang"');
@@ -369,13 +369,13 @@ describe("PrivacyPage", () => {
           "tahun sejak pencabutan, juga setelah akun itu dihapus. Email dan nomor aslinya tidak " +
           "ditulis di catatan ini, tetapi siapa pun yang memegang kuncinya dapat mencocokkan atau " +
           "menebaknya kembali. Catatan ini dipakai agar akun baru dengan email atau nomor yang " +
-          "sama diperiksa staf sebelum kompetisinya tayang, dan dihapus lebih awal jika staf " +
+          "sama diperiksa staf sebelum lombanya tayang, dan dihapus lebih awal jika staf " +
           "memulihkan status tepercaya akun itu.",
       );
       expect(html).toContain(
         "Selama 90 hari setelah pencabutan itu, penyelenggara baru yang menjadi tepercaya lewat " +
           "email di domain organisasi yang sama ditampilkan kepada staf untuk diperiksa, dengan " +
-          "nama, email akun dan email organisasinya. Kompetisi mereka tetap langsung tayang.",
+          "nama, email akun dan email organisasinya. Lomba mereka tetap langsung tayang.",
       );
     });
 
@@ -397,7 +397,7 @@ describe("PrivacyPage", () => {
           "waktu konfirmasinya. Setiap kode yang kami kirim dicatat dalam bentuk teracak " +
           "bersama alamat tujuan, waktu pengiriman, dan jumlah percobaan yang salah, dan catatan " +
           "ini dihapus setelah lewat 24 jam, atau saat akun Anda dihapus. Email organisasi hanya " +
-          "dipakai untuk menentukan status tepercaya dan centang ruang kerja, dan hanya dilihat " +
+          "dipakai untuk menentukan status tepercaya dan centang institusi, dan hanya dilihat " +
           "staf Lombakita.",
       );
     });

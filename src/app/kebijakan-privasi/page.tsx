@@ -75,7 +75,7 @@ export default function PrivacyPage() {
               <a href="#hak-anda">Hak Anda</a>
             </li>
             <li>
-              <a href="#kontak-penyelenggara">Kontak penyelenggara pada halaman kompetisi</a>
+              <a href="#kontak-penyelenggara">Kontak penyelenggara pada halaman lomba</a>
             </li>
             <li>
               <a href="#data-penyelenggara-pemeriksaan-centang">
@@ -83,7 +83,7 @@ export default function PrivacyPage() {
               </a>
             </li>
             <li>
-              <a href="#laporan-pemeriksaan-kompetisi">Laporan dan pemeriksaan kompetisi</a>
+              <a href="#laporan-pemeriksaan-kompetisi">Laporan dan pemeriksaan lomba</a>
             </li>
             <li>
               <a href="#info-lomba-pihak-lain">Info lomba dari pihak lain</a>
@@ -137,8 +137,8 @@ export default function PrivacyPage() {
           </h2>
           <p>
             Saat mendaftar, setiap akun mengisi nama lengkap, nomor telepon, status saat ini, dan
-            tanggal lahir. Saat Anda mulai menyelenggarakan kompetisi, nama dan nomor ponsel itu
-            juga dipakai sebagai data penyelenggara Anda.
+            tanggal lahir. Saat Anda mulai menyelenggarakan lomba, nama dan nomor ponsel itu juga
+            dipakai sebagai data penyelenggara Anda.
           </p>
           <p>
             Profil publik Anda dapat memuat nama tampilan, nomor telepon, foto profil, sampul,
@@ -167,7 +167,7 @@ export default function PrivacyPage() {
             <li>berkas sertifikasi pada profil Anda;</li>
             <li>logo dan sampul institusi, untuk akun penyelenggara;</li>
             <li>gambar QRIS pembayaran yang diunggah penyelenggara;</li>
-            <li>dokumen yang diminta penyelenggara pada sebuah kompetisi;</li>
+            <li>dokumen yang diminta penyelenggara pada sebuah lomba;</li>
             <li>dokumen verifikasi institusi dan dokumen verifikasi penyelenggara;</li>
             <li>bukti transfer, termasuk bukti transfer yang pernah Anda kirim sebelumnya.</li>
           </ul>
@@ -183,8 +183,7 @@ export default function PrivacyPage() {
           </p>
           <ul className="document-list bullet-list">
             <li>
-              dokumen yang diminta penyelenggara pada sebuah kompetisi, 90 hari setelah kompetisi
-              berakhir.
+              dokumen yang diminta penyelenggara pada sebuah lomba, 90 hari setelah lomba berakhir.
             </li>
             <li>
               email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.
@@ -203,11 +202,11 @@ export default function PrivacyPage() {
             <li>dokumen verifikasi penyelenggara.</li>
           </ul>
           <p>
-            <strong>Berkas ruang kerja.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi
-            sebuah ruang kerja adalah milik ruang kerja itu, bukan milik satu akun. Berkas ini
-            tersimpan selama ruang kerjanya ada. Jika ruang kerja hanya dikelola satu akun dan akun
-            itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS yang
-            masih dirujuk catatan pembayaran.
+            <strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi
+            sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas ini tersimpan
+            selama institusinya ada. Jika institusi hanya dikelola satu akun dan akun itu dihapus,
+            berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS yang masih dirujuk
+            catatan pembayaran.
           </p>
           <p>
             Bukti transfer disimpan sebagai catatan keuangan selama masih diperlukan untuk keperluan
@@ -216,10 +215,10 @@ export default function PrivacyPage() {
           </p>
           <p>
             <strong>Catatan penghapusan peserta.</strong> Jika penyelenggara menghapus Anda dari
-            sebuah kompetisi, kami menyimpan catatan penghapusan itu: nama Anda saat itu,
-            penyelenggara yang menghapus, alasan, dan waktunya. Catatan ini disimpan tanpa batas
-            waktu dan dapat dibaca oleh tim Lombakita. Jika akun Anda dihapus, nama Anda pada
-            catatan itu diganti dengan keterangan bahwa akun telah dihapus.
+            sebuah lomba, kami menyimpan catatan penghapusan itu: nama Anda saat itu, penyelenggara
+            yang menghapus, alasan, dan waktunya. Catatan ini disimpan tanpa batas waktu dan dapat
+            dibaca oleh tim Lombakita. Jika akun Anda dihapus, nama Anda pada catatan itu diganti
+            dengan keterangan bahwa akun telah dihapus.
           </p>
           <p>
             <strong>Cadangan.</strong> Basis data kami menyimpan riwayat perubahan selama 6 jam
@@ -248,15 +247,12 @@ export default function PrivacyPage() {
             <li>Railway, tempat proses latar belakang seperti pengiriman email dijalankan;</li>
             <li>Cloudflare R2, tempat berkas disimpan;</li>
             <li>Resend, yang mengirimkan email dari layanan ini dan menerima alamat tujuannya;</li>
-            <li>
-              Meilisearch, mesin pencarian yang memuat data kompetisi yang memang sudah publik;
-            </li>
+            <li>Meilisearch, mesin pencarian yang memuat data lomba yang memang sudah publik;</li>
             <li>Redis, untuk antrean pekerjaan dan pembatasan laju permintaan;</li>
             <li>Sentry, yang menerima laporan galat teknis ketika terjadi kesalahan sistem;</li>
             <li>
               Anthropic, yang membaca keterangan, gambar poster, dokumen, dan halaman situs info
-              lomba ketika Anda memakai tombol Isi dari postingan atau Isi dari poster atau buku
-              panduan;
+              lomba ketika Anda memakai tombol Isian AI;
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -324,16 +320,16 @@ export default function PrivacyPage() {
             apa adanya sebagai catatan pembayaran.
           </p>
           <p>
-            Jika Anda pemilik terakhir sebuah ruang kerja yang masih memiliki anggota lain,
-            kepemilikannya perlu dipindahkan terlebih dahulu. Ruang kerja yang hanya Anda kelola
+            Jika Anda pemilik terakhir sebuah institusi yang masih memiliki anggota lain,
+            kepemilikannya perlu dipindahkan terlebih dahulu. Institusi yang hanya Anda kelola
             dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan
-            kompetisinya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. Permintaan
-            Anda perlu menunggu jika ruang kerja itu masih memiliki bukti transfer yang menunggu
+            lombanya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. Permintaan Anda
+            perlu menunggu jika institusi itu masih memiliki bukti transfer yang menunggu
             pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih terbuka. Jika
-            ruang kerja lain yang Anda ikuti masih memakai nama bawaannya atau alamat yang sama
-            dengan nama pengguna Anda, nama atau alamat ruang kerja itu perlu diganti terlebih
-            dahulu. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau
-            dibubarkan terlebih dahulu.
+            institusi lain yang Anda ikuti masih memakai nama bawaannya atau alamat yang sama dengan
+            nama pengguna Anda, nama atau alamat institusi itu perlu diganti terlebih dahulu. Jika
+            Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau dibubarkan
+            terlebih dahulu.
           </p>
           <p>
             Email organisasi Anda dilepas, sehingga dapat dipakai akun lain. Catatan pencabutan
@@ -348,14 +344,14 @@ export default function PrivacyPage() {
 
         <section className="stack-md document-clause">
           <h2 id="kontak-penyelenggara" className="section-title">
-            10. Kontak penyelenggara pada halaman kompetisi
+            10. Kontak penyelenggara pada halaman lomba
           </h2>
           <p>
-            Saat menerbitkan kompetisi, penyelenggara mencantumkan satu sampai sepuluh kontak
-            panitia, masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. Kontak itu
-            tampil untuk semua orang di halaman kompetisi tersebut, termasuk pengunjung yang belum
-            masuk, dan dapat muncul di mesin pencari. Penyelenggara hanya boleh mencantumkan orang
-            yang sudah setuju kontaknya tampil.
+            Saat menerbitkan lomba, penyelenggara mencantumkan satu sampai sepuluh kontak panitia,
+            masing-masing dengan nama, nomor WhatsApp atau telepon, dan peran. Kontak itu tampil
+            untuk semua orang di halaman lomba tersebut, termasuk pengunjung yang belum masuk, dan
+            dapat muncul di mesin pencari. Penyelenggara hanya boleh mencantumkan orang yang sudah
+            setuju kontaknya tampil.
           </p>
           <p>
             Formulir kontak mengisi baris pertama lebih dulu dengan nomor ponsel dari data
@@ -364,23 +360,23 @@ export default function PrivacyPage() {
           </p>
           <p>
             Orang yang tercantum sebagai kontak panitia dapat meminta tim Lombakita menghapus
-            kontaknya lewat laporan pada halaman kompetisi. Jika sebuah akun dihapus, kontak panitia
+            kontaknya lewat laporan pada halaman lomba. Jika sebuah akun dihapus, kontak panitia
             yang memakai nomor ponsel dari pendaftaran penyelenggara akun itu yang sudah disetujui,
             atau, untuk penyelenggara terverifikasi, dari pendaftaran penyelenggara mana pun milik
-            akun itu, dihapus dari setiap kompetisi yang memakainya.
+            akun itu, dihapus dari setiap lomba yang memakainya.
           </p>
           <p>
             Setelah hasil sebuah cabang diumumkan, nama peserta atau nama tim beserta nama anggota
             tim yang ditandai penyelenggara sebagai pemenang, beserta peringkatnya, tampil di
-            halaman kompetisi untuk umum. Peringkat lain tidak ditampilkan. Jika akun pemenang
-            dihapus, namanya tidak lagi ditampilkan.
+            halaman lomba untuk umum. Peringkat lain tidak ditampilkan. Jika akun pemenang dihapus,
+            namanya tidak lagi ditampilkan.
           </p>
           <p>
-            Saat penyelenggara memakai tombol Isi dari poster atau buku panduan, gambar poster
-            kompetisinya, dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya dikirim
-            ke Anthropic untuk dibaca. Lombakita tidak menyimpan teks situs tersebut. Dokumen
-            dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah. Setiap pembacaan
-            dihitung dalam batas pemakaian yang sama dengan tombol Isi dari postingan.
+            Saat penyelenggara memakai tombol Isian AI di formulir lomba, gambar poster lombanya,
+            dokumen yang diunggahnya, dan teks halaman situs yang ditautkannya dikirim ke Anthropic
+            untuk dibaca. Lombakita tidak menyimpan teks situs tersebut. Dokumen dihapus setelah
+            dibaca, atau paling lambat 2 hari setelah diunggah. Setiap pembacaan dihitung dalam
+            batas pemakaian yang sama dengan pembacaan di formulir repost.
           </p>
         </section>
 
@@ -393,13 +389,13 @@ export default function PrivacyPage() {
             waktu konfirmasinya. Setiap kode yang kami kirim dicatat dalam bentuk teracak bersama
             alamat tujuan, waktu pengiriman, dan jumlah percobaan yang salah, dan catatan ini
             dihapus setelah lewat 24 jam, atau saat akun Anda dihapus. Email organisasi hanya
-            dipakai untuk menentukan status tepercaya dan centang ruang kerja, dan hanya dilihat
-            staf Lombakita.
+            dipakai untuk menentukan status tepercaya dan centang institusi, dan hanya dilihat staf
+            Lombakita.
           </p>
           <p>
-            Saat kompetisi pertama Anda diperiksa, staf melihat nama, nomor ponsel, dan email akun
-            Anda bersama isi draf kompetisi itu. Keputusan staf, termasuk pedoman yang belum
-            dipenuhi dan catatan staf, disimpan dan dikirim kepada Anda lewat kotak masuk dan email.
+            Saat lomba pertama Anda diperiksa, staf melihat nama, nomor ponsel, dan email akun Anda
+            bersama isi draf lomba itu. Keputusan staf, termasuk pedoman yang belum dipenuhi dan
+            catatan staf, disimpan dan dikirim kepada Anda lewat kotak masuk dan email.
           </p>
           <p>
             Untuk centang lewat media sosial, kami menyimpan tautan profil media sosial yang Anda
@@ -412,29 +408,29 @@ export default function PrivacyPage() {
             pencabutan, juga setelah akun itu dihapus. Email dan nomor aslinya tidak ditulis di
             catatan ini, tetapi siapa pun yang memegang kuncinya dapat mencocokkan atau menebaknya
             kembali. Catatan ini dipakai agar akun baru dengan email atau nomor yang sama diperiksa
-            staf sebelum kompetisinya tayang, dan dihapus lebih awal jika staf memulihkan status
+            staf sebelum lombanya tayang, dan dihapus lebih awal jika staf memulihkan status
             tepercaya akun itu.
           </p>
           <p>
             Selama 90 hari setelah pencabutan itu, penyelenggara baru yang menjadi tepercaya lewat
             email di domain organisasi yang sama ditampilkan kepada staf untuk diperiksa, dengan
-            nama, email akun dan email organisasinya. Kompetisi mereka tetap langsung tayang.
+            nama, email akun dan email organisasinya. Lomba mereka tetap langsung tayang.
           </p>
           <p>
-            Setiap ruang kerja yang tidak ditangguhkan memiliki halaman publik berisi informasi yang
-            diisi pengelolanya dan kompetisinya, dan halaman itu dapat muncul di mesin pencari. Nama
-            ruang kerja terpisah dari nama pengguna Anda.
+            Setiap institusi yang tidak ditangguhkan memiliki halaman publik berisi informasi yang
+            diisi pengelolanya dan lombanya, dan halaman itu dapat muncul di mesin pencari. Nama
+            institusi terpisah dari nama pengguna Anda.
           </p>
         </section>
 
         <section className="stack-md document-clause">
           <h2 id="laporan-pemeriksaan-kompetisi" className="section-title">
-            12. Laporan dan pemeriksaan kompetisi
+            12. Laporan dan pemeriksaan lomba
           </h2>
           <p>
-            Saat Anda melaporkan sebuah kompetisi, kami menyimpan akun Anda, alasan, catatan yang
-            Anda tulis, dan waktunya. Staf Lombakita melihat email Anda bersama laporan itu.
-            Penyelenggara kompetisi tidak melihat siapa yang melapor. Keputusan staf atas laporan,
+            Saat Anda melaporkan sebuah lomba, kami menyimpan akun Anda, alasan, catatan yang Anda
+            tulis, dan waktunya. Staf Lombakita melihat email Anda bersama laporan itu.
+            Penyelenggara lomba tidak melihat siapa yang melapor. Keputusan staf atas laporan,
             termasuk catatannya, juga disimpan. Laporan dan catatan staf tidak dihapus otomatis.
           </p>
           <p>
@@ -442,10 +438,10 @@ export default function PrivacyPage() {
             laporannya tetap disimpan tanpa data yang mengidentifikasi pelapor.
           </p>
           <p>
-            Jika staf membekukan sebuah kompetisi, pedoman yang dilanggar dan catatan staf dikirim
-            kepada penyelenggara dan disimpan bersama kompetisi itu. Pengunjung halaman kompetisi
-            hanya melihat pemberitahuan bahwa kompetisi sedang diperiksa, tanpa alasannya. Peserta
-            diberi tahu lewat kotak masuk dan email.
+            Jika staf membekukan sebuah lomba, pedoman yang dilanggar dan catatan staf dikirim
+            kepada penyelenggara dan disimpan bersama lomba itu. Pengunjung halaman lomba hanya
+            melihat pemberitahuan bahwa lomba sedang diperiksa, tanpa alasannya. Peserta diberi tahu
+            lewat kotak masuk dan email.
           </p>
         </section>
 
@@ -472,10 +468,10 @@ export default function PrivacyPage() {
               Lombakita.
             </li>
             <li>
-              Saat Anda memakai tombol Isi dari postingan, keterangan, gambar poster, dokumen yang
-              Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic untuk
-              dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut. Dokumen dihapus
-              setelah dibaca, atau paling lambat 2 hari setelah diunggah.
+              Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster,
+              dokumen yang Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke
+              Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut.
+              Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah.
             </li>
           </ul>
         </section>

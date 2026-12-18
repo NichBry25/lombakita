@@ -1,7 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Feedback, TagChoiceChip } from "@/components/ui";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import {
+  Feedback,
+  FormLabelText,
+  Icon,
+  InfoHint,
+  TagChoiceChip,
+  nextActiveIndex,
+  optionMatchesQuery,
+} from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   describePartLoadFailure,
@@ -9,7 +25,11 @@ import {
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
 import { PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON } from "@/lib/competitions/publish-locks";
-import { COMPETITION_TOPIC_OPTIONS, MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import {
+  COMPETITION_TOPIC_OPTIONS,
+  getCompetitionTopicLabel,
+  MAX_COMPETITION_TOPICS,
+} from "@/lib/competitions/topics";
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
@@ -18,7 +38,7 @@ import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   competition_topics_invalid: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_topics_invalid_value: "Pilih topik dari daftar yang tersedia.",
   competition_topics_duplicate: "Satu topik hanya dapat dipilih sekali.",
@@ -105,6 +125,177 @@ export const TopicCheckboxes = ({
   );
 };
 
+// Arrow keys move through the shown options, Enter toggles the active one, Escape closes the list,
+// and Backspace in an empty search drops the last chip.
+/**
+ * The topic field of a cabang: the picked topics as numbered chips inside one field, and a list
+ * under it that narrows as the organiser types. The first chip is the main label, and removing a
+ * chip renumbers the rest.
+ */
+export const TopicPicker = ({
+  picked,
+  onChange,
+  labelId,
+  describedBy,
+  invalid = false,
+}: {
+  picked: readonly string[];
+  onChange: (topics: string[]) => void;
+  labelId: string;
+  describedBy?: string;
+  invalid?: boolean;
+}) => {
+  const listId = useId();
+  const optionIdPrefix = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const isAtLimit = picked.length >= MAX_COMPETITION_TOPICS;
+  const shownOptions = COMPETITION_TOPIC_OPTIONS.filter((option) =>
+    optionMatchesQuery(option, query),
+  );
+  const activeOption = isOpen ? shownOptions[activeIndex] : undefined;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (rootRef.current?.contains(event.target as Node)) return;
+      setIsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
+  }, [isOpen]);
+
+  const toggle = (topic: string) => onChange(togglePicked(picked, topic));
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const moved = nextActiveIndex(event.key, activeIndex, shownOptions.length);
+    if (moved !== null) {
+      event.preventDefault();
+      setIsOpen(true);
+      setActiveIndex(moved);
+      return;
+    }
+    if (event.key === "Enter" && isOpen && activeOption) {
+      event.preventDefault();
+      const isDisabled = isAtLimit && !picked.includes(activeOption.value);
+      if (!isDisabled) toggle(activeOption.value);
+      return;
+    }
+    if (event.key === "Escape" && isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setIsOpen(false);
+      return;
+    }
+    if (event.key === "Backspace" && query === "" && picked.length > 0) {
+      onChange(picked.slice(0, -1));
+    }
+  };
+
+  return (
+    <div className="topic-picker" ref={rootRef} data-open={isOpen ? "true" : undefined}>
+      <div className="topic-picker-field" aria-invalid={invalid ? true : undefined}>
+        <div className="topic-picker-entry">
+          {picked.length > 0 ? (
+            <ol className="topic-picker-chips">
+              {picked.map((topic, index) => {
+                const label = getCompetitionTopicLabel(topic);
+                return (
+                  <li key={topic} className="topic-picker-chip">
+                    <span className="topic-picker-order" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    {label}
+                    <button
+                      type="button"
+                      className="topic-picker-remove"
+                      aria-label={`Hapus topik ${label}`}
+                      onClick={() => toggle(topic)}
+                    >
+                      <Icon name="close" size="sm" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : null}
+          <input
+            type="text"
+            role="combobox"
+            className="topic-picker-search"
+            placeholder="Cari topik"
+            value={query}
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            aria-expanded={isOpen}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              activeOption ? `${optionIdPrefix}-${activeOption.value}` : undefined
+            }
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(0);
+              setIsOpen(true);
+            }}
+            onFocus={() => setIsOpen(true)}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
+        <button
+          type="button"
+          className="topic-picker-toggle"
+          aria-label={isOpen ? "Tutup daftar topik" : "Buka daftar topik"}
+          tabIndex={-1}
+          onClick={() => setIsOpen((open) => !open)}
+        >
+          <Icon name="chevron-down" size="sm" />
+        </button>
+      </div>
+      <ul
+        id={listId}
+        role="listbox"
+        aria-multiselectable="true"
+        aria-labelledby={labelId}
+        className="topic-picker-list"
+        hidden={!isOpen}
+      >
+        {shownOptions.map((option, index) => {
+          const isPicked = picked.includes(option.value);
+          const isDisabled = isAtLimit && !isPicked;
+          return (
+            <li
+              key={option.value}
+              id={`${optionIdPrefix}-${option.value}`}
+              role="option"
+              aria-selected={isPicked}
+              aria-disabled={isDisabled ? true : undefined}
+              data-active={index === activeIndex ? "true" : undefined}
+              className="topic-picker-option"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (!isDisabled) toggle(option.value);
+              }}
+            >
+              <span className="topic-picker-check" aria-hidden="true">
+                {isPicked ? <Icon name="check" size="sm" /> : null}
+              </span>
+              {option.label}
+            </li>
+          );
+        })}
+        {shownOptions.length === 0 ? (
+          <li className="topic-picker-empty" role="presentation">
+            Topik tidak ditemukan.
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  );
+};
+
 export const togglePicked = (picked: readonly string[], topic: string): string[] => {
   if (picked.includes(topic)) return picked.filter((item) => item !== topic);
   if (picked.length >= MAX_COMPETITION_TOPICS) return [...picked];
@@ -129,14 +320,34 @@ export const CompetitionTopicsEditor = (props: StoredTopicsProps | ControlledTop
   );
 };
 
+const TOPIC_MAIN_LABEL_HINT = "Topik pertama tampil sebagai label utama.";
+
+/** The line above a topic picker: the pick range with its hint, and the count picked so far. */
+export const TopicFieldHead = ({ pickedCount }: { pickedCount: number }) => (
+  <div className="cabang-topic-head">
+    <span className="form-label-row">
+      <span className="form-help">{`Pilih 1–${MAX_COMPETITION_TOPICS}`}</span>
+      <InfoHint text={TOPIC_MAIN_LABEL_HINT} />
+    </span>
+    <span className="form-counter">{`${pickedCount}/${MAX_COMPETITION_TOPICS}`}</span>
+  </div>
+);
+
 const ControlledTopicsEditor = ({
   value,
   onChange,
-}: Omit<ControlledTopicsProps, "competitionId">) => (
-  <TopicsSection>
-    <TopicCheckboxes picked={value} onToggle={(topic) => onChange(togglePicked(value, topic))} />
-  </TopicsSection>
-);
+}: Omit<ControlledTopicsProps, "competitionId">) => {
+  const labelId = useId();
+  return (
+    <div className="form-field">
+      <FormLabelText id={labelId} required>
+        Topik
+      </FormLabelText>
+      <TopicFieldHead pickedCount={value.length} />
+      <TopicPicker picked={value} onChange={onChange} labelId={labelId} />
+    </div>
+  );
+};
 
 const sameTopicsInOrder = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((topic, index) => topic === b[index]);

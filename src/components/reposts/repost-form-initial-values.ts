@@ -37,10 +37,11 @@ export const toCategoryValues = (category: RepostCategoryInput): RepostCategoryV
   maxTeamSize: numberOrEmpty(category.maxTeamSize),
   feeState: textOrEmpty(category.feeState),
   feeBasis: textOrEmpty(category.feeBasis),
-  feeWaves: category.feeWaves.map((wave) => ({
+  // The last price always holds until registration closes, whatever end date it was stored with.
+  feeWaves: category.feeWaves.map((wave, index) => ({
     amount: numberOrEmpty(wave.amount),
     endsOn: textOrEmpty(wave.endsOn),
-    untilClose: wave.endsOn === null,
+    untilClose: index === category.feeWaves.length - 1,
   })),
   prizeTotalAmount: numberOrEmpty(category.prizeTotalAmount),
   prizeFirstAmount: numberOrEmpty(category.prizeFirstAmount),

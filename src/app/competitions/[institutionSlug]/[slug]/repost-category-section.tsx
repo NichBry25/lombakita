@@ -22,23 +22,33 @@ type CategoryKind = "repost" | "hosted";
 
 const PAYMENT_OUTSIDE_NOTE = "Pembayaran dilakukan di luar Lombakita.";
 
-const FEE_BASIS_TEXT = { per_person: "per orang", per_team: "per tim" } as const;
+export const FEE_BASIS_TEXT = { per_person: "per orang", per_team: "per tim" } as const;
 
 // A calendar day such as a fee wave end or the day a source was read. It is shown as that day in
 // WIB for every reader, where LocalDate would move it with the reader's time zone.
 export const formatCalendarDate = (dateStamp: string): string =>
   formatWib(new Date(`${dateStamp}T12:00:00+07:00`), "longDate");
 
-const moneyOrNotStated = (amount: number | null): string =>
+export const moneyOrNotStated = (amount: number | null): string =>
   amount === null ? NOT_STATED_TEXT : formatRupiah(amount, "IDR");
 
-function DateOrNotStated({ at, hasTime }: { at: Date | null; hasTime: boolean | null }) {
+export function DateOrNotStated({ at, hasTime }: { at: Date | null; hasTime: boolean | null }) {
   if (at === null) return <>{NOT_STATED_TEXT}</>;
   return <LocalDate value={at} format={hasTime === true ? "longDateTime" : "longDate"} />;
 }
 
-function FeeWaveLine({ wave, basisText }: { wave: RepostFeeWaveView; basisText: string | null }) {
-  const untilText = wave.endsOn === null ? "" : ` sampai ${formatCalendarDate(wave.endsOn)}`;
+// The last price holds until registration closes (DEC-0354), whatever end date an older save gave it.
+function FeeWaveLine({
+  wave,
+  isLast,
+  basisText,
+}: {
+  wave: RepostFeeWaveView;
+  isLast: boolean;
+  basisText: string | null;
+}) {
+  const untilText =
+    isLast || wave.endsOn === null ? "" : ` sampai ${formatCalendarDate(wave.endsOn)}`;
   const line = `${formatRupiah(wave.amount, "IDR")}${untilText}${basisText ? ` ${basisText}` : ""}`;
   return (
     <li className="cluster">
@@ -48,7 +58,7 @@ function FeeWaveLine({ wave, basisText }: { wave: RepostFeeWaveView; basisText: 
   );
 }
 
-function FeeValue({ category, kind }: { category: RepostCategoryView; kind: CategoryKind }) {
+export function FeeValue({ category, kind }: { category: RepostCategoryView; kind: CategoryKind }) {
   if (category.feeState === "free") return <>Gratis</>;
   if (category.feeState !== "stated") return <>{NOT_STATED_TEXT}</>;
   const basisText = category.feeBasis ? FEE_BASIS_TEXT[category.feeBasis] : null;
@@ -56,7 +66,12 @@ function FeeValue({ category, kind }: { category: RepostCategoryView; kind: Cate
     <div className="stack-xs">
       <ul className="stack-xs">
         {category.feeWaves.map((wave, index) => (
-          <FeeWaveLine key={index} wave={wave} basisText={basisText} />
+          <FeeWaveLine
+            key={index}
+            wave={wave}
+            isLast={index === category.feeWaves.length - 1}
+            basisText={basisText}
+          />
         ))}
       </ul>
       {kind === "repost" ? <p className="detail-rail-note">{PAYMENT_OUTSIDE_NOTE}</p> : null}
@@ -67,7 +82,7 @@ function FeeValue({ category, kind }: { category: RepostCategoryView; kind: Cate
 const hasPassed = (at: Date | null, now: Date): boolean =>
   at !== null && at.getTime() < now.getTime();
 
-function buildCategoryRows(
+export function buildCategoryRows(
   category: RepostCategoryView,
   closeBadge: ReactNode,
   kind: CategoryKind,
@@ -137,7 +152,7 @@ function buildCategoryRows(
   return rows;
 }
 
-function CancelledBadge() {
+export function CancelledBadge() {
   return (
     <span className="status-badge" data-status="closed">
       {getCompetitionParticipationStateLabel("cancelled")}
@@ -161,17 +176,38 @@ function CategoryHeading({
   );
 }
 
+// A cabang whose registration closed while the competition still takes registrations elsewhere.
+export function cabangCloseBadgeOf(
+  category: Pick<RepostCategoryView, "registrationEndAt">,
+  isLombaClosed: boolean,
+  now: Date,
+): ReactNode {
+  const closedWhileLombaOpen = hasPassed(category.registrationEndAt, now) && !isLombaClosed;
+  return closedWhileLombaOpen ? <span className="status-badge">Pendaftaran ditutup</span> : null;
+}
+
 function WinnerLineItem({ line }: { line: PublicWinnerLine }) {
   return (
     <li className="cluster">
       <strong>{line.resultLabel}</strong>
-      {" · "}
+      <span aria-hidden="true">·</span>
       {line.kind === "individual" ? (
         line.name
       ) : (
         <WinnerTeamMembers teamName={line.teamName} memberNames={line.memberNames} />
       )}
     </li>
+  );
+}
+
+/** The winners of one cabang, in the order their results rank them. */
+export function WinnerList({ winners }: { winners: PublicWinnerLine[] }) {
+  return (
+    <ul className="stack-xs">
+      {winners.map((line, index) => (
+        <WinnerLineItem key={index} line={line} />
+      ))}
+    </ul>
   );
 }
 
@@ -194,10 +230,7 @@ export function RepostCategorySection({
   kind?: CategoryKind;
   winners?: PublicWinnerLine[];
 }) {
-  const closedWhileLombaOpen = hasPassed(category.registrationEndAt, now) && !isLombaClosed;
-  const closeBadge = closedWhileLombaOpen ? (
-    <span className="status-badge">Pendaftaran ditutup</span>
-  ) : null;
+  const closeBadge = cabangCloseBadgeOf(category, isLombaClosed, now);
   const isHosted = kind === "hosted";
   const isCancelledHosted = isHosted && category.cancelledAt !== null;
   return (
@@ -217,11 +250,7 @@ export function RepostCategorySection({
       {isHosted && winners.length > 0 ? (
         <div className="stack-sm">
           <h4 className="section-title">Pemenang</h4>
-          <ul className="stack-xs">
-            {winners.map((line, index) => (
-              <WinnerLineItem key={index} line={line} />
-            ))}
-          </ul>
+          <WinnerList winners={winners} />
         </div>
       ) : null}
     </div>

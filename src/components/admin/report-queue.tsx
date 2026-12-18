@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import {
   Button,
   ButtonLink,
-  Card,
   DetailList,
   EmptyState,
   Feedback,
@@ -13,6 +12,8 @@ import {
   FormHelp,
   FormLabel,
   FormTextareaWithLimit,
+  Icon,
+  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -25,7 +26,13 @@ import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guideline
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
+import { DeadlineDates, DeadlineProgressBar } from "./deadline-bar";
+import { EmptyValue } from "./empty-value";
+import { QueueCard } from "./queue-card";
+import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
+import { WaitingBadge } from "./waiting-badge";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // One report as the queue route answers it. JSON carries the dates as ISO strings.
 export type ReportQueueReport = {
@@ -80,7 +87,10 @@ export type ReportQueueItems = { groups: ReportQueueGroup[]; frozen: ReportQueue
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: ReportQueueItems };
+  // url is the read the entries came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: ReportQueueItems; total: number; url: string; loadedAt: Date };
+
+type ReportQueuePage = { items: ReportQueueItems; total: number };
 
 type DecisionRequest = {
   url: string;
@@ -109,34 +119,35 @@ const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi
 const NEW_REPORTS_HEADING = "Laporan baru";
 const FROZEN_HEADING = "Sedang dibekukan";
 const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
-const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
+const NO_FROZEN_MESSAGE = "Tidak ada lomba yang sedang dibekukan.";
 const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
 const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
+const FROZEN_AUTOMATICALLY_WORDS = "Dibekukan otomatis";
 const VIEWER_CONFLICTED_LINE =
-  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan ruang kerja ini. Panggil staf lain.";
+  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan institusi ini. Panggil staf lain.";
 const WORKSPACE_SUSPENDED_LINE =
-  "Ruang kerja ini ditangguhkan. Pulihkan di Moderasi, atau batalkan kompetisi ini karena penipuan.";
+  "Institusi ini ditangguhkan. Pulihkan di Moderasi, atau batalkan lomba ini karena penipuan.";
 const FRAUD_RETRY_MESSAGE =
-  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika tetap gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
+  "Institusi ini sedang membuat atau mengubah lomba. Coba lagi. Jika tetap gagal, tangguhkan dulu institusi ini di Moderasi.";
 const NOTE_TO_ORGANIZER_HELP =
   "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
 const NOTE_MISSING_MESSAGE = "Isi catatan, maksimal 1000 karakter.";
 
 const COMPETITION_STATE_LINES: Record<"frozen" | "cancelled" | "unavailable", string> = {
-  frozen: "Kompetisi ini sudah dibekukan.",
-  cancelled: "Kompetisi ini sudah dibatalkan.",
-  unavailable: "Kompetisi ini tidak lagi terbit.",
+  frozen: "Lomba ini sudah dibekukan.",
+  cancelled: "Lomba ini sudah dibatalkan.",
+  unavailable: "Lomba ini tidak lagi terbit.",
 };
 
 const CLOSE_SENTENCE =
   "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.";
 const FREEZE_SENTENCE =
-  "Kompetisi keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
+  "Lomba keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
 const LIFT_SENTENCE =
-  "Kompetisi kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
+  "Lomba kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
 const FRAUD_SENTENCE =
-  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan ruang kerja penyelenggara ditangguhkan. Bukti transfer tidak diubah. Kompetisi lain yang masih berjalan dari ruang kerja ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
+  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan institusi penyelenggara ditangguhkan. Bukti transfer tidak diubah. Lomba lain yang masih berjalan dari institusi ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
 
 const REPOST_TAKEDOWN_SENTENCE =
   "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
@@ -145,18 +156,17 @@ const CONTACT_REMOVE_FALLBACK = "Kontak gagal dihapus. Coba lagi.";
 
 const CLOSED_MESSAGE = "Laporan ditutup.";
 const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
-const FROZEN_MESSAGE = "Kompetisi dibekukan.";
-const LIFTED_MESSAGE = "Pembekuan dicabut. Kompetisi tampil lagi di daftar.";
+const FROZEN_MESSAGE = "Lomba dibekukan.";
+const LIFTED_MESSAGE = "Pembekuan dicabut. Lomba tampil lagi di daftar.";
 const LIFTED_WAITING_MESSAGE =
-  "Pembekuan dicabut. Kompetisi menunggu penyelenggara memperbarui jadwal.";
-const FRAUD_CANCELLED_MESSAGE =
-  "Kompetisi dibatalkan karena penipuan. Ruang kerjanya ditangguhkan.";
+  "Pembekuan dicabut. Lomba menunggu penyelenggara memperbarui jadwal.";
+const FRAUD_CANCELLED_MESSAGE = "Lomba dibatalkan karena penipuan. Institusinya ditangguhkan.";
 
 const DECISION_FALLBACK = {
   close: "Laporan gagal ditutup. Coba lagi.",
-  freeze: "Kompetisi gagal dibekukan. Coba lagi.",
+  freeze: "Lomba gagal dibekukan. Coba lagi.",
   lift: "Pembekuan gagal dicabut. Coba lagi.",
-  fraud: "Kompetisi gagal dibatalkan. Coba lagi.",
+  fraud: "Lomba gagal dibatalkan. Coba lagi.",
   repostTakedown: "Repost gagal diturunkan. Coba lagi.",
 } as const;
 
@@ -170,16 +180,16 @@ const REPORT_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   report_guideline_required: GUIDELINE_MISSING_MESSAGE,
   report_guideline_unknown:
     "Pedoman itu tidak ada dalam daftar. Muat ulang halaman lalu pilih lagi.",
-  report_competition_not_found: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  competition_not_found: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  report_competition_not_found: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+  competition_not_found: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   competition_not_freezable:
-    "Kompetisi ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
+    "Lomba ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
   competition_already_frozen:
-    "Kompetisi ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Lomba ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   competition_not_frozen:
-    "Kompetisi ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Lomba ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   competition_already_cancelled:
-    "Kompetisi ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
+    "Lomba ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
   freeze_lift_workspace_suspended: WORKSPACE_SUSPENDED_LINE,
   fraud_cancel_retry: FRAUD_RETRY_MESSAGE,
   repost_invalid_value: NOTE_MISSING_MESSAGE,
@@ -199,9 +209,9 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
   label: text,
 }));
 
-const queueStateOf = (items: ReportQueueItems | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+const queueStateOf = (loaded: ReportQueuePage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -307,37 +317,30 @@ function DecisionForm({
   );
 }
 
-function RequestBadge({ overdue }: { overdue: boolean }) {
-  return overdue ? (
-    <span className="status-badge" data-status="overdue">
-      Terlambat
-    </span>
-  ) : (
-    <span className="status-badge" data-status="awaiting">
-      Menunggu
-    </span>
-  );
-}
+const reportPairRowsOf = (report: ReportQueueReport) => [
+  { label: "Alasan", value: COMPETITION_REPORT_REASON_LABELS[report.reason] },
+  { label: "Tanggal", value: <LocalDate value={report.createdAt} format="shortDate" /> },
+  ...(report.reporterEmail === null ? [] : [{ label: "Pelapor", value: report.reporterEmail }]),
+  ...(report.note === null ? [] : [{ label: "Catatan", value: report.note }]),
+];
 
-function CompetitionHeading({
-  title,
-  institutionDisplayName,
-  trailing,
-}: {
-  title: string;
-  institutionDisplayName: string;
-  trailing?: ReactNode;
-}) {
+function ReportPairRows({ reports }: { reports: ReportQueueReport[] }) {
   return (
-    <div className="section-heading">
-      <div>
-        <h3>{title}</h3>
-        <p className="muted-copy">{institutionDisplayName}</p>
-      </div>
-      {trailing}
+    <div className="queue-card-pair-rows">
+      {reports.map((report) => (
+        <DetailList
+          key={report.id}
+          rows={reportPairRowsOf(report)}
+          layout="stacked"
+          className="queue-card-facts queue-card-pairs"
+        />
+      ))}
     </div>
   );
 }
+
+const newReportMetaOf = (group: ReportQueueGroup): string =>
+  `${group.institutionDisplayName} \u00B7 ${group.reports.length} laporan`;
 
 function ReportList({ reports }: { reports: ReportQueueReport[] }) {
   if (reports.length === 0) return null;
@@ -350,7 +353,7 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
             <p>
               <strong>{COMPETITION_REPORT_REASON_LABELS[report.reason]}</strong>
               {" · "}
-              <LocalDate value={report.createdAt} format="longDate" />
+              <LocalDate value={report.createdAt} format="shortDate" />
             </p>
             {report.reporterEmail === null ? null : (
               <p className="muted-copy">{`Pelapor: ${report.reporterEmail}`}</p>
@@ -398,7 +401,7 @@ function ContactRemovalList({
     }
   };
 
-  if (shown.length === 0) return null;
+  if (shown.length === 0) return <EmptyValue />;
   return (
     <ul className="stack-xs" aria-label="Kontak panitia">
       {shown.map((contact) => (
@@ -424,8 +427,8 @@ function ContactRemovalList({
   );
 }
 
-// A repost has no workspace to freeze and no fraud to cancel. Staff close the report, correct the
-// listing while nobody has claimed it, or take it down.
+// A repost has no workspace to freeze and no fraud to cancel. Staff take it down, correct the
+// listing while nobody has claimed it, or close the report.
 function RepostGroupActions({
   group,
   onClose,
@@ -437,7 +440,7 @@ function RepostGroupActions({
 }) {
   const canEdit = group.channel === "staff_repost" && group.claimedAt === null;
   return (
-    <div className="record-actions">
+    <>
       <Button type="button" variant="outline" size="sm" onClick={onClose}>
         Tutup laporan
       </Button>
@@ -453,7 +456,7 @@ function RepostGroupActions({
       <Button type="button" size="sm" onClick={onTakeDown}>
         Turunkan repost
       </Button>
-    </div>
+    </>
   );
 }
 
@@ -467,7 +470,7 @@ function HostedGroupActions({
   onFreeze: () => void;
 }) {
   return (
-    <div className="record-actions">
+    <>
       <Button type="button" variant="outline" size="sm" onClick={onClose}>
         Tutup laporan
       </Button>
@@ -476,11 +479,11 @@ function HostedGroupActions({
           Bekukan
         </Button>
       ) : null}
-    </div>
+    </>
   );
 }
 
-function ReportGroupCard({
+function ReportGroupActions({
   group,
   onClose,
   onFreeze,
@@ -491,30 +494,106 @@ function ReportGroupCard({
   onFreeze: () => void;
   onTakeDownRepost: () => void;
 }) {
+  if (group.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
+  if (group.channel === "hosted") {
+    return <HostedGroupActions group={group} onClose={onClose} onFreeze={onFreeze} />;
+  }
+  return <RepostGroupActions group={group} onClose={onClose} onTakeDown={onTakeDownRepost} />;
+}
+
+function ContactRows({
+  competitionId,
+  contacts,
+  canRemove,
+}: {
+  competitionId: string;
+  contacts: ReportQueueContact[];
+  canRemove: boolean;
+}) {
+  if (contacts.length === 0) return null;
   return (
-    <Card as="li" className="content-section stack-md">
-      <CompetitionHeading
-        title={group.title}
-        institutionDisplayName={group.institutionDisplayName}
-        trailing={<RequestBadge overdue={group.overdue} />}
-      />
+    <DetailList
+      rows={[
+        {
+          label: "Kontak panitia",
+          value: (
+            <ContactRemovalList
+              competitionId={competitionId}
+              contacts={contacts}
+              canRemove={canRemove}
+            />
+          ),
+        },
+      ]}
+      layout="stacked"
+      className="queue-card-facts"
+    />
+  );
+}
+
+// The main part of a new report card holds only what does not fit the header: the state line of a
+// competition that is not live and the contact persons. With neither the card has no main part.
+const hasReportGroupMain = (group: ReportQueueGroup): boolean =>
+  group.competitionState !== "live" || group.contacts.length > 0;
+
+function ReportGroupMain({ group }: { group: ReportQueueGroup }) {
+  return (
+    <>
       {group.competitionState === "live" ? null : (
-        <p className="muted-copy">{COMPETITION_STATE_LINES[group.competitionState]}</p>
+        <p>{COMPETITION_STATE_LINES[group.competitionState]}</p>
       )}
-      <ReportList reports={group.reports} />
-      <ContactRemovalList
+      <ContactRows
         competitionId={group.competitionId}
         contacts={group.contacts}
         canRemove={!group.viewerConflicted}
       />
-      {group.viewerConflicted ? (
-        <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
-      ) : group.channel === "hosted" ? (
-        <HostedGroupActions group={group} onClose={onClose} onFreeze={onFreeze} />
-      ) : (
-        <RepostGroupActions group={group} onClose={onClose} onTakeDown={onTakeDownRepost} />
-      )}
-    </Card>
+    </>
+  );
+}
+
+function ReportGroupCard({
+  group,
+  now,
+  onClose,
+  onFreeze,
+  onTakeDownRepost,
+}: {
+  group: ReportQueueGroup;
+  now: Date;
+  onClose: () => void;
+  onFreeze: () => void;
+  onTakeDownRepost: () => void;
+}) {
+  const waitingDays = waitingDaysOf(group.oldestOpenAt, now);
+  return (
+    <QueueCard
+      title={group.title}
+      meta={group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group)}
+      headerAside={group.reports.length === 0 ? null : <ReportPairRows reports={group.reports} />}
+      main={hasReportGroupMain(group) ? <ReportGroupMain group={group} /> : null}
+      status={
+        <>
+          <WaitingBadge
+            overdue={group.overdue}
+            label={waitingLabelOf(group.overdue, waitingDays)}
+          />
+          <p>
+            {"Masuk "}
+            <strong>
+              <LocalDate value={group.oldestOpenAt} format="shortDate" />
+            </strong>
+          </p>
+        </>
+      }
+      actions={
+        <ReportGroupActions
+          group={group}
+          onClose={onClose}
+          onFreeze={onFreeze}
+          onTakeDownRepost={onTakeDownRepost}
+        />
+      }
+    />
   );
 }
 
@@ -527,68 +606,99 @@ function FrozenCompetitionActions({
   onLift: () => void;
   onFraudCancel: () => void;
 }) {
+  if (item.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
+  const cancelButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      leadingIcon={<Icon name="close" />}
+      onClick={onFraudCancel}
+    >
+      Batalkan karena penipuan
+    </Button>
+  );
+  if (item.workspaceSuspended) return cancelButton;
   return (
     <>
-      {item.workspaceSuspended ? (
-        <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
-      ) : null}
-      <div className="record-actions">
-        {item.workspaceSuspended ? null : (
-          <Button type="button" variant="outline" size="sm" onClick={onLift}>
-            Cabut pembekuan
-          </Button>
-        )}
-        <Button type="button" size="sm" onClick={onFraudCancel}>
-          Batalkan karena penipuan
-        </Button>
-      </div>
+      <div className="queue-card-destructive">{cancelButton}</div>
+      <Button type="button" variant="outline" size="sm" onClick={onLift}>
+        Cabut pembekuan
+      </Button>
     </>
   );
 }
 
+const frozenMetaOf = (item: ReportQueueFrozen): string => {
+  if (item.frozenWithFraudOf === null) return item.institutionDisplayName;
+  return `${item.institutionDisplayName} · ${FROZEN_AUTOMATICALLY_WORDS}`;
+};
+
 function FrozenCompetitionCard({
   item,
+  now,
   onLift,
   onFraudCancel,
 }: {
   item: ReportQueueFrozen;
+  now: Date;
   onLift: () => void;
   onFraudCancel: () => void;
 }) {
-  const factRows = [
-    { label: "Dibekukan", value: <LocalDate value={item.frozenAt} format="longDate" /> },
-    { label: "Batas keputusan", value: <LocalDate value={item.decisionDueAt} format="longDate" /> },
-    ...(item.frozenReason === null ? [] : [{ label: "Catatan staf", value: item.frozenReason }]),
-  ];
+  const staffNoteRows =
+    item.frozenReason === null ? [] : [{ label: "Catatan staf", value: item.frozenReason }];
   return (
-    <Card as="li" className="content-section stack-md">
-      <CompetitionHeading
-        title={item.title}
-        institutionDisplayName={item.institutionDisplayName}
-        trailing={<RequestBadge overdue={item.overdue} />}
-      />
-      {item.nameCheckPending ? (
-        <span className="status-badge" data-status="closing">
-          {NAME_CHECK_PENDING_BADGE}
-        </span>
-      ) : null}
-      <DetailList rows={factRows} />
-      {item.frozenWithFraudOf === null ? null : (
-        <p className="muted-copy">{`Ikut dibekukan karena penipuan pada "${item.frozenWithFraudOf.title}".`}</p>
-      )}
-      {item.transferInFlight ? <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback> : null}
-      <ReportList reports={item.reports} />
-      <ContactRemovalList
-        competitionId={item.competitionId}
-        contacts={item.contacts}
-        canRemove={!item.viewerConflicted}
-      />
-      {item.viewerConflicted ? (
-        <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>
-      ) : (
+    <QueueCard
+      title={item.title}
+      meta={frozenMetaOf(item)}
+      titleNote={
+        item.frozenWithFraudOf === null
+          ? null
+          : `Ikut dibekukan karena penipuan pada “${item.frozenWithFraudOf.title}”.`
+      }
+      headerAside={<DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />}
+      main={
+        <>
+          <DeadlineProgressBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          {staffNoteRows.length === 0 && item.reports.length === 0 ? null : (
+            <div className="queue-card-parts">
+              {staffNoteRows.length === 0 ? null : (
+                <DetailList rows={staffNoteRows} layout="stacked" className="queue-card-facts" />
+              )}
+              {item.reports.length === 0 ? null : (
+                <div className="stack-xs">
+                  <ReportList reports={item.reports} />
+                </div>
+              )}
+            </div>
+          )}
+          <ContactRows
+            competitionId={item.competitionId}
+            contacts={item.contacts}
+            canRemove={!item.viewerConflicted}
+          />
+          {item.workspaceSuspended ? (
+            <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
+          ) : null}
+          {item.transferInFlight ? (
+            <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback>
+          ) : null}
+        </>
+      }
+      status={
+        <>
+          <WaitingBadge overdue={item.overdue} label={deadlineLabelOf(item.decisionDueAt, now)} />
+          {item.nameCheckPending ? (
+            <span className="status-badge" data-status="closing">
+              {NAME_CHECK_PENDING_BADGE}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
         <FrozenCompetitionActions item={item} onLift={onLift} onFraudCancel={onFraudCancel} />
-      )}
-    </Card>
+      }
+    />
   );
 }
 
@@ -622,40 +732,53 @@ function ReportSection({
 
 // The staff Laporan queue: open reports grouped by competition and the frozen competitions, each
 // decided through its own route.
-export function ReportQueue() {
+// The two lists of the Laporan queue, each on its own page.
+export type ReportQueueSection = "groups" | "frozen";
+
+export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+  const [page, setPage] = useState(1);
+  const queueUrl =
+    section === undefined
+      ? QUEUE_URL
+      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
 
-  const fetchReportQueue = useCallback(async (): Promise<ReportQueueItems | null> => {
+  // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
+  const fetchReportQueue = useCallback(async (): Promise<ReportQueuePage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { reportQueue: ReportQueueItems };
-      return payload.reportQueue;
+      const payload = (await response.json()) as {
+        reportQueue: ReportQueueItems;
+        total?: number;
+      };
+      return { items: payload.reportQueue, total: payload.total ?? 0 };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchReportQueue()));
-  }, [fetchReportQueue]);
+    const loaded = await fetchReportQueue();
+    setQueue(queueStateOf(loaded, queueUrl));
+  }, [fetchReportQueue, queueUrl, setQueue]);
 
   useEffect(() => {
     let active = true;
-    void fetchReportQueue().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchReportQueue().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchReportQueue]);
+  }, [fetchReportQueue, queueUrl]);
 
   const sendDecision = useCallback(
     async (decision: DecisionRequest): Promise<ModalOutcome> => {
@@ -707,7 +830,7 @@ export function ReportQueue() {
 
   const openFreeze = (group: ReportQueueGroup) => {
     openModal({
-      title: "Bekukan kompetisi ini?",
+      title: "Bekukan lomba ini?",
       wide: true,
       formId: FREEZE_FORM_ID,
       body: (
@@ -788,7 +911,7 @@ export function ReportQueue() {
 
   const openFraudCancel = (item: ReportQueueFrozen) => {
     openModal({
-      title: "Batalkan kompetisi karena penipuan?",
+      title: "Batalkan lomba karena penipuan?",
       wide: true,
       formId: FRAUD_FORM_ID,
       body: (
@@ -812,7 +935,7 @@ export function ReportQueue() {
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -839,38 +962,61 @@ export function ReportQueue() {
   }
 
   const { groups, frozen } = queue.items;
+  const now = queue.loadedAt;
+  // A decision can empty the last page of a list, so the list steps back to the page before it.
+  const shownCount = section === undefined ? 1 : queue.items[section].length;
+  if (shownCount === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: ReportQueueSection): boolean => section === undefined || section === list;
 
   return (
     <div className="stack-md">
-      <ReportSection
-        title={NEW_REPORTS_HEADING}
-        emptySentence={NO_REPORTS_MESSAGE}
-        isEmpty={groups.length === 0}
-      >
-        {groups.map((group) => (
-          <ReportGroupCard
-            key={group.competitionId}
-            group={group}
-            onClose={() => openClose(group)}
-            onFreeze={() => openFreeze(group)}
-            onTakeDownRepost={() => openRepostTakedown(group)}
-          />
-        ))}
-      </ReportSection>
-      <ReportSection
-        title={FROZEN_HEADING}
-        emptySentence={NO_FROZEN_MESSAGE}
-        isEmpty={frozen.length === 0}
-      >
-        {frozen.map((item) => (
-          <FrozenCompetitionCard
-            key={item.competitionId}
-            item={item}
-            onLift={() => openLift(item)}
-            onFraudCancel={() => openFraudCancel(item)}
-          />
-        ))}
-      </ReportSection>
+      {shows("groups") ? (
+        <ReportSection
+          title={NEW_REPORTS_HEADING}
+          emptySentence={NO_REPORTS_MESSAGE}
+          isEmpty={groups.length === 0}
+        >
+          {groups.map((group) => (
+            <ReportGroupCard
+              key={group.competitionId}
+              group={group}
+              now={now}
+              onClose={() => openClose(group)}
+              onFreeze={() => openFreeze(group)}
+              onTakeDownRepost={() => openRepostTakedown(group)}
+            />
+          ))}
+        </ReportSection>
+      ) : null}
+      {shows("frozen") ? (
+        <ReportSection
+          title={FROZEN_HEADING}
+          emptySentence={NO_FROZEN_MESSAGE}
+          isEmpty={frozen.length === 0}
+        >
+          {frozen.map((item) => (
+            <FrozenCompetitionCard
+              key={item.competitionId}
+              item={item}
+              now={now}
+              onLift={() => openLift(item)}
+              onFraudCancel={() => openFraudCancel(item)}
+            />
+          ))}
+        </ReportSection>
+      ) : null}
+      {section === undefined ? null : (
+        <Pagination
+          page={page}
+          totalPages={queuePageCountOf(queue.total)}
+          label="Halaman antrean laporan"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }

@@ -16,14 +16,13 @@ const {
   mockListCompetitionParticipants,
   mockAssertInstitutionNotSuspended,
   mockListUnmetDocumentRegistrations,
-  mockGetParticipantRemovalPanelData,
   mockBatchDocumentRequestForm,
   mockLoadHostedCategories,
   mockResolveRequestedCabang,
   mockGetCabangParticipationSummary,
   mockCabangParticipationPanel,
   mockCabangResultsPublishButton,
-  mockPageHeader,
+  mockTileHeader,
 } = vi.hoisted(() => ({
   mockBatchDocumentRequestForm: vi.fn(),
   mockRequireRolePage: vi.fn(),
@@ -33,13 +32,12 @@ const {
   mockListCompetitionParticipants: vi.fn(),
   mockAssertInstitutionNotSuspended: vi.fn(),
   mockListUnmetDocumentRegistrations: vi.fn(),
-  mockGetParticipantRemovalPanelData: vi.fn(),
   mockLoadHostedCategories: vi.fn(),
   mockResolveRequestedCabang: vi.fn(),
   mockGetCabangParticipationSummary: vi.fn(),
   mockCabangParticipationPanel: vi.fn(),
   mockCabangResultsPublishButton: vi.fn(),
-  mockPageHeader: vi.fn(),
+  mockTileHeader: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -54,6 +52,13 @@ vi.mock("@/server/competitions/hosted-cabang-store", () => ({
 }));
 vi.mock("@/server/competitions/competition-participation-service", () => ({
   getCabangParticipationSummary: mockGetCabangParticipationSummary,
+}));
+// The export link reads the toast context, which this server render has no provider for. The
+// stand-in keeps the address it is given, which is what these tests read.
+vi.mock("./export-download-link", () => ({
+  ExportDownloadLink: ({ href, label }: { href: string; label: string }) => (
+    <a href={href}>{label}</a>
+  ),
 }));
 vi.mock("@/components/institution/cabang-participation-panel", () => ({
   CabangParticipationPanel: (props: Record<string, unknown>) => {
@@ -76,19 +81,11 @@ vi.mock("@/server/participants/participant-service", () => ({
 }));
 vi.mock("@/server/registration-documents/registration-document-service", () => ({
   listDocumentRequestsForCompetition: vi.fn().mockResolvedValue([]),
-  listRegistrationIdsEligibleForDocumentRequest: vi.fn().mockResolvedValue([]),
+  listDocumentRequestTargets: vi.fn().mockResolvedValue([]),
   listUnmetDocumentRegistrations: mockListUnmetDocumentRegistrations,
 }));
 vi.mock("@/server/competitions/competition-access", () => ({
   assertInstitutionNotSuspended: mockAssertInstitutionNotSuspended,
-}));
-vi.mock("@/server/participants/participant-removal-service", () => ({
-  getParticipantRemovalPanelData: mockGetParticipantRemovalPanelData,
-}));
-vi.mock("@/components/participants/participant-removal-panel", () => ({
-  RemoveParticipantButton: ({ registrationId }: { registrationId: string }) => (
-    <button type="button">{`HAPUS:${registrationId}`}</button>
-  ),
 }));
 vi.mock("./filter-form", () => ({ ParticipantsFilterForm: () => null }));
 vi.mock("./batch-document-request-form", () => ({
@@ -100,8 +97,8 @@ vi.mock("./batch-document-request-form", () => ({
 vi.mock("./participant-team-members", () => ({ ParticipantTeamMembers: () => null }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),
-  PageHeader: (props: Record<string, unknown>) => {
-    mockPageHeader(props);
+  TileHeader: (props: Record<string, unknown>) => {
+    mockTileHeader(props);
     return null;
   },
   Pagination: () => null,
@@ -146,7 +143,6 @@ beforeEach(() => {
   mockResolveRequestedCabang.mockResolvedValue({ kind: "no_cabang" });
   mockGetCabangParticipationSummary.mockResolvedValue(null);
   mockListUnmetDocumentRegistrations.mockResolvedValue([]);
-  mockGetParticipantRemovalPanelData.mockResolvedValue({ kind: "hidden" });
   mockLoadCompetitionPricing.mockResolvedValue({
     feeAmount: null,
     feeCurrency: null,
@@ -214,9 +210,9 @@ describe("the organizer participants page removed rows", () => {
 
     const html = await renderPage();
 
-    expect(html).toContain("<span>Dibatalkan</span><strong");
-    expect(html).toMatch(/<span>Dihapus<\/span><strong[^>]*>1<\/strong>/);
-    expect(html).toMatch(/<span>Dibatalkan<\/span><strong[^>]*>1<\/strong>/);
+    expect(html).toContain("<dt>Dibatalkan</dt><dd>");
+    expect(html).toMatch(/<dt>Dihapus<\/dt><dd>1<\/dd>/);
+    expect(html).toMatch(/<dt>Dibatalkan<\/dt><dd>1<\/dd>/);
   });
 });
 
@@ -228,9 +224,9 @@ describe("the organizer participants page exports", () => {
 
     const html = await renderPage();
 
-    const noticeStart = html.indexOf('data-tone="info"');
+    const noticeStart = html.indexOf('class="participant-summary-withheld"');
     expect(noticeStart).toBeGreaterThan(-1);
-    const noticeEnd = html.indexOf("</div></div>", noticeStart);
+    const noticeEnd = html.indexOf("</p>", noticeStart);
     expect(html.slice(noticeStart, noticeEnd)).toContain(SUSPENDED_WORKSPACE_EXPORTS_MESSAGE);
     for (const exportPath of EXPORT_PATHS) {
       expect(html).not.toContain(exportPath);
@@ -305,36 +301,21 @@ describe("the organizer participants page unmet documents", () => {
     expect(html).not.toContain("sebelum acara dimulai.");
   });
 
-  it("offers Hapus peserta only to a member the host may still remove", async () => {
+  it("links each member's name to their own page, and offers no removal on the list", async () => {
     mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
-    mockGetParticipantRemovalPanelData.mockResolvedValue({
-      kind: "removable",
-      participantName: "Rina",
-      teamName: null,
-      isTeamMember: false,
-      isCaptain: false,
-      otherMembers: [],
-    });
 
     const html = await renderPage();
 
-    expect(html).toContain("HAPUS:reg-1");
-    expect(mockGetParticipantRemovalPanelData).toHaveBeenCalledWith(
-      expect.objectContaining({
-        institutionId: "inst-1",
-        competitionId: "comp-1",
-        registrationId: "reg-1",
-      }),
-      DB,
+    const section = html.slice(html.indexOf("Dokumen belum terpenuhi"));
+    const [nameLink] =
+      section.match(/<a\b[^>]*href="[^"]*\/participants\/reg-1"[^>]*>(?:(?!<\/a>).)*<\/a>/) ?? [];
+    expect(nameLink).toContain(
+      'href="/institution/komunitas-pena/competitions/lomba-puisi-2027/participants/reg-1"',
     );
-  });
-
-  it("offers no removal where the service hides it", async () => {
-    mockListUnmetDocumentRegistrations.mockResolvedValue(unmetEntries);
-
-    const html = await renderPage();
-
-    expect(html).not.toContain("HAPUS:");
+    expect(nameLink).toContain(">Rina<");
+    expect(html).not.toContain('aria-label="Lihat Rina"');
+    expect(html).not.toContain("Hapus peserta Rina");
+    expect(html).not.toMatch(/<button[^>]*>Hapus<\/button>/);
   });
 
   it("shows no section when nobody owes a document", async () => {
@@ -436,10 +417,10 @@ describe("the organizer participants page per cabang", () => {
 
     const html = await renderPage();
 
-    expect(mockPageHeader).toHaveBeenCalledWith(
+    expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Peserta Lomba Puisi 2027",
-        description: "Tinjau pendaftaran, submission, dan hasil untuk Lomba Puisi 2027.",
+        subLine: "Tinjau pendaftaran, karya, dan hasil.",
       }),
     );
     const exportHrefs = exportHrefsIn(html);
@@ -469,11 +450,10 @@ describe("the organizer participants page per cabang", () => {
 
     await renderPage({ cabang: "cat_2" });
 
-    expect(mockPageHeader).toHaveBeenCalledWith(
+    expect(mockTileHeader).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Fisika",
-        description:
-          "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, submission, dan hasil.",
+        subLine: "Cabang Fisika di Lomba Puisi 2027. Tinjau pendaftaran, karya, dan hasil.",
         backHref: COMPETITION_PATH,
         backName: "Lomba Puisi 2027",
       }),
@@ -506,6 +486,7 @@ describe("the organizer participants page per cabang", () => {
       q: " garuda ",
       bayar: "unpaid",
       dokumen: "missing",
+      catatan: "shortlisted",
     });
 
     expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
@@ -516,6 +497,7 @@ describe("the organizer participants page per cabang", () => {
         q: "garuda",
         payment: "unpaid",
         documents: "missing",
+        reviewStatus: "shortlisted",
         cabangIsPaid: true,
       }),
       DB,

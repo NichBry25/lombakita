@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
+  ButtonLink,
   Card,
   CheckboxField,
   DetailList,
@@ -12,6 +13,7 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   FormError,
+  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -20,6 +22,7 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type RepostChannel = "hosted" | "staff_repost" | "manual_repost";
@@ -63,7 +66,10 @@ export type TakedownQueueItems = {
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: TakedownQueueItems };
+  // url is the read the entries came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: TakedownQueueItems; total: number; url: string };
+
+type TakedownQueuePage = { items: TakedownQueueItems; total: number };
 
 type DecisionRequest = {
   url: string;
@@ -157,7 +163,7 @@ export const TAKEDOWN_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   repost_link_exists:
     "Tautan repost ini sudah dipakai repost lain, jadi repost tidak bisa tayang lagi.",
   operator_actor_conflicted:
-    "Anda tidak bisa memutuskan repost ini karena Anda terkait dengan ruang kerjanya. Panggil staf lain.",
+    "Anda tidak bisa memutuskan repost ini karena Anda terkait dengan institusinya. Panggil staf lain.",
   operator_actor_is_target: "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
   operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
   operator_actor_not_platform_ops:
@@ -165,9 +171,9 @@ export const TAKEDOWN_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
 };
 
-const queueStateOf = (items: TakedownQueueItems | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+const queueStateOf = (loaded: TakedownQueuePage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url };
 };
 
 // repost_link_removed has one of four sentences, chosen by the server at the refusal, so it is
@@ -523,6 +529,11 @@ function RequestCard({
         <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
           Tolak
         </Button>
+        {request.channel === "staff_repost" ? (
+          <ButtonLink href={`/admin/reposts/${request.competitionId}`} variant="link" size="sm">
+            Buka repost
+          </ButtonLink>
+        ) : null}
       </div>
     </Card>
   );
@@ -611,40 +622,50 @@ const repostUrlOf = (competitionId: string, route: string): string =>
 
 // The staff Penurunan tab: open takedown requests and the reposts that are taken down, each decided
 // through its own route.
-export function RepostTakedownQueue() {
+// The two lists of the Penurunan queue, each on its own page.
+export type RepostTakedownQueueSection = "requests" | "takenDown";
+
+export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+  const [page, setPage] = useState(1);
+  const queueUrl =
+    section === undefined
+      ? QUEUE_URL
+      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
 
-  const fetchQueue = useCallback(async (): Promise<TakedownQueueItems | null> => {
+  // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
+  const fetchQueue = useCallback(async (): Promise<TakedownQueuePage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { queue: TakedownQueueItems };
-      return payload.queue;
+      const payload = (await response.json()) as { queue: TakedownQueueItems; total?: number };
+      return { items: payload.queue, total: payload.total ?? 0 };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchQueue()));
-  }, [fetchQueue]);
+    const loaded = await fetchQueue();
+    setQueue(queueStateOf(loaded, queueUrl));
+  }, [fetchQueue, queueUrl, setQueue]);
 
   useEffect(() => {
     let active = true;
-    void fetchQueue().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchQueue().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchQueue]);
+  }, [fetchQueue, queueUrl]);
 
   const sendDecision = useCallback(
     async (decision: DecisionRequest): Promise<ModalOutcome> => {
@@ -777,7 +798,7 @@ export function RepostTakedownQueue() {
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -804,38 +825,59 @@ export function RepostTakedownQueue() {
   }
 
   const { requests, takenDown } = queue.items;
+  // A decision can empty the last page of a list, so the list steps back to the page before it.
+  const shownCount = section === undefined ? 1 : queue.items[section].length;
+  if (shownCount === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: RepostTakedownQueueSection): boolean =>
+    section === undefined || section === list;
 
   return (
     <div className="stack-md">
-      <QueueSection
-        title={REQUESTS_HEADING}
-        emptySentence={NO_REQUESTS_MESSAGE}
-        isEmpty={requests.length === 0}
-      >
-        {requests.map((request) => (
-          <RequestCard
-            key={request.id}
-            request={request}
-            onTakeDown={() => openTakeDown(request)}
-            onRemoveContact={() => openRemoveContact(request)}
-            onDismiss={() => openDismiss(request)}
-          />
-        ))}
-      </QueueSection>
-      <QueueSection
-        title={TAKEN_DOWN_HEADING}
-        emptySentence={NO_TAKEN_DOWN_MESSAGE}
-        isEmpty={takenDown.length === 0}
-      >
-        {takenDown.map((repost) => (
-          <TakenDownCard
-            key={repost.competitionId}
-            repost={repost}
-            onReleaseLinks={() => openReleaseLinks(repost)}
-            onRestore={() => openRestore(repost)}
-          />
-        ))}
-      </QueueSection>
+      {shows("requests") ? (
+        <QueueSection
+          title={REQUESTS_HEADING}
+          emptySentence={NO_REQUESTS_MESSAGE}
+          isEmpty={requests.length === 0}
+        >
+          {requests.map((request) => (
+            <RequestCard
+              key={request.id}
+              request={request}
+              onTakeDown={() => openTakeDown(request)}
+              onRemoveContact={() => openRemoveContact(request)}
+              onDismiss={() => openDismiss(request)}
+            />
+          ))}
+        </QueueSection>
+      ) : null}
+      {shows("takenDown") ? (
+        <QueueSection
+          title={TAKEN_DOWN_HEADING}
+          emptySentence={NO_TAKEN_DOWN_MESSAGE}
+          isEmpty={takenDown.length === 0}
+        >
+          {takenDown.map((repost) => (
+            <TakenDownCard
+              key={repost.competitionId}
+              repost={repost}
+              onReleaseLinks={() => openReleaseLinks(repost)}
+              onRestore={() => openRestore(repost)}
+            />
+          ))}
+        </QueueSection>
+      ) : null}
+      {section === undefined ? null : (
+        <Pagination
+          page={page}
+          totalPages={queuePageCountOf(queue.total)}
+          label="Halaman antrean penurunan"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }

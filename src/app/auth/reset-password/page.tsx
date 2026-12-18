@@ -15,10 +15,7 @@ export default async function ResetPasswordPage(props: {
   const token = typeof searchParams?.token === "string" ? searchParams.token : "";
 
   return (
-    <AuthPageFrame
-      title="Buat password baru"
-      description="Pilih password baru untuk akun Anda. Setelah disimpan, Anda perlu masuk lagi di semua perangkat."
-    >
+    <AuthPageFrame>
       {token ? (
         <ResetPasswordForm token={token} />
       ) : (

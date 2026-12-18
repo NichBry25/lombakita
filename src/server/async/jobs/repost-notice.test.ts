@@ -64,7 +64,7 @@ const KIND_CASES: KindCase[] = [
     competitionRow: TAKEN_DOWN_COMPETITION_ROW,
     extra: {},
     audience: "poster",
-    title: "Repost kamu sudah diturunkan",
+    title: "Repost Anda sudah diturunkan",
     body: "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat listing.",
   },
   {
@@ -72,7 +72,7 @@ const KIND_CASES: KindCase[] = [
     competitionRow: TAKEN_DOWN_COMPETITION_ROW,
     extra: {},
     audience: "poster",
-    title: "Penurunan repost kamu sekarang final",
+    title: "Penurunan repost Anda sekarang final",
     body: "Lomba Esai sudah diturunkan sebelumnya. Penyelenggaranya meminta info ini diturunkan, jadi repost ini tidak bisa dipulihkan. Alasan: Duplikat listing.",
   },
   {
@@ -80,23 +80,23 @@ const KIND_CASES: KindCase[] = [
     competitionRow: LIVE_COMPETITION_ROW,
     extra: {},
     audience: "poster",
-    title: "Repost kamu sudah diambil alih penyelenggara",
-    body: "Lomba Esai sekarang dikelola penyelenggaranya. Kamu tidak bisa mengubahnya lagi.",
+    title: "Repost Anda sudah diambil alih penyelenggara",
+    body: "Lomba Esai sekarang dikelola penyelenggaranya. Anda tidak bisa mengubahnya lagi.",
   },
   {
     kind: "claimant_approved_move",
     competitionRow: LIVE_COMPETITION_ROW,
     extra: {},
     audience: "claimant",
-    title: "Klaim lombamu disetujui",
-    body: "Lomba Esai sekarang ada di ruang kerjamu.",
+    title: "Klaim lomba Anda disetujui",
+    body: "Lomba Esai sekarang ada di institusi Anda.",
   },
   {
     kind: "claimant_approved_take_down",
     competitionRow: TAKEN_DOWN_COMPETITION_ROW,
     extra: {},
     audience: "claimant",
-    title: "Klaim lombamu disetujui",
+    title: "Klaim lomba Anda disetujui",
     body: "Lomba Esai sudah diturunkan dari Lombakita.",
   },
   {
@@ -104,7 +104,7 @@ const KIND_CASES: KindCase[] = [
     competitionRow: LIVE_COMPETITION_ROW,
     extra: { note: "Bukti tidak cocok" },
     audience: "claimant",
-    title: "Klaim lombamu ditolak",
+    title: "Klaim lomba Anda ditolak",
     body: "Staf menolak klaim atas Lomba Esai. Catatan staf: Bukti tidak cocok.",
   },
   {
@@ -112,15 +112,15 @@ const KIND_CASES: KindCase[] = [
     competitionRow: LIVE_COMPETITION_ROW,
     extra: {},
     audience: "claimant",
-    title: "Klaim lombamu sedang diperiksa",
-    body: "Lomba Esai juga diklaim pihak lain. Staf akan memeriksa klaimmu.",
+    title: "Klaim lomba Anda sedang diperiksa",
+    body: "Lomba Esai juga diklaim pihak lain. Staf akan memeriksa klaim Anda.",
   },
   {
     kind: "claimant_overturned",
     competitionRow: LIVE_COMPETITION_ROW,
     extra: {},
     audience: "claimant",
-    title: "Klaim lombamu dibatalkan",
+    title: "Klaim lomba Anda dibatalkan",
     body: "Staf memutuskan Lomba Esai milik pihak lain.",
   },
 ];
@@ -162,7 +162,7 @@ describe("processRepostNoticeJob", () => {
       expect.anything(),
       "u_1",
       "repost_notice",
-      "Klaim lombamu ditolak",
+      "Klaim lomba Anda ditolak",
       expectedBody,
     );
     expect(mockSendRepostNoticeEmail).toHaveBeenCalledWith(

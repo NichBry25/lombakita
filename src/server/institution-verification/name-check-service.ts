@@ -9,6 +9,7 @@ import {
   listPaidHostedCategories,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
+import { sliceToQueuePage } from "@/lib/pagination/queue-page";
 import {
   competitionReports,
   competitions,
@@ -48,7 +49,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PROOF_REQUESTED_CLOSES_PATH_B_NOTE =
   "Ditutup karena staf meminta bukti nama. Bukti nama hanya dapat dikirim lewat dokumen.";
 const REMOVAL_CLOSES_PATH_B_NOTE =
-  "Ditutup karena centang ruang kerja dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
+  "Ditutup karena centang institusi dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
 
 export type NameCheckDecision =
   | { decision: "name_ok"; reason?: string }
@@ -719,11 +720,19 @@ const readTrustedSubmitterKeys = async (
   return trusted;
 };
 
+// A list read in full, or one page of it. The reads per entry run only for the entries kept.
+type ListedPage<T> = { entries: T[]; total: number };
+
+const keepPage = <T>(rows: T[], page: number | undefined): ListedPage<T> =>
+  page === undefined ? { entries: rows, total: rows.length } : sliceToQueuePage(rows, page);
+
 const listPendingRequests = async (
   tx: TransactionClient,
   now: Date,
-): Promise<TickQueueRequest[]> => {
-  const rows = await tx
+  page?: number,
+  onlyInstitutionSlug?: string,
+): Promise<ListedPage<TickQueueRequest>> => {
+  const allRows = await tx
     .select({
       submissionId: institutionVerificationSubmissions.id,
       institutionId: institutions.id,
@@ -742,8 +751,14 @@ const listPendingRequests = async (
     .from(institutionVerificationSubmissions)
     .innerJoin(institutions, eq(institutions.id, institutionVerificationSubmissions.institutionId))
     .leftJoin(users, eq(users.id, institutionVerificationSubmissions.submittedByUserId))
-    .where(eq(institutionVerificationSubmissions.status, "pending_review"))
+    .where(
+      and(
+        eq(institutionVerificationSubmissions.status, "pending_review"),
+        onlyInstitutionSlug === undefined ? undefined : eq(institutions.slug, onlyInstitutionSlug),
+      ),
+    )
     .orderBy(asc(institutionVerificationSubmissions.submittedAt), asc(institutions.id));
+  const { entries: rows, total } = keepPage(allRows, page);
 
   const trustedKeys = await readTrustedSubmitterKeys(
     tx,
@@ -777,7 +792,7 @@ const listPendingRequests = async (
       siblingClosures: await readSiblingClosures(tx, row.institutionId),
     });
   }
-  return requests;
+  return { entries: requests, total };
 };
 
 // The distinct, ascending domains of the Email organisasi of every active owner, by workspace.
@@ -921,7 +936,10 @@ const listReportedNameChecks = async (tx: TransactionClient): Promise<NameCheckD
   }));
 };
 
-const listNameChecksDue = async (tx: TransactionClient): Promise<TickQueueNameCheck[]> => {
+const listNameChecksDue = async (
+  tx: TransactionClient,
+  page?: number,
+): Promise<ListedPage<TickQueueNameCheck>> => {
   const paidDraftChecks = await listPaidDraftNameChecks(tx);
   const reportedChecks = await listReportedNameChecks(tx);
   const paidDraftInstitutionIds = new Set(paidDraftChecks.map((check) => check.institutionId));
@@ -936,23 +954,27 @@ const listNameChecksDue = async (tx: TransactionClient): Promise<TickQueueNameCh
       left.institutionId.localeCompare(right.institutionId),
   );
 
+  const { entries: checksOnPage, total } = keepPage(dueChecks, page);
   const domainsByInstitution = await readOwnerEmailDomains(
     tx,
-    dueChecks.map((check) => check.institutionId),
+    checksOnPage.map((check) => check.institutionId),
   );
 
   const nameChecks: TickQueueNameCheck[] = [];
-  for (const check of dueChecks) {
+  for (const check of checksOnPage) {
     nameChecks.push({
       ...check,
       ownerEmailDomains: domainsByInstitution.get(check.institutionId) ?? [],
       siblingClosures: await readSiblingClosures(tx, check.institutionId),
     });
   }
-  return nameChecks;
+  return { entries: nameChecks, total };
 };
 
-const listRunningProofs = async (tx: TransactionClient): Promise<TickQueueProof[]> => {
+const listRunningProofs = async (
+  tx: TransactionClient,
+  page?: number,
+): Promise<ListedPage<TickQueueProof>> => {
   const rows = await tx
     .select({
       institutionId: institutions.id,
@@ -971,7 +993,7 @@ const listRunningProofs = async (tx: TransactionClient): Promise<TickQueueProof[
     )
     .orderBy(asc(institutions.nameProofDueAt), asc(institutions.id));
 
-  return rows.flatMap((row) =>
+  const proofs = rows.flatMap((row) =>
     row.nameProofDueAt === null
       ? []
       : [
@@ -984,6 +1006,7 @@ const listRunningProofs = async (tx: TransactionClient): Promise<TickQueueProof[
           },
         ],
   );
+  return keepPage(proofs, page);
 };
 
 // The staff read of the Centang queue. It reads only, and every list is built from the database at
@@ -994,8 +1017,50 @@ export const listTickQueue = async (db: Database = getDb()): Promise<TickQueue> 
   const now = new Date();
 
   return db.transaction(async (tx) => ({
-    requests: await listPendingRequests(tx, now),
-    nameChecks: await listNameChecksDue(tx),
-    runningProofs: await listRunningProofs(tx),
+    requests: (await listPendingRequests(tx, now)).entries,
+    nameChecks: (await listNameChecksDue(tx)).entries,
+    runningProofs: (await listRunningProofs(tx)).entries,
   }));
+};
+
+export type TickQueueSection = keyof TickQueue;
+
+export const isTickQueueSection = (value: unknown): value is TickQueueSection =>
+  value === "requests" || value === "nameChecks" || value === "runningProofs";
+
+/** The tick request of one institution that waits for a staff decision, as a list of one or none. */
+export const listWaitingRequestOfInstitution = async (
+  institutionSlug: string,
+  db: Database = getDb(),
+): Promise<{ tickQueue: TickQueue; total: number }> => {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const listed = await listPendingRequests(tx, now, undefined, institutionSlug);
+    return {
+      tickQueue: { requests: listed.entries, nameChecks: [], runningProofs: [] },
+      total: listed.total,
+    };
+  });
+};
+
+/**
+ * One page of one list of the Centang queue, the other lists left empty, and how many entries the
+ * list holds. The reads per entry run only for the page.
+ */
+export const listTickQueueSection = async (
+  section: TickQueueSection,
+  page: number,
+  db: Database = getDb(),
+): Promise<{ tickQueue: TickQueue; total: number }> => {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const listed =
+      section === "requests"
+        ? await listPendingRequests(tx, now, page)
+        : section === "nameChecks"
+          ? await listNameChecksDue(tx, page)
+          : await listRunningProofs(tx, page);
+    const tickQueue: TickQueue = { requests: [], nameChecks: [], runningProofs: [] };
+    return { tickQueue: { ...tickQueue, [section]: listed.entries }, total: listed.total };
+  });
 };

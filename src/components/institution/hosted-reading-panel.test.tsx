@@ -141,9 +141,18 @@ const mountPanel = (
     </UIPrimitivesProvider>,
   );
 
+// Opens the result pop-up on its first page.
 const readFiles = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "Baca dan isi" }));
-  await screen.findByRole("button", { name: "Simpan yang dipilih" });
+  fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
+  await screen.findByText(/^Halaman 1 dari/);
+};
+
+const pressNext = () => fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+
+// Pages forward to the last page and presses its Simpan yang dipilih.
+const saveFromLastPage = async () => {
+  while (screen.queryByRole("button", { name: "Berikutnya" }) !== null) pressNext();
+  fireEvent.click(await screen.findByRole("button", { name: "Simpan yang dipilih" }));
 };
 
 beforeEach(() => {
@@ -159,46 +168,62 @@ afterEach(() => {
 });
 
 describe("the hosted reading panel", () => {
-  it("shows the help line, the website field and Baca dan isi", () => {
+  it("shows the Dokumen lomba section with its help in the ⓘ, the website field and Baca", () => {
     mountPanel();
 
+    expect(screen.getByRole("heading", { name: "Dokumen lomba" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Unggah poster di atas, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.",
+        "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.",
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Baca dan isi" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Isian AI" })).toBeTruthy();
     expect(screen.getByLabelText(/Tautan situs lomba/)).toBeTruthy();
   });
 
-  it("opens collapsed unless the address asks for it open", () => {
-    const { container, unmount } = mountPanel({ startsOpen: false });
-    expect(container.querySelector("details")?.open).toBe(false);
-    unmount();
+  it("ends the panel with the main Baca button, after the Pilih button and the website field", () => {
+    const { container } = mountPanel();
 
-    const opened = mountPanel({ startsOpen: true });
-    expect(opened.container.querySelector("details")?.open).toBe(true);
+    const controls = [...container.querySelectorAll(".ui-button, input[type='url']")];
+    const names = controls.map((control) => control.textContent || control.getAttribute("type"));
+    const read = screen.getByRole("button", { name: "Isian AI" });
+    expect({ names, variant: read.getAttribute("data-variant") }).toEqual({
+      names: ["Pilih", "url", "Isian AI"],
+      variant: "primary",
+    });
+  });
+
+  it("shows its read controls without a fold, whatever the address asks", () => {
+    const { container } = mountPanel({ startsOpen: false });
+
+    expect(container.querySelector("details")).toBeNull();
+    expect(screen.getByRole("button", { name: "Isian AI" })).toBeTruthy();
   });
 
   it("cannot start a reading while the competition is frozen or a host check is pending", () => {
     mountPanel({ isReadOnly: true });
 
-    expect(
-      (screen.getByRole("button", { name: "Baca dan isi" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Isian AI" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
-  it("lists the three groups after a proposal, each value ticked, and writes nothing yet", async () => {
+  it("pages through the three groups after a proposal, each value ticked, and writes nothing yet", async () => {
     mountPanel();
 
     await readFiles();
 
-    expect(screen.getByRole("heading", { name: "Data lomba" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Kontak panitia" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Cabang Esai" })).toBeTruthy();
-    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
-    expect(boxes.length).toBeGreaterThan(0);
-    expect(boxes.every((box) => box.checked)).toBe(true);
+    const headingsSeen: string[] = [];
+    for (const heading of ["Data lomba", "Kontak panitia", "Cabang Esai"]) {
+      expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+      const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+      expect(boxes.every((box) => box.checked)).toBe(true);
+      headingsSeen.push(heading);
+      if (screen.queryByRole("button", { name: "Berikutnya" }) !== null) pressNext();
+    }
+    expect(headingsSeen).toHaveLength(3);
+    expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Simpan yang dipilih" })).toBeTruthy();
     expect(requestLog.filter((line) => /^(PATCH|PUT) /.test(line))).toEqual([]);
   });
 
@@ -206,6 +231,8 @@ describe("the hosted reading panel", () => {
     mountPanel({ startsOpen: true });
 
     await readFiles();
+    pressNext();
+    pressNext();
 
     const fills = screen.getByRole("radio", { name: "Isi cabang yang sudah ada" });
     const adds = screen.getByRole("radio", { name: "Tambahkan sebagai cabang baru" });
@@ -217,8 +244,9 @@ describe("the hosted reading panel", () => {
     mountPanel();
     await readFiles();
 
+    pressNext();
     fireEvent.click(screen.getByRole("checkbox", { name: /Budi Santoso/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+    await saveFromLastPage();
 
     expect(await screen.findByText("Kontak tersimpan.")).toBeTruthy();
     expect(screen.getByText("Data lomba tersimpan.")).toBeTruthy();
@@ -249,7 +277,7 @@ describe("the hosted reading panel", () => {
     const cityBox = screen.getByRole("checkbox", { name: "Kota" }) as HTMLInputElement;
     expect(titleBox.checked).toBe(false);
     expect(cityBox.checked).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+    await saveFromLastPage();
     await screen.findByText("Data lomba tersimpan.");
     expect(requestBodies[`PATCH ${BASE}`]).toEqual({
       locationCity: "Bandung",
@@ -277,7 +305,7 @@ describe("the hosted reading panel", () => {
     mountPanel();
     await readFiles();
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+    await saveFromLastPage();
 
     expect(
       await screen.findByText("1 kontak tidak ditambahkan karena sudah ada atau melebihi 10."),
@@ -303,7 +331,7 @@ describe("the hosted reading panel", () => {
     mountPanel();
     await readFiles();
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+    await saveFromLastPage();
 
     expect(
       await screen.findByText("2 kontak tidak ditambahkan karena sudah ada atau melebihi 10."),
@@ -319,7 +347,7 @@ describe("the hosted reading panel", () => {
     mountPanel();
     await readFiles();
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+    await saveFromLastPage();
 
     await waitFor(() =>
       expect(requestLog.filter((line) => /^(PATCH|PUT) /.test(line))).toEqual([`PATCH ${BASE}`]),
@@ -327,5 +355,7 @@ describe("the hosted reading panel", () => {
     expect(screen.queryByText("Cabang tersimpan.")).toBeNull();
     expect(screen.queryByText("Kontak tersimpan.")).toBeNull();
     expect(onSaved).not.toHaveBeenCalled();
+    // The refusal stays in the pop-up, which stays open on its last page.
+    expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
   });
 });

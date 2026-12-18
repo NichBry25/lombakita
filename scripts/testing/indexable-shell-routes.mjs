@@ -27,7 +27,7 @@ export const INDEXABLE_SHELL_ROUTES = [
   {
     path: "/",
     // The organiser call to action heading rather than the hero: the `<h1>` wraps two words in a `<span>` for the brand marker, so its text is not contiguous, and this section renders for every visitor.
-    needle: "Tambahkan lomba yang kamu kelola atau temukan",
+    needle: "Tambahkan lomba yang Anda kelola atau temukan",
     label: "the organiser call to action heading",
   },
   {
@@ -38,8 +38,9 @@ export const INDEXABLE_SHELL_ROUTES = [
   {
     path: "/competitions/seed-academy/seed-open",
     // NOT the competition's title — see the head note. A section heading is body and only body.
-    needle: "Gambaran umum",
-    label: "the competition's overview heading",
+    // Not "Ketentuan" either: the footer's "Syarat dan Ketentuan" link carries it on every page.
+    needle: "Linimasa",
+    label: "the competition's Linimasa heading",
   },
   {
     path: "/institution/seed-academy",
@@ -49,7 +50,7 @@ export const INDEXABLE_SHELL_ROUTES = [
   },
   {
     path: "/kontak",
-    needle: "Hal yang diurus penyelenggara kompetisi",
+    needle: "Hal yang diurus penyelenggara lomba",
     label: "the organiser responsibilities heading",
   },
   {
@@ -64,12 +65,12 @@ export const INDEXABLE_SHELL_ROUTES = [
   },
   {
     path: "/tentang",
-    needle: "Cara mendaftar kompetisi",
+    needle: "Cara mendaftar lomba",
     label: "the how-to-register heading",
   },
   {
     path: "/panduan",
-    needle: "Pedoman kompetisi",
+    needle: "Pedoman lomba",
     label: "the guidelines heading",
   },
 ];

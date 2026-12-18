@@ -57,7 +57,7 @@ describe("robots.txt", () => {
   it("disallows the auth, diagnostic and role-gated surfaces", () => {
     const disallow = (robots().rules as { disallow?: string[] }).disallow ?? [];
 
-    for (const expected of ["/auth/", "/protected", "/dev/", "/admin", "/api/"]) {
+    for (const expected of ["/auth/", "/dev/", "/admin", "/api/"]) {
       expect(disallow).toContain(expected);
     }
   });
@@ -149,7 +149,6 @@ describe("robots.txt and the sitemap agree", () => {
 
     for (const forbidden of [
       "/auth",
-      "/protected",
       "/suspended",
       "/dev",
       "/admin",

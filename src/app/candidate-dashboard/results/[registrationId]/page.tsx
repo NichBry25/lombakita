@@ -1,87 +1,13 @@
-import { and, eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
-import { Icon, PageHeader } from "@/components/ui";
-import { requireRolePage } from "@/server/auth/page-guard";
-import { getDb } from "@/server/db/client";
-import { competitionRegistrations, competitions, institutions } from "@/server/db/schema";
-import { getPublishedResultForCandidate } from "@/server/participants/result-service";
+import { redirect } from "next/navigation";
+import { registrationTabHrefOf } from "../../registrations/[registrationId]/registration-tabs";
 
-type Props = {
+// The result of a registration shows in the Hasil tab of that registration's page, which checks
+// who may open it.
+export default async function CandidateResultDetailPage({
+  params,
+}: {
   params: Promise<{ registrationId: string }>;
-};
-
-export default async function CandidateResultDetailPage({ params }: Props) {
-  const session = await requireRolePage("candidate", {
-    callbackPath: "/candidate-dashboard/results",
-    missingRoleRedirect: "/auth/verify-role?as=candidate",
-  });
-
+}) {
   const { registrationId } = await params;
-  const db = getDb();
-
-  const [registration] = await db
-    .select({
-      competitionId: competitionRegistrations.competitionId,
-      competitionTitle: competitions.title,
-      institutionSlug: institutions.slug,
-      competitionSlug: competitions.slug,
-    })
-    .from(competitionRegistrations)
-    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .where(
-      and(
-        eq(competitionRegistrations.id, registrationId),
-        eq(competitionRegistrations.studentId, session.user.id),
-      ),
-    )
-    .limit(1);
-
-  if (!registration) {
-    notFound();
-  }
-
-  const result = await getPublishedResultForCandidate(
-    session.user.id,
-    registration.competitionId,
-    registrationId,
-    db,
-  );
-
-  if (!result) {
-    notFound();
-  }
-
-  return (
-    <main className="page-shell app-page candidate-result-detail">
-      <PageHeader
-        title={registration.competitionTitle}
-        backHref="/candidate-dashboard/results"
-        backName="Hasil kompetisi"
-        action={{
-          kind: "text",
-          href: `/competitions/${registration.institutionSlug}/${registration.competitionSlug}`,
-          label: "Lihat kompetisi",
-          icon: "eye",
-        }}
-      />
-
-      <section className="result-hero brand-band">
-        <span className="result-hero-icon" aria-hidden="true">
-          <Icon name="trophy" size="xl" />
-        </span>
-        <div className="stack-xs">
-          <p>Hasil</p>
-          <p className="result-hero-label">{result.resultLabel}</p>
-        </div>
-      </section>
-
-      {result.resultNotes ? (
-        <section className="stack-sm">
-          <p>Catatan penyelenggara</p>
-          <p className="result-notes">{result.resultNotes}</p>
-        </section>
-      ) : null}
-    </main>
-  );
+  redirect(registrationTabHrefOf(registrationId, "hasil"));
 }

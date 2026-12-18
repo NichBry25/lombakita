@@ -65,7 +65,7 @@ const wordFrozenOrganizerNotice = (
   const staffNote = asSentence(payload.note ?? "");
 
   return {
-    title: "Kompetisi Anda sedang diperiksa",
+    title: "Lomba Anda sedang diperiksa",
     body: `"${competitionTitle}" dibekukan untuk diperiksa. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
   };
 };
@@ -93,12 +93,12 @@ const wordFraudCancelledOrganizerNotice = (
   const quotedTitles = frozenTitles.map((title) => `"${title}"`).join(", ");
   const otherCompetitionsSentence =
     frozenTitles.length > 0
-      ? ` Kompetisi Anda yang lain ikut dibekukan sampai staf memutuskan: ${quotedTitles}.`
+      ? ` Lomba Anda yang lain ikut dibekukan sampai staf memutuskan: ${quotedTitles}.`
       : "";
 
   return {
-    title: "Kompetisi Anda dibatalkan",
-    body: `"${competitionTitle}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Ruang kerja Anda ditangguhkan.${otherCompetitionsSentence} Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`,
+    title: "Lomba Anda dibatalkan",
+    body: `"${competitionTitle}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Institusi Anda ditangguhkan.${otherCompetitionsSentence} Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`,
   };
 };
 
@@ -108,14 +108,14 @@ const wordParticipantsNotice = (
 ): Notice => {
   if (payload.kind === "frozen") {
     return {
-      title: "Kompetisi sedang diperiksa",
-      body: `"${competitionTitle}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaranmu tetap tersimpan.`,
+      title: "Lomba sedang diperiksa",
+      body: `"${competitionTitle}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
     };
   }
 
   const dateCheckSentence = payload.dateCheckRequired
     ? "Penyelenggara akan memperbarui jadwalnya sebelum pendaftaran dibuka kembali."
-    : "Pendaftaranmu tetap tersimpan.";
+    : "Pendaftaran Anda tetap tersimpan.";
 
   return {
     title: "Pemeriksaan selesai",
@@ -210,7 +210,7 @@ const readParticipantRecipients = async (
 const SETTLED_PAYMENT_STATUSES = ["succeeded", "refunded", "expired"];
 
 const wordPaymentDeadlineSentence = (dueAt: Date): string =>
-  `Kamu bisa melanjutkan pembayaran sampai ${formatWib(dueAt, "longDate")}.`;
+  `Anda bisa melanjutkan pembayaran sampai ${formatWib(dueAt, "longDate")}.`;
 
 // The active members of each team, so the deadline of a team's payment reaches everyone who may now
 // send its proof and not only the payer.

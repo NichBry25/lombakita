@@ -21,12 +21,15 @@ import { COMPANY } from "@/config/company";
 // truth. This pins the RENDERED page, not the module — a future page rewrite that stops reading
 // COMPANY would fail here even if the module itself stayed correct.
 describe("ContactPage", () => {
-  it("renders the support email, once, as a mailto link", () => {
+  it("names the support email, once, as a mailto link in the opening sentence", () => {
     const html = renderToStaticMarkup(ContactPage());
 
-    expect(html).toContain(`<dt>Email</dt>`);
-    expect(html).toContain(`<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`);
+    expect(html).toContain(
+      `Gunakan email <a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a> untuk pertanyaan, keluhan, atau sengketa terkait layanan.`,
+    );
     expect(html.split(COMPANY.supportEmail)).toHaveLength(3);
+    expect(html).not.toContain("Kontak tim Lombakita");
+    expect(html).toContain(">Kembali</span>");
   });
 
   // The page names no company name, address, telephone number or registration number: no row for

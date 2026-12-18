@@ -47,13 +47,13 @@ export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
     <>
       <header className="stack-xs">
         <div className="home-section-header featured-section-header">
-          <h2 className="section-title">Kompetisi unggulan</h2>
+          <h2 className="section-title">Lomba unggulan</h2>
           <ButtonLink
             href="/competitions"
             variant="link"
             size="sm"
             className="featured-view-all"
-            aria-label="Lihat semua kompetisi"
+            aria-label="Lihat semua lomba"
           >
             <span className="featured-view-all-text">Lihat semua</span>
             <span className="featured-view-all-arrow">
@@ -71,7 +71,7 @@ export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
           <IconButton
             icon="arrow-left"
             variant="outline"
-            label="Kompetisi sebelumnya"
+            label="Lomba sebelumnya"
             className="featured-nav-btn"
             data-direction="prev"
             onClick={() => scrollByStep(-1)}
@@ -91,7 +91,7 @@ export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
           <IconButton
             icon="arrow-right"
             variant="outline"
-            label="Kompetisi berikutnya"
+            label="Lomba berikutnya"
             className="featured-nav-btn"
             data-direction="next"
             onClick={() => scrollByStep(1)}

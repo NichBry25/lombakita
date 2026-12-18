@@ -141,7 +141,7 @@ export function VerifyRoleForm({
       return (
         <div ref={trustedNoticeRef} tabIndex={-1} className="stack-md">
           <Feedback tone="success">
-            Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.
+            Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang.
           </Feedback>
           <ButtonLink href={trustedContinueHref} variant="primary" size="md">
             Lanjut
@@ -180,18 +180,15 @@ export function VerifyRoleForm({
         <OrganizationEmailField
           expectedUserId={expectedUserId}
           onConfirmed={() => setOrganizationEmailConfirmed(true)}
+          showsHelp={false}
         />
 
-        {organizationEmailConfirmed ? null : (
-          <p className="form-help">
-            Tanpa email organisasi yang terkonfirmasi, kompetisi pertama Anda diperiksa staf dulu
-            sebelum tayang, kecuali email akun Anda sudah memakai domain organisasi. Perkiraan 1x24
-            jam pada hari kerja.
-          </p>
-        )}
-
+        {/* Once the organisation email is confirmed, only the link still applies. */}
         <p className="form-help">
-          <Link href="/panduan#tepercaya">Cara kerja status tepercaya</Link>
+          {organizationEmailConfirmed
+            ? null
+            : "Pakai email dengan domain organisasi agar lomba Anda langsung tayang tanpa menunggu pemeriksaan staf. Jika tidak menggunakan email organisasi yang terkonfirmasi, lomba pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang. "}
+          Baca <Link href="/panduan#tepercaya">cara kerja status tepercaya</Link>.
         </p>
 
         <Button

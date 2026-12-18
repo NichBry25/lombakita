@@ -123,7 +123,7 @@ beforeEach(() => {
 const LOCK_SENTENCE =
   "Setelah lomba terbit, hadiah hanya bisa ditambah, nominalnya dinaikkan, atau judulnya diperbaiki.";
 const REGISTRATIONS_SENTENCE =
-  "Hadiah tidak dapat diubah karena kompetisi ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
+  "Hadiah tidak dapat diubah karena lomba ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.";
 const LOCKED_CODE = "competition_prizes_locked_after_publish";
 const HELD_CODE = "competition_prizes_held_by_registrations";
 
@@ -239,8 +239,8 @@ const seedDraftCompetition = async (tx: Tx): Promise<Seed> => {
     .values({
       institutionId: owner.institutionId,
       slug: `prizelock-comp-${uniqueSuffix()}`,
-      title: "Kompetisi hadiah terkunci",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: "Lomba hadiah terkunci",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       minTeamSize: 1,
       maxTeamSize: 1,

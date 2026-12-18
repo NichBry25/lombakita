@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   lookup: vi.fn(),
   readiness: vi.fn(),
   images: vi.fn(),
+  cabang: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
@@ -35,6 +36,9 @@ vi.mock("@/server/competitions/competition-publish-readiness", () => ({
 }));
 vi.mock("@/server/competitions/competition-image-service", () => ({
   listCompetitionImages: mocks.images,
+}));
+vi.mock("@/server/competitions/hosted-cabang-service", () => ({
+  getHostedCategoriesForEditor: mocks.cabang,
 }));
 vi.mock("@/components/institution/institution-competition-edit-shell", () => ({
   InstitutionCompetitionEditShell: () => null,
@@ -84,6 +88,7 @@ beforeEach(() => {
   mocks.lookup.mockResolvedValue("competition-id");
   mocks.readiness.mockResolvedValue({ ready: false });
   mocks.images.mockResolvedValue([]);
+  mocks.cabang.mockResolvedValue({ categories: [], locked: false });
 });
 
 describe("competition edit page institution-admin guard", () => {
@@ -125,7 +130,7 @@ describe("competition edit page institution-admin guard", () => {
 
     expect(page.props).not.toHaveProperty("viewerIsOwner");
     expect(page.props.children[4].props).not.toHaveProperty("viewerIsOwner");
-    expect(page.props.stepChildren[4].props).not.toHaveProperty("viewerIsOwner");
+    expect(page.props.stepChildren[4].props.children.props).not.toHaveProperty("viewerIsOwner");
     expect(mocks.isOwner).not.toHaveBeenCalled();
   });
 
@@ -138,6 +143,19 @@ describe("competition edit page institution-admin guard", () => {
 
     expect(mocks.images).toHaveBeenCalledWith("competition-id");
     expect(page.props.initialImages).toEqual([poster]);
+  });
+
+  it("hands the shell the first topic of the first cabang for the title tile", async () => {
+    mocks.isAdmin.mockResolvedValue(true);
+    mocks.cabang.mockResolvedValue({
+      categories: [{ topics: ["olympiad", "essay"] }, { topics: ["debate"] }],
+      locked: false,
+    });
+
+    const page = await renderEditPage();
+
+    expect(mocks.cabang).toHaveBeenCalledWith("recruiter-user", "competition-id");
+    expect(page.props.primaryTopic).toBe("olympiad");
   });
 
   it("hands the contact part the competition and the signed-in viewer", async () => {

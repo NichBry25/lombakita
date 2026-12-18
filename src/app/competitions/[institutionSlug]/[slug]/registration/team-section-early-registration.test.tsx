@@ -91,7 +91,7 @@ describe("the team section of a free competition", () => {
       pendingInvitations: [PENDING_INVITATION],
     });
 
-    const button = screen.getByRole("button", { name: "Daftarkan tim" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: "Daftarkan" }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
   });
 
@@ -102,7 +102,7 @@ describe("the team section of a free competition", () => {
       pendingInvitations: [PENDING_INVITATION],
     });
 
-    const button = screen.getByRole("button", { name: "Daftarkan tim" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: "Daftarkan" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("title")).toBe("Tim membutuhkan minimal 3 anggota aktif");
   });
@@ -110,7 +110,7 @@ describe("the team section of a free competition", () => {
   it("names members and open invites in a free team's size reason", () => {
     renderTeam({ isFreeCompetition: true, openInvitationCount: 0 });
 
-    const button = screen.getByRole("button", { name: "Daftarkan tim" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: "Daftarkan" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("title")).toBe(
       "Tim membutuhkan minimal 3 orang, dihitung dari anggota dan undangan yang masih berlaku",

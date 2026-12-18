@@ -15,6 +15,9 @@ const okJson = (body: unknown): Response =>
 
 const chip = (label: RegExp | string) => screen.getByRole("checkbox", { name: label });
 
+// The topic list stays in the DOM while it is closed, so its options are found with hidden.
+const option = (label: string) => screen.getByRole("option", { name: label, hidden: true });
+
 describe("CompetitionTopicsEditor", () => {
   it("in controlled mode reports each toggle through onChange and sends no request", () => {
     const fetchSpy = vi.fn();
@@ -27,32 +30,34 @@ describe("CompetitionTopicsEditor", () => {
       </UIPrimitivesProvider>,
     );
 
-    fireEvent.click(chip("Esai"));
+    fireEvent.click(option("Esai"));
     expect(onChange).toHaveBeenLastCalledWith(["law", "essay"]);
 
-    fireEvent.click(chip(/^Hukum/));
+    fireEvent.click(option("Hukum"));
     expect(onChange).toHaveBeenLastCalledWith([]);
 
     expect(screen.queryByText("Memuat topik…")).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("shows the heading, the hint and a pick number on each picked chip", () => {
+  it("in controlled mode shows the edit page's topic field: label, pick range, count and numbered chips", () => {
     render(
       <UIPrimitivesProvider>
         <CompetitionTopicsEditor value={["law", "essay"]} onChange={vi.fn()} />
       </UIPrimitivesProvider>,
     );
 
-    expect(screen.getByRole("heading", { name: "Topik" })).toBeTruthy();
-    expect(
-      screen.getByText("Pilih 1 sampai 5 topik. Topik pertama tampil sebagai label utama."),
-    ).toBeTruthy();
-    expect(chip("Hukum (topik ke-1)")).toBeTruthy();
-    expect(chip("Esai (topik ke-2)")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /Topik/ })).toBeTruthy();
+    expect(screen.getByText("Pilih 1–5")).toBeTruthy();
+    expect(screen.getByText("2/5")).toBeTruthy();
+    const removeNames = screen
+      .getAllByRole("button", { name: /^Hapus topik / })
+      .map((button) => button.getAttribute("aria-label"));
+    expect(removeNames).toEqual(["Hapus topik Hukum", "Hapus topik Esai"]);
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
   });
 
-  it("disables the unpicked chips and says the limit once 5 are picked", () => {
+  it("in controlled mode refuses a sixth topic once 5 are picked and still lets a picked one go", () => {
     const onChange = vi.fn();
     render(
       <UIPrimitivesProvider>
@@ -63,9 +68,14 @@ describe("CompetitionTopicsEditor", () => {
       </UIPrimitivesProvider>,
     );
 
-    expect(screen.getByText("Maksimal 5 topik.")).toBeTruthy();
-    expect((chip("Bisnis") as HTMLInputElement).disabled).toBe(true);
-    expect((chip(/^Hukum/) as HTMLInputElement).disabled).toBe(false);
+    expect(screen.getByText("5/5")).toBeTruthy();
+    expect(option("Bisnis").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(option("Bisnis"));
+    expect(onChange).not.toHaveBeenCalled();
+
+    expect(option("Hukum").getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(option("Hukum"));
+    expect(onChange).toHaveBeenLastCalledWith(["essay", "debate", "film", "quiz"]);
   });
 
   it("with a competitionId loads the stored topics and saves the order", async () => {
@@ -190,7 +200,7 @@ describe("CompetitionTopicsEditor", () => {
     expect(result).toEqual({
       ok: false,
       errorMessage:
-        "Status tepercaya akun Anda dicabut staf, jadi isi kompetisi yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
+        "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",
     });
   });
 });

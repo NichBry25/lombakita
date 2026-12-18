@@ -23,28 +23,28 @@ import { COMPANY } from "@/config/company";
 // The support email comes from COMPANY, as it does on the page.
 const EXPECTED_PAGE_BLOCKS = [
   "Tentang Lombakita",
-  "Lombakita adalah platform untuk menemukan dan mendaftar kompetisi di Indonesia. Penyelenggara menerbitkan kompetisinya di sini, dan kandidat mendaftar tanpa pindah situs.",
+  "Lombakita adalah platform untuk menemukan dan mendaftar lomba di Indonesia. Penyelenggara menerbitkan lombanya di sini, dan kandidat mendaftar tanpa pindah situs.",
   "Layanan kami",
-  "Untuk kandidat: jelajahi kompetisi menurut kategori, penyelenggara, dan tenggat, simpan yang menarik, lalu daftar langsung dari halaman kompetisi, sebagai individu atau tim.",
-  "Untuk penyelenggara: buat ruang kerja, terbitkan kompetisi, dan kelola pendaftar serta hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan pemenang.",
-  "Cara mendaftar kompetisi",
-  "Buka halaman kompetisi dan baca persyaratannya.",
+  "Untuk kandidat: jelajahi lomba menurut kategori, penyelenggara, dan tenggat, simpan yang menarik, lalu daftar langsung dari halaman lomba, sebagai individu atau tim.",
+  "Untuk penyelenggara: buat institusi, terbitkan lomba, dan kelola pendaftar serta hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan pemenang.",
+  "Cara mendaftar lomba",
+  "Buka halaman lomba dan baca persyaratannya.",
   "Masuk, atau buat akun.",
-  'Tekan "Daftar kompetisi", lalu daftar sebagai individu atau buat tim.',
-  "Konfirmasi pendaftaran dikirim ke emailmu.",
-  "Cara menerbitkan kompetisi",
-  "Dengan akun yang sama, tekan Buka ruang kerja atau buka Dasbor penyelenggara, lalu buat ruang kerja.",
-  "Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan.",
-  "Kompetisi pertama dari akun yang belum tepercaya diperiksa staf sebelum tayang. Konfirmasi email organisasi agar langsung tayang.",
+  'Tekan "Daftar lomba", lalu daftar sebagai individu atau buat tim.',
+  "Konfirmasi pendaftaran dikirim ke email Anda.",
+  "Cara menerbitkan lomba",
+  "Dengan akun yang sama, tekan Buka institusi atau buka Dasbor penyelenggara, lalu buat institusi.",
+  "Buat draf lomba, lengkapi detailnya, lalu tekan Terbitkan.",
+  "Lomba pertama dari akun yang belum tepercaya diperiksa staf sebelum tayang. Konfirmasi email organisasi agar langsung tayang.",
   "Panduan lengkap ada di halaman Panduan.",
   "Biaya dan pembayaran",
-  "Kompetisi bisa gratis atau memungut biaya pendaftaran. Bila memungut biaya, biaya itu ditetapkan oleh penyelenggara dan tertera di halaman kompetisi sebelum kamu mendaftar.",
-  "Kamu membayar langsung kepada penyelenggara, bukan kepada Lombakita. Saat ini pembayaran lewat transfer manual atau QRIS, dengan bukti pembayaran yang diperiksa penyelenggara. Lombakita tidak menampung, menyimpan, atau meneruskan uang pendaftaran, dan tidak memungut biaya dari peserta. Pembayaran online melalui penyedia pembayaran berlisensi sedang direncanakan.",
+  "Lomba bisa gratis atau memungut biaya pendaftaran. Bila memungut biaya, biaya itu ditetapkan oleh penyelenggara dan tertera di halaman lomba sebelum Anda mendaftar.",
+  "Anda membayar langsung kepada penyelenggara, bukan kepada Lombakita. Saat ini pembayaran lewat transfer manual atau QRIS, dengan bukti pembayaran yang diperiksa penyelenggara. Lombakita tidak menampung, menyimpan, atau meneruskan uang pendaftaran, dan tidak memungut biaya dari peserta. Pembayaran online melalui penyedia pembayaran berlisensi sedang direncanakan.",
   "Untuk penyelenggara: saat mengaktifkan pendaftaran berbayar, penyelenggara melihat rincian biaya layanan Lombakita yang berlaku dan harus menyetujuinya.",
   "Pembatalan dan pengembalian dana",
-  "Biaya pendaftaran yang sudah dibayarkan tidak dikembalikan atas permintaan peserta sendiri. Ketentuan lengkap tentang pembatalan kompetisi oleh penyelenggara dan pengembalian dana ada di Syarat & Ketentuan, bagian 5 sampai 7.",
+  "Biaya pendaftaran yang sudah dibayarkan tidak dikembalikan atas permintaan peserta sendiri. Ketentuan lengkap tentang pembatalan lomba oleh penyelenggara dan pengembalian dana ada di Syarat & Ketentuan, bagian 5 sampai 7.",
   "Bantuan",
-  "Pertanyaan tentang jumlah biaya, bukti pembayaran, jadwal, penilaian, dan hasil lomba dijawab oleh penyelenggara kompetisi yang bersangkutan.",
+  "Pertanyaan tentang jumlah biaya, bukti pembayaran, jadwal, penilaian, dan hasil lomba dijawab oleh penyelenggara lomba yang bersangkutan.",
   `Ada pertanyaan? Hubungi kami di ${COMPANY.supportEmail}.`,
 ];
 
@@ -131,19 +131,19 @@ describe("AboutPage", () => {
 
   it("fails when a block is missing", () => {
     const withoutBlock = html.replace(
-      "<li>Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan.</li>",
+      "<li>Buat draf lomba, lengkapi detailnya, lalu tekan Terbitkan.</li>",
       "",
     );
 
     expect(withoutBlock).not.toBe(html);
     expect(() => assertPageBlocksMatchExpected(withoutBlock)).toThrow(
-      'Missing block: "Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan."',
+      'Missing block: "Buat draf lomba, lengkapi detailnya, lalu tekan Terbitkan."',
     );
   });
 
   it("fails when two blocks swap places", () => {
     const first = "<li>Masuk, atau buat akun.</li>";
-    const second = "<li>Konfirmasi pendaftaran dikirim ke emailmu.</li>";
+    const second = "<li>Konfirmasi pendaftaran dikirim ke email Anda.</li>";
     const swapped = html.replace(first, "@@").replace(second, first).replace("@@", second);
 
     expect(swapped).not.toBe(html);
@@ -151,7 +151,7 @@ describe("AboutPage", () => {
   });
 
   it("fails on visible text placed outside the blocks", () => {
-    const extraText = "Semua kompetisi bebas dari pungutan.";
+    const extraText = "Semua lomba bebas dari pungutan.";
     const withStrayText = insertBefore(html, "</div>", extraText);
 
     expect(withStrayText).not.toBe(html);
@@ -190,7 +190,7 @@ describe("AboutPage", () => {
 
   it("declares its metadata", () => {
     expect(metadata.title).toBe("Tentang · Lombakita");
-    expect(metadata.description).toBe("Apa itu Lombakita, cara mendaftar kompetisi, dan biayanya.");
+    expect(metadata.description).toBe("Apa itu Lombakita, cara mendaftar lomba, dan biayanya.");
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe("/tentang");
   });

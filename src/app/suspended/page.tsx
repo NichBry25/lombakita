@@ -1,4 +1,4 @@
-import { ButtonLink, Icon } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 
 const SUPPORT_EMAIL = COMPANY.supportEmail;
@@ -6,28 +6,17 @@ const SUPPORT_EMAIL = COMPANY.supportEmail;
 export default function SuspendedPage() {
   return (
     <main>
-      <section className="brand-band suspension-hero">
-        <div className="content-shell suspension-hero-inner">
+      <div className="page-shell suspension-content">
+        <div className="suspension-notice">
           <span className="suspension-mark" aria-hidden="true">
             !
           </span>
-          <div className="stack-sm">
-            <h1>Akun Anda ditangguhkan</h1>
-            <p>
-              Akun ini sedang ditangguhkan oleh tim Lombakita, sehingga Anda tidak dapat masuk untuk
-              saat ini. Penangguhan dilakukan setelah peninjauan internal.
-            </p>
-          </div>
+          <h1>Akun Anda ditangguhkan</h1>
         </div>
-      </section>
 
-      <div className="page-shell suspension-content">
-        <section className="stack-md">
-          <span className="detail-info-icon" aria-hidden="true">
-            <Icon name="inbox" size="lg" />
-          </span>
+        <Card as="section" className="stack-md">
           <div className="stack-sm">
-            <h2 className="section-title">Hubungi dukungan</h2>
+            <h2 className="suspension-card-title">Hubungi dukungan</h2>
             <p className="muted-copy">
               Jika Anda merasa penangguhan ini keliru atau ingin mengajukan banding, hubungi tim
               dukungan Lombakita melalui email berikut:
@@ -36,24 +25,20 @@ export default function SuspendedPage() {
               {SUPPORT_EMAIL}
             </a>
           </div>
-        </section>
-
-        <section className="stack-md">
-          <div className="stack-xs">
-            <h2 className="section-title">Cara mengajukan banding</h2>
+          <div className="stack-sm">
+            <h2 className="suspension-card-title">Cara mengajukan banding</h2>
+            <ol className="appeal-steps">
+              <li>1. Kirim email ke alamat dukungan di atas dari alamat email akun Anda.</li>
+              <li>2. Tuliskan nama akun dan jelaskan secara singkat keberatan Anda.</li>
+              <li>
+                3. Tim Lombakita akan meninjau permintaan banding Anda dan membalas melalui email.
+              </li>
+            </ol>
           </div>
-          <ol className="appeal-steps">
-            <li>1. Kirim email ke alamat dukungan di atas dari alamat email akun Anda.</li>
-            <li>2. Tuliskan nama akun dan jelaskan secara singkat keberatan Anda.</li>
-            <li>
-              3. Tim Lombakita akan meninjau permintaan banding Anda dan membalas melalui email.
-            </li>
-          </ol>
-        </section>
-
-        <ButtonLink href="/" variant="outline">
-          Kembali
-        </ButtonLink>
+          <ButtonLink href="/" variant="outline">
+            Kembali
+          </ButtonLink>
+        </Card>
       </div>
     </main>
   );

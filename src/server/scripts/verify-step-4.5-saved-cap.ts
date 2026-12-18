@@ -117,7 +117,7 @@ const run = async (): Promise<void> => {
   // ── SAVE-7: all 6 seeded titles present in the full list ────────────────────
   const expectedTitles = [
     "Lomba Desain UI 2026",
-    "Kompetisi Data Science Nasional",
+    "Lomba Data Science Nasional",
     "Hackathon Energi Terbarukan",
     "Olimpiade Matematika Mahasiswa",
     "Business Plan Competition 2026",

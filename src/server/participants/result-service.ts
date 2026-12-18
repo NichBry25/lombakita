@@ -300,7 +300,7 @@ const assertActorHoldsNoEntryInCompetition = async (
     throw new ResultError(
       "result_actor_is_entrant",
       403,
-      "Anda terdaftar di kompetisi ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain.",
+      "Anda terdaftar di lomba ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain.",
     );
   }
 };
@@ -985,6 +985,8 @@ export type CandidatePublishedResultSummary = {
   resultLabel: string;
   resultNotes: string | null;
   publishedAt: Date;
+  // A private storage key of the organising institution's logo, for display.
+  institutionLogoR2Key: string | null;
 };
 
 /**
@@ -1005,6 +1007,7 @@ export const listCandidatePublishedResults = async (
       resultLabel: competitionResults.resultLabel,
       resultNotes: competitionResults.resultNotes,
       publishedAt: competitionResults.publishedAt,
+      institutionLogoR2Key: institutions.logoR2Key,
     })
     .from(competitionRegistrations)
     .innerJoin(
@@ -1033,5 +1036,6 @@ export const listCandidatePublishedResults = async (
       resultLabel: r.resultLabel!,
       resultNotes: r.resultNotes,
       publishedAt: r.publishedAt!,
+      institutionLogoR2Key: r.institutionLogoR2Key,
     }));
 };

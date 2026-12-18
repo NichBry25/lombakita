@@ -64,7 +64,7 @@ const NETWORK_MESSAGE = "Tindakan gagal karena gangguan koneksi.";
 const REMOVE_FALLBACK = "Peserta gagal dihapus. Muat ulang halaman lalu coba lagi.";
 const UNDO_FALLBACK = "Penghapusan gagal dibatalkan. Muat ulang halaman lalu coba lagi.";
 
-const REMOVE_ONE_LABEL = "Hapus peserta";
+const REMOVE_ONE_LABEL = "Hapus";
 const REMOVE_WHOLE_TEAM_LABEL = "Hapus seluruh tim";
 
 const SCOPE_OPTIONS = [
@@ -135,8 +135,8 @@ function RemovalForm({
   return (
     <form id={REMOVE_FORM_ID} noValidate onSubmit={submit} className="stack-md">
       <p>
-        {state.participantName} dihapus dari kompetisi ini dan diberi tahu beserta alasannya. Orang
-        ini tidak dapat mendaftar lagi.
+        {state.participantName} dihapus dari lomba ini dan diberi tahu beserta alasannya. Orang ini
+        tidak dapat mendaftar lagi.
       </p>
 
       {state.isTeamMember ? (
@@ -282,7 +282,7 @@ function useParticipantRemovalDialogs({
   const openUndo = () => {
     openModal({
       title: "Batalkan penghapusan?",
-      body: "Peserta kembali ke kompetisi ini dan diberi tahu. Seluruh tim kembali bila tim ikut dihapus.",
+      body: "Peserta kembali ke lomba ini dan diberi tahu. Seluruh tim kembali bila tim ikut dihapus.",
       alert: true,
       actions: [
         { label: "Batal" },
@@ -292,20 +292,6 @@ function useParticipantRemovalDialogs({
   };
 
   return { openRemoval, openUndo };
-}
-
-/** The "Hapus peserta" action of one row in the unmet documents list. */
-export function RemoveParticipantButton({
-  state,
-  ...target
-}: RemovalTargetProps & { state: RemovableState }) {
-  const { openRemoval } = useParticipantRemovalDialogs(target);
-
-  return (
-    <Button variant="link" onClick={() => openRemoval(state)}>
-      Hapus peserta
-    </Button>
-  );
 }
 
 /**
@@ -318,8 +304,8 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
 
   if (state.kind === "removed") {
     return (
-      <section className="content-section" aria-labelledby="participant-removal-heading">
-        <div className="section-heading">
+      <section className="page-card" aria-labelledby="participant-removal-heading">
+        <div className="page-card-head">
           <h2 id="participant-removal-heading">Dihapus oleh penyelenggara</h2>
         </div>
         <Feedback tone="warning">
@@ -330,26 +316,30 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
           {state.reason}
         </Feedback>
         {state.canUndo ? (
-          <Button variant="outline" onClick={openUndo}>
-            Batalkan penghapusan
-          </Button>
+          <div className="card-actions">
+            <Button variant="outline" onClick={openUndo}>
+              Batalkan penghapusan
+            </Button>
+          </div>
         ) : null}
       </section>
     );
   }
 
   return (
-    <section className="content-section" aria-labelledby="participant-removal-heading">
-      <div className="section-heading">
+    <section className="page-card" aria-labelledby="participant-removal-heading">
+      <div className="page-card-head">
         <h2 id="participant-removal-heading">Hapus peserta</h2>
       </div>
       <p className="muted-copy">
         Peserta diberi tahu beserta alasan Anda dan tidak dapat mendaftar lagi. Anda dapat
         membatalkan penghapusan dalam 24 jam, selama pendaftaran belum ditutup.
       </p>
-      <Button variant="outline" onClick={() => openRemoval(state)}>
-        Hapus peserta
-      </Button>
+      <div className="card-actions">
+        <Button variant="primary" onClick={() => openRemoval(state)}>
+          Hapus
+        </Button>
+      </div>
     </section>
   );
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Button,
+  ButtonLink,
   EmptyState,
   Feedback,
   FormError,
@@ -11,14 +12,18 @@ import {
   FormLabel,
   FormTextarea,
   FormTextareaWithLimit,
+  IconButton,
   PageHeader,
   Pagination,
+  SearchSuggest,
   SelectField,
+  useFetchedSuggestions,
   Skeleton,
   Table,
   TableClamp,
   TableExpandToggle,
   focusFirstInvalidField,
+  type SearchSuggestion,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
@@ -35,9 +40,46 @@ type VerificationStatus = "pending_verification" | "under_review" | "verified" |
 
 type TickPath = "domain" | "instagram" | "documents" | "staff";
 
-const REJECT_FALLBACK = "Institusi gagal ditolak. Coba lagi.";
-const REVOKE_FALLBACK = "Verifikasi gagal dicabut. Coba lagi.";
-const TRANSITION_FALLBACK = "Status verifikasi gagal diubah. Coba lagi.";
+// What the list is narrowed to: every institution, the ones whose name or slug holds the typed
+// words, or the one institution picked from the suggestions.
+type InstitutionSearch =
+  | { kind: "all" }
+  | { kind: "text"; query: string }
+  | { kind: "institution"; slug: string; name: string };
+
+const SORT_OPTIONS = [
+  { value: "newest", label: "Terbaru bergabung" },
+  { value: "name", label: "Nama (A–Z)" },
+];
+
+const listParamsOf = (
+  page: number,
+  statusFilter: string,
+  sort: string,
+  search: InstitutionSearch,
+): URLSearchParams => {
+  const params = new URLSearchParams({ page: String(page), sort });
+  if (statusFilter) params.set("status", statusFilter);
+  if (search.kind === "text") params.set("q", search.query);
+  if (search.kind === "institution") params.set("slug", search.slug);
+  return params;
+};
+
+const searchedForText = (search: InstitutionSearch): string | null => {
+  if (search.kind === "all") return null;
+  return search.kind === "text" ? search.query : search.name;
+};
+
+const institutionSuggestionsOf = (body: unknown): SearchSuggestion[] =>
+  (body as ListResponse).institutions.map((row) => ({
+    id: row.slug,
+    kind: "Institusi",
+    label: row.displayName,
+    detail: row.slug,
+  }));
+
+const GIVE_TICK_FALLBACK = "Centang gagal diberikan. Coba lagi.";
+const REVOKE_FALLBACK = "Centang gagal dicabut. Coba lagi.";
 const RENAME_FALLBACK = "Nama gagal diubah. Coba lagi.";
 const RENAME_SUCCESS_MESSAGE = "Perubahan disimpan.";
 
@@ -85,6 +127,8 @@ type InstitutionRow = {
   rejectionReason: string | null;
   createdAt: string;
   adminEmail: string | null;
+  isSuspended: boolean;
+  waitingRequestId: string | null;
   auditLog?: AuditEntry[];
   auditExpanded?: boolean;
 };
@@ -95,33 +139,44 @@ type ListResponse = {
   page: number;
 };
 
-type ValidTransition = { label: string; targetStatus: VerificationStatus; needsReason?: boolean };
+// A waiting request is decided in the Centang queue, which shows its proof, and the suspension and
+// the notes of an institution are kept in Moderasi. The directory links both.
+const waitingRequestHrefOf = (row: InstitutionRow): string =>
+  `/admin/host-checks/centang/permintaan?${new URLSearchParams({ institusi: row.slug })}`;
 
-const AVAILABLE_TRANSITIONS: Record<VerificationStatus, ValidTransition[]> = {
-  pending_verification: [
-    { label: "Tinjau", targetStatus: "under_review" },
-    { label: "Tolak", targetStatus: "rejected", needsReason: true },
-  ],
-  under_review: [
-    { label: "Verifikasi", targetStatus: "verified" },
-    { label: "Tolak", targetStatus: "rejected", needsReason: true },
-  ],
-  // Revoking returns the institution to 'rejected' rather than to a status of its own: the audit
-  // trail already tells a revocation (verified→rejected) apart from a denial (under_review→rejected),
-  // and landing on 'rejected' is what re-opens the owner's ability to submit fresh documents.
-  verified: [{ label: "Cabut verifikasi", targetStatus: "rejected", needsReason: true }],
-  rejected: [{ label: "Tinjau ulang", targetStatus: "under_review" }],
-};
+const moderationHrefOf = (row: InstitutionRow): string =>
+  `/admin/moderation?${new URLSearchParams({ cari: "institusi", slug: row.slug })}`;
 
 const INSTITUTION_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name" },
-  { key: "adminEmail", header: "Admin email", kind: "text" },
-  { key: "status", header: "Status", kind: "long" },
+  { key: "name", header: "Nama", kind: "name", wide: true },
+  { key: "adminEmail", header: "Admin", kind: "text", nowrap: true },
+  { key: "status", header: "Status", kind: "text" },
   { key: "tickPath", header: "Jalur centang", kind: "text" },
   { key: "createdAt", header: "Terdaftar", kind: "date" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true },
-  { key: "audit", header: "Riwayat status", kind: "control", hideHeader: true },
+  { key: "actions", header: "Aksi", kind: "control", pin: "end", align: "center" },
 ];
+
+// Short words for the filter of this table. The status history band keeps the shared words.
+const SHORT_STATUS_LABELS: Partial<Record<VerificationStatus, string>> = {
+  pending_verification: "Belum bercentang",
+  under_review: "Ditinjau",
+  verified: "Terverifikasi",
+  rejected: "Ditolak",
+};
+
+type StatusBadge = { label: string; tone: string | undefined };
+
+// A row holds no badge while nothing about it is decided or waits.
+const statusBadgesOf = (row: InstitutionRow): StatusBadge[] => [
+  ...(row.verificationStatus === "verified" ? [{ label: "Centang", tone: "open" }] : []),
+  ...(row.verificationStatus === "rejected" ? [{ label: "Ditolak", tone: "closing" }] : []),
+  ...(row.verificationStatus === "under_review" ? [{ label: "Ditinjau", tone: undefined }] : []),
+  ...(row.isSuspended ? [{ label: "Ditangguhkan", tone: "closing" }] : []),
+  ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "awaiting" }]),
+];
+
+const shortStatusLabel = (status: VerificationStatus): string =>
+  SHORT_STATUS_LABELS[status] ?? INSTITUTION_VERIFICATION_STATUS_LABELS[status];
 
 const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
   { key: "from", header: "Dari", kind: "text" },
@@ -130,13 +185,6 @@ const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
   { key: "actor", header: "Aktor", kind: "text" },
   { key: "at", header: "Waktu", kind: "date" },
 ];
-
-const verificationStatusTone = (status: VerificationStatus): string | undefined => {
-  if (status === "verified") return "open";
-  if (status === "rejected") return "closing";
-  if (status === "pending_verification") return "awaiting";
-  return undefined;
-};
 
 // The verification status history of one institution, oldest first, flat inside the band of its row.
 function StatusHistory({
@@ -171,48 +219,79 @@ function StatusHistory({
   );
 }
 
-const REJECT_INSTITUTION_FORM_ID = "reject-institution-form";
+const TICK_DECISION_FORM_ID = "tick-decision-form";
+
+type TickDecision = "give" | "remove";
+
+const TICK_DECISION_COPY: Record<
+  TickDecision,
+  {
+    title: string;
+    targetStatus: VerificationStatus;
+    reasonLabel: string;
+    reasonMissing: string;
+    fallback: string;
+    success: string;
+  }
+> = {
+  give: {
+    title: "Beri Centang",
+    targetStatus: "verified",
+    reasonLabel: "Alasan memberi centang",
+    reasonMissing: "Alasan memberi centang wajib diisi.",
+    fallback: GIVE_TICK_FALLBACK,
+    success: "Centang diberikan.",
+  },
+  remove: {
+    title: "Cabut centang",
+    targetStatus: "rejected",
+    reasonLabel: "Alasan pencabutan",
+    reasonMissing: "Alasan pencabutan wajib diisi.",
+    fallback: REVOKE_FALLBACK,
+    success: "Centang dicabut.",
+  },
+};
 
 // The pop-up footer submits this form. An empty reason shows the field error and sends nothing.
-function RejectInstitutionForm({
+function TickDecisionForm({
   institutionId,
   displayName,
-  isRevocation,
+  decision,
   onSuccess,
 }: {
   institutionId: string;
   displayName: string;
-  // A revocation takes a badge away that was already granted, so it says so plainly and names what
-  // it does not do — ops should not reach for it expecting a takedown.
-  isRevocation: boolean;
+  decision: TickDecision;
   onSuccess: () => void;
 }) {
+  const { addToast } = useToast();
   const runModalTask = useModalTask();
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
+  const copy = TICK_DECISION_COPY[decision];
   const trimmedReason = reason.trim();
-  const reasonMissingMessage = isRevocation
-    ? "Alasan pencabutan wajib diisi."
-    : "Alasan penolakan wajib diisi.";
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
 
-  const sendRejection = async (): Promise<ModalOutcome> => {
+  const sendDecision = async (): Promise<ModalOutcome> => {
     try {
       const res = await fetch(`/api/admin/institutions/${institutionId}/verify`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ targetStatus: "rejected", reason: trimmedReason }),
+        body: JSON.stringify({ targetStatus: copy.targetStatus, reason: trimmedReason }),
       });
       const data = await res.json();
       if (!res.ok) {
-        const fallback = isRevocation ? REVOKE_FALLBACK : REJECT_FALLBACK;
-        return { ok: false, message: resolveVerificationRefusalMessage(data?.error, fallback) };
+        return {
+          ok: false,
+          message: resolveVerificationRefusalMessage(data?.error, copy.fallback),
+        };
       }
 
+      addToast({ type: "success", message: copy.success });
       onSuccess();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Terjadi kesalahan jaringan." };
+      return { ok: false, message: NETWORK_ERROR_MESSAGE };
     }
   };
 
@@ -220,40 +299,37 @@ function RejectInstitutionForm({
     event.preventDefault();
     setHasTriedToSubmit(true);
     if (trimmedReason.length === 0) return;
-    void runModalTask(sendRejection);
+    void runModalTask(sendDecision);
   };
 
   return (
-    <form id={REJECT_INSTITUTION_FORM_ID} noValidate onSubmit={submit} className="stack-md">
+    <form id={TICK_DECISION_FORM_ID} noValidate onSubmit={submit} className="stack-md">
       <p className="muted-copy">
         <strong>{displayName}</strong>
       </p>
-      {isRevocation && (
+      {decision === "remove" ? (
         <Feedback tone="warning">
           <p>
             Institusi ini akan kehilangan status terverifikasi, dan pemiliknya dapat mengajukan
-            dokumen baru. Kompetisi yang sudah terbit tidak ikut dicabut. Gunakan penangguhan jika
+            dokumen baru. Lomba yang sudah terbit tidak ikut dicabut. Gunakan penangguhan jika
             institusi ini harus dihentikan operasinya.
           </p>
         </Feedback>
-      )}
+      ) : null}
       <div className="form-field">
-        <FormLabel htmlFor="reject-reason-textarea" required>
-          {isRevocation ? "Alasan pencabutan" : "Alasan penolakan"}
+        <FormLabel htmlFor="tick-decision-reason" required>
+          {copy.reasonLabel}
         </FormLabel>
         <FormTextarea
-          id="reject-reason-textarea"
+          id="tick-decision-reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           rows={3}
           aria-invalid={showsReasonError ? true : undefined}
-          aria-describedby={showsReasonError ? "reject-reason-error" : undefined}
-          placeholder={
-            isRevocation ? "Masukkan alasan pencabutan..." : "Masukkan alasan penolakan..."
-          }
+          aria-describedby={showsReasonError ? "tick-decision-reason-error" : undefined}
         />
         {showsReasonError ? (
-          <FormError id="reject-reason-error">{reasonMissingMessage}</FormError>
+          <FormError id="tick-decision-reason-error">{copy.reasonMissing}</FormError>
         ) : null}
       </div>
     </form>
@@ -378,16 +454,29 @@ export default function AdminInstitutionsPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [sort, setSort] = useState("newest");
+  const [typed, setTyped] = useState("");
+  const [search, setSearch] = useState<InstitutionSearch>({ kind: "all" });
+  const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
+    typed,
+    (query) =>
+      `/api/admin/institutions?${listParamsOf(1, statusFilter, "name", { kind: "text", query })}`,
+    institutionSuggestionsOf,
+  );
   const [loading, setLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
   // Rows each carry their own controls, so the key records which row-action is running.
   const [pendingRowAction, setPendingRowAction] = useState<string | null>(null);
+
+  const showAllInstitutions = () => {
+    setTyped("");
+    setSearch({ kind: "all" });
+    setPage(1);
+  };
 
   const fetchInstitutions = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ page: String(page) });
-      if (statusFilter) params.set("status", statusFilter);
+      const params = listParamsOf(page, statusFilter, sort, search);
       const res = await fetch(`/api/admin/institutions?${params}`);
       if (res.status === 403) {
         addToast({
@@ -408,68 +497,27 @@ export default function AdminInstitutionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, addToast]);
+  }, [page, statusFilter, sort, search, addToast]);
 
   useEffect(() => {
     void fetchInstitutions();
   }, [fetchInstitutions]);
 
-  const performTransition = async (
-    institutionId: string,
-    targetStatus: VerificationStatus,
-    reason?: string,
-  ) => {
-    setActionLoading(true);
-    try {
-      const res = await fetch(`/api/admin/institutions/${institutionId}/verify`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ targetStatus, reason }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        return {
-          ok: false as const,
-          message: resolveVerificationRefusalMessage(data?.error, TRANSITION_FALLBACK),
-        };
-      }
-      return { ok: true as const };
-    } catch {
-      return { ok: false as const, message: NETWORK_ERROR_MESSAGE };
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleTransition = async (institutionId: string, targetStatus: VerificationStatus) => {
-    setPendingRowAction(`transition:${institutionId}:${targetStatus}`);
-    const result = await performTransition(institutionId, targetStatus);
-    setPendingRowAction(null);
-    if (!result.ok) {
-      addToast({ type: "error", message: result.message });
-      return;
-    }
-    await fetchInstitutions();
-  };
-
-  const openRejectModal = (id: string, displayName: string, currentStatus: VerificationStatus) => {
-    // Both actions PATCH to 'rejected' with a reason; only the institution's current status says
-    // whether this is a first denial or the withdrawal of a badge already granted.
-    const isRevocation = currentStatus === "verified";
-    const mainLabel = isRevocation ? "Cabut verifikasi" : "Tolak institusi";
+  const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
+    const { title } = TICK_DECISION_COPY[decision];
     openModal({
-      title: mainLabel,
+      title,
       wide: true,
-      formId: REJECT_INSTITUTION_FORM_ID,
+      formId: TICK_DECISION_FORM_ID,
       body: (
-        <RejectInstitutionForm
-          institutionId={id}
-          displayName={displayName}
-          isRevocation={isRevocation}
+        <TickDecisionForm
+          institutionId={row.id}
+          displayName={row.displayName}
+          decision={decision}
           onSuccess={() => void fetchInstitutions()}
         />
       ),
-      actions: [{ label: "Batal" }, { label: mainLabel, variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: title, variant: "primary" }],
     });
   };
 
@@ -522,7 +570,8 @@ export default function AdminInstitutionsPage() {
   };
 
   const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
-    const transitions = AVAILABLE_TRANSITIONS[row.verificationStatus] ?? [];
+    const holdsTick = row.verificationStatus === "verified";
+    const hasWaitingRequest = row.waitingRequestId !== null;
 
     return {
       key: row.id,
@@ -538,11 +587,12 @@ export default function AdminInstitutionsPage() {
         adminEmail: row.adminEmail,
         status: (
           <>
-            <span
-              className="status-badge"
-              data-status={verificationStatusTone(row.verificationStatus)}
-            >
-              {INSTITUTION_VERIFICATION_STATUS_LABELS[row.verificationStatus]}
+            <span className="cluster">
+              {statusBadgesOf(row).map((badge) => (
+                <span key={badge.label} className="status-badge" data-status={badge.tone}>
+                  {badge.label}
+                </span>
+              ))}
             </span>
             {row.rejectionReason ? (
               <div className="admin-rejection-reason">
@@ -555,33 +605,38 @@ export default function AdminInstitutionsPage() {
         createdAt: <LocalDate value={row.createdAt} format="shortDate" />,
         actions: (
           <div className="table-actions">
-            {transitions.map((t) => (
+            {holdsTick ? (
               <Button
-                key={t.targetStatus}
-                variant={t.targetStatus === "rejected" ? "outline" : "primary"}
+                variant="outline"
                 size="sm"
-                loading={pendingRowAction === `transition:${row.id}:${t.targetStatus}`}
-                disabled={actionLoading}
-                onClick={() => {
-                  if (t.needsReason) {
-                    openRejectModal(row.id, row.displayName, row.verificationStatus);
-                  } else {
-                    void handleTransition(row.id, t.targetStatus);
-                  }
-                }}
+                onClick={() => openTickDecisionModal(row, "remove")}
               >
-                {t.label}
+                Cabut centang
               </Button>
-            ))}
-            <Button variant="outline" size="sm" onClick={() => openRenameModal(row)}>
-              Ubah nama
-            </Button>
+            ) : null}
+            {!holdsTick && !hasWaitingRequest ? (
+              <Button size="sm" onClick={() => openTickDecisionModal(row, "give")}>
+                Beri Centang
+              </Button>
+            ) : null}
+            {hasWaitingRequest ? (
+              <ButtonLink href={waitingRequestHrefOf(row)} variant="link" size="sm">
+                Buka
+              </ButtonLink>
+            ) : null}
+            <ButtonLink href={moderationHrefOf(row)} variant="link" size="sm">
+              Moderasi
+            </ButtonLink>
+            <IconButton
+              icon="edit"
+              variant="outline"
+              label={`Ubah nama ${row.displayName}`}
+              onClick={() => openRenameModal(row)}
+            />
+            <TableExpandToggle loading={pendingRowAction === `audit:${row.id}`}>
+              Lihat log
+            </TableExpandToggle>
           </div>
-        ),
-        audit: (
-          <TableExpandToggle loading={pendingRowAction === `audit:${row.id}`}>
-            Lihat log
-          </TableExpandToggle>
         ),
       },
       band: <StatusHistory institutionName={row.displayName} entries={row.auditLog ?? []} />,
@@ -591,36 +646,67 @@ export default function AdminInstitutionsPage() {
   const institutionRows = rows.map(buildInstitutionRow);
 
   const totalPages = Math.ceil(total / 20);
+  const searchedFor = searchedForText(search);
 
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
-        title="Verifikasi institusi"
-        description="Kelola transisi status dan jejak audit institusi terdaftar."
-        titleMark={
-          total > 0 ? <span className="status-badge data-text">{total} institusi</span> : null
-        }
+        title="Institusi"
+        description="Daftar institusi terdaftar dan jejak audit statusnya."
       />
 
-      {/* Filter */}
-      <div className="admin-filter-toolbar glass-chrome">
-        <FormLabel htmlFor="institution-status-filter">Filter</FormLabel>
-        <SelectField
-          id="institution-status-filter"
-          label="Filter"
-          value={statusFilter}
-          onChange={(value) => {
-            setStatusFilter(value);
+      <div className="admin-list-controls">
+        <SearchSuggest
+          label="Cari institusi"
+          placeholder="Nama atau slug institusi"
+          value={typed}
+          onValueChange={setTyped}
+          suggestions={suggestions}
+          suggestionsLoading={suggestionsLoading}
+          onSearch={(query) => {
+            setSearch(query === "" ? { kind: "all" } : { kind: "text", query });
             setPage(1);
           }}
-          options={[
-            { value: "", label: "Semua Institusi" },
-            { value: "pending_verification", label: "Menunggu Verifikasi" },
-            { value: "under_review", label: "Sedang Ditinjau" },
-            { value: "verified", label: "Terverifikasi Admin" },
-            { value: "rejected", label: "Ditolak Admin" },
-          ]}
+          onPick={(suggestion) => {
+            setTyped(suggestion.label);
+            setSearch({ kind: "institution", slug: suggestion.id, name: suggestion.label });
+            setPage(1);
+          }}
+          onClear={showAllInstitutions}
         />
+
+        <div className="form-field admin-list-select">
+          <FormLabel htmlFor="institution-sort">Urutkan</FormLabel>
+          <SelectField
+            id="institution-sort"
+            label="Urutkan"
+            value={sort}
+            onChange={(value) => {
+              setSort(value);
+              setPage(1);
+            }}
+            options={SORT_OPTIONS}
+          />
+        </div>
+        <div className="form-field admin-list-select">
+          <FormLabel htmlFor="institution-status-filter">Filter</FormLabel>
+          <SelectField
+            id="institution-status-filter"
+            label="Filter"
+            value={statusFilter}
+            onChange={(value) => {
+              setStatusFilter(value);
+              setPage(1);
+            }}
+            options={[
+              { value: "", label: "Semua Institusi" },
+              { value: "pending_verification", label: shortStatusLabel("pending_verification") },
+              { value: "under_review", label: shortStatusLabel("under_review") },
+              { value: "verified", label: shortStatusLabel("verified") },
+              { value: "rejected", label: shortStatusLabel("rejected") },
+            ]}
+          />
+        </div>
       </div>
 
       {loading && (
@@ -631,7 +717,16 @@ export default function AdminInstitutionsPage() {
         </div>
       )}
 
-      {!loading && rows.length === 0 && statusFilter === "" && (
+      {searchedFor === null || loading ? null : (
+        <p className="search-result-line" role="status">
+          {`${total} institusi untuk “${searchedFor}”`}
+          <Button variant="link" size="sm" onClick={showAllInstitutions}>
+            Tampilkan semua
+          </Button>
+        </p>
+      )}
+
+      {!loading && rows.length === 0 && statusFilter === "" && searchedFor === null && (
         <EmptyState
           kind="nothing-yet"
           title="Belum ada institusi"
@@ -639,16 +734,16 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!loading && rows.length === 0 && statusFilter !== "" && (
+      {!loading && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
         <EmptyState
           kind="no-match"
           title="Belum ada institusi yang cocok"
-          description="Ubah filter status untuk melihat kelompok institusi lainnya."
+          description="Ubah pencarian atau filter status untuk melihat institusi lainnya."
           action={{
-            label: "Bersihkan filter",
+            label: "Bersihkan pencarian dan filter",
             onSelect: () => {
               setStatusFilter("");
-              setPage(1);
+              showAllInstitutions();
             },
           }}
         />

@@ -15,6 +15,7 @@ const reg = (overrides: {
   registrationEndAt?: Date | null;
   eventStartAt?: Date | null;
   competitionTitle?: string;
+  competitionId?: string;
   cabangTitle?: string | null;
 }) => ({
   registrationStatus: "confirmed",
@@ -78,16 +79,37 @@ describe("deriveUpcomingDeadlines", () => {
     expect(result[1]?.date).toEqual(D3);
   });
 
-  it("de-duplicates entries with the same label and date", () => {
+  it("de-duplicates the same deadline of the same lomba", () => {
+    const regs = [
+      reg({ registrationEndAt: D1, competitionTitle: "A" }),
+      reg({ registrationEndAt: D1, competitionTitle: "A" }),
+    ];
+    const result = deriveUpcomingDeadlines(regs, NOW);
+    expect(result.filter((r) => r.label === "registration_closes" && r.date === D1)).toHaveLength(
+      1,
+    );
+  });
+
+  it("keeps two lomba of the same title that close at the same minute", () => {
+    const regs = [
+      reg({ registrationEndAt: D1, competitionTitle: "A", competitionId: "lomba-1" }),
+      reg({ registrationEndAt: D1, competitionTitle: "A", competitionId: "lomba-2" }),
+    ];
+    const result = deriveUpcomingDeadlines(regs, NOW);
+    expect(result.filter((r) => r.label === "registration_closes")).toHaveLength(2);
+  });
+
+  it("keeps two lomba that close at the same minute", () => {
     const regs = [
       reg({ registrationEndAt: D1, competitionTitle: "A" }),
       reg({ registrationEndAt: D1, competitionTitle: "B" }),
     ];
     const result = deriveUpcomingDeadlines(regs, NOW);
-    // Only one entry for D1 registration_closes
-    expect(result.filter((r) => r.label === "registration_closes" && r.date === D1)).toHaveLength(
-      1,
-    );
+    expect(
+      result
+        .filter((r) => r.label === "registration_closes" && r.date === D1)
+        .map((r) => r.competitionTitle),
+    ).toEqual(["A", "B"]);
   });
 
   it("returns empty array when all registrations are cancelled", () => {

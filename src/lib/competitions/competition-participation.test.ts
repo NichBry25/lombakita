@@ -166,10 +166,10 @@ it("labels a competition cancelled with its last cabang", () => {
 
 it("names Lombakita on a fraud cancellation", () => {
   expect(getCompetitionCancellationReasonLabel("fraud")).toBe(
-    "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.",
+    "Dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   );
   expect(fraudCancellationNoticeOpening("Lomba Esai Nasional 2027")).toBe(
-    '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.',
+    '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman lomba.',
   );
   expect(FRAUD_CANCELLATION_MONEY_NOTICE).toBe(
     "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.",

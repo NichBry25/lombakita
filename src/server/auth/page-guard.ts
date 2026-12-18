@@ -45,6 +45,21 @@ const assertPageSession = (session: Session | null, loginPath: string): Authenti
   }
 };
 
+// Pages any self-service account may open, whichever participant role it holds. An operational
+// account is sent to its own workspace, as requireRolePage sends it.
+export const requireSelfServicePage = async ({
+  callbackPath,
+}: {
+  callbackPath: string;
+}): Promise<AuthenticatedSession> => {
+  const loginPath = `/auth/login?callbackUrl=${encodeURIComponent(callbackPath)}`;
+  const session = assertPageSession(await getCurrentSession(), loginPath);
+  if (!isSelfServiceRole(session.user.role)) {
+    redirect(session.user.role === "platform_ops" ? "/admin" : "/");
+  }
+  return session;
+};
+
 type RolePageGuardOptions = {
   // Where the visitor returns after signing in.
   callbackPath: string;

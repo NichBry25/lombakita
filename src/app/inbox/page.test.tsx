@@ -22,6 +22,7 @@ vi.mock("@/server/notifications/inbox-service", () => ({
 }));
 vi.mock("./invite-actions", () => ({ InboxInviteActions: () => null }));
 vi.mock("./mark-read-button", () => ({ MarkReadButton: () => null }));
+vi.mock("./mark-all-read-button", () => ({ MarkAllReadButton: () => "[mark-all-read]" }));
 vi.mock("./delete-notification-button", () => ({ DeleteNotificationButton: () => null }));
 
 import InboxPage from "@/app/inbox/page";
@@ -56,13 +57,23 @@ describe("the inbox page", () => {
     ]);
 
     expect({
-      saysOpenUntilClose: markup.includes("Berlaku hingga pendaftaran ditutup pada"),
-      showsClose: markup.includes(formatWib(CLOSE, "longDateTime")),
+      saysOpenUntil: markup.includes("Berlaku hingga"),
+      hintSaysRegistrationCloses: markup.includes(
+        "Undangan ini berlaku sampai pendaftaran ditutup.",
+      ),
+      showsCloseDay: markup.includes(formatWib(CLOSE, "dayMonthShortNumeric")),
+      showsCloseTime: markup.includes(formatWib(CLOSE, "timeOfDay")),
       saysExpiry: markup.includes("Kedaluwarsa"),
-    }).toEqual({ saysOpenUntilClose: true, showsClose: true, saysExpiry: false });
+    }).toEqual({
+      saysOpenUntil: true,
+      hintSaysRegistrationCloses: true,
+      showsCloseDay: true,
+      showsCloseTime: true,
+      saysExpiry: false,
+    });
   });
 
-  it("shows a captain offer with its label and who offered what", async () => {
+  it("puts a captain offer in the Undangan block with who offered what", async () => {
     const markup = await renderInboxWith([
       {
         kind: "captain_offer",
@@ -74,11 +85,12 @@ describe("the inbox page", () => {
       },
     ]);
 
+    const inviteBlock = markup.slice(markup.indexOf("inbox-invite-block"));
     expect({
-      label: markup.includes("Tawaran kapten"),
-      body: markup.includes("Andi menawarkan peran kapten Tim Uji di Lomba Uji."),
-      kind: markup.includes('data-kind="captain_offer"'),
-    }).toEqual({ label: true, body: true, kind: true });
+      inInviteBlock: markup.includes("inbox-invite-block"),
+      body: inviteBlock.includes("Andi menawarkan peran kapten Tim Uji di Lomba Uji."),
+      noNotificationCard: markup.includes("inbox-notification-card"),
+    }).toEqual({ inInviteBlock: true, body: true, noNotificationCard: false });
   });
 
   it("keeps the expiry line on an institution invite", async () => {
@@ -94,8 +106,31 @@ describe("the inbox page", () => {
     ]);
 
     expect({
-      saysExpiry: markup.includes("Kedaluwarsa:"),
-      saysOpenUntilClose: markup.includes("Berlaku hingga pendaftaran ditutup"),
+      saysExpiry: markup.includes("Kedaluwarsa"),
+      saysOpenUntilClose: markup.includes("sampai pendaftaran ditutup"),
     }).toEqual({ saysExpiry: true, saysOpenUntilClose: false });
+  });
+
+  const notice = (id: string, readAt: Date | null): InboxItem => ({
+    kind: "notification",
+    id,
+    type: "result_published",
+    title: `Kabar ${id}`,
+    body: "Isi",
+    readAt,
+    createdAt: CLOSE,
+  });
+
+  it("offers Tandai semua dibaca in the Notifikasi card while a notice is unread", async () => {
+    const markup = await renderInboxWith([notice("n_1", CLOSE), notice("n_2", null)]);
+
+    const card = markup.slice(markup.indexOf("inbox-notification-card"));
+    expect(card).toContain("[mark-all-read]");
+  });
+
+  it("offers no Tandai semua dibaca when every notice is read", async () => {
+    const markup = await renderInboxWith([notice("n_1", CLOSE), notice("n_2", CLOSE)]);
+
+    expect(markup).not.toContain("[mark-all-read]");
   });
 });

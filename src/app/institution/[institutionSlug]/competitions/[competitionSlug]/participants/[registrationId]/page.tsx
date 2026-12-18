@@ -20,7 +20,8 @@ import { OrganiserDocumentRequestPanel } from "@/components/registration-documen
 import { OrganiserSubmissionPanel } from "@/components/submissions/organiser-submission-panel";
 import { ReviewForm } from "./review-form";
 import { ResultForm } from "./result-form";
-import { PageHeader } from "@/components/ui";
+import { TileHeader } from "@/components/ui";
+import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string; registrationId: string }>;
@@ -52,12 +53,14 @@ export default async function RegistrationReviewPage({ params }: Props) {
   let competitionStatus: string;
   let registrationEndAt: Date | null;
   let eventStartAt: Date | null;
+  let primaryTopic: string | null;
   try {
     ({
       id: competitionId,
       status: competitionStatus,
       registrationEndAt = null,
       eventStartAt = null,
+      primaryTopic = null,
     } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -91,10 +94,11 @@ export default async function RegistrationReviewPage({ params }: Props) {
   const resultApiBase = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/result`;
 
   return (
-    <main className="page-shell app-page participant-review-page">
-      <PageHeader
+    <main className="page-shell app-page card-stack-page participant-review-page">
+      <TileHeader
+        tile={<CompetitionTopicTile topic={primaryTopic} />}
         title="Detail peserta"
-        description="Catatan internal tidak terlihat oleh peserta."
+        subLine="Catatan internal tidak terlihat oleh peserta."
         backHref={listPath}
       />
       {/* The work comes before the verdict: a reviewer should read the submission, then judge it. */}
@@ -107,6 +111,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
             ? null
             : {
                 fileName: submission.fileName,
+                description: submission.description,
                 fileSizeBytes: submission.fileSizeBytes,
                 version: submission.version,
                 submittedAt: submission.submittedAt,

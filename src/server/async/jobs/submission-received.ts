@@ -42,7 +42,7 @@ const loadTeamNoticeNames = async (teamId: string, uploaderUserId: string, db: D
 };
 
 const wordIndividualNoticeBody = (fileName: string, competitionTitle: string): string =>
-  `Karyamu diterima: ${fileName} untuk kompetisi "${competitionTitle}".`;
+  `Karyamu diterima: ${fileName} untuk lomba "${competitionTitle}".`;
 
 const wordTeamNoticeBody = (input: {
   teamName: string;
@@ -50,7 +50,7 @@ const wordTeamNoticeBody = (input: {
   uploaderName: string;
   competitionTitle: string;
 }): string =>
-  `Karya ${input.teamName} diterima: ${input.fileName} (diunggah ${input.uploaderName}) untuk kompetisi "${input.competitionTitle}".`;
+  `Karya ${input.teamName} diterima: ${input.fileName} (diunggah ${input.uploaderName}) untuk lomba "${input.competitionTitle}".`;
 
 // One job per recipient. Dual-channel (DEC-0076): the in-app row is written first and isolated,
 // then the email, which rethrows so BullMQ retries it. The inbox row lands whatever the email does.

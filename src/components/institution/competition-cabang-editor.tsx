@@ -16,17 +16,11 @@ import {
   type HostedCabangValues,
 } from "@/components/institution/competition-cabang-values";
 import { CompetitionPrizesEditor } from "@/components/institution/competition-prizes-editor";
-import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
-import {
-  RepostTextField,
-  type RepostFieldErrors,
-} from "@/components/reposts/repost-field-controls";
+import { HostedCabangSection } from "@/components/institution/competition-cabang-section";
+import { type RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import { minimumEditMessageOf } from "@/lib/competitions/cabang-minimum-rule";
-import { MINIMUM_CLOSED_MESSAGE } from "@/lib/competitions/publish-locks";
-import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
-import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 
@@ -72,12 +66,6 @@ const ONLY_CABANG_WORDING: CabangWording = {
   loadingLabel: "Memuat detail lomba",
 };
 
-const SEVERAL_CABANG_GROUP_LINK_HELP =
-  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
-
-const ONLY_CABANG_GROUP_LINK_HELP =
-  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
-
 const wordingFor = (cabangCount: number): CabangWording =>
   cabangCount === 1 ? ONLY_CABANG_WORDING : SEVERAL_CABANG_WORDING;
 
@@ -114,105 +102,41 @@ const valuesWithShownKeys = (
   });
 };
 
-type CabangExtraFieldsProps = {
+type CabangPrizesProps = {
   competitionId: string;
   expectedUserId: string;
   cabang: HostedCabangValues;
-  position: number;
-  errors: RepostFieldErrors;
-  locked: boolean;
   isOnlyCabang: boolean;
   savePrizesFirstLine: string;
-  isMinimumLowerable: boolean;
-  minimumMessage: string | null;
-  onChange: (patch: Partial<HostedCabangValues>) => void;
+  onLockReasonChange: (categoryId: string, reason: string | null) => void;
 };
 
-const DRAFT_MINIMUM_HELP =
-  "Kosongkan bila tidak ada minimum. Satu peserta individu atau satu tim dihitung satu pendaftaran.";
-
-// A draft edits the minimum freely. A published cabang edits it only while it is lowerable.
-const minimumHelpOf = (locked: boolean, isMinimumLowerable: boolean): string | undefined => {
-  if (!locked) return DRAFT_MINIMUM_HELP;
-  return isMinimumLowerable ? undefined : MINIMUM_CLOSED_MESSAGE;
-};
-
-function CabangExtraFields({
+// A cabang gets prizes once it is stored, because a prize belongs to a stored cabang.
+function CabangPrizes({
   competitionId,
   expectedUserId,
   cabang,
-  position,
-  errors,
-  locked,
   isOnlyCabang,
   savePrizesFirstLine,
-  isMinimumLowerable,
-  minimumMessage,
-  onChange,
-}: CabangExtraFieldsProps) {
-  const resultKey = categoryFieldKey(position, "resultAnnouncement");
-  const minimumKey = categoryFieldKey(position, "minimumParticipantEntries");
-  const minimumErrors =
-    minimumMessage !== null && !errors[minimumKey]
-      ? { ...errors, [minimumKey]: minimumMessage }
-      : errors;
+  onLockReasonChange,
+}: CabangPrizesProps) {
+  const categoryId = cabang.id;
+  const reportLockReason = useCallback(
+    (reason: string | null) => {
+      if (categoryId !== null) onLockReasonChange(categoryId, reason);
+    },
+    [categoryId, onLockReasonChange],
+  );
+  if (cabang.id === null) return <p className="form-help">{savePrizesFirstLine}</p>;
   return (
-    <>
-      <div className="form-grid">
-        <RepostTextField
-          errorKey={minimumKey}
-          errors={minimumErrors}
-          label={REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries}
-          value={cabang.minimumParticipantEntries}
-          onChange={(minimumParticipantEntries) => onChange({ minimumParticipantEntries })}
-          type="number"
-          inputMode="numeric"
-          help={minimumHelpOf(locked, isMinimumLowerable)}
-          disabled={locked && !isMinimumLowerable}
-        />
-        <RepostTextField
-          errorKey={resultKey}
-          errors={errors}
-          label={REPOST_CATEGORY_FIELD_LABELS.resultAnnouncement}
-          value={cabang.resultAnnouncementDate}
-          onChange={(resultAnnouncementDate) => onChange({ resultAnnouncementDate })}
-          type="date"
-          required
-        />
-        <RepostTextField
-          errorKey={`${resultKey}-time`}
-          errors={errors}
-          label="Jam pengumuman"
-          value={cabang.resultAnnouncementTime}
-          onChange={(resultAnnouncementTime) => onChange({ resultAnnouncementTime })}
-          type="time"
-          help="Kosongkan bila hanya tanggal yang disebutkan."
-        />
-      </div>
-      <div className="form-grid">
-        <RepostTextField
-          errorKey={categoryFieldKey(position, "groupLink")}
-          errors={errors}
-          label={REPOST_CATEGORY_FIELD_LABELS.groupLink}
-          value={cabang.groupLink}
-          onChange={(groupLink) => onChange({ groupLink })}
-          type="url"
-          inputMode="url"
-          help={isOnlyCabang ? ONLY_CABANG_GROUP_LINK_HELP : SEVERAL_CABANG_GROUP_LINK_HELP}
-        />
-      </div>
-      {cabang.id === null ? (
-        <p className="form-help">{savePrizesFirstLine}</p>
-      ) : (
-        <CompetitionPrizesEditor
-          competitionId={competitionId}
-          expectedUserId={expectedUserId}
-          categoryId={cabang.id}
-          categoryTitle={cabang.title}
-          isOnlyCabang={isOnlyCabang}
-        />
-      )}
-    </>
+    <CompetitionPrizesEditor
+      competitionId={competitionId}
+      expectedUserId={expectedUserId}
+      categoryId={cabang.id}
+      categoryTitle={cabang.title}
+      isOnlyCabang={isOnlyCabang}
+      onLockReasonChange={reportLockReason}
+    />
   );
 }
 
@@ -225,7 +149,6 @@ export const CompetitionCabangEditor = ({
 }) => {
   const { addToast } = useToast();
   const competitionTitle = useContext(CompetitionTitleContext);
-  const [today] = useState(() => formatWibDateStamp(new Date()));
   const [values, setValues] = useState<HostedCabangValues[]>([]);
   const [savedKey, setSavedKey] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
@@ -233,6 +156,13 @@ export const CompetitionCabangEditor = ({
   const [minimumFacts, setMinimumFacts] = useState<MinimumFacts>(NO_MINIMUM_FACTS);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
+  // Each stored cabang's prize lock reason, as its prizes editor reports it.
+  const [prizeLockReasons, setPrizeLockReasons] = useState<Record<string, string | null>>({});
+  const reportPrizeLockReason = useCallback((categoryId: string, reason: string | null) => {
+    setPrizeLockReasons((previous) =>
+      previous[categoryId] === reason ? previous : { ...previous, [categoryId]: reason },
+    );
+  }, []);
   const categoriesUrl = `/api/v1/competitions/${competitionId}/categories`;
 
   const loadCabang = useCallback(async () => {
@@ -343,30 +273,30 @@ export const CompetitionCabangEditor = ({
   }
 
   return (
-    <RepostCategoriesSection
-      kind="hosted"
-      locked={locked}
-      today={today}
-      categories={values}
+    <HostedCabangSection
+      cabang={values}
       errors={errors}
-      newCategory={emptyHostedCabang}
-      onStructureChange={changeStructure}
-      onCategoryChange={changeCabang}
-      extraFieldsOf={(cabang, position) => (
-        <CabangExtraFields
+      locked={locked}
+      onCabangChange={changeCabang}
+      onAdd={() => changeStructure([...values, emptyHostedCabang()])}
+      onRemove={(position) => changeStructure(values.filter((_, at) => at !== position))}
+      minimumOf={(cabang) => ({
+        isLowerable: isMinimumLowerable(cabang),
+        message: minimumMessageOf(cabang),
+      })}
+      prizesOf={(cabang) => (
+        <CabangPrizes
           competitionId={competitionId}
           expectedUserId={expectedUserId}
           cabang={cabang}
-          position={position}
-          errors={errors}
-          locked={locked}
           isOnlyCabang={values.length === 1}
           savePrizesFirstLine={wording.savePrizesFirstLine}
-          isMinimumLowerable={isMinimumLowerable(cabang)}
-          minimumMessage={minimumMessageOf(cabang)}
-          onChange={(patch) => changeCabang(position, patch)}
+          onLockReasonChange={reportPrizeLockReason}
         />
       )}
+      prizeLockReasonOf={(cabang) =>
+        cabang.id === null ? null : (prizeLockReasons[cabang.id] ?? null)
+      }
     />
   );
 };

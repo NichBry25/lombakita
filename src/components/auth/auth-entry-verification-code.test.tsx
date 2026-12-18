@@ -110,7 +110,7 @@ const reachCodeStageFromVerifyNotice = async () => {
   answer("/api/v1/auth/register/resend", 200, { resend: { email: ADDRESS } });
   renderEntry();
   submitEmailAndPassword();
-  fireEvent.click(await screen.findByRole("button", { name: "Lengkapi pendaftaran" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Lengkapi" }));
   await fillSignUpForm();
   await screen.findByLabelText(/^Kode verifikasi(?: \* \(wajib\)| \(opsional\))?$/);
 };
@@ -190,7 +190,7 @@ describe("verifying an email address with a code on the sign-in page", () => {
     renderEntry();
     submitEmailAndPassword("short6");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Lengkapi pendaftaran" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lengkapi" }));
     await fillSignUpForm("short6");
 
     expect(
@@ -243,7 +243,7 @@ describe("verifying an email address with a code on the sign-in page", () => {
     renderEntry();
     submitEmailAndPassword();
 
-    const completeSignUp = await screen.findByRole("button", { name: "Lengkapi pendaftaran" });
+    const completeSignUp = await screen.findByRole("button", { name: "Lengkapi" });
     expect(screen.queryByRole("button", { name: "Kirim kode verifikasi" })).toBeNull();
 
     fireEvent.click(completeSignUp);
@@ -289,7 +289,7 @@ describe("verifying an email address with a code on the sign-in page", () => {
     typeInto("Password", PASSWORD);
     fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
 
-    expect(await screen.findByRole("button", { name: "Lengkapi pendaftaran" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Lengkapi" })).toBeTruthy();
   });
 
   it("empties the sign-up form when the person goes back to the email step", async () => {
@@ -311,7 +311,7 @@ describe("verifying an email address with a code on the sign-in page", () => {
     answer("/api/v1/auth/identify", 200, { state: "unverified" });
     typeInto("Password", PASSWORD);
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Lengkapi pendaftaran" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Lengkapi" }));
 
     const confirmPasswordField = (await screen.findByLabelText(
       /^Konfirmasi password(?: \* \(wajib\)| \(opsional\))?$/,

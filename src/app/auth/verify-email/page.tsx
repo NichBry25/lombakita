@@ -3,11 +3,8 @@ import { ButtonLink, Icon } from "@/components/ui";
 
 export default function VerifyEmailPage() {
   return (
-    <AuthPageFrame
-      title="Verifikasi email kini memakai kode"
-      description="Kode 6 digit dikirim ke email Anda saat Anda mendaftar atau masuk."
-    >
-      <div className="auth-state stack-md">
+    <AuthPageFrame>
+      <div className="auth-state auth-state-centered stack-md">
         <span className="auth-state-icon" aria-hidden="true">
           <Icon name="info" size="lg" />
         </span>

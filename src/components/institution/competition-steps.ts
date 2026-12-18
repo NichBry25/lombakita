@@ -25,13 +25,18 @@ const STEP_BY_MISSING_FIELD_LABEL: Record<string, CompetitionStep> = {
   "Acara berakhir": 3,
 };
 
-const stepOfMissingField = (label: string): CompetitionStep => {
+export const stepOfMissingField = (label: string): CompetitionStep => {
   const step = STEP_BY_MISSING_FIELD_LABEL[label];
   if (step === undefined) {
     throw new Error(`No competition step holds the missing field "${label}"`);
   }
   return step;
 };
+
+/** The steps that hold a field the competition still needs before it can be published. */
+export const getCompetitionStepsWithMissingFields = (
+  missingFieldLabels: readonly string[],
+): Set<CompetitionStep> => new Set(missingFieldLabels.map(stepOfMissingField));
 
 /** The first step that holds a field the draft still needs before it can be published. */
 export const getCompetitionResumeStep = (values: CompetitionPublishFormValues): CompetitionStep => {

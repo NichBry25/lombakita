@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
-import { ButtonLink, EmptyState, Pagination } from "@/components/ui";
+import { EmptyState, IconButtonLink, Pagination } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
+import { RememberListingAddress } from "./remember-listing-address";
 import {
   competitionsHref,
+  listingFiltersOf,
   readCompetitionSearchParams,
   type RawCompetitionSearchParams,
 } from "./search-params";
 
-const TITLE = "Kompetisi · Lombakita";
+const TITLE = "Lomba · Lombakita";
 const DESCRIPTION =
-  "Jelajahi kompetisi yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
+  "Jelajahi lomba yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -51,48 +53,36 @@ export default async function PublicCompetitionsPage({
   searchParams: Promise<RawCompetitionSearchParams>;
 }) {
   const params = readCompetitionSearchParams(await searchParams);
-  const page = params.page ? Number.parseInt(params.page, 10) : 1;
 
-  const result = await listPublicCompetitions({
-    q: params.q,
-    topics: params.topic,
-    mode: params.mode,
-    status: params.status,
-    teamSize: params.teamSize,
-    teamMin: params.teamMin,
-    teamMax: params.teamMax,
-    feeMin: params.feeMin,
-    feeMax: params.feeMax,
-    location: params.location,
-    audience: params.audience,
-    sort: params.sort,
-    page,
-  });
+  const result = await listPublicCompetitions(listingFiltersOf(params));
 
   const { data: competitions, meta } = result;
 
   return (
     <main>
-      <h1 className="sr-only">Kompetisi</h1>
+      <h1 className="sr-only">Lomba</h1>
 
       <section className="brand-band listing-hero">
         <div className="content-shell listing-hero-inner">
           <CompetitionSearchForm params={params} />
-          <div>
-            <ButtonLink href="/tambah-lomba" variant="primary">
-              Tambah lomba
-            </ButtonLink>
-          </div>
+          <IconButtonLink
+            href="/tambah-lomba"
+            icon="plus"
+            label="Tambah lomba"
+            variant="fill"
+            size="lg"
+          />
         </div>
       </section>
 
       <div className="page-shell discovery-page">
         <section className="stack-lg" aria-labelledby="competition-results-title">
+          <RememberListingAddress href={competitionsHref(params, {})} />
           <CompetitionFilterBar
             params={params}
             resultCount={
               <h2 id="competition-results-title" className="filter-result-title">
-                <span role="status">{meta.total} kompetisi ditemukan</span>
+                <span role="status">{meta.total} lomba ditemukan</span>
               </h2>
             }
           />
@@ -101,7 +91,7 @@ export default async function PublicCompetitionsPage({
             <EmptyState
               kind="no-match"
               title="Belum ada hasil yang cocok"
-              description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua kompetisi."
+              description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua lomba."
               action={{ label: "Bersihkan filter", href: "/competitions" }}
             />
           ) : (
@@ -115,7 +105,7 @@ export default async function PublicCompetitionsPage({
           <Pagination
             page={meta.page}
             totalPages={meta.totalPages}
-            label="Halaman hasil kompetisi"
+            label="Halaman hasil lomba"
             hrefFor={(target) => competitionsHref(params, { page: String(target) })}
           />
         </section>

@@ -1,4 +1,5 @@
-import { EmptyState, Feedback, Icon } from "@/components/ui";
+import type { ReactNode } from "react";
+import { EmptyState, Feedback, Icon, type IconName } from "@/components/ui";
 import {
   CompetitionCard,
   type CompetitionCardItem,
@@ -17,6 +18,11 @@ function displayUrl(url: string): string {
   }
 }
 
+const SOCIAL_ICONS: Partial<Record<string, IconName>> = {
+  website: "globe",
+  instagram: "instagram",
+};
+
 const SOCIAL_LABELS: Record<string, string> = {
   website: "Website",
   linkedin: "LinkedIn",
@@ -31,9 +37,18 @@ const SOCIAL_LABELS: Record<string, string> = {
 export function InstitutionPublicView({
   institution,
   competitions,
+  listingControls,
+  listingPagination,
+  clearFiltersHref,
 }: {
   institution: PublicInstitution;
+  // One page of the organizer's competitions, as the listing's address asks for it.
   competitions: CompetitionCardItem[];
+  // The search box and the filter row above the cards, and the page links under them.
+  listingControls?: ReactNode;
+  listingPagination?: ReactNode;
+  // Set while a search term or a filter narrows the list: where the empty state's link clears them.
+  clearFiltersHref?: string;
 }) {
   const typeLabel = INSTITUTION_TYPE_LABELS[institution.institutionType] ?? null;
   const { contactDisclosure } = institution;
@@ -119,34 +134,42 @@ export function InstitutionPublicView({
         </section>
       )}
 
-      <section className="content-section">
+      <section className="content-section stack-lg">
         <div className="section-heading">
           <div>
-            <h2>Sedang dibuka</h2>
+            <h2>Lomba</h2>
           </div>
         </div>
-        {competitions.length === 0 ? (
-          <EmptyState
-            kind="nothing-yet"
-            size="compact"
-            title="Belum ada kompetisi yang terbit"
-            description="Kompetisi dari penyelenggara ini akan tampil di sini setelah dipublikasikan."
-          />
-        ) : (
+        {listingControls}
+        {competitions.length > 0 ? (
           <div className="competition-grid competition-grid--roomy">
             {competitions.map((competition) => (
               <CompetitionCard key={competition.id} competition={competition} />
             ))}
           </div>
+        ) : clearFiltersHref ? (
+          <EmptyState
+            kind="no-match"
+            size="compact"
+            title="Belum ada hasil yang cocok"
+            description="Coba kata kunci yang lebih luas atau kembalikan filter."
+            action={{ label: "Bersihkan filter", href: clearFiltersHref }}
+          />
+        ) : (
+          <EmptyState
+            kind="nothing-yet"
+            size="compact"
+            title="Belum ada lomba yang terbit"
+            description="Lomba dari penyelenggara ini akan tampil di sini setelah dipublikasikan."
+          />
         )}
+        {listingPagination}
       </section>
 
       {showContactSection && (
-        <section className="content-section">
-          <div className="section-heading">
-            <div>
-              <h2>Hubungi penyelenggara</h2>
-            </div>
+        <section className="page-card contact-card">
+          <div className="page-card-head">
+            <h2>Hubungi penyelenggara</h2>
           </div>
           {contactDisclosure.kind === "members_only" && (
             <Feedback tone="info">
@@ -165,33 +188,28 @@ export function InstitutionPublicView({
               Kontak disembunyikan dari publik sampai institusi terverifikasi.
             </Feedback>
           )}
-          <div className="stack-xs">
-            {institution.contactName && (
-              <p className="pf-entry-sub">
-                <Icon name="user" size="sm" className="pf-meta-icon" />
-                {institution.contactName}
-              </p>
-            )}
+          <ul className="contact-card-rows">
             {institution.contactEmail && (
-              <a className="pf-website" href={`mailto:${institution.contactEmail}`}>
-                <Icon name="inbox" size="sm" aria-hidden="true" />
-                {institution.contactEmail}
-              </a>
+              <li>
+                <Icon name="mail" />
+                <a href={`mailto:${institution.contactEmail}`}>{institution.contactEmail}</a>
+              </li>
             )}
-            {institution.contactPhone && <p className="pf-entry-sub">{institution.contactPhone}</p>}
+            {institution.contactPhone && (
+              <li>
+                <Icon name="phone" />
+                <span>{institution.contactPhone}</span>
+              </li>
+            )}
             {institution.socialLinks.map((link) => (
-              <a
-                key={link.platform}
-                className="pf-website"
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Icon name="link" size="sm" aria-hidden="true" />
-                {SOCIAL_LABELS[link.platform] ?? formatDisplayToken(link.platform)}
-              </a>
+              <li key={link.platform}>
+                <Icon name={SOCIAL_ICONS[link.platform] ?? "link"} />
+                <a href={link.url} target="_blank" rel="noopener noreferrer">
+                  {SOCIAL_LABELS[link.platform] ?? formatDisplayToken(link.platform)}
+                </a>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
     </main>

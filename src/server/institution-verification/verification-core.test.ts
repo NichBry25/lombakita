@@ -64,9 +64,31 @@ describe("parseVerifyInput", () => {
     expect(result.reason).toBeUndefined();
   });
 
-  it("parses valid verified transition", () => {
-    const result = parseVerifyInput({ targetStatus: "verified" });
-    expect(result.targetStatus).toBe("verified");
+  it("parses a verified transition with its reason", () => {
+    const result = parseVerifyInput({ targetStatus: "verified", reason: "  Dikenal tim.  " });
+    expect(result).toEqual({ targetStatus: "verified", reason: "Dikenal tim." });
+  });
+
+  it.each([{ targetStatus: "verified" }, { targetStatus: "verified", reason: "   " }])(
+    "refuses a verified transition without a reason: %j",
+    (body) => {
+      const refusal = (() => {
+        try {
+          parseVerifyInput(body);
+          return null;
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(refusal).toBeInstanceOf(VerificationError);
+      expect(refusal).toMatchObject({ code: "verification_reason_required", status: 422 });
+    },
+  );
+
+  it("parses a move to review without a reason", () => {
+    expect(parseVerifyInput({ targetStatus: "under_review" })).toEqual({
+      targetStatus: "under_review",
+    });
   });
 
   it("parses rejected with reason", () => {

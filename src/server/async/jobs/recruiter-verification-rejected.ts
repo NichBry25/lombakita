@@ -43,7 +43,7 @@ const buildRequestRejectedNotice = (
 const buildHostCheckTurnDownNotice = (guidelineItem: string, note: string): RejectionNotice => {
   const guidelineText = competitionGuidelineTextOf(guidelineItem) ?? guidelineItem;
   return {
-    title: "Kompetisi Anda belum dapat tayang",
+    title: "Lomba Anda belum dapat tayang",
     body: `Pedoman: ${guidelineText} Catatan staf: ${asSentence(note)} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
   };
 };

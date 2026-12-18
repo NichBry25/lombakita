@@ -181,7 +181,7 @@ const seedCompetitionWithoutContacts = async (
       institutionId,
       slug: `edit-guard-comp-${suffix}`,
       title: `Edit Guard Fixture ${suffix}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       location: "online",
       audience: ["umum"],

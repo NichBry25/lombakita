@@ -8,6 +8,8 @@ import { getCompetitionIdByInstitutionAndSlug } from "@/server/competitions/comp
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 import { getOrganizerFreezeNotice } from "@/server/competitions/competition-report-service";
+import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import { detailLinimasaNodes } from "@/app/competitions/[institutionSlug]/[slug]/detail-hosted-parts";
 
 type Props = { params: Promise<{ institutionSlug: string; competitionSlug: string }> };
 
@@ -40,8 +42,17 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
     ? { ...freezeNotice, decisionDueAt: freezeNotice.decisionDueAt.toISOString() }
     : null;
 
+  // A competition with a public page shows the same Linimasa that page shows, rounds included. A
+  // draft has none yet, and the shell draws its fixed dates instead.
+  const publicDetail = await getPublicCompetitionDetail(institutionSlug, competitionSlug);
+  const now = new Date();
+  const publicLinimasaNodes = publicDetail ? detailLinimasaNodes(publicDetail, now) : null;
+
   return (
     <InstitutionCompetitionDetailShell
+      publicLinimasaNodes={publicLinimasaNodes}
+      primaryTopic={publicDetail?.topics[0] ?? null}
+      nowIso={now.toISOString()}
       institutionSlug={institutionSlug}
       competitionId={competitionId}
       expectedUserId={session.user.id}

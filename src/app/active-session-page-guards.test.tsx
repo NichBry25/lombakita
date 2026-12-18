@@ -8,6 +8,10 @@ import { isValidElement, type ReactElement } from "react";
 import { AccessError } from "@/server/auth/access-core";
 import { requireActiveSessionPage, requireRolePage } from "@/server/auth/page-guard";
 import { createEnrolmentTestDatabase } from "@/server/auth/mfa/enrolment-test-db";
+import {
+  RegistrationSections,
+  type RegistrationCardsState,
+} from "./competitions/[institutionSlug]/[slug]/registration/registration-cards";
 import { CompetitionTeamSection } from "./competitions/[institutionSlug]/[slug]/registration/team-section";
 
 const mocks = vi.hoisted(() => ({
@@ -36,8 +40,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/auth/auth-page-frame", () => ({ AuthPageFrame: () => null }));
 vi.mock("@/components/ui", () => ({
   PageHeader: () => null,
+  TileHeader: () => null,
   ButtonLink: () => null,
   Feedback: () => null,
+}));
+vi.mock("@/components/institution/competition-edit-frame", () => ({
+  CompetitionTopicTile: () => null,
 }));
 vi.mock("./auth/mfa/challenge/mfa-challenge-form", () => ({ MfaChallengeForm: () => null }));
 vi.mock("./auth/mfa/enroll/mfa-enroll-form", () => ({ MfaEnrollForm: () => null }));
@@ -168,6 +176,7 @@ beforeEach(() => {
     feeAmount: 0,
     ctaState: "open",
     cabang: [],
+    topics: [],
   });
   mocks.registration.mockResolvedValue(null);
   mocks.registerAgainProof.mockResolvedValue(false);
@@ -270,6 +279,15 @@ const findElementOfType = (
   return findElementOfType(node.props.children, type);
 };
 
+// The page hands its sections one state object, so the team section is found in what the sections
+// component renders from the state the page gave it.
+const findTeamSectionOf = (page: unknown): ReactElement<Record<string, unknown>> | null => {
+  const sections = findElementOfType(page, RegistrationSections);
+  if (!sections) return null;
+  const state = sections.props.state as RegistrationCardsState;
+  return findElementOfType(RegistrationSections({ state }), CompetitionTeamSection);
+};
+
 describe("the registration page's team section", () => {
   it("hands the team section whether a forming team may register again", async () => {
     mocks.session.mockResolvedValue(session({ role: "candidate", mfaStatus: "not_applicable" }));
@@ -281,7 +299,7 @@ describe("the registration page's team section", () => {
     mocks.teamRegisterAgainProof.mockResolvedValue(true);
 
     const page = await CASES.find((entry) => entry.name === "registration")!.run();
-    const teamSection = findElementOfType(page, CompetitionTeamSection);
+    const teamSection = findTeamSectionOf(page);
 
     expect({
       registerAgainClosedByPaymentProof: teamSection?.props.registerAgainClosedByPaymentProof,
@@ -301,7 +319,7 @@ describe("the registration page's team section", () => {
     });
 
     const page = await CASES.find((entry) => entry.name === "registration")!.run();
-    const teamSection = findElementOfType(page, CompetitionTeamSection);
+    const teamSection = findTeamSectionOf(page);
 
     expect({
       registerAgainClosedByPaymentProof: teamSection?.props.registerAgainClosedByPaymentProof,

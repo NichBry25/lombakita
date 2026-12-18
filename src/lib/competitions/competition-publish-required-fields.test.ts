@@ -3,7 +3,7 @@ import { getMissingCompetitionPublishFields } from "./competition-publish-requir
 
 const completeForm = () => ({
   title: "Lomba Inovasi",
-  description: "Deskripsi kompetisi",
+  description: "Deskripsi lomba",
   location: "online",
   registrationStartAt: "2026-08-01T09:00",
   eventStartAt: "2026-08-15T09:00",

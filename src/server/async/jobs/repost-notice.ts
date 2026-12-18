@@ -31,8 +31,8 @@ type NoticeWording = {
   bodyOf: (facts: NoticeFacts) => string;
 };
 
-const TAKEN_DOWN_TITLE = "Repost kamu sudah diturunkan";
-const CLAIM_APPROVED_TITLE = "Klaim lombamu disetujui";
+const TAKEN_DOWN_TITLE = "Repost Anda sudah diturunkan";
+const CLAIM_APPROVED_TITLE = "Klaim lomba Anda disetujui";
 
 const WORDING_BY_KIND: Record<RepostNoticeKind, NoticeWording> = {
   poster_taken_down: {
@@ -43,20 +43,20 @@ const WORDING_BY_KIND: Record<RepostNoticeKind, NoticeWording> = {
   },
   poster_takedown_final: {
     audience: "poster",
-    title: "Penurunan repost kamu sekarang final",
+    title: "Penurunan repost Anda sekarang final",
     bodyOf: ({ competitionTitle, takenDownReason }) =>
       `${competitionTitle} sudah diturunkan sebelumnya. Penyelenggaranya meminta info ini diturunkan, jadi repost ini tidak bisa dipulihkan. Alasan: ${asSentence(takenDownReason ?? "")}`,
   },
   poster_claimed: {
     audience: "poster",
-    title: "Repost kamu sudah diambil alih penyelenggara",
+    title: "Repost Anda sudah diambil alih penyelenggara",
     bodyOf: ({ competitionTitle }) =>
-      `${competitionTitle} sekarang dikelola penyelenggaranya. Kamu tidak bisa mengubahnya lagi.`,
+      `${competitionTitle} sekarang dikelola penyelenggaranya. Anda tidak bisa mengubahnya lagi.`,
   },
   claimant_approved_move: {
     audience: "claimant",
     title: CLAIM_APPROVED_TITLE,
-    bodyOf: ({ competitionTitle }) => `${competitionTitle} sekarang ada di ruang kerjamu.`,
+    bodyOf: ({ competitionTitle }) => `${competitionTitle} sekarang ada di institusi Anda.`,
   },
   claimant_approved_take_down: {
     audience: "claimant",
@@ -65,7 +65,7 @@ const WORDING_BY_KIND: Record<RepostNoticeKind, NoticeWording> = {
   },
   claimant_refused: {
     audience: "claimant",
-    title: "Klaim lombamu ditolak",
+    title: "Klaim lomba Anda ditolak",
     bodyOf: ({ competitionTitle, note }) => {
       const refusal = `Staf menolak klaim atas ${competitionTitle}.`;
       return note === undefined ? refusal : `${refusal} Catatan staf: ${asSentence(note)}`;
@@ -73,13 +73,13 @@ const WORDING_BY_KIND: Record<RepostNoticeKind, NoticeWording> = {
   },
   claimant_disputed: {
     audience: "claimant",
-    title: "Klaim lombamu sedang diperiksa",
+    title: "Klaim lomba Anda sedang diperiksa",
     bodyOf: ({ competitionTitle }) =>
-      `${competitionTitle} juga diklaim pihak lain. Staf akan memeriksa klaimmu.`,
+      `${competitionTitle} juga diklaim pihak lain. Staf akan memeriksa klaim Anda.`,
   },
   claimant_overturned: {
     audience: "claimant",
-    title: "Klaim lombamu dibatalkan",
+    title: "Klaim lomba Anda dibatalkan",
     bodyOf: ({ competitionTitle }) => `Staf memutuskan ${competitionTitle} milik pihak lain.`,
   },
 };

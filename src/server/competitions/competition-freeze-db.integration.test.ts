@@ -460,7 +460,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1691,13 +1691,13 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       );
       const frozenOrganizerRows = await expectReached(frozenOrganizer, organizerIds);
       expect(frozenOrganizerRows.get(owner.ownerId)).toEqual({
-        title: "Kompetisi Anda sedang diperiksa",
+        title: "Lomba Anda sedang diperiksa",
         body: `"Lomba Tim" dibekukan untuk diperiksa. Pedoman: ${competitionGuidelineTextOf(GUIDELINE_ITEM)} Catatan staf: ${FREEZE_NOTE} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
       });
       const frozenParticipantRows = await expectReached(frozenParticipants, participantIds);
       expect(frozenParticipantRows.get(teamAMembers.captain)).toEqual({
-        title: "Kompetisi sedang diperiksa",
-        body: `"Lomba Tim" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaranmu tetap tersimpan.`,
+        title: "Lomba sedang diperiksa",
+        body: `"Lomba Tim" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
       });
 
       vi.mocked(enqueueCompetitionFreezeNotice).mockClear();
@@ -1715,7 +1715,7 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       const liftedParticipantRows = await expectReached(liftedParticipants, participantIds);
       expect(liftedParticipantRows.get(teamAMembers.captain)).toEqual({
         title: "Pemeriksaan selesai",
-        body: `"Lomba Tim" selesai diperiksa. Pendaftaranmu tetap tersimpan.`,
+        body: `"Lomba Tim" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`,
       });
     });
   }, 600_000);

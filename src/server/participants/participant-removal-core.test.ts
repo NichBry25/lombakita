@@ -129,7 +129,7 @@ describe("the notices", () => {
         includePaymentSentence: false,
       }),
     ).toEqual({
-      inboxTitle: "Anda dihapus dari kompetisi",
+      inboxTitle: "Anda dihapus dari lomba",
       emailSubject: "Anda dihapus dari Lomba Desain",
       body: "Penyelenggara menghapus Anda dari Lomba Desain. Alasan: Karya bukan buatan sendiri",
     });
@@ -180,7 +180,7 @@ describe("the notices", () => {
 
   it("states the removal to the person on the registration page", () => {
     expect(removedByHostNotice("Karya bukan buatan sendiri")).toBe(
-      "Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+      "Anda dihapus dari lomba ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
     );
   });
 });

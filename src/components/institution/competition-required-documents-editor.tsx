@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Button,
   Feedback,
   FormInput,
   FormLabel,
   FormTextarea,
+  Icon,
   IconButton,
-  Panel,
+  InfoHint,
   SelectField,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
@@ -20,13 +22,17 @@ import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
+import {
+  DOCUMENT_SCOPE_OPTIONS,
+  type DocumentScope,
+} from "@/lib/competitions/document-scope-labels";
 
 const MAX_DOCUMENTS = 10;
 
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   competition_documents_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_documents_invalid_value:
@@ -41,12 +47,7 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
 
 const SAVE_FALLBACK = "Gagal menyimpan daftar dokumen. Coba lagi.";
 
-type DocumentScope = "each_member" | "once_per_team";
-
-const SCOPE_OPTIONS: Array<{ value: DocumentScope; label: string }> = [
-  { value: "each_member", label: "Setiap anggota tim" },
-  { value: "once_per_team", label: "Satu kali per tim" },
-];
+const SCOPE_OPTIONS = DOCUMENT_SCOPE_OPTIONS;
 
 type DocumentRow = {
   id: string | null;
@@ -92,6 +93,100 @@ const documentRowsEqual = (a: DocumentRow[], b: DocumentRow[]): boolean =>
       row.scope === other.scope
     );
   });
+
+const DOCUMENT_LOCK_REASON =
+  "Sudah diminta ke peserta, jadi dokumen ini tidak dapat diubah atau dihapus.";
+
+// One requested document: its number, its name, from whom on a team competition, and a note that
+// stays folded behind "+ Catatan" until the organiser opens it or it holds text.
+function DocumentEntry({
+  row,
+  index,
+  frozen,
+  takesTeams,
+  onChange,
+  onRemove,
+}: {
+  row: DocumentRow;
+  index: number;
+  frozen: boolean;
+  takesTeams: boolean;
+  onChange: (patch: Partial<DocumentRow>) => void;
+  onRemove: () => void;
+}) {
+  const [showsNote, setShowsNote] = useState(row.note !== "");
+  const lockNoteId = `required-document-lock-${index}`;
+  return (
+    <li className="edit-document-entry">
+      <span className="edit-number-mark" aria-hidden="true">
+        {index + 1}
+      </span>
+      <div className="edit-document-fields">
+        <div className="edit-document-line">
+          <div className="form-field">
+            <span className="form-label-row">
+              <FormLabel htmlFor={`required-document-title-${index}`} required>
+                Nama dokumen
+              </FormLabel>
+              {row.isLocked ? <InfoHint id={lockNoteId} text={DOCUMENT_LOCK_REASON} /> : null}
+            </span>
+            <FormInput
+              id={`required-document-title-${index}`}
+              value={row.title}
+              maxLength={160}
+              disabled={frozen}
+              aria-describedby={row.isLocked ? lockNoteId : undefined}
+              onChange={(event) => onChange({ title: event.target.value })}
+            />
+          </div>
+          {takesTeams ? (
+            <div className="form-field">
+              <SelectField
+                id={`required-document-scope-${index}`}
+                label={`Diminta dari (dokumen ${index + 1})`}
+                value={row.scope}
+                options={SCOPE_OPTIONS}
+                disabled={frozen}
+                onChange={(value) => onChange({ scope: value as DocumentScope })}
+              />
+            </div>
+          ) : null}
+          {frozen ? null : (
+            <IconButton
+              icon="trash"
+              label={`Hapus dokumen ${index + 1}`}
+              variant="outline"
+              className="remove-row-button"
+              onClick={onRemove}
+            />
+          )}
+        </div>
+        {showsNote ? (
+          <div className="form-field">
+            <FormLabel htmlFor={`required-document-note-${index}`}>Catatan untuk peserta</FormLabel>
+            <FormTextarea
+              id={`required-document-note-${index}`}
+              rows={3}
+              value={row.note}
+              maxLength={2000}
+              disabled={frozen}
+              aria-describedby={row.isLocked ? lockNoteId : undefined}
+              onChange={(event) => onChange({ note: event.target.value })}
+            />
+          </div>
+        ) : frozen ? null : (
+          <Button
+            variant="link"
+            leadingIcon={<Icon name="plus" size="sm" />}
+            onClick={() => setShowsNote(true)}
+          >
+            Catatan
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
 
 export const CompetitionRequiredDocumentsEditor = ({
   competitionId,
@@ -190,15 +285,31 @@ export const CompetitionRequiredDocumentsEditor = ({
   useCompetitionEditorPart("documents", isDirty, saveDocuments);
 
   const atLimit = rows.length >= MAX_DOCUMENTS;
+  const canAdd = hasLoaded && !listClosed && !addingPausedUntilStart;
 
   return (
-    <section className="content-section stack-md">
-      <div className="stack-xs">
-        <h2 className="section-title">Dokumen apa saja yang Anda perlukan dari peserta?</h2>
-        <p className="form-help">
-          Opsional. Paling banyak 10 dokumen. Dokumen yang sudah diminta ke peserta tidak dapat
-          diubah atau dihapus.
-        </p>
+    <section className="content-section stack-md" aria-labelledby="required-documents-heading">
+      <div className="section-heading">
+        <span className="form-label-row">
+          <h2 id="required-documents-heading" className="section-title">
+            Dokumen peserta
+          </h2>
+          <InfoHint text="Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus." />
+        </span>
+        {canAdd ? (
+          <span className="cabang-card-actions">
+            <span className="form-counter">{`${rows.length}/${MAX_DOCUMENTS}`}</span>
+            <IconButton
+              type="button"
+              variant="outline"
+              icon="plus"
+              label="Tambah dokumen"
+              tooltip={atLimit ? `Paling banyak ${MAX_DOCUMENTS} dokumen` : undefined}
+              disabled={atLimit}
+              onClick={() => setRows((previous) => [...previous, emptyRow()])}
+            />
+          </span>
+        ) : null}
       </div>
 
       {isLoading ? (
@@ -218,93 +329,21 @@ export const CompetitionRequiredDocumentsEditor = ({
               dapat mengunggah dokumen yang sudah diminta sampai acara dimulai.
             </Feedback>
           ) : null}
+          {rows.length === 0 ? <p className="muted-copy">Belum ada dokumen yang diminta.</p> : null}
 
-          <ul className="stack-md">
-            {rows.map((row, index) => {
-              const rowFrozen = listClosed || row.isLocked;
-              const lockNoteId = `required-document-lock-${index}`;
-              return (
-                <li key={row.id ?? `new-${index}`}>
-                  <Panel className="stack-sm">
-                    <div className="form-field">
-                      <FormLabel htmlFor={`required-document-title-${index}`} required>
-                        Nama dokumen
-                      </FormLabel>
-                      <FormInput
-                        id={`required-document-title-${index}`}
-                        value={row.title}
-                        maxLength={160}
-                        disabled={rowFrozen}
-                        aria-describedby={row.isLocked ? lockNoteId : undefined}
-                        onChange={(event) => updateRow(index, { title: event.target.value })}
-                      />
-                    </div>
-                    <div className="form-field">
-                      <FormLabel htmlFor={`required-document-note-${index}`} optional>
-                        Catatan untuk peserta
-                      </FormLabel>
-                      <FormTextarea
-                        id={`required-document-note-${index}`}
-                        rows={3}
-                        value={row.note}
-                        maxLength={2000}
-                        disabled={rowFrozen}
-                        aria-describedby={row.isLocked ? lockNoteId : undefined}
-                        onChange={(event) => updateRow(index, { note: event.target.value })}
-                      />
-                    </div>
-                    {takesTeams ? (
-                      <div className="form-field">
-                        <SelectField
-                          id={`required-document-scope-${index}`}
-                          label={`Diminta dari (dokumen ${index + 1})`}
-                          value={row.scope}
-                          options={SCOPE_OPTIONS}
-                          disabled={rowFrozen}
-                          onChange={(value) => updateRow(index, { scope: value as DocumentScope })}
-                        />
-                      </div>
-                    ) : null}
-                    {row.isLocked ? (
-                      <p className="form-help" id={lockNoteId}>
-                        Sudah diminta ke peserta, jadi dokumen ini tidak dapat diubah atau dihapus.
-                      </p>
-                    ) : null}
-                    {rowFrozen ? null : (
-                      <IconButton
-                        icon="trash"
-                        label={`Hapus dokumen ${index + 1}`}
-                        variant="outline"
-                        className="remove-row-button"
-                        onClick={() =>
-                          setRows((previous) => previous.filter((_, i) => i !== index))
-                        }
-                      />
-                    )}
-                  </Panel>
-                </li>
-              );
-            })}
-          </ul>
-
-          {listClosed || addingPausedUntilStart ? null : (
-            <div className="cluster">
-              <IconButton
-                type="button"
-                variant="outline"
-                icon="plus"
-                label="Tambah dokumen"
-                disabled={atLimit}
-                aria-describedby={atLimit ? "required-documents-limit" : undefined}
-                onClick={() => setRows((previous) => [...previous, emptyRow()])}
+          <ol className="edit-document-list">
+            {rows.map((row, index) => (
+              <DocumentEntry
+                key={row.id ?? `new-${index}`}
+                row={row}
+                index={index}
+                frozen={listClosed || row.isLocked}
+                takesTeams={takesTeams}
+                onChange={(patch) => updateRow(index, patch)}
+                onRemove={() => setRows((previous) => previous.filter((_, i) => i !== index))}
               />
-              {atLimit ? (
-                <p className="form-help" id="required-documents-limit">
-                  Paling banyak {MAX_DOCUMENTS} dokumen.
-                </p>
-              ) : null}
-            </div>
-          )}
+            ))}
+          </ol>
         </div>
       )}
     </section>

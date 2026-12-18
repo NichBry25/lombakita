@@ -162,6 +162,58 @@ function limitAnnouncementFor(length: number, maxLength: number): string {
   return "";
 }
 
+type FormInputWithLimitProps = Omit<ComponentProps<"input">, "maxLength" | "value"> & {
+  value: string;
+  maxLength: number;
+};
+
+/**
+ * A one-line field with a character limit: the "{n}/{max}" counter sits inside the field at its
+ * right end, in muted text.
+ */
+export function FormInputWithLimit({
+  value,
+  maxLength,
+  className,
+  "aria-describedby": describedBy,
+  ...inputProps
+}: FormInputWithLimitProps) {
+  const counterId = useId();
+  const atLimit = value.length >= maxLength;
+  const describedByIds = [describedBy, counterId].filter(Boolean).join(" ");
+  return (
+    <span className="form-input-counter-wrap">
+      <input
+        {...inputProps}
+        value={value}
+        maxLength={maxLength}
+        className={joinClassNames("form-input", className)}
+        aria-describedby={describedByIds}
+      />
+      <span id={counterId} className="form-counter" data-at-limit={atLimit ? "true" : undefined}>
+        {`${value.length}/${maxLength}`}
+      </span>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {limitAnnouncementFor(value.length, maxLength)}
+      </span>
+    </span>
+  );
+}
+
+type FormInputWithUnitProps = ComponentProps<"input"> & { unit: string };
+
+/** A number field whose unit sits inside it at the right, so the label stays short. */
+export function FormInputWithUnit({ unit, className, ...inputProps }: FormInputWithUnitProps) {
+  return (
+    <span className="form-input-unit-wrap">
+      <input {...inputProps} className={joinClassNames("form-input", className)} />
+      <span className="form-input-unit" aria-hidden="true">
+        {unit}
+      </span>
+    </span>
+  );
+}
+
 type FormTextareaWithLimitProps = Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
   "maxLength" | "value"

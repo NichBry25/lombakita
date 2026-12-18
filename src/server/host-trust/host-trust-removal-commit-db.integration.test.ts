@@ -39,7 +39,7 @@ import { removeHostTrust } from "./host-trust-removal-service";
 import { hostIdentityKeyCheck } from "./removed-host-identity";
 
 const COMMIT_MARKER = "host_trust_removal_commit";
-const REASON = "Kontak palsu di beberapa kompetisi.";
+const REASON = "Kontak palsu di beberapa lomba.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;

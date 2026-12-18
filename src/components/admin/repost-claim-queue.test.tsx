@@ -17,7 +17,7 @@ const OVERTURN_NOTICE_LINE = "Pemegang baru perlu memeriksa setiap isian.";
 const INSTAGRAM_CHECK =
   "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka unggahan asli dan bio akun itu.";
 const MANUAL_STAFF_CHECK =
-  "Hubungi penyelenggara hanya lewat kanal yang kamu temukan sendiri, bukan yang disebut di listing.";
+  "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing.";
 const STAFF_STAFF_CHECK = "Hubungi penyelenggara lewat kanal yang ditunjukkan unggahan asli.";
 
 const baseCompetition: ClaimQueueItem["competition"] = {
@@ -207,6 +207,16 @@ describe("what the queue shows", () => {
     expect(disputed.getByRole("button", { name: "Batalkan klaim pertama" })).toBeTruthy();
     expect(disputed.queryByRole("button", { name: "Setujui" })).toBeNull();
     expect(disputed.getByText("Budi Pertama, memindahkan repost")).toBeTruthy();
+  });
+
+  it("links the claim on a staff repost to that repost's edit page, and shows no such link on a member's repost", async () => {
+    await showQueue(FULL_QUEUE);
+
+    const link = within(cardOf("Lomba Staf Uji")).getByRole("link", { name: "Buka repost" });
+    expect(link.getAttribute("href")).toBe("/admin/reposts/comp_staff");
+    expect(
+      within(cardOf("Lomba Pengunggah Uji")).queryByRole("link", { name: "Buka repost" }),
+    ).toBeNull();
   });
 
   it("marks a manual repost and shows the staff check of each method", async () => {
@@ -409,7 +419,7 @@ describe("what each action posts", () => {
 
     expect(
       await within(dialog).findByText(
-        "Pemohon tidak lagi menjalankan ruang kerja tujuan, jadi klaim ini tidak bisa disetujui.",
+        "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();

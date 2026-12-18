@@ -30,6 +30,124 @@ const buildRows = (): TableRowData[] => [
   { key: "b", cells: { name: "Budi", count: null, note: null, actions: null } },
 ];
 
+describe("Table pinned and wide columns", () => {
+  const pinnedColumns: readonly TableColumn[] = [
+    { key: "name", header: "Nama", kind: "name" },
+    { key: "actions", header: "Tindakan", kind: "control", pin: "end" },
+  ];
+  const pinnedRows: TableRowData[] = [{ key: "a", cells: { name: "Andi", actions: "Ubah" } }];
+
+  it("pins nothing when no column asks for it", () => {
+    const plainColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name" },
+      { key: "note", header: "Catatan", kind: "text" },
+    ];
+    const { container } = render(
+      <Table
+        label="Peserta"
+        columns={plainColumns}
+        rows={[{ key: "a", cells: { name: "Andi", note: "x" } }]}
+      />,
+    );
+
+    expect(container.querySelector("[data-pin]")).toBeNull();
+    expect(container.querySelector("[data-wide]")).toBeNull();
+  });
+
+  it("marks a pinned column and its cells", () => {
+    render(<Table label="Peserta" columns={pinnedColumns} rows={pinnedRows} />);
+
+    const actionsHeader = screen.getByRole("columnheader", { name: "Tindakan" });
+    const nameHeader = screen.getByRole("columnheader", { name: "Nama" });
+    const row = screen.getByRole("row", { name: /Andi/ });
+    const [nameCell, actionsCell] = within(row).getAllByRole("cell");
+    expect(actionsHeader.getAttribute("data-pin")).toBe("end");
+    expect(actionsCell?.getAttribute("data-pin")).toBe("end");
+    expect(nameHeader.hasAttribute("data-pin")).toBe(false);
+    expect(nameCell?.hasAttribute("data-pin")).toBe(false);
+  });
+
+  it("marks a wide column and its cells", () => {
+    const wideColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name", wide: true },
+      { key: "actions", header: "Tindakan", kind: "control" },
+    ];
+    render(<Table label="Peserta" columns={wideColumns} rows={pinnedRows} />);
+
+    const row = screen.getByRole("row", { name: /Andi/ });
+    const [nameCell, actionsCell] = within(row).getAllByRole("cell");
+    expect(screen.getByRole("columnheader", { name: "Nama" }).getAttribute("data-wide")).toBe(
+      "true",
+    );
+    expect(nameCell?.getAttribute("data-wide")).toBe("true");
+    expect(screen.getByRole("columnheader", { name: "Tindakan" }).hasAttribute("data-wide")).toBe(
+      false,
+    );
+    expect(actionsCell?.hasAttribute("data-wide")).toBe(false);
+  });
+
+  it("marks a centered column and its cells", () => {
+    const centeredColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name" },
+      { key: "actions", header: "Aksi", kind: "control", align: "center" },
+    ];
+    render(<Table label="Peserta" columns={centeredColumns} rows={pinnedRows} />);
+
+    const row = screen.getByRole("row", { name: /Andi/ });
+    const [nameCell, actionsCell] = within(row).getAllByRole("cell");
+    expect(screen.getByRole("columnheader", { name: "Aksi" }).getAttribute("data-align")).toBe(
+      "center",
+    );
+    expect(actionsCell?.getAttribute("data-align")).toBe("center");
+    expect(screen.getByRole("columnheader", { name: "Nama" }).hasAttribute("data-align")).toBe(
+      false,
+    );
+    expect(nameCell?.hasAttribute("data-align")).toBe(false);
+  });
+
+  it("marks a column that never wraps", () => {
+    const nowrapColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "text", nowrap: true },
+      { key: "note", header: "Catatan", kind: "text" },
+    ];
+    render(
+      <Table
+        label="Peserta"
+        columns={nowrapColumns}
+        rows={[{ key: "a", cells: { name: "andi@contoh.example", note: "x" } }]}
+      />,
+    );
+
+    const row = screen.getByRole("row", { name: /andi@contoh.example/ });
+    const [nameCell, noteCell] = within(row).getAllByRole("cell");
+    expect(screen.getByRole("columnheader", { name: "Nama" }).getAttribute("data-nowrap")).toBe(
+      "true",
+    );
+    expect(nameCell?.getAttribute("data-nowrap")).toBe("true");
+    expect(screen.getByRole("columnheader", { name: "Catatan" }).hasAttribute("data-nowrap")).toBe(
+      false,
+    );
+    expect(noteCell?.hasAttribute("data-nowrap")).toBe(false);
+  });
+
+  it("draws neither attribute when no column asks", () => {
+    const plainColumns: readonly TableColumn[] = [
+      { key: "name", header: "Nama", kind: "name" },
+      { key: "note", header: "Catatan", kind: "text" },
+    ];
+    const { container } = render(
+      <Table
+        label="Peserta"
+        columns={plainColumns}
+        rows={[{ key: "a", cells: { name: "Andi", note: "x" } }]}
+      />,
+    );
+
+    expect(container.querySelector("[data-align]")).toBeNull();
+    expect(container.querySelector("[data-nowrap]")).toBeNull();
+  });
+});
+
 describe("Table", () => {
   it("names the scroll region after the table and lets the keyboard reach it", () => {
     render(<Table label="Peserta" columns={columns} rows={buildRows()} />);

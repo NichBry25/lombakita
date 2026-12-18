@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-manual-service");
 
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import {
   SOURCE_FIELDS_LOCKED_BY_CLAIM,
@@ -19,7 +19,7 @@ import {
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
-import { RepostError } from "@/server/reposts/repost-error";
+import { RepostError, invalidRepostValue } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
@@ -46,6 +46,8 @@ import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kin
 import {
   changedLombaFields,
   createDraftWithFreeSlug,
+  findFreeDraftAddressIn,
+  isSlugCollision,
   loadRepostContacts,
   publishRepostDraft,
   requestSearchSync,
@@ -73,7 +75,7 @@ const postAsRefusedError = (): RepostError =>
   new RepostError(
     "repost_post_as_refused",
     403,
-    "Kamu tidak bisa memposting atas nama ruang kerja ini.",
+    "Anda tidak bisa memposting atas nama institusi ini.",
   );
 
 /** The workspaces the poster may post as: active owner or staff, not suspended, and trusted to publish. */
@@ -260,16 +262,84 @@ const assertSaveKeepsWhatStaffRemoved = async (
   if (locked.length > 0) throw fieldLockedError(locked);
 };
 
-/** Saves fields of a draft or a published repost. The source facts stay as they were while a claim stands. */
+const POST_AS_FIXED_MESSAGE = "Posting sebagai tidak bisa diubah setelah repost tayang.";
+const ADDRESS_RACE_MESSAGE = "Alamat repost ini baru saja dipakai. Coba simpan lagi.";
+
+/**
+ * Moves a draft to the institution its poster now posts as, or back to the house workspace, under a
+ * free address there. A posted-as workspace names the organiser. Only the draft's own poster moves
+ * it, and a published repost stays where it was published.
+ */
+const moveDraftToPostAsTarget = async (
+  tx: TransactionClient,
+  poster: RepostEditor,
+  repost: RepostRow,
+  target: DraftTarget,
+): Promise<RepostRow> => {
+  if (target.institutionId === repost.institutionId) return repost;
+  if (repost.status !== "draft") {
+    throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
+  }
+  if (repost.createdByUserId !== poster.userId) throw postAsRefusedError();
+  const slug = await findFreeDraftAddressIn(tx, repost, target.institutionId);
+  let moved: RepostRow | undefined;
+  try {
+    [moved] = await tx
+      .update(competitions)
+      .set({
+        institutionId: target.institutionId,
+        slug,
+        organizerDisplayName: target.lockedOrganizerName ?? repost.organizerDisplayName,
+      })
+      .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")))
+      .returning();
+  } catch (error) {
+    // Another draft took the same free address at the same moment.
+    if (isSlugCollision(error))
+      throw invalidRepostValue("postAsInstitutionId", ADDRESS_RACE_MESSAGE);
+    throw error;
+  }
+  if (!moved) throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
+  return moved;
+};
+
+// A choice that names where the draft already is moves nothing, so it needs no trust check: a
+// poster whose trust there lapsed can still save the draft's other fields.
+const choosesCurrentInstitution = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  postAsInstitutionId: string | null,
+): Promise<boolean> =>
+  postAsInstitutionId === null
+    ? isHouseWorkspaceId(tx, repost.institutionId)
+    : postAsInstitutionId === repost.institutionId;
+
+/**
+ * Saves fields of a draft or a published repost. The source facts stay as they were while a claim
+ * stands. A `postAsInstitutionId` that is not undefined moves a draft first: null is the house
+ * workspace, a string the workspace to post as.
+ */
 export const updateManualRepost = (
   poster: RepostEditor,
   competitionId: string,
   input: RepostInput,
   db: Database = getDb(),
+  postAsInstitutionId?: string | null,
 ): Promise<RepostRow> =>
   runManualRepostMutation(poster, competitionId, db, async (mutation) => {
-    const { tx, repost } = mutation;
-    assertRepostNotTakenDown(repost);
+    const { tx } = mutation;
+    assertRepostNotTakenDown(mutation.repost);
+    const staysPut =
+      postAsInstitutionId === undefined ||
+      (await choosesCurrentInstitution(tx, mutation.repost, postAsInstitutionId));
+    const repost = staysPut
+      ? mutation.repost
+      : await moveDraftToPostAsTarget(
+          tx,
+          poster,
+          mutation.repost,
+          await resolveDraftTarget(poster.userId, postAsInstitutionId ?? null, db),
+        );
     const changedFields = changedLombaFields(repost, buildRepostPatch(repost, input));
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
     assertOrganizerNameNotChangedInWorkspace(changedFields, isHouseWorkspace);
@@ -277,7 +347,18 @@ export const updateManualRepost = (
     await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
 
     const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
-    await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.updated, auditMetadata);
+    if (repost.institutionId !== mutation.repost.institutionId) {
+      // Each institution's own log records the move: the one it left and the one it joined.
+      auditMetadata.movedFromInstitutionId = mutation.repost.institutionId;
+      await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.updated, {
+        movedToInstitutionId: repost.institutionId,
+      });
+    }
+    await writeManualAuditRow(
+      { ...mutation, repost },
+      MANUAL_REPOST_AUDIT_ACTIONS.updated,
+      auditMetadata,
+    );
     if (saved.status === "published") requestSearchSync(saved.id, "upsert");
     return saved;
   });
@@ -439,6 +520,8 @@ export const listMyManualReposts = (
         eq(competitions.createdByUserId, posterUserId),
         isNull(competitions.deletedAt),
         isNull(competitions.claimedAt),
+        // An unnamed draft belongs to a form still open, and is no draft the poster kept.
+        ne(competitions.title, ""),
       ),
     )
     .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));

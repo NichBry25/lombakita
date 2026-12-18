@@ -31,6 +31,9 @@ vi.mock("@/server/competitions/competition-service", () => ({
 vi.mock("@/server/competitions/competition-publish-readiness", () => ({
   resolveCompetitionPublishReadiness: mockResolveCompetitionPublishReadiness,
 }));
+vi.mock("@/server/competitions/competition-public-service", () => ({
+  getPublicCompetitionDetail: vi.fn(async () => null),
+}));
 vi.mock("@/server/competitions/competition-report-service", () => ({
   getOrganizerFreezeNotice: mockGetOrganizerFreezeNotice,
 }));

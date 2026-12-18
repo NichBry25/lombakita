@@ -1,22 +1,41 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Button,
+  Card,
+  Feedback,
   FormField,
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
+  Icon,
   IconButton,
+  Tabs,
 } from "@/components/ui";
-import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import {
+  useModal,
+  useModalMainActionDisabled,
+  useModalTask,
+  useToast,
+  type ModalOutcome,
+} from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { CompetitionRemovalLog } from "@/components/admin/competition-removal-log";
+import { QueueCard } from "@/components/admin/queue-card";
 import { getAppRoleLabel } from "@/lib/access/role-labels";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verification-status-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionVerificationStatus } from "@/server/db/schema";
+import { moderationTabIdOf, type ModerationTabId } from "./moderation-tabs";
 
 type UserResult = {
   id: string;
@@ -92,8 +111,8 @@ const OPERATOR_ACTION_ERROR_COPY: Partial<Record<string, string>> = {
     "Pengguna ini tidak sedang ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
   slug_required: "Masukkan nama institusi terlebih dahulu.",
   institution_not_found: "Tidak ada institusi yang cocok dengan pencarian itu.",
-  competition_slugs_required: "Masukkan slug institusi dan slug kompetisi.",
-  competition_not_found: "Tidak ada kompetisi dengan slug itu.",
+  competition_slugs_required: "Masukkan slug institusi dan slug lomba.",
+  competition_not_found: "Tidak ada lomba dengan slug itu.",
   institution_already_suspended:
     "Institusi ini sudah ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
   institution_not_suspended:
@@ -115,7 +134,7 @@ const HOST_TRUST_REMOVAL_FALLBACK = "Status tepercaya gagal dicabut. Coba lagi."
 const DEIDENTIFY_FALLBACK = "Data akun gagal dihapus. Muat ulang halaman lalu periksa statusnya.";
 const USER_LOOKUP_FALLBACK = "Pencarian pengguna gagal. Coba lagi.";
 const INSTITUTION_LOOKUP_FALLBACK = "Pencarian institusi gagal. Coba lagi.";
-const COMPETITION_LOOKUP_FALLBACK = "Pencarian kompetisi gagal. Coba lagi.";
+const COMPETITION_LOOKUP_FALLBACK = "Pencarian lomba gagal. Coba lagi.";
 
 const USER_ACTION_FALLBACK: Record<"suspend" | "unsuspend", string> = {
   suspend: "Pengguna gagal ditangguhkan. Coba lagi.",
@@ -169,12 +188,11 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
           />
-          <Button size="sm" loading={busy} onClick={() => void save()}>
+          <Button loading={busy} onClick={() => void save()}>
             Simpan
           </Button>
           <Button
             variant="outline"
-            size="sm"
             onClick={() => {
               setEditing(false);
               setEditText(note.note);
@@ -199,122 +217,6 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
         </div>
       )}
     </li>
-  );
-}
-
-function NotesPanel({
-  target,
-}: {
-  target: { targetUserId?: string; targetInstitutionId?: string };
-}) {
-  const { addToast } = useToast();
-  const [notes, setNotes] = useState<NoteItem[]>([]);
-  const [noteInput, setNoteInput] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const query = target.targetUserId
-    ? `targetUserId=${encodeURIComponent(target.targetUserId)}`
-    : `targetInstitutionId=${encodeURIComponent(target.targetInstitutionId ?? "")}`;
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/platform-ops/notes?${query}`);
-      if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, NOTES_LOAD_FALLBACK) });
-        return;
-      }
-      const data = await res.json();
-      setNotes(data.notes ?? []);
-    } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan saat memuat catatan." });
-    }
-  }, [query, addToast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const addNote = async () => {
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/platform-ops/notes`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...target, note: noteInput }),
-      });
-      if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, NOTE_ADD_FALLBACK) });
-        return;
-      }
-      setNoteInput("");
-      await load();
-    } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan saat menambah catatan." });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="moderation-notes-panel">
-      <strong>Catatan internal</strong>
-      <div className="moderation-note-form">
-        <FormInput
-          placeholder="Tambah catatan…"
-          aria-label="Tambah catatan internal"
-          value={noteInput}
-          onChange={(e) => setNoteInput(e.target.value)}
-        />
-        <Button size="sm" loading={busy} onClick={() => void addNote()}>
-          Simpan catatan
-        </Button>
-      </div>
-      {notes.length === 0 ? (
-        <p className="record-meta">Belum ada catatan.</p>
-      ) : (
-        <ul className="moderation-note-list">
-          {notes.map((n) => (
-            <NoteRow key={n.id} note={n} onSaved={() => void load()} />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function ActionForm({
-  buttonLabel,
-  onSubmit,
-}: {
-  buttonLabel: string;
-  onSubmit: (reason: string) => Promise<void>;
-}) {
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="moderation-action-form">
-      <FormInput
-        placeholder="Alasan…"
-        aria-label={`Alasan ${buttonLabel}`}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      />
-      <Button
-        variant={buttonLabel === "Tangguhkan" ? "outline" : "primary"}
-        size="sm"
-        loading={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await onSubmit(reason);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {buttonLabel}
-      </Button>
-    </div>
   );
 }
 
@@ -406,11 +308,10 @@ function RecruiterTierAction({ account, onDone }: { account: UserResult; onDone:
 
   return (
     <Button
-      size="sm"
       onClick={() =>
         openModal({
           title: "Naikkan tingkat rekruter?",
-          body: "Akun ini akan dapat membuat institusi dan menerbitkan kompetisi.",
+          body: "Akun ini akan dapat membuat institusi dan menerbitkan lomba.",
           actions: [{ label: "Batal" }, { label: "Naikkan", variant: "primary", onClick: elevate }],
         })
       }
@@ -447,8 +348,8 @@ function HostTrustRemovalForm({
   return (
     <form id={HOST_TRUST_REMOVAL_FORM_ID} noValidate onSubmit={submit} className="stack-md">
       <p>
-        Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya dari akun ini diperiksa staf
-        sebelum tayang.
+        Lomba yang sudah tayang tetap tayang. Lomba berikutnya dari akun ini diperiksa staf sebelum
+        tayang.
       </p>
       <FormField>
         <FormLabel htmlFor="host-trust-removal-reason" required>
@@ -497,7 +398,6 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
   return (
     <Button
       variant="outline"
-      size="sm"
       onClick={() =>
         openModal({
           title: `Cabut status tepercaya @${account.username}?`,
@@ -508,20 +408,78 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
           actions: [{ label: "Batal" }, { label: "Cabut", variant: "primary" }],
         })
       }
+      aria-label="Cabut status tepercaya"
     >
-      Cabut status tepercaya
+      Cabut
     </Button>
+  );
+}
+
+const DEIDENTIFY_FORM_ID = "deidentify-form";
+
+// The pop-up footer submits this form, and the pop-up shows the waiting and the failure.
+function DeidentifyForm({
+  account,
+  onSubmit,
+}: {
+  account: UserResult;
+  onSubmit: (confirmUsername: string, reason: string) => Promise<ModalOutcome>;
+}) {
+  const runModalTask = useModalTask();
+  const setMainActionDisabled = useModalMainActionDisabled();
+  const [confirmUsername, setConfirmUsername] = useState("");
+  const [reason, setReason] = useState("");
+  const isConfirmed = confirmUsername === account.username;
+
+  useEffect(() => {
+    setMainActionDisabled(!isConfirmed);
+  }, [isConfirmed, setMainActionDisabled]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!isConfirmed) return;
+    void runModalTask(() => onSubmit(confirmUsername, reason));
+  };
+
+  return (
+    <form id={DEIDENTIFY_FORM_ID} noValidate onSubmit={submit} className="stack-md">
+      <p className="queue-card-meta">{`${account.email} · ${getAppRoleLabel(account.appRole)}`}</p>
+      <Feedback tone="warning">
+        {`Akun @${account.username} akan dihapus. Nama, email, profil, dan berkas akun ini akan dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan tanpa data pribadi. Tindakan ini tidak dapat dibatalkan.`}
+      </Feedback>
+      <FormField>
+        <FormLabel htmlFor="deidentify-confirm-username" required>
+          Ketik nama pengguna akun untuk konfirmasi: <strong>{account.username}</strong>
+        </FormLabel>
+        <FormInput
+          id="deidentify-confirm-username"
+          value={confirmUsername}
+          autoComplete="off"
+          onChange={(e) => setConfirmUsername(e.target.value)}
+        />
+      </FormField>
+      <FormField>
+        <FormLabel htmlFor="deidentify-reason" required>
+          Alasan
+        </FormLabel>
+        <FormInput
+          id="deidentify-reason"
+          value={reason}
+          autoComplete="off"
+          maxLength={500}
+          placeholder="contoh: permintaan melalui email tanggal 28 September 2026"
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </FormField>
+    </form>
   );
 }
 
 function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: () => void }) {
   const { addToast } = useToast();
   const { openModal } = useModal();
-  const [confirmUsername, setConfirmUsername] = useState("");
-  const [reason, setReason] = useState("");
 
-  // The confirm pop-up shows the waiting and the failure, so this reports an outcome.
-  const deidentify = async (): Promise<ModalOutcome> => {
+  const deidentify = async (confirmUsername: string, reason: string): Promise<ModalOutcome> => {
     try {
       const res = await fetch(`/api/platform-ops/accounts/${account.id}/deidentify`, {
         method: "POST",
@@ -544,59 +502,227 @@ function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: ()
   };
 
   return (
-    <div className="stack-sm moderation-deidentify-form">
-      <div className="form-field">
-        <FormLabel htmlFor="deidentify-confirm-username" required>
-          Ketik nama pengguna akun untuk konfirmasi
-        </FormLabel>
+    <Button
+      variant="outline"
+      aria-label="Hapus data akun"
+      onClick={() =>
+        openModal({
+          title: `Hapus data akun ${account.name ?? `@${account.username}`}?`,
+          wide: true,
+          alert: true,
+          formId: DEIDENTIFY_FORM_ID,
+          body: <DeidentifyForm account={account} onSubmit={deidentify} />,
+          actions: [{ label: "Batal" }, { label: "Hapus data akun", variant: "primary" }],
+        })
+      }
+    >
+      Hapus
+    </Button>
+  );
+}
+
+function NotesPanel({
+  target,
+}: {
+  target: { targetUserId?: string; targetInstitutionId?: string };
+}) {
+  const { addToast } = useToast();
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [noteInput, setNoteInput] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const query = target.targetUserId
+    ? `targetUserId=${encodeURIComponent(target.targetUserId)}`
+    : `targetInstitutionId=${encodeURIComponent(target.targetInstitutionId ?? "")}`;
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/platform-ops/notes?${query}`);
+      if (!res.ok) {
+        addToast({ type: "error", message: await readError(res, NOTES_LOAD_FALLBACK) });
+        return;
+      }
+      const data = await res.json();
+      setNotes(data.notes ?? []);
+    } catch {
+      addToast({ type: "error", message: "Kesalahan jaringan saat memuat catatan." });
+    }
+  }, [query, addToast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const addNote = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/platform-ops/notes`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...target, note: noteInput }),
+      });
+      if (!res.ok) {
+        addToast({ type: "error", message: await readError(res, NOTE_ADD_FALLBACK) });
+        return;
+      }
+      setNoteInput("");
+      await load();
+    } catch {
+      addToast({ type: "error", message: "Kesalahan jaringan saat menambah catatan." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="moderation-column" aria-labelledby={`${query}-notes-heading`}>
+      <h3 id={`${query}-notes-heading`} className="moderation-column-heading">
+        Catatan internal
+      </h3>
+      <div className="moderation-inline-form">
         <FormInput
-          id="deidentify-confirm-username"
-          value={confirmUsername}
-          autoComplete="off"
-          onChange={(e) => setConfirmUsername(e.target.value)}
+          placeholder="Tambah catatan…"
+          aria-label="Tambah catatan internal"
+          value={noteInput}
+          onChange={(e) => setNoteInput(e.target.value)}
         />
+        <Button variant="outline" loading={busy} onClick={() => void addNote()}>
+          Simpan
+        </Button>
       </div>
-      <div className="form-field">
-        <FormLabel htmlFor="deidentify-reason" required>
-          Alasan (contoh: permintaan melalui email tanggal 28 September 2026)
-        </FormLabel>
-        <FormInput
-          id="deidentify-reason"
-          value={reason}
-          autoComplete="off"
-          maxLength={500}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </div>
+      {notes.length === 0 ? (
+        <p className="record-meta">Belum ada catatan.</p>
+      ) : (
+        <ul className="moderation-note-list">
+          {notes.map((n) => (
+            <NoteRow key={n.id} note={n} onSaved={() => void load()} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ActionForm({
+  buttonLabel,
+  placeholder,
+  onSubmit,
+}: {
+  buttonLabel: string;
+  placeholder: string;
+  onSubmit: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="moderation-inline-form">
+      <FormInput
+        placeholder={placeholder}
+        aria-label={`Alasan ${buttonLabel}`}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+      />
       <Button
-        variant="outline"
-        size="sm"
-        onClick={() =>
-          openModal({
-            title: "Hapus data akun ini?",
-            body: `Akun @${account.username} akan dihapus. Nama, email, profil, dan berkas akun ini akan dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan tanpa data pribadi. Tindakan ini tidak dapat dibatalkan.`,
-            alert: true,
-            actions: [
-              { label: "Batal" },
-              { label: "Hapus data", variant: "primary", onClick: deidentify },
-            ],
-          })
-        }
+        variant={buttonLabel === "Tangguhkan" ? "outline" : "primary"}
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await onSubmit(reason);
+          } finally {
+            setBusy(false);
+          }
+        }}
       >
-        Hapus data akun
+        {buttonLabel}
       </Button>
     </div>
   );
 }
 
-function UserPanel({ initialEmail }: { initialEmail?: string }) {
+// One control of the status column below the suspension form: a title, an optional line and a
+// button at the right.
+function SettingRow({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action: ReactNode;
+}) {
+  return (
+    <div className="moderation-setting-row">
+      <div className="moderation-setting-text">
+        <p className="moderation-setting-title">{title}</p>
+        {description ? <p className="record-meta">{description}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function SuspensionStatusPill({ suspendedAt }: { suspendedAt: string | null }) {
+  if (suspendedAt) {
+    return (
+      <span className="status-badge" data-status="closed">
+        Ditangguhkan
+      </span>
+    );
+  }
+  return (
+    <span className="status-badge" data-status="open">
+      Aktif
+    </span>
+  );
+}
+
+function SuspensionReasonLine({
+  suspendedAt,
+  reason,
+}: {
+  suspendedAt: string | null;
+  reason: string | null;
+}) {
+  if (!suspendedAt) return null;
+  return <p className="record-meta">{`Alasan penangguhan: ${reason ?? "tanpa alasan"}`}</p>;
+}
+
+const isOpsAccount = (account: UserResult): boolean =>
+  account.appRole === "platform_ops" || account.appRole === "finance_ops";
+
+const isTrustedHost = (account: UserResult): boolean =>
+  account.recruiterVerificationTier === ELEVATION_TARGET_TIER;
+
+function UserMeta({ account }: { account: UserResult }) {
+  return (
+    <span className="moderation-meta">
+      <span>{account.email}</span>
+      <span className="status-badge">{getAppRoleLabel(account.appRole)}</span>
+      {isTrustedHost(account) && account.status !== "deactivated" ? (
+        <span className="status-badge" data-status="verified">
+          <Icon name="check" size="sm" aria-hidden="true" />
+          Tepercaya
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+type SearchState<Result> = {
+  result: Result | null;
+  searching: boolean;
+  lookup: () => Promise<void>;
+  clear: () => void;
+};
+
+function useUserLookup(email: string): SearchState<UserResult> {
   const { addToast } = useToast();
-  const [email, setEmail] = useState(initialEmail ?? "");
   const [result, setResult] = useState<UserResult | null>(null);
   const [searching, setSearching] = useState(false);
 
   useEffect(() => {
-    if (result && (result.appRole === "platform_ops" || result.appRole === "finance_ops")) {
+    if (result && isOpsAccount(result)) {
       addToast({
         type: "error",
         message: `Akun ops internal (${getAppRoleLabel(result.appRole)}) tidak dapat ditangguhkan.`,
@@ -623,121 +749,11 @@ function UserPanel({ initialEmail }: { initialEmail?: string }) {
     }
   };
 
-  // `?email=` is the deep-link the design gallery's moderation-user entry uses; it is
-  // the only way that entry can render the looked-up panel.
-  useEffect(() => {
-    if (initialEmail) void lookup();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const runAction = async (action: "suspend" | "unsuspend", reason: string) => {
-    if (!result) return;
-    try {
-      const res = await fetch(`/api/platform-ops/users/${result.id}/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reason }),
-      });
-      if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, USER_ACTION_FALLBACK[action]) });
-        return;
-      }
-      addToast({
-        type: "success",
-        message: action === "suspend" ? "Pengguna ditangguhkan." : "Penangguhan dicabut.",
-      });
-      await lookup();
-    } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
-    }
-  };
-
-  return (
-    <section className="content-section moderation-panel">
-      <div className="section-heading">
-        <div>
-          <h2>Pengguna</h2>
-        </div>
-      </div>
-      <div className="moderation-lookup-form">
-        <FormLabel htmlFor="user-lookup-email" required>
-          Email
-        </FormLabel>
-        <FormInput
-          id="user-lookup-email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="user@example.com"
-        />
-        <Button size="sm" loading={searching} onClick={() => void lookup()}>
-          Cari
-        </Button>
-      </div>
-
-      {result && (
-        <div className="moderation-result">
-          <div>
-            <strong>{result.name ?? "(tanpa nama)"}</strong> · {result.email} · Peran:{" "}
-            {getAppRoleLabel(result.appRole)}
-          </div>
-          <div className="moderation-status-row">
-            Status:{" "}
-            {result.suspendedAt ? (
-              <span className="status-badge" data-status="closed">
-                Ditangguhkan ({result.suspensionReason ?? "tanpa alasan"})
-              </span>
-            ) : (
-              <span className="status-badge" data-status="open">
-                Aktif
-              </span>
-            )}
-          </div>
-          <div>
-            {result.appRole === "platform_ops" ||
-            result.appRole === "finance_ops" ||
-            result.status === "deactivated" ? null : result.suspendedAt ? (
-              <ActionForm
-                buttonLabel="Cabut penangguhan"
-                onSubmit={(reason) => runAction("unsuspend", reason)}
-              />
-            ) : (
-              <ActionForm
-                buttonLabel="Tangguhkan"
-                onSubmit={(reason) => runAction("suspend", reason)}
-              />
-            )}
-          </div>
-          {result.recruiterVerifiedAt !== null &&
-            result.recruiterVerificationTier !== ELEVATION_TARGET_TIER &&
-            result.status !== "deactivated" && (
-              <div>
-                <RecruiterTierAction account={result} onDone={() => void lookup()} />
-              </div>
-            )}
-          {result.recruiterVerificationTier === ELEVATION_TARGET_TIER &&
-            result.status !== "deactivated" && (
-              <div>
-                <HostTrustRemovalAction account={result} onDone={() => void lookup()} />
-              </div>
-            )}
-          {result.appRole !== "platform_ops" &&
-            result.appRole !== "finance_ops" &&
-            result.status !== "deactivated" && (
-              // Not re-looked-up afterwards: the account's address is now the tombstone, so the email
-              // in the search box resolves to nothing. The panel closes instead of reporting a
-              // not-found for the account that was just deleted.
-              <DeidentifyAction account={result} onDone={() => setResult(null)} />
-            )}
-          <NotesPanel target={{ targetUserId: result.id }} />
-        </div>
-      )}
-    </section>
-  );
+  return { result, searching, lookup, clear: () => setResult(null) };
 }
 
-function InstitutionPanel() {
+function useInstitutionLookup(slug: string): SearchState<InstitutionResult> {
   const { addToast } = useToast();
-  const [slug, setSlug] = useState("");
   const [result, setResult] = useState<InstitutionResult | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -761,99 +777,14 @@ function InstitutionPanel() {
     }
   };
 
-  const runAction = async (action: "suspend" | "reinstate", reason: string) => {
-    if (!result) return;
-    try {
-      const res = await fetch(`/api/platform-ops/institutions/${result.id}/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reason }),
-      });
-      if (!res.ok) {
-        const message = await readError(res, INSTITUTION_ACTION_FALLBACK[action]);
-        addToast({ type: "error", message });
-        return;
-      }
-      addToast({
-        type: "success",
-        message: action === "suspend" ? "Institusi ditangguhkan." : "Institusi dipulihkan.",
-      });
-      await lookup();
-    } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
-    }
-  };
-
-  return (
-    <section className="content-section moderation-panel">
-      <div className="section-heading">
-        <div>
-          <h2>Institusi</h2>
-        </div>
-      </div>
-      <div className="moderation-lookup-form">
-        <FormLabel htmlFor="institution-lookup-slug" required>
-          Slug / Nama
-        </FormLabel>
-        <FormInput
-          id="institution-lookup-slug"
-          value={slug}
-          onChange={(e) => setSlug(e.target.value)}
-          placeholder="nama-institusi atau Nama Institusi"
-          aria-label="Cari institusi berdasarkan slug atau nama"
-        />
-        <Button size="sm" loading={searching} onClick={() => void lookup()}>
-          Cari
-        </Button>
-      </div>
-
-      {result && (
-        <div className="moderation-result">
-          <div>
-            <strong>{result.name}</strong> · {result.slug} · verifikasi:{" "}
-            {INSTITUTION_VERIFICATION_STATUS_LABELS[
-              result.verificationStatus as InstitutionVerificationStatus
-            ] ?? formatDisplayToken(result.verificationStatus)}
-          </div>
-          <div className="record-meta">
-            Pemilik: {result.ownerName ?? "—"} ({result.ownerEmail ?? "—"})
-          </div>
-          <div className="moderation-status-row">
-            Status operasional:{" "}
-            {result.suspendedAt ? (
-              <span className="status-badge" data-status="closed">
-                Ditangguhkan ({result.suspensionReason ?? "tanpa alasan"})
-              </span>
-            ) : (
-              <span className="status-badge" data-status="open">
-                Aktif
-              </span>
-            )}
-          </div>
-          <div>
-            {result.suspendedAt ? (
-              <ActionForm
-                buttonLabel="Pulihkan"
-                onSubmit={(reason) => runAction("reinstate", reason)}
-              />
-            ) : (
-              <ActionForm
-                buttonLabel="Tangguhkan"
-                onSubmit={(reason) => runAction("suspend", reason)}
-              />
-            )}
-          </div>
-          <NotesPanel target={{ targetInstitutionId: result.id }} />
-        </div>
-      )}
-    </section>
-  );
+  return { result, searching, lookup, clear: () => setResult(null) };
 }
 
-function CompetitionPanel() {
+function useCompetitionLookup(
+  institutionSlug: string,
+  competitionSlug: string,
+): SearchState<CompetitionResult> {
   const { addToast } = useToast();
-  const [institutionSlug, setInstitutionSlug] = useState("");
-  const [competitionSlug, setCompetitionSlug] = useState("");
   const [result, setResult] = useState<CompetitionResult | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -877,58 +808,461 @@ function CompetitionPanel() {
     }
   };
 
-  return (
-    <section className="content-section moderation-panel">
-      <div className="section-heading">
-        <div>
-          <h2>Kompetisi</h2>
-        </div>
-      </div>
-      <div className="moderation-lookup-form">
-        <FormLabel htmlFor="competition-lookup-institution" required>
-          Slug institusi
-        </FormLabel>
-        <FormInput
-          id="competition-lookup-institution"
-          value={institutionSlug}
-          onChange={(e) => setInstitutionSlug(e.target.value)}
-          placeholder="nama-institusi"
-          aria-label="Cari kompetisi berdasarkan slug institusi"
-        />
-        <FormLabel htmlFor="competition-lookup-slug" required>
-          Slug kompetisi
-        </FormLabel>
-        <FormInput
-          id="competition-lookup-slug"
-          value={competitionSlug}
-          onChange={(e) => setCompetitionSlug(e.target.value)}
-          placeholder="nama-kompetisi"
-          aria-label="Cari kompetisi berdasarkan slug kompetisi"
-        />
-        <Button size="sm" loading={searching} onClick={() => void lookup()}>
-          Cari
-        </Button>
-      </div>
+  return { result, searching, lookup, clear: () => setResult(null) };
+}
 
-      {result && (
-        <div className="moderation-result">
-          <div>
-            <strong>{result.title}</strong> · {result.institutionName}
-          </div>
-          <h3>Penghapusan peserta</h3>
-          <CompetitionRemovalLog key={result.id} competitionId={result.id} />
-        </div>
-      )}
+// A search field with the magnifier inside it, at the start.
+function SearchInput(props: ComponentProps<typeof FormInput>) {
+  return (
+    <span className="moderation-search-input">
+      <Icon name="search" className="moderation-search-icon" aria-hidden="true" />
+      <FormInput {...props} />
+    </span>
+  );
+}
+
+function SearchButton({ searching }: { searching: boolean }) {
+  return (
+    <Button type="submit" loading={searching}>
+      Cari
+    </Button>
+  );
+}
+
+// A search card is a form, so Enter in any of its fields runs the search as Cari does.
+function SearchForm({ onSearch, children }: { onSearch: () => void; children: ReactNode }) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSearch();
+  };
+  return (
+    <form role="search" noValidate className="moderation-search-form" onSubmit={submit}>
+      {children}
+    </form>
+  );
+}
+
+function UserSearchForm({
+  email,
+  onEmailChange,
+  search,
+}: {
+  email: string;
+  onEmailChange: (email: string) => void;
+  search: SearchState<UserResult>;
+}) {
+  return (
+    <SearchForm onSearch={() => void search.lookup()}>
+      <FormLabel htmlFor="user-lookup-email" required>
+        Email
+      </FormLabel>
+      <div className="moderation-search-row">
+        <SearchInput
+          id="user-lookup-email"
+          value={email}
+          onChange={(e) => onEmailChange(e.target.value)}
+          placeholder="user@example.com"
+        />
+        <SearchButton searching={search.searching} />
+      </div>
+    </SearchForm>
+  );
+}
+
+function InstitutionSearchForm({
+  slug,
+  onSlugChange,
+  search,
+}: {
+  slug: string;
+  onSlugChange: (slug: string) => void;
+  search: SearchState<InstitutionResult>;
+}) {
+  return (
+    <SearchForm onSearch={() => void search.lookup()}>
+      <FormLabel htmlFor="institution-lookup-slug" required>
+        Slug / Nama
+      </FormLabel>
+      <div className="moderation-search-row">
+        <SearchInput
+          id="institution-lookup-slug"
+          value={slug}
+          onChange={(e) => onSlugChange(e.target.value)}
+          placeholder="nama-institusi atau Nama Institusi"
+          aria-label="Cari institusi berdasarkan slug atau nama"
+        />
+        <SearchButton searching={search.searching} />
+      </div>
+    </SearchForm>
+  );
+}
+
+function CompetitionSearchForm({
+  institutionSlug,
+  competitionSlug,
+  onInstitutionSlugChange,
+  onCompetitionSlugChange,
+  search,
+}: {
+  institutionSlug: string;
+  competitionSlug: string;
+  onInstitutionSlugChange: (slug: string) => void;
+  onCompetitionSlugChange: (slug: string) => void;
+  search: SearchState<CompetitionResult>;
+}) {
+  return (
+    <SearchForm onSearch={() => void search.lookup()}>
+      <div className="moderation-search-row">
+        <FormField>
+          <FormLabel htmlFor="competition-lookup-institution" required>
+            Slug institusi
+          </FormLabel>
+          <SearchInput
+            id="competition-lookup-institution"
+            value={institutionSlug}
+            onChange={(e) => onInstitutionSlugChange(e.target.value)}
+            placeholder="nama-institusi"
+            aria-label="Cari lomba berdasarkan slug institusi"
+          />
+        </FormField>
+        <FormField>
+          <FormLabel htmlFor="competition-lookup-slug" required>
+            Slug lomba
+          </FormLabel>
+          <SearchInput
+            id="competition-lookup-slug"
+            value={competitionSlug}
+            onChange={(e) => onCompetitionSlugChange(e.target.value)}
+            placeholder="nama-kompetisi"
+            aria-label="Cari lomba berdasarkan slug lomba"
+          />
+        </FormField>
+        <SearchButton searching={search.searching} />
+      </div>
+    </SearchForm>
+  );
+}
+
+function UserStatusColumn({
+  account,
+  onSuspensionAction,
+}: {
+  account: UserResult;
+  onSuspensionAction: (action: "suspend" | "unsuspend", reason: string) => Promise<void>;
+}) {
+  const isActiveAccount = account.status !== "deactivated";
+  const showsSuspension = !isOpsAccount(account) && isActiveAccount;
+
+  return (
+    <section className="moderation-column" aria-labelledby="user-status-heading">
+      <h3 id="user-status-heading" className="moderation-column-heading">
+        Status akun
+      </h3>
+      <SuspensionReasonLine suspendedAt={account.suspendedAt} reason={account.suspensionReason} />
+      {showsSuspension ? (
+        account.suspendedAt ? (
+          <ActionForm
+            buttonLabel="Cabut penangguhan"
+            placeholder="Alasan…"
+            onSubmit={(reason) => onSuspensionAction("unsuspend", reason)}
+          />
+        ) : (
+          <ActionForm
+            buttonLabel="Tangguhkan"
+            placeholder="Alasan penangguhan…"
+            onSubmit={(reason) => onSuspensionAction("suspend", reason)}
+          />
+        )
+      ) : null}
     </section>
   );
 }
 
-export function ModerationConsole({ initialEmail }: { initialEmail?: string }) {
+// The recruiter tier and the trusted-host setting are actions of their own, so they sit across the
+// whole card under the two columns, each row behind its own line, apart from the suspension form.
+function UserSettingRows({ account, onChanged }: { account: UserResult; onChanged: () => void }) {
+  const isActiveAccount = account.status !== "deactivated";
+  const showsTierElevation =
+    account.recruiterVerifiedAt !== null && !isTrustedHost(account) && isActiveAccount;
+  const showsTrustRemoval = isTrustedHost(account) && isActiveAccount;
+  if (!showsTierElevation && !showsTrustRemoval) return null;
+
+  return (
+    <div className="moderation-setting-rows">
+      {showsTierElevation ? (
+        <SettingRow
+          title="Tingkat rekruter"
+          action={<RecruiterTierAction account={account} onDone={onChanged} />}
+        />
+      ) : null}
+      {showsTrustRemoval ? (
+        <SettingRow
+          title="Status tepercaya"
+          description="Akun ini penyelenggara tepercaya."
+          action={<HostTrustRemovalAction account={account} onDone={onChanged} />}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function UserResultCard({
+  account,
+  onLookupAgain,
+  onDeleted,
+}: {
+  account: UserResult;
+  onLookupAgain: () => Promise<void>;
+  onDeleted: () => void;
+}) {
+  const { addToast } = useToast();
+
+  const runAction = async (action: "suspend" | "unsuspend", reason: string) => {
+    try {
+      const res = await fetch(`/api/platform-ops/users/${account.id}/${action}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) {
+        addToast({ type: "error", message: await readError(res, USER_ACTION_FALLBACK[action]) });
+        return;
+      }
+      addToast({
+        type: "success",
+        message: action === "suspend" ? "Pengguna ditangguhkan." : "Penangguhan dicabut.",
+      });
+      await onLookupAgain();
+    } catch {
+      addToast({ type: "error", message: "Kesalahan jaringan." });
+    }
+  };
+
+  const canDelete = !isOpsAccount(account) && account.status !== "deactivated";
+
+  return (
+    <QueueCard
+      as="section"
+      title={account.name ?? "(tanpa nama)"}
+      meta={<UserMeta account={account} />}
+      headerAside={<SuspensionStatusPill suspendedAt={account.suspendedAt} />}
+      main={
+        <>
+          <div className="moderation-columns">
+            <UserStatusColumn account={account} onSuspensionAction={runAction} />
+            <NotesPanel target={{ targetUserId: account.id }} />
+          </div>
+          <UserSettingRows account={account} onChanged={() => void onLookupAgain()} />
+        </>
+      }
+      status={
+        canDelete ? (
+          <div className="moderation-setting-text moderation-danger-row">
+            <p className="moderation-setting-title">Hapus data akun</p>
+            <p className="record-meta">Perlu konfirmasi nama pengguna dan alasan permintaan.</p>
+          </div>
+        ) : null
+      }
+      // Not re-looked-up afterwards: the account's address is now the tombstone, so the email in
+      // the search box resolves to nothing. The card closes instead of reporting a not-found for
+      // the account that was just deleted.
+      actions={canDelete ? <DeidentifyAction account={account} onDone={onDeleted} /> : null}
+    />
+  );
+}
+
+const verificationLabelOf = (institution: InstitutionResult): string =>
+  INSTITUTION_VERIFICATION_STATUS_LABELS[
+    institution.verificationStatus as InstitutionVerificationStatus
+  ] ?? formatDisplayToken(institution.verificationStatus);
+
+function InstitutionResultCard({
+  institution,
+  onLookupAgain,
+}: {
+  institution: InstitutionResult;
+  onLookupAgain: () => Promise<void>;
+}) {
+  const { addToast } = useToast();
+
+  const runAction = async (action: "suspend" | "reinstate", reason: string) => {
+    try {
+      const res = await fetch(`/api/platform-ops/institutions/${institution.id}/${action}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+      if (!res.ok) {
+        const message = await readError(res, INSTITUTION_ACTION_FALLBACK[action]);
+        addToast({ type: "error", message });
+        return;
+      }
+      addToast({
+        type: "success",
+        message: action === "suspend" ? "Institusi ditangguhkan." : "Institusi dipulihkan.",
+      });
+      await onLookupAgain();
+    } catch {
+      addToast({ type: "error", message: "Kesalahan jaringan." });
+    }
+  };
+
+  return (
+    <QueueCard
+      as="section"
+      title={institution.name}
+      meta={
+        <span className="moderation-meta">
+          <span>{institution.slug}</span>
+          <span className="status-badge">{verificationLabelOf(institution)}</span>
+        </span>
+      }
+      titleNote={`Pemilik: ${institution.ownerName ?? "—"} (${institution.ownerEmail ?? "—"})`}
+      headerAside={<SuspensionStatusPill suspendedAt={institution.suspendedAt} />}
+      main={
+        <div className="moderation-columns">
+          <section className="moderation-column" aria-labelledby="institution-status-heading">
+            <h3 id="institution-status-heading" className="moderation-column-heading">
+              Status operasional
+            </h3>
+            <SuspensionReasonLine
+              suspendedAt={institution.suspendedAt}
+              reason={institution.suspensionReason}
+            />
+            {institution.suspendedAt ? (
+              <ActionForm
+                buttonLabel="Pulihkan"
+                placeholder="Alasan…"
+                onSubmit={(reason) => runAction("reinstate", reason)}
+              />
+            ) : (
+              <ActionForm
+                buttonLabel="Tangguhkan"
+                placeholder="Alasan penangguhan…"
+                onSubmit={(reason) => runAction("suspend", reason)}
+              />
+            )}
+          </section>
+          <NotesPanel target={{ targetInstitutionId: institution.id }} />
+        </div>
+      }
+    />
+  );
+}
+
+function CompetitionResultCard({ competition }: { competition: CompetitionResult }) {
+  return (
+    <QueueCard
+      as="section"
+      title={competition.title}
+      meta={competition.institutionName}
+      main={
+        <section className="moderation-column" aria-labelledby="competition-removal-heading">
+          <h3 id="competition-removal-heading" className="moderation-column-heading">
+            Penghapusan peserta
+          </h3>
+          <CompetitionRemovalLog key={competition.id} competitionId={competition.id} />
+        </section>
+      }
+    />
+  );
+}
+
+// The open tab is kept in the address as ?cari=.
+const MODERATION_TAB_QUERY_KEY = "cari";
+
+export function ModerationConsole({
+  initialEmail,
+  initialInstitutionSlug,
+  initialTabId = "pengguna",
+}: {
+  initialEmail?: string;
+  initialInstitutionSlug?: string;
+  initialTabId?: ModerationTabId;
+}) {
+  const [tabId, setTabId] = useState<ModerationTabId>(initialTabId);
+
+  const [email, setEmail] = useState(initialEmail ?? "");
+  const [institutionQuery, setInstitutionQuery] = useState(initialInstitutionSlug ?? "");
+  const [institutionSlug, setInstitutionSlug] = useState("");
+  const [competitionSlug, setCompetitionSlug] = useState("");
+
+  const userSearch = useUserLookup(email);
+  const institutionSearch = useInstitutionLookup(institutionQuery);
+  const competitionSearch = useCompetitionLookup(institutionSlug, competitionSlug);
+
+  // `?email=` is the deep-link the design gallery's moderation-user entry uses; it is
+  // the only way that entry can render the looked-up panel.
+  useEffect(() => {
+    if (initialEmail) void userSearch.lookup();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // `?slug=` is how the staff directory of institutions opens this page on one institution.
+  useEffect(() => {
+    if (initialInstitutionSlug) void institutionSearch.lookup();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const tabs = [
+    {
+      id: "pengguna",
+      label: "Pengguna",
+      panel: <UserSearchForm email={email} onEmailChange={setEmail} search={userSearch} />,
+    },
+    {
+      id: "institusi",
+      label: "Institusi",
+      panel: (
+        <InstitutionSearchForm
+          slug={institutionQuery}
+          onSlugChange={setInstitutionQuery}
+          search={institutionSearch}
+        />
+      ),
+    },
+    {
+      id: "kompetisi",
+      label: "Lomba",
+      panel: (
+        <CompetitionSearchForm
+          institutionSlug={institutionSlug}
+          competitionSlug={competitionSlug}
+          onInstitutionSlugChange={setInstitutionSlug}
+          onCompetitionSlugChange={setCompetitionSlug}
+          search={competitionSearch}
+        />
+      ),
+    },
+  ];
+
   return (
     <div className="moderation-console">
-      <UserPanel initialEmail={initialEmail} />
-      <InstitutionPanel />
-      <CompetitionPanel />
+      <Card className="moderation-search-card">
+        <Tabs
+          label="Cari"
+          tabs={tabs}
+          selectedId={initialTabId}
+          queryKey={MODERATION_TAB_QUERY_KEY}
+          onSelect={(id) => setTabId(moderationTabIdOf(id))}
+        />
+      </Card>
+      {tabId === "pengguna" && userSearch.result ? (
+        <UserResultCard
+          account={userSearch.result}
+          onLookupAgain={userSearch.lookup}
+          onDeleted={userSearch.clear}
+        />
+      ) : null}
+      {tabId === "institusi" && institutionSearch.result ? (
+        <InstitutionResultCard
+          institution={institutionSearch.result}
+          onLookupAgain={institutionSearch.lookup}
+        />
+      ) : null}
+      {tabId === "kompetisi" && competitionSearch.result ? (
+        <CompetitionResultCard competition={competitionSearch.result} />
+      ) : null}
     </div>
   );
 }

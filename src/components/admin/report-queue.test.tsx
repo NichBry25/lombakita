@@ -21,20 +21,20 @@ import {
 const QUEUE_URL = "/api/platform-ops/reports";
 const COMPETITIONS_URL = "/api/platform-ops/competitions";
 const GUIDELINE_TEXT =
-  "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman kompetisi.";
-const NOTE_TYPED = "  Rekening tertulis di halaman kompetisi, sesuai pedoman.  ";
-const NOTE_TRIMMED = "Rekening tertulis di halaman kompetisi, sesuai pedoman.";
+  "Penyelenggara tidak meminta kata sandi, kode OTP, PIN, atau data rekening selain untuk pembayaran yang tertulis di halaman lomba.";
+const NOTE_TYPED = "  Rekening tertulis di halaman lomba, sesuai pedoman.  ";
+const NOTE_TRIMMED = "Rekening tertulis di halaman lomba, sesuai pedoman.";
 
 const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
-const NO_FROZEN_MESSAGE = "Tidak ada kompetisi yang sedang dibekukan.";
+const NO_FROZEN_MESSAGE = "Tidak ada lomba yang sedang dibekukan.";
 const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
 const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
 const VIEWER_CONFLICTED_LINE =
-  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan ruang kerja ini. Panggil staf lain.";
+  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan institusi ini. Panggil staf lain.";
 const WORKSPACE_SUSPENDED_LINE =
-  "Ruang kerja ini ditangguhkan. Pulihkan di Moderasi, atau batalkan kompetisi ini karena penipuan.";
+  "Institusi ini ditangguhkan. Pulihkan di Moderasi, atau batalkan lomba ini karena penipuan.";
 const FRAUD_RETRY_MESSAGE =
-  "Ruang kerja ini sedang membuat atau mengubah kompetisi. Coba lagi. Jika tetap gagal, tangguhkan dulu ruang kerja ini di Moderasi.";
+  "Institusi ini sedang membuat atau mengubah lomba. Coba lagi. Jika tetap gagal, tangguhkan dulu institusi ini di Moderasi.";
 const NOTE_TO_ORGANIZER_HELP =
   "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
@@ -43,33 +43,32 @@ const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean laporan.";
 const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
 
 const COMPETITION_STATE_LINES = {
-  frozen: "Kompetisi ini sudah dibekukan.",
-  cancelled: "Kompetisi ini sudah dibatalkan.",
-  unavailable: "Kompetisi ini tidak lagi terbit.",
+  frozen: "Lomba ini sudah dibekukan.",
+  cancelled: "Lomba ini sudah dibatalkan.",
+  unavailable: "Lomba ini tidak lagi terbit.",
 } as const;
 
 const CLOSE_SENTENCE =
   "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.";
 const FREEZE_SENTENCE =
-  "Kompetisi keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
+  "Lomba keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
 const LIFT_SENTENCE =
-  "Kompetisi kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
+  "Lomba kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
 const FRAUD_SENTENCE =
-  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan ruang kerja penyelenggara ditangguhkan. Bukti transfer tidak diubah. Kompetisi lain yang masih berjalan dari ruang kerja ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
+  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan institusi penyelenggara ditangguhkan. Bukti transfer tidak diubah. Lomba lain yang masih berjalan dari institusi ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
 
 const CLOSED_MESSAGE = "Laporan ditutup.";
-const FROZEN_MESSAGE = "Kompetisi dibekukan.";
-const LIFTED_MESSAGE = "Pembekuan dicabut. Kompetisi tampil lagi di daftar.";
+const FROZEN_MESSAGE = "Lomba dibekukan.";
+const LIFTED_MESSAGE = "Pembekuan dicabut. Lomba tampil lagi di daftar.";
 const LIFTED_WAITING_MESSAGE =
-  "Pembekuan dicabut. Kompetisi menunggu penyelenggara memperbarui jadwal.";
-const FRAUD_CANCELLED_MESSAGE =
-  "Kompetisi dibatalkan karena penipuan. Ruang kerjanya ditangguhkan.";
+  "Pembekuan dicabut. Lomba menunggu penyelenggara memperbarui jadwal.";
+const FRAUD_CANCELLED_MESSAGE = "Lomba dibatalkan karena penipuan. Institusinya ditangguhkan.";
 
 const DECISION_FALLBACK = {
   close: "Laporan gagal ditutup. Coba lagi.",
-  freeze: "Kompetisi gagal dibekukan. Coba lagi.",
+  freeze: "Lomba gagal dibekukan. Coba lagi.",
   lift: "Pembekuan gagal dicabut. Coba lagi.",
-  fraud: "Kompetisi gagal dibatalkan. Coba lagi.",
+  fraud: "Lomba gagal dibatalkan. Coba lagi.",
 } as const;
 
 type ActionName = keyof typeof DECISION_FALLBACK;
@@ -97,7 +96,7 @@ const ACTIONS: Record<
   },
   freeze: {
     cardButton: "Bekukan",
-    dialogTitle: "Bekukan kompetisi ini?",
+    dialogTitle: "Bekukan lomba ini?",
     primary: "Bekukan",
     route: "freeze",
     competitionId: "comp_a",
@@ -115,7 +114,7 @@ const ACTIONS: Record<
   },
   fraud: {
     cardButton: "Batalkan karena penipuan",
-    dialogTitle: "Batalkan kompetisi karena penipuan?",
+    dialogTitle: "Batalkan lomba karena penipuan?",
     primary: "Batalkan karena penipuan",
     route: "fraud-cancel",
     competitionId: "comp_b",
@@ -463,18 +462,19 @@ describe("what the queue shows", () => {
     await showQueue({ groups: [GROUP], frozen: [] });
 
     expect(screen.getByRole("heading", { name: "Lomba Esai Nasional 2027" })).toBeTruthy();
-    expect(screen.getByText("Komunitas Pena")).toBeTruthy();
-    expect(screen.getByText("2 laporan")).toBeTruthy();
+    expect(cardOf("Lomba Esai Nasional 2027").querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 2 laporan",
+    );
     expect(screen.getByText("Penipuan")).toBeTruthy();
     expect(screen.getByText("Lainnya")).toBeTruthy();
     expect(
       screen.getByText("Panitia minta transfer ke rekening pribadi lewat WhatsApp"),
     ).toBeTruthy();
     expect(screen.getByText("Hadiah tidak jelas")).toBeTruthy();
-    expect(screen.getByText("Pelapor: rina@example.test")).toBeTruthy();
-    expect(screen.getByText("Pelapor: andi@example.test")).toBeTruthy();
-    expect(screen.getByText("Menunggu")).toBeTruthy();
-    expect(screen.queryByText("Terlambat")).toBeNull();
+    expect(screen.getByText("rina@example.test")).toBeTruthy();
+    expect(screen.getByText("andi@example.test")).toBeTruthy();
+    expect(screen.getByText(/^Menunggu /)).toBeTruthy();
+    expect(screen.queryByText(/^Terlambat /)).toBeNull();
     expect(screen.getByRole("button", { name: "Tutup laporan" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Bekukan" })).toBeTruthy();
   });
@@ -482,8 +482,8 @@ describe("what the queue shows", () => {
   it("flags a group whose oldest open report is 7 days old", async () => {
     await showQueue({ groups: [{ ...GROUP, overdue: true }], frozen: [] });
 
-    expect(screen.getByText("Terlambat").getAttribute("data-status")).toBe("overdue");
-    expect(screen.queryByText("Menunggu")).toBeNull();
+    expect(screen.getByText(/^Terlambat /).getAttribute("data-status")).toBe("overdue");
+    expect(screen.queryByText(/^Menunggu /)).toBeNull();
   });
 
   it("shows a group the viewer is tied to with no reporter, no note and no action", async () => {
@@ -502,10 +502,12 @@ describe("what the queue shows", () => {
     });
 
     expect(screen.getByText(VIEWER_CONFLICTED_LINE)).toBeTruthy();
-    expect(screen.getByText("2 laporan")).toBeTruthy();
+    expect(cardOf("Lomba Esai Nasional 2027").querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 2 laporan",
+    );
     expect(screen.getByText("Penipuan")).toBeTruthy();
     expect(screen.getByText("Lainnya")).toBeTruthy();
-    expect(screen.queryByText(/^Pelapor:/)).toBeNull();
+    expect(screen.queryByText("Pelapor", { selector: "dt" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tutup laporan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Bekukan" })).toBeNull();
   });
@@ -525,8 +527,8 @@ describe("what the queue shows", () => {
     await showQueue({ groups: [], frozen: [FROZEN] });
 
     expect(screen.getByRole("heading", { name: "Lomba Puisi 2027" })).toBeTruthy();
-    expect(screen.getByText("Dibekukan", { selector: "dt" })).toBeTruthy();
-    expect(screen.getByText("Batas keputusan", { selector: "dt" })).toBeTruthy();
+    expect(screen.getByText("Dibekukan")).toBeTruthy();
+    expect(screen.getByText("batas keputusan")).toBeTruthy();
     expect(
       screen.getByText("Catatan staf", { selector: "dt" }).nextElementSibling?.textContent,
     ).toBe("Diminta transfer di luar rekening yang tertulis.");
@@ -549,7 +551,7 @@ describe("what the queue shows", () => {
       frozen: [{ ...FROZEN, overdue: true, nameCheckPending: true, transferInFlight: true }],
     });
 
-    expect(screen.getByText("Terlambat")).toBeTruthy();
+    expect(document.querySelector('.status-badge[data-status="overdue"]')).not.toBeNull();
     expect(screen.getByText(NAME_CHECK_PENDING_BADGE).getAttribute("data-status")).toBe("closing");
     expect(screen.getByText(TRANSFER_IN_FLIGHT_LINE)).toBeTruthy();
   });
@@ -567,7 +569,7 @@ describe("what the queue shows", () => {
     });
 
     expect(
-      screen.getByText('Ikut dibekukan karena penipuan pada "Lomba Esai Nasional 2027".'),
+      screen.getByText("Ikut dibekukan karena penipuan pada \u201CLomba Esai Nasional 2027\u201D."),
     ).toBeTruthy();
     expect(screen.queryByText(/ laporan$/)).toBeNull();
     expect(screen.getByRole("button", { name: "Cabut pembekuan" })).toBeTruthy();
@@ -600,6 +602,203 @@ describe("what the queue shows", () => {
     expect(screen.getByText(VIEWER_CONFLICTED_LINE)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cabut pembekuan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Batalkan karena penipuan" })).toBeNull();
+  });
+});
+
+describe("the cards", () => {
+  const NOW = new Date("2026-12-07T10:00:00.000Z");
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const useFixedNow = () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  };
+
+  it("writes the meta line of a frozen competition", async () => {
+    await showQueue({
+      groups: [],
+      frozen: [
+        { ...FROZEN, title: "Lomba Biasa", reports: [] },
+        {
+          ...FROZEN,
+          competitionId: "comp_c",
+          title: "Lomba Ikutan",
+          reports: [],
+          frozenWithFraudOf: { competitionId: "comp_a", title: "Lomba Asal" },
+        },
+      ],
+    });
+
+    const plainMeta = cardOf("Lomba Biasa").querySelector(".queue-card-meta");
+    const followMeta = cardOf("Lomba Ikutan").querySelector(".queue-card-meta");
+    expect(plainMeta?.textContent).toBe("Komunitas Pena");
+    expect(followMeta?.textContent).toBe("Komunitas Pena \u00B7 Dibekukan otomatis");
+  });
+
+  it("shows the deadline in the pill", async () => {
+    useFixedNow();
+    await showQueue({
+      groups: [],
+      frozen: [
+        {
+          ...FROZEN,
+          title: "Lomba Lewat",
+          decisionDueAt: "2026-12-06T10:00:00.000Z",
+          overdue: true,
+        },
+        {
+          ...FROZEN,
+          competitionId: "comp_c",
+          title: "Lomba Sisa",
+          decisionDueAt: "2026-12-12T10:00:00.000Z",
+          overdue: false,
+        },
+      ],
+    });
+
+    expect(
+      within(cardOf("Lomba Lewat")).getByText("Lewat 1 hari").getAttribute("data-status"),
+    ).toBe("overdue");
+    expect(within(cardOf("Lomba Sisa")).getByText("Sisa 5 hari").getAttribute("data-status")).toBe(
+      "awaiting",
+    );
+  });
+
+  it("shows the staff note as a pair and never as a pill", async () => {
+    await showQueue({ groups: [], frozen: [{ ...FROZEN, reports: [] }] });
+
+    const label = screen.getByText("Catatan staf", { selector: "dt" });
+    expect(label.nextElementSibling?.textContent).toBe(
+      "Diminta transfer di luar rekening yang tertulis.",
+    );
+    expect(label.closest("dl")?.classList.contains("queue-card-facts")).toBe(true);
+    expect(screen.queryByText("Penipuan", { selector: ".status-badge" })).toBeNull();
+  });
+
+  it("orders the buttons of a frozen competition", async () => {
+    await showQueue({ groups: [], frozen: [FROZEN] });
+
+    const card = cardOf("Lomba Puisi 2027");
+    const lift = within(card).getByRole("button", { name: "Cabut pembekuan" });
+    const cancel = within(card).getByRole("button", { name: "Batalkan karena penipuan" });
+    expect(cancel.compareDocumentPosition(lift) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lift.getAttribute("data-variant")).toBe("outline");
+    expect(cancel.getAttribute("data-variant")).toBe("outline");
+  });
+
+  it("shows the waiting days of a new report group in the pill", async () => {
+    useFixedNow();
+    await showQueue({
+      groups: [{ ...GROUP, oldestOpenAt: "2026-11-29T10:00:00.000Z", overdue: false }],
+      frozen: [],
+    });
+
+    expect(screen.getByText("Menunggu 8 hari")).toBeTruthy();
+  });
+
+  it("orders the buttons of a hosted live report group", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    const freeze = within(card).getByRole("button", { name: "Bekukan" });
+    const close = within(card).getByRole("button", { name: "Tutup laporan" });
+    expect(close.compareDocumentPosition(freeze) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("orders the buttons of a new hosted report as Tutup laporan then Bekukan", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const footer = cardOf("Lomba Esai Nasional 2027").querySelector("footer") as HTMLElement;
+    const names = within(footer)
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(names).toEqual(["Tutup laporan", "Bekukan"]);
+  });
+
+  it("orders the buttons of a frozen card as Batalkan karena penipuan then Cabut pembekuan", async () => {
+    await showQueue({ groups: [], frozen: [FROZEN] });
+
+    const footer = cardOf("Lomba Puisi 2027").querySelector("footer") as HTMLElement;
+    const names = within(footer)
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(names).toEqual(["Batalkan karena penipuan", "Cabut pembekuan"]);
+  });
+
+  it("puts the dates in the header and the bar in the main content of a frozen card", async () => {
+    await showQueue({ groups: [], frozen: [FROZEN] });
+
+    const card = cardOf("Lomba Puisi 2027");
+    const header = card.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Dibekukan")).toBeTruthy();
+    expect(header.querySelector("[data-progress]")).toBeNull();
+    const bar = card.querySelector("[data-progress]") as HTMLElement;
+    expect(bar.closest(".queue-card-main")).not.toBeNull();
+  });
+});
+
+describe("the wide card", () => {
+  it("puts the report list in the header of a new report card", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    const header = card.querySelector("header") as HTMLElement;
+    expect(within(header).getByText("Penipuan")).toBeTruthy();
+    expect(within(header).getByText("Lainnya")).toBeTruthy();
+    expect(card.querySelector(".queue-card-main")).toBeNull();
+  });
+
+  it("writes the report count in the meta line of a new report card", async () => {
+    await showQueue({ groups: [{ ...GROUP, reports: [R1] }], frozen: [] });
+
+    const meta = cardOf("Lomba Esai Nasional 2027").querySelector(".queue-card-meta");
+    expect(meta?.textContent).toBe("Komunitas Pena \u00B7 1 laporan");
+  });
+
+  it("shows a report as pairs in the header", async () => {
+    await showQueue({ groups: [{ ...GROUP, reports: [R1] }], frozen: [] });
+
+    const card = cardOf("Lomba Esai Nasional 2027");
+    const header = card.querySelector("header") as HTMLElement;
+    const valueOf = (label: string) =>
+      within(header).getByText(label, { selector: "dt" }).nextElementSibling;
+    expect(valueOf("Alasan")?.textContent).toBe("Penipuan");
+    expect(valueOf("Tanggal")?.querySelector("time")?.getAttribute("datetime")).toBe(R1.createdAt);
+    expect(valueOf("Pelapor")?.textContent).toBe("rina@example.test");
+    expect(valueOf("Catatan")?.textContent).toBe(R1.note);
+    expect(card.querySelector("main")).toBeNull();
+  });
+
+  it("stacks one row of pairs per report", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const header = cardOf("Lomba Esai Nasional 2027").querySelector("header") as HTMLElement;
+    const rows = header.querySelectorAll(".queue-card-pairs");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText("Penipuan")).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByText("Lainnya")).toBeTruthy();
+  });
+
+  it("uses small buttons on a new report card", async () => {
+    await showQueue({ groups: [GROUP], frozen: [] });
+
+    const footer = cardOf("Lomba Esai Nasional 2027").querySelector("footer") as HTMLElement;
+    const buttons = within(footer).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm"]);
+  });
+
+  it("puts the destructive button flush right when it is alone", async () => {
+    await showQueue({ groups: [], frozen: [{ ...FROZEN, workspaceSuspended: true }] });
+
+    const footer = cardOf("Lomba Puisi 2027").querySelector("footer") as HTMLElement;
+    const actions = footer.querySelector(".queue-card-actions") as HTMLElement;
+    const buttons = within(actions).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.parentElement).toBe(actions);
+    expect(actions.querySelector(".queue-card-destructive")).toBeNull();
   });
 });
 
@@ -785,13 +984,13 @@ const REFUSALS: RefusalRow[] = [
     action: "freeze",
     code: "competition_already_frozen",
     status: 409,
-    copy: "Kompetisi ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    copy: "Lomba ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   },
   {
     action: "freeze",
     code: "competition_not_freezable",
     status: 409,
-    copy: "Kompetisi ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
+    copy: "Lomba ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
   },
   {
     action: "freeze",
@@ -809,14 +1008,14 @@ const REFUSALS: RefusalRow[] = [
     action: "lift",
     code: "competition_not_frozen",
     status: 409,
-    copy: "Kompetisi ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
+    copy: "Lomba ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
   },
   { action: "fraud", code: "fraud_cancel_retry", status: 409, copy: FRAUD_RETRY_MESSAGE },
   {
     action: "fraud",
     code: "competition_already_cancelled",
     status: 409,
-    copy: "Kompetisi ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
+    copy: "Lomba ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
   },
   {
     action: "close",
@@ -834,13 +1033,13 @@ const REFUSALS: RefusalRow[] = [
     action: "close",
     code: "report_competition_not_found",
     status: 404,
-    copy: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+    copy: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   },
   {
     action: "lift",
     code: "competition_not_found",
     status: 404,
-    copy: "Kompetisi tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+    copy: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   },
   {
     action: "freeze",
@@ -954,5 +1153,31 @@ describe("the press and the load", () => {
 
     expect(await screen.findByText("Antrean belum dapat dimuat")).toBeTruthy();
     expect(toastOf(QUEUE_LOAD_NETWORK_MESSAGE)?.getAttribute("data-toast-type")).toBe("error");
+  });
+});
+
+describe("one list of the report queue on its own page", () => {
+  it("reads only its list by page, shows only that list, and reads the next page from the pager", async () => {
+    decisionResponse = () => jsonResponse({ reportQueue: EMPTY_QUEUE, total: 21 });
+    render(
+      <UIPrimitivesProvider>
+        <ReportQueue section="frozen" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Sedang dibekukan" });
+    const shownLists = ["Laporan baru", "Sedang dibekukan"].filter(
+      (name) => screen.queryByRole("heading", { level: 2, name }) !== null,
+    );
+
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean laporan" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain(`${QUEUE_URL}?section=frozen&page=2`),
+    );
+    expect({ shownLists, firstRead: sent[0]?.url }).toEqual({
+      shownLists: ["Sedang dibekukan"],
+      firstRead: `${QUEUE_URL}?section=frozen&page=1`,
+    });
   });
 });

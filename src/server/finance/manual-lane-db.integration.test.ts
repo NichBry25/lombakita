@@ -3197,7 +3197,7 @@ describe.skipIf(skipWithoutDatabase)("the charging gate at PUBLISH (real databas
       .update(competitions)
       .set({
         status: "draft",
-        description: "Deskripsi kompetisi yang cukup panjang untuk lolos validasi publikasi.",
+        description: "Deskripsi lomba yang cukup panjang untuk lolos validasi publikasi.",
         mode: "individual",
         // Publishing needs a location and an audience.
         location: "online",
@@ -7003,6 +7003,31 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
 
       const afterRelease = await loadOpsBarredProofs(tx as never);
       expect(afterRelease.some((row) => row.proofId === proof.id)).toBe(false);
+    });
+  });
+
+  it("finds a held competition by its title or its payer's name, and nothing for other words", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const { countOpsBlockedCompetitions, loadOpsBlockedCompetitions } =
+        await import("@/server/finance/ops-payment-review");
+
+      const paymentId = await seedManualPayment(tx, fixture);
+      const proof = await submitProof(tx, fixture, paymentId);
+      const holds = (list: { proofs: { proofId: string }[] }[]) =>
+        list.some((row) => row.proofs.some((entry) => entry.proofId === proof.id));
+      const held = (await loadOpsBlockedCompetitions(tx as never)).find((row) => holds([row]));
+      const payerName = held!.proofs.find((entry) => entry.proofId === proof.id)!.payerDisplayName;
+
+      expect({
+        byTitle: holds(await loadOpsBlockedCompetitions(tx as never, { query: held!.title })),
+        byPayer: holds(await loadOpsBlockedCompetitions(tx as never, { query: payerName })),
+        byOtherWords: await loadOpsBlockedCompetitions(tx as never, {
+          query: `${held!.title} zzqq-tidak-ada`,
+        }),
+        countedByTitle: (await countOpsBlockedCompetitions({ query: held!.title }, tx as never))
+          .proofs,
+      }).toEqual({ byTitle: true, byPayer: true, byOtherWords: [], countedByTitle: 1 });
     });
   });
 

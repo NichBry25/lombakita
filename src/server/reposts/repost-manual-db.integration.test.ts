@@ -90,6 +90,11 @@ vi.mock("@/server/redis/rate-limit", () => ({
 }));
 
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import {
+  MAX_SLUG_ATTEMPTS,
+  listCompetitionsForMember,
+} from "@/server/competitions/competition-service";
+import { listMyManualReposts } from "@/server/reposts/repost-manual-service";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
@@ -549,7 +554,7 @@ describeDb("who may post (real database)", () => {
       expect(refused.status).toBe(403);
       expect(refused.body.error.code).toBe("repost_email_not_confirmed");
       expect(refused.body.error.message).toBe(
-        "Konfirmasi email kamu dulu sebelum menambahkan lomba.",
+        "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
       );
       expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
     });
@@ -721,6 +726,129 @@ describeDb("posting as a workspace (real database)", () => {
       expect(refused.status).toBe(403);
       expect(refused.body.error.code).toBe("repost_post_as_refused");
       expect((await rowOf(tx, competitionId)).status).toBe("draft");
+    });
+  });
+
+  it("moves a draft to the workspace its poster now posts as, and back, until it is published", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+      const { competitionId } = await createBaseDraftWithImages(lombaFields());
+      const houseId = (await rowOf(tx, competitionId)).institutionId;
+      expect(houseId).not.toBe(workspaceId);
+
+      const toWorkspace = await patchRepost(competitionId, {
+        postAsInstitutionId: workspaceId,
+        organizerDisplayName: WORKSPACE_NAME,
+      });
+      const inWorkspace = await rowOf(tx, competitionId);
+      const back = await patchRepost(competitionId, {
+        postAsInstitutionId: null,
+        organizerDisplayName: "Panitia Sendiri",
+      });
+      const backHome = await rowOf(tx, competitionId);
+
+      expect(toWorkspace.status).toBe(200);
+      expect(inWorkspace.institutionId).toBe(workspaceId);
+      expect(inWorkspace.organizerDisplayName).toBe(WORKSPACE_NAME);
+      expect(back.status).toBe(200);
+      expect(backHome.institutionId).toBe(houseId);
+      expect(backHome.organizerDisplayName).toBe("Panitia Sendiri");
+
+      expect((await publishRepost(competitionId)).status).toBe(200);
+      const afterPublish = await patchRepost(competitionId, {
+        postAsInstitutionId: workspaceId,
+        organizerDisplayName: WORKSPACE_NAME,
+      });
+
+      expect(afterPublish.status).toBe(400);
+      expect(afterPublish.body.error.details.fields).toEqual(["postAsInstitutionId"]);
+      expect((await rowOf(tx, competitionId)).institutionId).toBe(houseId);
+    });
+  });
+
+  it("records a move in the log of the institution it left and of the one it joined", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+      const competitionId = await createBaseDraft(lombaFields());
+      const houseId = (await rowOf(tx, competitionId)).institutionId;
+
+      const moved = await patchRepost(competitionId, {
+        postAsInstitutionId: workspaceId,
+        organizerDisplayName: WORKSPACE_NAME,
+      });
+
+      expect(moved.status).toBe(200);
+      const rows = await workspaceAuditRowsOf(tx, competitionId);
+      const left = rows.find(
+        (row) =>
+          row.institutionId === houseId && "movedToInstitutionId" in (row.metadata as object),
+      );
+      const joined = rows.find((row) => row.institutionId === workspaceId);
+      expect((left?.metadata as Record<string, unknown>).movedToInstitutionId).toBe(workspaceId);
+      expect((joined?.metadata as Record<string, unknown>).movedFromInstitutionId).toBe(houseId);
+    });
+  });
+
+  it("lists an unnamed draft nowhere: not in Repost saya and not in the institution's lomba", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+      const unnamed = await postDraft({ postAsInstitutionId: workspaceId });
+      const [workspace] = await tx
+        .select({ slug: schema.institutions.slug })
+        .from(schema.institutions)
+        .where(eq(schema.institutions.id, workspaceId));
+
+      const mine = await listMyManualReposts(poster.id, tx);
+      const lombaOfWorkspace = await listCompetitionsForMember(
+        poster.id,
+        { institutionSlug: workspace!.slug },
+        tx,
+      );
+
+      expect(unnamed.status).toBe(201);
+      expect(mine.map((item) => item.id)).not.toContain(unnamed.body.repost.id);
+      expect(lombaOfWorkspace.competitions.map((item) => item.id)).not.toContain(
+        unnamed.body.repost.id,
+      );
+    });
+  });
+
+  it("lets no one but the draft's poster move it, and no poster to a workspace that does not trust them", async () => {
+    await inRollback(async (tx) => {
+      const owner = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = owner.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, owner.id, "institution_owner");
+      const competitionId = await createBaseDraft(
+        lombaFields({ postAsInstitutionId: workspaceId, organizerDisplayName: WORKSPACE_NAME }),
+      );
+      const staff = await seedUser(tx, "staf");
+      await seedMembership(tx, workspaceId, staff.id, "institution_staff");
+      routeState.actorUserId = staff.id;
+
+      const byStaff = await patchRepost(competitionId, { postAsInstitutionId: null });
+
+      expect(byStaff.status).toBe(403);
+      expect(byStaff.body.error.code).toBe("repost_post_as_refused");
+      expect((await rowOf(tx, competitionId)).institutionId).toBe(workspaceId);
+
+      const outsider = await seedUser(tx, "luar", { isElevated: true });
+      routeState.actorUserId = outsider.id;
+      const ownDraft = await createBaseDraft(lombaFields());
+      const intoForeign = await patchRepost(ownDraft, { postAsInstitutionId: workspaceId });
+
+      expect(intoForeign.status).toBe(403);
+      expect(intoForeign.body.error.code).toBe("repost_post_as_refused");
+      expect((await rowOf(tx, ownDraft)).institutionId).not.toBe(workspaceId);
     });
   });
 
@@ -1296,6 +1424,84 @@ describeDb("the audit of a poster's actions (real database)", () => {
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_not_draft");
       expect((await rowOf(tx, publishedId)).deletedAt).toBeNull();
+    });
+  });
+});
+
+describeDb("the address of a draft (real database)", () => {
+  const slugOf = async (tx: Database, competitionId: string): Promise<string> =>
+    (await rowOf(tx, competitionId)).slug;
+
+  it("gives every draft whose title makes no address one of its own, past the count one word allows", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const untitledDraftCount = MAX_SLUG_ATTEMPTS + 2;
+
+      const slugs: string[] = [];
+      for (let made = 0; made < untitledDraftCount; made += 1) {
+        const created = await postDraft({ title: "!!!" });
+        expect(created.status, `draft ${made + 1}`).toBe(201);
+        slugs.push(await slugOf(tx, created.body.repost.id));
+      }
+
+      expect(new Set(slugs).size).toBe(untitledDraftCount);
+      expect(slugs.every((slug) => /^draf-[0-9a-f]{8}$/.test(slug))).toBe(true);
+    });
+  });
+
+  it("follows the title of a draft and stays once the repost is published", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const part = freshPart();
+      const created = await postDraft({ title: `Draf ${part}` });
+      const draftId = created.body.repost.id;
+
+      const titled = await patchRepost(draftId, lombaFields({ title: `Lomba Esai ${part}` }));
+      const afterTitle = await slugOf(tx, draftId);
+      const retitled = await patchRepost(draftId, { title: `Lomba Puisi ${part}` });
+      const afterRetitle = await slugOf(tx, draftId);
+      await uploadAndAttachImage(draftId);
+      const published = await publishRepost(draftId);
+      const edited = await patchRepost(draftId, { title: `Lomba Cerpen ${part}` });
+
+      expect([titled.status, retitled.status, published.status, edited.status]).toEqual([
+        200, 200, 200, 200,
+      ]);
+      expect(afterTitle).toBe(`lomba-esai-${part}`);
+      expect(afterRetitle).toBe(`lomba-puisi-${part}`);
+      expect(await rowOf(tx, draftId)).toMatchObject({
+        title: `Lomba Cerpen ${part}`,
+        slug: `lomba-puisi-${part}`,
+      });
+    });
+  });
+
+  it("takes the next free address when another lomba of the institution holds the title's", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const title = `Lomba Debat ${freshPart()}`;
+      const firstId = await createBaseDraft(lombaFields({ title }));
+      const second = await postDraft({ title: `Draf ${freshPart()}` });
+
+      const saved = await patchRepost(second.body.repost.id, { title });
+
+      const firstSlug = await slugOf(tx, firstId);
+      expect(saved.status).toBe(200);
+      expect(await slugOf(tx, second.body.repost.id)).toBe(`${firstSlug}-2`);
+    });
+  });
+
+  it("refuses to clear the title of a draft and keeps its address", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const draftId = await createBaseDraft(lombaFields({ title: `Lomba Poster ${freshPart()}` }));
+      const before = await slugOf(tx, draftId);
+
+      const refused = await patchRepost(draftId, { title: "" });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["title"]);
+      expect(await slugOf(tx, draftId)).toBe(before);
     });
   });
 });

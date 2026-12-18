@@ -9,7 +9,7 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CompetitionRemovalLog, type ParticipantRemovalLogItem } from "./competition-removal-log";
 
 const LOG_URL = "/api/platform-ops/participant-removals";
-const EMPTY_MESSAGE = "Belum ada penghapusan peserta di kompetisi ini.";
+const EMPTY_MESSAGE = "Belum ada penghapusan peserta di lomba ini.";
 const LOAD_FALLBACK = "Gagal memuat log penghapusan peserta.";
 
 const REMOVAL: ParticipantRemovalLogItem = {

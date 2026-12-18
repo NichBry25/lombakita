@@ -47,7 +47,8 @@ vi.mock("@/components/competitions/report-competition-dialog", () => ({
 }));
 // DetailActions reads the toast context, which this server render has no provider for.
 vi.mock("./detail-actions", () => ({ DetailActions: () => null }));
-vi.mock("./save-button", () => ({ SaveButton: () => null }));
+// The bookmark renders as a marker so a test can tell a bookmark from none.
+vi.mock("./save-button", () => ({ SaveButton: () => "[bookmark]" }));
 // The review form reads the toast context too. It renders as a marker so a test can tell a form from none.
 vi.mock("./competition-review-form", () => ({
   CompetitionReviewForm: () => "review-form-rendered",
@@ -206,6 +207,37 @@ const RAIL_ITEM: PublicCompetitionItem = {
   coverImageUrl: null,
 };
 
+// What sits in the row that holds Daftar and the bookmark.
+const registerRowOf = (html: string): string => {
+  const rowStart = html.indexOf('id="register-actions">');
+  const row = html.slice(rowStart, html.indexOf("</div>", rowStart));
+  return row.slice(row.indexOf(">") + 1);
+};
+
+describe("the competition page's Daftar and bookmark, by the account that looks", () => {
+  it.each(["platform_ops", "finance_ops", "reviewer_or_judge"])(
+    "shows a %s account neither Daftar nor the bookmark",
+    async (role) => {
+      expect(registerRowOf(await renderPageFor(role, ["candidate"]))).toBe("");
+    },
+  );
+
+  it("shows an account without the participant role both, with Daftar leading to the role page", async () => {
+    const row = registerRowOf(await renderPageFor("recruiter", ["recruiter"]));
+
+    expect(row).toContain("Daftar");
+    expect(row).toContain(OFFER_HREF);
+    expect(row).toContain("[bookmark]");
+  });
+
+  it("shows a candidate both, with Daftar leading to the registration", async () => {
+    const row = registerRowOf(await renderPageFor("candidate", ["candidate"]));
+
+    expect(row).toContain('href="/competitions/acme/lomba-1/registration"');
+    expect(row).toContain("[bookmark]");
+  });
+});
+
 describe("the competition page's rail of other competitions", () => {
   it("renders each one with the shared card: organiser logo, short phase word, no arrow, no own deadline pill", async () => {
     mocks.listCompetitions.mockResolvedValue({ data: [RAIL_ITEM] });
@@ -232,15 +264,15 @@ describe("the competition page's rail of other competitions", () => {
 });
 
 const HOST_NOTE =
-  "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.";
+  "Anda pemilik atau staf penyelenggara lomba ini, jadi tidak dapat ikut mendaftar.";
 
 const registerSurfaceIn = (html: string) => ({
-  registerControls: html.split("Daftar kompetisi").length - 1,
+  registerControls: html.split(/>Daftar</).length - 1,
   rolePageLinks: html.split("/auth/verify-role").length - 1,
   registrationLinks: html.split('/lomba-1/registration"').length - 1,
   stickyBars: html.split("register-sticky-bar").length - 1,
   hostNotes: html.split(HOST_NOTE).length - 1,
-  reviewInvitations: html.split("Daftar dan ikuti kompetisi ini untuk memberi ulasan.").length - 1,
+  reviewInvitations: html.split("Daftar dan ikuti lomba ini untuk memberi ulasan.").length - 1,
 });
 
 describe("the competition page for the owner and staff of its institution", () => {
@@ -288,7 +320,7 @@ describe("the competition page for the owner and staff of its institution", () =
 
 const REVIEW_FORM_MARKER = "review-form-rendered";
 const NOT_OPEN_NOTE = "Ulasan dibuka setelah hasil diumumkan.";
-const CANCELLED_NOTE = "Kompetisi ini dibatalkan, jadi tidak menerima ulasan.";
+const CANCELLED_NOTE = "Lomba ini dibatalkan, jadi tidak menerima ulasan.";
 
 describe("the review section of the competition page for a candidate", () => {
   it("says reviews open after the results and shows no form when it is not open yet", async () => {
@@ -299,7 +331,7 @@ describe("the review section of the competition page for a candidate", () => {
     expect({
       notOpenNote: html.includes(NOT_OPEN_NOTE),
       cancelledNote: html.includes(CANCELLED_NOTE),
-      invitation: html.includes("Daftar dan ikuti kompetisi ini untuk memberi ulasan."),
+      invitation: html.includes("Daftar dan ikuti lomba ini untuk memberi ulasan."),
       form: html.includes(REVIEW_FORM_MARKER),
     }).toEqual({ notOpenNote: true, cancelledNote: false, invitation: false, form: false });
   });
@@ -324,24 +356,22 @@ describe("the review section of the competition page for a candidate", () => {
     expect({
       notOpenNote: html.includes(NOT_OPEN_NOTE),
       cancelledNote: html.includes(CANCELLED_NOTE),
-      invitation: html.includes("Daftar dan ikuti kompetisi ini untuk memberi ulasan."),
+      invitation: html.includes("Daftar dan ikuti lomba ini untuk memberi ulasan."),
       form: html.includes(REVIEW_FORM_MARKER),
     }).toEqual({ notOpenNote: false, cancelledNote: true, invitation: false, form: false });
   });
 });
 
 describe("the competition page's location and audience lines", () => {
-  const factValue = (html: string, label: string): string | null =>
-    html.match(
-      new RegExp(`ui-fact-label">${label}</span><span class="ui-fact-value">([^<]*)<`),
-    )?.[1] ?? null;
+  const rowValue = (html: string, label: string): string | null =>
+    html.match(new RegExp(`<dt>${label}</dt><dd>([^<]*)<`))?.[1] ?? null;
 
   it("says Belum diisi for a competition with neither", async () => {
     const html = await renderPageFor("candidate", ["candidate"]);
 
-    expect({ lokasi: factValue(html, "Lokasi"), untuk: factValue(html, "Untuk") }).toEqual({
+    expect({ lokasi: rowValue(html, "Lokasi"), peserta: rowValue(html, "Peserta") }).toEqual({
       lokasi: "Belum diisi",
-      untuk: "Belum diisi",
+      peserta: "Belum diisi",
     });
   });
 
@@ -354,16 +384,16 @@ describe("the competition page's location and audience lines", () => {
 
     const html = await renderPageFor("candidate", ["candidate"]);
 
-    expect({ lokasi: factValue(html, "Lokasi"), untuk: factValue(html, "Untuk") }).toEqual({
+    expect({ lokasi: rowValue(html, "Lokasi"), peserta: rowValue(html, "Peserta") }).toEqual({
       lokasi: "Hybrid",
-      untuk: "Umum, Mahasiswa, SD",
+      peserta: "Umum, Mahasiswa, SD",
     });
   });
 
-  it("keeps the audience line in the details, before the register rail", async () => {
+  it("keeps the audience line in the details, before the side card", async () => {
     const html = await renderPageFor("candidate", ["candidate"]);
 
-    expect(html.indexOf('ui-fact-label">Untuk')).toBeGreaterThan(-1);
-    expect(html.indexOf('ui-fact-label">Untuk')).toBeLessThan(html.indexOf("detail-cta-rail"));
+    expect(html.indexOf("<dt>Peserta</dt>")).toBeGreaterThan(-1);
+    expect(html.indexOf("<dt>Peserta</dt>")).toBeLessThan(html.indexOf('class="detail-side"'));
   });
 });

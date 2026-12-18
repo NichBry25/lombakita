@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Feedback, FormInput, FormLabel } from "@/components/ui";
+import Link from "next/link";
+import { Button, Feedback, FormInput, FormLabel, IconButton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import {
@@ -77,36 +78,27 @@ const readRefusal = async (response: Response): Promise<Refusal | undefined> => 
 // The code route normalizes an address the same way before it keys the resend wait on it.
 const normalizedAddress = (typed: string): string => typed.trim().toLowerCase();
 
-// The send button names the next send: the first one, the wait before a resend, or the resend.
-function SendCodeLabel({
-  hasSent,
-  secondsUntilResend,
-}: {
-  hasSent: boolean;
-  secondsUntilResend: number;
-}) {
-  if (!hasSent) {
-    return <>Kirim kode</>;
-  }
-  if (secondsUntilResend > 0) {
-    return (
-      <>
-        Kirim ulang dalam <span className="data-text">{secondsUntilResend}</span> detik
-      </>
-    );
-  }
-  return <>Kirim ulang kode</>;
-}
+// The send button is an icon, so its name says the next send: the first one, the wait before a
+// resend, or the resend. The name is also its tooltip.
+const sendCodeLabelOf = (hasSent: boolean, secondsUntilResend: number): string => {
+  if (!hasSent) return "Kirim kode";
+  if (secondsUntilResend > 0) return `Kirim ulang dalam ${secondsUntilResend} detik`;
+  return "Kirim ulang kode";
+};
 
 type OrganizationEmailFieldProps = {
   expectedUserId: string;
   // Called after a confirm, with whether that confirm made the account trusted.
   onConfirmed?: (hostTrusted: boolean) => void;
+  // The page that explains organisation emails in its own words beside the field leaves this
+  // help line out.
+  showsHelp?: boolean;
 };
 
 export function OrganizationEmailField({
   expectedUserId,
   onConfirmed,
+  showsHelp = true,
 }: OrganizationEmailFieldProps) {
   const { addToast } = useToast();
   const [email, setEmail] = useState("");
@@ -223,11 +215,11 @@ export function OrganizationEmailField({
 
   return (
     <div className="stack-md">
-      <form onSubmit={onSubmitEmail} className="stack-sm">
-        <div className="form-field">
-          <FormLabel htmlFor="organization-email" optional>
-            Email organisasi
-          </FormLabel>
+      <form onSubmit={onSubmitEmail} className="form-field">
+        <FormLabel htmlFor="organization-email" optional>
+          Email organisasi
+        </FormLabel>
+        <div className="field-with-action">
           <FormInput
             id="organization-email"
             name="organizationEmail"
@@ -236,30 +228,32 @@ export function OrganizationEmailField({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="nama@kampus.ac.id"
-            aria-describedby="organization-email-help"
+            aria-describedby={showsHelp ? "organization-email-help" : undefined}
           />
-          <p id="organization-email-help" className="form-help">
-            Pakai email dengan domain organisasi Anda, misalnya nama@kampus.ac.id. Setelah kodenya
-            cocok, kompetisi Anda langsung tayang tanpa menunggu pemeriksaan staf.
-          </p>
+          <IconButton
+            type="submit"
+            icon="arrow-right"
+            variant="outline"
+            label={sendCodeLabelOf(typedAddressWasSent, secondsUntilResend)}
+            loading={pendingAction === "send"}
+            disabled={secondsUntilResend > 0 || pendingAction === "confirm"}
+          />
         </div>
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          loading={pendingAction === "send"}
-          disabled={secondsUntilResend > 0 || pendingAction === "confirm"}
-        >
-          <SendCodeLabel hasSent={typedAddressWasSent} secondsUntilResend={secondsUntilResend} />
-        </Button>
+        {showsHelp ? (
+          <p id="organization-email-help" className="form-help">
+            Pakai email berdomain organisasi Anda, misalnya nama@kampus.ac.id. Begitu kodenya cocok,
+            lomba Anda langsung tayang tanpa pemeriksaan staf.{" "}
+            <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>.
+          </p>
+        ) : null}
       </form>
 
       {sentTo !== null ? (
-        <form onSubmit={onSubmitCode} className="stack-sm">
-          <div className="form-field">
-            <FormLabel htmlFor="organization-email-code" required>
-              Kode 6 angka
-            </FormLabel>
+        <form onSubmit={onSubmitCode} className="form-field">
+          <FormLabel htmlFor="organization-email-code" required>
+            Kode 6 angka
+          </FormLabel>
+          <div className="field-with-action">
             <FormInput
               ref={codeInputRef}
               id="organization-email-code"
@@ -274,19 +268,19 @@ export function OrganizationEmailField({
               onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
               aria-describedby="organization-email-code-help"
             />
-            <p id="organization-email-code-help" className="form-help">
-              Kode dikirim ke {sentTo} dan berlaku 10 menit.
-            </p>
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              loading={pendingAction === "confirm"}
+              disabled={pendingAction === "send"}
+            >
+              Cocokkan
+            </Button>
           </div>
-          <Button
-            type="submit"
-            variant="outline"
-            size="sm"
-            loading={pendingAction === "confirm"}
-            disabled={pendingAction === "send"}
-          >
-            Cocokkan kode
-          </Button>
+          <p id="organization-email-code-help" className="form-help">
+            Kode dikirim ke {sentTo} dan berlaku 10 menit.
+          </p>
         </form>
       ) : null}
     </div>

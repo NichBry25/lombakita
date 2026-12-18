@@ -19,7 +19,9 @@ import {
   VerificationError,
 } from "@/server/institution-verification/verification-core";
 import {
+  acquireInstitutionSubmissionLock,
   hasPublishedPaidCompetition,
+  hasTickRequestAwaitingReview,
   readTickClosure,
   trustTickSubmitterInTransaction,
   type TickClosure,
@@ -119,44 +121,11 @@ export type PendingSubmissionListItem = {
   documentCount: number;
 };
 
-// Serializes the open-submission guard of a single institution for the life of `tx`.
-//
-// Why this exists: "at most one submission awaiting review" is a cross-row predicate, not a state
-// transition on an existing row — the contended row does not exist yet, so there is nothing to
-// compare-and-set against. Under READ COMMITTED two concurrent submissions (a double-clicked submit
-// button is the realistic case) each take a snapshot that cannot see the other's uncommitted insert,
-// both pass the guard, and the ops queue gains a duplicate. A transaction-scoped advisory lock keyed
-// on the institution is the serialization point, matching the per-owner cap lock convention in
-// `institution-workspace/owner-cap-lock.ts` (DEC-0099).
-//
-// Keyed per institution, so one institution's submission never blocks another's. Transaction-scoped
-// and therefore safe under Neon's PgBouncer transaction-mode pooling; do not switch to the
-// session-scoped variant.
-const acquireInstitutionSubmissionLock = async (
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
-  institutionId: string,
-): Promise<void> => {
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtext(${`inst_verif_submit:${institutionId}`}))`,
-  );
-};
-
 const assertNoSubmissionAwaitingReview = async (
   tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
   institutionId: string,
 ): Promise<void> => {
-  const [openSubmission] = await tx
-    .select({ id: institutionVerificationSubmissions.id })
-    .from(institutionVerificationSubmissions)
-    .where(
-      and(
-        eq(institutionVerificationSubmissions.institutionId, institutionId),
-        eq(institutionVerificationSubmissions.status, "pending_review"),
-      ),
-    )
-    .limit(1);
-
-  if (openSubmission) {
+  if (await hasTickRequestAwaitingReview(tx, institutionId)) {
     throw new SubmissionError(
       "verification_submission_already_pending",
       409,
@@ -175,6 +144,7 @@ const resolveOwnerInstitution = async (
   institutionType: InstitutionType;
   verificationStatus: InstitutionVerificationStatus;
   tickPath: TickPath | null;
+  nameProofDueAt: Date | null;
 }> => {
   const [row] = await db
     .select({
@@ -182,6 +152,7 @@ const resolveOwnerInstitution = async (
       institutionType: institutions.institutionType,
       verificationStatus: institutions.verificationStatus,
       tickPath: institutions.tickPath,
+      nameProofDueAt: institutions.nameProofDueAt,
       membershipId: institutionMemberships.id,
     })
     .from(institutions)
@@ -210,7 +181,23 @@ const resolveOwnerInstitution = async (
     institutionType: row.institutionType,
     verificationStatus: row.verificationStatus,
     tickPath: row.tickPath,
+    nameProofDueAt: row.nameProofDueAt,
   };
+};
+
+// A workspace that holds a tick sends documents only as the name proof staff asked for, so a
+// ticked workspace with no name proof running has nothing to send.
+const assertTickedWorkspaceOwesNameProof = (
+  verificationStatus: InstitutionVerificationStatus,
+  nameProofDueAt: Date | null,
+): void => {
+  if (verificationStatus === "verified" && nameProofDueAt === null) {
+    throw new SubmissionError(
+      "institution_tick_no_name_proof_asked",
+      409,
+      "This institution holds its tick and staff have asked for no name proof, so there are no documents to send",
+    );
+  }
 };
 
 // A verified workspace has its answer, except one ticked by Path A: its name is the owner's own
@@ -379,6 +366,22 @@ const writeApprovedTick = async (
 // review has a reviewer holding its evidence — in both cases another request adds a queue row nobody
 // can act on. Both refusals are server-side because the page hiding the form is a courtesy, not a
 // guard. A workspace ticked by Path A is the one verified workspace that may still submit.
+const readTickStateOf = async (tx: Database, institutionId: string) => {
+  const [institution] = await tx
+    .select({
+      verificationStatus: institutions.verificationStatus,
+      tickPath: institutions.tickPath,
+      nameProofDueAt: institutions.nameProofDueAt,
+    })
+    .from(institutions)
+    .where(eq(institutions.id, institutionId))
+    .limit(1);
+  if (!institution) {
+    throw new SubmissionError("institution_not_found", 404, "Institution not found");
+  }
+  return institution;
+};
+
 export const createVerificationSubmission = async (
   institutionSlug: string,
   documents: DocumentInput[],
@@ -393,7 +396,7 @@ export const createVerificationSubmission = async (
     );
   }
 
-  const { institutionId, institutionType, verificationStatus, tickPath } =
+  const { institutionId, institutionType, verificationStatus, tickPath, nameProofDueAt } =
     await resolveOwnerInstitution(institutionSlug, actorUserId, db);
 
   // A personal institution is the person, and the person is judged through host trust, so there is
@@ -410,6 +413,7 @@ export const createVerificationSubmission = async (
   // because platform_ops can also verify an institution directly from the admin table
   // (`verifyInstitution`), which writes this column and creates no submission at all.
   assertCanSubmitTickRequest(verificationStatus, tickPath);
+  assertTickedWorkspaceOwesNameProof(verificationStatus, nameProofDueAt);
 
   // Validate all required documents are present.
   const submittedTypes = documents.map((d) => d.documentType);
@@ -431,6 +435,16 @@ export const createVerificationSubmission = async (
   // leaving a queue row whose evidence is incomplete.
   const { submissionId, documentResults } = await db.transaction(async (tx) => {
     await acquireInstitutionSubmissionLock(tx, institutionId);
+
+    // A staff tick or a settled name check that committed after the read above the transaction is
+    // seen only here, so both rules are judged again on the row as it stands under the lock.
+    const lockedInstitution = await readTickStateOf(tx, institutionId);
+    assertCanSubmitTickRequest(lockedInstitution.verificationStatus, lockedInstitution.tickPath);
+    assertTickedWorkspaceOwesNameProof(
+      lockedInstitution.verificationStatus,
+      lockedInstitution.nameProofDueAt,
+    );
+
     await assertNoSubmissionAwaitingReview(tx, institutionId);
 
     // Insert submission row first so we have the submissionId for R2 keys.
@@ -508,19 +522,7 @@ export const createInstagramTickRequest = async (
 
   const submissionId = await db.transaction(async (tx) => {
     await acquireInstitutionSubmissionLock(tx, institutionId);
-
-    const [institution] = await tx
-      .select({
-        verificationStatus: institutions.verificationStatus,
-        tickPath: institutions.tickPath,
-        nameProofDueAt: institutions.nameProofDueAt,
-      })
-      .from(institutions)
-      .where(eq(institutions.id, institutionId))
-      .limit(1);
-    if (!institution) {
-      throw new SubmissionError("institution_not_found", 404, "Institution not found");
-    }
+    const institution = await readTickStateOf(tx, institutionId);
 
     // A Path A tick does not take this lock, so one that committed after the read above the
     // transaction is seen only here and refused the same way. A tick that commits after this read

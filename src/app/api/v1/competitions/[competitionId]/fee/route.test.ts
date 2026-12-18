@@ -312,7 +312,7 @@ describe("PUT …/competitions/[competitionId]/fee", () => {
       new CompetitionError(
         "competition_fee_locked_after_publish",
         409,
-        "Biaya pendaftaran tidak dapat diubah setelah kompetisi terbit.",
+        "Biaya pendaftaran tidak dapat diubah setelah lomba terbit.",
       ),
     );
 
@@ -323,7 +323,7 @@ describe("PUT …/competitions/[competitionId]/fee", () => {
       body: {
         error: {
           code: "competition_fee_locked_after_publish",
-          message: "Biaya pendaftaran tidak dapat diubah setelah kompetisi terbit.",
+          message: "Biaya pendaftaran tidak dapat diubah setelah lomba terbit.",
         },
       },
     });

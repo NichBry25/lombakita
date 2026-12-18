@@ -74,7 +74,7 @@ const renderPanel = (state: ParticipantRemovalPanelState) =>
   );
 
 const openDialog = (): HTMLElement => {
-  fireEvent.click(screen.getByRole("button", { name: "Hapus peserta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
   return screen.getByRole("dialog");
 };
 
@@ -83,7 +83,7 @@ const typeReason = (dialog: HTMLElement, reason: string) => {
 };
 
 const pressRemove = (dialog: HTMLElement) => {
-  fireEvent.click(within(dialog).getByRole("button", { name: "Hapus peserta" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hapus" }));
 };
 
 describe("the removal dialog", () => {
@@ -201,12 +201,12 @@ describe("the removal dialog", () => {
 
     await within(dialog).findByText("Hapus seluruh tim?");
     expect(await within(dialog).findByRole("button", { name: "Hapus seluruh tim" })).toBeTruthy();
-    expect(within(dialog).queryByRole("button", { name: "Hapus peserta" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Hapus" })).toBeNull();
 
     fireEvent.click(within(dialog).getByRole("combobox", { name: /Yang dihapus/ }));
     fireEvent.click(screen.getByRole("option", { name: "Hanya anggota ini" }));
 
-    expect(await within(dialog).findByRole("button", { name: "Hapus peserta" })).toBeTruthy();
+    expect(await within(dialog).findByRole("button", { name: "Hapus" })).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Hapus seluruh tim" })).toBeNull();
   });
 
@@ -275,7 +275,7 @@ describe("the removal dialog", () => {
 
     await waitFor(() => expect(within(dialog).queryByText(REFUSAL)).toBeNull());
     expect(within(dialog).queryByRole("status")).toBeNull();
-    expect(await within(dialog).findByRole("button", { name: "Hapus peserta" })).toBeTruthy();
+    expect(await within(dialog).findByRole("button", { name: "Hapus" })).toBeTruthy();
   });
 
   it("does not announce a button change when the host picks Seluruh tim", async () => {

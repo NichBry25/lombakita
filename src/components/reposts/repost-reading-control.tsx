@@ -36,7 +36,6 @@ const DOCUMENT_UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
 const READING_FALLBACK = "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.";
 export const NOTHING_FOUND_MESSAGE =
   "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
-const BEFORE_FIRST_SAVE_HINT = "Bisa dipakai setelah draf pertama tersimpan.";
 
 const READ_BUTTON_ID = "repost-reading-button";
 const DOCUMENT_INPUT_ID = "repost-reading-document";
@@ -119,8 +118,6 @@ export async function requestReading<Result>(
 }
 
 type ReadingSourceFieldsProps = {
-  // The button that starts the reading, shown first in the row of buttons.
-  readButton: ReactNode;
   documentInputId: string;
   documentInputRef: RefObject<HTMLInputElement | null>;
   documentFile: File | null;
@@ -133,9 +130,9 @@ type ReadingSourceFieldsProps = {
   onReadOnEnter: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-// The inputs both readers share: the optional document and the optional website link.
+// The inputs both readers share: the optional document and the optional website link. Each reader
+// draws its own start button with ReadingStartRow, as the last thing in its panel.
 export function ReadingSourceFields({
-  readButton,
   documentInputId,
   documentInputRef,
   documentFile,
@@ -158,14 +155,13 @@ export function ReadingSourceFields({
         onChange={onChooseDocument}
       />
       <div className="cluster">
-        {readButton}
         <Button
           variant="outline"
           leadingIcon={<Icon name="upload" />}
           disabled={isReading}
           onClick={() => documentInputRef.current?.click()}
         >
-          Pilih dokumen
+          Pilih
         </Button>
         {documentFile ? (
           <>
@@ -197,6 +193,12 @@ export function ReadingSourceFields({
   );
 }
 
+// The button that starts a reading sits alone at the bottom right of its panel, as the panel's
+// closing action.
+export function ReadingStartRow({ children }: { children: ReactNode }) {
+  return <div className="record-actions record-actions-end">{children}</div>;
+}
+
 type OpenReading = {
   proposed: Partial<RepostFormValues>;
   leftOutImagePositions: number[];
@@ -205,7 +207,9 @@ type OpenReading = {
 
 type RepostReadingControlProps = {
   apiBasePath: string;
-  competitionId: string | null;
+  // The repost a reading is filed under. A form without a saved repost creates its draft here, and
+  // resolves to null when that was refused and the form shows why.
+  resolveCompetitionId: () => Promise<string | null>;
   expectedUserId: string | null;
   caption: string;
   currentValues: RepostFormValues;
@@ -218,7 +222,7 @@ type RepostReadingControlProps = {
 // offers what was read in a panel. The form is filled only by Pakai, and nothing is saved.
 export function RepostReadingControl({
   apiBasePath,
-  competitionId,
+  resolveCompetitionId,
   expectedUserId,
   caption,
   currentValues,
@@ -235,11 +239,6 @@ export function RepostReadingControl({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [openReading, setOpenReading] = useState<OpenReading | null>(null);
   const [readingNumber, setReadingNumber] = useState(0);
-
-  if (competitionId === null) {
-    return <p className="form-help">{BEFORE_FIRST_SAVE_HINT}</p>;
-  }
-  const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
 
   const chooseDocument = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
@@ -287,6 +286,9 @@ export function RepostReadingControl({
     setOpenReading(null);
     setIsReading(true);
     try {
+      const competitionId = await resolveCompetitionId();
+      if (competitionId === null) return;
+      const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
       let documentKey: string | undefined;
       if (documentFile !== null) {
         const upload = await uploadReadingDocument(route, documentFile);
@@ -334,16 +336,6 @@ export function RepostReadingControl({
   return (
     <div className="repost-reading-control stack-sm">
       <ReadingSourceFields
-        readButton={
-          <Button
-            id={READ_BUTTON_ID}
-            variant="outline"
-            loading={isReading}
-            onClick={() => void readPost()}
-          >
-            Isi dari postingan
-          </Button>
-        }
         documentInputId={DOCUMENT_INPUT_ID}
         documentInputRef={documentInputRef}
         documentFile={documentFile}
@@ -369,6 +361,16 @@ export function RepostReadingControl({
         </p>
       ) : null}
       {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
+      <ReadingStartRow>
+        <Button
+          id={READ_BUTTON_ID}
+          variant="primary"
+          loading={isReading}
+          onClick={() => void readPost()}
+        >
+          Isian AI
+        </Button>
+      </ReadingStartRow>
       {openReading ? (
         <RepostReadingPanel
           key={readingNumber}

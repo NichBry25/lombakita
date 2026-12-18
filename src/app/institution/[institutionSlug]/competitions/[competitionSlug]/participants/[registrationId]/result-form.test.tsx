@@ -46,9 +46,9 @@ describe("ResultForm refusal of the actor's own entry", () => {
   });
 
   it.each([
-    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "saving a draft", status: "draft" as const, button: "Simpan" },
     { action: "publishing", status: "draft" as const, button: "Terbitkan" },
-    { action: "unpublishing", status: "published" as const, button: "Batalkan publikasi" },
+    { action: "unpublishing", status: "published" as const, button: "Batalkan" },
   ])("shows OWN_RESULT_MESSAGE when $action is refused with result_own_place", async (scenario) => {
     vi.stubGlobal("fetch", refuseWith("result_own_place"));
     renderForm(scenario.status);
@@ -61,9 +61,9 @@ describe("ResultForm refusal of the actor's own entry", () => {
   });
 
   it.each([
-    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "saving a draft", status: "draft" as const, button: "Simpan" },
     { action: "publishing", status: "draft" as const, button: "Terbitkan" },
-    { action: "unpublishing", status: "published" as const, button: "Batalkan publikasi" },
+    { action: "unpublishing", status: "published" as const, button: "Batalkan" },
   ])(
     "shows the frozen sentence when $action is refused with competition_frozen",
     async (scenario) => {
@@ -89,9 +89,9 @@ describe("ResultForm refusal of an actor who holds an entry in the competition",
   });
 
   it.each([
-    { action: "saving a draft", status: "draft" as const, button: "Simpan draf" },
+    { action: "saving a draft", status: "draft" as const, button: "Simpan" },
     { action: "publishing", status: "draft" as const, button: "Terbitkan" },
-    { action: "unpublishing", status: "published" as const, button: "Batalkan publikasi" },
+    { action: "unpublishing", status: "published" as const, button: "Batalkan" },
   ])("shows ENTRANT_RESULT_MESSAGE when $action is refused", async (scenario) => {
     vi.stubGlobal("fetch", refuseWith("result_actor_is_entrant"));
     renderForm(scenario.status);
@@ -159,7 +159,7 @@ describe("ResultForm winner mark", () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchSpy);
 
-    fireEvent.click(screen.getByRole("button", { name: "Simpan draf" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     const init = fetchSpy.mock.calls[0]?.[1] as { body: string };
@@ -202,12 +202,12 @@ describe("ResultForm winner mark", () => {
     expect(body).toEqual({ resultLabel: "Juara 1", resultNotes: null, isWinner: false });
   });
 
-  it("disables the checkbox on a published result and keeps its state", () => {
+  it("shows a published result as values with no inputs, and says when it shows as a winner", () => {
     renderForm("published", true);
 
-    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: WINNER_LABEL });
-
-    expect(checkbox.disabled).toBe(true);
-    expect(checkbox.checked).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: WINNER_LABEL })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("Juara 1")).toBeTruthy();
+    expect(screen.getByText("Tampil sebagai pemenang di halaman publik.")).toBeTruthy();
   });
 });

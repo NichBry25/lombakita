@@ -9,7 +9,7 @@
 // `repost-incomplete-commit-db.integration.test.ts`, which commits.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,7 +104,8 @@ import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[compet
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/[imageId]/route";
-import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-service";
+import { REPOST_AUDIT_EVENTS, listStaffReposts } from "@/server/reposts/repost-staff-service";
+import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { isRepostLinkUniqueViolation } from "@/server/reposts/repost-link-guard";
 
@@ -252,8 +253,9 @@ const imageParamsOf = (competitionId: string, imageId: string) => ({
   params: Promise.resolve({ competitionId, imageId }),
 });
 
-const postDraft = async (body: unknown = {}): Promise<Reply> =>
-  reply(await createRoute(jsonRequest("POST", body)));
+// A repost is kept only under a name, so a draft a test makes carries one unless the test names it.
+const postDraft = async (body: Record<string, unknown> = {}): Promise<Reply> =>
+  reply(await createRoute(jsonRequest("POST", { title: `Draf uji ${freshPart()}`, ...body })));
 
 const patchRepost = async (competitionId: string, body: unknown): Promise<Reply> =>
   reply(await patchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
@@ -598,7 +600,50 @@ describe("an address whose id is not shaped as an id (no database call)", () => 
 // ── Draft, save and audit ────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", () => {
-  it("saves a draft with every field empty, in the house workspace, as the staff member", async () => {
+  it("keeps a draft made before its Judul out of the staff list, and lets no named draft lose its Judul", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const unnamed = await reply(await createRoute(jsonRequest("POST", {})));
+      const named = await postDraft({ title: `Lomba Bernama ${freshPart()}` });
+
+      expect(unnamed.status).toBe(201);
+      const listed = (await listStaffReposts(tx)).map((item) => item.id);
+      expect(listed).not.toContain(unnamed.body.repost.id);
+      expect(listed).toContain(named.body.repost.id);
+
+      const named2 = await patchRepost(unnamed.body.repost.id, { title: "Lomba Kini Bernama" });
+      const cleared = await patchRepost(named.body.repost.id, { title: "" });
+
+      expect(named2.status).toBe(200);
+      expect((await listStaffReposts(tx)).map((item) => item.id)).toContain(unnamed.body.repost.id);
+      expect(cleared.status).toBe(400);
+      expect(cleared.body.error.details.fields).toEqual(["title"]);
+    });
+  });
+
+  it("deletes an unnamed draft left for more than a day, and no named or recent one", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const old = await reply(await createRoute(jsonRequest("POST", {})));
+      const recent = await reply(await createRoute(jsonRequest("POST", {})));
+      const named = await postDraft({});
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      // Planted directly: no route sets when a row last changed.
+      await tx
+        .update(schema.competitions)
+        .set({ updatedAt: twoDaysAgo })
+        .where(inArray(schema.competitions.id, [old.body.repost.id, named.body.repost.id]));
+
+      const deleted = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
+
+      expect(deleted).toBe(1);
+      expect((await rowOf(tx, old.body.repost.id)).deletedAt).not.toBeNull();
+      expect((await rowOf(tx, recent.body.repost.id)).deletedAt).toBeNull();
+      expect((await rowOf(tx, named.body.repost.id)).deletedAt).toBeNull();
+    });
+  });
+
+  it("saves a draft with only a Judul, in the house workspace, as the staff member", async () => {
     await inRollback(async (tx) => {
       const staffId = await stageStaff(tx);
 
@@ -1096,7 +1141,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
 // ── Publish ──────────────────────────────────────────────────────────────────────────────────
 
 const BLANKED_LOMBA_FIELDS: Array<[string, Record<string, unknown>]> = [
-  ["title", { title: "" }],
+  ["title", { title: "Uji" }],
   ["sourcePlatform", { sourcePlatform: null }],
   ["originalPostUrl", { originalPostUrl: null }],
   ["sourceAccount", { sourceAccount: null }],

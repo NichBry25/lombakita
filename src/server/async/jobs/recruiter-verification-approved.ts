@@ -26,7 +26,7 @@ export type RecruiterVerificationApprovedJob = Job<
 type ApprovalNotice = { title: string; body: string; path: string };
 
 const TRUST_RAISE_TITLE = "Akun Anda kini penyelenggara tepercaya";
-const HOST_CHECK_APPROVED_TITLE = "Kompetisi Anda lolos pemeriksaan";
+const HOST_CHECK_APPROVED_TITLE = "Lomba Anda lolos pemeriksaan";
 const DASHBOARD_PATH = "/recruiter-dashboard";
 
 const draftPathOf = (institutionSlug: string, competitionSlug: string): string =>
@@ -84,13 +84,13 @@ const buildTrustRaiseNotice = async (db: Database, userId: string): Promise<Appr
   if (!draft) {
     return {
       title: TRUST_RAISE_TITLE,
-      body: "Anda sekarang dapat menerbitkan kompetisi dari dasbor penyelenggara.",
+      body: "Anda sekarang dapat menerbitkan lomba dari dasbor penyelenggara.",
       path: DASHBOARD_PATH,
     };
   }
   return {
     title: TRUST_RAISE_TITLE,
-    body: `Anda sekarang dapat menerbitkan kompetisi. Buka draf "${draft.title}" lalu tekan Terbitkan.`,
+    body: `Anda sekarang dapat menerbitkan lomba. Buka draf "${draft.title}" lalu tekan Terbitkan.`,
     path: draftPathOf(draft.institutionSlug, draft.slug),
   };
 };
@@ -123,7 +123,7 @@ const buildHostCheckApprovalNotice = async (
   }
   return {
     title: HOST_CHECK_APPROVED_TITLE,
-    body: "Akun Anda kini tepercaya. Kompetisi yang Anda terbitkan langsung tayang.",
+    body: "Akun Anda kini tepercaya. Lomba yang Anda terbitkan langsung tayang.",
     path: DASHBOARD_PATH,
   };
 };

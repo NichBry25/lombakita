@@ -11,7 +11,7 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { HostCheckQueue, type HostCheckQueueItem } from "./host-check-queue";
 
-const QUEUE_URL = "/api/platform-ops/host-checks";
+const QUEUE_URL = "/api/platform-ops/host-checks?page=1";
 const CHECK_URL = "/api/platform-ops/host-checks/check_1";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
 
@@ -30,7 +30,7 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
   draft: {
     competitionId: "comp_1",
     title: "Lomba Esai Nasional",
-    description: "Deskripsi kompetisi untuk pengujian.",
+    description: "Deskripsi lomba untuk pengujian.",
     cabang: [
       { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
     ],
@@ -39,6 +39,8 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
       { id: "contact_1", name: "Budi Santoso", phone: "6281234567890", roleLabel: "Ketua panitia" },
       { id: "contact_2", name: "Sari Dewi", phone: "6281298765432", roleLabel: "Sekretaris" },
     ],
+    prizes: [],
+    requiredDocuments: [],
     location: "online",
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
@@ -114,11 +116,19 @@ const showQueue = async (items: HostCheckQueueItem[]) => {
 const factOf = (label: string): string | null | undefined =>
   screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
-const cabangLinesOf = (label = "Cabang lomba"): string[] => {
-  const value = screen.getByText(label, { selector: "dt" }).nextElementSibling;
-  const lines = value ? within(value as HTMLElement).queryAllByRole("listitem") : [];
-  return lines.map((line) => line.textContent ?? "");
-};
+const cabangGroupOf = (): HTMLElement =>
+  screen.getByText("Cabang lomba", { selector: "dt" }).closest("div") as HTMLElement;
+
+const cabangLinesOf = (): string[] =>
+  within(cabangGroupOf())
+    .queryAllByRole("listitem")
+    .map((line) => line.textContent ?? "");
+
+const metaLineOf = (title: string): string | null | undefined =>
+  screen.getByRole("heading", { level: 2, name: title }).nextElementSibling?.textContent;
+
+const scheduleItemOf = (label: string): HTMLElement =>
+  screen.getByText(label).closest("li") as HTMLElement;
 
 const toastOf = (text: string): Element | null =>
   screen.getByText(text).closest("[data-toast-type]");
@@ -154,29 +164,86 @@ describe("what the queue shows", () => {
   it("shows each open check with the person, the draft and a Menunggu badge", async () => {
     await showQueue([itemFixture()]);
 
-    expect(screen.getByText("Universitas Contoh")).toBeTruthy();
-    expect(screen.getByText("Menunggu").getAttribute("data-status")).toBe("awaiting");
+    expect(metaLineOf("Lomba Esai Nasional")).toBe(
+      "Universitas Contoh · Esai, Hukum · Individu · Gratis",
+    );
+    expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
-    expect(cabangLinesOf("Detail lomba")).toEqual(["Individu · Esai, Hukum · Gratis"]);
-    expect(screen.queryByText("Cabang lomba", { selector: "dt" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Penyelenggara" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Jadwal" })).toBeNull();
+    expect(screen.queryByText("Cabang lomba")).toBeNull();
     expect(factOf("Lokasi")).toBe("Online");
     expect(factOf("Kontak panitia")).toBe(
       "Budi Santoso · Ketua panitia · +6281234567890Sari Dewi · Sekretaris · +6281298765432",
     );
-    expect(screen.getByText("Deskripsi kompetisi untuk pengujian.")).toBeTruthy();
+    expect(screen.getByText("Deskripsi lomba untuk pengujian.")).toBeTruthy();
     expect(screen.queryByText("Penolakan sebelumnya")).toBeNull();
+  });
+
+  it("puts the description in the header of the card", async () => {
+    await showQueue([itemFixture()]);
+
+    const header = screen
+      .getByRole("heading", { level: 2, name: "Lomba Esai Nasional" })
+      .closest("header");
+    expect(
+      within(header as HTMLElement).getByText("Deskripsi lomba untuk pengujian."),
+    ).toBeTruthy();
+  });
+
+  it("uses small buttons in the footer", async () => {
+    await showQueue([itemFixture()]);
+
+    const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
+    const buttons = within(footer).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm"]);
+  });
+
+  it("lists the five facts in one group in the order Nama, Nomor ponsel, Email akun, Kontak panitia, Lokasi", async () => {
+    await showQueue([itemFixture()]);
+
+    const group = screen.getByText("Nama", { selector: "dt" }).closest("dl");
+    const labels = Array.from(group?.querySelectorAll("dt") ?? []).map((term) => term.textContent);
+    expect(labels).toEqual(["Nama", "Nomor ponsel", "Email akun", "Kontak panitia", "Lokasi"]);
+  });
+
+  it("puts the pill and the sent date in the footer and the buttons in the order Tolak then Setujui dan tayangkan", async () => {
+    await showQueue([itemFixture()]);
+
+    const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
+    expect(within(footer).getByText("Dikirim").querySelector("time")).not.toBeNull();
+    const buttons = within(footer).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["Tolak", "Setujui dan tayangkan"]);
   });
 
   it("marks a check sent more than 7 days ago Terlambat", async () => {
     await showQueue([itemFixture({ overdue: true })]);
 
-    expect(screen.getByText("Terlambat").getAttribute("data-status")).toBe("overdue");
-    expect(screen.queryByText("Menunggu")).toBeNull();
+    expect(screen.getByText(/^Terlambat /).getAttribute("data-status")).toBe("overdue");
+    expect(screen.queryByText(/^Menunggu /)).toBeNull();
   });
 
-  it("says Belum diisi for a field the host left empty and shows the fee of a paid draft", async () => {
+  it("shows a dash for an empty fact and keeps the words for a screen reader", async () => {
+    await showQueue([itemFixture({ draft: { ...itemFixture().draft, location: null } })]);
+
+    const value = screen.getByText("Lokasi", { selector: "dt" }).nextElementSibling;
+    expect(value?.querySelector("[aria-hidden='true']")?.textContent).toBe("-");
+    expect(value?.querySelector(".sr-only")?.textContent).toBe("Belum diisi");
+  });
+
+  it("shows no approval sentence on the card", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(screen.queryByText(/Jika disetujui, akun ini menjadi tepercaya/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Setujui dan tayangkan" }));
+    expect(
+      screen.getByText("Akun ini menjadi tepercaya dan draf Lomba Esai Nasional langsung tayang."),
+    ).toBeTruthy();
+  });
+
+  it("shows a dash for a field the host left empty and shows the fee of a paid draft", async () => {
     await showQueue([
       itemFixture({
         draft: {
@@ -191,18 +258,62 @@ describe("what the queue shows", () => {
       }),
     ]);
 
-    expect(factOf("Pengumuman hasil")).toBe("Belum diisi");
-    expect(factOf("Kontak panitia")).toBe("Belum ada kontak");
+    expect(scheduleItemOf("Pengumuman hasil").textContent).toContain("Belum diisi");
+    expect(factOf("Kontak panitia")).toBe("-Belum diisi");
     expect(cabangLinesOf()).toEqual([
-      "Belum diisi · Belum diisi · Belum diisi · Gratis",
+      "- · - · - · Gratis",
       `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,
     ]);
   });
 
-  it("says Belum diisi for the cabang row of a draft with no cabang", async () => {
+  it("writes a hyphen in the meta line for a draft with no cabang", async () => {
     await showQueue([itemFixture({ draft: { ...itemFixture().draft, cabang: [] } })]);
 
-    expect(factOf("Cabang lomba")).toBe("Belum diisi");
+    expect(metaLineOf("Lomba Esai Nasional")).toBe("Universitas Contoh · -");
+    expect(screen.queryByText("Cabang lomba")).toBeNull();
+  });
+
+  it("writes the meta line of a draft with one cabang", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          cabang: [
+            {
+              title: "Lomba Esai Nasional",
+              mode: "individual",
+              topics: ["essay", "law"],
+              firstWaveAmount: null,
+            },
+          ],
+        },
+      }),
+    ]);
+
+    expect(metaLineOf("Lomba Esai Nasional")).toBe(
+      "Universitas Contoh · Esai, Hukum · Individu · Gratis",
+    );
+    expect(screen.getAllByText("Lomba Esai Nasional")).toHaveLength(1);
+  });
+
+  it("writes N cabang in the meta line of a draft with several cabang and lists them", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          cabang: [
+            { title: "Esai Umum", mode: "individual", topics: ["essay"], firstWaveAmount: null },
+            { title: "Esai Tim", mode: "team", topics: ["law"], firstWaveAmount: null },
+          ],
+        },
+      }),
+    ]);
+
+    expect(metaLineOf("Lomba Esai Nasional")).toBe("Universitas Contoh · 2 cabang");
+    expect(cabangLinesOf()).toEqual([
+      "Esai Umum · Individu · Esai · Gratis",
+      "Esai Tim · Tim · Hukum · Gratis",
+    ]);
   });
 
   it("shows the posters of the draft as thumbnails named by the title and the number", async () => {
@@ -226,10 +337,73 @@ describe("what the queue shows", () => {
     );
   });
 
-  it("says Belum ada poster for a draft with no poster", async () => {
+  it("shows the prizes and the documents asked from entrants, with the cabang and the team scope", async () => {
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...itemFixture().draft,
+          cabang: [
+            { title: "Esai Umum", mode: "team", topics: ["essay"], firstWaveAmount: null },
+            { title: "Esai Pelajar", mode: "individual", topics: ["essay"], firstWaveAmount: null },
+          ],
+          prizes: [
+            {
+              cabangTitle: "Esai Umum",
+              rankLabel: "Juara 1",
+              title: "Uang pembinaan",
+              cashAmount: 5000000,
+              isCertificate: true,
+              description: null,
+            },
+            {
+              cabangTitle: "Esai Pelajar",
+              rankLabel: null,
+              title: "Sertifikat peserta",
+              cashAmount: null,
+              isCertificate: true,
+              description: "Untuk semua peserta",
+            },
+          ],
+          requiredDocuments: [
+            { title: "Kartu pelajar", note: null, scope: "each_member" },
+            { title: "Surat tugas", note: "Ditandatangani kepala sekolah", scope: "once_per_team" },
+          ],
+        },
+      }),
+    ]);
+
+    const linesOf = (label: string) =>
+      [
+        ...(screen
+          .getByText(label, { selector: "dt" })
+          .nextElementSibling?.querySelectorAll("li") ?? []),
+      ].map((line) => line.textContent);
+
+    expect({ prizes: linesOf("Hadiah"), documents: linesOf("Dokumen peserta") }).toEqual({
+      prizes: [
+        `Esai Umum · Juara 1 · Uang pembinaan · ${formatRupiah(5000000, "IDR")} dan Sertifikat`,
+        "Esai Pelajar · Sertifikat peserta · Sertifikat · Untuk semua peserta",
+      ],
+      documents: [
+        "Kartu pelajar · Setiap anggota tim",
+        "Surat tugas · Satu kali per tim · Ditandatangani kepala sekolah",
+      ],
+    });
+  });
+
+  it("shows a dash for a draft with no prizes and no documents", async () => {
     await showQueue([itemFixture()]);
 
-    expect(factOf("Poster")).toBe("Belum ada poster");
+    expect({ prizes: factOf("Hadiah"), documents: factOf("Dokumen peserta") }).toEqual({
+      prizes: "-Belum diisi",
+      documents: "-Belum diisi",
+    });
+  });
+
+  it("shows a dash for a draft with no poster", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(factOf("Poster")).toBe("-Belum diisi");
   });
 
   it("lists the earlier turn-downs with the date, the guideline text and the note", async () => {
@@ -280,9 +454,7 @@ describe("what the queue shows", () => {
       }),
     ]);
 
-    const badge = screen.getByText("Cocok dengan akun yang dicabut");
-    expect(badge.classList.contains("status-badge")).toBe(true);
-    expect(badge.getAttribute("data-status")).toBe("closing");
+    expect(screen.queryByText("Cocok dengan akun yang dicabut")).toBeNull();
     const sentence = screen.getByText(
       /^Nomor ponsel akun ini sama dengan akun yang status tepercayanya dicabut pada/,
     );
@@ -315,7 +487,6 @@ describe("what the queue shows", () => {
       ),
     ).toHaveLength(1);
     expect(screen.queryByText(/^Nomor ponsel akun ini sama/)).toBeNull();
-    expect(screen.getAllByText("Cocok dengan akun yang dicabut")).toHaveLength(2);
   });
 
   it("shows no match on a check whose account matches no removed account", async () => {
@@ -325,11 +496,32 @@ describe("what the queue shows", () => {
     expect(screen.queryByText(/status tepercayanya dicabut pada/)).toBeNull();
   });
 
+  it("shows the waiting days in the status pill", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T10:00:00.000Z"));
+    try {
+      await showQueue([
+        itemFixture({ submittedAt: "2026-11-29T03:11:00.000Z" }),
+        itemFixture({
+          id: "check_2",
+          overdue: true,
+          submittedAt: "2026-11-26T03:11:00.000Z",
+          draft: { ...itemFixture().draft, competitionId: "comp_2", title: "Lomba Debat Nasional" },
+        }),
+      ]);
+
+      expect(screen.getByText("Menunggu 8 hari").getAttribute("data-status")).toBe("awaiting");
+      expect(screen.getByText("Terlambat 11 hari").getAttribute("data-status")).toBe("overdue");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says the queue is clear when no check waits", async () => {
     renderQueue();
 
     expect(await screen.findByText("Antrean sudah bersih")).toBeTruthy();
-    expect(screen.getByText("Tidak ada kompetisi yang menunggu pemeriksaan.")).toBeTruthy();
+    expect(screen.getByText("Tidak ada lomba yang menunggu pemeriksaan.")).toBeTruthy();
   });
 
   it("says the queue could not load, and loads it again on Muat ulang", async () => {
@@ -362,7 +554,7 @@ describe("approving a host check", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
 
-    const message = "Disetujui. Akun ini kini tepercaya dan kompetisinya sudah tayang.";
+    const message = "Disetujui. Akun ini kini tepercaya dan lombanya sudah tayang.";
     await waitFor(() => {
       expect(screen.getByText(message)).toBeTruthy();
     });
@@ -383,7 +575,7 @@ describe("approving a host check", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Disetujui. Akun ini kini tepercaya, tetapi kompetisinya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.",
+          "Disetujui. Akun ini kini tepercaya, tetapi lombanya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.",
         ),
       ).toBeTruthy();
     });
@@ -479,7 +671,7 @@ const DECISION_REFUSALS: { code: string; status: number; message: string; copy: 
     code: "operator_actor_is_target",
     status: 403,
     message: "A platform-ops account cannot decide its own host check",
-    copy: "Anda tidak dapat memeriksa kompetisi akun Anda sendiri.",
+    copy: "Anda tidak dapat memeriksa lomba akun Anda sendiri.",
   },
   {
     code: "operator_actor_not_platform_ops",
@@ -703,5 +895,19 @@ describe("the approval pop-up and the loading queue", () => {
 
     const loading = screen.getByRole("status", { name: "Memuat pemeriksaan penyelenggara" });
     expect(loading.getAttribute("aria-busy")).toBe("true");
+  });
+});
+
+describe("the pages of the queue", () => {
+  it("shows the pager when more checks are open than one page holds, and reads the next page", async () => {
+    queueResponses = [() => jsonResponse({ hostChecks: [itemFixture()], total: 21 })];
+    await showQueue([itemFixture()]);
+
+    const pager = screen.getByRole("navigation", { name: "Halaman pemeriksaan penyelenggara" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain("/api/platform-ops/host-checks?page=2"),
+    );
   });
 });

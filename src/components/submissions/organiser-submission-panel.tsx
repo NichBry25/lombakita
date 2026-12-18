@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Icon } from "@/components/ui";
+import { Button, Icon, IconButton, TextWithLinks } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatFileSize } from "@/lib/text/format-file-size";
 
 export type OrganiserSubmissionView = {
   fileName: string;
+  description: string | null;
   fileSizeBytes: number | null;
   version: number;
   submittedAt: string;
@@ -59,9 +60,16 @@ export function OrganiserSubmissionPanel({
   };
 
   return (
-    <section className="content-section">
-      <div className="section-heading">
+    <section className="page-card">
+      <div className="page-card-head">
         <h2>Karya peserta</h2>
+        {submission === null ? null : (
+          <span className="page-card-head-action">
+            <span className="status-badge" data-status="open">
+              Diunggah
+            </span>
+          </span>
+        )}
       </div>
 
       {submission === null ? (
@@ -69,32 +77,17 @@ export function OrganiserSubmissionPanel({
           Peserta ini belum mengunggah karya. Berkasnya akan muncul di sini begitu diunggah.
         </p>
       ) : (
-        <ul className="record-list">
-          <li className="record-row">
-            <div className="record-row-main">
-              <div className="section-heading">
-                <p className="record-row-title">{submission.fileName}</p>
-                <span className="status-badge" data-status="open">
-                  Diunggah
-                </span>
-              </div>
-
-              <span className="record-meta">
-                {submission.fileSizeBytes != null
-                  ? `${formatFileSize(submission.fileSizeBytes)} · `
-                  : ""}
-                Versi {submission.version} · Diunggah{" "}
-                <span className="data-text">
-                  <LocalDate value={submission.submittedAt} format="longDateTime" />
-                </span>
-              </span>
-            </div>
-
-            <div className="record-actions">
+        <div className="file-row">
+          <span className="file-row-tile" aria-hidden="true">
+            <Icon name="file" />
+          </span>
+          <div className="file-row-text">
+            <p className="file-row-name">
+              <span>{submission.fileName}</span>
               {submission.canRenderInline ? (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="link"
                   size="sm"
                   loading={pending === "inline"}
                   aria-label={`Lihat berkas ${submission.fileName}`}
@@ -104,21 +97,33 @@ export function OrganiserSubmissionPanel({
                   Lihat
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                loading={pending === "attachment"}
-                aria-label={`Unduh berkas ${submission.fileName}`}
-                leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
-                onClick={() => void openFile("attachment")}
-              >
-                Unduh
-              </Button>
-            </div>
-          </li>
-        </ul>
+            </p>
+            <span className="record-meta">
+              {submission.fileSizeBytes != null
+                ? `${formatFileSize(submission.fileSizeBytes)} · `
+                : ""}
+              Versi {submission.version} · Diunggah{" "}
+              <span className="data-text">
+                <LocalDate value={submission.submittedAt} format="shortDateTime" />
+              </span>
+            </span>
+          </div>
+          <IconButton
+            icon="download"
+            variant="outline"
+            label={`Unduh berkas ${submission.fileName}`}
+            tooltip="Unduh"
+            loading={pending === "attachment"}
+            onClick={() => void openFile("attachment")}
+          />
+        </div>
       )}
+      {submission?.description ? (
+        <div className="stack-xs">
+          <h3 className="form-label submission-description-label">Deskripsi dari peserta</h3>
+          <TextWithLinks className="submission-description" text={submission.description} />
+        </div>
+      ) : null}
     </section>
   );
 }

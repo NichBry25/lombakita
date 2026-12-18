@@ -15,3 +15,11 @@ export const REVIEW_STATUS_ORDER: CompetitionRegistrationReviewStatus[] = [
   "shortlisted",
   "rejected",
 ];
+
+export type ReviewStatusFilter = "all" | CompetitionRegistrationReviewStatus;
+
+/** The review status an address names, or "all" for a value that names none. */
+export const reviewStatusFilterOf = (value: string): ReviewStatusFilter => {
+  const named = REVIEW_STATUS_ORDER.find((status) => status === value);
+  return named ?? "all";
+};

@@ -27,7 +27,7 @@ import {
   resolvePlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
 
-const PUBLIC_REVIEWS_PAGE_SIZE = 20;
+export const PUBLIC_REVIEWS_PAGE_SIZE = 20;
 
 export type CompetitionReviewRecord = {
   id: string;
@@ -45,6 +45,8 @@ export type PublicReviewRecord = {
   createdAt: Date;
   upvoteCount: number;
   upvotedByMe: boolean;
+  // The viewer wrote this review, so the page offers no upvote on it (DEC-0343).
+  writtenByMe: boolean;
 };
 
 export type ReviewSummary = {
@@ -249,6 +251,11 @@ const upvotedByViewerSql = (viewerUserId: string | null) =>
           AND ${competitionReviewUpvotes.userId} = ${viewerUserId}
       )`;
 
+const writtenByViewerSql = (viewerUserId: string | null) =>
+  viewerUserId === null
+    ? sql<boolean>`false`
+    : sql<boolean>`${competitionReviews.authorUserId} = ${viewerUserId}`;
+
 const visibleReviewsOfCompetition = (competitionId: string) =>
   and(
     eq(competitionReviews.competitionId, competitionId),
@@ -271,6 +278,7 @@ const selectPublicReviews = async (
       createdAt: competitionReviews.createdAt,
       upvoteCount: upvoteCountSql,
       upvotedByMe: upvotedByViewerSql(viewerUserId),
+      writtenByMe: writtenByViewerSql(viewerUserId),
     })
     .from(competitionReviews)
     .innerJoin(users, eq(users.id, competitionReviews.authorUserId))

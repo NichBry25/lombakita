@@ -12,7 +12,7 @@ import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competi
 const REVIEW_ERROR_MESSAGES: Partial<Record<ReviewErrorCode, string>> = {
   review_registration_not_found: "Pendaftaran tidak ditemukan.",
   review_invalid_payload:
-    "Tinjauan tidak dapat disimpan. Catatan internal paling banyak 5.000 karakter.",
+    "Catatan tidak dapat disimpan. Catatan internal paling banyak 5.000 karakter.",
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
 };
 
@@ -76,11 +76,9 @@ export function ReviewForm({
   };
 
   return (
-    <section className="content-section participant-review-card">
-      <div className="section-heading">
-        <div>
-          <h2>Tinjauan peserta</h2>
-        </div>
+    <section className="page-card participant-review-card">
+      <div className="page-card-head">
+        <h2>Catatan</h2>
       </div>
       {registrationType === "team" && teamName && (
         <p className="participant-team-context">
@@ -91,9 +89,9 @@ export function ReviewForm({
         </p>
       )}
       <div className="form-field">
-        <FormLabelText required>Status tinjauan</FormLabelText>
+        <FormLabelText required>Status catatan</FormLabelText>
         <SelectField
-          label="Status tinjauan"
+          label="Status catatan"
           required
           value={status}
           onChange={(value) => setStatus(value as CompetitionRegistrationReviewStatus)}
@@ -114,9 +112,9 @@ export function ReviewForm({
         />
       </label>
 
-      <div>
+      <div className="card-actions">
         <Button type="button" onClick={onSave} loading={saving}>
-          Simpan tinjauan
+          Simpan
         </Button>
       </div>
     </section>

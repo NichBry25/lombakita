@@ -993,7 +993,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await auditRowsOf(tx, owner.institutionId)).at(-1)).toEqual({
           fromStatus: "verified",
           toStatus: "pending_verification",
-          reason: "Nama ruang kerja diubah.",
+          reason: "Nama institusi diubah.",
           actorUserId: owner.ownerId,
         });
 
@@ -1014,7 +1014,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await auditRowsOf(tx, slugOwner.institutionId)).at(-1)).toEqual({
           fromStatus: "verified",
           toStatus: "verified",
-          reason: "Alamat ruang kerja diubah.",
+          reason: "Alamat institusi diubah.",
           actorUserId: slugOwner.ownerId,
         });
       });
@@ -1160,11 +1160,19 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a workspace that holds a Path A tick still sends documents", async () => {
+    it("a workspace that holds a Path A tick sends documents only while staff ask for a name proof", async () => {
       await inRollback(async (tx) => {
         const owner = await buildTickOwner(tx);
         await pressPathA(tx, owner.ownerId, owner.slug);
 
+        const unasked = await submit(tx, owner.ownerId, owner.slug, {
+          documents: COMPANY_DOCUMENTS,
+        });
+
+        expectRefusal(unasked, 409, "institution_tick_no_name_proof_asked");
+        expect(await submissionRowsOf(tx, owner.institutionId)).toEqual([]);
+
+        await startNameProof(tx, owner.institutionId);
         await submitDocuments(tx, owner);
 
         const rows = await submissionRowsOf(tx, owner.institutionId);
@@ -1186,7 +1194,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(closedRequest?.status).toBe("rejected");
         expect(closedRequest?.reviewerUserId).toBe(staffId);
         expect(closedRequest?.reviewerNotes).toBe(
-          "Ditutup karena centang ruang kerja dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.",
+          "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.",
         );
         const afterRevocation = await snapshotOf(tx, owner.institutionId);
 
@@ -1295,7 +1303,7 @@ describe.skipIf(skipWithoutDatabase)(
         });
         expect(rename.status).toBe(200);
         expect((await auditRowsOf(tx, owner.institutionId)).at(-1)?.reason).toBe(
-          "Nama ruang kerja diubah.",
+          "Nama institusi diubah.",
         );
         const afterRename = await snapshotOf(tx, owner.institutionId);
 
@@ -1516,8 +1524,8 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
     owner.ownerId,
     {
       institutionSlug: owner.slug,
-      title: `Kompetisi ${freshPart()}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${freshPart()}`,
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -1570,8 +1578,8 @@ const createCompleteDraft = async (tx: Database, owner: TickOwner): Promise<stri
     owner.ownerId,
     {
       institutionSlug: owner.slug,
-      title: `Kompetisi ${freshPart()}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${freshPart()}`,
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",

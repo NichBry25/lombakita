@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BarNote,
@@ -22,7 +22,10 @@ import {
   InstitutionBannerUpload,
   InstitutionLogoUpload,
 } from "@/components/institution/institution-media-controls";
-import { PaymentInstructionsSection } from "@/components/institution/payment-instructions-section";
+import {
+  PaymentInstructionsSection,
+  type PaymentInstructionsHandle,
+} from "@/components/institution/payment-instructions-section";
 import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
 import { INSTITUTION_STATUS_LABELS } from "@/lib/institutions/status-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
@@ -120,9 +123,9 @@ const TICK_REMOVAL_UNCONFIRMED_CODE = "institution_tick_removal_unconfirmed";
 
 const TICK_REMOVAL_WARNING_TITLE = "Centang akan dicabut";
 const TICK_REMOVAL_WARNING_CONSEQUENCE =
-  "Selama itu, kompetisi berbayar baru tidak dapat diterbitkan dan peserta kompetisi berbayar yang sedang berjalan tidak dapat membayar.";
-const WEBSITE_TICK_REMOVAL_BODY = `Mengganti situs web ruang kerja yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
-const NAME_TICK_REMOVAL_BODY = `Nama baru berbeda dari nama yang sudah diperiksa, jadi ruang kerja ini kehilangan centangnya. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
+  "Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
+const WEBSITE_TICK_REMOVAL_BODY = `Mengganti situs web institusi yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
+const NAME_TICK_REMOVAL_BODY = `Nama baru berbeda dari nama yang sudah diperiksa, jadi institusi ini kehilangan centangnya. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
 const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio media sosial Anda ke alamat baru.";
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
@@ -153,10 +156,10 @@ export const InstitutionSettingsShell = ({
   const [institutionType, setInstitutionType] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  // What the server last returned for the identity form. The bar's Simpan saves only these two
-  // fields, so only they decide whether the bar says "Belum disimpan".
+  // What the server last returned for the identity form, the profile form and the payment details.
+  // The bar's one Simpan saves each section that differs from it.
   const [savedIdentity, setSavedIdentity] = useState({ displayName: "", slug: "" });
-  const hasUnsavedChanges = hasUnsavedFields({ displayName, slug }, savedIdentity);
+  const identityHasUnsavedChanges = hasUnsavedFields({ displayName, slug }, savedIdentity);
 
   // Public organizer profile — an independent sub-form with its own Save (§13.1 group 1).
   const [about, setAbout] = useState("");
@@ -170,6 +173,14 @@ export const InstitutionSettingsShell = ({
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   // The organizer profile section renders once the profile read succeeds.
   const [hasProfile, setHasProfile] = useState(false);
+  const [savedProfile, setSavedProfile] = useState<Record<string, string>>({});
+  const profileFields = { about, contactName, contactEmail, contactPhone, ...socials };
+  const profileHasUnsavedChanges = hasProfile && hasUnsavedFields(profileFields, savedProfile);
+  const paymentRef = useRef<PaymentInstructionsHandle>(null);
+  const [paymentHasUnsavedChanges, setPaymentHasUnsavedChanges] = useState(false);
+  const [isSavingAll, setIsSavingAll] = useState(false);
+  const hasUnsavedChanges =
+    identityHasUnsavedChanges || profileHasUnsavedChanges || paymentHasUnsavedChanges;
 
   const applyInstitution = useCallback((data: InstitutionSettingsResponse) => {
     setDisplayName(data.institution.displayName);
@@ -228,6 +239,13 @@ export const InstitutionSettingsShell = ({
         nextSocials[link.platform] = link.url;
       }
       setSocials(nextSocials);
+      setSavedProfile({
+        about: profile.about ?? "",
+        contactName: profile.contactName ?? "",
+        contactEmail: profile.contactEmail ?? "",
+        contactPhone: profile.contactPhone ?? "",
+        ...nextSocials,
+      });
       setLogoUrl(profile.logoUrl);
       setBannerUrl(profile.bannerUrl);
       setHasProfile(true);
@@ -319,17 +337,15 @@ export const InstitutionSettingsShell = ({
     return { ok: true };
   };
 
-  const saveIdentity = async (event?: React.FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-
+  const saveIdentity = async (): Promise<"saved" | "stopped"> => {
     if (displayName.trim().length < 2) {
       addToast({ type: "error", message: "Nama institusi minimal terdiri dari 2 karakter." });
-      return;
+      return "stopped";
     }
 
     if (slug.trim().length < 3) {
       addToast({ type: "error", message: "Slug minimal terdiri dari 3 karakter." });
-      return;
+      return "stopped";
     }
 
     setIsSaving(true);
@@ -345,16 +361,17 @@ export const InstitutionSettingsShell = ({
           confirmLabel: "Ganti nama dan cabut centang",
           confirmChange: confirmIdentityChange,
         });
-        return;
+        return "stopped";
       }
       addToast({
         type: "error",
         message: errorMessageFor(code, REFUSAL_COPY.identity, REFUSAL_FALLBACK.identity),
       });
-      return;
+      return "stopped";
     }
 
     await finishIdentitySave(response);
+    return "saved";
   };
 
   const sendProfilePatch = (options: { acknowledgeTickRemoval: boolean }) => {
@@ -400,13 +417,13 @@ export const InstitutionSettingsShell = ({
       };
     }
 
+    setSavedProfile(profileFields);
     addToast({ type: "success", message: "Profil penyelenggara berhasil disimpan." });
     return { ok: true };
   };
 
-  const saveProfile = async (event?: React.FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    if (isSavingProfile) return;
+  const saveProfile = async (): Promise<"saved" | "stopped"> => {
+    if (isSavingProfile) return "stopped";
     setIsSavingProfile(true);
 
     try {
@@ -420,20 +437,43 @@ export const InstitutionSettingsShell = ({
             confirmLabel: "Simpan dan cabut centang",
             confirmChange: confirmProfileChange,
           });
-          return;
+          return "stopped";
         }
         addToast({
           type: "error",
           message: errorMessageFor(code, REFUSAL_COPY.profile, REFUSAL_FALLBACK.profile),
         });
-        return;
+        return "stopped";
       }
 
+      setSavedProfile(profileFields);
       addToast({ type: "success", message: "Profil penyelenggara berhasil disimpan." });
+      return "saved";
     } catch {
       addToast({ type: "error", message: "Gagal menyimpan profil karena gangguan koneksi." });
+      return "stopped";
     } finally {
       setIsSavingProfile(false);
+    }
+  };
+
+  // The bar's one Simpan saves each section that has unsaved changes, and stops at the first that
+  // is refused or asks for a confirmation, whose own message says which it was. The identity goes
+  // last: a new slug moves the page to a new address, which the other two sections' requests must
+  // not run after. With nothing changed it saves the identity, as it always did.
+  const saveAll = async () => {
+    if (isSavingAll) return;
+    const steps: Array<() => Promise<"saved" | "stopped">> = [];
+    if (profileHasUnsavedChanges) steps.push(saveProfile);
+    if (paymentRef.current?.hasUnsavedChanges()) steps.push(() => paymentRef.current!.save());
+    if (identityHasUnsavedChanges || steps.length === 0) steps.push(saveIdentity);
+    setIsSavingAll(true);
+    try {
+      for (const step of steps) {
+        if ((await step()) !== "saved") return;
+      }
+    } finally {
+      setIsSavingAll(false);
     }
   };
 
@@ -464,7 +504,13 @@ export const InstitutionSettingsShell = ({
             <Skeleton variant="media" />
           </div>
         ) : (
-          <form className="stack-md" onSubmit={saveIdentity}>
+          <form
+            className="stack-md"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveAll();
+            }}
+          >
             <div className="form-field">
               <FormLabel htmlFor="institution-settings-display-name" required>
                 Nama institusi
@@ -520,10 +566,16 @@ export const InstitutionSettingsShell = ({
             </div>
           </div>
           <p className="muted-copy">
-            Informasi ini tampil di halaman kompetisi yang Anda selenggarakan.
+            Informasi ini tampil di halaman lomba yang Anda selenggarakan.
           </p>
 
-          <form className="stack-md" onSubmit={saveProfile}>
+          <form
+            className="stack-md"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveAll();
+            }}
+          >
             <div className="form-field">
               <FormLabelText optional>Logo</FormLabelText>
               <InstitutionLogoUpload
@@ -615,20 +667,19 @@ export const InstitutionSettingsShell = ({
               ))}
               <p className="form-help">Kosongkan tautan yang tidak ingin ditampilkan.</p>
             </fieldset>
-
-            <div className="cluster">
-              <Button type="submit" loading={isSavingProfile} leadingIcon={<Icon name="save" />}>
-                Simpan profil
-              </Button>
-            </div>
           </form>
         </section>
       ) : null}
 
-      {/* Its own endpoint and its own Save, so it sits outside the page's global Save. Rendered
-          after the profile section because it is administrative rather than public-facing. */}
+      {/* Its own endpoint, saved by the bar's Simpan like the sections above. Rendered after the
+          profile section because it is administrative rather than public-facing. */}
       {!isLoading ? (
-        <PaymentInstructionsSection institutionSlug={activeSlug} expectedUserId={expectedUserId} />
+        <PaymentInstructionsSection
+          institutionSlug={activeSlug}
+          expectedUserId={expectedUserId}
+          handleRef={paymentRef}
+          onUnsavedChange={setPaymentHasUnsavedChanges}
+        />
       ) : null}
 
       <FormActionBar>
@@ -644,8 +695,8 @@ export const InstitutionSettingsShell = ({
             {hasUnsavedChanges ? <BarNote>Belum disimpan</BarNote> : null}
             <Button
               type="button"
-              onClick={() => saveIdentity()}
-              loading={isSaving}
+              onClick={() => void saveAll()}
+              loading={isSavingAll || isSaving}
               leadingIcon={<Icon name="save" />}
             >
               Simpan

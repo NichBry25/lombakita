@@ -23,6 +23,7 @@ import { competitions } from "@/server/db/schema";
 const row = (overrides: Partial<CompetitionIndexRow> = {}): CompetitionIndexRow => ({
   id: "11111111-1111-4111-8111-111111111111",
   title: "Lomba Robotik Nasional",
+  description: "Lomba robotik tingkat nasional dengan beasiswa penuh untuk juara.",
   categoryTitles: [],
   slug: "lomba-robotik-nasional",
   topics: ["engineering", "programming"],
@@ -47,6 +48,7 @@ describe("toCompetitionIndexDocument", () => {
     expect(toCompetitionIndexDocument(row())).toEqual({
       id: "11111111-1111-4111-8111-111111111111",
       title: "Lomba Robotik Nasional",
+      description: "Lomba robotik tingkat nasional dengan beasiswa penuh untuk juara.",
       categoryTitles: [],
       slug: "lomba-robotik-nasional",
       topics: ["engineering", "programming"],
@@ -81,12 +83,19 @@ describe("toCompetitionIndexDocument", () => {
     expect(toCompetitionIndexDocument(row({ registrationEndAt: null })).deadline).toBeNull();
   });
 
+  // The database search matches the description too, so a lomba found there is found here.
+  it("carries the description", () => {
+    const document = toCompetitionIndexDocument(row({ description: "Beasiswa penuh" }));
+
+    expect(document.description).toBe("Beasiswa penuh");
+  });
+
   it("names the document by the institution's stored name", () => {
     const document = toCompetitionIndexDocument(
-      row({ institutionDisplayName: "Ruang kerja pribadi" }),
+      row({ institutionDisplayName: "Institusi pribadi" }),
     );
 
-    expect(document.institutionName).toBe("Ruang kerja pribadi");
+    expect(document.institutionName).toBe("Institusi pribadi");
   });
 
   it("keeps featured ordering", () => {
@@ -183,6 +192,7 @@ describe("the document, across every branch of the mapping", () => {
 
     expect(toCompetitionIndexDocument(source)).toEqual({
       ...base,
+      description: source.description,
       categoryTitles: source.categoryTitles,
       topics: source.topics,
       mode: source.mode,
@@ -252,6 +262,7 @@ describe("COMPETITION_INDEX_COLUMNS", () => {
       [
         "id",
         "title",
+        "description",
         "categoryTitles",
         "slug",
         "topics",

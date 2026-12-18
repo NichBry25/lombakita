@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Feedback, FormInput, FormLabel, Skeleton } from "@/components/ui";
+import Link from "next/link";
+import { Feedback, FormInputWithUnit, FormLabel, InfoHint, Skeleton } from "@/components/ui";
 import {
   describePartLoadFailure,
   useCompetitionEditorPart,
@@ -25,14 +26,14 @@ type LoadFailure = { code: string | null };
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  competition_not_found: "Lomba tidak ditemukan.",
   forbidden: "Anda tidak punya akses untuk mengatur biaya pendaftaran.",
   competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",
   competition_fee_locked_after_publish: PUBLISH_LOCK_REASONS.feeAmount,
   competition_fee_blocked_active_registrations: DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
   competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
   competition_institution_not_verified:
-    "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Kompetisi gratis tetap dapat dipublikasikan.",
+    "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Lomba gratis tetap dapat dipublikasikan.",
   payment_instructions_missing: PAYMENT_INSTRUCTIONS_MISSING_TEXT,
   fee_rule_not_in_force:
     "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
@@ -109,33 +110,48 @@ function WindowOnlyFeeFields({
   note: string;
 }) {
   return (
-    <section className="content-section">
-      <div className="section-heading">
-        <div>
-          <h2>Biaya pendaftaran</h2>
-        </div>
-      </div>
-
-      <div className="stack-md">
-        <div className="form-field">
-          <FormLabel htmlFor="fee-window" required>
-            Batas waktu pembayaran (hari)
-          </FormLabel>
-          <FormInput
+    <section className="content-section" aria-labelledby="fee-heading">
+      <div className="section-heading control-heading" data-labelled="true">
+        <span className="form-label-row">
+          <h2 id="fee-heading" className="section-title">
+            Biaya pendaftaran
+          </h2>
+          <InfoHint text={note} />
+        </span>
+        <div className="form-field fee-window-field">
+          <span className="form-label-row">
+            <FormLabel htmlFor="fee-window" required>
+              Batas waktu pembayaran
+            </FormLabel>
+            <InfoHint text="Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya." />
+          </span>
+          <FormInputWithUnit
             id="fee-window"
+            unit="hari"
             inputMode="numeric"
             value={windowDays}
             maxLength={3}
             onChange={(event) => onWindowDaysChange(event.target.value.replace(/[^0-9]/g, ""))}
           />
-          <p className="form-help">
-            Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya.
-          </p>
         </div>
-
-        <Feedback tone="info">{note}</Feedback>
       </div>
     </section>
+  );
+}
+
+// The free line names the step where each cabang sets its price, as a link when the page gives one.
+function FreeFeeLine({ line, cabangStepHref }: { line: string; cabangStepHref?: string }) {
+  const place = "Detail dan peserta";
+  const [before, after] = line.split(place);
+  if (cabangStepHref === undefined || after === undefined) {
+    return <p className="muted-copy">{line}</p>;
+  }
+  return (
+    <p className="muted-copy">
+      {before}
+      <Link href={cabangStepHref}>{place}</Link>
+      {after}
+    </p>
   );
 }
 
@@ -148,9 +164,12 @@ const readFailureOf = async (response: Response): Promise<LoadFailure> => {
 export function CompetitionFeeSection({
   competitionId,
   expectedUserId,
+  cabangStepHref,
 }: {
   competitionId: string;
   expectedUserId: string;
+  // Where each cabang sets its price, linked from the line of a free competition.
+  cabangStepHref?: string;
 }) {
   const [state, setState] = useState<FeeState | null>(null);
   const [windowDays, setWindowDays] = useState("");
@@ -259,7 +278,10 @@ export function CompetitionFeeSection({
             <h2>Biaya pendaftaran</h2>
           </div>
         </div>
-        <p className="muted-copy">{isOnlyCabang ? ONLY_CABANG_FREE_LINE : ALL_CABANG_FREE_LINE}</p>
+        <FreeFeeLine
+          line={isOnlyCabang ? ONLY_CABANG_FREE_LINE : ALL_CABANG_FREE_LINE}
+          cabangStepHref={cabangStepHref}
+        />
       </section>
     );
   }

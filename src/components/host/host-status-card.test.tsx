@@ -14,15 +14,25 @@ const ADDRESS = "sekretaris@kampus.example";
 const CODE_BOX_LABEL = /^Kode 6 angka(?: \* \(wajib\)| \(opsional\))?$/;
 const EMAIL_FIELD_LABEL = /^Email organisasi(?: \(opsional\))?$/;
 
-const TRUSTED_SENTENCE = "Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.";
+const TRUSTED_SENTENCE = "Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang.";
 const NOT_TRUSTED_SENTENCE =
-  "Kompetisi pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja. Konfirmasi email organisasi agar langsung tayang.";
+  "Lomba pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja. Agar lebih cepat, gunakan email organisasi agar langsung tayang, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.";
 const ORGANIZATION_EMAIL_CONFIRMED_SENTENCE =
-  "Email organisasi Anda sudah terkonfirmasi. Kompetisi pertama Anda tetap diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
+  "Email organisasi Anda sudah terkonfirmasi. Lomba pertama Anda tetap diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
 const TRUSTED_WORKSPACE_PARAGRAPH =
-  "Kompetisi yang Anda terbitkan di ruang kerja dengan pemilik tepercaya langsung tayang. Di ruang kerja lain, kompetisi pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja. Konfirmasi email organisasi agar langsung tayang di semua ruang kerja.";
+  "Lomba yang Anda terbitkan di institusi dengan pemilik tepercaya langsung tayang. Di institusi lain, lomba pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja. Konfirmasi email organisasi agar langsung tayang di semua institusi, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.";
 const TRUSTED_WORKSPACE_CONFIRMED_SENTENCE =
-  "Kompetisi yang Anda terbitkan di ruang kerja dengan pemilik tepercaya langsung tayang. Di ruang kerja lain, kompetisi pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
+  "Lomba yang Anda terbitkan di institusi dengan pemilik tepercaya langsung tayang. Di institusi lain, lomba pertama Anda diperiksa staf sebelum tayang. Perkiraan 1x24 jam pada hari kerja.";
+
+// Each status sentence ends with the guide link inside the same element; the match is the innermost
+// element that holds the whole sentence, link included.
+const withGuideLink =
+  (sentence: string) =>
+  (_content: string, element: Element | null): boolean => {
+    const whole = `${sentence} Pelajari status tepercaya.`;
+    if (element?.textContent !== whole) return false;
+    return ![...element.children].some((child) => child.textContent === whole);
+  };
 
 const fetchMock = vi.fn();
 let answerFor: Record<string, () => Response> = {};
@@ -54,7 +64,7 @@ const confirmTheOrganizationEmail = async () => {
   fireEvent.change(screen.getByLabelText(EMAIL_FIELD_LABEL), { target: { value: ADDRESS } });
   fireEvent.click(screen.getByRole("button", { name: /^Kirim/ }));
   fireEvent.change(await screen.findByLabelText(CODE_BOX_LABEL), { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cocokkan kode" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cocokkan" }));
 };
 
 beforeEach(() => {
@@ -73,12 +83,23 @@ afterEach(() => {
 });
 
 describe("the host status card", () => {
-  it("says a trusted host publishes at once", () => {
+  it("says in one line without a heading that a trusted host publishes at once", () => {
     renderCard({ state: "trusted" });
 
-    expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(TRUSTED_SENTENCE)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Status penyelenggara" })).toBeNull();
+    const sentence = screen.getByText(withGuideLink(TRUSTED_SENTENCE));
+    expect(sentence.parentElement?.textContent).toBe(
+      `Status penyelenggara: ${TRUSTED_SENTENCE} Pelajari status tepercaya.`,
+    );
+    expect(sentence.parentElement?.id).toBe("status-penyelenggara");
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
+  });
+
+  it("carries the address the dashboard's Email organisasi task leads to", () => {
+    renderCard({ state: "not_trusted" });
+
+    const card = screen.getByRole("heading", { name: "Status penyelenggara" }).closest("section");
+    expect(card?.id).toBe("status-penyelenggara");
   });
 
   it("links the trusted status section of the guide in every state", () => {
@@ -99,7 +120,9 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(
       screen.getByText(
-        'Kompetisi "Lomba Esai Nasional" sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.',
+        withGuideLink(
+          'Lomba "Lomba Esai Nasional" sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.',
+        ),
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
@@ -111,7 +134,9 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Kompetisi Anda sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.",
+        withGuideLink(
+          "Lomba Anda sedang diperiksa staf Lombakita. Perkiraan 1x24 jam pada hari kerja.",
+        ),
       ),
     ).toBeTruthy();
   });
@@ -122,7 +147,9 @@ describe("the host status card", () => {
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Status tepercaya akun Anda dicabut staf. Kompetisi berikutnya diperiksa staf sebelum tayang.",
+        withGuideLink(
+          "Status tepercaya akun Anda dicabut staf. Lomba berikutnya diperiksa staf sebelum tayang.",
+        ),
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
@@ -132,9 +159,9 @@ describe("the host status card", () => {
     renderCard({ state: "not_trusted" });
 
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(NOT_TRUSTED_SENTENCE)).toBeTruthy();
+    expect(screen.getByText(withGuideLink(NOT_TRUSTED_SENTENCE))).toBeTruthy();
     expect(screen.getByLabelText(EMAIL_FIELD_LABEL)).toBeTruthy();
-    expect(screen.queryByText(TRUSTED_WORKSPACE_PARAGRAPH)).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_WORKSPACE_PARAGRAPH))).toBeNull();
   });
 
   it("turns trusted when the confirmed Email organisasi trusts the account", async () => {
@@ -144,8 +171,8 @@ describe("the host status card", () => {
 
     await confirmTheOrganizationEmail();
 
-    expect(await screen.findByText(TRUSTED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
+    expect(await screen.findByText(withGuideLink(TRUSTED_SENTENCE))).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(NOT_TRUSTED_SENTENCE))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     await waitFor(() => expect(document.activeElement?.textContent).toContain(TRUSTED_SENTENCE));
     expect(new Headers(requestTo(CODE_URL)?.headers).get("X-Expected-User-Id")).toBe("user-42");
@@ -159,9 +186,11 @@ describe("the host status card", () => {
 
     await confirmTheOrganizationEmail();
 
-    expect(await screen.findByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
-    expect(screen.queryByText(TRUSTED_SENTENCE)).toBeNull();
+    expect(
+      await screen.findByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)),
+    ).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(NOT_TRUSTED_SENTENCE))).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_SENTENCE))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE),
@@ -173,8 +202,8 @@ describe("the host status card", () => {
     renderCard({ state: "not_trusted", runsTrustedWorkspace: true });
 
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(TRUSTED_WORKSPACE_PARAGRAPH)).toBeTruthy();
-    expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
+    expect(screen.getByText(withGuideLink(TRUSTED_WORKSPACE_PARAGRAPH))).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(NOT_TRUSTED_SENTENCE))).toBeNull();
     expect(screen.getByLabelText(EMAIL_FIELD_LABEL)).toBeTruthy();
   });
 
@@ -182,8 +211,8 @@ describe("the host status card", () => {
     renderCard({ state: "not_trusted", organizationEmailConfirmed: true });
 
     expect(screen.getByRole("heading", { name: "Status penyelenggara" })).toBeTruthy();
-    expect(screen.getByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(NOT_TRUSTED_SENTENCE)).toBeNull();
+    expect(screen.getByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE))).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(NOT_TRUSTED_SENTENCE))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     expect(screen.queryByText(/dicabut|Cocok/)).toBeNull();
   });
@@ -195,9 +224,9 @@ describe("the host status card", () => {
       organizationEmailConfirmed: true,
     });
 
-    expect(screen.getByText(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeNull();
-    expect(screen.queryByText(TRUSTED_WORKSPACE_PARAGRAPH)).toBeNull();
+    expect(screen.getByText(withGuideLink(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE))).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE))).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_WORKSPACE_PARAGRAPH))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
   });
 
@@ -208,10 +237,12 @@ describe("the host status card", () => {
 
     await confirmTheOrganizationEmail();
 
-    expect(await screen.findByText(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE)).toBeNull();
-    expect(screen.queryByText(TRUSTED_WORKSPACE_PARAGRAPH)).toBeNull();
-    expect(screen.queryByText(TRUSTED_SENTENCE)).toBeNull();
+    expect(
+      await screen.findByText(withGuideLink(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE)),
+    ).toBeTruthy();
+    expect(screen.queryByText(withGuideLink(ORGANIZATION_EMAIL_CONFIRMED_SENTENCE))).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_WORKSPACE_PARAGRAPH))).toBeNull();
+    expect(screen.queryByText(withGuideLink(TRUSTED_SENTENCE))).toBeNull();
     expect(screen.queryByLabelText(EMAIL_FIELD_LABEL)).toBeNull();
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain(TRUSTED_WORKSPACE_CONFIRMED_SENTENCE),

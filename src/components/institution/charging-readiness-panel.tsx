@@ -36,7 +36,7 @@ export function ChargingReadinessPanel({
       action: <Link href={`${base}/verification`}>Ajukan verifikasi</Link>,
     },
     payment_instructions_missing: {
-      what: "Informasi pembayaran belum diisi, sehingga peserta tidak punya tujuan transfer.",
+      what: "Informasi pembayaran belum diisi.",
       action: viewerIsOwner ? (
         <Link href={`${base}/settings`}>Isi informasi pembayaran</Link>
       ) : (
@@ -47,26 +47,30 @@ export function ChargingReadinessPanel({
     },
     fee_rule_not_in_force: {
       what: "Tarif layanan Lombakita belum dikonfigurasi.",
-      action: <span className="muted-copy">Hubungi tim Lombakita. Ini bukan pengaturan Anda.</span>,
+      action: <span className="muted-copy">Hubungi tim Lombakita.</span>,
     },
   };
 
+  // The title row stays one line and says in the same breath that nothing was taken down. The
+  // reasons fold under it, closed until the organiser opens them.
   return (
     <Feedback tone="warning">
-      <div className="stack-sm">
-        <p>
-          <strong>Pendaftaran berbayar belum dapat diaktifkan.</strong> Kompetisi yang sudah terbit
-          tetap tayang dan tidak diturunkan. Yang tertahan hanya kemampuan memungut biaya
-          pendaftaran baru.
-        </p>
-        <ul className="stack-xs">
+      <details className="reading-fold readiness-fold">
+        <summary>
+          <span>
+            <strong>Pendaftaran berbayar belum dapat diaktifkan.</strong> Lomba yang terbit tetap
+            tayang dan tidak diturunkan.
+          </span>
+          <span className="reading-fold-chevron" aria-hidden="true" />
+        </summary>
+        <ul className="readiness-fold-reasons">
           {blockers.map((blocker) => (
             <li key={blocker}>
               {ACTIONS[blocker].what} {ACTIONS[blocker].action}
             </li>
           ))}
         </ul>
-      </div>
+      </details>
     </Feedback>
   );
 }

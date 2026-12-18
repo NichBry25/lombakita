@@ -35,14 +35,12 @@ describe("EmptyState", () => {
       <EmptyState
         kind="not-found"
         titleIsPageHeading
-        title="Kompetisi tidak ditemukan"
-        description="Data kompetisi tidak dapat dimuat."
+        title="Lomba tidak ditemukan"
+        description="Data lomba tidak dapat dimuat."
       />,
     );
 
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Kompetisi tidak ditemukan" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Lomba tidak ditemukan" })).toBeTruthy();
   });
 
   it("carries no live region of its own", () => {
@@ -58,13 +56,13 @@ describe("EmptyState", () => {
       render(
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada kompetisi tersimpan"
-          description="Simpan kompetisi."
-          action={{ label: "Jelajahi kompetisi", href: "/competitions" }}
+          title="Belum ada lomba tersimpan"
+          description="Simpan lomba."
+          action={{ label: "Jelajahi lomba", href: "/competitions" }}
         />,
       );
 
-      const link = screen.getByRole("link", { name: "Jelajahi kompetisi" });
+      const link = screen.getByRole("link", { name: "Jelajahi lomba" });
       expect(link.getAttribute("href")).toBe("/competitions");
       expect(link.getAttribute("data-variant")).toBe("primary");
     });
@@ -89,7 +87,7 @@ describe("EmptyState", () => {
         <EmptyState
           kind="nothing-yet"
           size="compact"
-          title="Belum ada kompetisi"
+          title="Belum ada lomba"
           description="Draf akan muncul di sini."
           action={{ label: "Buat draf pertama", href: "/new" }}
         />,
@@ -106,7 +104,7 @@ describe("EmptyState", () => {
         <EmptyState
           kind="no-match"
           size="compact"
-          title="Belum ada kompetisi yang cocok"
+          title="Belum ada lomba yang cocok"
           description="Coba pilih status lain."
           action={{ label: "Tampilkan semua", onSelect }}
         />,

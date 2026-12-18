@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
-  Card,
+  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -13,6 +13,10 @@ import {
   FormLabelText,
   FormTextarea,
   FormTextareaWithLimit,
+  Icon,
+  IconButton,
+  IconButtonLink,
+  Pagination,
   Skeleton,
   Table,
   focusFirstInvalidField,
@@ -32,6 +36,10 @@ import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verif
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionType, InstitutionVerificationStatus } from "@/server/db/schema";
 import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verification-requirements";
+import { QueueCard } from "./queue-card";
+import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
+import { WaitingBadge } from "./waiting-badge";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // The tick queue as its route answers it. JSON carries the dates as ISO strings.
 export type TickQueueClosureItem = { cause: "staff" | "automatic"; closedInstitutionId: string };
@@ -119,7 +127,10 @@ type SubmissionDetail = {
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: TickQueueItems };
+  // url is the read the entries came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: TickQueueItems; total: number; url: string; loadedAt: Date };
+
+type TickQueuePage = { items: TickQueueItems; total: number };
 
 type DecisionRequest = {
   url: string;
@@ -161,26 +172,27 @@ const REQUIRE_PROOF_FALLBACK = "Bukti nama gagal diminta. Coba lagi.";
 const REVOKE_FALLBACK = "Centang gagal dicabut. Coba lagi.";
 
 const APPROVED_TRUSTED_MESSAGE =
-  "Disetujui. Ruang kerja ini kini mendapat centang dan pengirimnya tepercaya.";
-const APPROVED_MESSAGE = "Disetujui. Ruang kerja ini kini mendapat centang.";
+  "Disetujui. Institusi ini kini mendapat centang dan pengirimnya tepercaya.";
+const APPROVED_MESSAGE = "Disetujui. Institusi ini kini mendapat centang.";
 const TURNED_DOWN_MESSAGE = "Permintaan ditolak dan keluar dari antrean.";
 const NAME_OK_MESSAGE = "Nama ditandai sesuai.";
 const REQUIRE_PROOF_MESSAGE = "Bukti nama diminta. Batasnya 28 hari dari sekarang.";
 const REVOKE_MESSAGE = "Centang dicabut.";
 
-const NAME_OK_SENTENCE = "Centang tetap ada, dan kompetisi berbayar ruang kerja ini dapat tayang.";
+const NAME_OK_SENTENCE = "Centang tetap ada, dan lomba berbayar institusi ini dapat tayang.";
 const REQUIRE_PROOF_SENTENCE =
   "Pemilik punya 28 hari untuk mengirim bukti nama lewat dokumen. Jika tidak ada bukti, centang hilang pada hari ke-29.";
 const REVOKE_SENTENCE =
-  "Ruang kerja ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
+  "Institusi ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
 
 const TRUSTED_ON_APPROVAL_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
-const NOT_TRUSTED_ON_APPROVAL_NOTE = "Persetujuan ini tidak membuat pengirim menjadi tepercaya.";
+const LINK_COPIED_MESSAGE = "Tautan disalin.";
+const LINK_COPY_FAILED_MESSAGE = "Tautan gagal disalin. Salin dengan tangan.";
 const LAST_LEFT_VERIFIED_HEADING = "Terakhir kehilangan centang";
 const SIBLING_CLOSED_BY_STAFF =
-  "Ruang kerja lain milik pemilik yang sama dicabut centangnya oleh staf.";
+  "Institusi lain milik pemilik yang sama dicabut centangnya oleh staf.";
 const SIBLING_CLOSED_AUTOMATICALLY =
-  "Ruang kerja lain milik pemilik yang sama kehilangan centang secara otomatis.";
+  "Institusi lain milik pemilik yang sama kehilangan centang secara otomatis.";
 
 const DOCUMENT_COLUMNS: readonly TableColumn[] = [
   { key: "type", header: "Tipe", kind: "name" },
@@ -188,9 +200,11 @@ const DOCUMENT_COLUMNS: readonly TableColumn[] = [
   { key: "format", header: "Format", kind: "text" },
 ];
 
-const queueStateOf = (items: TickQueueItems | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+// The moment is taken here, when the answer arrives, so the waiting days of every card agree and a
+// render stays pure.
+const queueStateOf = (loaded: TickQueuePage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
 // The one place a refusal of any decision of this queue becomes the operator's words.
@@ -210,15 +224,17 @@ const siblingSentenceOf = (cause: TickQueueClosureItem["cause"]): string =>
 const approvalMessageOf = (trustedSubmitter: boolean | undefined): string =>
   trustedSubmitter === true ? APPROVED_TRUSTED_MESSAGE : APPROVED_MESSAGE;
 
-const paidDraftSentenceOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>): string => {
+const paidDraftRowOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>) => {
   const fee = formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR");
-  return `Kompetisi berbayar: ${draft.title}, ${fee}.`;
+  return { label: "Lomba berbayar", value: `${draft.title} · ${fee}` };
 };
 
-const nameCheckReasonLineOf = (item: TickNameCheckItem): string | null => {
-  if (item.paidDraft !== null) return paidDraftSentenceOf(item.paidDraft);
-  if (item.reportedCompetition !== null) return `Dilaporkan: ${item.reportedCompetition.title}`;
-  return null;
+const nameCheckReasonRowsOf = (item: TickNameCheckItem) => {
+  if (item.paidDraft !== null) return [paidDraftRowOf(item.paidDraft)];
+  if (item.reportedCompetition !== null) {
+    return [{ label: "Lomba dilaporkan", value: item.reportedCompetition.title }];
+  }
+  return [];
 };
 
 function ReviewPanelBody({
@@ -406,38 +422,6 @@ function ReasonForm({
   );
 }
 
-function RequestBadge({ overdue }: { overdue: boolean }) {
-  return overdue ? (
-    <span className="status-badge" data-status="overdue">
-      Terlambat
-    </span>
-  ) : (
-    <span className="status-badge" data-status="awaiting">
-      Menunggu
-    </span>
-  );
-}
-
-function WorkspaceHeading({
-  displayName,
-  slug,
-  trailing,
-}: {
-  displayName: string;
-  slug: string;
-  trailing?: ReactNode;
-}) {
-  return (
-    <div className="section-heading">
-      <div>
-        <h3>{displayName}</h3>
-        <p className="muted-copy">{slug}</p>
-      </div>
-      {trailing}
-    </div>
-  );
-}
-
 function SiblingClosures({ closures }: { closures: TickQueueClosureItem[] }) {
   if (closures.length === 0) return null;
   return (
@@ -464,53 +448,122 @@ function LastLeftVerified({ entry }: { entry: NonNullable<TickRequestItem["lastL
   );
 }
 
-function InstagramInstruction({
+const REQUEST_PATH_LABELS: Record<TickRequestItem["requestedPath"], string> = {
+  instagram: "Verifikasi lewat Instagram",
+  documents: "Verifikasi lewat dokumen",
+};
+
+const requestMetaLineOf = (item: TickRequestItem): string =>
+  [item.institutionSlug, REQUEST_PATH_LABELS[item.requestedPath]].join(" · ");
+
+function InstagramSteps({
+  institutionDisplayName,
   pageUrl,
   instagramUrl,
 }: {
+  institutionDisplayName: string;
   pageUrl: string;
   instagramUrl: string;
 }) {
+  const { addToast } = useToast();
+
+  const copyPageUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(pageUrl);
+      addToast({ type: "success", message: LINK_COPIED_MESSAGE });
+    } catch {
+      addToast({ type: "error", message: LINK_COPY_FAILED_MESSAGE });
+    }
+  };
+
   return (
-    <p>
-      {`Cari tautan ${pageUrl} di bio `}
-      <a href={instagramUrl} target="_blank" rel="noopener noreferrer">
-        {instagramUrl}
-      </a>
-      {"."}
-    </p>
+    <>
+      <li className="queue-card-step">
+        <span className="queue-card-step-number">1</span>
+        <div className="queue-card-step-text">
+          <span className="muted-copy">Buka profil Instagram ini</span>
+          <span className="queue-card-step-value" title={instagramUrl}>
+            {instagramUrl}
+          </span>
+        </div>
+        <IconButtonLink
+          href={instagramUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          icon="link"
+          variant="outline"
+          label={`Buka profil Instagram ${institutionDisplayName}`}
+        />
+      </li>
+      <li className="queue-card-step">
+        <span className="queue-card-step-number">2</span>
+        <div className="queue-card-step-text">
+          <span className="muted-copy">Pastikan tautan ini ada di bio</span>
+          <span className="queue-card-step-value" title={pageUrl}>
+            {pageUrl}
+          </span>
+        </div>
+        <IconButton
+          icon="copy"
+          variant="outline"
+          label={`Salin tautan halaman ${institutionDisplayName}`}
+          onClick={() => void copyPageUrl()}
+        />
+      </li>
+    </>
+  );
+}
+
+function ShortenedValue({ text }: { text: string }) {
+  return (
+    <span className="queue-card-shortened" title={text}>
+      {text}
+    </span>
   );
 }
 
 const requestFactRowsOf = (item: TickRequestItem) => [
-  ...(item.submitterEmail === null ? [] : [{ label: "Submitter", value: item.submitterEmail }]),
-  { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
+  ...(item.submitterEmail === null
+    ? []
+    : [{ label: "Pengirim", value: <ShortenedValue text={item.submitterEmail} /> }]),
   ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
 ];
 
-function TickRequestCard({
-  item,
-  isOpeningReview,
-  onReview,
+function QueueCardFacts({
+  rows,
+  className = "queue-card-facts",
 }: {
-  item: TickRequestItem;
-  isOpeningReview: boolean;
-  onReview: () => void;
+  rows: { label: string; value: ReactNode }[];
+  className?: string;
 }) {
+  if (rows.length === 0) return null;
+  return <DetailList rows={rows} layout="stacked" className={className} />;
+}
+
+const HEADER_PAIRS_CLASS = "queue-card-facts queue-card-pairs";
+
+function TickRequestMain({ item }: { item: TickRequestItem }) {
+  const factRows = requestFactRowsOf(item);
+  const showsInstagramSteps = item.requestedPath === "instagram" && item.instagramUrl !== null;
+  const showsRow = showsInstagramSteps || factRows.length > 0;
   return (
-    <Card as="li" className="content-section stack-md">
-      <WorkspaceHeading
-        displayName={item.institutionDisplayName}
-        slug={item.institutionSlug}
-        trailing={<RequestBadge overdue={item.overdue} />}
-      />
-      {item.requestedPath === "instagram" && item.instagramUrl !== null ? (
-        <InstagramInstruction pageUrl={item.pageUrl} instagramUrl={item.instagramUrl} />
+    <>
+      {showsRow ? (
+        <ul className="queue-card-row">
+          {showsInstagramSteps && item.instagramUrl !== null ? (
+            <InstagramSteps
+              institutionDisplayName={item.institutionDisplayName}
+              pageUrl={item.pageUrl}
+              instagramUrl={item.instagramUrl}
+            />
+          ) : null}
+          {factRows.map((row) => (
+            <li key={row.label} className="queue-card-row-part">
+              <QueueCardFacts rows={[row]} />
+            </li>
+          ))}
+        </ul>
       ) : null}
-      <DetailList rows={requestFactRowsOf(item)} />
-      <p className="muted-copy">
-        {item.submitterWouldBeTrusted ? TRUSTED_ON_APPROVAL_NOTE : NOT_TRUSTED_ON_APPROVAL_NOTE}
-      </p>
       {item.closure !== null ? (
         <Feedback tone="warning">
           <p>{closureSentenceOf(item.closure.cause)}</p>
@@ -518,57 +571,120 @@ function TickRequestCard({
       ) : null}
       {item.lastLeftVerified !== null ? <LastLeftVerified entry={item.lastLeftVerified} /> : null}
       <SiblingClosures closures={item.siblingClosures} />
-      <div className="record-actions">
-        <Button type="button" size="sm" loading={isOpeningReview} onClick={onReview}>
-          Tinjau
-        </Button>
-      </div>
-    </Card>
+    </>
   );
 }
 
+function TickRequestStatus({ item, now }: { item: TickRequestItem; now: Date }) {
+  const waitingDays = waitingDaysOf(item.submittedAt, now);
+  return (
+    <>
+      <WaitingBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
+      <p>
+        {"Dikirim "}
+        <strong>
+          <LocalDate value={item.submittedAt} format="shortDateTime" />
+        </strong>
+      </p>
+    </>
+  );
+}
+
+function TickRequestCard({
+  item,
+  now,
+  isOpeningReview,
+  onReview,
+}: {
+  item: TickRequestItem;
+  now: Date;
+  isOpeningReview: boolean;
+  onReview: () => void;
+}) {
+  return (
+    <QueueCard
+      title={item.institutionDisplayName}
+      meta={requestMetaLineOf(item)}
+      main={<TickRequestMain item={item} />}
+      status={<TickRequestStatus item={item} now={now} />}
+      actions={
+        <>
+          {item.submitterWouldBeTrusted ? (
+            <p className="queue-card-note-line">
+              <Icon name="info" />
+              {TRUSTED_ON_APPROVAL_NOTE}
+            </p>
+          ) : null}
+          <Button type="button" size="sm" loading={isOpeningReview} onClick={onReview}>
+            Tinjau
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
+const nameCheckFactRowsOf = (item: TickNameCheckItem) => [
+  ...(item.tickDomain === null ? [] : [{ label: "Domain centang", value: item.tickDomain }]),
+  ...(item.ownerEmailDomains.length === 0
+    ? []
+    : [{ label: "Domain Email organisasi pemilik", value: item.ownerEmailDomains.join(", ") }]),
+  ...nameCheckReasonRowsOf(item),
+];
+
 function TickNameCheckCard({
   item,
+  now,
   onRevoke,
   onRequireProof,
   onNameOk,
 }: {
   item: TickNameCheckItem;
+  now: Date;
   onRevoke: () => void;
   onRequireProof: () => void;
   onNameOk: () => void;
 }) {
-  const factRows = [
-    ...(item.tickDomain === null ? [] : [{ label: "Domain centang", value: item.tickDomain }]),
-    ...(item.ownerEmailDomains.length === 0
-      ? []
-      : [
-          {
-            label: "Domain Email organisasi pemilik",
-            value: item.ownerEmailDomains.join(", "),
-          },
-        ]),
-    { label: "Menunggu sejak", value: <LocalDate value={item.since} format="longDate" /> },
-  ];
-  const reasonLine = nameCheckReasonLineOf(item);
+  const waitingDays = waitingDaysOf(item.since, now);
   return (
-    <Card as="li" className="content-section stack-md">
-      <WorkspaceHeading displayName={item.institutionDisplayName} slug={item.institutionSlug} />
-      <DetailList rows={factRows} />
-      {reasonLine === null ? null : <p className="muted-copy">{reasonLine}</p>}
-      <SiblingClosures closures={item.siblingClosures} />
-      <div className="record-actions">
-        <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
-          Cabut centang
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onRequireProof}>
-          Minta bukti nama
-        </Button>
-        <Button type="button" size="sm" onClick={onNameOk}>
-          Nama sesuai
-        </Button>
-      </div>
-    </Card>
+    <QueueCard
+      title={item.institutionDisplayName}
+      meta={item.institutionSlug}
+      headerAside={
+        <QueueCardFacts rows={nameCheckFactRowsOf(item)} className={HEADER_PAIRS_CLASS} />
+      }
+      main={
+        item.siblingClosures.length === 0 ? null : (
+          <SiblingClosures closures={item.siblingClosures} />
+        )
+      }
+      status={
+        <>
+          <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays)} />
+          <p>
+            {"Menunggu sejak "}
+            <strong>
+              <LocalDate value={item.since} format="shortDate" />
+            </strong>
+          </p>
+        </>
+      }
+      actions={
+        <>
+          <div className="queue-card-destructive">
+            <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
+              Cabut centang
+            </Button>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onRequireProof}>
+            Minta bukti nama
+          </Button>
+          <Button type="button" size="sm" leadingIcon={<Icon name="check" />} onClick={onNameOk}>
+            Nama sesuai
+          </Button>
+        </>
+      }
+    />
   );
 }
 
@@ -581,23 +697,29 @@ function TickProofCard({
   onRevoke: () => void;
   onNameOk: () => void;
 }) {
+  const rows = [
+    { label: "Batas bukti", value: <LocalDate value={item.nameProofDueAt} format="shortDate" /> },
+    ...(item.reminded ? [{ label: "Pengingat", value: "Terkirim" }] : []),
+  ];
   return (
-    <Card as="li" className="content-section stack-md">
-      <WorkspaceHeading displayName={item.institutionDisplayName} slug={item.institutionSlug} />
-      <p className="muted-copy">
-        {"Batas bukti "}
-        <LocalDate value={item.nameProofDueAt} format="longDate" />
-      </p>
-      {item.reminded ? <p className="muted-copy">Pengingat terkirim</p> : null}
-      <div className="record-actions">
-        <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
-          Cabut centang
-        </Button>
-        <Button type="button" size="sm" onClick={onNameOk}>
-          Nama sesuai
-        </Button>
-      </div>
-    </Card>
+    <QueueCard
+      title={item.institutionDisplayName}
+      meta={item.institutionSlug}
+      headerAside={<QueueCardFacts rows={rows} className={HEADER_PAIRS_CLASS} />}
+      status={null}
+      actions={
+        <>
+          <div className="queue-card-destructive">
+            <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
+              Cabut centang
+            </Button>
+          </div>
+          <Button type="button" size="sm" onClick={onNameOk}>
+            Nama sesuai
+          </Button>
+        </>
+      }
+    />
   );
 }
 
@@ -627,45 +749,71 @@ function TickSection({
   );
 }
 
+const ALL_REQUESTS_HREF = "/admin/host-checks/centang/permintaan";
+
+const queueUrlOf = (
+  section: TickQueueSection | undefined,
+  page: number,
+  institutionSlug: string | undefined,
+): string => {
+  if (section === undefined) return QUEUE_URL;
+  const params = new URLSearchParams({ section, page: String(page) });
+  if (institutionSlug !== undefined) params.set("institution", institutionSlug);
+  return `${QUEUE_URL}?${params}`;
+};
+
 // The staff Centang queue: tick requests, name checks and running name proofs, each decided
 // through its own route.
-export function TickQueue() {
+// The three lists of the Centang queue, each on its own page.
+export type TickQueueSection = "requests" | "nameChecks" | "runningProofs";
+
+export function TickQueue({
+  section,
+  institutionSlug,
+}: {
+  section?: TickQueueSection;
+  // Narrows the list of requests to the one waiting request of this institution.
+  institutionSlug?: string;
+} = {}) {
   const { addToast } = useToast();
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const queueUrl = queueUrlOf(section, page, institutionSlug);
 
-  // Reads the queue, or answers null after a toast. It sets no state, so the mount effect and the
-  // reload can both await it.
-  const fetchTickQueue = useCallback(async (): Promise<TickQueueItems | null> => {
+  // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
+  // It sets no state, so the mount effect and the reload can both await it.
+  const fetchTickQueue = useCallback(async (): Promise<TickQueuePage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { tickQueue: TickQueueItems };
-      return payload.tickQueue;
+      const payload = (await response.json()) as { tickQueue: TickQueueItems; total?: number };
+      return { items: payload.tickQueue, total: payload.total ?? 0 };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchTickQueue()));
-  }, [fetchTickQueue]);
+    const loaded = await fetchTickQueue();
+    setQueue(queueStateOf(loaded, queueUrl));
+  }, [fetchTickQueue, queueUrl]);
 
   useEffect(() => {
     let active = true;
-    void fetchTickQueue().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchTickQueue().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchTickQueue]);
+  }, [fetchTickQueue, queueUrl]);
 
   const openReview = async (submissionId: string) => {
     setOpeningReviewId(submissionId);
@@ -801,7 +949,7 @@ export function TickQueue() {
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -828,40 +976,73 @@ export function TickQueue() {
   }
 
   const { requests, nameChecks, runningProofs } = queue.items;
+  const now = queue.loadedAt;
+  // A decision can empty the last page of a list, so the list steps back to the page before it.
+  const shownCount = section === undefined ? 1 : queue.items[section].length;
+  if (shownCount === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
+  // Without a section the queue shows every list, as a test of one card needs it.
+  const shows = (list: TickQueueSection): boolean => section === undefined || section === list;
 
   return (
     <div className="stack-md">
-      <TickSection title="Permintaan centang" isEmpty={requests.length === 0}>
-        {requests.map((item) => (
-          <TickRequestCard
-            key={item.submissionId}
-            item={item}
-            isOpeningReview={openingReviewId === item.submissionId}
-            onReview={() => void openReview(item.submissionId)}
-          />
-        ))}
-      </TickSection>
-      <TickSection title="Pemeriksaan nama" isEmpty={nameChecks.length === 0}>
-        {nameChecks.map((item) => (
-          <TickNameCheckCard
-            key={item.institutionId}
-            item={item}
-            onRevoke={() => openRevoke(item.institutionId)}
-            onRequireProof={() => openRequireProof(item.institutionId)}
-            onNameOk={() => openNameOk(item.institutionId, false)}
-          />
-        ))}
-      </TickSection>
-      <TickSection title="Bukti nama berjalan" isEmpty={runningProofs.length === 0}>
-        {runningProofs.map((item) => (
-          <TickProofCard
-            key={item.institutionId}
-            item={item}
-            onRevoke={() => openRevoke(item.institutionId)}
-            onNameOk={() => openNameOk(item.institutionId, true)}
-          />
-        ))}
-      </TickSection>
+      {institutionSlug === undefined ? null : (
+        <p className="search-result-line" role="status">
+          {`Permintaan centang dari ${institutionSlug}`}
+          <ButtonLink href={ALL_REQUESTS_HREF} variant="link" size="sm">
+            Tampilkan semua
+          </ButtonLink>
+        </p>
+      )}
+      {shows("requests") ? (
+        <TickSection title="Permintaan centang" isEmpty={requests.length === 0}>
+          {requests.map((item) => (
+            <TickRequestCard
+              key={item.submissionId}
+              item={item}
+              now={now}
+              isOpeningReview={openingReviewId === item.submissionId}
+              onReview={() => void openReview(item.submissionId)}
+            />
+          ))}
+        </TickSection>
+      ) : null}
+      {shows("nameChecks") ? (
+        <TickSection title="Pemeriksaan nama" isEmpty={nameChecks.length === 0}>
+          {nameChecks.map((item) => (
+            <TickNameCheckCard
+              key={item.institutionId}
+              item={item}
+              now={now}
+              onRevoke={() => openRevoke(item.institutionId)}
+              onRequireProof={() => openRequireProof(item.institutionId)}
+              onNameOk={() => openNameOk(item.institutionId, false)}
+            />
+          ))}
+        </TickSection>
+      ) : null}
+      {shows("runningProofs") ? (
+        <TickSection title="Bukti nama berjalan" isEmpty={runningProofs.length === 0}>
+          {runningProofs.map((item) => (
+            <TickProofCard
+              key={item.institutionId}
+              item={item}
+              onRevoke={() => openRevoke(item.institutionId)}
+              onNameOk={() => openNameOk(item.institutionId, true)}
+            />
+          ))}
+        </TickSection>
+      ) : null}
+      {section === undefined ? null : (
+        <Pagination
+          page={page}
+          totalPages={queuePageCountOf(queue.total)}
+          label="Halaman antrean centang"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import {
   type HeaderProfiles,
 } from "@/components/navigation/header-dashboards";
 
-type SignedInKind = "participant" | "platform_ops" | "other_operational";
+type SignedInKind = "participant" | "platform_ops" | "finance_ops" | "other_operational";
 
 type HeaderPhoneSheetProps = {
   isOpen: boolean;
@@ -115,6 +115,18 @@ export function HeaderPhoneSheet({
             </Link>
           </div>
         ) : null}
+        {signedIn === "finance_ops" ? (
+          <div className="header-sheet-group">
+            <Link
+              href="/finance"
+              className="header-sheet-row"
+              aria-current={pathname.startsWith("/finance") ? "page" : undefined}
+              onClick={closeAfterLink}
+            >
+              Finance Operations
+            </Link>
+          </div>
+        ) : null}
         {signedIn !== null ? (
           <div className="header-sheet-group">
             <Link
@@ -124,6 +136,14 @@ export function HeaderPhoneSheet({
               onClick={closeAfterLink}
             >
               Profil
+            </Link>
+            <Link
+              href="/auth/change-password"
+              className="header-sheet-row"
+              aria-current={pathname.startsWith("/auth/change-password") ? "page" : undefined}
+              onClick={closeAfterLink}
+            >
+              Ubah Password
             </Link>
             <button
               type="button"

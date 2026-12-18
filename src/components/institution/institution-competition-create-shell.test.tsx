@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
 import { InstitutionCompetitionCreateShell } from "./institution-competition-create-shell";
 
 const CREATED = { id: "comp_new", slug: "lomba-baru-2026" };
+const NEEDS_TITLE_AND_TOPIC = "Isi Judul dan pilih minimal satu topik terlebih dahulu.";
 const STEP_URL = "/institution/institusi-contoh/competitions/lomba-baru-2026/edit?langkah=";
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -53,8 +54,13 @@ const mountAndTypeTitle = () => {
   fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Lomba Baru 2026" } });
 };
 
-const pick = (label: RegExp | string) => {
-  fireEvent.click(screen.getByRole("checkbox", { name: label }));
+const document_input = () => document.getElementById("repost-image-input") as HTMLInputElement;
+
+// The topic list stays in the DOM while it is closed, so its options are found with hidden.
+const topicOption = (label: string) => screen.getByRole("option", { name: label, hidden: true });
+
+const pick = (label: string) => {
+  fireEvent.click(topicOption(label));
 };
 
 describe("InstitutionCompetitionCreateShell", () => {
@@ -79,18 +85,18 @@ describe("InstitutionCompetitionCreateShell", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("shows Pilih minimal satu topik. and sends no request when no topic is picked", async () => {
+  it("asks for the Judul and a topic and sends no request when no topic is picked", async () => {
     stubCreate();
 
     mountAndTypeTitle();
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    expect(await screen.findByText("Pilih minimal satu topik.")).toBeTruthy();
+    expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
     expect(requestLog).toEqual([]);
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("disables the other chips and shows Maksimal 5 topik. after 5 picks", () => {
+  it("counts 5/5 and refuses a sixth topic after 5 picks", () => {
     stubCreate();
 
     mountAndTypeTitle();
@@ -100,48 +106,242 @@ describe("InstitutionCompetitionCreateShell", () => {
     pick("Film");
     pick("Fotografi");
 
-    expect(screen.getByText("Maksimal 5 topik.")).toBeTruthy();
-    expect((screen.getByRole("checkbox", { name: "Bisnis" }) as HTMLInputElement).disabled).toBe(
-      true,
-    );
-    expect((screen.getByRole("checkbox", { name: /^Hukum/ }) as HTMLInputElement).disabled).toBe(
-      false,
-    );
+    expect(screen.getByText("5/5")).toBeTruthy();
+    expect(topicOption("Bisnis").getAttribute("aria-disabled")).toBe("true");
+    expect(topicOption("Hukum").getAttribute("aria-disabled")).toBeNull();
   });
 
-  it("keeps Isi dari poster atau buku panduan out of the action bar and Lanjut in it", () => {
+  it("shows step 1 as the edit form does: the step list, then the cards in the order of a draft", () => {
     stubCreate();
 
     mountAndTypeTitle();
 
-    const reader = screen.getByRole("button", { name: "Isi dari poster atau buku panduan" });
-    const next = screen.getByRole("button", { name: "Lanjut" });
-    const actionBar = next.closest(".form-action-bar");
-    expect(actionBar).not.toBeNull();
-    expect(actionBar?.contains(reader)).toBe(false);
+    const stepList = screen.getByRole("navigation", { name: "Langkah lomba" });
+    const stepNames = [...stepList.querySelectorAll(".competition-edit-nav-label")].map(
+      (label) => label.textContent,
+    );
+    expect(stepNames).toHaveLength(5);
+    expect(stepList.querySelector('[aria-current="step"]')?.textContent).toContain(stepNames[0]);
+    // The later steps open once the draft is saved, so none of them is a link yet.
+    expect(stepList.querySelectorAll("a.competition-edit-nav-step")).toHaveLength(0);
+    expect(
+      [...stepList.querySelectorAll(".competition-edit-nav-section")].map((link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]),
+    ).toEqual([
+      ["Informasi utama", "#informasi-utama"],
+      ["Dokumen lomba", "#dokumen-kompetisi"],
+      ["Kontak panitia", "#kontak-peserta"],
+    ]);
+
+    const cardHeadings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(cardHeadings).toEqual(["Informasi utama", "Dokumen lomba", "Kontak panitia"]);
+    expect(
+      document.getElementById("informasi-utama")?.contains(screen.getByLabelText(/Judul/)),
+    ).toBe(true);
   });
 
-  it("creates the draft with the same request and opens step 1 with the reader open", async () => {
+  it("no longer offers Isi dari poster atau buku panduan, and keeps only Lanjut in the action bar", () => {
     stubCreate();
 
+    mountAndTypeTitle();
+
+    expect(screen.queryByRole("button", { name: "Isi dari poster atau buku panduan" })).toBeNull();
+    const actionBar = screen.getByRole("button", { name: "Lanjut" }).closest(".form-action-bar");
+    expect(actionBar).not.toBeNull();
+    const cardButtons = [
+      screen.getByRole("button", { name: "Unggah buku panduan" }),
+      screen.getByRole("button", { name: "Isi kontak panitia" }),
+    ];
+    for (const button of cardButtons) expect(actionBar?.contains(button)).toBe(false);
+  });
+
+  it.each([
+    ["Unggah buku panduan", "1&baca=1#dokumen-kompetisi"],
+    ["Isi kontak panitia", "1#kontak-peserta"],
+  ])(
+    "saves the draft from %s with the same request and opens that card of step 1",
+    async (name, target) => {
+      stubCreate();
+
+      mountAndTypeTitle();
+      pick("Hukum");
+      fireEvent.click(screen.getByRole("button", { name }));
+
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}${target}`));
+      expect(requestLog).toEqual(["POST /api/v1/competitions"]);
+      expect(requestBodies[0]).toMatchObject({ title: "Lomba Baru 2026", topics: ["law"] });
+    },
+  );
+
+  it.each(["Unggah buku panduan", "Isi kontak panitia"])(
+    "sends no request from %s when no topic is picked",
+    async (name) => {
+      stubCreate();
+
+      mountAndTypeTitle();
+      fireEvent.click(screen.getByRole("button", { name }));
+
+      expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
+      expect(requestLog).toEqual([]);
+      expect(mockReplace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uploads the first poster on this screen, which saves the draft, then opens the reader over it", async () => {
+    const UPLOAD_URL = "https://storage.test/upload";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requestLog.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/v1/competitions") return jsonResponse(201, { competition: CREATED });
+        if (url.endsWith("/image-upload-url")) {
+          return jsonResponse(200, { uploadUrl: UPLOAD_URL, fileKey: "key-1" });
+        }
+        if (url === UPLOAD_URL) return new Response(null, { status: 200 });
+        return jsonResponse(201, { image: { id: "image-1", previewUrl: null } });
+      }),
+    );
     mountAndTypeTitle();
     pick("Hukum");
-    fireEvent.click(screen.getByRole("button", { name: "Isi dari poster atau buku panduan" }));
 
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}1&baca=1`));
-    expect(requestLog).toEqual(["POST /api/v1/competitions"]);
-    expect(requestBodies[0]).toMatchObject({ title: "Lomba Baru 2026", topics: ["law"] });
+    const poster = new File(["x"], "poster.png", { type: "image/png" });
+    fireEvent.change(document.getElementById("repost-image-input") as HTMLInputElement, {
+      target: { files: [poster] },
+    });
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}1&baca=1#dokumen-kompetisi`),
+    );
+    expect(requestLog).toEqual([
+      "POST /api/v1/competitions",
+      "POST /api/v1/competitions/comp_new/image-upload-url",
+      `PUT ${UPLOAD_URL}`,
+      "POST /api/v1/competitions/comp_new/images",
+    ]);
   });
 
-  it("sends no request from the reader button when no topic is picked", async () => {
+  describe("after a poster made the draft and its upload failed", () => {
+    const RENAMED = { id: "comp_new", slug: "lomba-esai-nasional-2026" };
+
+    const stubFailedUpload = () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          requestLog.push(`${init?.method ?? "GET"} ${url}`);
+          requestBodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+          if (url === "/api/v1/competitions") return jsonResponse(201, { competition: CREATED });
+          if (url.endsWith("/image-upload-url")) return jsonResponse(500, {});
+          if (init?.method === "PATCH") return jsonResponse(200, { competition: RENAMED });
+          return jsonResponse(200, { topics: ["law", "essay"] });
+        }),
+      );
+    };
+
+    const pickPosterThatFails = async () => {
+      const poster = new File(["x"], "poster.png", { type: "image/png" });
+      fireEvent.change(document_input(), { target: { files: [poster] } });
+      await waitFor(() =>
+        expect(requestLog).toContain("POST /api/v1/competitions/comp_new/image-upload-url"),
+      );
+    };
+
+    it("sends what was changed since, then opens the draft under its new address", async () => {
+      stubFailedUpload();
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.change(screen.getByLabelText(/Judul/), {
+        target: { value: "Lomba Esai Nasional 2026" },
+      });
+      pick("Esai");
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      await waitFor(() =>
+        expect(mockReplace).toHaveBeenCalledWith(
+          "/institution/institusi-contoh/competitions/lomba-esai-nasional-2026/edit?langkah=2",
+        ),
+      );
+      expect(requestLog.slice(2)).toEqual([
+        "PATCH /api/v1/competitions/comp_new",
+        "PUT /api/v1/competitions/comp_new/topics",
+      ]);
+      expect(requestBodies[2]).toEqual({ title: "Lomba Esai Nasional 2026" });
+      expect(requestBodies[3]).toEqual({ topics: ["law", "essay"] });
+      expect(requestLog.filter((line) => line === "POST /api/v1/competitions")).toHaveLength(1);
+    });
+
+    it("sends nothing more when nothing was changed since", async () => {
+      stubFailedUpload();
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}2`));
+      expect(requestLog).toEqual([
+        "POST /api/v1/competitions",
+        "POST /api/v1/competitions/comp_new/image-upload-url",
+      ]);
+    });
+
+    it("asks for the Judul again and stays when it was emptied", async () => {
+      stubFailedUpload();
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
+      expect(requestLog).toHaveLength(2);
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+  });
+
+  it("sends the guidebook link typed on this screen with the draft", async () => {
     stubCreate();
-
     mountAndTypeTitle();
-    fireEvent.click(screen.getByRole("button", { name: "Isi dari poster atau buku panduan" }));
+    pick("Hukum");
+    fireEvent.change(screen.getByLabelText("Tautan buku panduan"), {
+      target: { value: " https://lomba.example/panduan.pdf " },
+    });
 
-    expect(await screen.findByText("Pilih minimal satu topik.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}2`));
+    expect(requestBodies[0]).toMatchObject({ guidebookUrl: "https://lomba.example/panduan.pdf" });
+  });
+
+  it("refuses a poster file it cannot take before any draft is made", async () => {
+    stubCreate();
+    mountAndTypeTitle();
+    pick("Hukum");
+
+    const document = new File(["x"], "poster.pdf", { type: "application/pdf" });
+    fireEvent.change(document_input(), { target: { files: [document] } });
+
+    expect(await screen.findByText("Gambar harus berupa JPEG, PNG, atau WebP.")).toBeTruthy();
     expect(requestLog).toEqual([]);
-    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("asks for the Judul and a topic before a poster, and uploads nothing", async () => {
+    stubCreate();
+    mountAndTypeTitle();
+
+    const poster = new File(["x"], "poster.png", { type: "image/png" });
+    fireEvent.change(document.getElementById("repost-image-input") as HTMLInputElement, {
+      target: { files: [poster] },
+    });
+
+    expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
+    expect(requestLog).toEqual([]);
   });
 
   it("shows the server's too many refusal in words", async () => {

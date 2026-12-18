@@ -68,7 +68,7 @@ const sendCodeTo = (address: string) => {
 
 const confirmCode = async (code: string) => {
   fireEvent.change(await screen.findByLabelText(CODE_BOX_LABEL), { target: { value: code } });
-  fireEvent.click(screen.getByRole("button", { name: "Cocokkan kode" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cocokkan" }));
 };
 
 beforeEach(() => {
@@ -117,7 +117,7 @@ describe("the Email organisasi field", () => {
     await act(async () => {});
     const sendButton = () =>
       screen.getByRole("button", { name: /^Kirim ulang/ }) as HTMLButtonElement;
-    expect(sendButton().textContent).toBe("Kirim ulang dalam 60 detik");
+    expect(sendButton().getAttribute("aria-label")).toBe("Kirim ulang dalam 60 detik");
 
     for (let second = 0; second < 59; second += 1) {
       act(() => {
@@ -125,13 +125,13 @@ describe("the Email organisasi field", () => {
       });
     }
     expect(sendButton().disabled).toBe(true);
-    expect(sendButton().textContent).toBe("Kirim ulang dalam 1 detik");
+    expect(sendButton().getAttribute("aria-label")).toBe("Kirim ulang dalam 1 detik");
 
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
     expect(sendButton().disabled).toBe(false);
-    expect(sendButton().textContent).toBe("Kirim ulang kode");
+    expect(sendButton().getAttribute("aria-label")).toBe("Kirim ulang kode");
   });
 
   it("confirms the code with the expected user id and shows the confirmed address", async () => {
@@ -180,7 +180,7 @@ describe("the Email organisasi field", () => {
     );
     const sendButton = screen.getByRole("button", { name: /^Kirim/ }) as HTMLButtonElement;
     expect(sendButton.disabled).toBe(true);
-    expect(sendButton.textContent).toBe("Kirim ulang dalam 42 detik");
+    expect(sendButton.getAttribute("aria-label")).toBe("Kirim ulang dalam 42 detik");
   });
 
   it("holds the resend only for the address the code went to", async () => {
@@ -197,12 +197,12 @@ describe("the Email organisasi field", () => {
     fireEvent.change(emailBox(), { target: { value: "humas@kampus.example" } });
 
     expect(sendButton().disabled).toBe(false);
-    expect(sendButton().textContent).toBe("Kirim kode");
+    expect(sendButton().getAttribute("aria-label")).toBe("Kirim kode");
 
     fireEvent.change(emailBox(), { target: { value: "  Sekretaris@Kampus.EXAMPLE " } });
 
     expect(sendButton().disabled).toBe(true);
-    expect(sendButton().textContent?.startsWith("Kirim ulang dalam")).toBe(true);
+    expect(sendButton().getAttribute("aria-label")?.startsWith("Kirim ulang dalam")).toBe(true);
   });
 
   it("shows the send busy while the code is being sent", async () => {
@@ -223,7 +223,7 @@ describe("the Email organisasi field", () => {
     sendCodeTo(ADDRESS);
     await confirmCode("123456");
 
-    const confirmButton = screen.getByRole("button", { name: "Cocokkan kode" });
+    const confirmButton = screen.getByRole("button", { name: "Cocokkan" });
     await waitFor(() => expect(confirmButton.getAttribute("aria-busy")).toBe("true"));
   });
 

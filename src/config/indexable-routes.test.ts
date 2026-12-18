@@ -27,7 +27,6 @@ const MUST_BE_WITHHELD = [
   "/auth/signup",
   "/auth/sign-in",
   "/auth/mfa/challenge",
-  "/protected",
   "/suspended",
   "/dev/primitives",
   "/admin",

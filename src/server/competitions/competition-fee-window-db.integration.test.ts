@@ -251,8 +251,8 @@ const createHostedDraft = async (tx: Tx, workspace: VerifiedWorkspace): Promise<
     workspace.ownerUserId,
     {
       institutionSlug: workspace.slug,
-      title: `Kompetisi ${uniqueSuffix()}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${uniqueSuffix()}`,
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -554,7 +554,7 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
           body: {
             error: {
               code: "competition_fee_locked_after_publish",
-              message: "Biaya pendaftaran tidak dapat diubah setelah kompetisi terbit.",
+              message: "Biaya pendaftaran tidak dapat diubah setelah lomba terbit.",
               details: { fields: ["feeAmount"] },
             },
           },

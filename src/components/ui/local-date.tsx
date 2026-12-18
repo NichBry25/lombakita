@@ -19,3 +19,12 @@ export function LocalDate({ value, format }: { value: Date | string; format: Dat
   if (!isValid) return <>—</>;
   return <time dateTime={date.toISOString()}>{text}</time>;
 }
+
+// "30 Sep 2026 pukul 19.46", as the competition detail page writes a date and its time.
+export function ShortDateWithTime({ value }: { value: Date | string }) {
+  return (
+    <>
+      <LocalDate value={value} format="shortDate" /> <LocalDate value={value} format="timeOfDay" />
+    </>
+  );
+}

@@ -1,90 +1,52 @@
-import {
-  EmptyState,
-  PageHeader,
-  Table,
-  type TableColumn,
-  type TableRowData,
-} from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
+import { FormActionBar, IconButtonLink, PageHeader } from "@/components/ui";
 import { listFeeRules } from "@/server/finance/fee-rule-service";
-import { FeeRuleForm } from "./fee-rule-form";
-import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
+import type { FeeRuleListEntry } from "@/server/finance/fee-rule-service";
+import { selectActiveFeeRules } from "./active-fee-rules";
+import { FeeRuleTables, type FeeRuleRow } from "./fee-rule-tables";
 import { requireRolePage } from "@/server/auth/page-guard";
 
-const RULE_COLUMNS: readonly TableColumn[] = [
-  { key: "scope", header: "Cakupan", kind: "name" },
-  { key: "rate", header: "Tarif", kind: "number" },
-  { key: "flatAmount", header: "Biaya tetap", kind: "number" },
-  { key: "minimum", header: "Minimum", kind: "number" },
-  { key: "maximum", header: "Maksimum", kind: "number" },
-  { key: "from", header: "Mulai", kind: "date" },
-  { key: "to", header: "Sampai", kind: "date" },
-];
+const toFeeRuleRow = (rule: FeeRuleListEntry): FeeRuleRow => ({
+  id: rule.id,
+  scope: rule.institutionId === null ? "Global" : (rule.institutionSlug ?? rule.institutionId),
+  isGlobal: rule.institutionId === null,
+  basisPoints: rule.basisPoints,
+  flatAmount: rule.flatAmount,
+  minimumFeeAmount: rule.minimumFeeAmount,
+  maximumFeeAmount: rule.maximumFeeAmount,
+  currency: rule.currency,
+  effectiveFrom: rule.effectiveFrom.toISOString(),
+  effectiveTo: rule.effectiveTo === null ? null : rule.effectiveTo.toISOString(),
+});
 
 export default async function AdminFeeRulesPage() {
   await requireRolePage("platform_ops", { callbackPath: "/admin/fee-rules" });
 
   const rules = await listFeeRules();
-
-  const ruleRows: TableRowData[] = rules.map((rule) => ({
-    key: rule.id,
-    cells: {
-      scope: rule.institutionId === null ? "Global" : (rule.institutionSlug ?? rule.institutionId),
-      rate: formatBasisPoints(rule.basisPoints),
-      flatAmount: formatMinorUnits(rule.flatAmount, rule.currency),
-      minimum:
-        rule.minimumFeeAmount === null
-          ? null
-          : formatMinorUnits(rule.minimumFeeAmount, rule.currency),
-      maximum:
-        rule.maximumFeeAmount === null
-          ? null
-          : formatMinorUnits(rule.maximumFeeAmount, rule.currency),
-      from: <LocalDate value={rule.effectiveFrom} format="shortDate" />,
-      to:
-        rule.effectiveTo === null ? null : (
-          <LocalDate value={rule.effectiveTo} format="shortDate" />
-        ),
-    },
-  }));
+  const active = selectActiveFeeRules(rules, new Date());
+  const activeRules = [...(active.global === null ? [] : [active.global]), ...active.institutions];
 
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
         title="Aturan biaya platform"
-        description="Tarif komisi platform, berlaku per tanggal. Aturan tidak pernah diubah. Tarif baru dicatat sebagai aturan baru yang menggantikan aturan lama sejak tanggal berlakunya."
-        titleMark={
-          rules.length > 0 ? (
-            <span className="status-badge data-text">{rules.length} aturan</span>
-          ) : null
-        }
+        description="Tarif komisi platform, berlaku per tanggal. Tarif baru dicatat sebagai aturan baru yang menggantikan aturan lama sejak tanggal berlakunya."
       />
 
-      <section className="admin-section" aria-labelledby="fee-rule-create-heading">
-        <h2 id="fee-rule-create-heading" className="section-heading">
-          Buat aturan baru
-        </h2>
-        <FeeRuleForm />
-      </section>
+      <FeeRuleTables
+        rules={rules.map(toFeeRuleRow)}
+        activeRuleIds={activeRules.map((rule) => rule.id)}
+        hasActiveGlobal={active.global !== null}
+      />
 
-      <section className="admin-section" aria-labelledby="fee-rule-list-heading">
-        <h2 id="fee-rule-list-heading" className="section-heading">
-          Aturan tersimpan
-        </h2>
-
-        {rules.length === 0 && (
-          <EmptyState
-            kind="nothing-yet"
-            size="compact"
-            title="Belum ada aturan biaya"
-            description="Pendaftaran berbayar tidak bisa diaktifkan sampai satu aturan berlaku."
-          />
-        )}
-
-        {rules.length > 0 && (
-          <Table label="Aturan tersimpan" columns={RULE_COLUMNS} rows={ruleRows} />
-        )}
-      </section>
+      <FormActionBar>
+        <IconButtonLink
+          href="/admin"
+          variant="plain"
+          size="back"
+          icon="arrow-left"
+          label="Kembali ke Panel Platform Operations"
+        />
+      </FormActionBar>
     </main>
   );
 }

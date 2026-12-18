@@ -28,6 +28,7 @@ type VerificationErrorCode =
   | "institution_tick_domain_mismatch"
   | "institution_tick_instagram_invalid"
   | "institution_tick_removal_unconfirmed"
+  | "institution_tick_request_waiting"
   | "institution_name_check_not_applicable"
   | "institution_name_check_reason_required"
   | "institution_name_proof_running"
@@ -71,10 +72,9 @@ export const toVerificationErrorResponse = (error: VerificationError): NextRespo
 // the platform_ops admin table (`verifyInstitution`) or the approval of a document submission
 // (`reviewVerificationSubmission`). Any combination not listed here is a 409 Conflict.
 //
-// This set describes what is LEGAL, not what ops is offered. The admin table keeps its own narrower
-// list of buttons (AVAILABLE_TRANSITIONS in app/admin/institutions/page.tsx), which is what holds
-// ops to the review workflow — a direct pending_verification->verified is legal here because
-// approving a submission does exactly that, but the admin table still only offers "Tinjau" first.
+// This set describes what is LEGAL, not what ops is offered. The staff directory of institutions
+// (app/admin/institutions/page.tsx) offers two of these moves, the direct tick and its removal,
+// and the Centang queue offers the rest through its requests.
 //
 // No status is terminal. A verified institution can have its verification revoked (with a mandatory
 // reason — see parseVerifyInput), and a rejected one can be re-opened or approved on a fresh
@@ -148,12 +148,13 @@ export const parseVerifyInput = (body: unknown): VerifyInput => {
     );
   }
 
-  if (targetStatus === "rejected") {
+  // Both moves decide a tick without a request, so each carries the reason the audit row keeps.
+  if (targetStatus === "rejected" || targetStatus === "verified") {
     if (!raw.reason || typeof raw.reason !== "string" || raw.reason.trim().length === 0) {
       throw new VerificationError(
         "verification_reason_required",
         422,
-        "reason is required when rejecting an institution",
+        "reason is required when giving or removing a tick",
       );
     }
     return { targetStatus, reason: raw.reason.trim() };

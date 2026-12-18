@@ -4,10 +4,10 @@ import type { KeyboardEvent } from "react";
 import {
   FormError,
   FormField,
-  FormHelp,
   FormInput,
   FormLabel,
   FormLabelText,
+  InfoHint,
   SelectField,
 } from "@/components/ui";
 
@@ -21,6 +21,11 @@ const errorIdOf = (key: string): string => `${fieldIdOf(key)}-error`;
 
 export const describedByOf = (key: string, errors: RepostFieldErrors): string | undefined =>
   errors[key] ? errorIdOf(key) : undefined;
+
+export const helpIdOf = (key: string): string => `${fieldIdOf(key)}-help`;
+
+const joinIds = (...ids: Array<string | undefined>): string | undefined =>
+  ids.filter(Boolean).join(" ") || undefined;
 
 export function FieldError({ errorKey, errors }: { errorKey: string; errors: RepostFieldErrors }) {
   const message = errors[errorKey];
@@ -59,9 +64,12 @@ export function RepostTextField({
 }: RepostTextFieldProps) {
   return (
     <FormField>
-      <FormLabel htmlFor={fieldIdOf(errorKey)} required={required} optional={!required}>
-        {label}
-      </FormLabel>
+      <span className="form-label-row">
+        <FormLabel htmlFor={fieldIdOf(errorKey)} required={required} optional={!required}>
+          {label}
+        </FormLabel>
+        {help ? <InfoHint id={helpIdOf(errorKey)} text={help} /> : null}
+      </span>
       <FormInput
         id={fieldIdOf(errorKey)}
         type={type}
@@ -71,10 +79,12 @@ export function RepostTextField({
         onKeyDown={onKeyDown}
         disabled={disabled}
         aria-invalid={errors[errorKey] ? true : undefined}
-        aria-describedby={describedByOf(errorKey, errors)}
+        aria-describedby={joinIds(
+          help ? helpIdOf(errorKey) : undefined,
+          describedByOf(errorKey, errors),
+        )}
         {...inputData}
       />
-      {help ? <FormHelp>{help}</FormHelp> : null}
       <FieldError errorKey={errorKey} errors={errors} />
     </FormField>
   );

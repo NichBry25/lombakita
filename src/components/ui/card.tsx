@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useId, type HTMLAttributes, type ReactNode } from "react";
 import { joinClassNames } from "./class-names";
 import { Icon, type IconName } from "./icon";
+import { LinkPendingSlot } from "./link-pending";
 
 type BoxElement = "div" | "section" | "li" | "article";
 
@@ -32,6 +33,8 @@ type LinkCardProps = {
   className?: string;
   // Lines under the title.
   children?: ReactNode;
+  // A square before the title, such as the organiser's logo.
+  leading?: ReactNode;
   // A status pill and a secondary link. They sit above the stretched link, so hovering them does
   // not show the card's hover ring and pressing them does not follow the card's link.
   trailing?: ReactNode;
@@ -47,13 +50,19 @@ export function LinkCard({
   as: Element = "div",
   className,
   children,
+  leading,
   trailing,
 }: LinkCardProps) {
   return (
     <Element className={joinClassNames("ui-link-card", className)}>
+      {leading ? <div className="ui-link-card-leading">{leading}</div> : null}
       <div className="ui-link-card-main">
         <Link href={href} className="ui-link-card-title">
           {title}
+          {/* While the page opens, a spinner stands in the chevron's place. */}
+          <span className="ui-link-card-pending">
+            <LinkPendingSlot />
+          </span>
         </Link>
         {children}
       </div>

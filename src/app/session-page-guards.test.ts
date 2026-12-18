@@ -6,9 +6,13 @@ import {
 } from "@/server/auth/unsatisfied-mfa-opt-out";
 
 const SESSION_PAGES: Record<string, string> = {
+  "src/app/admin/reposts/page.tsx":
+    "Staff repost list awaits requireRolePage first, then reads the staff account with requireSessionRole, because its two queue counts check their reader again in the database.",
   "src/app/[username]/page.tsx": "Public profile reads the viewer session for the owner redirect.",
   "src/app/competitions/[institutionSlug]/[slug]/page.tsx":
     "Public competition detail reads the optional viewer session for candidate affordances.",
+  "src/app/competitions/[institutionSlug]/[slug]/ulasan/page.tsx":
+    "Public ratings page reads the optional viewer session for the upvote state of each review.",
   "src/app/institution/[institutionSlug]/page.tsx":
     "Public institution hub reads membership before entering its existing recruiter guard.",
   "src/app/inbox/page.tsx": "Existing user inbox session gate is outside the four pages in P1d-2.",
@@ -16,8 +20,10 @@ const SESSION_PAGES: Record<string, string> = {
     "Existing owner-profile session gate is outside the four pages in P1d-2.",
   "src/app/profile/edit/page.tsx":
     "Existing owner-profile edit session gate is outside the four pages in P1d-2.",
-  "src/app/protected/page.tsx":
-    "Development diagnostic asserts its session and refuses production rendering.",
+  "src/app/saved/page.tsx":
+    "Saved list is gated by requireSelfServicePage, which admits self-service accounts only and sends an operational account to its own workspace.",
+  "src/app/tambah-lomba/page.tsx":
+    "Public chooser reads the optional viewer session to leave the Kelola panel out for an operational account.",
 };
 
 const pages = enumerateRepositorySourceFiles().filter((file) =>

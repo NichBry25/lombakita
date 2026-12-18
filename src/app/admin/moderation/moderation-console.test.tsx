@@ -24,6 +24,12 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { ParticipantRemovalLogItem } from "@/components/admin/competition-removal-log";
 import { ModerationConsole } from "./moderation-console";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  usePathname: () => "/admin/moderation",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 type ConsoleUser = {
   id: string;
   email: string;
@@ -183,21 +189,33 @@ afterEach(() => {
   actionResponse = () => jsonResponse({});
 });
 
-const userPanel = (): HTMLElement =>
-  screen.getByRole("heading", { name: "Pengguna" }).closest("section") as HTMLElement;
+// The console shows one search at a time, under the tabs Pengguna, Institusi and Lomba.
+const openTab = (name: string) => {
+  const tab = screen.getByRole("tab", { name });
+  if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
+};
 
-const institutionPanel = (): HTMLElement =>
-  screen.getByRole("heading", { name: "Institusi" }).closest("section") as HTMLElement;
+const showUserPanel = (): HTMLElement => {
+  openTab("Pengguna");
+  return document.body;
+};
 
-const competitionPanel = (): HTMLElement =>
-  screen.getByRole("heading", { name: "Kompetisi" }).closest("section") as HTMLElement;
+const showInstitutionPanel = (): HTMLElement => {
+  openTab("Institusi");
+  return document.body;
+};
+
+const showCompetitionPanel = (): HTMLElement => {
+  openTab("Lomba");
+  return document.body;
+};
 
 const searchCompetition = (institutionSlug: string, competitionSlug: string) => {
-  const panel = within(competitionPanel());
-  fireEvent.change(panel.getByLabelText("Cari kompetisi berdasarkan slug institusi"), {
+  const panel = within(showCompetitionPanel());
+  fireEvent.change(panel.getByLabelText("Cari lomba berdasarkan slug institusi"), {
     target: { value: institutionSlug },
   });
-  fireEvent.change(panel.getByLabelText("Cari kompetisi berdasarkan slug kompetisi"), {
+  fireEvent.change(panel.getByLabelText("Cari lomba berdasarkan slug lomba"), {
     target: { value: competitionSlug },
   });
   fireEvent.click(panel.getByRole("button", { name: "Cari" }));
@@ -215,7 +233,7 @@ const lookUp = async (user: ConsoleUser) => {
 
   renderConsole();
 
-  const panel = within(userPanel());
+  const panel = within(showUserPanel());
   fireEvent.change(panel.getByLabelText(/^Email(?: \* \(wajib\)| \(opsional\))?$/), {
     target: { value: user.email },
   });
@@ -231,34 +249,47 @@ const toastOf = (text: string): Element | null =>
 
 const requestTo = (url: string): SentRequest | undefined => sent.find((r) => r.url === url);
 
+const openDeidentifyDialog = (): HTMLElement => {
+  fireEvent.click(screen.getByRole("button", { name: "Hapus data akun" }));
+  return screen.getByRole("alertdialog");
+};
+
 // Filling the two fields the de-identification action requires. The values are the ones the fixture
 // holds, so a body assertion below reads as "what the operator typed" rather than as a constant.
-const fillDeidentifyForm = () => {
-  fireEvent.change(
-    screen.getByLabelText(
-      /^Ketik nama pengguna akun untuk konfirmasi(?: \* \(wajib\)| \(opsional\))?$/,
-    ),
-    {
-      target: { value: "bela_rahma" },
-    },
-  );
-  fireEvent.change(
-    screen.getByLabelText(
-      /^Alasan \(contoh: permintaan melalui email tanggal 28 September 2026\)(?: \* \(wajib\)| \(opsional\))?$/,
-    ),
-    { target: { value: "permintaan pemilik" } },
-  );
+const fillDeidentifyForm = (dialog: HTMLElement) => {
+  fireEvent.change(within(dialog).getByLabelText(/^Ketik nama pengguna akun untuk konfirmasi/), {
+    target: { value: "bela_rahma" },
+  });
+  fireEvent.change(within(dialog).getByLabelText(/^Alasan(?: \* \(wajib\)| \(opsional\))?$/), {
+    target: { value: "permintaan pemilik" },
+  });
 };
 
 const confirmDeidentify = async () => {
-  fillDeidentifyForm();
-  fireEvent.click(screen.getByRole("button", { name: "Hapus data akun" }));
-  fireEvent.click(screen.getByRole("button", { name: "Hapus data" }));
+  const dialog = openDeidentifyDialog();
+  fillDeidentifyForm(dialog);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hapus data akun" }));
 
   await waitFor(() => {
     expect(requestTo("/api/platform-ops/accounts/user_target/deidentify")).toBeDefined();
   });
 };
+
+describe("the search cards", () => {
+  it("runs the user lookup when the email form is submitted with Enter", async () => {
+    lookedUpUser = userFixture();
+    renderConsole();
+    const emailField = within(showUserPanel()).getByLabelText(
+      /^Email(?: \* \(wajib\)| \(opsional\))?$/,
+    );
+    fireEvent.change(emailField, { target: { value: lookedUpUser.email } });
+
+    fireEvent.submit(emailField.closest("form") as HTMLFormElement);
+
+    await screen.findByText(lookedUpUser.name as string);
+    expect(emailField.closest("form")?.getAttribute("role")).toBe("search");
+  });
+});
 
 describe("what the user panel offers", () => {
   it("offers both actions on a recruiter below the target tier", async () => {
@@ -292,7 +323,7 @@ describe("elevating a recruiter to the full tier", () => {
 
     expect(screen.getByText("Naikkan tingkat rekruter?")).toBeTruthy();
     expect(
-      screen.getByText("Akun ini akan dapat membuat institusi dan menerbitkan kompetisi."),
+      screen.getByText("Akun ini akan dapat membuat institusi dan menerbitkan lomba."),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Naikkan" }));
@@ -322,13 +353,13 @@ describe("elevating a recruiter to the full tier", () => {
 });
 
 describe("de-identifying an account", () => {
-  // The two-column `.moderation-action-form` is written for one input plus one button: a second
-  // field takes the `auto` track sized by its own label, and the button is pushed onto the next row
-  // inside the narrow first track. The de-identify form carries two fields, so it must not use it.
-  it("places the two fields as separate labelled controls, not in the two-column action form", async () => {
+  it("asks for nothing on the page and puts the two fields in the pop-up as separate labelled controls", async () => {
     await lookUp(userFixture());
 
-    const form = userPanel().querySelector(".moderation-deidentify-form") as HTMLElement;
+    expect(screen.queryByLabelText(/^Ketik nama pengguna akun untuk konfirmasi/)).toBeNull();
+
+    const dialog = openDeidentifyDialog();
+    const form = dialog.querySelector("#deidentify-form") as HTMLElement;
     const fields = [...form.querySelectorAll(".form-field")];
 
     expect(fields).toHaveLength(2);
@@ -345,55 +376,23 @@ describe("de-identifying an account", () => {
 
     // Distinct ids: a shared one makes the second label describe the first field's input.
     expect(new Set(ids).size).toBe(2);
-
-    expect(form.className).not.toContain("moderation-action-form");
-    expect(form.className).toContain("stack-sm");
-  });
-
-  it("asks for the username and the reason before it offers the confirmation", async () => {
-    await lookUp(userFixture());
-
-    expect(
-      screen.getByLabelText(
-        /^Ketik nama pengguna akun untuk konfirmasi(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByLabelText(
-        /^Alasan \(contoh: permintaan melalui email tanggal 28 September 2026\)(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-    ).toBeTruthy();
   });
 
   it("carries the consequence, the typed confirmation and the reason into the request", async () => {
     await lookUp(userFixture());
     actionResponse = () => jsonResponse({ objectsDeleted: 7 });
 
-    fireEvent.change(
-      screen.getByLabelText(
-        /^Ketik nama pengguna akun untuk konfirmasi(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-      {
-        target: { value: "bela_rahma" },
-      },
-    );
-    fireEvent.change(
-      screen.getByLabelText(
-        /^Alasan \(contoh: permintaan melalui email tanggal 28 September 2026\)(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-      { target: { value: "permintaan pemilik" } },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Hapus data akun" }));
+    const dialog = openDeidentifyDialog();
 
-    expect(screen.getByText("Hapus data akun ini?")).toBeTruthy();
+    expect(within(dialog).getByText("Hapus data akun Bela Rahma?")).toBeTruthy();
     expect(
-      screen.getByText(
+      within(dialog).getByText(
         "Akun @bela_rahma akan dihapus. Nama, email, profil, dan berkas akun ini akan dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan tanpa data pribadi. Tindakan ini tidak dapat dibatalkan.",
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Hapus data" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Hapus data" }));
+    fillDeidentifyForm(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus data akun" }));
 
     await waitFor(() => {
       expect(screen.getByText("Data akun dihapus. 7 berkas dihapus.")).toBeTruthy();
@@ -408,21 +407,40 @@ describe("de-identifying an account", () => {
     );
   });
 
-  it("names the looked-up account at the top of the confirmation, whatever was typed", async () => {
+  it("keeps Hapus data akun off until the typed username matches exactly", async () => {
     await lookUp(userFixture());
 
-    fireEvent.change(
-      screen.getByLabelText(
-        /^Ketik nama pengguna akun untuk konfirmasi(?: \* \(wajib\)| \(opsional\))?$/,
-      ),
-      {
-        target: { value: "someone_else" },
-      },
+    const dialog = openDeidentifyDialog();
+    const confirmField = within(dialog).getByLabelText(
+      /^Ketik nama pengguna akun untuk konfirmasi/,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Hapus data akun" }));
+    const mainButton = () =>
+      within(dialog).getByRole("button", { name: "Hapus data akun" }) as HTMLButtonElement;
+    const offAtStart = mainButton().disabled;
+    fireEvent.change(confirmField, { target: { value: "Bela_rahma" } });
+    const offOnCaseMismatch = mainButton().disabled;
+    fireEvent.change(confirmField, { target: { value: "bela_rahma" } });
+    const offOnMatch = mainButton().disabled;
 
-    expect(screen.getByText(/^Akun @bela_rahma akan dihapus\. Nama, email, profil/)).toBeTruthy();
-    expect(screen.queryByText(/someone_else/)).toBeNull();
+    expect({ offAtStart, offOnCaseMismatch, offOnMatch }).toEqual({
+      offAtStart: true,
+      offOnCaseMismatch: true,
+      offOnMatch: false,
+    });
+  });
+
+  it("names the looked-up account in the confirmation, whatever was typed", async () => {
+    await lookUp(userFixture());
+
+    const dialog = openDeidentifyDialog();
+    fireEvent.change(within(dialog).getByLabelText(/^Ketik nama pengguna akun untuk konfirmasi/), {
+      target: { value: "someone_else" },
+    });
+
+    expect(
+      within(dialog).getByText(/^Akun @bela_rahma akan dihapus\. Nama, email, profil/),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("bela_rahma")).toBeTruthy();
   });
 });
 
@@ -615,7 +633,7 @@ describe("what the console tells the operator when a lookup or an institution ac
       );
     renderConsole();
 
-    const panel = within(userPanel());
+    const panel = within(showUserPanel());
     fireEvent.change(panel.getByLabelText(/^Email(?: \* \(wajib\)| \(opsional\))?$/), {
       target: { value: "nobody@example.test" },
     });
@@ -647,7 +665,7 @@ describe("what the console tells the operator when a lookup or an institution ac
       );
     renderConsole();
 
-    const panel = within(institutionPanel());
+    const panel = within(showInstitutionPanel());
     fireEvent.change(panel.getByLabelText("Cari institusi berdasarkan slug atau nama"), {
       target: { value: "universitas-contoh" },
     });
@@ -714,7 +732,7 @@ describe("removing a host's trust", () => {
     expect(within(dialog).getByText("Cabut status tepercaya @bela_rahma?")).toBeTruthy();
     expect(
       within(dialog).getByText(
-        "Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya dari akun ini diperiksa staf sebelum tayang.",
+        "Lomba yang sudah tayang tetap tayang. Lomba berikutnya dari akun ini diperiksa staf sebelum tayang.",
       ),
     ).toBeTruthy();
     expect(
@@ -897,7 +915,7 @@ describe("the competition panel", () => {
     searchCompetition("seed-academy", "nope");
 
     await waitFor(() => {
-      expect(screen.getByText("Tidak ada kompetisi dengan slug itu.")).toBeTruthy();
+      expect(screen.getByText("Tidak ada lomba dengan slug itu.")).toBeTruthy();
     });
     expect(
       sent.some((request) => request.url.startsWith("/api/platform-ops/participant-removals")),
@@ -935,5 +953,52 @@ describe("the competition panel", () => {
 
     expect(await screen.findByRole("heading", { name: "Andi Pratama" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Rina Wulandari" })).toBeNull();
+  });
+});
+
+describe("the search tabs", () => {
+  it("shows the result of the open tab only, and keeps it when the operator comes back", async () => {
+    await lookUp(userFixture());
+
+    openTab("Institusi");
+    expect(screen.queryByText("Bela Rahma")).toBeNull();
+    expect(screen.getByLabelText("Cari institusi berdasarkan slug atau nama")).toBeTruthy();
+
+    openTab("Pengguna");
+    expect(screen.getByText("Bela Rahma")).toBeTruthy();
+    expect(
+      (screen.getByLabelText(/^Email(?: \* \(wajib\)| \(opsional\))?$/) as HTMLInputElement).value,
+    ).toBe("target@example.test");
+  });
+});
+
+describe("the console opened on one institution", () => {
+  it("looks the institution up by the slug of the address and shows it", async () => {
+    lookedUpInstitution = institutionFixture();
+    render(
+      <UIPrimitivesProvider>
+        <ModerationConsole initialTabId="institusi" initialInstitutionSlug="komunitas-lama" />
+      </UIPrimitivesProvider>,
+    );
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain(
+        "/api/platform-ops/institutions/lookup?slug=komunitas-lama",
+      ),
+    );
+    const field = screen.getByLabelText("Cari institusi berdasarkan slug atau nama");
+    expect((field as HTMLInputElement).value).toBe("komunitas-lama");
+    expect(await screen.findByText(lookedUpInstitution.name)).toBeTruthy();
+  });
+
+  it("looks nothing up without a slug in the address", async () => {
+    render(
+      <UIPrimitivesProvider>
+        <ModerationConsole initialTabId="institusi" />
+      </UIPrimitivesProvider>,
+    );
+
+    await screen.findByLabelText("Cari institusi berdasarkan slug atau nama");
+    expect(sent.filter((request) => request.url.includes("/institutions/lookup"))).toEqual([]);
   });
 });

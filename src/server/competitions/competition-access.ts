@@ -400,7 +400,7 @@ export const assertInstitutionVerified = async (
     throw new CompetitionError(
       "competition_institution_not_verified",
       422,
-      "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Kompetisi gratis tetap dapat dipublikasikan.",
+      "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Lomba gratis tetap dapat dipublikasikan.",
     );
   }
   return row;

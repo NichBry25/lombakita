@@ -189,7 +189,7 @@ describe("ApplicationHeader signed in", () => {
     expect(screen.queryByRole("link", { name: "Masuk" })).toBeNull();
   });
 
-  it("opens the account menu with Profil and Keluar, and Escape returns focus to the icon", () => {
+  it("opens the account menu with Profil, Ubah Password and Keluar, and Escape returns focus to the icon", () => {
     signInAs("candidate", ["candidate"]);
     render(<ApplicationHeader />);
     const icon = screen.getByRole("button", { name: "Akun" });
@@ -199,6 +199,9 @@ describe("ApplicationHeader signed in", () => {
 
     expect(icon.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("menuitem", { name: "Profil" }).getAttribute("href")).toBe("/profile");
+    expect(screen.getByRole("menuitem", { name: "Ubah Password" }).getAttribute("href")).toBe(
+      "/auth/change-password",
+    );
     expect(screen.getByRole("menuitem", { name: "Keluar" })).not.toBeNull();
 
     fireEvent.keyDown(screen.getByRole("menu", { name: "Akun" }), { key: "Escape" });
@@ -263,6 +266,18 @@ describe("ApplicationHeader signed in", () => {
     expect(screen.getByRole("menuitem", { name: "Kandidat" }).getAttribute("href")).toBe(
       "/candidate-dashboard",
     );
+  });
+
+  it("lists Repost saya as the third row of Dasbor, open to an account with one profile", () => {
+    signInAs("candidate", ["candidate"]);
+    render(<ApplicationHeader />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dasbor" }));
+
+    const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
+    expect(rows[2]).toBe("Repost saya");
+    const ownReposts = screen.getByRole("menuitem", { name: "Repost saya" });
+    expect(ownReposts.getAttribute("href")).toBe("/repost");
   });
 
   it("marks Jelajahi current under /competitions", () => {
@@ -372,8 +387,8 @@ describe("ApplicationHeader phone sheet", () => {
 
     expect(groups).toEqual([
       ["Jelajahi"],
-      ["Dasbor kandidat", "Dasbor penyelenggara"],
-      ["Profil", "Keluar"],
+      ["Dasbor kandidat", "Dasbor penyelenggara", "Repost saya"],
+      ["Profil", "Ubah Password", "Keluar"],
     ]);
   });
 });

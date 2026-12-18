@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -38,7 +38,7 @@ describe("what an operator can do on a blocked competition", () => {
     );
 
     expect(screen.getByRole("button", { name: "Batalkan bukti transfer" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Batalkan kompetisi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batalkan lomba" })).toBeNull();
   });
 
   it("offers no competition cancellation on a competition that is no longer published", () => {
@@ -49,6 +49,28 @@ describe("what an operator can do on a blocked competition", () => {
     );
 
     expect(screen.getByText("Tidak terbit")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Batalkan kompetisi" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Batalkan lomba" })).toBeNull();
+  });
+
+  it("folds a competition's proofs away and opens them again", () => {
+    render(
+      <UIPrimitivesProvider>
+        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[]} />
+      </UIPrimitivesProvider>,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Tutup Lomba Robotik" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "Batalkan bukti transfer" })).toBeTruthy();
+
+    fireEvent.click(toggle);
+
+    const reopen = screen.getByRole("button", { name: "Buka Lomba Robotik" });
+    expect(reopen.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: "Batalkan bukti transfer" })).toBeNull();
+
+    fireEvent.click(reopen);
+
+    expect(screen.getByRole("button", { name: "Batalkan bukti transfer" })).toBeTruthy();
   });
 });

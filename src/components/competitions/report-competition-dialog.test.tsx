@@ -13,7 +13,7 @@ import { ReportCompetitionButton } from "./report-competition-dialog";
 
 const REPORTS_URL = "/api/v1/competitions/comp_1/reports";
 const SENT_TOAST = "Laporan terkirim. Staf Lombakita akan memeriksanya.";
-const DIALOG_NAME = "Laporkan kompetisi ini";
+const DIALOG_NAME = "Laporkan lomba ini";
 
 type SentRequest = { url: string; method: string; userHeader: string | null; body: unknown };
 
@@ -80,7 +80,7 @@ const typeNote = (dialog: HTMLElement, note: string) => {
 };
 
 const pressSend = (dialog: HTMLElement) => {
-  fireEvent.click(within(dialog).getByRole("button", { name: "Kirim laporan" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Kirim" }));
 };
 
 const toastOf = (text: string): Element | null =>
@@ -112,7 +112,7 @@ describe("sending a report", () => {
     ]);
     expect(toastOf(SENT_TOAST)?.getAttribute("data-toast-type")).toBe("success");
     const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
-    expect(reportedButton.hasAttribute("disabled")).toBe(true);
+    expect(reportedButton.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Laporkan" })).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe("sending a report", () => {
     pressSend(dialog);
 
     await waitFor(() => {
-      const sendButton = within(dialog).getByRole("button", { name: "Kirim laporan" });
+      const sendButton = within(dialog).getByRole("button", { name: "Kirim" });
       expect(sendButton.getAttribute("aria-busy")).toBe("true");
     });
     await act(async () => {
@@ -161,7 +161,7 @@ describe("the dialog", () => {
     renderButton();
     const dialog = openDialog();
 
-    const link = within(dialog).getByRole("link", { name: "Baca pedoman kompetisi" });
+    const link = within(dialog).getByRole("link", { name: "Baca pedoman lomba" });
     expect(link.getAttribute("href")).toBe("/panduan#pedoman");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -173,7 +173,10 @@ describe("the dialog", () => {
 
     expect(
       within(dialog).getByText(
-        "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.",
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent ===
+            "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor. Baca pedoman lomba.",
       ),
     ).toBeTruthy();
     const group = within(dialog).getByRole("radiogroup", { name: "Alasan (wajib)" });
@@ -239,8 +242,8 @@ describe("a refused report", () => {
   const REFUSALS: Array<[string, number, string]> = [
     ["report_note_required", 400, "Tulis catatan untuk alasan Lainnya."],
     ["report_note_too_long", 400, "Catatan terlalu panjang. Maksimal 1000 karakter."],
-    ["report_by_host", 403, "Penyelenggara tidak dapat melaporkan kompetisinya sendiri."],
-    ["report_competition_not_found", 404, "Kompetisi ini tidak dapat dilaporkan."],
+    ["report_by_host", 403, "Penyelenggara tidak dapat melaporkan lombanya sendiri."],
+    ["report_competition_not_found", 404, "Lomba ini tidak dapat dilaporkan."],
     ["session_user_mismatch", 409, SESSION_MISMATCH_MESSAGE],
     ["unexpected_code", 500, "Laporan gagal dikirim. Coba lagi."],
   ];
@@ -269,13 +272,13 @@ describe("a refused report", () => {
 
     pressSend(dialog);
 
-    await within(dialog).findByText("Kamu sudah melaporkan kompetisi ini.");
+    await within(dialog).findByText("Anda sudah melaporkan lomba ini.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: DIALOG_NAME })).toBeNull();
     });
     const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
-    expect(reportedButton.hasAttribute("disabled")).toBe(true);
+    expect(reportedButton.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Laporkan" })).toBeNull();
   });
 
@@ -297,7 +300,19 @@ describe("an account that already reported", () => {
     renderButton(true);
 
     const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
-    expect(reportedButton.hasAttribute("disabled")).toBe(true);
+    expect(reportedButton.hasAttribute("disabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Laporkan" })).toBeNull();
+  });
+
+  it("shows a tick that, when pressed, says the report is already in and sends nothing", async () => {
+    renderButton(true);
+
+    const reportedButton = screen.getByRole("button", { name: "Sudah dilaporkan" });
+    expect(reportedButton.textContent).toBe("");
+    fireEvent.click(reportedButton);
+
+    await screen.findByText("Anda sudah melaporkan lomba ini.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(sent).toHaveLength(0);
   });
 });

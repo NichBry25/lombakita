@@ -87,7 +87,7 @@ const jsonResponse = (status: number, body: unknown) =>
 const chooseRadio = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 
 const chooseTarget = () => {
-  fireEvent.click(screen.getByRole("combobox", { name: /Ruang kerja tujuan/ }));
+  fireEvent.click(screen.getByRole("combobox", { name: /Institusi tujuan/ }));
   fireEvent.click(screen.getByRole("option", { name: WORKSPACE.displayName }));
 };
 
@@ -109,7 +109,7 @@ describe("what the form offers", () => {
   it("offers both actions and every method the repost supports", () => {
     renderForm();
 
-    expect(screen.getByRole("radio", { name: "Pindahkan ke ruang kerja saya" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Pindahkan ke institusi saya" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Turunkan sekarang" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Email organisasi" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Bio Instagram" })).toBeTruthy();
@@ -127,10 +127,10 @@ describe("what the form offers", () => {
   it("disables the move and links to workspace creation when the account runs no workspace", () => {
     renderForm({ targets: [] });
 
-    const move = screen.getByRole("radio", { name: "Pindahkan ke ruang kerja saya" });
+    const move = screen.getByRole("radio", { name: "Pindahkan ke institusi saya" });
     expect((move as HTMLButtonElement).disabled).toBe(true);
     expect(
-      screen.getByRole("link", { name: "Buat ruang kerja dulu, lalu kembali ke halaman ini." }),
+      screen.getByRole("link", { name: "Buat institusi dulu, lalu kembali ke halaman ini." }),
     ).toBeTruthy();
   });
 
@@ -138,7 +138,7 @@ describe("what the form offers", () => {
     renderForm({ targets: [] });
 
     const link = screen.getByRole("link", {
-      name: "Buat ruang kerja dulu, lalu kembali ke halaman ini.",
+      name: "Buat institusi dulu, lalu kembali ke halaman ini.",
     });
     const claimPagePath = `/klaim/${COMPETITION_ID}`;
     expect(link.getAttribute("href")).toBe(
@@ -148,16 +148,16 @@ describe("what the form offers", () => {
 
   it("asks for the target workspace after the move is chosen", () => {
     renderForm();
-    expect(screen.queryByRole("combobox", { name: /Ruang kerja tujuan/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Institusi tujuan/ })).toBeNull();
 
-    chooseRadio("Pindahkan ke ruang kerja saya");
+    chooseRadio("Pindahkan ke institusi saya");
 
-    expect(screen.getByRole("combobox", { name: /Ruang kerja tujuan/ })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /Institusi tujuan/ })).toBeTruthy();
   });
 
   it("shows the workspace address for a move and the repost address for a take down", () => {
     renderForm();
-    chooseRadio("Pindahkan ke ruang kerja saya");
+    chooseRadio("Pindahkan ke institusi saya");
     chooseTarget();
     chooseRadio("Bio Instagram");
 
@@ -175,11 +175,11 @@ describe("sending a claim", () => {
     renderForm();
 
     submit();
-    expect(screen.getByText("Pilih apa yang ingin kamu lakukan.")).toBeTruthy();
+    expect(screen.getByText("Pilih apa yang ingin Anda lakukan.")).toBeTruthy();
 
-    chooseRadio("Pindahkan ke ruang kerja saya");
+    chooseRadio("Pindahkan ke institusi saya");
     submit();
-    expect(screen.getByText("Pilih ruang kerja tujuan.")).toBeTruthy();
+    expect(screen.getByText("Pilih institusi tujuan.")).toBeTruthy();
 
     chooseTarget();
     submit();
@@ -190,7 +190,7 @@ describe("sending a claim", () => {
   it("sends the move with the target and the expected user header", async () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "moved" }));
     renderForm();
-    chooseRadio("Pindahkan ke ruang kerja saya");
+    chooseRadio("Pindahkan ke institusi saya");
     chooseTarget();
     chooseRadio("Email organisasi");
 
@@ -223,7 +223,7 @@ describe("sending a claim", () => {
   });
 
   it("shows the sentence the server refused with and keeps the form", async () => {
-    const message = "Domain email organisasi kamu tidak cocok dengan situs penyelenggara.";
+    const message = "Domain email organisasi Anda tidak cocok dengan situs penyelenggara.";
     fetchMock.mockResolvedValue(
       jsonResponse(422, { error: { code: "repost_claim_email_mismatch", message } }),
     );
@@ -250,9 +250,7 @@ describe("what the form says after a claim", () => {
   it("says the repost was moved and links to it", async () => {
     await sendAndSettle("moved");
 
-    expect(
-      await screen.findByText("Lomba ini sudah dipindahkan ke ruang kerja kamu."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Lomba ini sudah dipindahkan ke institusi Anda.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Buka lomba" }).getAttribute("href")).toBe(REPOST_PATH);
     expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
   });
@@ -267,7 +265,7 @@ describe("what the form says after a claim", () => {
   it("says the claim waits for staff and offers the document upload", async () => {
     await sendAndSettle("pending");
 
-    expect(await screen.findByText("Klaim kamu menunggu pemeriksaan tim Lombakita.")).toBeTruthy();
+    expect(await screen.findByText("Klaim Anda menunggu pemeriksaan tim Lombakita.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Unggah dokumen" })).toBeTruthy();
   });
 
@@ -275,7 +273,7 @@ describe("what the form says after a claim", () => {
     await sendAndSettle("disputed");
 
     expect(
-      await screen.findByText("Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim kamu."),
+      await screen.findByText("Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Unggah dokumen" })).toBeTruthy();
   });
@@ -283,7 +281,7 @@ describe("what the form says after a claim", () => {
   it("shows an open claim instead of the form", () => {
     renderForm({ openClaim: { id: "claim-9", status: "pending", documentCount: 2 } });
 
-    expect(screen.getByText("Klaim kamu menunggu pemeriksaan tim Lombakita.")).toBeTruthy();
+    expect(screen.getByText("Klaim Anda menunggu pemeriksaan tim Lombakita.")).toBeTruthy();
     expect(screen.getByText("2 dari 3 dokumen")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim klaim" })).toBeNull();
   });

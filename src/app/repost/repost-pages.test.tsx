@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-// The poster pages and the two staff form pages. Each page runs for real with its guard, and only
+// The repost form pages of a poster and of staff. Each page runs for real with its guard, and only
 // the services it reads are doubles. The returned element tree is read and never rendered, so a
 // prop that a client component cannot receive from a server page is found here.
 
@@ -9,7 +9,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { getRedirectError } from "next/dist/client/components/redirect";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
-import { Feedback, FormPageSkeleton } from "@/components/ui";
+import { Feedback, FormPageSkeleton, PageHeader } from "@/components/ui";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 
@@ -47,19 +47,18 @@ vi.mock("@/server/reposts/repost-staff-service", () => ({
   getStaffRepostDetail: mocks.getStaffRepostDetail,
 }));
 
-import NewManualRepostPage from "./baru/page";
+import NewRepostPage from "./baru/page";
 import EditManualRepostPage from "./[competitionId]/page";
-import NewStaffRepostPage from "../admin/reposts/baru/page";
+import OldNewStaffRepostPage from "../admin/reposts/baru/page";
 import EditStaffRepostPage from "../admin/reposts/[competitionId]/page";
-import NewPosterLoading from "./baru/loading";
+import NewRepostLoading from "./baru/loading";
 import EditPosterLoading from "./[competitionId]/loading";
-import NewStaffLoading from "../admin/reposts/baru/loading";
 import EditStaffLoading from "../admin/reposts/[competitionId]/loading";
 
 const COMPETITION_ID = "11111111-1111-4111-8111-111111111111";
 const POSTER_ID = "poster-1";
 const WORKSPACE_NAME = "Himpunan Mahasiswa Informatika";
-const NOT_CONFIRMED_MESSAGE = "Konfirmasi email kamu dulu sebelum menambahkan lomba.";
+const NOT_CONFIRMED_MESSAGE = "Konfirmasi email Anda dulu sebelum menambahkan lomba.";
 const CLAIMED_MESSAGE = "Repost ini sudah diklaim penyelenggara dan tidak bisa diubah dari sini.";
 const TAKEN_DOWN_MESSAGE = "Repost ini sudah diturunkan dan tidak bisa diubah.";
 
@@ -127,6 +126,21 @@ const manualDetail = (patch: Partial<RepostRow> = {}, isHouseWorkspace = true) =
   isHouseWorkspace,
 });
 
+const newPageParams = (cameFrom?: string) => ({
+  searchParams: Promise.resolve(cameFrom === undefined ? {} : { dari: cameFrom }),
+});
+
+const titleOf = (tree: ReactNode): unknown => {
+  const [header] = elementsOfType(tree, PageHeader);
+  return (header?.props as { title?: unknown } | undefined)?.title;
+};
+
+const signInAsPlatformStaff = () => {
+  mocks.session.mockResolvedValue({
+    user: { id: "staff-1", role: "platform_ops", verifiedRoles: ["platform_ops"] },
+  });
+};
+
 const editPageParams = (competitionId = COMPETITION_ID) => ({
   params: Promise.resolve({ competitionId }),
 });
@@ -141,11 +155,11 @@ beforeEach(() => {
   mocks.roleGuard.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
 });
 
-describe("the new poster page", () => {
+describe("the new repost page for a poster", () => {
   it("sends a signed-out visitor to sign-in with that page as the callback", async () => {
     mocks.session.mockResolvedValue(null);
 
-    await expect(NewManualRepostPage()).rejects.toMatchObject({
+    await expect(NewRepostPage(newPageParams())).rejects.toMatchObject({
       digest: expect.stringContaining("/auth/login?callbackUrl=%2Frepost%2Fbaru"),
     });
     expect(mocks.assertAccountMayActOnReposts).not.toHaveBeenCalled();
@@ -156,8 +170,9 @@ describe("the new poster page", () => {
       new RepostError("repost_email_not_confirmed", 403, NOT_CONFIRMED_MESSAGE),
     );
 
-    const tree = await NewManualRepostPage();
+    const tree = await NewRepostPage(newPageParams());
 
+    expect(titleOf(tree)).toBe("Repost baru");
     const [feedback] = elementsOfType(tree, Feedback);
     expect(feedback?.props).toMatchObject({ tone: "warning", children: NOT_CONFIRMED_MESSAGE });
     expect(elementsOfType(tree, RepostForm)).toHaveLength(0);
@@ -168,9 +183,11 @@ describe("the new poster page", () => {
   });
 
   it("renders a RepostForm for the poster whose props hold no function", async () => {
-    const tree = await NewManualRepostPage();
+    const tree = await NewRepostPage(newPageParams());
 
+    expect(titleOf(tree)).toBeUndefined();
     const props = formPropsOf(tree);
+    expect(props.heading).toBe("Repost baru");
     expect(containsFunction(props)).toBe(false);
     expect(props).toMatchObject({
       competitionId: null,
@@ -184,6 +201,92 @@ describe("the new poster page", () => {
         lockedOrganizerName: null,
       },
     });
+    expect(mocks.roleGuard).not.toHaveBeenCalled();
+  });
+
+  it.each(["finance_ops", "reviewer_or_judge"])(
+    "saves the repost of a %s account as its own, since the staff address takes platform staff only",
+    async (role) => {
+      mocks.session.mockResolvedValue({ user: { id: POSTER_ID, role, verifiedRoles: [role] } });
+
+      const tree = await NewRepostPage(newPageParams());
+
+      expect(formPropsOf(tree)).toMatchObject({
+        apiBasePath: "/api/v1/reposts",
+        poster: { expectedUserId: POSTER_ID },
+      });
+      expect(mocks.roleGuard).not.toHaveBeenCalled();
+    },
+  );
+
+  it("goes back to the chooser, or to Repost saya when it was opened from that list", async () => {
+    const fromChooser = formPropsOf(await NewRepostPage(newPageParams()));
+    const fromList = formPropsOf(await NewRepostPage(newPageParams("daftar")));
+    const fromElsewhere = formPropsOf(await NewRepostPage(newPageParams("https://evil.example")));
+
+    expect(fromChooser.back).toEqual({ href: "/tambah-lomba", label: "Kembali ke Tambah lomba" });
+    expect(fromList.back).toEqual({ href: "/repost", label: "Kembali ke daftar repost" });
+    expect(fromElsewhere.back).toEqual(fromChooser.back);
+  });
+});
+
+describe("the new repost page for platform staff", () => {
+  beforeEach(signInAsPlatformStaff);
+
+  it("renders the same form saving through the staff address, with no poster", async () => {
+    const tree = await NewRepostPage(newPageParams());
+
+    expect(titleOf(tree)).toBeUndefined();
+    const props = formPropsOf(tree);
+    expect(props.heading).toBe("Repost baru");
+    expect(containsFunction(props)).toBe(false);
+    expect(props).toMatchObject({
+      competitionId: null,
+      status: "new",
+      apiBasePath: "/api/platform-ops/reposts",
+      listHref: "/admin/reposts",
+      editHrefBase: "/admin/reposts",
+    });
+    expect(props.poster ?? null).toBeNull();
+  });
+
+  it("runs the staff page guard for that page, and asks nothing about a poster", async () => {
+    await NewRepostPage(newPageParams());
+
+    expect(mocks.roleGuard).toHaveBeenCalledWith("platform_ops", { callbackPath: "/repost/baru" });
+    expect(mocks.assertAccountMayActOnReposts).not.toHaveBeenCalled();
+    expect(mocks.listPostAsWorkspaces).not.toHaveBeenCalled();
+  });
+
+  it("shows no form when the staff page guard turns the account away", async () => {
+    mocks.roleGuard.mockRejectedValue(new Error("NEXT_REDIRECT to the second sign-in step"));
+
+    await expect(NewRepostPage(newPageParams())).rejects.toThrow("NEXT_REDIRECT");
+  });
+
+  it("goes back to the chooser, or to the staff list when it was opened from that list", async () => {
+    const fromChooser = formPropsOf(await NewRepostPage(newPageParams()));
+    const fromList = formPropsOf(await NewRepostPage(newPageParams("daftar")));
+
+    expect(fromChooser.back).toEqual({ href: "/tambah-lomba", label: "Kembali ke Tambah lomba" });
+    expect(fromList.back).toEqual({ href: "/admin/reposts", label: "Kembali ke daftar repost" });
+  });
+});
+
+describe("the old staff address of the new repost form", () => {
+  it("forwards platform staff to the one form, as opened from the staff list", async () => {
+    await expect(OldNewStaffRepostPage()).rejects.toMatchObject({
+      digest: expect.stringContaining("/repost/baru?dari=daftar"),
+    });
+    expect(mocks.roleGuard).toHaveBeenCalledWith("platform_ops", {
+      callbackPath: "/admin/reposts/baru",
+    });
+  });
+
+  it("forwards nobody the staff page guard turns away", async () => {
+    mocks.roleGuard.mockRejectedValue(new Error("turned away by the guard"));
+
+    await expect(OldNewStaffRepostPage()).rejects.toThrow("turned away by the guard");
   });
 });
 
@@ -205,6 +308,28 @@ describe("the edit poster page", () => {
       { userId: POSTER_ID, role: "candidate" },
       COMPETITION_ID,
     );
+  });
+
+  it("offers the draft's own poster the choice of who to post as, on the draft only", async () => {
+    mocks.getManualRepostDetail.mockResolvedValue(
+      manualDetail({ createdByUserId: POSTER_ID, institutionId: "workspace-1" }, false),
+    );
+    const ownDraft = formPropsOf(await EditManualRepostPage(editPageParams()));
+    mocks.getManualRepostDetail.mockResolvedValue(
+      manualDetail({ createdByUserId: "someone-else", institutionId: "workspace-1" }, false),
+    );
+    const othersDraft = formPropsOf(await EditManualRepostPage(editPageParams()));
+    mocks.getManualRepostDetail.mockResolvedValue(
+      manualDetail({ createdByUserId: POSTER_ID, status: "published" }),
+    );
+    const published = formPropsOf(await EditManualRepostPage(editPageParams()));
+
+    expect(ownDraft.poster).toMatchObject({
+      postAsOptions: [{ institutionId: "workspace-1", displayName: WORKSPACE_NAME }],
+      postAsInstitutionId: "workspace-1",
+    });
+    expect(othersDraft.poster).toMatchObject({ postAsOptions: [] });
+    expect(published.poster).toMatchObject({ postAsOptions: [], postAsInstitutionId: "" });
   });
 
   it("locks the organiser name to the workspace of a workspace post", async () => {
@@ -277,12 +402,11 @@ describe("the edit poster page", () => {
 });
 
 describe("the poster form loading screens", () => {
-  it("the new page shows the form skeleton the staff new page shows", () => {
-    const poster = NewPosterLoading();
-    const staff = NewStaffLoading();
+  it("the new page shows the form skeleton under its own name", () => {
+    const newPage = NewRepostLoading();
 
-    expect(poster.type).toBe(FormPageSkeleton);
-    expect(poster.props).toEqual(staff.props);
+    expect(newPage.type).toBe(FormPageSkeleton);
+    expect(newPage.props).toEqual({ label: "Memuat formulir repost", fields: 8 });
   });
 
   it("the edit page shows the form skeleton the staff edit page shows", () => {
@@ -294,19 +418,7 @@ describe("the poster form loading screens", () => {
   });
 });
 
-describe("the staff form pages", () => {
-  it("the new page renders a RepostForm whose props hold no function", async () => {
-    const tree = await NewStaffRepostPage();
-
-    const props = formPropsOf(tree);
-    expect(containsFunction(props)).toBe(false);
-    expect(props).toMatchObject({
-      apiBasePath: "/api/platform-ops/reposts",
-      editHrefBase: "/admin/reposts",
-    });
-    expect(props.poster ?? null).toBeNull();
-  });
-
+describe("the staff edit page", () => {
   it("the edit page renders a RepostForm whose props hold no function", async () => {
     mocks.getStaffRepostDetail.mockResolvedValue(manualDetail());
 

@@ -34,9 +34,9 @@ type NoticeFillers = {
   institutionSlug: string;
 };
 
-const REVOKED_TITLE = "Centang ruang kerja dicabut";
+const REVOKED_TITLE = "Centang institusi dicabut";
 const PAID_BLOCKED_SENTENCE =
-  "Kompetisi berbayar baru tidak dapat diterbitkan sampai centang didapat lagi.";
+  "Lomba berbayar baru tidak dapat diterbitkan sampai centang didapat lagi.";
 
 const turnedDownWordsOf = (reason: string | undefined): NoticeWords => ({
   title: "Permintaan centang belum disetujui",
@@ -54,7 +54,7 @@ const noticeWordsOf = (kind: InstitutionTickNoticeKind, fillers: NoticeFillers):
   switch (kind) {
     case "tick_granted":
       return {
-        title: "Ruang kerja Anda terverifikasi",
+        title: "Institusi Anda terverifikasi",
         body: `${name} kini memiliki centang terverifikasi.`,
       };
     case "tick_request_turned_down":
@@ -68,12 +68,12 @@ const noticeWordsOf = (kind: InstitutionTickNoticeKind, fillers: NoticeFillers):
       };
     case "name_checked":
       return {
-        title: "Nama ruang kerja sudah diperiksa",
-        body: `Kompetisi berbayar ${name} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
+        title: "Nama institusi sudah diperiksa",
+        body: `Lomba berbayar ${name} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
       };
     case "name_proof_requested":
       return {
-        title: "Buktikan nama ruang kerja Anda",
+        title: "Buktikan nama institusi Anda",
         body: `Staf meminta bukti bahwa ${name} berhak memakai nama ini. Catatan staf: ${staffReason} Kirim dokumen sebagai bukti sebelum ${date}. Tanpa bukti, centang dicabut otomatis.`,
       };
     case "name_proof_reminder":
@@ -83,7 +83,7 @@ const noticeWordsOf = (kind: InstitutionTickNoticeKind, fillers: NoticeFillers):
       };
     case "renamed_by_staff":
       return {
-        title: "Nama ruang kerja diubah staf",
+        title: "Nama institusi diubah staf",
         body: `Nama: ${name}. Alamat: ${absoluteSiteUrl(`/institution/${institutionSlug}`)}. Alasan: ${staffReason}`,
       };
   }

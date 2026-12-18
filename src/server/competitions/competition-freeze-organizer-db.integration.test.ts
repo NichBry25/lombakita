@@ -272,7 +272,7 @@ const GUIDELINE_ITEM = "tanpa-kata-sandi";
 const FREEZE_NOTE = "Diminta transfer di luar rekening yang tertulis.";
 const LIFT_NOTE = "Tidak terbukti.";
 const REPORT_INPUT = { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" };
-const ORIGINAL_DESCRIPTION = "Deskripsi kompetisi untuk pengujian.";
+const ORIGINAL_DESCRIPTION = "Deskripsi lomba untuk pengujian.";
 const DOCUMENT_INPUT_TITLE = "Kartu pelajar";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;

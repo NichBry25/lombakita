@@ -12,10 +12,12 @@ import {
   institutions,
   type CompetitionMode,
   type CompetitionStatus,
+  type CompetitionTopic,
   type FinanceFeeRuleRecord,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { repostFirstTopicSql } from "@/server/reposts/repost-public-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import {
   enqueueCompetitionCancelled,
@@ -178,10 +180,14 @@ export const buildSlugCandidate = (base: string, attempt: number): string => {
   return `${safeBase.replace(/-+$/g, "")}${suffix}`;
 };
 
-export const deriveSlugBaseFromTitle = (title: string): string => {
+// Null when the title is too short to name an address.
+export const slugBaseNamedByTitle = (title: string): string | null => {
   const normalized = normalizeCompetitionSlug(title);
-  return normalized.length >= 3 ? normalized : FALLBACK_SLUG_BASE;
+  return normalized.length >= 3 ? normalized : null;
 };
+
+export const deriveSlugBaseFromTitle = (title: string): string =>
+  slugBaseNamedByTitle(title) ?? FALLBACK_SLUG_BASE;
 
 // Resolves an institution by slug, then verifies that the given competition belongs to it.
 // Used by the institution-scoped publish/unpublish/archive routes to defend against URL
@@ -217,9 +223,9 @@ export const assertCompetitionInInstitution = async (
 // This is the page-level slug lookup for institution-side routes. Institution-scoped:
 // the same competition slug under two different institutions resolves independently with no
 // cross-tenant leak. Returns the competitionId for downstream service calls, or throws 404.
-// Resolves the competition's id and title from the institution-scoped slug pair. Pages that put
-// the competition's name in their heading need both, and getting them together avoids a second
-// round trip for one column.
+// Resolves the competition's id, title and first topic from the institution-scoped slug pair.
+// Pages that put the competition's name and topic tile in their heading need them, and getting
+// them together avoids a second round trip.
 export const getCompetitionIdentityByInstitutionAndSlug = async (
   institutionSlug: string,
   competitionSlug: string,
@@ -231,6 +237,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
   frozenAt: Date | null;
+  primaryTopic: CompetitionTopic | null;
 }> => {
   const [row] = await db
     .select({
@@ -240,6 +247,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
       frozenAt: competitions.frozenAt,
+      primaryTopic: repostFirstTopicSql,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
@@ -400,6 +408,7 @@ export const createCompetitionDraft = async (
             slug: candidate,
             title: input.title,
             description: input.description,
+            guidebookUrl: input.guidebookUrl ?? null,
             status: "draft",
             mode: effectiveMode,
             minTeamSize,
@@ -473,13 +482,13 @@ export const listCompetitionsForMember = async (
   const page = Math.max(1, filters.page ?? 1);
   const offset = (page - 1) * PAGE_SIZE;
 
-  const where = filters.status
-    ? and(
-        eq(competitions.institutionId, institutionId),
-        isNull(competitions.deletedAt),
-        eq(competitions.status, filters.status),
-      )
-    : and(eq(competitions.institutionId, institutionId), isNull(competitions.deletedAt));
+  // An unnamed repost draft belongs to a form still open, and is no lomba of the list (DEC-0351).
+  const where = and(
+    eq(competitions.institutionId, institutionId),
+    isNull(competitions.deletedAt),
+    ne(competitions.title, ""),
+    filters.status ? eq(competitions.status, filters.status) : undefined,
+  );
 
   const rows = await db
     .select(PUBLIC_COMPETITION_COLUMNS)
@@ -1679,7 +1688,7 @@ export const unpublishCompetition = async (
       throw new CompetitionError(
         "competition_unpublish_blocked_payment_in_flight",
         409,
-        "Kompetisi tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Kompetisi dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
+        "Lomba tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Lomba dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
       );
     }
 

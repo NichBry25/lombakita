@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Feedback, Icon } from "@/components/ui";
+import { Feedback, IconButton, InfoHint } from "@/components/ui";
 import {
   ContactRowsEditor,
+  EMPTY_CONTACT_ROW,
   type ContactRowValues,
 } from "@/components/competitions/contact-rows-editor";
 import {
@@ -35,6 +36,7 @@ const DRAFT_NOTICE =
 const LIVE_NOTICE =
   "Dengan menyimpan, Anda menyatakan setiap orang di daftar ini setuju kontaknya tampil untuk umum dan dapat muncul di mesin pencari.";
 const SAVE_FALLBACK = "Kontak gagal disimpan. Coba lagi.";
+export const COMPETITION_CONTACTS_HINT = `Orang yang bisa dihubungi peserta, sebanyak-banyaknya ${MAX_COMPETITION_CONTACTS}. Nomor tampil di halaman lomba dan membuka WhatsApp.`;
 
 const CONTACTS_REQUIRED_MESSAGE = "Tambahkan minimal satu kontak panitia.";
 const TOO_MANY_CONTACTS_MESSAGE = `Maksimal ${MAX_COMPETITION_CONTACTS} kontak panitia.`;
@@ -50,18 +52,16 @@ const PHONE_REMOVED_MESSAGE =
 const SAVE_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
+  competition_not_found: "Lomba tidak ditemukan.",
   competition_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_contacts_required: CONTACTS_REQUIRED_MESSAGE,
 };
 
-const EMPTY_ROW: ContactRowValues = { name: "", phone: "", roleLabel: "" };
-
 const HOSTED_CONTACT_LABELS = {
   name: () => "Nama",
-  phone: () => "Nomor WhatsApp atau telepon",
+  phone: () => "WhatsApp atau telepon",
   role: () => "Peran",
 };
 
@@ -77,7 +77,7 @@ const toRowValues = (contacts: CompetitionContactView[]): ContactRowValues[] =>
 const initialRowsOf = (loaded: ContactsLoad): ContactRowValues[] => {
   if (loaded.contacts.length > 0) return toRowValues(loaded.contacts);
   const suggestedPhone = loaded.suggestion?.mobileNumber ?? "";
-  return [{ ...EMPTY_ROW, phone: suggestedPhone }];
+  return [{ ...EMPTY_CONTACT_ROW, phone: suggestedPhone }];
 };
 
 const trimmedLengthOf = (value: string): number => value.trim().length;
@@ -149,8 +149,6 @@ export const CompetitionContactsEditor = ({
   const [isDraft, setIsDraft] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const contactsUrl = `/api/v1/competitions/${encodeURIComponent(competitionId)}/contacts`;
 
   const showRows = useCallback((next: ContactRowValues[]) => {
@@ -183,8 +181,6 @@ export const CompetitionContactsEditor = ({
 
   const saveContacts = async (): Promise<CompetitionPartSaveResult> => {
     const sentRows = rows;
-    setIsSaving(true);
-    setSaveMessage(null);
     try {
       const response = await sessionFetch(expectedUserId, contactsUrl, {
         method: "PUT",
@@ -194,30 +190,36 @@ export const CompetitionContactsEditor = ({
       if (!response.ok) {
         const refusal = await readRefusal(response, sentRows);
         setErrors(refusal.fieldErrors);
-        setSaveMessage(refusal.message);
         return { ok: false, errorMessage: refusal.message };
       }
       const { contacts } = (await response.json()) as { contacts: CompetitionContactView[] };
       showRows(toRowValues(contacts));
       return { ok: true };
     } catch {
-      setSaveMessage(NETWORK_ERROR_MESSAGE);
       return { ok: false, errorMessage: NETWORK_ERROR_MESSAGE };
-    } finally {
-      setIsSaving(false);
     }
   };
 
   useCompetitionEditorPart("contact", isDirty, saveContacts, "Kontak panitia");
 
   return (
-    <section className="content-section stack-md">
-      <div className="stack-xs">
-        <h2 className="section-title">Kontak panitia</h2>
-        <p className="form-help">
-          Orang yang bisa dihubungi peserta, sebanyak-banyaknya {MAX_COMPETITION_CONTACTS}. Nomor
-          tampil di halaman lomba dan membuka WhatsApp.
-        </p>
+    <section className="content-section stack-md" aria-labelledby="competition-contacts-heading">
+      <div className="section-heading">
+        <span className="form-label-row">
+          <h2 id="competition-contacts-heading" className="section-title">
+            Kontak panitia
+          </h2>
+          <InfoHint text={COMPETITION_CONTACTS_HINT} />
+        </span>
+        {hasLoaded && !isLoading && rows.length < MAX_COMPETITION_CONTACTS ? (
+          <IconButton
+            type="button"
+            variant="outline"
+            icon="plus"
+            label="Tambah kontak"
+            onClick={() => setRows([...rows, EMPTY_CONTACT_ROW])}
+          />
+        ) : null}
       </div>
 
       {isLoading ? (
@@ -232,23 +234,10 @@ export const CompetitionContactsEditor = ({
             onChange={setRows}
             idPrefix="competition-contact"
             phoneAndRoleRequired
-            maxContacts={MAX_COMPETITION_CONTACTS}
             labels={HOSTED_CONTACT_LABELS}
           />
+          {/* The consent stays in view, last in the section, so nothing above it moves when it shows. */}
           <p className="form-help">{isDraft ? DRAFT_NOTICE : LIVE_NOTICE}</p>
-          {saveMessage === null ? null : <Feedback tone="error">{saveMessage}</Feedback>}
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              loading={isSaving}
-              disabled={!isDirty}
-              leadingIcon={<Icon name="save" />}
-              onClick={() => void saveContacts()}
-            >
-              Simpan kontak
-            </Button>
-          </div>
         </div>
       )}
     </section>

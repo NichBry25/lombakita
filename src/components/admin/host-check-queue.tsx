@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Button,
-  Card,
   DetailList,
   EmptyState,
   Feedback,
@@ -11,6 +10,8 @@ import {
   FormField,
   FormLabel,
   FormTextareaWithLimit,
+  Icon,
+  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -27,6 +28,16 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import {
+  DOCUMENT_SCOPE_LABELS,
+  type DocumentScope,
+} from "@/lib/competitions/document-scope-labels";
+import { EmptyValue } from "./empty-value";
+import { QueueCard } from "./queue-card";
+import { ScheduleTimeline } from "./schedule-timeline";
+import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
+import { WaitingBadge } from "./waiting-badge";
 
 // One open host check as the queue route answers it. JSON carries the dates as ISO strings.
 export type HostCheckQueueItem = {
@@ -53,6 +64,15 @@ export type HostCheckQueueItem = {
     }[];
     images: { id: string; position: number; previewUrl: string | null }[];
     contacts: { id: string; name: string; phone: string; roleLabel: string }[];
+    prizes: {
+      cabangTitle: string | null;
+      rankLabel: string | null;
+      title: string;
+      cashAmount: number | null;
+      isCertificate: boolean;
+      description: string | null;
+    }[];
+    requiredDocuments: { title: string; note: string | null; scope: DocumentScope }[];
     location: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
@@ -76,7 +96,10 @@ type EarlierTurnDown = HostCheckQueueItem["earlierTurnDowns"][number];
 type QueueState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostCheckQueueItem[] };
+  // url is the read the checks came from, so a page still on its way is not taken for this one.
+  | { status: "ready"; items: HostCheckQueueItem[]; total: number; url: string; loadedAt: Date };
+
+type HostCheckPage = { items: HostCheckQueueItem[]; total: number };
 
 type HostCheckDecisionBody =
   | { decision: "approve" }
@@ -98,7 +121,7 @@ const TURN_DOWN_FORM_ID = "host-check-turn-down-form";
 
 const APPROVE_BODY: HostCheckDecisionBody = { decision: "approve" };
 
-const NOT_FILLED = "Belum diisi";
+const EMPTY_TEXT = "-";
 const FREE_LABEL = "Gratis";
 const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean pemeriksaan.";
 const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
@@ -106,14 +129,12 @@ const APPROVE_FALLBACK = "Pemeriksaan gagal disetujui. Coba lagi.";
 const TURN_DOWN_FALLBACK = "Pemeriksaan gagal ditolak. Coba lagi.";
 const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang tidak dipenuhi.";
 const NOTE_MISSING_MESSAGE = "Isi catatan untuk penyelenggara.";
-const APPROVED_PUBLISHED_MESSAGE =
-  "Disetujui. Akun ini kini tepercaya dan kompetisinya sudah tayang.";
+const APPROVED_PUBLISHED_MESSAGE = "Disetujui. Akun ini kini tepercaya dan lombanya sudah tayang.";
 const APPROVED_NOT_PUBLISHED_MESSAGE =
-  "Disetujui. Akun ini kini tepercaya, tetapi kompetisinya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.";
+  "Disetujui. Akun ini kini tepercaya, tetapi lombanya belum dapat tayang. Penyelenggara diminta menerbitkannya sendiri.";
 const CLOSED_DRAFT_GONE_MESSAGE =
   "Draf ini sudah tidak tersedia, jadi pemeriksaan ditutup tanpa persetujuan.";
 const TURNED_DOWN_MESSAGE = "Pemeriksaan ditolak dan keluar dari antrean.";
-const REMOVED_HOST_MATCH_BADGE = "Cocok dengan akun yang dicabut";
 
 // Refusals of the decision route in the operator's words. Copied from the codes of the decision
 // service and the operator actor, because those modules load the database client and this is a
@@ -134,7 +155,7 @@ const HOST_CHECK_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
   operator_actor_not_platform_ops:
     "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
   operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  operator_actor_is_target: "Anda tidak dapat memeriksa kompetisi akun Anda sendiri.",
+  operator_actor_is_target: "Anda tidak dapat memeriksa lomba akun Anda sendiri.",
 };
 
 const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
@@ -142,9 +163,11 @@ const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
   label: text,
 }));
 
-const queueStateOf = (items: HostCheckQueueItem[] | null): QueueState => {
-  if (items === null) return { status: "failed" };
-  return { status: "ready", items };
+// The moment is taken here, when the answer arrives, so the waiting days and the timeline of every
+// card agree and a render stays pure.
+const queueStateOf = (loaded: HostCheckPage | null, url: string): QueueState => {
+  if (loaded === null) return { status: "failed" };
+  return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
 const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
@@ -170,15 +193,42 @@ const cabangFeeLabelOf = (cabang: HostCheckDraftCabang): string => {
   return formatRupiah(cabang.firstWaveAmount, "IDR");
 };
 
+const cabangTitleLabelOf = (cabang: HostCheckDraftCabang): string => cabang.title || EMPTY_TEXT;
+
+const cabangModeLabelOf = (cabang: HostCheckDraftCabang): string =>
+  getCompetitionModeLabel(cabang.mode) || EMPTY_TEXT;
+
+const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang): string =>
+  cabang.topics.map(getCompetitionTopicLabel).join(", ") || EMPTY_TEXT;
+
+// A draft with several cabang names each one. A single cabang is the competition itself, so its
+// title is left out.
 const cabangLineOf = (cabang: HostCheckDraftCabang, namesCabang: boolean): string => {
-  const mode = getCompetitionModeLabel(cabang.mode) || NOT_FILLED;
-  const topics = cabang.topics.map(getCompetitionTopicLabel).join(", ") || NOT_FILLED;
-  const details = [mode, topics, cabangFeeLabelOf(cabang)];
-  return (namesCabang ? [cabang.title || NOT_FILLED, ...details] : details).join(" · ");
+  const details = [
+    cabangModeLabelOf(cabang),
+    cabangTopicsLabelOf(cabang),
+    cabangFeeLabelOf(cabang),
+  ];
+  return (namesCabang ? [cabangTitleLabelOf(cabang), ...details] : details).join(" · ");
 };
 
+// The single cabang of a draft, in the header line.
+const singleCabangPartsOf = (draft: HostCheckDraft): string[] => {
+  const [cabang] = draft.cabang;
+  if (!cabang) return [EMPTY_TEXT];
+  return [cabangTopicsLabelOf(cabang), cabangModeLabelOf(cabang), cabangFeeLabelOf(cabang)];
+};
+
+const cabangPartsOf = (draft: HostCheckDraft): string[] => {
+  if (draft.cabang.length > 1) return [`${draft.cabang.length} cabang`];
+  return singleCabangPartsOf(draft);
+};
+
+const metaLineOf = (draft: HostCheckDraft): string =>
+  [draft.institutionName ?? EMPTY_TEXT, ...cabangPartsOf(draft)].join(" · ");
+
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
-  if (cabang.length === 0) return <>{NOT_FILLED}</>;
+  if (cabang.length === 0) return <EmptyValue />;
   const namesCabang = cabang.length > 1;
   return (
     <ul className="stack-xs">
@@ -190,7 +240,7 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
 }
 
 function DraftContacts({ draft }: { draft: HostCheckDraft }) {
-  if (draft.contacts.length === 0) return <>Belum ada kontak</>;
+  if (draft.contacts.length === 0) return <EmptyValue />;
   return (
     <ul className="stack-xs">
       {draft.contacts.map((contact) => (
@@ -202,8 +252,61 @@ function DraftContacts({ draft }: { draft: HostCheckDraft }) {
   );
 }
 
+type HostCheckDraftPrize = HostCheckDraft["prizes"][number];
+
+// A prize in the words staff check against the guideline: its rank, its name, what it gives.
+const prizeLineOf = (prize: HostCheckDraftPrize, showsCabang: boolean): string => {
+  const given = [
+    prize.cashAmount === null ? null : formatRupiah(prize.cashAmount, "IDR"),
+    prize.isCertificate ? "Sertifikat" : null,
+  ].filter((part) => part !== null);
+  const parts = [
+    showsCabang ? prize.cabangTitle : null,
+    prize.rankLabel,
+    prize.title,
+    given.join(" dan ") || null,
+    prize.description,
+  ];
+  return parts.filter((part) => part !== null && part !== "").join(" · ");
+};
+
+function DraftPrizes({ draft }: { draft: HostCheckDraft }) {
+  if (draft.prizes.length === 0) return <EmptyValue />;
+  const showsCabang = draft.cabang.length > 1;
+  return (
+    <ul className="stack-xs">
+      {draft.prizes.map((prize, index) => (
+        <li key={index}>{prizeLineOf(prize, showsCabang)}</li>
+      ))}
+    </ul>
+  );
+}
+
+// The documents asked from entrants, with from whom on a team when the draft takes teams.
+function DraftDocuments({ draft }: { draft: HostCheckDraft }) {
+  if (draft.requiredDocuments.length === 0) return <EmptyValue />;
+  const takesTeams = draft.cabang.some(
+    (cabang) => cabang.mode === "team" || cabang.mode === "both",
+  );
+  return (
+    <ul className="stack-xs">
+      {draft.requiredDocuments.map((document, index) => (
+        <li key={index}>
+          {[
+            document.title,
+            takesTeams ? DOCUMENT_SCOPE_LABELS[document.scope] : null,
+            document.note,
+          ]
+            .filter((part) => part !== null && part !== "")
+            .join(" · ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function DraftPosters({ draft }: { draft: HostCheckDraft }) {
-  if (draft.images.length === 0) return <>Belum ada poster</>;
+  if (draft.images.length === 0) return <EmptyValue />;
   return (
     <ul className="repost-image-grid">
       {draft.images.map((image) => (
@@ -223,44 +326,26 @@ function DraftPosters({ draft }: { draft: HostCheckDraft }) {
   );
 }
 
-function DraftDate({ value }: { value: string | null }) {
-  if (value === null) return <>{NOT_FILLED}</>;
-  return <LocalDate value={value} format="longDateTime" />;
-}
+const textOrEmptyValue = (text: string) => (text ? text : <EmptyValue />);
 
-const factRowsOf = (item: HostCheckQueueItem) => {
+const hostRowsOf = (item: HostCheckQueueItem) => {
   const { host, draft } = item;
   return [
-    { label: "Nama", value: host.fullName },
-    { label: "Nomor ponsel", value: host.mobileNumber },
-    { label: "Email akun", value: host.email },
-    { label: "Dikirim", value: <LocalDate value={item.submittedAt} format="longDateTime" /> },
-    { label: "Poster", value: <DraftPosters draft={draft} /> },
-    {
-      label: draft.cabang.length === 1 ? "Detail lomba" : "Cabang lomba",
-      value: <DraftCabangList cabang={draft.cabang} />,
-    },
-    { label: "Lokasi", value: getCompetitionLocationLabel(draft.location) || NOT_FILLED },
-    { label: "Pendaftaran dibuka", value: <DraftDate value={draft.registrationStartAt} /> },
-    { label: "Pendaftaran ditutup", value: <DraftDate value={draft.registrationEndAt} /> },
-    { label: "Pelaksanaan mulai", value: <DraftDate value={draft.eventStartAt} /> },
-    { label: "Pelaksanaan selesai", value: <DraftDate value={draft.eventEndAt} /> },
-    { label: "Pengumuman hasil", value: <DraftDate value={draft.resultAnnouncementAt} /> },
+    { label: "Nama", value: textOrEmptyValue(host.fullName) },
+    { label: "Nomor ponsel", value: textOrEmptyValue(host.mobileNumber) },
+    { label: "Email akun", value: textOrEmptyValue(host.email) },
     { label: "Kontak panitia", value: <DraftContacts draft={draft} /> },
+    { label: "Lokasi", value: textOrEmptyValue(getCompetitionLocationLabel(draft.location)) },
   ];
 };
 
-function HostCheckBadge({ overdue }: { overdue: boolean }) {
-  return overdue ? (
-    <span className="status-badge" data-status="overdue">
-      Terlambat
-    </span>
-  ) : (
-    <span className="status-badge" data-status="awaiting">
-      Menunggu
-    </span>
-  );
-}
+const scheduleStepsOf = (draft: HostCheckDraft) => [
+  { label: "Pendaftaran dibuka", value: draft.registrationStartAt },
+  { label: "Pendaftaran ditutup", value: draft.registrationEndAt },
+  { label: "Pelaksanaan mulai", value: draft.eventStartAt },
+  { label: "Pelaksanaan selesai", value: draft.eventEndAt },
+  { label: "Pengumuman hasil", value: draft.resultAnnouncementAt },
+];
 
 // An approval clears a staff trust removal, so staff see the removal and its reason before they
 // decide.
@@ -294,17 +379,12 @@ const removedHostMatchLeadOf = (matchedBy: RemovedHostMatch["matchedBy"]): strin
 // when, before they decide. The other account is never named.
 function RemovedHostMatchNote({ match }: { match: RemovedHostMatch }) {
   return (
-    <div className="stack-sm">
-      <span className="status-badge" data-status="closing">
-        {REMOVED_HOST_MATCH_BADGE}
-      </span>
-      <Feedback tone="warning">
-        <p>
-          {removedHostMatchLeadOf(match.matchedBy)}{" "}
-          <LocalDate value={match.removedAt} format="longDate" />.
-        </p>
-      </Feedback>
-    </div>
+    <Feedback tone="warning">
+      <p>
+        {removedHostMatchLeadOf(match.matchedBy)}{" "}
+        <LocalDate value={match.removedAt} format="longDate" />.
+      </p>
+    </Feedback>
   );
 }
 
@@ -333,24 +413,9 @@ function EarlierTurnDowns({ turnDowns }: { turnDowns: EarlierTurnDown[] }) {
   );
 }
 
-function HostCheckCard({
-  item,
-  onApprove,
-  onTurnDown,
-}: {
-  item: HostCheckQueueItem;
-  onApprove: () => void;
-  onTurnDown: () => void;
-}) {
+function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
   return (
-    <Card as="li" className="content-section stack-md">
-      <div className="section-heading">
-        <div>
-          <h2>{item.draft.title}</h2>
-          <p className="muted-copy">{item.draft.institutionName ?? NOT_FILLED}</p>
-        </div>
-        <HostCheckBadge overdue={item.overdue} />
-      </div>
+    <>
       {item.host.trustRemovedAt ? (
         <TrustRemovedNote
           removedAt={item.host.trustRemovedAt}
@@ -358,22 +423,92 @@ function HostCheckCard({
         />
       ) : null}
       {item.removedHostMatch ? <RemovedHostMatchNote match={item.removedHostMatch} /> : null}
-      <DetailList rows={factRowsOf(item)} />
-      {item.draft.description ? (
-        <p className="detail-description">{item.draft.description}</p>
+      <DetailList
+        rows={hostRowsOf(item)}
+        layout="stacked"
+        className="queue-card-facts queue-card-facts-wide"
+      />
+      {item.draft.cabang.length > 1 ? (
+        <DetailList
+          rows={[{ label: "Cabang lomba", value: <DraftCabangList cabang={item.draft.cabang} /> }]}
+          layout="stacked"
+        />
       ) : null}
+      <ScheduleTimeline steps={scheduleStepsOf(item.draft)} now={now} />
+      <DetailList
+        rows={[
+          { label: "Hadiah", value: <DraftPrizes draft={item.draft} /> },
+          { label: "Dokumen peserta", value: <DraftDocuments draft={item.draft} /> },
+          { label: "Poster", value: <DraftPosters draft={item.draft} /> },
+        ]}
+        layout="stacked"
+        className="queue-card-facts queue-card-facts-wide"
+      />
       {item.earlierTurnDowns.length > 0 ? (
         <EarlierTurnDowns turnDowns={item.earlierTurnDowns} />
       ) : null}
-      <div className="record-actions">
-        <Button type="button" variant="outline" size="sm" onClick={onTurnDown}>
-          Tolak
-        </Button>
-        <Button type="button" size="sm" onClick={onApprove}>
-          Setujui dan tayangkan
-        </Button>
-      </div>
-    </Card>
+    </>
+  );
+}
+
+function HostCheckStatus({ item, now }: { item: HostCheckQueueItem; now: Date }) {
+  const waitingDays = waitingDaysOf(item.submittedAt, now);
+  return (
+    <>
+      <WaitingBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
+      <p>
+        {"Dikirim "}
+        <strong>
+          <LocalDate value={item.submittedAt} format="shortDateTime" />
+        </strong>
+      </p>
+    </>
+  );
+}
+
+function HostCheckActions({
+  onApprove,
+  onTurnDown,
+}: {
+  onApprove: () => void;
+  onTurnDown: () => void;
+}) {
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={onTurnDown}>
+        Tolak
+      </Button>
+      <Button type="button" size="sm" leadingIcon={<Icon name="check" />} onClick={onApprove}>
+        Setujui dan tayangkan
+      </Button>
+    </>
+  );
+}
+
+function HostCheckCard({
+  item,
+  now,
+  onApprove,
+  onTurnDown,
+}: {
+  item: HostCheckQueueItem;
+  now: Date;
+  onApprove: () => void;
+  onTurnDown: () => void;
+}) {
+  return (
+    <QueueCard
+      title={item.draft.title}
+      meta={metaLineOf(item.draft)}
+      headerAside={
+        item.draft.description ? (
+          <p className="queue-card-description">{item.draft.description}</p>
+        ) : null
+      }
+      main={<HostCheckMain item={item} now={now} />}
+      status={<HostCheckStatus item={item} now={now} />}
+      actions={<HostCheckActions onApprove={onApprove} onTurnDown={onTurnDown} />}
+    />
   );
 }
 
@@ -459,38 +594,44 @@ export function HostCheckQueue() {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+  const [page, setPage] = useState(1);
+  const queueUrl = `${QUEUE_URL}?page=${page}`;
 
-  // Reads the queue, or answers null after a toast. It sets no state, so the mount effect and
-  // the reload can both await it.
-  const fetchHostChecks = useCallback(async (): Promise<HostCheckQueueItem[] | null> => {
+  // Reads one page of the queue, or answers null after a toast. It sets no state, so the mount
+  // effect and the reload can both await it.
+  const fetchHostChecks = useCallback(async (): Promise<HostCheckPage | null> => {
     try {
-      const response = await fetch(QUEUE_URL);
+      const response = await fetch(queueUrl);
       if (!response.ok) {
         addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
         return null;
       }
-      const payload = (await response.json()) as { hostChecks: HostCheckQueueItem[] };
-      return payload.hostChecks;
+      const payload = (await response.json()) as {
+        hostChecks: HostCheckQueueItem[];
+        total?: number;
+      };
+      return { items: payload.hostChecks, total: payload.total ?? payload.hostChecks.length };
     } catch {
       addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
       return null;
     }
-  }, [addToast]);
+  }, [addToast, queueUrl]);
 
   const reload = useCallback(async () => {
     setQueue({ status: "loading" });
-    setQueue(queueStateOf(await fetchHostChecks()));
-  }, [fetchHostChecks]);
+    const loaded = await fetchHostChecks();
+    setQueue(queueStateOf(loaded, queueUrl));
+  }, [fetchHostChecks, queueUrl]);
 
   useEffect(() => {
     let active = true;
-    void fetchHostChecks().then((items) => {
-      if (active) setQueue(queueStateOf(items));
+    void fetchHostChecks().then((loaded) => {
+      if (active) setQueue(queueStateOf(loaded, queueUrl));
     });
     return () => {
       active = false;
     };
-  }, [fetchHostChecks]);
+  }, [fetchHostChecks, queueUrl]);
 
   // The pop-up shows the waiting and a refusal, so this reports an outcome and toasts only the
   // success.
@@ -550,7 +691,7 @@ export function HostCheckQueue() {
     });
   };
 
-  if (queue.status === "loading") {
+  if (queue.status === "loading" || (queue.status === "ready" && queue.url !== queueUrl)) {
     return (
       <div
         className="content-section stack-sm"
@@ -576,26 +717,41 @@ export function HostCheckQueue() {
     );
   }
 
+  // A decision can empty the last page, so the queue steps back to the page before it.
+  if (queue.items.length === 0 && page > 1) {
+    setPage(page - 1);
+    return null;
+  }
+
   if (queue.items.length === 0) {
     return (
       <EmptyState
         kind="queue-clear"
         title="Antrean sudah bersih"
-        description="Tidak ada kompetisi yang menunggu pemeriksaan."
+        description="Tidak ada lomba yang menunggu pemeriksaan."
       />
     );
   }
 
   return (
-    <ul className="stack-md">
-      {queue.items.map((item) => (
-        <HostCheckCard
-          key={item.id}
-          item={item}
-          onApprove={() => confirmApprove(item)}
-          onTurnDown={() => openTurnDown(item)}
-        />
-      ))}
-    </ul>
+    <div className="stack-md">
+      <ul className="stack-md">
+        {queue.items.map((item) => (
+          <HostCheckCard
+            key={item.id}
+            item={item}
+            now={queue.loadedAt}
+            onApprove={() => confirmApprove(item)}
+            onTurnDown={() => openTurnDown(item)}
+          />
+        ))}
+      </ul>
+      <Pagination
+        page={page}
+        totalPages={queuePageCountOf(queue.total)}
+        label="Halaman pemeriksaan penyelenggara"
+        onPageChange={setPage}
+      />
+    </div>
   );
 }

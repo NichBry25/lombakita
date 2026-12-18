@@ -41,10 +41,9 @@ export const PARTICIPANT_REMOVAL_MESSAGES: Record<ParticipantRemovalErrorCode, s
   participant_removal_reason_invalid: "Tulis alasan penghapusan, paling banyak 1000 karakter.",
   participant_removal_not_found: "Peserta tidak ditemukan.",
   participant_removal_closed: "Peserta tidak dapat dihapus setelah acara dimulai.",
-  participant_removal_unavailable:
-    "Penghapusan peserta tidak tersedia untuk kompetisi ini saat ini.",
+  participant_removal_unavailable: "Penghapusan peserta tidak tersedia untuk lomba ini saat ini.",
   participant_removal_host_participant:
-    "Anda terdaftar sebagai peserta di kompetisi ini, jadi tidak dapat menghapus peserta.",
+    "Anda terdaftar sebagai peserta di lomba ini, jadi tidak dapat menghapus peserta.",
   participant_removal_conflict:
     "Data peserta baru saja berubah. Muat ulang halaman lalu coba lagi.",
   participant_removal_undo_unavailable: "Penghapusan ini tidak dapat dibatalkan lagi.",
@@ -81,14 +80,14 @@ export const toParticipantRemovalErrorResponse = (error: ParticipantRemovalError
 
 // The messages a person meets when the removal bars them from the competition.
 export const REMOVED_BY_HOST_REGISTRATION_MESSAGE =
-  "Anda telah dihapus dari kompetisi ini oleh penyelenggara dan tidak dapat mendaftar lagi.";
+  "Anda telah dihapus dari lomba ini oleh penyelenggara dan tidak dapat mendaftar lagi.";
 export const REMOVED_MEMBER_SUBMIT_MESSAGE =
-  "Salah satu anggota tim ini telah dihapus dari kompetisi oleh penyelenggara dan tidak dapat didaftarkan.";
+  "Salah satu anggota tim ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat didaftarkan.";
 export const REMOVED_INVITEE_MESSAGE =
-  "Orang ini telah dihapus dari kompetisi oleh penyelenggara dan tidak dapat diundang.";
+  "Orang ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat diundang.";
 
 export const removedByHostNotice = (reason: string): string =>
-  `Anda dihapus dari kompetisi ini oleh penyelenggara. Alasan: ${reason}`;
+  `Anda dihapus dari lomba ini oleh penyelenggara. Alasan: ${reason}`;
 
 export const MAX_REMOVAL_REASON_LENGTH = 1000;
 export const REMOVAL_UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -177,7 +176,7 @@ export const buildParticipantRemovedNotice = (input: {
     : [reasonParagraph];
 
   return {
-    inboxTitle: "Anda dihapus dari kompetisi",
+    inboxTitle: "Anda dihapus dari lomba",
     emailSubject: `Anda dihapus dari ${input.competitionTitle}`,
     body: paragraphs.join("\n\n"),
   };

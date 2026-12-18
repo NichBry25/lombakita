@@ -8,7 +8,7 @@ import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 const WITHDRAW_ERROR_COPY: Partial<Record<string, string>> = {
   host_check_not_pending: "Permintaan ini sudah tidak menunggu keputusan. Muat ulang halaman.",
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  competition_not_found: "Lomba tidak ditemukan.",
 };
 
 const WITHDRAW_FALLBACK = "Permintaan gagal ditarik. Coba lagi.";
@@ -62,14 +62,14 @@ export const WithdrawHostCheckButton = ({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Tarik permintaan", variant: "primary", onClick: withdrawHostCheck },
+        { label: "Tarik Permintaan", variant: "primary", onClick: withdrawHostCheck },
       ],
     });
   };
 
   return (
     <IconButton
-      label="Tarik permintaan"
+      label="Tarik Permintaan"
       icon="close"
       variant="outline"
       disabled={disabled}

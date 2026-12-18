@@ -12,6 +12,7 @@ import {
   competitionSubmissions,
   teamMemberships,
   type SubmissionRecord,
+  institutions,
 } from "@/server/db/schema";
 import {
   deleteObject,
@@ -71,6 +72,7 @@ type AccessCompetition = {
   eventStartAt: Date | null;
   eventEndAt: Date | null;
   submissionClosesAt: Date | null;
+  cabangId: string | null;
   cabangTitle: string | null;
   frozenAt: Date | null;
 };
@@ -100,6 +102,7 @@ const loadRegistrationWithCompetition = async (
       eventStartAt: competitions.eventStartAt,
       eventEndAt: competitions.eventEndAt,
       submissionClosesAt: registrationSubmissionClosesAtSql(),
+      cabangId: competitionRegistrations.categoryId,
       cabangTitle: registrationCabangTitleSql(),
       competitionFrozenAt: competitions.frozenAt,
     })
@@ -129,6 +132,7 @@ const loadRegistrationWithCompetition = async (
       eventStartAt: row.eventStartAt,
       eventEndAt: row.eventEndAt,
       submissionClosesAt: row.submissionClosesAt,
+      cabangId: row.cabangId,
       cabangTitle: row.cabangTitle,
       frozenAt: row.competitionFrozenAt,
     },
@@ -716,6 +720,10 @@ const enqueueSubmissionReceivedNotices = async (
 export type SubmissionView = {
   competitionId: string;
   competitionTitle: string;
+  competitionSlug: string;
+  // Null when the organising institution cannot be read, which leaves the lomba without an address.
+  institutionSlug: string | null;
+  cabangId: string | null;
   cabangTitle: string | null;
   registrationStatus: "confirmed" | "cancelled" | "pending_payment";
   registrationType: "individual" | "team";
@@ -725,6 +733,8 @@ export type SubmissionView = {
   // Read for display only: the upload and save paths refuse a frozen competition themselves.
   competitionUnderReview: boolean;
   submission: SubmissionRecord | null;
+  // A private storage key of the organising institution's logo, for display.
+  institutionLogoR2Key: string | null;
 };
 
 export const getSubmissionViewForRegistration = async (
@@ -744,10 +754,19 @@ export const getSubmissionViewForRegistration = async (
   }
 
   const submission = await getSubmissionRow(registrationId, db);
+  const [institution] = await db
+    .select({ logoR2Key: institutions.logoR2Key, slug: institutions.slug })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(eq(competitions.id, loaded.competition.id))
+    .limit(1);
 
   return {
     competitionId: loaded.competition.id,
     competitionTitle: loaded.competition.title,
+    competitionSlug: loaded.competition.slug,
+    institutionSlug: institution?.slug ?? null,
+    cabangId: loaded.competition.cabangId,
     cabangTitle: loaded.competition.cabangTitle,
     registrationStatus: loaded.registration.status,
     registrationType: loaded.registration.registrationType,
@@ -756,5 +775,6 @@ export const getSubmissionViewForRegistration = async (
     windowOpen: isSubmissionWindowOpen(loaded.competition, now),
     competitionUnderReview: loaded.competition.frozenAt !== null,
     submission,
+    institutionLogoR2Key: institution?.logoR2Key ?? null,
   };
 };

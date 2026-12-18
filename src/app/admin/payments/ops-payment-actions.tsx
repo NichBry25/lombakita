@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
-  Card,
+  DetailList,
+  IconButton,
   EmptyState,
   Feedback,
-  PageSection,
   FormError,
   FormField,
   FormLabel,
@@ -19,6 +19,7 @@ import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { QueueCard } from "@/components/admin/queue-card";
 
 const OPS_PAYMENT_ERROR_COPY: Partial<Record<string, string>> = {
   ops_reason_required: "Alasan wajib diisi.",
@@ -84,9 +85,16 @@ export type OpsBarredProofView = {
 export function OpsPaymentActions({
   competitions,
   barredProofs,
+  searchedFor = null,
+  blockedPager = null,
+  barredPager = null,
 }: {
   competitions: OpsCompetitionView[];
   barredProofs: OpsBarredProofView[];
+  // The words the lists were narrowed to, or null when they show everything.
+  searchedFor?: string | null;
+  blockedPager?: ReactNode;
+  barredPager?: ReactNode;
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -135,7 +143,7 @@ export function OpsPaymentActions({
           // Both consequences, stated before the operator commits. The second is the one that is
           // easy to forget: a void releases the DEC-0132 block, so the organiser can then unpublish
           // this competition themselves.
-          warning="Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya, dan peserta dapat mengirim bukti baru. Tidak ada catatan keuangan yang ditulis. Tindakan ini juga membuka kembali blokir penarikan kompetisi bagi penyelenggara."
+          warning="Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya, dan peserta dapat mengirim bukti baru. Tidak ada catatan keuangan yang ditulis. Tindakan ini juga membuka kembali blokir penarikan lomba bagi penyelenggara."
           placeholder="Contoh: bukti transfer milik peserta lain, diunggah ke pendaftaran yang keliru."
           onSubmit={(reason) =>
             post(
@@ -179,107 +187,36 @@ export function OpsPaymentActions({
 
   return (
     <>
-      <PageSection title="Kompetisi tertahan">
-        {competitions.length === 0 ? (
-          <EmptyState
-            kind="queue-clear"
-            size="compact"
-            title="Tidak ada pembayaran yang tertahan"
-            description="Pembayaran yang perlu ditinjau akan muncul di sini."
-          />
-        ) : (
-          <ul className="record-list">
+      {competitions.length === 0 && searchedFor !== null ? (
+        <EmptyState
+          kind="no-match"
+          size="compact"
+          title="Tidak ada lomba tertahan yang cocok"
+          description={`Tidak ada pembayaran tertahan untuk “${searchedFor}”.`}
+        />
+      ) : null}
+      {competitions.length === 0 && searchedFor === null ? (
+        <EmptyState
+          kind="queue-clear"
+          size="compact"
+          title="Tidak ada pembayaran yang tertahan"
+          description="Pembayaran yang perlu ditinjau akan muncul di sini."
+        />
+      ) : null}
+      {competitions.length > 0 ? (
+        <>
+          <ul className="ops-payment-groups">
             {competitions.map((competition) => (
-              <li key={competition.competitionId}>
-                <div className="stack-md">
-                  <div className="section-heading">
-                    <div>
-                      <p>{competition.institutionSlug}</p>
-                      <h3>{competition.title}</h3>
-                    </div>
-                    {/* Both values must be tones the stylesheet defines; `warning` and `neutral` are not
-                      among them, and a badge carrying an undefined tone renders as an uncoloured pill
-                      with no dot rather than failing anywhere a reviewer would see it. */}
-                    <span
-                      className="status-badge"
-                      data-status={competition.status === "published" ? "open" : "closed"}
-                    >
-                      {competition.status === "published" ? "Terbit" : "Tidak terbit"}
-                    </span>
-                  </div>
-
-                  <ul className="record-list">
-                    {competition.proofs.map((proof) => (
-                      <li key={proof.proofId}>
-                        <Card className="stack-sm">
-                          <div className="section-heading">
-                            <div>
-                              <h4>{proof.payerDisplayName}</h4>
-                              <p className="muted-copy">
-                                {formatRupiah(proof.owedAmount, proof.currency)}
-                                {proof.attempt > 0 ? ` · Percobaan ke-${proof.attempt + 1}` : ""}
-                              </p>
-                            </div>
-                            <span
-                              className="status-badge"
-                              data-status={PROOF_STATUS_TONES[proof.status]}
-                            >
-                              {PROOF_STATUS_LABELS[proof.status]}
-                            </span>
-                          </div>
-
-                          <dl className="detail-grid">
-                            <div>
-                              <dt>Dikirim oleh</dt>
-                              <dd>{proof.sentByDisplayName}</dd>
-                            </div>
-                            <div>
-                              <dt>Dikirim</dt>
-                              <dd>
-                                <LocalDate value={proof.submittedAt} format="financeDateTime" />
-                              </dd>
-                            </div>
-                            {proof.dueAt ? (
-                              <div>
-                                <dt>Batas waktu</dt>
-                                <dd>
-                                  <LocalDate value={proof.dueAt} format="financeDateTime" />
-                                </dd>
-                              </div>
-                            ) : null}
-                          </dl>
-
-                          {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts only
-                            `pending_review`; a disabled button would advertise an action this surface
-                            cannot perform and send the operator looking for the permission to enable
-                            it. The sentence below says what would have to happen instead. */}
-                          {proof.voidable ? (
-                            <div className="record-actions">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => openVoid(competition, proof)}
-                              >
-                                Batalkan bukti transfer
-                              </Button>
-                            </div>
-                          ) : (
-                            <p className="muted-copy">
-                              Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi.
-                              Koreksi pembayaran yang sudah diverifikasi ditangani terpisah.
-                            </p>
-                          )}
-                        </Card>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </li>
+              <BlockedCompetitionGroup
+                key={competition.competitionId}
+                competition={competition}
+                onVoid={(proof) => openVoid(competition, proof)}
+              />
             ))}
           </ul>
-        )}
-      </PageSection>
+          {blockedPager}
+        </>
+      ) : null}
 
       {/* THE SECOND LIST, AND THE ONLY ROUTE TO IT. These proofs hold no competition open, so they
           never appear above, but their payers cannot resubmit, cannot cancel, and have no
@@ -294,64 +231,142 @@ export function OpsPaymentActions({
           </p>
           <ul className="record-list">
             {barredProofs.map((proof) => (
-              <li key={proof.proofId}>
-                <Card className="stack-sm">
-                  <div className="section-heading">
-                    <div>
-                      <p>{proof.institutionSlug}</p>
-                      <h3>{proof.payerDisplayName}</h3>
-                      <p className="muted-copy">
-                        {`${formatRupiah(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
-                        {proof.attempt > 0 ? ` · Percobaan ke-${proof.attempt + 1}` : ""}
-                      </p>
-                    </div>
-                  </div>
-
-                  <dl className="detail-grid">
-                    <div>
-                      <dt>Dikirim oleh</dt>
-                      <dd>{proof.sentByDisplayName}</dd>
-                    </div>
-                    <div>
-                      <dt>Dikirim</dt>
-                      <dd>
-                        <LocalDate value={proof.submittedAt} format="financeDateTime" />
-                      </dd>
-                    </div>
-                    {proof.dueAt ? (
-                      <div>
-                        <dt>Batas waktu</dt>
-                        <dd>
-                          <LocalDate value={proof.dueAt} format="financeDateTime" />
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
-
-                  {proof.rejectionReason ? (
+              <QueueCard
+                key={proof.proofId}
+                title={proof.payerDisplayName}
+                meta={`${proof.institutionSlug} · ${amountLineOf(proof)} · ${proof.competitionTitle}`}
+                headerAside={<ProofFacts proof={proof} />}
+                main={
+                  proof.rejectionReason ? (
                     <Feedback tone="error">
                       {`Alasan penyelenggara: ${asSentence(proof.rejectionReason)}`}
                     </Feedback>
-                  ) : null}
-
-                  <div className="record-actions">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openBarredVoid(proof)}
-                    >
-                      Batalkan bukti transfer
-                    </Button>
-                  </div>
-                </Card>
-              </li>
+                  ) : null
+                }
+                actions={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openBarredVoid(proof)}
+                  >
+                    Batalkan bukti transfer
+                  </Button>
+                }
+              />
             ))}
           </ul>
+          {barredPager}
         </section>
       )}
     </>
   );
+}
+
+// One blocked competition and its transfer proofs. Staff can fold the proofs away to scan the
+// competitions; every group starts open.
+function BlockedCompetitionGroup({
+  competition,
+  onVoid,
+}: {
+  competition: OpsCompetitionView;
+  onVoid: (proof: OpsProofView) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(true);
+  const proofListId = `ops-payment-proofs-${competition.competitionId}`;
+  return (
+    <li className="ops-payment-group">
+      <div className="section-heading ops-payment-group-head">
+        <div>
+          <p>{competition.institutionSlug}</p>
+          <h3 className="ops-payment-group-title">{competition.title}</h3>
+        </div>
+        <div className="ops-payment-group-controls">
+          {/* Both values must be tones the stylesheet defines; `warning` and `neutral` are not
+            among them, and a badge carrying an undefined tone renders as an uncoloured pill
+            with no dot rather than failing anywhere a reviewer would see it. */}
+          <span
+            className="status-badge"
+            data-status={competition.status === "published" ? "open" : "closed"}
+          >
+            {competition.status === "published" ? "Terbit" : "Tidak terbit"}
+          </span>
+          <IconButton
+            variant="plain"
+            icon={isOpen ? "chevron-down" : "chevron-right"}
+            label={isOpen ? `Tutup ${competition.title}` : `Buka ${competition.title}`}
+            aria-expanded={isOpen}
+            aria-controls={proofListId}
+            onClick={() => setIsOpen((current) => !current)}
+          />
+        </div>
+      </div>
+      <div id={proofListId} hidden={!isOpen}>
+        <ul className="record-list">
+          {competition.proofs.map((proof) => (
+            <QueueCard
+              key={proof.proofId}
+              title={proof.payerDisplayName}
+              meta={amountLineOf(proof)}
+              headerAside={<ProofFacts proof={proof} />}
+              status={
+                <>
+                  <span className="status-badge" data-status={PROOF_STATUS_TONES[proof.status]}>
+                    {PROOF_STATUS_LABELS[proof.status]}
+                  </span>
+                  {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts
+                    only `pending_review`; a disabled button would advertise an action this
+                    surface cannot perform and send the operator looking for the
+                    permission to enable it. The sentence says what would have to happen
+                    instead. */}
+                  {proof.voidable ? null : (
+                    <p>
+                      Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi. Koreksi
+                      pembayaran yang sudah diverifikasi ditangani terpisah.
+                    </p>
+                  )}
+                </>
+              }
+              actions={
+                proof.voidable ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => onVoid(proof)}>
+                    Batalkan bukti transfer
+                  </Button>
+                ) : null
+              }
+            />
+          ))}
+        </ul>
+      </div>
+    </li>
+  );
+}
+
+type ProofFactsSource = {
+  sentByDisplayName: string;
+  submittedAt: string;
+  dueAt: string | null;
+};
+
+// The amount and, from the second try on, which try this is.
+const amountLineOf = (proof: { owedAmount: number; currency: string; attempt: number }): string => {
+  const amount = formatRupiah(proof.owedAmount, proof.currency);
+  if (proof.attempt === 0) return amount;
+  return `${amount} · Percobaan ke-${proof.attempt + 1}`;
+};
+
+function ProofFacts({ proof }: { proof: ProofFactsSource }) {
+  const rows = [
+    { label: "Dikirim oleh", value: proof.sentByDisplayName },
+    { label: "Dikirim", value: <LocalDate value={proof.submittedAt} format="shortDateTime" /> },
+  ];
+  if (proof.dueAt) {
+    rows.push({
+      label: "Batas waktu",
+      value: <LocalDate value={proof.dueAt} format="shortDateTime" />,
+    });
+  }
+  return <DetailList rows={rows} layout="stacked" className="queue-card-facts queue-card-pairs" />;
 }
 
 /**

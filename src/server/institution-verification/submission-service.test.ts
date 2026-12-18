@@ -117,6 +117,12 @@ describe("createVerificationSubmission", () => {
   };
 
   const submissionRow = { id: "sub_1" };
+  // The row as the transaction reads it again once it holds the institution's lock.
+  const lockedRow = {
+    verificationStatus: "pending_verification",
+    tickPath: null,
+    nameProofDueAt: null,
+  };
 
   const companyDocs: DocumentInput[] = [
     {
@@ -137,6 +143,7 @@ describe("createVerificationSubmission", () => {
     const db = createDbMock({
       selects: [
         [ownerRow], // resolveOwnerInstitution
+        [lockedRow], // the same institution, read again under the lock
         [], // open-submission guard: nothing awaiting review
       ],
       inserts: [
@@ -156,7 +163,7 @@ describe("createVerificationSubmission", () => {
   it("records the submission against the institution's own type (no client-supplied type)", async () => {
     const setPayloads: Record<string, unknown>[] = [];
     const db = createDbMock({
-      selects: [[ownerRow], []],
+      selects: [[ownerRow], [lockedRow], []],
       inserts: [[submissionRow], [], []],
       onInsertValues: (v) => setPayloads.push(v),
     });
@@ -227,6 +234,7 @@ describe("createVerificationSubmission", () => {
     const db = createDbMock({
       selects: [
         [ownerRow],
+        [lockedRow],
         [{ id: "sub_open" }], // open-submission guard finds a queued submission
       ],
     });
@@ -245,7 +253,7 @@ describe("createVerificationSubmission", () => {
     // from quietly dropping it.
     const statements: unknown[] = [];
     const db = createDbMock({
-      selects: [[ownerRow], []],
+      selects: [[ownerRow], [lockedRow], []],
       inserts: [[submissionRow], [], []],
       onExecute: (statement) => statements.push(statement),
     });
@@ -254,6 +262,22 @@ describe("createVerificationSubmission", () => {
 
     expect(statements).toHaveLength(1);
     expect(JSON.stringify(statements[0])).toContain("pg_advisory_xact_lock");
+  });
+
+  it("refuses, with nothing written, an institution that staff ticked after the first read", async () => {
+    const inserts: Record<string, unknown>[] = [];
+    const tickedUnderLock = { ...lockedRow, verificationStatus: "verified", tickPath: "documents" };
+    const db = createDbMock({
+      selects: [[ownerRow], [tickedUnderLock]],
+      onInsertValues: (payload) => inserts.push(payload),
+    });
+
+    const err = await catchAsync(() =>
+      createVerificationSubmission("alice", companyDocs, "user_1", db),
+    );
+
+    expect(err).toMatchObject({ code: "institution_already_verified", status: 409 });
+    expect(inserts).toEqual([]);
   });
 });
 

@@ -253,7 +253,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(body).toEqual({
           error: {
             code: "registration_payment_unavailable",
-            message: "Kompetisi ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+            message: "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
           },
         });
         expect(

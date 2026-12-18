@@ -168,7 +168,7 @@ describe("the register button's refusals", () => {
 
     expect(
       await screen.findByText(
-        "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.",
+        "Anda pemilik atau staf penyelenggara lomba ini, jadi tidak dapat ikut mendaftar.",
       ),
     ).toBeTruthy();
   });
@@ -199,7 +199,7 @@ describe("the register button's refusals", () => {
 
     expect(
       await screen.findByText(
-        "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+        "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
     ).toBeTruthy();
   });

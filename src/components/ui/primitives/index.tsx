@@ -3,6 +3,7 @@
 export {
   useModal,
   useModalFailureClear,
+  useModalMainActionDisabled,
   useModalMainActionLabel,
   useModalTask,
 } from "./modal-context";

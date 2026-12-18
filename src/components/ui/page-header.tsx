@@ -17,11 +17,13 @@ type PageHeaderProps = {
   backName?: string;
   // A status pill or a Label. It follows the title's last word and wraps with it.
   titleMark?: ReactNode;
+  // A square before the title, such as the organiser's logo.
+  titleLead?: ReactNode;
   action?: PageHeaderAction;
   className?: string;
 };
 
-function getBackLabel(backName: string | undefined): string {
+export function getBackLabel(backName: string | undefined): string {
   return backName ? `Kembali ke ${backName}` : "Kembali";
 }
 
@@ -51,6 +53,7 @@ export function PageHeader({
   backHref,
   backName,
   titleMark,
+  titleLead,
   action,
   className,
 }: PageHeaderProps) {
@@ -66,6 +69,7 @@ export function PageHeader({
         />
       ) : null}
       <div className="page-heading-title-row">
+        {titleLead ? <div className="page-heading-lead">{titleLead}</div> : null}
         <h1>
           <TitleWithMark title={title} mark={titleMark} />
         </h1>

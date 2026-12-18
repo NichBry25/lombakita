@@ -94,7 +94,13 @@ describe("CabangParticipationPanel", () => {
 
     renderPanel();
 
-    expect(screen.getByText("2 dari 5 pendaftaran")).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.classList.contains("decision-block-count") === true &&
+          element.textContent === "2 dari 5 pendaftaran",
+      ),
+    ).toBeTruthy();
     const dialog = await openCancelDialog();
     expect(within(dialog).getByText(CANCEL_BODY)).toBeTruthy();
 
@@ -201,7 +207,7 @@ describe("CabangParticipationPanel", () => {
 
     expect(
       await within(dialog).findByText(
-        "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan kompetisi.",
+        "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan lomba.",
       ),
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();

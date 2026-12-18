@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
 import { Button, FilterDropdown, Icon } from "@/components/ui";
+import { REVIEW_STATUS_LABELS, REVIEW_STATUS_ORDER } from "./review-status-labels";
 
 type FilterValues = {
   cabang: string | null;
@@ -10,6 +11,7 @@ type FilterValues = {
   type: string;
   payment: string;
   documents: string;
+  reviewStatus: string;
   q: string;
 };
 
@@ -24,6 +26,7 @@ const PARAMETER_NAMES: ReadonlyArray<readonly [keyof FilterValues, string]> = [
   ["type", "type"],
   ["payment", "bayar"],
   ["documents", "dokumen"],
+  ["reviewStatus", "catatan"],
   ["q", "q"],
 ];
 
@@ -42,11 +45,12 @@ export function ParticipantsFilterForm({
   q,
   payment,
   documents,
+  reviewStatus,
   cabangIsPaid,
 }: Props) {
   const router = useRouter();
   const [isSearching, startSearching] = useTransition();
-  const current: FilterValues = { cabang, status, type, payment, documents, q };
+  const current: FilterValues = { cabang, status, type, payment, documents, reviewStatus, q };
 
   const hrefFor = (values: FilterValues): string => {
     const params = new URLSearchParams(keptParameters(values));
@@ -54,8 +58,10 @@ export function ParticipantsFilterForm({
     return qs ? `${path}?${qs}` : path;
   };
 
+  // A filter change keeps the scroll position: the toolbar sits under the summary block, and
+  // jumping to the top would move the list the organizer is working on out of view.
   const push = (changes: Partial<FilterValues>) => {
-    router.push(hrefFor({ ...current, ...changes }));
+    router.push(hrefFor({ ...current, ...changes }), { scroll: false });
   };
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -70,14 +76,14 @@ export function ParticipantsFilterForm({
   const keptWithoutSearch = keptParameters({ ...current, q: "" });
 
   return (
-    <div className="participant-filter-toolbar glass-chrome">
+    <div className="participant-filter-toolbar">
       <form
-        className="glass-focus listing-search"
+        className="listing-search participant-search"
         role="search"
         action={path}
         onSubmit={handleSearch}
       >
-        <Icon name="search" size="lg" />
+        <Icon name="search" />
         <label className="sr-only" htmlFor="participant-search">
           Cari peserta
         </label>
@@ -95,7 +101,7 @@ export function ParticipantsFilterForm({
         {keptWithoutSearch.map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
-        <Button type="submit" variant="primary" size="lg" loading={isSearching}>
+        <Button type="submit" variant="primary" size="sm" loading={isSearching}>
           Cari
         </Button>
       </form>
@@ -138,6 +144,15 @@ export function ParticipantsFilterForm({
         options={[
           { value: "all", label: "Semua" },
           { value: "missing", label: "Dokumen kurang" },
+        ]}
+      />
+      <FilterDropdown
+        label="Status catatan"
+        value={reviewStatus}
+        onChange={(value) => push({ reviewStatus: value })}
+        options={[
+          { value: "all", label: "Semua" },
+          ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
         ]}
       />
     </div>

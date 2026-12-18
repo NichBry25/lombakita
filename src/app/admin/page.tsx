@@ -5,26 +5,26 @@ import { requireRolePage } from "@/server/auth/page-guard";
 const ADMIN_LINKS = [
   {
     href: "/admin/institutions",
-    label: "Verifikasi institusi",
-    description: "Kelola status dan riwayat verifikasi institusi.",
+    label: "Institusi",
+    description: "Lihat institusi terdaftar, centangnya, dan riwayat statusnya.",
     icon: "building" as const,
   },
   {
     href: "/admin/moderation",
     label: "Moderasi",
-    description: "Cari akun, institusi, atau kompetisi dan tangani dukungan internal.",
+    description: "Cari akun, institusi, atau lomba dan tangani dukungan internal.",
     icon: "users" as const,
   },
   {
     href: "/admin/host-checks",
     label: "Antrean pemeriksaan",
-    description: "Periksa penyelenggara baru, centang ruang kerja, dan laporan kompetisi.",
+    description: "Periksa penyelenggara baru, centang institusi, dan laporan lomba.",
     icon: "check-circle" as const,
   },
   {
     href: "/admin/featured",
-    label: "Kompetisi unggulan",
-    description: "Kurasi urutan kompetisi yang ditonjolkan ke publik.",
+    label: "Lomba unggulan",
+    description: "Kurasi urutan lomba yang ditonjolkan ke publik.",
     icon: "trophy" as const,
   },
   {
@@ -36,8 +36,7 @@ const ADMIN_LINKS = [
   {
     href: "/admin/payments",
     label: "Pembayaran tertahan",
-    description:
-      "Batalkan bukti transfer yang menahan kompetisi atau menghalangi pengiriman ulang.",
+    description: "Batalkan bukti transfer yang menahan lomba atau menghalangi pengiriman ulang.",
     // No money glyph exists in the canonical set and inventing one is a defect, so the icon says
     // what the queue is (an exception state waiting on an operator) instead of what it is about.
     icon: "alert-triangle" as const,
@@ -57,7 +56,7 @@ export default async function AdminHubPage() {
     <main className="page-shell app-page admin-page">
       <PageHeader
         title="Panel Platform Operations"
-        description="Kelola verifikasi, moderasi, dan kompetisi unggulan."
+        description="Kelola verifikasi, moderasi, dan lomba unggulan."
       />
       <nav>
         <ul className="hub-grid admin-hub-grid">

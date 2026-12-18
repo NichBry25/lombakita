@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
-import { Button, CheckboxField, IconButton, PageSection, Panel } from "@/components/ui";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button, CheckboxField, Icon, IconButton, type IconName } from "@/components/ui";
 import { FormField, FormInput, FormLabel, FormTextarea, SelectField } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ownerFetch, PROFILE_FILE_REMOVE_FALLBACK, uploadProfileFile } from "./profile-file-upload";
@@ -14,6 +14,7 @@ import {
   type ExperienceEntry,
   type ProfileCollections,
   type SkillEntry,
+  type SkillLinkEntry,
   type SocialLinkEntry,
   type SocialPlatform,
 } from "@/server/user-profile/profile-collections-core";
@@ -41,10 +42,11 @@ const COLLECTION_ERROR_COPY: Partial<Record<string, string>> = {
   profile_collection_limit_reached: "Satu bagian paling banyak berisi 50 entri.",
 };
 
-type MutationMethod = "POST" | "PATCH" | "DELETE";
+type MutationMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 
 const COLLECTION_FALLBACK: Record<MutationMethod, string> = {
   POST: "Gagal menambahkan entri. Coba lagi.",
+  PUT: "Gagal menyimpan urutan. Coba lagi.",
   PATCH: "Gagal menyimpan perubahan. Coba lagi.",
   DELETE: "Gagal menghapus entri. Coba lagi.",
 };
@@ -185,48 +187,53 @@ function SectionShell({
   onAdd?: () => void;
   children: React.ReactNode;
 }) {
+  const headingId = useId();
   return (
-    <PageSection
-      title={title}
-      action={
-        addLabel && onAdd ? (
-          <IconButton icon="plus" variant="outline" label={addLabel} onClick={onAdd} />
-        ) : null
-      }
-    >
+    <section className="page-card pf-editor-section" aria-labelledby={headingId}>
+      <div className="page-card-head">
+        <h2 id={headingId}>{title}</h2>
+        {addLabel && onAdd ? (
+          <span className="page-card-head-action">
+            <IconButton icon="plus" variant="outline" label={addLabel} onClick={onAdd} />
+          </span>
+        ) : null}
+      </div>
       {children}
-    </PageSection>
+    </section>
   );
 }
 
-// One entry of a repeating section: a Panel on the page, with the entry's number and its delete in
-// the header row. The number counts from 1 in the order the entries are shown.
+// One entry of a repeating section: a hairline row with the section's icon, the entry, and its
+// delete at the far end. The entry's number is kept for screen readers only.
 function EntryPanel({
   heading,
+  icon,
   onDelete,
   deleteLabel,
   children,
 }: {
   heading: string;
+  icon: IconName;
   onDelete?: () => void;
   deleteLabel?: string;
   children: React.ReactNode;
 }) {
   return (
-    <Panel as="li" className="pf-entry-panel">
-      <div className="pf-entry-panel-header">
-        <p className="pf-entry-panel-heading">{heading}</p>
-        {onDelete && deleteLabel ? (
-          <IconButton icon="trash" label={deleteLabel} variant="outline" onClick={onDelete} />
-        ) : null}
-      </div>
-      {children}
-    </Panel>
+    <li className="pf-entry-row">
+      <span className="sr-only">{heading}</span>
+      <span className="file-row-tile" aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <div className="pf-entry-row-body">{children}</div>
+      {onDelete && deleteLabel ? (
+        <IconButton icon="trash" label={deleteLabel} variant="outline" onClick={onDelete} />
+      ) : null}
+    </li>
   );
 }
 
 // A summary of an entry that is not being edited, with its Edit control. An optional `footer`
-// renders below it (used by certifications for their file control).
+// sits just before that control (used by certifications for their file control).
 function EntrySummary({
   title,
   subtitle,
@@ -241,35 +248,25 @@ function EntrySummary({
   footer?: React.ReactNode;
 }) {
   return (
-    <>
-      <div className="pf-editor-item-main">
-        <div>
-          <p className="pf-entry-title">{title}</p>
-          {subtitle ? <p className="pf-entry-sub">{subtitle}</p> : null}
-        </div>
-        <div className="pf-editor-actions">
-          <IconButton
-            icon="edit"
-            label={`Ubah ${entityLabel}`}
-            variant="outline"
-            onClick={onEdit}
-          />
-        </div>
+    <div className="pf-editor-item-main">
+      <div className="pf-entry-text">
+        <p className="pf-entry-title">{title}</p>
+        {subtitle ? <p className="pf-entry-sub">{subtitle}</p> : null}
       </div>
       {footer}
-    </>
+      <IconButton icon="edit" label={`Ubah ${entityLabel}`} variant="outline" onClick={onEdit} />
+    </div>
   );
 }
 
-// The empty entry that the section's "+" opens. It has no delete: Batal in its form closes it.
+// The empty entry that the section's "+" opens, under a hairline. It has no delete: Batal in its
+// form closes it.
 function NewEntryPanel({ heading, children }: { heading: string; children: React.ReactNode }) {
   return (
-    <Panel className="pf-entry-panel">
-      <div className="pf-entry-panel-header">
-        <p className="pf-entry-panel-heading">{heading}</p>
-      </div>
+    <div className="pf-entry-new">
+      <p className="pf-entry-panel-heading">{heading}</p>
       <FocusFirstFieldOnMount>{children}</FocusFirstFieldOnMount>
-    </Panel>
+    </div>
   );
 }
 
@@ -435,15 +432,19 @@ function ExperienceEditor({
   initial,
   mutate,
   addToast,
+  onItemsChange,
 }: {
   initial: ExperienceEntry[];
   mutate: Mutate;
   addToast: AddToast;
+  // Tells the skills section which experiences it can link, including one added on this visit.
+  onItemsChange: (items: ExperienceEntry[]) => void;
 }) {
   const c = useEditableCollection(initial, "experiences", mutate, addToast, {
     added: "Pengalaman ditambahkan.",
     updated: "Pengalaman diperbarui.",
   });
+  useEffect(() => onItemsChange(c.items), [c.items, onItemsChange]);
 
   return (
     <SectionShell title="Pengalaman" addLabel="Tambah pengalaman" onAdd={c.openAddForm}>
@@ -452,6 +453,7 @@ function ExperienceEditor({
           <EntryPanel
             key={entry.id}
             heading={`Pengalaman ${index + 1}`}
+            icon="briefcase"
             onDelete={() => c.confirmRemove(entry.id, entry.title, "pengalaman")}
             deleteLabel={`Hapus pengalaman ${entry.title}`}
           >
@@ -625,6 +627,7 @@ function EducationEditor({
           <EntryPanel
             key={entry.id}
             heading={`Pendidikan ${index + 1}`}
+            icon="graduation-cap"
             onDelete={() => c.confirmRemove(entry.id, entry.school, "pendidikan")}
             deleteLabel={`Hapus pendidikan ${entry.school}`}
           >
@@ -663,47 +666,261 @@ function EducationEditor({
   );
 }
 
-// --------------------------------------------------------------------------- Skills (add + delete only)
+// --------------------------------------------------------------------------- Skills
 
+type SkillLinkTarget = { kind: SkillLinkEntry["kind"]; id: string; title: string };
+
+const linkTargetKey = (target: { kind: string; id: string }): string =>
+  `${target.kind}:${target.id}`;
+
+// Moves the skill at `from` to `to`, keeping every other skill in its order.
+export const moveSkill = (items: SkillEntry[], from: number, to: number): SkillEntry[] => {
+  if (from === to || to < 0 || to >= items.length) return items;
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  if (!moved) return items;
+  next.splice(to, 0, moved);
+  return next;
+};
+
+// One skill: a drag handle that also moves with the arrow keys, the name, what it is linked to,
+// a select that links it to an experience or a certification, and its delete.
+function SkillRowEditor({
+  entry,
+  index,
+  linkTargets,
+  busy,
+  onMoveBy,
+  onLink,
+  onUnlink,
+  onRemove,
+  dragHandlers,
+}: {
+  entry: SkillEntry;
+  index: number;
+  linkTargets: SkillLinkTarget[];
+  busy: boolean;
+  onMoveBy: (index: number, step: number) => void;
+  onLink: (entry: SkillEntry, target: SkillLinkTarget) => void;
+  onUnlink: (entry: SkillEntry, link: SkillLinkEntry) => void;
+  onRemove: (entry: SkillEntry) => void;
+  dragHandlers: {
+    onDragStart: () => void;
+    onDragOver: (event: React.DragEvent<HTMLLIElement>) => void;
+    onDrop: () => void;
+    onDragEnd: () => void;
+    isDragging: boolean;
+  };
+}) {
+  const linkedKeys = new Set(entry.links.map((link) => linkTargetKey(link)));
+  const openTargets = linkTargets.filter((target) => !linkedKeys.has(linkTargetKey(target)));
+  const onHandleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    onMoveBy(index, event.key === "ArrowUp" ? -1 : 1);
+  };
+
+  return (
+    <li
+      className="pf-skill-edit-row"
+      draggable
+      data-dragging={dragHandlers.isDragging || undefined}
+      onDragStart={dragHandlers.onDragStart}
+      onDragOver={dragHandlers.onDragOver}
+      onDrop={dragHandlers.onDrop}
+      onDragEnd={dragHandlers.onDragEnd}
+    >
+      <button
+        type="button"
+        className="pf-skill-handle"
+        aria-label={`Pindahkan ${entry.name}, urutan ${index + 1}. Tekan panah atas atau bawah.`}
+        onKeyDown={onHandleKeyDown}
+      >
+        <span className="pf-skill-handle-number data-text" aria-hidden="true">
+          {index + 1}
+        </span>
+        <Icon name="arrow-up-down" size="sm" aria-hidden="true" />
+      </button>
+      <div className="pf-skill-edit-body">
+        <span className="pf-entry-title">{entry.name}</span>
+        {entry.links.length > 0 ? (
+          <ul className="pf-skill-links" aria-label={`Terkait dengan ${entry.name}`}>
+            {entry.links.map((link) => (
+              <li key={linkTargetKey(link)} className="pf-tag">
+                <Icon
+                  name={link.kind === "experience" ? "briefcase" : "award"}
+                  size="sm"
+                  aria-hidden="true"
+                />
+                <span className="pf-tag-text" title={link.title}>
+                  {link.title}
+                </span>
+                <button
+                  type="button"
+                  className="pf-tag-remove"
+                  disabled={busy}
+                  onClick={() => onUnlink(entry, link)}
+                  aria-label={`Lepas ${link.title} dari ${entry.name}`}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {openTargets.length > 0 ? (
+          <SelectField
+            className="pf-skill-link-select"
+            label={`Tautkan ${entry.name}`}
+            placeholder="Tautkan ke pengalaman atau sertifikasi"
+            value=""
+            disabled={busy}
+            options={openTargets.map((target) => ({
+              value: linkTargetKey(target),
+              label: `${target.kind === "experience" ? "Pengalaman" : "Sertifikasi"}: ${target.title}`,
+            }))}
+            onChange={(value) => {
+              const target = openTargets.find((option) => linkTargetKey(option) === value);
+              if (target) onLink(entry, target);
+            }}
+          />
+        ) : null}
+      </div>
+      <IconButton
+        icon="trash"
+        variant="outline"
+        label={`Hapus keahlian ${entry.name}`}
+        onClick={() => onRemove(entry)}
+      />
+    </li>
+  );
+}
+
+// Keahlian in the owner's order (DEC-0345): drag a row or use the arrow keys on its handle, and
+// the whole order is saved at once. A failed save puts the earlier order back.
 function SkillEditor({
   initial,
+  linkTargets,
   mutate,
   addToast,
 }: {
   initial: SkillEntry[];
+  linkTargets: SkillLinkTarget[];
   mutate: Mutate;
   addToast: AddToast;
 }) {
-  const c = useEditableCollection(initial, "skills", mutate, addToast, {
-    added: "Keahlian ditambahkan.",
-    updated: "Keahlian diperbarui.",
-  });
+  const [items, setItems] = useState<SkillEntry[]>(initial);
   const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const add = async () => {
-    if (!name.trim()) return;
-    const ok = await c.add({ name });
-    if (ok) setName("");
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    const result = await mutate("POST", "/skills", { name });
+    setBusy(false);
+    if (!result.ok) {
+      addToast({ type: "error", message: result.message });
+      return;
+    }
+    setItems((prev) => [...prev, { ...(result.entry as SkillEntry), links: [] }]);
+    setName("");
+    addToast({ type: "success", message: "Keahlian ditambahkan." });
+  };
+
+  const saveOrder = async (next: SkillEntry[], previous: SkillEntry[]) => {
+    setItems(next);
+    const result = await mutate("PUT", "/skill-order", { skillIds: next.map((item) => item.id) });
+    if (result.ok) return;
+    setItems(previous);
+    addToast({ type: "error", message: result.message });
+  };
+
+  const moveBy = (index: number, step: number) => {
+    const next = moveSkill(items, index, index + step);
+    if (next !== items) void saveOrder(next, items);
+  };
+
+  const dropAt = (index: number) => {
+    if (dragIndex === null) return;
+    const next = moveSkill(items, dragIndex, index);
+    setDragIndex(null);
+    if (next !== items) void saveOrder(next, items);
+  };
+
+  const replaceLinks = (skillId: string, links: SkillLinkEntry[]) =>
+    setItems((prev) => prev.map((item) => (item.id === skillId ? { ...item, links } : item)));
+
+  const link = async (entry: SkillEntry, target: SkillLinkTarget) => {
+    setBusy(true);
+    const result = await mutate("POST", "/skill-links", {
+      skillId: entry.id,
+      kind: target.kind,
+      itemId: target.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      addToast({ type: "error", message: result.message });
+      return;
+    }
+    replaceLinks(entry.id, [...entry.links, target]);
+  };
+
+  const unlink = async (entry: SkillEntry, linked: SkillLinkEntry) => {
+    setBusy(true);
+    const result = await mutate("DELETE", "/skill-links", {
+      skillId: entry.id,
+      kind: linked.kind,
+      itemId: linked.id,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      addToast({ type: "error", message: result.message });
+      return;
+    }
+    replaceLinks(
+      entry.id,
+      entry.links.filter((item) => linkTargetKey(item) !== linkTargetKey(linked)),
+    );
+  };
+
+  const remove = async (entry: SkillEntry) => {
+    const result = await mutate("DELETE", `/skills/${entry.id}`);
+    if (!result.ok) {
+      addToast({ type: "error", message: result.message });
+      return;
+    }
+    setItems((prev) => prev.filter((item) => item.id !== entry.id));
+    addToast({ type: "success", message: "Entri dihapus." });
   };
 
   return (
     <SectionShell title="Keahlian">
-      <ul className="pf-tags pf-tags-editable">
-        {c.items.map((entry) => (
-          <li key={entry.id} className="pf-tag">
-            {entry.name}
-            <button
-              type="button"
-              className="pf-tag-remove"
-              onClick={() => c.remove(entry.id)}
-              aria-label={`Hapus keahlian ${entry.name}`}
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="pf-editor-inline">
+      {items.length > 0 ? (
+        <ol className="pf-skill-edit-rows">
+          {items.map((entry, index) => (
+            <SkillRowEditor
+              key={entry.id}
+              entry={entry}
+              index={index}
+              linkTargets={linkTargets}
+              busy={busy}
+              onMoveBy={moveBy}
+              onLink={(skill, target) => void link(skill, target)}
+              onUnlink={(skill, linked) => void unlink(skill, linked)}
+              onRemove={(skill) => void remove(skill)}
+              dragHandlers={{
+                onDragStart: () => setDragIndex(index),
+                onDragOver: (event) => event.preventDefault(),
+                onDrop: () => dropAt(index),
+                onDragEnd: () => setDragIndex(null),
+                isDragging: dragIndex === index,
+              }}
+            />
+          ))}
+        </ol>
+      ) : null}
+      <div className="field-with-action pf-skill-add">
         <FormInput
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -714,8 +931,8 @@ function SkillEditor({
           icon="plus"
           label="Tambah keahlian"
           variant="outline"
-          disabled={c.busy}
-          onClick={add}
+          disabled={busy}
+          onClick={() => void add()}
         />
       </div>
     </SectionShell>
@@ -923,7 +1140,7 @@ function CertFileControl({
       ) : (
         <span className="pf-entry-meta">Belum ada berkas</span>
       )}
-      <div className="pf-editor-form-actions">
+      <div className="pf-cert-file-actions">
         <input
           ref={inputRef}
           type="file"
@@ -931,18 +1148,27 @@ function CertFileControl({
           className="pf-visually-hidden"
           onChange={(e) => onFile(e.target.files?.[0])}
         />
-        <button
+        <Button
           type="button"
-          className="pf-editor-edit"
+          variant="link"
+          size="sm"
           disabled={busy}
+          leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
           onClick={() => inputRef.current?.click()}
         >
-          {fileName ? "Ganti berkas" : "Unggah berkas"}
-        </button>
+          {fileName ? "Ganti berkas" : "Unggah"}
+        </Button>
         {fileName && (
-          <button type="button" className="pf-editor-remove" disabled={busy} onClick={onRemove}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="danger-link"
+            disabled={busy}
+            onClick={onRemove}
+          >
             Hapus berkas
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -954,16 +1180,20 @@ function CertificationEditor({
   initial,
   mutate,
   addToast,
+  onItemsChange,
 }: {
   expectedUserId: string;
   initial: CertificationEntry[];
   mutate: Mutate;
   addToast: AddToast;
+  // Tells the skills section which certifications it can link, including one added on this visit.
+  onItemsChange: (items: CertificationEntry[]) => void;
 }) {
   const c = useEditableCollection(initial, "certifications", mutate, addToast, {
     added: "Sertifikasi ditambahkan.",
     updated: "Sertifikasi diperbarui.",
   });
+  useEffect(() => onItemsChange(c.items), [c.items, onItemsChange]);
 
   return (
     <SectionShell title="Sertifikasi & lisensi" addLabel="Tambah sertifikasi" onAdd={c.openAddForm}>
@@ -972,6 +1202,7 @@ function CertificationEditor({
           <EntryPanel
             key={entry.id}
             heading={`Sertifikasi ${index + 1}`}
+            icon="award"
             onDelete={() => c.confirmRemove(entry.id, entry.name, "sertifikasi")}
             deleteLabel={`Hapus sertifikasi ${entry.name}`}
           >
@@ -1098,6 +1329,7 @@ function SocialLinkEditor({
           <EntryPanel
             key={entry.id}
             heading={`Tautan ${index + 1}`}
+            icon="link"
             onDelete={() => c.confirmRemove(entry.id, PLATFORM_LABELS[entry.platform], "tautan")}
             deleteLabel={`Hapus tautan ${PLATFORM_LABELS[entry.platform]}`}
           >
@@ -1146,6 +1378,8 @@ export function ProfileCollectionsEditor({
   initial: ProfileCollections;
 }) {
   const { addToast } = useToast();
+  const [experiences, setExperiences] = useState(initial.experiences);
+  const [certifications, setCertifications] = useState(initial.certifications);
 
   // Single request helper. Normalizes the JSON envelope so callers only branch on ok/message.
   const mutate: Mutate = async (method, path, body) => {
@@ -1182,12 +1416,34 @@ export function ProfileCollectionsEditor({
 
   return (
     <div className="pf-editor">
-      <ExperienceEditor initial={initial.experiences} mutate={mutate} addToast={addToast} />
+      <ExperienceEditor
+        initial={initial.experiences}
+        mutate={mutate}
+        addToast={addToast}
+        onItemsChange={setExperiences}
+      />
       <EducationEditor initial={initial.educations} mutate={mutate} addToast={addToast} />
-      <SkillEditor initial={initial.skills} mutate={mutate} addToast={addToast} />
       <CertificationEditor
         expectedUserId={expectedUserId}
         initial={initial.certifications}
+        mutate={mutate}
+        addToast={addToast}
+        onItemsChange={setCertifications}
+      />
+      <SkillEditor
+        initial={initial.skills}
+        linkTargets={[
+          ...experiences.map((entry) => ({
+            kind: "experience" as const,
+            id: entry.id,
+            title: entry.title,
+          })),
+          ...certifications.map((entry) => ({
+            kind: "certification" as const,
+            id: entry.id,
+            title: entry.name,
+          })),
+        ]}
         mutate={mutate}
         addToast={addToast}
       />

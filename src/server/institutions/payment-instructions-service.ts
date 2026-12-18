@@ -5,7 +5,11 @@ assertServerOnly("server/institutions/payment-instructions-service");
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { randomUUID } from "node:crypto";
-import { generatePresignedPutUrl, isR2Available } from "@/server/storage/r2.client";
+import {
+  generatePresignedGetUrl,
+  generatePresignedPutUrl,
+  isR2Available,
+} from "@/server/storage/r2.client";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import {
   QRIS_FORMAT_HINT,
@@ -89,6 +93,8 @@ export type PaymentInstructionsErrorCode =
   | "payment_instructions_missing"
   | "payment_instructions_qris_key_invalid"
   | "payment_instructions_qris_format_unsupported"
+  | "payment_instructions_qris_missing"
+  | "payment_instructions_view_unavailable"
   | "payment_instructions_upload_unavailable"
   | "payment_instructions_blocked_trust_removed";
 
@@ -219,7 +225,7 @@ const assertPaymentInstructionsSaveNotByRemovedHost = async (
   if (!trustRemoved) return;
   throw new PaymentInstructionsError(
     "payment_instructions_blocked_trust_removed",
-    "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di ruang kerja ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di institusi ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
     403,
   );
 };
@@ -360,4 +366,50 @@ export const generateQrisUploadUrl = async (
     contentType,
     expiresAt: new Date(now.getTime() + QRIS_UPLOAD_EXPIRY_SECONDS * 1000),
   };
+};
+
+const QRIS_LINK_LIFETIME_SECONDS = 3600;
+
+// A QRIS key has no extension and the upload stores no type, so no stored value can be trusted.
+// One fixed image type stops the response being rendered as anything else, and an <img> decodes
+// PNG, JPEG and WEBP by their bytes.
+const QRIS_RESPONSE_CONTENT_TYPE = "image/png";
+const QRIS_RESPONSE_CONTENT_DISPOSITION = 'inline; filename="qris.png"';
+
+/** A short-lived link a browser can load a stored QRIS image from. The key is checked by the caller. */
+export const presignQrisImageUrl = (qrisR2Key: string): Promise<string> =>
+  generatePresignedGetUrl(qrisR2Key, QRIS_LINK_LIFETIME_SECONDS, {
+    responseContentType: QRIS_RESPONSE_CONTENT_TYPE,
+    responseContentDisposition: QRIS_RESPONSE_CONTENT_DISPOSITION,
+  });
+
+/**
+ * A short-lived link to the QRIS image this institution has saved, for its owner to look at.
+ *
+ * The key is read from the institution's own row and never from the request, and it is still held
+ * to the institution's prefix, so a row written before that check existed cannot hand out another
+ * institution's image.
+ */
+export const generateSavedQrisViewUrl = async (
+  institutionId: string,
+  db: Database = getDb(),
+): Promise<string> => {
+  const instructions = await loadPaymentInstructionsForInstitution(institutionId, db);
+  const qrisR2Key = instructions?.qrisR2Key ?? null;
+  if (qrisR2Key === null) {
+    throw new PaymentInstructionsError(
+      "payment_instructions_qris_missing",
+      "Institusi ini belum menyimpan QRIS",
+      404,
+    );
+  }
+  assertQrisKeyBelongsToInstitution(qrisR2Key, institutionId);
+  if (!isR2Available()) {
+    throw new PaymentInstructionsError(
+      "payment_instructions_view_unavailable",
+      "Penyimpanan berkas belum dikonfigurasi sehingga QRIS sementara tidak dapat dibuka",
+      503,
+    );
+  }
+  return presignQrisImageUrl(qrisR2Key);
 };

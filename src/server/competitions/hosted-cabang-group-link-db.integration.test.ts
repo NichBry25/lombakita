@@ -295,7 +295,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "individual",
@@ -389,7 +389,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       const host = await seedHost(tx);
       const { competitionId, biologiId } = await draftWithBiologi(tx, host, STORED_LINK);
       const tooLong = `https://${"a".repeat(2049 - "https://".length)}`;
-      const httpMessage = "Tautan grup peserta harus diawali http:// atau https://.";
+      const httpMessage = "Tautan grup harus diawali http:// atau https://.";
       const refused: { groupLink: unknown; message: string }[] = [
         { groupLink: "javascript:alert(1)", message: httpMessage },
         { groupLink: "ftp://chat.example/g", message: httpMessage },
@@ -397,9 +397,9 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
         { groupLink: "https://user:pass@chat.whatsapp.com/ABC123", message: httpMessage },
         {
           groupLink: tooLong,
-          message: "Tautan grup peserta terlalu panjang. Maksimal 2048 karakter.",
+          message: "Tautan grup terlalu panjang. Maksimal 2048 karakter.",
         },
-        { groupLink: 5, message: "Tautan grup peserta harus berupa teks." },
+        { groupLink: 5, message: "Tautan grup harus berupa teks." },
       ];
 
       for (const { groupLink, message } of refused) {
@@ -560,7 +560,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
         }).toEqual({
           status: 400,
           code: "competition_invalid_value",
-          message: "Tautan grup peserta harus diawali http:// atau https://.",
+          message: "Tautan grup harus diawali http:// atau https://.",
           fields: ["categories.0.groupLink"],
           row: [STORED_LINK],
         });
@@ -634,6 +634,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is never
         "categoryTitles",
         "createdAt",
         "deadline",
+        "description",
         "featuredOrder",
         "id",
         "institutionName",

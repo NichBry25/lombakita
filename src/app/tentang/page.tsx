@@ -4,7 +4,7 @@ import { COMPANY } from "@/config/company";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 
 const TITLE = "Tentang · Lombakita";
-const DESCRIPTION = "Apa itu Lombakita, cara mendaftar kompetisi, dan biayanya.";
+const DESCRIPTION = "Apa itu Lombakita, cara mendaftar lomba, dan biayanya.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -27,9 +27,8 @@ export default function AboutPage() {
         <div className="content-shell document-hero-inner">
           <h1>Tentang Lombakita</h1>
           <p>
-            Lombakita adalah platform untuk menemukan dan mendaftar kompetisi di Indonesia.
-            Penyelenggara menerbitkan kompetisinya di sini, dan kandidat mendaftar tanpa pindah
-            situs.
+            Lombakita adalah platform untuk menemukan dan mendaftar lomba di Indonesia.
+            Penyelenggara menerbitkan lombanya di sini, dan kandidat mendaftar tanpa pindah situs.
           </p>
         </div>
       </section>
@@ -38,36 +37,36 @@ export default function AboutPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">Layanan kami</h2>
           <p>
-            Untuk kandidat: jelajahi kompetisi menurut kategori, penyelenggara, dan tenggat, simpan
-            yang menarik, lalu daftar langsung dari halaman kompetisi, sebagai individu atau tim.
+            Untuk kandidat: jelajahi lomba menurut kategori, penyelenggara, dan tenggat, simpan yang
+            menarik, lalu daftar langsung dari halaman lomba, sebagai individu atau tim.
           </p>
           <p>
-            Untuk penyelenggara: buat ruang kerja, terbitkan kompetisi, dan kelola pendaftar serta
+            Untuk penyelenggara: buat institusi, terbitkan lomba, dan kelola pendaftar serta
             hasilnya. Lombakita tidak menilai peserta dan tidak ikut menentukan pemenang.
           </p>
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">Cara mendaftar kompetisi</h2>
+          <h2 className="section-title">Cara mendaftar lomba</h2>
           <ol className="document-list prose-list">
-            <li>Buka halaman kompetisi dan baca persyaratannya.</li>
+            <li>Buka halaman lomba dan baca persyaratannya.</li>
             <li>Masuk, atau buat akun.</li>
-            <li>Tekan &quot;Daftar kompetisi&quot;, lalu daftar sebagai individu atau buat tim.</li>
-            <li>Konfirmasi pendaftaran dikirim ke emailmu.</li>
+            <li>Tekan &quot;Daftar lomba&quot;, lalu daftar sebagai individu atau buat tim.</li>
+            <li>Konfirmasi pendaftaran dikirim ke email Anda.</li>
           </ol>
         </section>
 
         <section className="stack-md document-clause">
-          <h2 className="section-title">Cara menerbitkan kompetisi</h2>
+          <h2 className="section-title">Cara menerbitkan lomba</h2>
           <ol className="document-list prose-list">
             <li>
-              Dengan akun yang sama, tekan Buka ruang kerja atau buka Dasbor penyelenggara, lalu
-              buat ruang kerja.
+              Dengan akun yang sama, tekan Buka institusi atau buka Dasbor penyelenggara, lalu buat
+              institusi.
             </li>
-            <li>Buat draf kompetisi, lengkapi detailnya, lalu tekan Terbitkan.</li>
+            <li>Buat draf lomba, lengkapi detailnya, lalu tekan Terbitkan.</li>
             <li>
-              Kompetisi pertama dari akun yang belum tepercaya diperiksa staf sebelum tayang.
-              Konfirmasi email organisasi agar langsung tayang.
+              Lomba pertama dari akun yang belum tepercaya diperiksa staf sebelum tayang. Konfirmasi
+              email organisasi agar langsung tayang.
             </li>
           </ol>
           <p>
@@ -78,11 +77,11 @@ export default function AboutPage() {
         <section className="stack-md document-clause">
           <h2 className="section-title">Biaya dan pembayaran</h2>
           <p>
-            Kompetisi bisa gratis atau memungut biaya pendaftaran. Bila memungut biaya, biaya itu
-            ditetapkan oleh penyelenggara dan tertera di halaman kompetisi sebelum kamu mendaftar.
+            Lomba bisa gratis atau memungut biaya pendaftaran. Bila memungut biaya, biaya itu
+            ditetapkan oleh penyelenggara dan tertera di halaman lomba sebelum Anda mendaftar.
           </p>
           <p>
-            Kamu membayar langsung kepada penyelenggara, bukan kepada Lombakita. Saat ini pembayaran
+            Anda membayar langsung kepada penyelenggara, bukan kepada Lombakita. Saat ini pembayaran
             lewat transfer manual atau QRIS, dengan bukti pembayaran yang diperiksa penyelenggara.
             Lombakita tidak menampung, menyimpan, atau meneruskan uang pendaftaran, dan tidak
             memungut biaya dari peserta. Pembayaran online melalui penyedia pembayaran berlisensi
@@ -98,9 +97,9 @@ export default function AboutPage() {
           <h2 className="section-title">Pembatalan dan pengembalian dana</h2>
           <p>
             Biaya pendaftaran yang sudah dibayarkan tidak dikembalikan atas permintaan peserta
-            sendiri. Ketentuan lengkap tentang pembatalan kompetisi oleh penyelenggara dan
-            pengembalian dana ada di <Link href="/syarat-ketentuan">Syarat &amp; Ketentuan</Link>,
-            bagian 5 sampai 7.
+            sendiri. Ketentuan lengkap tentang pembatalan lomba oleh penyelenggara dan pengembalian
+            dana ada di <Link href="/syarat-ketentuan">Syarat &amp; Ketentuan</Link>, bagian 5
+            sampai 7.
           </p>
         </section>
 
@@ -108,7 +107,7 @@ export default function AboutPage() {
           <h2 className="section-title">Bantuan</h2>
           <p>
             Pertanyaan tentang jumlah biaya, bukti pembayaran, jadwal, penilaian, dan hasil lomba
-            dijawab oleh penyelenggara kompetisi yang bersangkutan.
+            dijawab oleh penyelenggara lomba yang bersangkutan.
           </p>
           <p>
             Ada pertanyaan? Hubungi kami di{" "}

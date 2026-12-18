@@ -68,10 +68,12 @@ interface ModalContextValue {
   closeModal: () => void;
   runTask: (task: () => ModalTaskResult | Promise<ModalTaskResult>) => Promise<void>;
   setMainActionLabel: (label: string) => void;
+  setMainActionDisabled: (disabled: boolean) => void;
   clearFailureMessage: () => void;
   config: ModalConfig | null;
   // Kept beside the config, not inside it: a new config object would move focus again.
   mainActionLabel: string | null;
+  mainActionDisabled: boolean;
   isPending: boolean;
   failureMessage: string | null;
 }
@@ -83,6 +85,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
   const [isPending, setIsPending] = useState(false);
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [mainActionLabel, setMainActionLabelState] = useState<string | null>(null);
+  const [mainActionDisabled, setMainActionDisabledState] = useState(false);
   const configRef = useRef<ModalConfig | null>(null);
   const isPendingRef = useRef(false);
 
@@ -92,6 +95,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
     setConfig(null);
     setFailureMessage(null);
     setMainActionLabelState(null);
+    setMainActionDisabledState(false);
     current?.onClose?.();
   }, []);
 
@@ -99,12 +103,18 @@ export function ModalProvider({ children }: { children: ReactNode }) {
     configRef.current = newConfig;
     setFailureMessage(null);
     setMainActionLabelState(null);
+    setMainActionDisabledState(false);
     setConfig(newConfig);
   }, []);
 
   const setMainActionLabel = useCallback((label: string) => {
     if (configRef.current === null) return;
     setMainActionLabelState(label);
+  }, []);
+
+  const setMainActionDisabled = useCallback((disabled: boolean) => {
+    if (configRef.current === null) return;
+    setMainActionDisabledState(disabled);
   }, []);
 
   const clearFailureMessage = useCallback(() => {
@@ -144,9 +154,11 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         closeModal,
         runTask,
         setMainActionLabel,
+        setMainActionDisabled,
         clearFailureMessage,
         config,
         mainActionLabel,
+        mainActionDisabled,
         isPending,
         failureMessage,
       }}
@@ -188,6 +200,19 @@ export function useModalMainActionLabel(): ModalContextValue["setMainActionLabel
     );
   }
   return ctx.setMainActionLabel;
+}
+
+// For a form inside a pop-up whose main action must wait until the form holds what it needs, such
+// as a typed confirmation. The pop-up's own fields say what is missing; with no pop-up open it does
+// nothing.
+export function useModalMainActionDisabled(): ModalContextValue["setMainActionDisabled"] {
+  const ctx = useContext(ModalContext);
+  if (!ctx) {
+    throw new Error(
+      "useModalMainActionDisabled must be used inside <ModalProvider> (part of <UIPrimitivesProvider>)",
+    );
+  }
+  return ctx.setMainActionDisabled;
 }
 
 // For a form inside a pop-up whose failure line stops applying once the user changes the choice it was about.

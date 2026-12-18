@@ -152,12 +152,12 @@ import {
 } from "@/server/finance/manual-payment-proof-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { listCompetitionParticipants } from "@/server/participants/participant-service";
+import { updateRegistrationReview } from "@/server/participants/review-service";
 import {
   cancelDocumentRequest,
   createDocumentRequestsForRegistrations,
   listDocumentRequestsForCompetition,
   listDocumentRequestTargets,
-  listRegistrationIdsEligibleForDocumentRequest,
   listUnmetDocumentRegistrations,
   type DocumentRequestTarget,
 } from "@/server/registration-documents/registration-document-service";
@@ -514,7 +514,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",
@@ -1165,6 +1165,44 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
     });
   });
 
+  it("L3b filters entries by the status the organizer set on them", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang } = organizer;
+      const [membership] = await tx
+        .select({ id: institutionMemberships.id })
+        .from(institutionMemberships)
+        .where(eq(institutionMemberships.userId, host.ownerId));
+      await updateRegistrationReview(
+        host.institutionId,
+        competitionId,
+        organizer.teamU.captainRowId,
+        { internalReviewStatus: "shortlisted" },
+        membership!.id,
+        tx,
+      );
+
+      const idsWith = async (
+        reviewStatus: "all" | "shortlisted" | "pending_review" | "rejected",
+      ) => {
+        const listed = await listCompetitionParticipants(
+          host.institutionId,
+          competitionId,
+          { categoryId: cabang.fisika, reviewStatus },
+          tx,
+        );
+        return listed.participants.map((participant) => participant.registrationId).sort();
+      };
+
+      expect(await idsWith("shortlisted")).toEqual([organizer.teamU.captainRowId]);
+      expect(await idsWith("pending_review")).toEqual([organizer.teamT.captainRowId]);
+      expect(await idsWith("rejected")).toEqual([]);
+      expect(await idsWith("all")).toEqual(
+        [organizer.teamT.captainRowId, organizer.teamU.captainRowId].sort(),
+      );
+    });
+  });
+
   it("L4 searches by display name, username and team name", async () => {
     await inRollback(async (tx) => {
       const organizer = await buildOrganizer(tx);
@@ -1235,12 +1273,13 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       const organizer = await buildOrganizer(tx);
       const { host, competitionId, cabang } = organizer;
 
-      const eligible = await listRegistrationIdsEligibleForDocumentRequest(
+      const targetsInFisika = await listDocumentRequestTargets(
         host.institutionId,
         competitionId,
         tx,
         cabang.fisika,
       );
+      const eligible = targetsInFisika.flatMap((target) => target.registrationIds);
       expect([...eligible].sort()).toEqual(
         [...organizer.teamT.rowIds, ...organizer.teamU.rowIds].sort(),
       );
@@ -1349,13 +1388,8 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const everywhere = await listDocumentRequestTargets(host.institutionId, competitionId, tx);
       expect(everywhere).toHaveLength(4);
-      const eligible = await listRegistrationIdsEligibleForDocumentRequest(
-        host.institutionId,
-        competitionId,
-        tx,
-      );
       expect(sortedIds(everywhere.flatMap((target) => target.registrationIds))).toEqual(
-        sortedIds(eligible),
+        sortedIds([...teamT.rowIds, ...teamU.rowIds, a.registrationId, v.registrationId]),
       );
     });
   });

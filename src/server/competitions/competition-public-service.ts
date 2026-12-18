@@ -27,6 +27,7 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
+import { containsPattern } from "@/server/db/like-pattern";
 import {
   competitionCategories,
   competitionCategoryTopics,
@@ -104,7 +105,7 @@ export type PublicCompetitionChannel = (typeof competitions.$inferSelect)["chann
 // Whether the competition has any published result. A correlated EXISTS rather than a join, so a
 // listing page costs one extra scalar per row instead of a second query per competition. The outer
 // reference must be the literal `competitions.id`, for the reason given in mfa-factor-sql.ts.
-const competitionHasPublishedResultSql = sql<boolean>`exists (
+export const competitionHasPublishedResultSql = sql<boolean>`exists (
   select 1 from ${competitionResults}
   where ${competitionResults.competitionId} = competitions.id
     and ${competitionResults.resultStatus} = 'published'
@@ -121,7 +122,8 @@ const PUBLIC_LISTING_COLUMNS = {
   id: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  description: competitions.description,
+  // The description of a repost waits behind sign in, and the list is read without a session.
+  description: channelValueSql<string>(competitions.description, sql`''`),
   channel: competitions.channel,
   // A competition that holds cabang reads the values of its cabang: the first topic of the first
   // cabang and the mode they share. A repost also names its organiser in place of the house
@@ -255,6 +257,7 @@ export type PublicCompetitionItem = {
   id: string;
   slug: string;
   title: string;
+  // Empty on a repost.
   description: string;
   primaryTopic: CompetitionTopic | null;
   mode: CompetitionMode | null;
@@ -426,34 +429,38 @@ const anyCabangMeets = (condition: SQL): SQL => sql`exists (
 // competitions. "closing" = under 7 days left, matching the competition card badge window. Open
 // and closing read the close of each cabang of the competition. The others read
 // the close of the whole competition, which is kept equal to its latest cabang close.
-const buildStatusCondition = (status: string | undefined): SQL => {
+/**
+ * The registration phase a list filters on, read against `now` (the database clock unless a caller
+ * names a moment): upcoming, open, closing within seven days, closed, all, or by default not closed.
+ * The saved page filters with it too, so a lomba sits in the same phase on both lists.
+ */
+export const buildStatusCondition = (status: string | undefined, now: SQL = sql`now()`): SQL => {
   const start = competitions.registrationStartAt;
   const end = competitions.registrationEndAt;
   const cabangEnd = competitionCategories.registrationEndAt;
+  const closingFrom = sql`${now} + interval '7 days'`;
   if (status === "upcoming") {
-    return and(isNotNull(start), gt(start, sql`now()`))!;
+    return and(isNotNull(start), gt(start, now))!;
   }
   if (status === "open") {
-    const started = or(isNull(start), lte(start, sql`now()`))!;
-    const anyCabangOpen = anyCabangMeets(gte(cabangEnd, sql`now() + interval '7 days'`));
+    const started = or(isNull(start), lte(start, now))!;
+    const anyCabangOpen = anyCabangMeets(gte(cabangEnd, closingFrom));
     return and(started, anyCabangOpen)!;
   }
   if (status === "closing") {
-    const started = or(isNull(start), lte(start, sql`now()`))!;
-    const anyCabangClosing = anyCabangMeets(
-      and(gte(cabangEnd, sql`now()`), lt(cabangEnd, sql`now() + interval '7 days'`))!,
-    );
+    const started = or(isNull(start), lte(start, now))!;
+    const anyCabangClosing = anyCabangMeets(and(gte(cabangEnd, now), lt(cabangEnd, closingFrom))!);
     return and(started, anyCabangClosing)!;
   }
   if (status === "closed") {
-    return and(isNotNull(end), lt(end, sql`now()`))!;
+    return and(isNotNull(end), lt(end, now))!;
   }
   // "all" spans every registration phase, including finished competitions. The organizer's own
   // public page uses it: a finished competition is the record participants come back to.
   if (status === "all") {
     return sql`true`;
   }
-  return or(isNull(end), gte(end, sql`now()`))!;
+  return or(isNull(end), gte(end, now))!;
 };
 
 // A team competition that leaves its minimum empty still needs a team.
@@ -658,7 +665,8 @@ const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => 
   return anyCabangMeets(cabangHasTopic);
 };
 
-// A competition is also found by the title of any of its cabang, and a repost by the organiser it names.
+// A competition is also found by the title of any of its cabang, and a repost by the organiser it
+// names. A repost is still found by its description, though the list does not hand that text out.
 const buildTextCondition = (term: string): SQL => {
   const titleOrDescription = [
     ilike(competitions.title, term),
@@ -680,7 +688,7 @@ const buildDbWhere = (filters: PublicListingFilters) => {
 
   if (filters.q?.trim()) {
     if (hasSearchableQuery(filters.q)) {
-      conditions.push(buildTextCondition(`%${filters.q.trim()}%`));
+      conditions.push(buildTextCondition(containsPattern(filters.q.trim())));
     } else {
       // Token-less query (punctuation/symbols only) cannot match any competition.
       conditions.push(sql`false`);

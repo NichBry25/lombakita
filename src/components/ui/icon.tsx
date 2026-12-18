@@ -7,38 +7,55 @@ export type IconName =
   | "arrow-left"
   | "arrow-right"
   | "arrow-up-down"
+  | "arrow-up-right"
+  | "award"
   | "bookmark"
+  | "briefcase"
   | "building"
   | "calendar"
   | "check"
   | "check-circle"
   | "chevron-down"
   | "chevron-right"
+  | "clock"
   | "close"
   | "compass"
   | "copy"
   | "door-open"
   | "download"
   | "edit"
+  | "expand"
   | "eye"
   | "eye-off"
+  | "file"
+  | "globe"
+  | "graduation-cap"
+  | "image"
   | "inbox"
   | "info"
+  | "instagram"
   | "link"
   | "lock"
   | "logout"
+  | "mail"
   | "menu"
   | "moon"
+  | "pause-circle"
+  | "phone"
   | "pin"
   | "plus"
   | "save"
   | "search"
   | "search-x"
+  | "refresh"
+  | "repeat"
+  | "send"
   | "settings"
   | "share"
   | "sliders"
   | "sprout"
   | "sun"
+  | "thumbs-up"
   | "trash"
   | "trophy"
   | "upload"
@@ -91,9 +108,30 @@ function IconPaths({ name }: { name: IconName }) {
           <path d="m12 16 4 4 4-4" />
         </>
       );
+    case "arrow-up-right":
+      return (
+        <>
+          <path d="M7 17 17 7" />
+          <path d="M8.5 7H17v8.5" />
+        </>
+      );
     case "bookmark":
       return (
         <path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.75L6 21Z" />
+      );
+    case "award":
+      return (
+        <>
+          <circle cx="12" cy="9" r="6" />
+          <path d="m8.5 14-1.5 7 5-3 5 3-1.5-7" />
+        </>
+      );
+    case "briefcase":
+      return (
+        <>
+          <rect x="3" y="7" width="18" height="13" rx="2" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18" />
+        </>
       );
     case "building":
       return (
@@ -138,6 +176,52 @@ function IconPaths({ name }: { name: IconName }) {
       );
     // The two-offset-sheets glyph every platform uses for copy. `share` was standing in for it and
     // draws three connected nodes, which is the share-to glyph and reads as "send this somewhere".
+    case "refresh":
+      return (
+        <>
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </>
+      );
+    // Two arrows in a loop: a listing passed along from somewhere else (Repost).
+    case "repeat":
+      return (
+        <>
+          <path d="m17 2 4 4-4 4" />
+          <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+          <path d="m7 22-4-4 4-4" />
+          <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+        </>
+      );
+    case "send":
+      return (
+        <>
+          <path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.63l-19 6.5a.5.5 0 0 0-.02.93l7.93 3.18a2 2 0 0 1 1.11 1.11z" />
+          <path d="m21.85 2.15-10.94 10.94" />
+        </>
+      );
+    case "clock":
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </>
+      );
+    case "file":
+      return (
+        <>
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <path d="M14 3v5h5" />
+        </>
+      );
+    case "pause-circle":
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M10 9v6" />
+          <path d="M14 9v6" />
+        </>
+      );
     case "copy":
       return (
         <>
@@ -165,6 +249,15 @@ function IconPaths({ name }: { name: IconName }) {
       );
     case "edit":
       return <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />;
+    case "expand":
+      return (
+        <>
+          <path d="M15 3h6v6" />
+          <path d="M9 21H3v-6" />
+          <path d="m21 3-7 7" />
+          <path d="m3 21 7-7" />
+        </>
+      );
     case "eye":
       return (
         <>
@@ -180,6 +273,48 @@ function IconPaths({ name }: { name: IconName }) {
           <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
           <path d="m2 2 20 20" />
         </>
+      );
+    case "image":
+      return (
+        <>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+        </>
+      );
+    case "graduation-cap":
+      return (
+        <>
+          <path d="m2 9 10-5 10 5-10 5Z" />
+          <path d="M6 11v5c2 2 10 2 12 0v-5M22 9v6" />
+        </>
+      );
+    case "globe":
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18" />
+          <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z" />
+        </>
+      );
+    case "instagram":
+      return (
+        <>
+          <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+          <path d="M17 7h.01" />
+        </>
+      );
+    case "mail":
+      return (
+        <>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+        </>
+      );
+    case "phone":
+      return (
+        <path d="M5 3.5h3.5l1.75 4.5-2.25 1.5a11 11 0 0 0 6.5 6.5l1.5-2.25 4.5 1.75V19a1.5 1.5 0 0 1-1.5 1.5A16.5 16.5 0 0 1 3.5 5 1.5 1.5 0 0 1 5 3.5Z" />
       );
     case "inbox":
       return (
@@ -313,6 +448,13 @@ function IconPaths({ name }: { name: IconName }) {
           <path d="M9 7V4h6v3" />
           <path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
           <path d="M10 11v6M14 11v6" />
+        </>
+      );
+    case "thumbs-up":
+      return (
+        <>
+          <path d="M7 10v11" />
+          <path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7A2 2 0 0 1 17.5 21H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h2.8a2 2 0 0 0 1.8-1.1L12 3a3.1 3.1 0 0 1 3 2.9Z" />
         </>
       );
     case "trophy":

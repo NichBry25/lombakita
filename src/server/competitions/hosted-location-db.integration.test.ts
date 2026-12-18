@@ -194,7 +194,7 @@ const plantCompetitionRow = async (
     institution_id: institutionId,
     slug: `hosted-location-comp-${suffix}`,
     title: `Hosted Location ${suffix}`,
-    description: "Deskripsi kompetisi untuk pengujian.",
+    description: "Deskripsi lomba untuk pengujian.",
     mode: "individual",
     location: options.location,
     location_city: options.city,
@@ -588,7 +588,7 @@ describe.skipIf(skipWithoutDatabase)("the city of a published hosted competition
       expect(answer.status).toBe(422);
       expect(errorOf(answer).code).toBe("competition_city_missing");
       expect(errorOf(answer).details?.fields).toEqual(["locationCity"]);
-      expect(stored.description).toBe("Deskripsi kompetisi untuk pengujian.");
+      expect(stored.description).toBe("Deskripsi lomba untuk pengujian.");
     });
   });
 });

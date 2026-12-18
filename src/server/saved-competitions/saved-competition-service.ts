@@ -2,7 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/saved-competitions/saved-competition-service");
 
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { buildStatusCondition } from "@/server/competitions/competition-public-service";
+import { containsPattern } from "@/server/db/like-pattern";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -45,6 +47,8 @@ export type SavedCompetitionItem = {
   registrationEndAt: Date | null;
   savedAt: Date;
   savedStatus: SavedCompetitionStatus;
+  // A private storage key. A page that shows the logo turns it into a signed address.
+  institutionLogoR2Key: string | null;
 };
 
 export type SavedCompetitionsResult = {
@@ -69,6 +73,10 @@ const resolveLimit = (raw: number | undefined): number => {
   return raw;
 };
 
+// The organiser the saved card names: a repost's own organiser line, else the institution's name.
+// The search and its suggestions read the same, so a candidate finds what the card shows.
+const shownOrganizerSql = channelValueSql<string>(institutions.displayName, repostOrganizerLineSql);
+
 const SAVED_COLUMNS = {
   competitionId: competitions.id,
   slug: competitions.slug,
@@ -79,8 +87,9 @@ const SAVED_COLUMNS = {
   registrationEndAt: competitions.registrationEndAt,
   status: competitions.status,
   institutionSlug: institutions.slug,
-  institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
+  institutionDisplayName: shownOrganizerSql,
   institutionSuspendedAt: institutions.suspendedAt,
+  institutionLogoR2Key: institutions.logoR2Key,
   savedAt: competitionSaves.savedAt,
 } as const;
 
@@ -139,14 +148,41 @@ export const isSavedCompetition = async (
   return Boolean(row);
 };
 
+/** Where a saved competition's registration stands, as the saved page filters it. */
+export type SavedRegistrationWindow = "open" | "closing" | "closed";
+
+// The public list's own phases, so a lomba of several cabang sits in the same one on both lists. A
+// cancelled lomba is neither open nor closing, as its card says Dibatalkan.
+const registrationWindowCondition = (
+  window: SavedRegistrationWindow,
+  now: Date,
+): SQL | undefined => {
+  const phase = buildStatusCondition(window, sql`${now.toISOString()}::timestamptz`);
+  if (window === "closed") return phase;
+  return and(phase, isNull(competitions.cancelledAt));
+};
+
+const textCondition = (text: string): SQL | undefined => {
+  const pattern = containsPattern(text);
+  return or(ilike(competitions.title, pattern), ilike(shownOrganizerSql, pattern));
+};
+
 export const listSavedCompetitions = async (
   userId: string,
-  opts: { page?: number; limit?: number } = {},
+  opts: {
+    page?: number;
+    limit?: number;
+    // Cari: the typed text matched against the title or the organizer's name.
+    text?: string;
+    registrationWindow?: SavedRegistrationWindow;
+    now?: Date;
+  } = {},
   db: Database = getDb(),
 ): Promise<SavedCompetitionsResult> => {
   const page = resolvePage(opts.page);
   const limit = resolveLimit(opts.limit);
   const offset = (page - 1) * limit;
+  const now = opts.now ?? new Date();
 
   // Include draft (unpublished) with a flag. The archived exclusion guards a value no live row
   // can hold; see the visibility note at the top of this file.
@@ -155,6 +191,8 @@ export const listSavedCompetitions = async (
     isNull(competitions.deletedAt),
     isNull(competitions.takenDownAt),
     ne(competitions.status, "archived"),
+    opts.text ? textCondition(opts.text) : undefined,
+    opts.registrationWindow ? registrationWindowCondition(opts.registrationWindow, now) : undefined,
   );
 
   const rows = await db
@@ -171,6 +209,7 @@ export const listSavedCompetitions = async (
     .select({ count: sql<number>`count(*)::int` })
     .from(competitionSaves)
     .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(where);
 
   const total = countRow?.count ?? 0;
@@ -185,6 +224,7 @@ export const listSavedCompetitions = async (
     mode: row.mode,
     registrationEndAt: row.registrationEndAt,
     savedAt: row.savedAt,
+    institutionLogoR2Key: row.institutionLogoR2Key,
     savedStatus:
       row.status === "published" && row.institutionSuspendedAt === null
         ? "available"
@@ -194,6 +234,31 @@ export const listSavedCompetitions = async (
   return {
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+  };
+};
+
+/** The titles and organizers of a candidate's saved competitions, for the search suggestions. */
+export const listSavedCompetitionNames = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<{ titles: string[]; organizers: string[] }> => {
+  const rows = await db
+    .selectDistinct({ title: competitions.title, organizer: shownOrganizerSql })
+    .from(competitionSaves)
+    .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(competitionSaves.userId, userId),
+        isNull(competitions.deletedAt),
+        isNull(competitions.takenDownAt),
+        ne(competitions.status, "archived"),
+      ),
+    )
+    .orderBy(asc(competitions.title));
+  return {
+    titles: [...new Set(rows.map((row) => row.title))],
+    organizers: [...new Set(rows.map((row) => row.organizer))],
   };
 };
 

@@ -7,16 +7,27 @@
 // the assertion is WIRED, and an unwired one leaves an institution able to publish another
 // institution's QRIS as its own payment method.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const { isR2Available, generatePresignedGetUrl } = vi.hoisted(() => ({
+  isR2Available: vi.fn(() => true),
+  generatePresignedGetUrl: vi.fn(async (key: string) => `https://r2.example/${key}`),
+}));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/server/host-trust/publish-trust", () => ({
   isHostTrustRemoved: vi.fn(async () => false),
 }));
+vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  isR2Available,
+  generatePresignedGetUrl,
+}));
 
 import {
   PaymentInstructionsError,
   buildQrisObjectPrefix,
+  generateSavedQrisViewUrl,
   savePaymentInstructions,
 } from "@/server/institutions/payment-instructions-service";
 import type { Database } from "@/server/db/client";
@@ -181,5 +192,66 @@ describe("savePaymentInstructions: what makes a row payable", () => {
 
     expect(inserted[0]?.bankName).toBeNull();
     expect(inserted[0]?.qrisR2Key).toContain("inst_a");
+  });
+});
+
+/** A database whose one read answers with the institution's saved row, or with none. */
+const dbHoldingQrisKey = (qrisR2Key: string | null | undefined): Database =>
+  ({
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => (qrisR2Key === undefined ? [] : [{ id: "pi_1", qrisR2Key }]),
+        }),
+      }),
+    }),
+  }) as unknown as Database;
+
+describe("generateSavedQrisViewUrl: the owner's link to the saved QRIS", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("signs a link to the key saved on the institution's own row", async () => {
+    const key = `${buildQrisObjectPrefix("inst_a")}abc-123`;
+
+    const url = await generateSavedQrisViewUrl("inst_a", dbHoldingQrisKey(key));
+
+    expect(url).toBe(`https://r2.example/${key}`);
+    expect(generatePresignedGetUrl).toHaveBeenCalledWith(
+      key,
+      expect.any(Number),
+      expect.objectContaining({ responseContentType: "image/png" }),
+    );
+  });
+
+  it.each([
+    ["no row", undefined],
+    ["a row with no QRIS", null],
+  ])("refuses with 404 and signs nothing when the institution has %s", async (_label, saved) => {
+    const refusal = generateSavedQrisViewUrl("inst_a", dbHoldingQrisKey(saved));
+
+    await expect(refusal).rejects.toMatchObject({
+      code: "payment_instructions_qris_missing",
+      status: 404,
+    });
+    expect(generatePresignedGetUrl).not.toHaveBeenCalled();
+  });
+
+  it("SIGNS NOTHING for a saved key that sits under another institution's prefix", async () => {
+    const foreignKey = `${buildQrisObjectPrefix("inst_b")}abc-123`;
+
+    const refusal = generateSavedQrisViewUrl("inst_a", dbHoldingQrisKey(foreignKey));
+
+    await expect(refusal).rejects.toBeInstanceOf(PaymentInstructionsError);
+    expect(generatePresignedGetUrl).not.toHaveBeenCalled();
+  });
+
+  it("refuses with 503 and signs nothing when object storage is not configured", async () => {
+    isR2Available.mockReturnValueOnce(false);
+    const key = `${buildQrisObjectPrefix("inst_a")}abc-123`;
+
+    const refusal = generateSavedQrisViewUrl("inst_a", dbHoldingQrisKey(key));
+
+    await expect(refusal).rejects.toMatchObject({ status: 503 });
+    expect(generatePresignedGetUrl).not.toHaveBeenCalled();
   });
 });

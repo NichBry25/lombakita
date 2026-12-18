@@ -264,7 +264,7 @@ export function CompetitionFilters({
   const setFilterCount = listSetFilters(selection).length;
 
   return (
-    <div className="filter-toolbar-filters" aria-label="Filter kompetisi" aria-busy={isPending}>
+    <div className="filter-toolbar-filters" aria-label="Filter lomba" aria-busy={isPending}>
       <FilterPill
         count={setFilterCount}
         className="filter-dropdown-trigger filter-toolbar-pill"

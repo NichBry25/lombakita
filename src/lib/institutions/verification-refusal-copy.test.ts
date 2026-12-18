@@ -41,9 +41,9 @@ describe("resolveVerificationRefusalMessage", () => {
 
   it("resolves a closure refusal by its cause", () => {
     const staffLine =
-      "Centang ruang kerja ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.";
+      "Centang institusi ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.";
     const automaticLine =
-      "Centang ruang kerja ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.";
+      "Centang institusi ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.";
 
     expect(
       resolveVerificationRefusalMessage(
@@ -78,7 +78,7 @@ describe("resolveVerificationRefusalMessage", () => {
         "Gagal.",
       ),
     ).toBe(
-      "Ruang kerja ini punya kompetisi berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.",
+      "Institusi ini punya lomba berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.",
     );
     expect(
       resolveVerificationRefusalMessage(
@@ -86,7 +86,7 @@ describe("resolveVerificationRefusalMessage", () => {
         "Gagal.",
       ),
     ).toBe(
-      "Selama bukti nama berjalan, nama ruang kerja hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.",
+      "Selama bukti nama berjalan, nama institusi hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.",
     );
   });
 });
@@ -104,12 +104,12 @@ describe("the name check refusal", () => {
 
 // The tick queue and the institutions page show these refusals, so both read the envelope through
 // the helper. The call sites are counted, not just detected: the tick queue resolves every refusal
-// in one function, and the institutions page has three (the transition, the reject form and the
-// rename). A file that went back to `error.message` at one of them would show the English again
+// in one function, and the institutions page has two (the tick decision form and the rename). A
+// file that went back to `error.message` at one of them would show the English again
 // while a presence check stayed green.
 const CALL_SITES: Array<{ path: string; expected: number }> = [
   { path: "src/components/admin/tick-queue.tsx", expected: 1 },
-  { path: "src/app/admin/institutions/page.tsx", expected: 3 },
+  { path: "src/app/admin/institutions/page.tsx", expected: 2 },
 ];
 
 describe("the operator verification surfaces", () => {

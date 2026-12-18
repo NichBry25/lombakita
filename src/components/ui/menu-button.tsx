@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { IconButton } from "./button";
-import type { IconName } from "./icon";
+import { Button, IconButton } from "./button";
+import { Icon, type IconName } from "./icon";
 
 export type MenuButtonItem = {
   key: string;
   label: string;
   onSelect: () => void;
+};
+
+// A trigger with words: the icon leads them, in the given button style.
+export type MenuButtonTextTrigger = {
+  text: string;
+  variant: "outline" | "link";
+  size: "sm" | "lg";
+  fullWidth?: boolean;
 };
 
 type MenuButtonProps = {
@@ -18,6 +26,8 @@ type MenuButtonProps = {
   tooltip?: string;
   disabled?: boolean;
   loading?: boolean;
+  // Without it the trigger is a round icon button.
+  textTrigger?: MenuButtonTextTrigger;
 };
 
 type MenuPlacement = { top: string; right: string };
@@ -33,6 +43,7 @@ export function MenuButton({
   tooltip,
   disabled = false,
   loading = false,
+  textTrigger,
 }: MenuButtonProps) {
   const [placement, setPlacement] = useState<MenuPlacement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -123,21 +134,45 @@ export function MenuButton({
     }
   };
 
+  const triggerProps = {
+    disabled,
+    loading,
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": isOpen,
+    "aria-controls": isOpen ? panelId : undefined,
+    onClick: () => (isOpen ? setPlacement(null) : openMenu()),
+    onKeyDown: onTriggerKeyDown,
+  };
+
   return (
-    <span className="menu-button-root" ref={rootRef}>
-      <IconButton
-        icon={icon}
-        label={label}
-        tooltip={tooltip}
-        variant="outline"
-        disabled={disabled}
-        loading={loading}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        aria-controls={isOpen ? panelId : undefined}
-        onClick={() => (isOpen ? setPlacement(null) : openMenu())}
-        onKeyDown={onTriggerKeyDown}
-      />
+    <span
+      className="menu-button-root"
+      data-full-width={textTrigger?.fullWidth ? "true" : undefined}
+      ref={rootRef}
+    >
+      {textTrigger ? (
+        <Button
+          type="button"
+          variant={textTrigger.variant}
+          size={textTrigger.size}
+          fullWidth={textTrigger.fullWidth}
+          leadingIcon={<Icon name={icon} size={textTrigger.size === "lg" ? "md" : "sm"} />}
+          // The label names the menu in full, and holds the shorter visible words.
+          aria-label={label}
+          title={tooltip}
+          {...triggerProps}
+        >
+          {textTrigger.text}
+        </Button>
+      ) : (
+        <IconButton
+          icon={icon}
+          label={label}
+          tooltip={tooltip}
+          variant="outline"
+          {...triggerProps}
+        />
+      )}
       {isOpen ? (
         <div
           id={panelId}

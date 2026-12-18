@@ -262,8 +262,8 @@ const seedCompetition = async (tx: Tx, paid: boolean): Promise<Seed> => {
     .values({
       institutionId: institution!.id,
       slug: `fresh-comp-${suffix}`,
-      title: `Kompetisi ${suffix}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${suffix}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "both",
       location: "online",
       audience: ["umum"],

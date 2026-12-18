@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { signIn } from "next-auth/react";
 import {
   Button,
@@ -580,7 +581,7 @@ export const AuthEntry = ({
           onClick={backToChoose}
         />
       ) : null}
-      <header className="auth-entry-header">
+      <header className="auth-entry-header" data-align="center">
         <h1>Masuk atau daftar</h1>
       </header>
 
@@ -588,8 +589,8 @@ export const AuthEntry = ({
         <div className="auth-method-list">
           {googleEnabled ? (
             <button type="button" onClick={startGoogle} className="auth-method-button">
-              <span className="auth-provider-mark" aria-hidden="true">
-                G
+              <span className="auth-provider-mark" data-provider="google" aria-hidden="true">
+                <Image src="/brand/google-g.svg" alt="" width={20} height={20} />
               </span>
               <span>
                 <strong>Lanjut dengan Google</strong>
@@ -701,12 +702,18 @@ export const AuthEntry = ({
       ) : null}
 
       {method === "credentials" && stage === "verifyNotice" && !signupDetails ? (
-        <div className="auth-stage-panel" ref={stagePanelRef} tabIndex={-1} role="status">
+        <div
+          className="auth-stage-panel"
+          data-width="actions"
+          ref={stagePanelRef}
+          tabIndex={-1}
+          role="status"
+        >
           <p>
             Email <span className="font-medium">{email}</span> belum diverifikasi. Lengkapi data
             pendaftaran Anda, lalu kami kirim kode verifikasi ke email ini.
           </p>
-          <div className="auth-form-actions">
+          <div className="auth-form-actions" data-layout="together">
             <Button type="button" onClick={backToEntry} variant="outline" size="sm">
               Kembali
             </Button>
@@ -720,7 +727,7 @@ export const AuthEntry = ({
               variant="primary"
               size="sm"
             >
-              Lengkapi pendaftaran
+              Lengkapi
             </Button>
           </div>
         </div>
@@ -737,37 +744,38 @@ export const AuthEntry = ({
             <FormLabel htmlFor="auth-verification-code" required>
               Kode verifikasi
             </FormLabel>
-            <FormInput
-              ref={verificationCodeInputRef}
-              id="auth-verification-code"
-              name="code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              required
-              value={verificationCode}
-              onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, ""))}
-              aria-describedby="auth-verification-code-status"
-            />
+            <div className="field-with-action">
+              <FormInput
+                ref={verificationCodeInputRef}
+                id="auth-verification-code"
+                name="code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                value={verificationCode}
+                onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, ""))}
+                aria-describedby="auth-verification-code-status"
+              />
+              <IconButton
+                type="button"
+                icon="refresh"
+                variant="plain"
+                label="Kirim ulang kode"
+                loading={isResending}
+                disabled={isVerifying}
+                onClick={() => {
+                  void onResend();
+                }}
+              />
+            </div>
           </div>
 
           <div className="auth-form-actions">
             <Button type="button" onClick={backToEntry} variant="outline" size="sm">
               Kembali
-            </Button>
-            <Button
-              type="button"
-              loading={isResending}
-              disabled={isVerifying}
-              onClick={() => {
-                void onResend();
-              }}
-              variant="outline"
-              size="sm"
-            >
-              Kirim ulang kode
             </Button>
             <Button
               type="submit"

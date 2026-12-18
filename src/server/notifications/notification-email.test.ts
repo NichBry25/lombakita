@@ -61,7 +61,7 @@ describe("sendRegistrationConfirmedEmail", () => {
     expect(call.to).toBe("delivered@resend.dev");
     expect(call.from).toBe("noreply@seed.lombakita.local");
     expect(call.subject).toContain("Lomba Teknologi 2026");
-    expect(call.subject).toContain("Pendaftaran kamu berhasil");
+    expect(call.subject).toContain("Pendaftaran Anda berhasil");
     expect(call.text).toContain("Individu");
   });
 
@@ -69,7 +69,7 @@ describe("sendRegistrationConfirmedEmail", () => {
     await sendRegistrationConfirmedEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "user_2",
-      competitionTitle: "Kompetisi Tim 2026",
+      competitionTitle: "Lomba Tim 2026",
       registrationType: "team",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
     });
@@ -169,7 +169,7 @@ describe("sendSubmissionReceivedEmail", () => {
   });
 
   it("sends the received subject, the notice sentence and a link to the registrations", async () => {
-    const body = 'Karyamu diterima: karya.pdf untuk kompetisi "Hackathon 2026".';
+    const body = 'Karyamu diterima: karya.pdf untuk lomba "Hackathon 2026".';
     await sendSubmissionReceivedEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "user_1",
@@ -423,7 +423,7 @@ describe("sendCompetitionCategoryCancelledEmail: the refund line", () => {
   const OPENING =
     'Cabang "Biologi" di "Seed Coding League" dibatalkan oleh penyelenggara. Alasan: Minimum peserta tidak tercapai.';
   const STATUS_LINE =
-    "Lihat status kompetisi di https://lombakita.local/competitions/lk-univ/seed-coding-league.";
+    "Lihat status lomba di https://lombakita.local/competitions/lk-univ/seed-coding-league.";
 
   it("tells a member of the cabang's payment group to ask the organizer for the refund", async () => {
     await sendCompetitionCategoryCancelledEmail({
@@ -477,7 +477,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(call.text).toBe(
-      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nUang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.\nhttps://lombakita.local/kontak\n\nLihat kompetisi lainnya di https://lombakita.local.',
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman lomba.\n\nUang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.\nhttps://lombakita.local/kontak\n\nLihat lomba lainnya di https://lombakita.local.',
     );
   });
 
@@ -491,7 +491,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(call.text).toBe(
-      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.\n\nLihat kompetisi lainnya di https://lombakita.local.',
+      '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman lomba.\n\nLihat lomba lainnya di https://lombakita.local.',
     );
   });
 });
@@ -506,13 +506,13 @@ describe("recruiter verification notices", () => {
     await sendRecruiterVerificationApprovedEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "u_1",
-      title: "Kompetisi Anda lolos pemeriksaan",
+      title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.',
       path: "/competitions/budi/lomba-esai",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
-    expect(call.subject).toBe("Kompetisi Anda lolos pemeriksaan");
+    expect(call.subject).toBe("Lomba Anda lolos pemeriksaan");
     expect(call.text).toBe(
       'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.\n\nhttps://lombakita.local/competitions/budi/lomba-esai',
     );
@@ -537,13 +537,13 @@ describe("recruiter verification notices", () => {
       rejectionReason: "Nomor kontak tidak aktif.",
       resubmissionAllowed: false,
       hostCheckTurnDown: {
-        title: "Kompetisi Anda belum dapat tayang",
+        title: "Lomba Anda belum dapat tayang",
         body: "Pedoman: X Catatan staf: Y",
       },
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
-    expect(call.subject).toBe("Kompetisi Anda belum dapat tayang");
+    expect(call.subject).toBe("Lomba Anda belum dapat tayang");
     expect(call.text).toBe(
       "Pedoman: X Catatan staf: Y\n\nBuka dasbor Anda di https://lombakita.local/recruiter-dashboard.",
     );
@@ -554,14 +554,14 @@ describe("recruiter verification notices", () => {
       toEmail: "delivered@resend.dev",
       recipientId: "u_1",
       title: "Status tepercaya Anda dicabut",
-      body: "Alasan: X Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.",
+      body: "Alasan: X Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(call.to).toBe("delivered@resend.dev");
     expect(call.subject).toBe("Status tepercaya Anda dicabut");
     expect(call.text).toBe(
-      "Alasan: X Kompetisi yang sudah tayang tetap tayang. Kompetisi berikutnya diperiksa staf sebelum tayang.\n\nBuka dasbor Anda di https://lombakita.local/recruiter-dashboard.",
+      "Alasan: X Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.\n\nBuka dasbor Anda di https://lombakita.local/recruiter-dashboard.",
     );
   });
 
@@ -569,7 +569,7 @@ describe("recruiter verification notices", () => {
     const notice = {
       toEmail: "delivered@resend.dev",
       recipientId: "u_1",
-      title: "Repost kamu sudah diturunkan",
+      title: "Repost Anda sudah diturunkan",
       body: "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.",
     };
 
@@ -578,13 +578,13 @@ describe("recruiter verification notices", () => {
 
     const posterCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(posterCall.to).toBe("delivered@resend.dev");
-    expect(posterCall.subject).toBe("Repost kamu sudah diturunkan");
+    expect(posterCall.subject).toBe("Repost Anda sudah diturunkan");
     expect(posterCall.text).toBe(
-      "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat repost kamu di https://lombakita.local/repost.",
+      "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat repost Anda di https://lombakita.local/repost.",
     );
     const claimantCall = sendEmailMock.mock.calls[1]![0] as Record<string, string>;
     expect(claimantCall.text).toBe(
-      "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat pemberitahuanmu di https://lombakita.local/inbox.",
+      "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat pemberitahuan Anda di https://lombakita.local/inbox.",
     );
   });
 
@@ -592,7 +592,7 @@ describe("recruiter verification notices", () => {
     const notice = {
       toEmail: "delivered@resend.dev",
       recipientId: "u_1",
-      title: "Kompetisi sedang diperiksa",
+      title: "Lomba sedang diperiksa",
       body: "Isi pemberitahuan.",
       institutionSlug: "komunitas-pena",
       competitionSlug: "lomba-esai",
@@ -602,14 +602,14 @@ describe("recruiter verification notices", () => {
     await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "participants" });
 
     const organizerCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
-    expect(organizerCall.subject).toBe("Kompetisi sedang diperiksa");
+    expect(organizerCall.subject).toBe("Lomba sedang diperiksa");
     expect(organizerCall.text).toBe(
-      "Isi pemberitahuan.\n\nBuka kompetisi Anda di https://lombakita.local/institution/komunitas-pena/competitions/lomba-esai.",
+      "Isi pemberitahuan.\n\nBuka lomba Anda di https://lombakita.local/institution/komunitas-pena/competitions/lomba-esai.",
     );
     const participantsCall = sendEmailMock.mock.calls[1]![0] as Record<string, string>;
-    expect(participantsCall.subject).toBe("Kompetisi sedang diperiksa");
+    expect(participantsCall.subject).toBe("Lomba sedang diperiksa");
     expect(participantsCall.text).toBe(
-      "Isi pemberitahuan.\n\nLihat pendaftaranmu di https://lombakita.local/candidate-dashboard.",
+      "Isi pemberitahuan.\n\nLihat pendaftaran Anda di https://lombakita.local/candidate-dashboard.",
     );
   });
 });

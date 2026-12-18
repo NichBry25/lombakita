@@ -87,15 +87,26 @@ const audit = async (page) =>
       ) {
         continue;
       }
+      // A link drawn inline ends a sentence, so it is prose even when it carries a button class.
+      if (el.matches("a") && getComputedStyle(el).display === "inline") continue;
       // A checkbox or radio inside a label is tapped through the whole label, so the label is the
       // real target. Measure that instead of the 16px box the browser draws.
       const label = el.closest("label");
       const box = label && label.contains(el) ? label.getBoundingClientRect() : r;
-      if (box.width < 44 || box.height < 44) {
+      // A control drawn smaller than 44px keeps its press area as an empty, absolutely placed
+      // ::before or ::after band (the house pattern, see .info-hint-button), so the band is
+      // measured with the box. A pseudo-element with text, such as an icon button's tooltip, is
+      // not a band.
+      const bands = ["::before", "::after"]
+        .map((pseudo) => getComputedStyle(el, pseudo))
+        .filter((band) => band.content === '""' && band.position === "absolute");
+      const width = Math.max(box.width, ...bands.map((band) => parseFloat(band.width) || 0));
+      const height = Math.max(box.height, ...bands.map((band) => parseFloat(band.height) || 0));
+      if (width < 44 || height < 44) {
         small.push({
           descriptor: describe(el),
-          width: Math.round(box.width),
-          height: Math.round(box.height),
+          width: Math.round(width),
+          height: Math.round(height),
         });
       }
     }

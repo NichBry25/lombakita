@@ -169,14 +169,14 @@ describe("competition-edited fan-out", () => {
       expect.anything(),
       "u_1",
       "competition_edited",
-      "Kompetisi diperbarui",
+      "Lomba diperbarui",
       expect.stringContaining("Hackathon 2026"),
     );
     expect(mockWriteNotification).toHaveBeenCalledWith(
       expect.anything(),
       "u_2",
       "competition_edited",
-      "Kompetisi diperbarui",
+      "Lomba diperbarui",
       expect.stringContaining("Hackathon 2026"),
     );
   });
@@ -193,7 +193,7 @@ describe("competition-edited fan-out", () => {
       expect.anything(),
       "u_1",
       "competition_edited",
-      "Kompetisi diperbarui",
+      "Lomba diperbarui",
       expect.stringContaining("jadwal"),
     );
     expect(mockSendCompetitionEditedEmail).toHaveBeenCalledWith(
@@ -245,7 +245,7 @@ describe("competition-cancelled fan-out", () => {
       expect.anything(),
       "u_1",
       "competition_cancelled",
-      "Kompetisi dibatalkan",
+      "Lomba dibatalkan",
       expect.stringContaining("Hackathon 2026"),
       { kind: "registration", registrationId: "reg_c1" },
     );
@@ -276,7 +276,7 @@ describe("competition-cancelled fan-out", () => {
       expect.anything(),
       "u_1",
       "competition_cancelled",
-      "Kompetisi dibatalkan",
+      "Lomba dibatalkan",
       expect.stringContaining("Minimum peserta tidak tercapai"),
       { kind: "registration", registrationId: "reg_c1" },
     );

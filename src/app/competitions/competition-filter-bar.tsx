@@ -15,9 +15,10 @@ import {
   TopicChips,
   sectionToOpenForFilterPill,
 } from "./competition-filters";
-import type { CompetitionSearchParams, FilterSelection } from "./search-params";
+import type { CompetitionSearchParams, FilterSelection, ListingAddress } from "./search-params";
 import {
   CLEAR_FEE_PARAMS,
+  COMPETITIONS_LISTING,
   CLEAR_TEAM_RANGE_PARAMS,
   DROPPED_TEAM_PARAMS,
   competitionsHref,
@@ -63,10 +64,12 @@ const CLEAR_EVERY_FILTER: Partial<CompetitionSearchParams> = {
 export function CompetitionFilterBar({
   params,
   resultCount,
+  listing = COMPETITIONS_LISTING,
 }: {
   params: CompetitionSearchParams;
   // The line that says how many competitions were found, drawn above the desktop row.
   resultCount: ReactNode;
+  listing?: ListingAddress;
 }) {
   const router = useRouter();
   const { openModal, closeModal } = useModal();
@@ -87,12 +90,11 @@ export function CompetitionFilterBar({
   const navigate = (overrides: Partial<CompetitionSearchParams>) => {
     // A changed filter re-selects the result set, so the old page number no longer refers to
     // anything. Landing on page 4 of a two-page set shows an empty grid.
-    const href = competitionsHref(params, {
-      ...currentTeamParams,
-      ...currentFeeParams,
-      ...overrides,
-      page: undefined,
-    });
+    const href = competitionsHref(
+      params,
+      { ...currentTeamParams, ...currentFeeParams, ...overrides, page: undefined },
+      listing,
+    );
     startTransition(() => router.push(href));
   };
 

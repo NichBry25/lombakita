@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
@@ -50,8 +51,36 @@ vi.mock("@/server/db/client", async (importOriginal) => {
   return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
 });
 
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  permanentRedirect: () => {
+    throw new Error("NEXT_REDIRECT");
+  },
+}));
+
+// Everything handed to a client control is sent to the browser, shown or not. The two the page of
+// a repost mounts for a visitor who is not signed in print what they are handed.
+vi.mock("@/components/competitions/competition-card", async () => {
+  const { createElement } = await import("react");
+  return {
+    CompetitionCard: (props: unknown) =>
+      createElement("article", { "data-card-props": JSON.stringify(props) }),
+  };
+});
+vi.mock("@/components/competitions/repost-takedown-request-dialog", async () => {
+  const { createElement } = await import("react");
+  return {
+    RepostTakedownRequestButton: (props: unknown) =>
+      createElement("button", { "data-takedown-props": JSON.stringify(props) }),
+  };
+});
+
 vi.mock("@/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  // The page is read with no session. The staff routes below read requireSessionRole.
+  getCurrentSession: async () => null,
   requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
     if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
     const session = {
@@ -88,8 +117,11 @@ import {
 import {
   findRedirectTarget,
   getPublicRepostDetail,
+  getPublicRepostTeaser,
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
+
+import CompetitionDetailPage from "@/app/competitions/[institutionSlug]/[slug]/page";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -513,6 +545,55 @@ describeDb("what the public reads return for a published repost", () => {
     });
   });
 
+  it("list item of a repost carries no description, and a search for its words still finds it", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const wordOnlyInDescription = `kataunik${freshPart()}`;
+      const competitionId = await publishLomba({
+        description: `Deskripsi dengan ${wordOnlyInDescription} di dalamnya.`,
+      });
+      const house = await houseWorkspaceOf(tx);
+      expect((await rowOf(tx, competitionId)).description).toContain(wordOnlyInDescription);
+
+      const listed = await listPublicCompetitions(
+        { institutionSlug: house.slug, limit: 50, status: "all" },
+        tx,
+      );
+      const searched = await listPublicCompetitions(
+        { institutionSlug: house.slug, q: wordOnlyInDescription, status: "all" },
+        tx,
+      );
+
+      const item = listed.data.find((listedItem) => listedItem.id === competitionId);
+      expect(item?.description).toBe("");
+      expect(JSON.stringify(listed.data)).not.toContain(wordOnlyInDescription);
+      expect(searched.meta.searchEngine).toBe("db");
+      const found = searched.data.find((foundItem) => foundItem.id === competitionId);
+      expect(found?.description).toBe("");
+    });
+  });
+
+  it("reads a typed _ or % in a search as itself, so no hidden description is matched by a pattern", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const word = `kataunik${freshPart()}`;
+      const competitionId = await publishLomba({
+        description: `Deskripsi dengan ${word} di dalamnya.`,
+      });
+      const house = await houseWorkspaceOf(tx);
+
+      const searchFor = (q: string) =>
+        listPublicCompetitions({ institutionSlug: house.slug, q, status: "all" }, tx);
+      const exact = await searchFor(word);
+      const underscored = await searchFor(`${word.slice(0, -1)}_`);
+      const percented = await searchFor(`${word.slice(0, 6)}%${word.slice(-3)}`);
+
+      expect(exact.data.map((item) => item.id)).toContain(competitionId);
+      expect(underscored.data.map((item) => item.id)).not.toContain(competitionId);
+      expect(percented.data.map((item) => item.id)).not.toContain(competitionId);
+    });
+  });
+
   it("search document of a repost", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
@@ -553,6 +634,130 @@ describeDb("what the public reads return for a published repost", () => {
       expect(categoryB?.todayPrice).toBe(75000);
       expect(categoryA?.todayPrice).toBe(0);
       expect(categoryC?.todayPrice).toBeNull();
+    });
+  });
+
+  it("charges the last wave until the close though an older save gave it an end date that passed", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+      const categoryB = (await categoryRowsOf(tx, competitionId))[1];
+      if (!categoryB) throw new Error("No cabang B");
+      await tx
+        .update(schema.competitionCategoryFeeWaves)
+        .set({ endsOn: yesterdayInWib() })
+        .where(
+          and(
+            eq(schema.competitionCategoryFeeWaves.categoryId, categoryB.id),
+            eq(schema.competitionCategoryFeeWaves.position, 1),
+          ),
+        );
+
+      const teaser = await getPublicRepostTeaser(competitionId, tx);
+      const detail = await getPublicRepostDetail(competitionId, tx);
+
+      expect(teaser?.categories[1]?.todayPrice).toBe(75000);
+      expect(detail?.categories[1]?.todayPrice).toBe(75000);
+      expect(detail?.categories[1]?.feeWaves.map((wave) => wave.isCurrent)).toEqual([false, true]);
+    });
+  });
+
+  it("repost teaser read holds the opening facts and none of what waits behind sign in", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const hidden = {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+        organizerWebsiteUrl: `https://situs.example/${freshPart()}`,
+        guidebookUrl: `https://panduan.example/${freshPart()}`,
+        sourceAccount: "@akunsumberuji",
+        description: "Deskripsi yang hanya untuk pembaca yang masuk.",
+      };
+      const competitionId = await publishLomba({
+        ...hidden,
+        contacts: [{ name: "Panitia Uji", phone: "081299990000", roleLabel: "Ketua" }],
+      });
+      const full = await getPublicRepostDetail(competitionId, tx);
+      expect(full?.registrationUrl).toBe(hidden.registrationUrl);
+      expect(full?.contacts[0]?.phone).toBe("6281299990000");
+
+      const teaser = await getPublicRepostTeaser(competitionId, tx);
+
+      expect(teaser?.organizerLine).toBe("Himpunan Uji");
+      expect(teaser?.hasRegistrationLink).toBe(true);
+      expect(teaser?.firstPosterId).toBeNull();
+      expect(teaser?.takedownContacts).toEqual([
+        { id: full?.contacts[0]?.id, name: "Panitia Uji", roleLabel: "Ketua" },
+      ]);
+      const [categoryA, categoryB, categoryC] = teaser?.categories ?? [];
+      expect(Object.keys(categoryB ?? {}).sort()).toEqual([
+        "audience",
+        "feeBasis",
+        "feeState",
+        "id",
+        "mode",
+        "prizeTotalAmount",
+        "registrationEndAt",
+        "registrationEndHasTime",
+        "title",
+        "todayPrice",
+        "topics",
+      ]);
+      expect(categoryA?.todayPrice).toBe(0);
+      expect(categoryB?.todayPrice).toBe(75000);
+      expect(categoryC?.todayPrice).toBeNull();
+      const teaserText = JSON.stringify(teaser);
+      for (const value of [...Object.values(hidden), "81299990000"]) {
+        expect(teaserText).not.toContain(value);
+      }
+    });
+  });
+
+  it("page of a repost, read with no session, sends none of what waits behind sign in: not its own and not that of a repost in its rail", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const hidden = {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+        organizerWebsiteUrl: `https://situs.example/${freshPart()}`,
+        guidebookUrl: `https://panduan.example/${freshPart()}`,
+        sourceAccount: "@akunsumberuji",
+        description: "Deskripsi yang hanya untuk pembaca yang masuk.",
+      };
+      const shownId = await publishLomba({
+        ...hidden,
+        contacts: [{ name: "Panitia Uji", phone: "081299990000", roleLabel: "Ketua" }],
+      });
+      const railDescription = "Deskripsi lomba di rel, hanya untuk pembaca yang masuk.";
+      const railId = await publishLomba({
+        title: "Lomba Uji Di Rel",
+        description: railDescription,
+      });
+      // Planted: the rail shows featured Lomba first, and how many of those the database holds is
+      // not this test's to know. With none featured, the newest Lomba lead the rail.
+      await tx
+        .update(schema.competitions)
+        .set({ isFeatured: false, featuredOrder: null })
+        .where(eq(schema.competitions.isFeatured, true));
+      const house = await houseWorkspaceOf(tx);
+      const shown = await rowOf(tx, shownId);
+
+      const page = await CompetitionDetailPage({
+        params: Promise.resolve({ institutionSlug: house.slug, slug: shown.slug }),
+      });
+      const html = renderToStaticMarkup(page).replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+
+      expect(html).toContain("Masuk untuk mendaftar");
+      expect(html).toContain('"name":"Panitia Uji","roleLabel":"Ketua"');
+      expect(html).toContain(`"id":"${railId}"`);
+      const hiddenValues = [...Object.values(hidden), "81299990000", "Rp 50.000", railDescription];
+      for (const value of hiddenValues) expect(html).not.toContain(value);
+    });
+  });
+
+  it("repost teaser read answers null for an id that names no competition", async () => {
+    await inRollback(async (tx) => {
+      expect(await getPublicRepostTeaser(randomUUID(), tx)).toBeNull();
     });
   });
 

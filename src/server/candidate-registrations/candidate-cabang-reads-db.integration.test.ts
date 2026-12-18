@@ -112,10 +112,7 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
-import {
-  listCandidateIndividualRegistrations,
-  listCandidateTeamRegistrations,
-} from "@/server/candidate-registrations/candidate-registration-service";
+import { listCandidateRegistrationsPage } from "@/server/candidate-registrations/candidate-registration-service";
 import { getStudentRegistration } from "@/server/registrations/registration-service";
 import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
@@ -434,7 +431,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",
@@ -672,8 +669,8 @@ describe.skipIf(skipWithoutDatabase)(
         await registerOk(tx, candidate, fixture.competitionId, { categoryId: fixture.matematika });
 
         const individualRows = (
-          await listCandidateIndividualRegistrations(candidate.id, tx)
-        ).filter((row) => row.competitionId === fixture.competitionId);
+          await listCandidateRegistrationsPage(candidate.id, 1, tx)
+        ).registrations.filter((row) => row.competitionId === fixture.competitionId);
 
         expect(individualRows).toHaveLength(2);
         const biologiRow = individualRows.find((row) => row.cabangTitle === "Biologi");
@@ -695,11 +692,13 @@ describe.skipIf(skipWithoutDatabase)(
         const submitted = await submitViaRoute(tx, captain.id, fixture.competitionId, teamId);
         expect(submitted.status).toBe(201);
 
-        const teamRows = (await listCandidateTeamRegistrations(captain.id, tx)).filter(
-          (row) => row.competitionId === fixture.competitionId,
-        );
+        const teamRows = (
+          await listCandidateRegistrationsPage(captain.id, 1, tx)
+        ).registrations.filter((row) => row.competitionId === fixture.competitionId);
 
         expect(teamRows).toHaveLength(1);
+        expect(teamRows[0]?.registrationType).toBe("team");
+        expect(teamRows[0]?.isCaptain).toBe(true);
         expect(teamRows[0]?.registrationEndAt).toEqual(wibInstantOf(12, "23:59"));
         expect(teamRows[0]?.cabangTitle).toBe("Kimia");
 
@@ -707,7 +706,7 @@ describe.skipIf(skipWithoutDatabase)(
         const solo = await seedCandidate(tx, "solo");
         await registerOk(tx, solo, other.competitionId, {});
 
-        const soloRows = await listCandidateIndividualRegistrations(solo.id, tx);
+        const soloRows = (await listCandidateRegistrationsPage(solo.id, 1, tx)).registrations;
 
         expect(soloRows).toHaveLength(1);
         expect(soloRows[0]?.cabangTitle).toBeNull();

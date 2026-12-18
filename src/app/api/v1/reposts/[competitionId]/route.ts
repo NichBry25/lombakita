@@ -9,6 +9,7 @@ import {
 } from "@/server/reposts/repost-manual-service";
 import {
   assertRepostIdShaped,
+  readPostAsInstitutionId,
   readRepostRequestBody,
   toRepostRouteErrorResponse,
   toRepostSummary,
@@ -26,9 +27,17 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     assertSessionMatchesExpectedUser(request, session);
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
-    const input = parseRepostInput(await readRepostRequestBody(request));
+    const body = await readRepostRequestBody(request);
+    const input = parseRepostInput(body);
+    const postAsInstitutionId = readPostAsInstitutionId(body);
     const poster = { userId: session.user.id, role: session.user.role };
-    const repost = await updateManualRepost(poster, competitionId, input);
+    const repost = await updateManualRepost(
+      poster,
+      competitionId,
+      input,
+      undefined,
+      postAsInstitutionId,
+    );
     return NextResponse.json({ repost: toRepostSummary(repost) }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);

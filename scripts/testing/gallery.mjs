@@ -334,8 +334,24 @@ const writeShotFile = (file, png) => {
   writeFileSync(file, png);
 };
 
+// A full-page capture keeps the viewport the page was laid out in, so a sticky bottom bar is drawn
+// where the first screen ended and covers whatever sits there. The viewport is stretched to the
+// whole page for the capture, so the bar lands at the end where a reader who scrolled down sees it.
+const stretchedFullPageShot = async (page, size) => {
+  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (pageHeight <= size.height) {
+    return page.screenshot({ fullPage: true, animations: "disabled" });
+  }
+  await page.setViewportSize({ width: size.width, height: pageHeight });
+  try {
+    return await page.screenshot({ fullPage: true, animations: "disabled" });
+  } finally {
+    await page.setViewportSize({ width: size.width, height: size.height });
+  }
+};
+
 const takeShot = async (page, p, theme, size, kinds, kept) => {
-  const png = await page.screenshot({ fullPage: true, animations: "disabled" });
+  const png = await stretchedFullPageShot(page, size);
   const file = fileOf(p, theme, size);
   let record = null;
 

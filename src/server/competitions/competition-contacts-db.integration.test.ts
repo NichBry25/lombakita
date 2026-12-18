@@ -227,7 +227,7 @@ const seedCompetition = async (
     institutionId,
     slug: `contacts-comp-${suffix}`,
     title: `Contacts Fixture ${suffix}`,
-    description: "Deskripsi kompetisi untuk pengujian.",
+    description: "Deskripsi lomba untuk pengujian.",
   };
   // A repost draft holds none of the cabang columns a hosted competition carries.
   const channelValues = options.repostPosterId

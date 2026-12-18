@@ -322,7 +322,7 @@ const seedCompetition = async (
       institutionId: institution!.id,
       slug: `${MARKER}-comp-${id}`,
       title: `Close Race ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: 3,

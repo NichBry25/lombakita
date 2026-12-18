@@ -421,33 +421,6 @@ const documentRequestEligibilityConditions = (
     ...(categoryId ? [eq(competitionRegistrations.categoryId, categoryId)] : []),
   ]);
 
-/**
- * Registration ids that could receive a new document request right now — the whole competition,
- * or the one cabang when a cabang id is given, not one page of it.
- *
- * Backs the organizer's select-all: the participant table paginates, but the realistic ask is
- * "everyone who advanced", so the selectable set has to be the filtered set rather than whatever
- * happens to be on screen. Returns exactly what a batch would accept, so select-all can never
- * produce a request that is then skipped — cancelled registrations are excluded here. Holding an
- * open request does not exclude anyone: the batch skips only a registration that already holds an
- * open request with the same title.
- */
-export const listRegistrationIdsEligibleForDocumentRequest = async (
-  institutionId: string,
-  competitionId: string,
-  db: Database = getDb(),
-  categoryId?: string,
-): Promise<string[]> => {
-  const rows = await db
-    .select({ id: competitionRegistrations.id })
-    .from(competitionRegistrations)
-    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
-    .where(documentRequestEligibilityConditions(institutionId, competitionId, categoryId))
-    .orderBy(competitionRegistrations.registeredAt);
-
-  return rows.map((row) => row.id);
-};
-
 // A candidate's file view never names the uploader: only the host sees who uploaded a file.
 export type CandidateDocumentRequestFileView = Omit<DocumentRequestFileView, "uploaderName">;
 

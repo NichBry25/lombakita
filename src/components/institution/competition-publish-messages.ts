@@ -30,24 +30,24 @@ export type PublishBlockerReason = {
 const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
   forbidden: {
     code: "forbidden",
-    text: "Hanya pemilik dan staf institusi yang dapat menerbitkan kompetisi.",
+    text: "Hanya pemilik dan staf institusi yang dapat menerbitkan lomba.",
     link: null,
   },
   // No link: no surface this app renders can turn a published competition back into a draft, so the
   // sentence names the state rather than pointing at a next step that does not exist.
   competition_invalid_transition: {
     code: "competition_invalid_transition",
-    text: "Hanya kompetisi berstatus draf yang dapat diterbitkan.",
+    text: "Hanya lomba berstatus draf yang dapat diterbitkan.",
     link: null,
   },
   institution_suspended: {
     code: "institution_suspended",
-    text: "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
+    text: "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
     link: null,
   },
   competition_publish_validation_failed: {
     code: "competition_publish_validation_failed",
-    text: "Data kompetisi belum lengkap atau belum valid.",
+    text: "Data lomba belum lengkap atau belum valid.",
     link: null,
   },
   competition_organizer_contact_missing: {
@@ -57,17 +57,17 @@ const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
   },
   competition_audience_missing: {
     code: "competition_audience_missing",
-    text: "Untuk siapa kompetisi ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
+    text: "Untuk siapa lomba ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
     link: { kind: "edit", label: "Isi Untuk" },
   },
   competition_institution_not_verified: {
     code: "competition_institution_not_verified",
-    text: "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
+    text: "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
     link: { kind: "verification", label: "Ajukan verifikasi" },
   },
   competition_institution_name_check_pending: {
     code: "competition_institution_name_check_pending",
-    text: "Nama ruang kerja sedang diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+    text: "Nama institusi sedang diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
     link: null,
   },
   fee_rule_not_in_force: {
@@ -96,13 +96,13 @@ export const resolvePublishReasonHref = (
 
 /** Shown when the server refused for a reason this module does not recognise, or named no code. */
 export const PUBLISH_REFUSAL_FALLBACK_TEXT =
-  "Kompetisi gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.";
+  "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.";
 
 const HOST_CHECK_WAIT = "Perkiraan 1x24 jam pada hari kerja.";
 const SEND_FOR_CHECK_LABEL = "Kirim untuk diperiksa";
 
 /** The toast after a press that opened a host check instead of publishing. */
-export const HOST_CHECK_SENT_TOAST_TEXT = `Kompetisi dikirim untuk diperiksa. ${HOST_CHECK_WAIT}`;
+export const HOST_CHECK_SENT_TOAST_TEXT = `Lomba dikirim untuk diperiksa. ${HOST_CHECK_WAIT}`;
 
 /** The toast after a paid draft's press opened a host check that holds no fee consent. */
 export const HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT =
@@ -126,8 +126,8 @@ export const HOST_CHECK_WITHDRAWN_TOAST_TEXT = "Permintaan ditarik. Draf bisa di
 // still runs that draft's institution.
 const pendingOtherDraftSentence = (competitionTitle: string | undefined): string =>
   competitionTitle === undefined
-    ? "Kompetisi lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain."
-    : `Kompetisi "${competitionTitle}" masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain.`;
+    ? "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain."
+    : `Lomba "${competitionTitle}" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.`;
 
 // Every guideline text ends with its own full stop, and a staff note may not.
 const turnedDownSentence = (guidelineItem: string, note: string): string => {
@@ -164,8 +164,8 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
         pressable: true,
         // An account whose trust staff removed has published before, so its sentence has no "pertama".
         note: hostCheck.trustRemoved
-          ? `Kompetisi Anda diperiksa staf dulu sebelum tayang. ${HOST_CHECK_WAIT}`
-          : `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${HOST_CHECK_WAIT}`,
+          ? `Lomba Anda diperiksa staf dulu sebelum tayang. ${HOST_CHECK_WAIT}`
+          : `Lomba pertama Anda diperiksa staf sebelum tayang. ${HOST_CHECK_WAIT}`,
         tone: "info",
         withdrawable: false,
       };
@@ -173,7 +173,7 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
       return {
         label: "Sedang diperiksa",
         pressable: false,
-        note: `Staf Lombakita sedang memeriksa kompetisi ini. ${HOST_CHECK_WAIT}`,
+        note: `Staf Lombakita sedang memeriksa lomba ini. ${HOST_CHECK_WAIT}`,
         tone: "info",
         withdrawable: true,
       };
@@ -201,7 +201,7 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
 // `competition_publish_validation_failed` names the failing fields, and
 // `competition_invalid_transition` says the status changed underneath the caller. Every other code
 // refuses for a reason that does not change between the control and the attempt.
-const VALIDATION_FAILED_TOAST_PREFIX = "Data kompetisi belum lengkap";
+const VALIDATION_FAILED_TOAST_PREFIX = "Data lomba belum lengkap";
 
 const CABANG_FIELD_PATTERN = /^categories\.(\d+)\.(.+)$/;
 
@@ -237,16 +237,16 @@ export const resolvePublishRefusalToastText = (
       : `${VALIDATION_FAILED_TOAST_PREFIX}.`;
   }
 
-  if (code === "competition_not_found") return "Kompetisi tidak ditemukan.";
+  if (code === "competition_not_found") return "Lomba tidak ditemukan.";
   if (code === "competition_invalid_transition") {
-    return "Status kompetisi sudah berubah. Muat ulang halaman lalu coba lagi.";
+    return "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.";
   }
   if (code === "competition_changed_during_edit") return FEE_TERMS_CHANGED_TEXT;
   if (code === "host_check_pending_other_draft") {
     return pendingOtherDraftSentence(pendingCompetitionTitle);
   }
   if (code === "host_check_contact_missing") {
-    return "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim kompetisi.";
+    return "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.";
   }
 
   if (typeof code === "string" && Object.prototype.hasOwnProperty.call(REASONS, code)) {

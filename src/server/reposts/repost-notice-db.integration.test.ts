@@ -678,7 +678,7 @@ describeDb("the notices of a claim (real database)", () => {
         {
           toEmail: poster.email,
           recipientId: poster.id,
-          title: "Repost kamu sudah diturunkan",
+          title: "Repost Anda sudah diturunkan",
           body: expectedBody,
           audience: "poster",
         },

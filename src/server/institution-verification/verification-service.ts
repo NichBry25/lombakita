@@ -1,4 +1,6 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { searchWordsOf } from "@/lib/text/search-match";
+import { containsPattern } from "@/server/db/like-pattern";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -15,8 +17,9 @@ import {
   VerificationError,
 } from "@/server/institution-verification/verification-core";
 import {
+  acquireInstitutionSubmissionLock,
   closePendingRequestInTransaction,
-  trustTickSubmitterInTransaction,
+  hasTickRequestAwaitingReview,
 } from "@/server/institution-verification/tick-service";
 import {
   writeTickTransition,
@@ -44,6 +47,9 @@ export type InstitutionListItem = {
   rejectionReason: string | null;
   createdAt: Date;
   adminEmail: string | null;
+  isSuspended: boolean;
+  // The tick request that waits for a staff decision, when there is one.
+  waitingRequestId: string | null;
 };
 
 export type VerificationAuditEntry = {
@@ -68,6 +74,25 @@ export type VerifyResult = {
 
 const PAGE_SIZE = 20;
 
+export type InstitutionListSort = "newest" | "name";
+
+const isInstitutionListSort = (value: unknown): value is InstitutionListSort =>
+  value === "newest" || value === "name";
+
+// Each typed word appears in the name or the slug, so "indonesia" finds universitas-indonesia.
+const nameOrSlugMatches = (query: string): SQL | undefined => {
+  const haystack = sql`lower(${institutions.displayName} || ' ' || replace(${institutions.slug}, '-', ' '))`;
+  const conditions = searchWordsOf(query).map(
+    (word) => sql`${haystack} LIKE ${containsPattern(word)}`,
+  );
+  return conditions.length > 0 ? and(...conditions) : undefined;
+};
+
+const orderOf = (sort: InstitutionListSort) =>
+  sort === "name"
+    ? [asc(sql`lower(${institutions.displayName})`), asc(institutions.slug)]
+    : [desc(institutions.createdAt), asc(institutions.slug)];
+
 const requirePlatformOps = (actorRole: string): void => {
   if (actorRole !== "platform_ops") {
     throw new AccessError("forbidden", 403, "platform_ops access required");
@@ -77,6 +102,10 @@ const requirePlatformOps = (actorRole: string): void => {
 export const listInstitutionsForPlatformOps = async (options: {
   actorRole: string;
   statusFilter?: string;
+  // Words to find in the name or the slug, or one institution by its exact slug.
+  query?: string;
+  slug?: string;
+  sort?: string;
   page?: number;
   db?: Database;
 }): Promise<{ institutions: InstitutionListItem[]; total: number; page: number }> => {
@@ -90,7 +119,14 @@ export const listInstitutionsForPlatformOps = async (options: {
     typeof options.statusFilter === "string" && isVerificationStatus(options.statusFilter)
       ? eq(institutions.verificationStatus, options.statusFilter)
       : undefined;
-  const statusWhere = and(eq(institutions.isHouseWorkspace, false), statusFilter);
+  const slugFilter = options.slug ? eq(institutions.slug, options.slug) : undefined;
+  const statusWhere = and(
+    eq(institutions.isHouseWorkspace, false),
+    statusFilter,
+    slugFilter,
+    nameOrSlugMatches(options.query ?? ""),
+  );
+  const sort = isInstitutionListSort(options.sort) ? options.sort : "newest";
 
   const rows = await db
     .select({
@@ -115,10 +151,19 @@ export const listInstitutionsForPlatformOps = async (options: {
         ORDER BY im.created_at ASC
         LIMIT 1
       )`,
+      isSuspended: sql<boolean>`${institutions.suspendedAt} IS NOT NULL`,
+      // At most one request of an institution waits at a time, so the subquery reads one row.
+      waitingRequestId: sql<string | null>`(
+        SELECT ivs.id
+        FROM institution_verification_submissions ivs
+        WHERE ivs.institution_id = institutions.id
+          AND ivs.status = 'pending_review'
+        LIMIT 1
+      )`,
     })
     .from(institutions)
     .where(statusWhere)
-    .orderBy(desc(institutions.createdAt))
+    .orderBy(...orderOf(sort))
     .limit(PAGE_SIZE)
     .offset(offset);
 
@@ -171,9 +216,8 @@ type StaffDecisionInput = {
   reason: string | null;
 };
 
-const STAFF_TICK_CLOSED_REQUEST_NOTE = "Ditutup karena staf memberi centang langsung.";
 const TICK_TAKEN_CLOSED_REQUEST_NOTE =
-  "Ditutup karena centang ruang kerja dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
+  "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
 
 const toStaffDecision = (written: TickTransitionResult): StaffDecision => ({
   institution: {
@@ -193,12 +237,30 @@ const toStaffDecision = (written: TickTransitionResult): StaffDecision => ({
   },
 });
 
-// Staff give the tick directly. A request the owner still had open asked for the same thing, so it
-// is closed as approved and its submitter is trusted as an approval would trust it.
+// A request that waits holds the proof staff are meant to read, so it is decided in the Centang
+// queue and never passed over by a direct tick. The lock is the one a new request takes, so a
+// request cannot arrive between this read and the tick.
+const assertNoTickRequestWaits = async (
+  tx: TransactionClient,
+  institutionId: string,
+): Promise<void> => {
+  await acquireInstitutionSubmissionLock(tx, institutionId);
+  if (await hasTickRequestAwaitingReview(tx, institutionId)) {
+    throw new VerificationError(
+      "institution_tick_request_waiting",
+      409,
+      "A tick request of this institution waits in the Centang queue. Decide that request instead",
+    );
+  }
+};
+
+// Staff give the tick directly, which is refused while a request of the workspace waits.
 const grantStaffTick = async (
   tx: TransactionClient,
   input: StaffDecisionInput,
 ): Promise<StaffDecision> => {
+  await assertNoTickRequestWaits(tx, input.institutionId);
+
   const written = await writeTickTransition(tx, {
     institutionId: input.institutionId,
     from: input.fromStatus,
@@ -209,22 +271,6 @@ const grantStaffTick = async (
     actorUserId: input.actor.userId,
     reason: input.reason,
   });
-
-  const closedRequest = await closePendingRequestInTransaction(tx, {
-    institutionId: input.institutionId,
-    status: "approved",
-    reviewerUserId: input.actor.userId,
-    reviewerNotes: STAFF_TICK_CLOSED_REQUEST_NOTE,
-  });
-  if (closedRequest) {
-    await trustTickSubmitterInTransaction(tx, input.actor, {
-      institutionId: input.institutionId,
-      submissionId: closedRequest.id,
-      submitterUserId: closedRequest.submittedByUserId,
-      requestedPath: closedRequest.requestedPath,
-      closedByStaffOverride: true,
-    });
-  }
   return toStaffDecision(written);
 };
 

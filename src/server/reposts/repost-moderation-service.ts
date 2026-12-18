@@ -54,6 +54,7 @@ import {
   planStaffTakedown,
 } from "@/server/reposts/repost-takedown-kind";
 import { requestSearchSync } from "@/server/reposts/repost-write-steps";
+import { sliceToQueuePage } from "@/lib/pagination/queue-page";
 
 export const REPOST_MODERATION_AUDIT_EVENTS = {
   takedownRequestDecided: "platform_ops_repost_takedown_request_decided",
@@ -867,6 +868,44 @@ const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQu
         ],
   );
 };
+
+export type TakedownQueueSection = keyof TakedownQueue;
+
+export const isTakedownQueueSection = (value: unknown): value is TakedownQueueSection =>
+  value === "requests" || value === "takenDown";
+
+/**
+ * One page of one list of the takedown queue, the other list left empty, and how many entries the
+ * list holds. The reads per request run only for the page.
+ */
+export const listTakedownQueueSection = async (
+  actorUserId: string,
+  section: TakedownQueueSection,
+  page: number,
+  db: Database = getDb(),
+): Promise<{ queue: TakedownQueue; total: number }> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    if (section === "takenDown") {
+      const { entries, total } = sliceToQueuePage(await selectTakenDownReposts(tx), page);
+      return { queue: { requests: [], takenDown: entries }, total };
+    }
+    const { entries: rowsOnPage, total } = sliceToQueuePage(await selectOpenRequests(tx), page);
+    const requests: TakedownQueueRequest[] = [];
+    for (const row of rowsOnPage) requests.push(await toQueueRequest(tx, row));
+    return { queue: { requests, takenDown: [] }, total };
+  });
+
+/** How many takedown requests wait on staff. */
+export const countOpenTakedownRequests = async (
+  actorUserId: string,
+  db: Database = getDb(),
+): Promise<number> =>
+  db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, actorUserId);
+    const openRequests = await selectOpenRequests(tx);
+    return openRequests.length;
+  });
 
 /** The open takedown requests, oldest first, and the reposts that are taken down, newest first. */
 export const listTakedownQueue = async (

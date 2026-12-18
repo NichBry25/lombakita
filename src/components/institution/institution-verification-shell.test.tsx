@@ -53,6 +53,7 @@ const BASE_PROPS: ShellProps = {
   nameChecked: false,
   nameProofDueAt: null,
   tickState: MATCHING_TICK_STATE,
+  isSuspended: false,
 };
 
 const mount = (overrides: Partial<ShellProps> = {}) =>
@@ -71,7 +72,7 @@ const attachDocumentAndSubmit = async () => {
   const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
   const file = new File(["%PDF-1.4"], "sk-pendirian.pdf", { type: "application/pdf" });
   fireEvent.change(input, { target: { files: [file] } });
-  fireEvent.click(screen.getByRole("button", { name: "Kirim dokumen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
 };
 
 describe("InstitutionVerificationShell submit", () => {
@@ -125,21 +126,23 @@ describe("InstitutionVerificationShell submit", () => {
   });
 });
 
-const PAGE_LEAD =
-  "Centang menunjukkan bahwa ruang kerja ini benar milik organisasinya. Kompetisi gratis tetap bisa tayang tanpa centang. Kompetisi berbayar membutuhkan centang.";
+const PAGE_SUB_LINE = "Centang menunjukkan bahwa institusi ini benar milik organisasinya.";
+const PAGE_NOTE =
+  "Lomba gratis tetap bisa tayang tanpa centang. Lomba berbayar membutuhkan centang. Cara mendapatkan centang";
 const EMAIL_ORGANISATION_TEXT =
-  "Cocok bila domain email organisasi Anda sama dengan domain situs web ruang kerja ini.";
+  "Cocok bila domain email organisasi Anda sama dengan domain situs web institusi ini.";
 const MATCHING_STATE_LINE =
   "Email organisasi Anda: students.acme.example. Situs web: acme.example.";
 const NO_ORGANIZATION_EMAIL_LINE = "Konfirmasi email organisasi Anda dulu di Dasbor penyelenggara.";
-const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil ruang kerja.";
+const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil institusi.";
 const INSTAGRAM_HINT =
-  "Pasang tautan http://localhost:3000/institution/institusi-contoh di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.";
+  "Pasang tautan ini di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.";
+const PAGE_URL = "http://localhost:3000/institution/institusi-contoh";
 const PENDING_REQUEST_LINE =
   "Permintaan Anda sedang diperiksa staf. Perkiraan 1x24 jam pada hari kerja.";
 const NAME_CHECK_PENDING_LINE =
-  "Nama ruang kerja diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.";
-const DOMAIN_TICKED_TOAST = "Domain cocok. Ruang kerja ini kini mendapat centang.";
+  "Nama institusi diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.";
+const DOMAIN_TICKED_TOAST = "Domain cocok. Institusi ini kini mendapat centang.";
 const INSTAGRAM_SENT_TOAST =
   "Tautan terkirim. Staf akan memeriksanya dalam 1x24 jam pada hari kerja.";
 const STAFF_HISTORY_SENTENCE =
@@ -147,31 +150,31 @@ const STAFF_HISTORY_SENTENCE =
 const EMPTY_HISTORY_SENTENCE = "Riwayat peninjauan dokumen institusi akan muncul di sini.";
 
 const REFUSAL_NO_ORGANIZATION_EMAIL = "Konfirmasi email organisasi Anda dulu.";
-const REFUSAL_NO_WEBSITE = "Isi situs web resmi ruang kerja dulu.";
+const REFUSAL_NO_WEBSITE = "Isi situs web resmi institusi dulu.";
 const REFUSAL_DOMAIN_MISMATCH =
-  "Domain email organisasi Anda tidak sama dengan domain situs web ruang kerja ini.";
+  "Domain email organisasi Anda tidak sama dengan domain situs web institusi ini.";
 const REFUSAL_OWNER_TRUST_REMOVED =
   "Status tepercaya akun Anda dicabut staf, jadi centang tidak dapat didapat lewat email organisasi.";
 const REFUSAL_LIVE_PAID =
-  "Ruang kerja ini punya kompetisi berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.";
+  "Institusi ini punya lomba berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.";
 const REFUSAL_NAME_PROOF_NEEDS_DOCUMENTS =
-  "Selama bukti nama berjalan, nama ruang kerja hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.";
+  "Selama bukti nama berjalan, nama institusi hanya dapat dibuktikan lewat dokumen. Kirim dokumen sebelum batas waktunya.";
 const REFUSAL_TICK_ALREADY_HELD =
-  "Ruang kerja ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
+  "Institusi ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
 const REFUSAL_INSTAGRAM_INVALID =
   "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.";
 const REFUSAL_NOT_APPLICABLE =
-  "Ruang kerja pribadi mendapat centang lewat email organisasi atau media sosial.";
+  "Institusi pribadi mendapat centang lewat email organisasi atau media sosial.";
 
 const CLOSURE_LINES = [
-  "Centang ruang kerja ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
-  "Centang ruang kerja ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
-  "Centang ruang kerja lain milik Anda dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
-  "Centang ruang kerja lain milik Anda hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
-  "Centang ruang kerja ini dicabut atau ditolak staf. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
-  "Centang ruang kerja ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
-  "Centang ruang kerja lain milik Anda dicabut atau ditolak staf. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
-  "Centang ruang kerja lain milik Anda hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
+  "Centang institusi ini dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
+  "Centang institusi ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
+  "Centang institusi lain milik Anda dicabut atau ditolak staf, jadi centang hanya bisa didapat lagi lewat dokumen.",
+  "Centang institusi lain milik Anda hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu, jadi centang hanya bisa didapat lagi lewat dokumen.",
+  "Centang institusi ini dicabut atau ditolak staf. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
+  "Centang institusi ini hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
+  "Centang institusi lain milik Anda dicabut atau ditolak staf. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
+  "Centang institusi lain milik Anda hilang karena nama atau situs webnya diubah saat bukti nama berjalan, atau karena bukti nama tidak dikirim tepat waktu. Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.",
 ] as const;
 
 const INSTAGRAM_LABEL = /^Tautan profil media sosial(?: \* \(wajib\)| \(opsional\))?$/;
@@ -219,7 +222,15 @@ describe("the owner tick page", () => {
     mount();
 
     expect(screen.getByRole("heading", { name: "Centang terverifikasi" })).toBeTruthy();
-    expect(screen.getByText(PAGE_LEAD)).toBeTruthy();
+    expect(screen.getByText(PAGE_SUB_LINE)).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.classList.contains("feedback-body") === true &&
+          element.textContent === PAGE_NOTE,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Cara mendapatkan centang" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Email organisasi" })).toBeTruthy();
     expect(await waitForPathCards()).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
@@ -227,9 +238,11 @@ describe("the owner tick page", () => {
     expect(screen.getByText(MATCHING_STATE_LINE)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Kirim untuk diperiksa" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Kirim dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
     expect(screen.getByLabelText(INSTAGRAM_LABEL)).toBeTruthy();
     expect(screen.getByText(INSTAGRAM_HINT)).toBeTruthy();
+    expect(screen.getByText(PAGE_URL)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Salin tautan" })).toBeTruthy();
   });
 
   it("links the tick section of the guide under the page lead", async () => {
@@ -495,24 +508,19 @@ describe("the owner tick page", () => {
 
   it("a ticked workspace says how it won the tick", async () => {
     const tickedLines = {
-      domain: "Ruang kerja ini terverifikasi lewat email organisasi.",
-      instagram: "Ruang kerja ini terverifikasi lewat media sosial.",
-      documents: "Ruang kerja ini terverifikasi lewat dokumen.",
-      staff: "Ruang kerja ini terverifikasi lewat keputusan staf.",
+      domain: "Institusi ini terverifikasi lewat email organisasi.",
+      instagram: "Institusi ini terverifikasi lewat media sosial.",
+      documents: "Institusi ini terverifikasi lewat dokumen.",
+      staff: "Institusi ini terverifikasi lewat keputusan staf.",
     } as const;
 
     for (const tickPath of ["domain", "instagram", "documents", "staff"] as const) {
       const view = mount({ isVerified: true, tickPath });
 
       expect(screen.getByText(tickedLines[tickPath])).toBeTruthy();
-      if (tickPath === "domain") {
-        await waitForPathCards();
-        expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
-      } else {
-        await screen.findByText("Belum ada pengajuan");
-        expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
-        expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
-      }
+      await screen.findByText("Belum ada pengajuan");
+      expect(screen.queryByRole("heading", { name: "Media sosial resmi" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
       expect(screen.queryByRole("heading", { name: "Email organisasi" })).toBeNull();
       view.unmount();
     }
@@ -520,13 +528,15 @@ describe("the owner tick page", () => {
 
   it("a Path A tick shows the name check, or the running proof with its date", async () => {
     const pendingView = mount({ isVerified: true, tickPath: "domain" });
-    await waitForPathCards();
+    await screen.findByText("Belum ada pengajuan");
     expect(screen.getByText(NAME_CHECK_PENDING_LINE)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
     pendingView.unmount();
 
     const checkedView = mount({ isVerified: true, tickPath: "domain", nameChecked: true });
-    await waitForPathCards();
+    await screen.findByText("Belum ada pengajuan");
     expect(screen.queryByText(NAME_CHECK_PENDING_LINE)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Dokumen" })).toBeNull();
     checkedView.unmount();
 
     mount({
@@ -536,7 +546,7 @@ describe("the owner tick page", () => {
     });
     await waitForPathCards();
     const dueDate = formatDateIn(new Date("2026-12-31T00:00:00.000Z"), "longDate", undefined);
-    const proofLine = `Staf meminta bukti bahwa ruang kerja ini berhak memakai nama Institusi Contoh. Kirim dokumen sebagai bukti sebelum ${dueDate}. Tanpa bukti, centang dicabut otomatis.`;
+    const proofLine = `Staf meminta bukti bahwa institusi ini berhak memakai nama Institusi Contoh. Kirim dokumen sebagai bukti sebelum ${dueDate}. Tanpa bukti, centang dicabut otomatis.`;
     expect(
       screen.getByText(
         (_, element) => element?.tagName === "P" && element.textContent === proofLine,
@@ -544,18 +554,41 @@ describe("the owner tick page", () => {
     ).toBeTruthy();
     expect(screen.getByText(REFUSAL_TICK_ALREADY_HELD)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Kirim dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
 
-  it("a Path A tick shows the held-tick sentence in place of the Instagram form", async () => {
-    mount({ isVerified: true, tickPath: "domain" });
+  it("the held-tick sentence is a plain note, and a line that blocks the social link stays a warning", async () => {
+    const held = mount({
+      isVerified: true,
+      tickPath: "domain",
+      nameProofDueAt: "2026-12-31T00:00:00.000Z",
+    });
+    await waitForPathCards();
+
+    const heldLine = screen.getByText(REFUSAL_TICK_ALREADY_HELD);
+    expect(heldLine.className).toBe("muted-copy");
+    expect(heldLine.closest(".card-notice")).toBeNull();
+    held.unmount();
+
+    mount({ tickState: tickStateWith({ hasPublishedPaidCompetition: true }) });
+    await waitForPathCards();
+
+    const socialCard = screen
+      .getByRole("heading", { name: "Media sosial resmi" })
+      .closest("section");
+    const blockLine = within(socialCard as HTMLElement).getByText(REFUSAL_LIVE_PAID);
+    expect(blockLine.closest(".card-notice")).not.toBeNull();
+  });
+
+  it("a Path A tick with a running name proof shows the held-tick sentence in place of the Instagram form", async () => {
+    mount({ isVerified: true, tickPath: "domain", nameProofDueAt: "2026-12-31T00:00:00.000Z" });
     await waitForPathCards();
 
     expect(screen.getByRole("heading", { name: "Media sosial resmi" })).toBeTruthy();
     expect(screen.getByText(REFUSAL_TICK_ALREADY_HELD)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
     expect(screen.queryByLabelText(INSTAGRAM_LABEL)).toBeNull();
-    expect(screen.getByRole("button", { name: "Kirim dokumen" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
 
   it("a pending request shows the staff check line and holds the Instagram and document forms", async () => {
@@ -564,7 +597,7 @@ describe("the owner tick page", () => {
 
     expect(await screen.findByText(PENDING_REQUEST_LINE)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Kirim dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
   });
 
@@ -572,7 +605,7 @@ describe("the owner tick page", () => {
     mount({ institutionType: "personal" });
 
     expect(await screen.findByText(REFUSAL_NOT_APPLICABLE)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Kirim dokumen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
     expect(screen.getByRole("button", { name: "Kirim untuk diperiksa" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cocokkan domain" })).toBeTruthy();
   });
@@ -585,5 +618,19 @@ describe("the owner tick page", () => {
     mount({ isVerified: true, tickPath: "domain" });
     expect(await screen.findByText(EMPTY_HISTORY_SENTENCE)).toBeTruthy();
     expect(screen.queryByText(STAFF_HISTORY_SENTENCE)).toBeNull();
+  });
+});
+
+describe("the suspended workspace notice", () => {
+  it("tells the owner the workspace is suspended", () => {
+    mount({ isVerified: true, tickPath: "staff", isSuspended: true });
+
+    expect(screen.getByText("Institusi ditangguhkan")).toBeTruthy();
+  });
+
+  it("says nothing about suspension for a workspace that runs normally", () => {
+    mount({ isVerified: true, tickPath: "staff" });
+
+    expect(screen.queryByText("Institusi ditangguhkan")).toBeNull();
   });
 });

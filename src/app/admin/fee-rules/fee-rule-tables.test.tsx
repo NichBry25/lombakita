@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { FeeRuleTables, type FeeRuleRow } from "./fee-rule-tables";
+
+vi.mock("./new-fee-rule-button", () => ({ NewFeeRuleButton: () => null }));
+
+afterEach(cleanup);
+
+const rule = (overrides: Partial<FeeRuleRow>): FeeRuleRow => ({
+  id: "rule",
+  scope: "Global",
+  isGlobal: true,
+  basisPoints: 0,
+  flatAmount: 0,
+  minimumFeeAmount: null,
+  maximumFeeAmount: null,
+  currency: "IDR",
+  effectiveFrom: "2026-01-01T00:00:00.000Z",
+  effectiveTo: null,
+  ...overrides,
+});
+
+const RULES: FeeRuleRow[] = [
+  rule({
+    id: "global-old",
+    basisPoints: 0,
+    effectiveFrom: "2026-01-01T00:00:00.000Z",
+    effectiveTo: "2026-06-01T00:00:00.000Z",
+  }),
+  rule({ id: "global-new", basisPoints: 100, effectiveFrom: "2026-06-01T00:00:00.000Z" }),
+  rule({
+    id: "seed-academy",
+    scope: "seed-academy",
+    isGlobal: false,
+    basisPoints: 250,
+    effectiveFrom: "2026-03-01T00:00:00.000Z",
+  }),
+  rule({
+    id: "juara",
+    scope: "juara-nusantara",
+    isGlobal: false,
+    basisPoints: 500,
+    effectiveFrom: "2026-09-01T00:00:00.000Z",
+  }),
+];
+
+const mount = () =>
+  render(
+    <UIPrimitivesProvider>
+      <FeeRuleTables
+        rules={RULES}
+        activeRuleIds={["global-new", "seed-academy", "juara"]}
+        hasActiveGlobal
+      />
+    </UIPrimitivesProvider>,
+  );
+
+// The rate cell of each row of a table, top to bottom. The scope is the first cell.
+const ratesIn = (tableName: string): string[] =>
+  within(
+    // The section and the table's scroll area share the name; the table sits in the inner one.
+    within(screen.getAllByRole("region", { name: tableName }).at(-1) as HTMLElement).getByRole(
+      "table",
+    ),
+  )
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[1]?.textContent ?? "");
+
+describe("the fee rule search and order", () => {
+  it("opens both tables newest first", () => {
+    mount();
+
+    expect({
+      active: ratesIn("Aturan aktif"),
+      saved: ratesIn("Aturan tersimpan"),
+    }).toEqual({
+      active: ["5%", "1%", "2,5%"],
+      saved: ["5%", "1%", "2,5%", "0%"],
+    });
+  });
+
+  it("keeps one picked scope in both tables, and sorts by rate", () => {
+    mount();
+    const field = screen.getByRole("combobox", { name: "Cari cakupan" });
+    fireEvent.change(field, { target: { value: "glob" } });
+
+    fireEvent.click(screen.getByRole("option", { name: /Global/ }));
+    const picked = { active: ratesIn("Aturan aktif"), saved: ratesIn("Aturan tersimpan") };
+    fireEvent.click(document.getElementById("fee-rule-sort") as HTMLElement);
+    fireEvent.click(screen.getByRole("option", { name: "Tarif terendah" }));
+
+    expect({ picked, lowestFirst: ratesIn("Aturan tersimpan") }).toEqual({
+      picked: { active: ["1%"], saved: ["1%", "0%"] },
+      lowestFirst: ["0%", "1%"],
+    });
+  });
+
+  it("keeps the rules in force on the chosen days and the typed rate, then all again", () => {
+    mount();
+
+    fireEvent.change(screen.getByLabelText("Berlaku dari"), { target: { value: "2026-02-01" } });
+    fireEvent.change(screen.getByLabelText("Sampai"), { target: { value: "2026-04-01" } });
+    const onDays = ratesIn("Aturan tersimpan");
+    fireEvent.change(screen.getByLabelText("Tarif (%)"), { target: { value: "2,5" } });
+    const onDaysAndRate = ratesIn("Aturan tersimpan");
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan semua" }));
+
+    expect({ onDays, onDaysAndRate, cleared: ratesIn("Aturan tersimpan") }).toEqual({
+      onDays: ["2,5%", "0%"],
+      onDaysAndRate: ["2,5%"],
+      cleared: ["5%", "1%", "2,5%", "0%"],
+    });
+  });
+});

@@ -98,7 +98,10 @@ import { POST as decideTakedownRoute } from "@/app/api/platform-ops/reposts/take
 import { GET as claimQueueRoute } from "@/app/api/platform-ops/reposts/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { GET as documentRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/documents/[documentIndex]/route";
-import { CLAIM_STAFF_AUDIT_EVENTS } from "@/server/reposts/repost-claim-staff-service";
+import {
+  CLAIM_STAFF_AUDIT_EVENTS,
+  countPendingClaims,
+} from "@/server/reposts/repost-claim-staff-service";
 import { findRedirectTarget } from "@/server/reposts/repost-public-read";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -577,6 +580,25 @@ const describeDb = describe.skipIf(skipWithoutDatabase);
 // ── Approval and refusal ─────────────────────────────────────────────────────────────────────
 
 describeDb("the approval and refusal of a waiting claim (real database)", () => {
+  it("the count of waiting claims rises with a filed claim, falls with its approval, and is refused to a member", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const staff = await seedStaff(tx);
+      const countBefore = await countPendingClaims(staff.id, tx);
+
+      const { claimId, claimant } = await fileWaitingMove(tx, competitionId, "penyelenggara");
+      const countWhileWaiting = await countPendingClaims(staff.id, tx);
+      actAs(staff, "platform_ops");
+      const approved = await decideClaim(claimId, { action: "approve", note: STAFF_NOTE });
+      const countAfterApproval = await countPendingClaims(staff.id, tx);
+
+      expect(approved.status).toBe(200);
+      expect(countWhileWaiting).toBe(countBefore + 1);
+      expect(countAfterApproval).toBe(countBefore);
+      await expect(countPendingClaims(claimant.user.id, tx)).rejects.toThrow();
+    });
+  });
+
   it("staff approve a pending claim", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createStaffRepost(tx);
@@ -1415,13 +1437,36 @@ describeDb("the documents of a claim (real database)", () => {
       const waiting = await fileWaitingMove(tx, manualId, "pemohon");
       const candidate = await seedUser(tx, "bukan_staf");
       actAs(candidate);
-      const refused = await reply(await claimQueueRoute());
+      const refused = await reply(
+        await claimQueueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/claims"),
+        ),
+      );
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
 
-      const queue = await reply(await claimQueueRoute());
+      const queue = await reply(
+        await claimQueueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/claims"),
+        ),
+      );
+      const pendingPage = await reply(
+        await claimQueueRoute(
+          new Request(
+            "https://lombakita.test/api/platform-ops/reposts/claims?section=pending&page=1",
+          ),
+        ),
+      );
 
       expect(refused.status).toBe(403);
+      expect(pendingPage.body).toEqual({
+        claims: (queue.body as { claims: { status: string }[] }).claims
+          .filter((claim) => claim.status === "pending")
+          .slice(0, 20),
+        total: (queue.body as { claims: { status: string }[] }).claims.filter(
+          (claim) => claim.status === "pending",
+        ).length,
+      });
       expect(queue.status).toBe(200);
       const byId = new Map(queue.body.claims.map((claim) => [claim.id, claim]));
       expect(byId.get(waiting.claimId)?.status).toBe("pending");
@@ -1471,7 +1516,11 @@ describeDb("the documents of a claim (real database)", () => {
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
 
-      const queue = await reply(await claimQueueRoute());
+      const queue = await reply(
+        await claimQueueRoute(
+          new Request("https://lombakita.test/api/platform-ops/reposts/claims"),
+        ),
+      );
 
       expect(sourceEdit.status).toBe(200);
       expect(websiteEdit.status).toBe(200);

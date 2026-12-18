@@ -2,7 +2,15 @@
 
 import { ChangeEvent, useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Feedback, FormLabel, Icon, Panel } from "@/components/ui";
+import {
+  Button,
+  Feedback,
+  FormLabel,
+  Icon,
+  IconButton,
+  StepCard,
+  StepCardNote,
+} from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { AssentNotice } from "@/components/legal/assent-notice";
@@ -73,6 +81,8 @@ const PAYMENT_PROOF_UPLOAD_URL_FALLBACK = "Gagal menyiapkan unggahan. Coba lagi.
 const PAYMENT_PROOF_RECORD_FALLBACK = "Gagal mengirim bukti transfer. Coba lagi.";
 
 export type CandidatePaymentPanelProps = {
+  // The place of this card among the steps of the page.
+  step: number;
   expectedUserId: string;
   competitionId: string;
   registrationId: string;
@@ -125,6 +135,7 @@ export type CandidatePaymentPanelProps = {
  * `canResubmitProof` are computed server-side so this component never re-derives a permission.
  */
 export function CandidatePaymentPanel({
+  step,
   expectedUserId,
   competitionId,
   registrationId,
@@ -151,7 +162,7 @@ export function CandidatePaymentPanel({
       cancellationReason: payment.registrationCancellationReason,
     });
 
-  if (payerWithdrew) return <WithdrawnRegistrationNotice headingId={headingId} />;
+  if (payerWithdrew) return <WithdrawnRegistrationNotice step={step} headingId={headingId} />;
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
@@ -279,75 +290,109 @@ export function CandidatePaymentPanel({
   const proofPendingReview = payment.proof?.status === "pending_review";
   const showsTransferHold = !settled && !proofPendingReview;
 
+  const statusPill =
+    // THE PILL IS ABOUT TIME WHENEVER TIME IS RUNNING. A countdown is the one fact on this panel
+    // that changes on its own, and it belongs where the reader already looks for the state of the
+    // thing. When the clock is stopped there is nothing to count, so the pill falls back to the
+    // status it always showed.
+    deadline.kind === "remaining" ? (
+      <span className="status-badge" data-status={deadline.urgent ? "closing" : "open"}>
+        {formatTimeRemaining(deadline.remainingMs)}
+      </span>
+    ) : (
+      <span className="status-badge" data-status={PAYMENT_STATUS_TONES[displayStatus]}>
+        {PAYMENT_STATUS_LABELS[displayStatus]}
+      </span>
+    );
+
+  const showsInstructions = !payment.competitionUnderReview;
+  const pendingReviewNote = proofPendingReview && !payment.competitionUnderReview;
+
+  const footer = uploadable ? (
+    <div className="step-card-actions">
+      {/* BESIDE the send control. This is the last thing a candidate reads before committing
+          money they cannot get back on their own initiative, so it has to be on screen at the
+          moment they decide. */}
+      <AssentNotice withPaymentTerms />
+      <Button
+        type="button"
+        disabled={!selectedFile}
+        loading={uploadBusy}
+        onClick={() => void uploadProof()}
+        aria-label="Kirim bukti transfer"
+      >
+        Kirim
+      </Button>
+    </div>
+  ) : payment.competitionUnderReview && showsTransferHold ? (
+    <StepCardNote icon="alert-triangle">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>
+  ) : pendingReviewNote ? (
+    <StepCardNote icon="clock">
+      Bukti transfer Anda sedang ditinjau penyelenggara. Anda tidak perlu melakukan apa pun.
+    </StepCardNote>
+  ) : undefined;
+
   return (
-    <section className="content-section" aria-labelledby={headingId}>
-      <div className="section-heading">
-        <h2 id={headingId}>Pembayaran</h2>
-        {/* THE PILL IS ABOUT TIME WHENEVER TIME IS RUNNING. A countdown is the one fact on this
-            panel that changes on its own, and it belongs where the reader already looks for the
-            state of the thing. When the clock is stopped there is nothing to count, so the pill
-            falls back to the status it always showed. */}
-        {deadline.kind === "remaining" ? (
-          <span className="status-badge" data-status={deadline.urgent ? "closing" : "open"}>
-            {formatTimeRemaining(deadline.remainingMs)}
-          </span>
-        ) : (
-          <span className="status-badge" data-status={PAYMENT_STATUS_TONES[displayStatus]}>
-            {PAYMENT_STATUS_LABELS[displayStatus]}
-          </span>
-        )}
-      </div>
-
-      {/* The instruction is only true while the control it describes is on the page. On a settled
-          or expired payment it told the candidate to transfer and upload three lines above the
-          Keterangan row saying the deadline no longer applies, with no upload control between
-          them. Gated on `uploadable`, the same condition the control itself uses. */}
-      {uploadable ? (
-        <p className="muted-copy">
-          Transfer langsung ke rekening penyelenggara, lalu unggah bukti transfernya di sini.
-        </p>
-      ) : null}
-
-      <dl className="detail-grid">
-        <div>
-          <dt>Jumlah</dt>
-          <dd className="data-text">
-            {formatRupiah(payment.priceNow?.amount ?? payment.owedAmount, payment.currency)}
-          </dd>
-        </div>
-        {payment.priceNow?.rise ? (
+    <StepCard
+      step={step}
+      title="Pembayaran"
+      headingId={headingId}
+      // The instruction is only true while the control it describes is on the page.
+      description={
+        uploadable
+          ? "Transfer langsung ke rekening penyelenggara, lalu unggah bukti transfernya di sini."
+          : undefined
+      }
+      status={statusPill}
+      footer={footer}
+      footerTone={
+        !uploadable && payment.competitionUnderReview && showsTransferHold ? "danger" : "neutral"
+      }
+    >
+      <div className="payment-columns" data-single={!showsInstructions || undefined}>
+        <dl className="payment-amount">
           <div>
-            <dt>Harga berikutnya</dt>
-            <dd>
-              Naik jadi {formatRupiah(payment.priceNow.rise.amount, payment.currency)} pada{" "}
-              {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric")}
+            <dt>Jumlah</dt>
+            <dd className="payment-amount-value">
+              {formatRupiah(payment.priceNow?.amount ?? payment.owedAmount, payment.currency)}
             </dd>
           </div>
-        ) : null}
-        <PaymentDeadline deadline={deadline} />
-      </dl>
+          {payment.priceNow?.rise ? (
+            <div>
+              <dt>Harga berikutnya</dt>
+              <dd>
+                Naik jadi {formatRupiah(payment.priceNow.rise.amount, payment.currency)} pada{" "}
+                {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric")}
+              </dd>
+            </div>
+          ) : null}
+          <PaymentDeadline deadline={deadline} />
+        </dl>
 
-      {payment.competitionUnderReview ? (
-        showsTransferHold ? (
-          <Feedback tone="warning">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</Feedback>
-        ) : null
-      ) : (
-        <PaymentInstructions
-          instructions={payment.instructions}
-          instructionsHiddenFromViewer={payment.instructionsHiddenFromViewer}
-          canResubmitProof={payment.canResubmitProof}
-          id={instructionsId}
-        />
-      )}
+        {showsInstructions ? (
+          <PaymentInstructions
+            instructions={payment.instructions}
+            instructionsHiddenFromViewer={payment.instructionsHiddenFromViewer}
+            canResubmitProof={payment.canResubmitProof}
+            id={instructionsId}
+          />
+        ) : null}
+      </div>
 
       <PaymentStateNotice payment={payment} />
 
       {uploadable ? (
-        <div className="form-field">
-          <FormLabel htmlFor={inputId} required>
-            {payment.canResubmitProof ? "Unggah bukti transfer baru" : "Unggah bukti transfer"}
-          </FormLabel>
-          <div className="pf-media-actions">
+        <div className="upload-row" data-no-lead-icon>
+          <div className="upload-row-text">
+            <FormLabel htmlFor={inputId} required>
+              {payment.canResubmitProof ? "Unggah bukti transfer baru" : "Unggah bukti transfer"}
+            </FormLabel>
+            <p className="form-help">{PAYMENT_PROOF_FORMAT_HINT} (maks. 10 MB).</p>
+          </div>
+          <div className="upload-row-actions">
+            <span className="form-help">
+              {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
+            </span>
             <Button
               type="button"
               variant="outline"
@@ -355,11 +400,8 @@ export function CandidatePaymentPanel({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih berkas
+              Unggah
             </Button>
-            <span className="form-help">
-              {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
-            </span>
           </div>
           <input
             id={inputId}
@@ -370,23 +412,9 @@ export function CandidatePaymentPanel({
             className="sr-only"
             aria-describedby={payment.instructions ? instructionsId : undefined}
           />
-          <p className="form-help">{PAYMENT_PROOF_FORMAT_HINT} (maks. 10 MB).</p>
-          {/* ABOVE the send control, not below it. This is the last thing a candidate reads
-              before committing money they cannot get back on their own initiative, so it has to
-              be on screen at the moment they decide rather than under the button they already
-              pressed. */}
-          <AssentNotice withPaymentTerms />
-          <Button
-            type="button"
-            disabled={!selectedFile}
-            loading={uploadBusy}
-            onClick={() => void uploadProof()}
-          >
-            Kirim bukti transfer
-          </Button>
         </div>
       ) : null}
-    </section>
+    </StepCard>
   );
 }
 
@@ -397,16 +425,13 @@ export function CandidatePaymentPanel({
  * they no longer owe, and the deadline passing would otherwise be reported as an automatic
  * cancellation nobody withdrew.
  */
-function WithdrawnRegistrationNotice({ headingId }: { headingId: string }) {
+function WithdrawnRegistrationNotice({ step, headingId }: { step: number; headingId: string }) {
   return (
-    <section className="content-section" aria-labelledby={headingId}>
-      <div className="section-heading">
-        <h2 id={headingId}>Pembayaran</h2>
-      </div>
+    <StepCard step={step} title="Pembayaran" headingId={headingId}>
       <Feedback tone="info">
         Anda telah membatalkan pendaftaran ini. Pembayarannya tidak perlu dilanjutkan.
       </Feedback>
-    </section>
+    </StepCard>
   );
 }
 
@@ -470,11 +495,11 @@ function PaymentInstructions({
   if (!hasBankDetails && !showsQris && !instructions.instructionsNote) return null;
 
   return (
-    <Panel id={id} className="stack-sm">
-      <h3 className="section-title">Tujuan transfer</h3>
+    <div id={id} className="payment-instructions">
+      <h3 className="payment-instructions-title">Tujuan transfer</h3>
 
       {hasBankDetails ? (
-        <dl className="detail-grid">
+        <dl className="payment-instructions-pairs">
           {instructions.bankName ? (
             <div>
               <dt>Bank</dt>
@@ -484,7 +509,10 @@ function PaymentInstructions({
           {instructions.accountNumber ? (
             <div>
               <dt>Nomor rekening</dt>
-              <dd className="data-text">{instructions.accountNumber}</dd>
+              <dd className="payment-account-number">
+                <span className="data-text">{instructions.accountNumber}</span>
+                <CopyAccountNumberButton accountNumber={instructions.accountNumber} />
+              </dd>
             </div>
           ) : null}
           {instructions.accountHolderName ? (
@@ -510,9 +538,34 @@ function PaymentInstructions({
       ) : null}
 
       {instructions.instructionsNote ? (
-        <p className="muted-copy">{instructions.instructionsNote}</p>
+        <p className="payment-instructions-note">
+          <Icon name="info" size="sm" aria-hidden="true" />
+          <span>{instructions.instructionsNote}</span>
+        </p>
       ) : null}
-    </Panel>
+    </div>
+  );
+}
+
+// The account number is copied digit by digit into a banking app, so one press puts it on the
+// clipboard.
+function CopyAccountNumberButton({ accountNumber }: { accountNumber: string }) {
+  const { addToast } = useToast();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(accountNumber);
+      addToast({ type: "success", message: "Nomor rekening disalin." });
+    } catch {
+      addToast({ type: "error", message: "Nomor rekening gagal disalin. Salin dengan tangan." });
+    }
+  };
+  return (
+    <IconButton
+      icon="copy"
+      variant="outline"
+      label="Salin nomor rekening"
+      onClick={() => void copy()}
+    />
   );
 }
 
@@ -594,9 +647,8 @@ function QrisUnavailableLine({ hasBankDetails }: { hasBankDetails: boolean }) {
 function PaymentDeadline({ deadline }: { deadline: PaymentDeadlineState }) {
   if (deadline.kind === "none") return null;
 
-  // A NAMED ROW, not a loose line. The note used to hang under the date with nothing to attach it
-  // to, so it read as a stray sentence in the middle of a list of labelled values. `Keterangan` is
-  // the same dt/dd shape as every other row here, which is what puts it back in the table.
+  // The note says what the date means now. A suspended deadline is struck through so a payer whose
+  // proof is with the organiser does not read it as a date they are late for.
   const note =
     deadline.kind === "settled"
       ? "Tidak berlaku lagi, pembayaran ini sudah selesai."
@@ -607,22 +659,15 @@ function PaymentDeadline({ deadline }: { deadline: PaymentDeadlineState }) {
           : null;
 
   return (
-    <>
-      <div>
-        <dt>Batas waktu</dt>
-        <dd>
-          <span className="data-text">
-            <LocalDate value={deadline.dueAt} format="financeDateTime" />
-          </span>
-        </dd>
-      </div>
-      {note ? (
-        <div>
-          <dt>Keterangan</dt>
-          <dd>{note}</dd>
-        </div>
-      ) : null}
-    </>
+    <div>
+      <dt>Batas waktu</dt>
+      <dd className="payment-deadline" data-kind={deadline.kind}>
+        <span className="payment-deadline-date data-text">
+          <LocalDate value={deadline.dueAt} format="shortDateTime" />
+        </span>
+        {note ? <span className="payment-deadline-note">{note}</span> : null}
+      </dd>
+    </div>
   );
 }
 
@@ -672,6 +717,8 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
   if (!payment.proof) return null;
 
   if (payment.proof.status === "pending_review") {
+    // Outside a staff review the card's bar carries this sentence.
+    if (!payment.competitionUnderReview) return null;
     return (
       <Feedback tone="info">
         Bukti transfer Anda sedang ditinjau penyelenggara. Anda tidak perlu melakukan apa pun.
@@ -693,10 +740,17 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
     // Saying "hubungi penyelenggara" without saying by when is an instruction with no urgency
     // attached to the one state that has the most.
     return (
-      <Feedback tone={payment.proof.resubmissionAllowed ? "warning" : "error"}>
+      <Feedback
+        tone={payment.proof.resubmissionAllowed ? "warning" : "error"}
+        lead={
+          payment.proof.resubmissionAllowed
+            ? "Bukti transfer ditolak."
+            : "Bukti transfer ditolak dan tidak dapat dikirim ulang."
+        }
+      >
         {payment.proof.resubmissionAllowed
-          ? `Bukti transfer ditolak. Alasan: ${asSentence(payment.proof.rejectionReason ?? "—")} Unggah bukti yang baru sebelum batas waktu.`
-          : `Bukti transfer ditolak dan tidak dapat dikirim ulang. Alasan: ${asSentence(payment.proof.rejectionReason ?? "—")} Hubungi penyelenggara sebelum batas waktu di atas. Jika terlewat, pendaftaran ini dibatalkan secara otomatis.`}
+          ? `Alasan: ${asSentence(payment.proof.rejectionReason ?? "—")} Unggah bukti yang baru sebelum batas waktu.`
+          : `Alasan: ${asSentence(payment.proof.rejectionReason ?? "—")} Hubungi penyelenggara sebelum batas waktu di atas. Jika terlewat, pendaftaran ini dibatalkan secara otomatis.`}
       </Feedback>
     );
   }

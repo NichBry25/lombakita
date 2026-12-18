@@ -74,7 +74,7 @@ describe("POST /api/v1/competitions/[competitionId]/teams", () => {
     createTeam.mockRejectedValue(
       new TeamError(
         "institution_suspended",
-        "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+        "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
     );
     const res = await POST(makeJsonRequest({ name: "Tim Uji" }), makeContext());
@@ -83,7 +83,7 @@ describe("POST /api/v1/competitions/[competitionId]/teams", () => {
       error: {
         code: "institution_suspended",
         message:
-          "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+          "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
         details: {},
       },
     });

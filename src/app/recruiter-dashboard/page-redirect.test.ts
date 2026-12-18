@@ -6,33 +6,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const {
   redirectMock,
   getCurrentSessionMock,
-  getUnverifiedRolesMock,
   readHostStatusForAccountMock,
-  listUserInstitutionMembershipsMock,
+  readHostDashboardMock,
+  getCandidateProfileMock,
 } = vi.hoisted(() => ({
   redirectMock: vi.fn((): never => {
     throw new Error("NEXT_REDIRECT");
   }),
   getCurrentSessionMock: vi.fn<() => Promise<Session | null>>(),
-  getUnverifiedRolesMock: vi.fn(),
   readHostStatusForAccountMock: vi.fn(),
-  listUserInstitutionMembershipsMock: vi.fn(),
+  readHostDashboardMock: vi.fn(),
+  getCandidateProfileMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: getCurrentSessionMock }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
-vi.mock("@/server/auth/role-verification", () => ({
-  getUnverifiedRoles: getUnverifiedRolesMock,
-}));
 vi.mock("@/server/host-trust/host-check-service", () => ({
   readHostStatusForAccount: readHostStatusForAccountMock,
 }));
-vi.mock("@/server/institution-workspace/institution-service", () => ({
-  listUserInstitutionMemberships: listUserInstitutionMembershipsMock,
+vi.mock("@/server/host-dashboard/host-dashboard-service", () => ({
+  readHostDashboard: readHostDashboardMock,
+}));
+vi.mock("@/server/candidate/candidate-profile-service", () => ({
+  getCandidateProfile: getCandidateProfileMock,
 }));
 vi.mock("@/components/host/host-status-card", () => ({ HostStatusCard: () => null }));
-vi.mock("@/components/auth/second-role-banner", () => ({ SecondRoleBanner: () => null }));
 
 import RecruiterDashboardPage from "@/app/recruiter-dashboard/page";
 
@@ -55,7 +54,8 @@ describe("the host dashboard page guard", () => {
     await expect(RecruiterDashboardPage()).rejects.toThrow("NEXT_REDIRECT");
 
     expect(redirectMock).toHaveBeenCalledWith("/auth/verify-role?as=recruiter");
-    expect(getUnverifiedRolesMock).not.toHaveBeenCalled();
+    expect(readHostDashboardMock).not.toHaveBeenCalled();
+    expect(getCandidateProfileMock).not.toHaveBeenCalled();
     expect(readHostStatusForAccountMock).not.toHaveBeenCalled();
   });
 

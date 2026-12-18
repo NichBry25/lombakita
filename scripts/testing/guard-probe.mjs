@@ -224,15 +224,23 @@ export const substituteOnce = (path, find, replace) => {
  * bring none: an extension that appears in neither table is a refusal rather than a wave-through,
  * because "nobody decided whether this is code" is exactly how the clause became skippable.
  */
+// After `npm run build` the type check also reads the generated route types, and that outgrows the
+// default V8 heap of about 2 GB, so it gets the 4 GB the build step itself gets in CI.
+const runTypeCheck = () =>
+  execFileSync("npx", ["tsc", "--noEmit"], {
+    stdio: "pipe",
+    env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=4096" },
+  });
+
 export const CODE_CHECKS = {
   ".mjs": (file) => execFileSync("node", ["--check", file], { stdio: "pipe" }),
   ".js": (file) => execFileSync("node", ["--check", file], { stdio: "pipe" }),
   ".cjs": (file) => execFileSync("node", ["--check", file], { stdio: "pipe" }),
   // No per-file mode survives this project's path aliases, so a TypeScript mutation is checked by
   // the same command the repository's own gate runs.
-  ".ts": () => execFileSync("npx", ["tsc", "--noEmit"], { stdio: "pipe" }),
-  ".tsx": () => execFileSync("npx", ["tsc", "--noEmit"], { stdio: "pipe" }),
-  ".mts": () => execFileSync("npx", ["tsc", "--noEmit"], { stdio: "pipe" }),
+  ".ts": runTypeCheck,
+  ".tsx": runTypeCheck,
+  ".mts": runTypeCheck,
   // The parser the build itself uses. A stylesheet mutation that does not parse changes which
   // RULES exist rather than which VALUES they carry, and that is a different experiment from the
   // one a preflight probe claims to run.

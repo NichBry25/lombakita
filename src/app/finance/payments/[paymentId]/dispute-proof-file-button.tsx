@@ -64,17 +64,14 @@ export function DisputeProofFileButton({ proofId }: { proofId: string }) {
   };
 
   return (
-    <div className="record-actions">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        loading={isOpening}
-        leadingIcon={<Icon name="eye" size="sm" />}
-        onClick={() => void open()}
-      >
-        Lihat bukti transfer
-      </Button>
-    </div>
+    <Button
+      type="button"
+      variant="link"
+      loading={isOpening}
+      leadingIcon={<Icon name="eye" size="sm" />}
+      onClick={() => void open()}
+    >
+      Lihat bukti transfer
+    </Button>
   );
 }

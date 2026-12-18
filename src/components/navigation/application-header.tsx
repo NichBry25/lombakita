@@ -67,6 +67,7 @@ export function ApplicationHeader() {
   const isOperationalAccount = isAuthenticated && !isSelfServiceRole(role);
   const showsParticipantNavigation = isAuthenticated && !isOperationalAccount;
   const showsPlatformOpsNavigation = role === "platform_ops";
+  const showsFinanceOpsNavigation = role === "finance_ops";
   const verifiedRoles = session?.user?.verifiedRoles;
   const profiles = {
     candidate: sessionHasRole(role, verifiedRoles, "candidate"),
@@ -78,6 +79,7 @@ export function ApplicationHeader() {
     if (!isAuthenticated) return null;
     if (showsParticipantNavigation) return "participant";
     if (showsPlatformOpsNavigation) return "platform_ops";
+    if (showsFinanceOpsNavigation) return "finance_ops";
     return "other_operational";
   }
 
@@ -131,16 +133,22 @@ export function ApplicationHeader() {
               </span>
             </Link>
           ) : null}
+          {showsFinanceOpsNavigation ? (
+            <Link
+              href="/finance"
+              className="header-nav-link"
+              aria-current={pathname.startsWith("/finance") ? "page" : undefined}
+            >
+              <span className="header-nav-label" data-label="Finance Operations">
+                Finance Operations
+              </span>
+            </Link>
+          ) : null}
         </nav>
 
         <div className="header-actions">
           {isOperationalAccount ? null : (
-            <IconButtonLink
-              href="/saved"
-              icon="bookmark"
-              label="Kompetisi tersimpan"
-              variant="plain"
-            />
+            <IconButtonLink href="/saved" icon="bookmark" label="Lomba tersimpan" variant="plain" />
           )}
           {isAuthenticated ? (
             <NotificationBell isCurrentPage={pathname.startsWith("/inbox")} />

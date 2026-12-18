@@ -341,7 +341,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",
@@ -444,7 +444,7 @@ const inboxOf = (tx: Database, userIds: string[], type: string) =>
     .where(and(inArray(notifications.userId, userIds), eq(notifications.type, type)))
     .orderBy(asc(notifications.userId));
 
-const EDIT_TITLE = "Kompetisi diperbarui";
+const EDIT_TITLE = "Lomba diperbarui";
 const EDIT_BODY_BIOLOGI =
   '"Olimpiade Sains Nasional" · Biologi diperbarui oleh penyelenggara. Bagian yang berubah: jadwal, deskripsi.';
 

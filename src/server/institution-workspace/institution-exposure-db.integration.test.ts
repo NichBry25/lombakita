@@ -212,7 +212,7 @@ describe.skipIf(skipWithoutDatabase)("sitemap membership and the rendered page a
       await suspendInstitution(
         operator,
         shell.institutionId,
-        "Uji penangguhan ruang kerja",
+        "Uji penangguhan institusi",
         tx as unknown as Database,
       );
 

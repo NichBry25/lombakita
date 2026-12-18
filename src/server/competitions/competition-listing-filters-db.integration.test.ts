@@ -140,7 +140,7 @@ const seedRows = async (tx: Tx, institutionId: string): Promise<void> => {
         institutionId,
         slug: `listing-filter-comp-${uniqueSuffix()}`,
         title: row.title,
-        description: "Deskripsi kompetisi untuk pengujian.",
+        description: "Deskripsi lomba untuk pengujian.",
         mode: "individual",
         location: row.location,
         status: row.status ?? "published",
@@ -391,7 +391,7 @@ const seedTopicListing = async (tx: Tx): Promise<Seed> => {
       {
         institutionSlug: institution.slug,
         title: row.title,
-        description: "Deskripsi kompetisi untuk pengujian.",
+        description: "Deskripsi lomba untuk pengujian.",
         slug: null,
         topics: row.topics,
       },
@@ -438,7 +438,7 @@ const createInputOf = (institutionSlug: string, title: string, topics: unknown) 
   parseCompetitionCreateInput({
     institutionSlug,
     title,
-    description: "Deskripsi kompetisi untuk pengujian.",
+    description: "Deskripsi lomba untuk pengujian.",
     topics,
   });
 

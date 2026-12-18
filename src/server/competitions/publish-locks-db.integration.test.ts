@@ -149,7 +149,7 @@ const firstCabangOf = async (tx: Tx, competitionId: string) => {
   return first!;
 };
 
-const PRICE_REASON = "Biaya pendaftaran tidak dapat diubah setelah kompetisi terbit.";
+const PRICE_REASON = "Biaya pendaftaran tidak dapat diubah setelah lomba terbit.";
 const HOUR_MS = 60 * 60 * 1000;
 
 type Seed = {
@@ -216,8 +216,8 @@ const seedCompetition = async (
     .values({
       institutionId: institution!.id,
       slug: `publock-comp-${id}`,
-      title: `Kompetisi kunci ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba kunci ${id}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "team",
       minTeamSize: 3,
       maxTeamSize: 4,
@@ -1131,7 +1131,7 @@ describe.skipIf(skipWithoutDatabase)("the price of a draft that still holds a ca
           code: "competition_fee_blocked_active_registrations",
           httpStatus: 409,
           message:
-            "Biaya pendaftaran tidak dapat diubah karena kompetisi ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.",
+            "Biaya pendaftaran tidak dapat diubah karena lomba ini masih memiliki pendaftar aktif. Hubungi tim Lombakita.",
           fields: ["feeAmount", "feeCurrency"],
         },
         stored: before,

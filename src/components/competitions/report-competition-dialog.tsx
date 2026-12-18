@@ -28,12 +28,14 @@ const REPORT_FORM_ID = "report-competition-form";
 
 const NOTE_REQUIRED_MESSAGE = "Tulis catatan untuk alasan Lainnya.";
 
+const ALREADY_REPORTED_MESSAGE = "Anda sudah melaporkan lomba ini.";
+
 const REPORT_ERROR_COPY: Partial<Record<string, string>> = {
   report_note_required: NOTE_REQUIRED_MESSAGE,
   report_note_too_long: "Catatan terlalu panjang. Maksimal 1000 karakter.",
-  report_already_sent: "Kamu sudah melaporkan kompetisi ini.",
-  report_by_host: "Penyelenggara tidak dapat melaporkan kompetisinya sendiri.",
-  report_competition_not_found: "Kompetisi ini tidak dapat dilaporkan.",
+  report_already_sent: ALREADY_REPORTED_MESSAGE,
+  report_by_host: "Penyelenggara tidak dapat melaporkan lombanya sendiri.",
+  report_competition_not_found: "Lomba ini tidak dapat dilaporkan.",
 };
 
 const REPORT_FALLBACK = "Laporan gagal dikirim. Coba lagi.";
@@ -74,11 +76,12 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
 
   return (
     <form id={REPORT_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
-      <p>Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.</p>
       <p>
+        Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.{" "}
         <Link href="/panduan#pedoman" target="_blank" rel="noopener noreferrer">
-          Baca pedoman kompetisi
+          Baca pedoman lomba
         </Link>
+        .
       </p>
       <FormField>
         <FormLabelText as="p" id="report-reason-label" required>
@@ -90,7 +93,7 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
           aria-invalid={showsReasonError ? true : undefined}
           aria-describedby={showsReasonError ? "report-reason-error" : undefined}
           tabIndex={-1}
-          className="stack-sm"
+          className="report-reason-grid"
         >
           {COMPETITION_REPORT_REASONS.map((option) => (
             <ChoiceCard
@@ -162,25 +165,26 @@ export function ReportCompetitionButton({
 
   const openReport = () => {
     openModal({
-      title: "Laporkan kompetisi ini",
+      title: "Laporkan lomba ini",
       wide: true,
       formId: REPORT_FORM_ID,
       body: <ReportForm onSubmit={sendReport} />,
-      actions: [{ label: "Batal" }, { label: "Kirim laporan", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Kirim", variant: "primary" }],
     });
   };
 
+  // Once sent, the cell shrinks to a tick. A press only repeats that the report is in.
   if (reported) {
     return (
       <Button
         type="button"
         variant="link"
         size="sm"
-        disabled
+        aria-label="Sudah dilaporkan"
+        title="Sudah dilaporkan"
         leadingIcon={<Icon name="check" size="sm" />}
-      >
-        Sudah dilaporkan
-      </Button>
+        onClick={() => addToast({ type: "info", message: ALREADY_REPORTED_MESSAGE })}
+      />
     );
   }
   return (

@@ -96,7 +96,7 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
   }
 
   const categories = summarizeChangeCategories(changedFields ?? []);
-  const title = "Kompetisi diperbarui";
+  const title = "Lomba diperbarui";
   const body = buildCabangEditNoticeBody({
     competitionTitle: facts.title,
     cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,

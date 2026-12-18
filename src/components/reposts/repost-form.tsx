@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -9,11 +9,14 @@ import {
   FormField,
   FormLabel,
   FormTextareaWithLimit,
+  IconButton,
   IconButtonLink,
+  PageHeader,
   focusFirstInvalidField,
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
@@ -23,6 +26,7 @@ import {
 } from "@/components/reposts/repost-form-fields";
 import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
 import {
+  EMPTY_REPOST_FORM_VALUES,
   emptyCategory,
   toRepostRequestBody,
   type RepostCategoryValues,
@@ -42,15 +46,19 @@ export type RepostFormStatus = "new" | "draft" | "published";
 
 export type RepostPostAsOption = { institutionId: string; displayName: string };
 
-// The poster form: who the page was rendered for, the workspaces the poster may post as, and the
-// organiser name a saved workspace post is locked to. Staff pass no poster.
+// The poster form: who the page was rendered for, the workspaces the poster may post as, the one a
+// saved draft is posted as ("" for the poster's own account), and the organiser name a saved
+// workspace post is locked to. Staff pass no poster.
 export type RepostPoster = {
   expectedUserId: string;
   postAsOptions: RepostPostAsOption[];
+  postAsInstitutionId?: string;
   lockedOrganizerName: string | null;
 };
 
 type RepostFormProps = {
+  // The page title: "Repost baru" on a new form, the repost's title on a saved one.
+  heading: string;
   competitionId: string | null;
   status: RepostFormStatus;
   initialValues: RepostFormValues;
@@ -58,9 +66,19 @@ type RepostFormProps = {
   apiBasePath: string;
   listHref: string;
   editHrefBase: string;
+  // Where the back button leads. Absent: the list.
+  back?: RepostFormBack;
   poster?: RepostPoster | null;
   areSourceFieldsLocked?: boolean;
 };
+
+export type RepostFormBack = { href: string; label: string };
+
+const LIST_BACK_LABEL = "Kembali ke daftar repost";
+const NOTHING_TO_SAVE_MESSAGE = "Belum ada isian yang bisa disimpan.";
+const TITLE_NEEDED_MESSAGE = "Judul wajib diisi.";
+const TITLE_NEEDED_TO_SAVE_BODY =
+  "Judul wajib diisi untuk menyimpan. Isian di halaman ini akan hilang jika Anda keluar.";
 
 const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
 
@@ -113,12 +131,32 @@ const withCompetitionTitleWhenOnlyCabang = (values: RepostFormValues): RepostFor
   return { ...values, categories };
 };
 
+const requestBodyOf = (values: RepostFormValues) =>
+  toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
+
+// True while the form would send what a form nobody typed in sends. The page fills in the date the
+// source was taken on, so that date alone is not something typed.
+const isEmptyForm = (values: RepostFormValues): boolean => {
+  const untyped = { ...EMPTY_REPOST_FORM_VALUES, sourceTakenOn: values.sourceTakenOn };
+  const untypedBody = requestBodyOf(withAtLeastOneCategory(untyped));
+  return JSON.stringify(requestBodyOf(values)) === JSON.stringify(untypedBody);
+};
+
 const withLockedOrganizerName = (
   values: RepostFormValues,
   poster: RepostPoster | null,
 ): RepostFormValues => {
   if (poster === null || poster.lockedOrganizerName === null) return values;
   return { ...values, organizerDisplayName: poster.lockedOrganizerName };
+};
+
+const DRAFT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const isDraftAddress = (pathname: string, editHrefBase: string): boolean => {
+  const editPrefix = `${editHrefBase}/`;
+  return (
+    pathname.startsWith(editPrefix) && DRAFT_ID_PATTERN.test(pathname.slice(editPrefix.length))
+  );
 };
 
 const postAsChoicesOf = (options: RepostPostAsOption[]) => [
@@ -167,6 +205,7 @@ function TakedownReasonForm({
 }
 
 export function RepostForm({
+  heading,
   competitionId,
   status,
   initialValues,
@@ -174,6 +213,7 @@ export function RepostForm({
   apiBasePath,
   listHref,
   editHrefBase,
+  back,
   poster = null,
   areSourceFieldsLocked = false,
 }: RepostFormProps) {
@@ -181,17 +221,43 @@ export function RepostForm({
   const { openModal } = useModal();
   const { addToast } = useToast();
   const { runAndNavigate } = usePageTransition();
+  const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
   const formRef = useRef<HTMLFormElement>(null);
   const expectedUserId = poster?.expectedUserId ?? null;
-  const [values, setValues] = useState(() =>
+  const [startValues] = useState(() =>
     withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
   );
-  const [postAsInstitutionId, setPostAsInstitutionId] = useState("");
+  const [values, setValues] = useState(startValues);
+  // A form opened as new has no repost until its first save, image, reading or publish creates the
+  // draft. The ref is what a handler reads, because a handler that awaits holds an earlier render.
+  const [repostId, setRepostId] = useState(competitionId);
+  const repostIdRef = useRef(competitionId);
+  const draftCreationRef = useRef<Promise<string | null> | null>(null);
+  const [repostStatus, setRepostStatus] = useState(status);
+  // The browser's Back can bring a new form back under the address its draft was given. That form
+  // holds none of the draft, so the draft's own page is loaded in its place.
+  useEffect(() => {
+    if (repostIdRef.current !== null) return;
+    if (isDraftAddress(window.location.pathname, editHrefBase)) router.refresh();
+  }, [editHrefBase, router]);
+  const [savedBodyText, setSavedBodyText] = useState(() =>
+    JSON.stringify(requestBodyOf(startValues)),
+  );
+  const hasUnsavedChanges = JSON.stringify(requestBodyOf(values)) !== savedBodyText;
+  const [postAsInstitutionId, setPostAsInstitutionId] = useState(poster?.postAsInstitutionId ?? "");
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
   const [formRefusal, setFormRefusal] = useState<Refusal | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // The title follows the last save that named the repost, so a new form reads as its draft once
+  // Simpan stored it under its Judul.
+  const [shownHeading, setShownHeading] = useState(heading);
+  // An unnamed draft is one a poster image or Isian AI made before the Judul. It is no kept draft
+  // (DEC-0351): leaving the form deletes it.
+  const [hasSavedName, setHasSavedName] = useState(
+    competitionId !== null && initialValues.title.trim() !== "",
+  );
 
   const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
     setValues((previous) => {
@@ -223,9 +289,11 @@ export function RepostForm({
   };
 
   const postAsOptions = poster?.postAsOptions ?? [];
-  const canChoosePostAs = status === "new" && postAsOptions.length > 0;
+  // A draft may still change who it is posted as. Once published, it stays.
+  const canChoosePostAs = repostStatus !== "published" && postAsOptions.length > 0;
   const isOrganizerNameLocked =
-    poster !== null && (poster.lockedOrganizerName !== null || postAsInstitutionId !== "");
+    poster !== null &&
+    (canChoosePostAs ? postAsInstitutionId !== "" : poster.lockedOrganizerName !== null);
 
   const choosePostAs = (institutionId: string) => {
     setPostAsInstitutionId(institutionId);
@@ -266,13 +334,18 @@ export function RepostForm({
     setErrors({});
   };
 
-  // Returns the id the repost was saved under, or null once the refusal is on screen.
-  const saveRepost = async (): Promise<string | null> => {
-    const isNew = competitionId === null;
-    const url = isNew ? apiBasePath : `${apiBasePath}/${competitionId}`;
-    const requestBody = toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
-    const choosesWorkspace = isNew && postAsInstitutionId !== "";
-    const body = choosesWorkspace ? { ...requestBody, postAsInstitutionId } : requestBody;
+  // Sends the form's values to the repost of this id, or as a new draft when the id is null.
+  // Returns the id they are saved under, or null once the refusal is on screen.
+  const sendValues = async (savedUnderId: string | null): Promise<string | null> => {
+    const isNew = savedUnderId === null;
+    const url = isNew ? apiBasePath : `${apiBasePath}/${savedUnderId}`;
+    const requestBody = requestBodyOf(values);
+    const body = canChoosePostAs
+      ? {
+          ...requestBody,
+          postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
+        }
+      : requestBody;
     try {
       const response = await repostApiFetch(
         expectedUserId,
@@ -284,6 +357,12 @@ export function RepostForm({
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
+      setSavedBodyText(JSON.stringify(requestBody));
+      const savedTitle = requestBody.title.trim();
+      if (savedTitle !== "") {
+        setShownHeading(savedTitle);
+        setHasSavedName(true);
+      }
       return payload.repost.id;
     } catch {
       showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
@@ -291,14 +370,65 @@ export function RepostForm({
     }
   };
 
+  // The address becomes the draft's own, so a reload opens the draft and not a second empty form.
+  // It is rewritten in place, because a navigation would drop an upload or a reading in progress.
+  const createDraft = async (): Promise<string | null> => {
+    clearRefusal();
+    const createdId = await sendValues(null);
+    if (createdId === null) return null;
+    repostIdRef.current = createdId;
+    setRepostId(createdId);
+    setRepostStatus("draft");
+    window.history.replaceState(null, "", `${editHrefBase}/${createdId}`);
+    return createdId;
+  };
+
+  // One draft per form: an image, a reading and Simpan pressed together share one creation.
+  const ensureRepostId = (): Promise<string | null> => {
+    if (repostIdRef.current !== null) return Promise.resolve(repostIdRef.current);
+    draftCreationRef.current ??= createDraft().finally(() => {
+      draftCreationRef.current = null;
+    });
+    return draftCreationRef.current;
+  };
+
+  // A creation already running carries the values of the press that started it, so what the form
+  // holds now is sent to the draft once it exists.
+  const saveRepost = async (): Promise<string | null> => {
+    if (repostIdRef.current !== null) return sendValues(repostIdRef.current);
+    const creationInFlight = draftCreationRef.current;
+    if (creationInFlight === null) return ensureRepostId();
+    const createdId = await creationInFlight;
+    return createdId === null ? null : sendValues(createdId);
+  };
+
+  const isEmptyNewForm = repostId === null && isEmptyForm(values);
+  const hasNoTitle = values.title.trim() === "";
+  const isUnnamedDraft = repostId !== null && !hasSavedName;
+
+  // Simpan and Tayangkan keep a draft, and a draft is kept only under its Judul.
+  const refusesWithoutTitle = (): boolean => {
+    if (isEmptyNewForm) {
+      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
+      return true;
+    }
+    if (!hasNoTitle) return false;
+    showRefusal({
+      message: TITLE_NEEDED_MESSAGE,
+      fieldErrors: { title: TITLE_NEEDED_MESSAGE },
+      listingPath: null,
+    });
+    return true;
+  };
+
   const save = async () => {
     clearRefusal();
+    if (refusesWithoutTitle()) return;
     setIsSaving(true);
     try {
       const savedId = await saveRepost();
       if (savedId === null) return;
       addToast({ type: "success", message: "Repost tersimpan." });
-      if (competitionId === null) router.push(`${editHrefBase}/${savedId}`);
     } finally {
       setIsSaving(false);
     }
@@ -306,6 +436,7 @@ export function RepostForm({
 
   const publishAfterSave = async (): Promise<boolean> => {
     clearRefusal();
+    if (refusesWithoutTitle()) return false;
     const savedId = await saveRepost();
     if (savedId === null) return false;
     try {
@@ -335,7 +466,7 @@ export function RepostForm({
     try {
       const response = await repostApiFetch(
         expectedUserId,
-        `${apiBasePath}/${competitionId}/takedown`,
+        `${apiBasePath}/${repostId}/takedown`,
         jsonRequest("POST", body),
       );
       if (!response.ok) {
@@ -382,7 +513,7 @@ export function RepostForm({
     try {
       const response = await repostApiFetch(
         expectedUserId,
-        `${apiBasePath}/${competitionId}`,
+        `${apiBasePath}/${repostId}`,
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
@@ -413,98 +544,155 @@ export function RepostForm({
     void save();
   };
 
-  const isPublished = status === "published";
+  const isPublished = repostStatus === "published";
+  const backHref = back?.href ?? listHref;
+  const backLabel = back?.label ?? LIST_BACK_LABEL;
+  // Leaving a draft keeps what was typed. A published repost is not saved on the way out, because
+  // its changes show on the public page at once, and a form without a Judul keeps no draft. Both
+  // ask before the typing is dropped, and an unnamed draft is deleted on the way out.
+  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm && !hasNoTitle;
+  const asksBeforeLeaving =
+    isUnnamedDraft || (hasUnsavedChanges && !isEmptyNewForm && !savesOnLeave);
+
+  const saveThenLeave = async (): Promise<boolean> => {
+    clearRefusal();
+    const savedId = await saveRepost();
+    if (savedId === null) return false;
+    addToast({ type: "success", message: "Repost tersimpan sebagai draf." });
+    router.push(backHref);
+    return true;
+  };
+
+  const leave = () => {
+    void runAndNavigate(saveThenLeave, { message: "Menyimpan draf" });
+  };
+
+  const deleteUnnamedDraftThenLeave = async (): Promise<boolean> => {
+    const draftId = repostIdRef.current;
+    if (draftId !== null) {
+      try {
+        await repostApiFetch(expectedUserId, `${apiBasePath}/${draftId}`, jsonRequest("DELETE"));
+      } catch {
+        // The retention purge deletes an unnamed draft whose delete did not reach the server.
+      }
+    }
+    router.push(backHref);
+    return true;
+  };
+
+  const leaveWithoutSaving = () => {
+    const leaveBody = hasNoTitle ? TITLE_NEEDED_TO_SAVE_BODY : undefined;
+    confirmLeavingUnsavedChanges(() => {
+      if (!isUnnamedDraft) {
+        router.push(backHref);
+        return;
+      }
+      void runAndNavigate(deleteUnnamedDraftThenLeave, { message: "Keluar" });
+    }, leaveBody);
+  };
 
   return (
-    <form
-      id="repost-form"
-      ref={formRef}
-      noValidate
-      onSubmit={submit}
-      className="competition-edit-form stack-lg"
-    >
-      {formRefusal ? (
-        <Feedback tone="error" id="repost-form-refusal">
-          {formRefusal.message}
-          {formRefusal.listingPath ? (
-            <>
-              {" "}
-              <a href={formRefusal.listingPath}>Lihat listing</a>
-            </>
-          ) : null}
-        </Feedback>
-      ) : null}
-      {isPublished ? (
-        <Feedback tone="info">
-          Repost ini tayang. Perubahan langsung terlihat di halaman publik.
-        </Feedback>
-      ) : null}
-      <RepostLombaSection
-        values={values}
-        errors={errors}
-        onChange={changeValue}
-        caption={caption}
-        onCaptionChange={setCaption}
-        readingControl={
-          <RepostReadingControl
-            apiBasePath={apiBasePath}
-            competitionId={competitionId}
-            expectedUserId={expectedUserId}
-            caption={caption}
-            currentValues={values}
-            isOrganizerNameLocked={isOrganizerNameLocked}
-            areSourceFieldsLocked={areSourceFieldsLocked}
-            onUseValues={applyReadingValues}
-          />
-        }
-        postAs={postAsControl}
-        isOrganizerNameLocked={isOrganizerNameLocked}
-        areSourceFieldsLocked={areSourceFieldsLocked}
-      />
-      <RepostCategoriesSection
-        categories={values.categories}
-        errors={errors}
-        today={today}
-        onStructureChange={changeCategoryStructure}
-        onCategoryChange={changeCategory}
-      />
-      <CompetitionImageSection
-        competitionId={competitionId}
-        apiBasePath={apiBasePath}
-        heading="Gambar"
-        helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
-        initialImages={initialImages}
-        expectedUserId={expectedUserId}
-      />
-      {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
-      <FormActionBar>
-        <IconButtonLink
-          href={listHref}
-          label="Kembali ke daftar repost"
-          icon="arrow-left"
-          variant="outline"
-        />
-        <div className="form-action-bar-end">
-          {status === "draft" ? (
-            <Button variant="outline" onClick={openDelete} disabled={isSaving}>
-              Hapus draf
-            </Button>
+    <>
+      <PageHeader title={shownHeading === "" ? "Repost tanpa judul" : shownHeading} />
+      <form
+        id="repost-form"
+        ref={formRef}
+        noValidate
+        onSubmit={submit}
+        className="competition-edit-form"
+      >
+        <div className="competition-edit-content">
+          {formRefusal ? (
+            <Feedback tone="error" id="repost-form-refusal">
+              {formRefusal.message}
+              {formRefusal.listingPath ? (
+                <>
+                  {" "}
+                  <a href={formRefusal.listingPath}>Lihat listing</a>
+                </>
+              ) : null}
+            </Feedback>
           ) : null}
           {isPublished ? (
-            <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
-              Turunkan
-            </Button>
+            <Feedback tone="info">
+              Repost ini tayang. Perubahan langsung terlihat di halaman publik.
+            </Feedback>
           ) : null}
-          <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
-            Simpan
-          </Button>
-          {status === "draft" ? (
-            <Button variant="primary" onClick={publish} disabled={isSaving}>
-              Tayangkan
-            </Button>
-          ) : null}
+          <RepostLombaSection
+            values={values}
+            errors={errors}
+            onChange={changeValue}
+            caption={caption}
+            onCaptionChange={setCaption}
+            readingControl={
+              <RepostReadingControl
+                apiBasePath={apiBasePath}
+                resolveCompetitionId={ensureRepostId}
+                expectedUserId={expectedUserId}
+                caption={caption}
+                currentValues={values}
+                isOrganizerNameLocked={isOrganizerNameLocked}
+                areSourceFieldsLocked={areSourceFieldsLocked}
+                onUseValues={applyReadingValues}
+              />
+            }
+            postAs={postAsControl}
+            isOrganizerNameLocked={isOrganizerNameLocked}
+            areSourceFieldsLocked={areSourceFieldsLocked}
+          />
+          <RepostCategoriesSection
+            categories={values.categories}
+            errors={errors}
+            today={today}
+            onStructureChange={changeCategoryStructure}
+            onCategoryChange={changeCategory}
+            isPublished={isPublished}
+          />
+          <CompetitionImageSection
+            competitionId={repostId}
+            createCompetitionId={ensureRepostId}
+            apiBasePath={apiBasePath}
+            heading="Gambar"
+            helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
+            initialImages={initialImages}
+            expectedUserId={expectedUserId}
+          />
         </div>
-      </FormActionBar>
-    </form>
+        {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
+        <FormActionBar>
+          {savesOnLeave || asksBeforeLeaving ? (
+            <IconButton
+              label={backLabel}
+              icon="arrow-left"
+              variant="outline"
+              disabled={isSaving}
+              onClick={savesOnLeave ? leave : leaveWithoutSaving}
+            />
+          ) : (
+            <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
+          )}
+          <div className="form-action-bar-end">
+            {repostStatus === "draft" ? (
+              <Button variant="outline" onClick={openDelete} disabled={isSaving}>
+                Hapus draf
+              </Button>
+            ) : null}
+            {isPublished ? (
+              <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
+                Turunkan
+              </Button>
+            ) : null}
+            <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
+              Simpan
+            </Button>
+            {isPublished ? null : (
+              <Button variant="primary" onClick={publish} disabled={isSaving}>
+                Tayangkan
+              </Button>
+            )}
+          </div>
+        </FormActionBar>
+      </form>
+    </>
   );
 }

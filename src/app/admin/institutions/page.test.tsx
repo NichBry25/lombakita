@@ -11,7 +11,7 @@ import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import AdminInstitutionsPage from "./page";
 
-const LIST_URL = "/api/admin/institutions?page=1";
+const LIST_URL = "/api/admin/institutions?page=1&sort=newest";
 const IDENTITY_URL = "/api/platform-ops/institutions/inst_1/identity";
 
 type TickPath = "domain" | "instagram" | "documents" | "staff" | null;
@@ -22,13 +22,26 @@ const rowFixture = (overrides: { id?: string; slug?: string; tickPath?: TickPath
   slug: "komunitas-lama",
   verificationStatus: "verified",
   tickPath: null as TickPath,
-  verifiedAt: "2026-11-01T03:00:00.000Z",
+  verifiedAt: "2026-11-01T03:00:00.000Z" as string | null,
   rejectedAt: null,
   rejectionReason: null,
   createdAt: "2026-10-01T03:00:00.000Z",
   adminEmail: "rina@acme.example",
+  isSuspended: false,
+  waitingRequestId: null as string | null,
   ...overrides,
 });
+
+const untickedRow = (overrides: Partial<ReturnType<typeof rowFixture>> = {}) => ({
+  ...rowFixture(),
+  verificationStatus: "pending_verification",
+  verifiedAt: null,
+  ...overrides,
+});
+
+const VERIFY_URL = "/api/admin/institutions/inst_1/verify";
+
+const verifyRequests = (): SentRequest[] => sent.filter((request) => request.url === VERIFY_URL);
 
 type SentRequest = { url: string; method: string; body: unknown };
 
@@ -54,7 +67,7 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     method: init?.method ?? "GET",
     body: rawBody === null ? null : JSON.parse(rawBody),
   });
-  if (url === LIST_URL) {
+  if (url.startsWith("/api/admin/institutions?")) {
     return jsonResponse({ institutions: rows, total: rows.length, page: 1 });
   }
   return answerIdentity();
@@ -91,8 +104,8 @@ const listReads = (): SentRequest[] => sent.filter((request) => request.url === 
 const identityRequests = (): SentRequest[] =>
   sent.filter((request) => request.url === IDENTITY_URL);
 
-const openRenameDialog = (): HTMLElement => {
-  fireEvent.click(screen.getByRole("button", { name: "Ubah nama" }));
+const openRenameDialog = (displayName: string): HTMLElement => {
+  fireEvent.click(screen.getByRole("button", { name: `Ubah nama ${displayName}` }));
   return screen.getByRole("dialog", { name: "Ubah nama" });
 };
 
@@ -105,6 +118,229 @@ const typeInto = (dialog: HTMLElement, label: RegExp, value: string) => {
 
 const failureOf = (dialog: HTMLElement): string | null | undefined =>
   dialog.querySelector(".modal-failure")?.textContent;
+
+describe("the table", () => {
+  it("shows the page title without a count badge", async () => {
+    await showPage([rowFixture()]);
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Institusi");
+    expect(screen.queryByText("1 institusi")).toBeNull();
+  });
+
+  it("names the columns Admin and Aksi", async () => {
+    await showPage([rowFixture()]);
+
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+    expect(headers).toEqual(["Nama", "Admin", "Status", "Jalur centang", "Terdaftar", "Aksi"]);
+    for (const oldName of ["Tindakan", "Riwayat status", "Admin email"]) {
+      expect(screen.queryByRole("columnheader", { name: oldName })).toBeNull();
+    }
+  });
+
+  it("shows a badge for a tick, a suspension and a waiting request, and none for a row with nothing decided", async () => {
+    await showPage([
+      rowFixture({ id: "inst_1" }),
+      untickedRow({ id: "inst_2" }),
+      { ...rowFixture({ id: "inst_3" }), verificationStatus: "under_review" },
+      { ...rowFixture({ id: "inst_4" }), verificationStatus: "rejected" },
+      { ...rowFixture({ id: "inst_5" }), isSuspended: true },
+      untickedRow({ id: "inst_6", waitingRequestId: "request_6" }),
+    ]);
+
+    const badgesOfRow = Array.from(document.querySelectorAll('td[data-label="Status"]')).map(
+      (cell) =>
+        Array.from(cell.querySelectorAll(".status-badge")).map((badge) => badge.textContent),
+    );
+    expect(badgesOfRow).toEqual([
+      ["Centang"],
+      [],
+      ["Ditinjau"],
+      ["Ditolak"],
+      ["Centang", "Ditangguhkan"],
+      ["Menunggu"],
+    ]);
+  });
+
+  it("keeps Lihat log in the Aksi cell and opens the history of its row", async () => {
+    await showPage([rowFixture()]);
+    answerIdentity = () =>
+      jsonResponse({
+        entries: [
+          {
+            id: "audit_1",
+            actorUserId: "user_1",
+            fromStatus: "pending_verification",
+            toStatus: "under_review",
+            reason: null,
+            createdAt: "2026-11-02T03:00:00.000Z",
+          },
+        ],
+      });
+
+    const toggle = screen.getByRole("button", { name: /Lihat log/ });
+    const row = toggle.closest("tr");
+    expect(row).not.toBeNull();
+    const cells = within(row as HTMLElement).getAllByRole("cell");
+    expect(cells[cells.length - 1]?.contains(toggle)).toBe(true);
+
+    fireEvent.click(toggle);
+
+    const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
+    expect(within(history).getByText("Menunggu Verifikasi")).toBeTruthy();
+  });
+
+  it("lists the short words in the filter", async () => {
+    await showPage([rowFixture()]);
+
+    fireEvent.click(document.getElementById("institution-status-filter") as HTMLElement);
+
+    const optionNames = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(optionNames).toEqual([
+      "Semua Institusi",
+      "Belum bercentang",
+      "Ditinjau",
+      "Terverifikasi",
+      "Ditolak",
+    ]);
+  });
+});
+
+describe("the actions of a directory row", () => {
+  const actionNamesOf = (rowIndex: number): string[] => {
+    const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
+    return within(cell)
+      .queryAllByRole("button")
+      .concat(within(cell).queryAllByRole("link"))
+      .map((control) => control.textContent || control.getAttribute("aria-label") || "");
+  };
+
+  it("offers Beri Centang without a tick, Cabut centang with one, and Buka only while a request waits", async () => {
+    await showPage([
+      untickedRow({ id: "inst_1" }),
+      rowFixture({ id: "inst_2" }),
+      untickedRow({ id: "inst_3", waitingRequestId: "request_3" }),
+    ]);
+
+    expect(actionNamesOf(0)).toEqual([
+      "Beri Centang",
+      "Ubah nama Komunitas Lama",
+      "Lihat log",
+      "Moderasi",
+    ]);
+    expect(actionNamesOf(1)).toEqual([
+      "Cabut centang",
+      "Ubah nama Komunitas Lama",
+      "Lihat log",
+      "Moderasi",
+    ]);
+    expect(actionNamesOf(2)).toEqual(["Ubah nama Komunitas Lama", "Lihat log", "Buka", "Moderasi"]);
+    for (const removedButton of [
+      "Tinjau",
+      "Tolak",
+      "Verifikasi",
+      "Cabut verifikasi",
+      "Tinjau ulang",
+    ]) {
+      expect(screen.queryByRole("button", { name: removedButton })).toBeNull();
+    }
+  });
+
+  it("links the waiting request in the Centang queue and the institution in Moderasi", async () => {
+    await showPage([untickedRow({ waitingRequestId: "request_1" })]);
+
+    expect(screen.getByRole("link", { name: "Buka" }).getAttribute("href")).toBe(
+      "/admin/host-checks/centang/permintaan?institusi=komunitas-lama",
+    );
+    expect(screen.getByRole("link", { name: "Moderasi" }).getAttribute("href")).toBe(
+      "/admin/moderation?cari=institusi&slug=komunitas-lama",
+    );
+  });
+});
+
+describe("the Beri Centang dialog", () => {
+  const openDialog = (): HTMLElement => {
+    fireEvent.click(screen.getByRole("button", { name: "Beri Centang" }));
+    return screen.getByRole("dialog", { name: "Beri Centang" });
+  };
+
+  it("sends nothing without a reason and says the reason is required", async () => {
+    await showPage([untickedRow()]);
+    const dialog = openDialog();
+
+    typeInto(dialog, /^Alasan memberi centang/, "   ");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+
+    expect(await within(dialog).findByText("Alasan memberi centang wajib diisi.")).toBeTruthy();
+    expect(fieldOf(dialog, /^Alasan memberi centang/).getAttribute("aria-invalid")).toBe("true");
+    expect(verifyRequests()).toEqual([]);
+  });
+
+  it("gives the tick with the trimmed reason, says so and reads the list again", async () => {
+    await showPage([untickedRow()]);
+    const dialog = openDialog();
+
+    typeInto(dialog, /^Alasan memberi centang/, "  Dikenal tim.  ");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+
+    await waitFor(() => {
+      expect(verifyRequests()).toEqual([
+        {
+          url: VERIFY_URL,
+          method: "PATCH",
+          body: { targetStatus: "verified", reason: "Dikenal tim." },
+        },
+      ]);
+    });
+    await waitFor(() => {
+      const toast = screen.getByText("Centang diberikan.").closest("[data-toast-type]");
+      expect(toast?.getAttribute("data-toast-type")).toBe("success");
+    });
+    await waitFor(() => {
+      expect(listReads()).toHaveLength(2);
+    });
+  });
+
+  it("says in the dialog that a request waits when the server refuses for that", async () => {
+    await showPage([untickedRow()]);
+    answerIdentity = () => refusal("institution_tick_request_waiting", 409);
+    const dialog = openDialog();
+
+    typeInto(dialog, /^Alasan memberi centang/, "Dikenal tim.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+
+    await waitFor(() => {
+      expect(failureOf(dialog)).toBe(
+        "Permintaan centang institusi ini masih menunggu. Putuskan permintaan itu di antrean Centang.",
+      );
+    });
+    expect(listReads()).toHaveLength(1);
+  });
+});
+
+describe("the Cabut centang dialog", () => {
+  it("removes the tick with its reason, and sends nothing without one", async () => {
+    await showPage([rowFixture()]);
+    fireEvent.click(screen.getByRole("button", { name: "Cabut centang" }));
+    const dialog = screen.getByRole("dialog", { name: "Cabut centang" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cabut centang" }));
+    expect(await within(dialog).findByText("Alasan pencabutan wajib diisi.")).toBeTruthy();
+    expect(verifyRequests()).toEqual([]);
+
+    typeInto(dialog, /^Alasan pencabutan/, "Nama dipakai pihak lain.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cabut centang" }));
+
+    await waitFor(() => {
+      expect(verifyRequests()).toEqual([
+        {
+          url: VERIFY_URL,
+          method: "PATCH",
+          body: { targetStatus: "rejected", reason: "Nama dipakai pihak lain." },
+        },
+      ]);
+    });
+  });
+});
 
 describe("the tick path column", () => {
   it("shows how each workspace won its tick", async () => {
@@ -128,6 +364,20 @@ describe("the tick path column", () => {
   });
 });
 
+describe("the rename pen", () => {
+  it("names each rename pen after its institution", async () => {
+    await showPage([
+      rowFixture({ id: "inst_1" }),
+      { ...rowFixture({ id: "inst_2", slug: "komunitas-baru" }), displayName: "Komunitas Baru" },
+    ]);
+
+    const firstPen = screen.getByRole("button", { name: "Ubah nama Komunitas Lama" });
+    const secondPen = screen.getByRole("button", { name: "Ubah nama Komunitas Baru" });
+    expect(firstPen.textContent).toBe("");
+    expect(secondPen.textContent).toBe("");
+  });
+});
+
 describe("the rename dialog", () => {
   it("renames a workspace through the identity route with the reason", async () => {
     await showPage([rowFixture()]);
@@ -140,7 +390,7 @@ describe("the rename dialog", () => {
         },
       });
 
-    const dialog = openRenameDialog();
+    const dialog = openRenameDialog("Komunitas Lama");
     expect(fieldOf(dialog, /^Nama\b/).value).toBe("Komunitas Lama");
     expect(fieldOf(dialog, /^Alamat/).value).toBe("komunitas-lama");
     typeInto(dialog, /^Nama\b/, "Komunitas Baru");
@@ -172,7 +422,7 @@ describe("the rename dialog", () => {
 
   it("asks for a reason before renaming and shows each refusal of the identity route", async () => {
     await showPage([rowFixture()]);
-    const dialog = openRenameDialog();
+    const dialog = openRenameDialog("Komunitas Lama");
 
     typeInto(dialog, /^Alasan/, "   ");
     fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
@@ -222,5 +472,38 @@ describe("the rename dialog", () => {
       expect(failureOf(dialog)).toBe(NETWORK_ERROR_MESSAGE);
     });
     expect(listReads()).toHaveLength(1);
+  });
+});
+
+describe("the search and the order of the list", () => {
+  const listUrls = () =>
+    sent.map((request) => request.url).filter((url) => url.startsWith("/api/admin/institutions?"));
+  const field = () => screen.getByRole("combobox", { name: "Cari institusi" });
+
+  it("asks the route for the typed words, for a picked institution by its slug, and in the chosen order", async () => {
+    await showPage([rowFixture()]);
+
+    fireEvent.change(field(), { target: { value: "komunitas lama" } });
+    fireEvent.submit(field().closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(listUrls()).toContain("/api/admin/institutions?page=1&sort=newest&q=komunitas+lama"),
+    );
+    fireEvent.focus(field());
+    const suggestion = await screen.findByRole("option", { name: /Komunitas Lama/ });
+    fireEvent.click(suggestion);
+    await waitFor(() =>
+      expect(listUrls()).toContain(
+        "/api/admin/institutions?page=1&sort=newest&slug=komunitas-lama",
+      ),
+    );
+    fireEvent.click(document.getElementById("institution-sort") as HTMLElement);
+    fireEvent.click(screen.getByRole("option", { name: "Nama (A–Z)" }));
+
+    await waitFor(() =>
+      expect(listUrls()).toContain("/api/admin/institutions?page=1&sort=name&slug=komunitas-lama"),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "1 institusi untuk “Komunitas Lama”Tampilkan semua",
+    );
   });
 });

@@ -109,7 +109,7 @@ describe("the inbox actions of a team invitation", () => {
 
     expect(
       await screen.findByText(
-        "Pendaftaran kompetisi ini sudah ditutup, jadi undangan tim ini tidak dapat diterima lagi.",
+        "Pendaftaran lomba ini sudah ditutup, jadi undangan tim ini tidak dapat diterima lagi.",
       ),
     ).toBeTruthy();
     const [requestedUrl] = fetchMock.mock.calls[0] as unknown[];
@@ -169,7 +169,7 @@ describe("the inbox actions of a team invitation", () => {
 
     expect(
       await screen.findByText(
-        "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.",
+        "Anda pemilik atau staf penyelenggara lomba ini, jadi tidak dapat ikut mendaftar.",
       ),
     ).toBeTruthy();
   });
@@ -198,7 +198,7 @@ describe("the inbox actions of a team invitation", () => {
 
     expect(
       await screen.findByText(
-        "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+        "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
     ).toBeTruthy();
   });
@@ -254,7 +254,7 @@ describe("the inbox actions of an institution invitation", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik atau staf lain di ruang kerja itu mengirim undangan baru, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik atau staf lain di institusi itu mengirim undangan baru, atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     const [requestedUrl] = fetchMock.mock.calls[0] as unknown[];

@@ -9,7 +9,7 @@ import {
   type RepostFormStatus,
   type RepostPoster,
 } from "@/components/reposts/repost-form";
-import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-category-card";
+import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-categories-section";
 import { toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -23,10 +23,13 @@ import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 
 const routerPush = vi.fn();
+const routerReplace = vi.fn();
+const routerRefresh = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/admin/reposts/baru",
-  useRouter: () => ({ push: routerPush, refresh: vi.fn() }),
+  usePathname: () => "/repost/baru",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: routerPush, replace: routerReplace, refresh: routerRefresh }),
 }));
 
 const fetchMock = vi.fn();
@@ -51,6 +54,7 @@ const renderForm = (values: Partial<RepostFormValues> = {}) =>
     <UIPrimitivesProvider>
       <PageTransitionProvider>
         <RepostForm
+          heading="Repost baru"
           competitionId={null}
           status="new"
           initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
@@ -72,7 +76,11 @@ const chooseOption = (comboboxName: RegExp, optionName: RegExp) => {
   fireEvent.click(screen.getByRole("option", { name: optionName }));
 };
 
-const categoryCards = () => screen.getAllByRole("article");
+// One group per cabang. From the second cabang each is a tab panel, and only the open one shows.
+const categoryCards = () =>
+  screen.getAllByRole("group", { name: /^(Detail lomba|Cabang \d+)$/, hidden: true });
+
+const ADD_CABANG = "Tambah cabang lomba";
 
 const renderFormWithTwoCabang = (values: Partial<RepostFormValues> = {}) =>
   renderForm({ categories: [emptyCategory(), emptyCategory()], ...values });
@@ -112,20 +120,20 @@ describe("the required and optional markers", () => {
     expect(screen.getByRole("combobox", { name: "Lokasi (opsional)" })).toBeTruthy();
   });
 
-  it("marks a cabang field the publish needs as wajib and one it does not need as opsional", () => {
+  it("marks a cabang field the publish needs as wajib, and a row field it does not need carries no marker", () => {
     renderFormWithTwoCabang();
     const card = within(categoryCards()[0]!);
+    const rowTitle = (name: string) => card.getByText(name, { selector: ".cabang-row-title" });
 
     expect(card.getByLabelText(labelWithMarker("Nama cabang", "wajib"))).toBeTruthy();
     expect(card.getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib"))).toBeTruthy();
     expect(card.getByText(/^Audiens/).textContent).toContain("(wajib)");
-    expect(card.getByText(/^Biaya pendaftaran/).textContent).toContain("(wajib)");
-    expect(card.getByText(/^Topik/).textContent).toContain("(wajib)");
+    expect(rowTitle("Biaya pendaftaran").textContent).toContain("(wajib)");
+    expect(rowTitle("Topik").textContent).toContain("(wajib)");
 
-    expect(card.getByLabelText(labelWithMarker("Jam penutupan", "opsional"))).toBeTruthy();
-    expect(
-      card.getByLabelText(labelWithMarker("Batas pengumpulan karya", "opsional")),
-    ).toBeTruthy();
+    expect(card.getByLabelText("Jam penutupan")).toBeTruthy();
+    expect(card.getByLabelText("Batas pengumpulan karya")).toBeTruthy();
+    expect(rowTitle("Deskripsi cabang").textContent).toBe("Deskripsi cabang");
     expect(card.getByRole("combobox", { name: "Individu atau tim (opsional)" })).toBeTruthy();
     expect(
       card.getByLabelText(labelWithMarker("Total hadiah \\(rupiah\\)", "opsional")),
@@ -141,36 +149,42 @@ describe("the cabang cards", () => {
     expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
   });
 
-  it("adds a card for each press of Tambah cabang, up to 20, and then offers no more", () => {
+  it("adds a cabang for each press of the add button, up to 20, and then the button is off", () => {
     renderForm();
 
     for (let added = 1; added < 20; added += 1) {
-      fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+      fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
     }
 
     expect(categoryCards()).toHaveLength(20);
-    expect(screen.queryByRole("button", { name: "Tambah cabang" })).toBeNull();
+    const addButton = screen.getByRole("button", { name: ADD_CABANG }) as HTMLButtonElement;
+    expect(addButton.disabled).toBe(true);
+    expect(addButton.getAttribute("data-tooltip")).toBe("Paling banyak 20 cabang");
+    expect(screen.getByText("20/20")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hapus cabang 20" })).toBeTruthy();
   });
 
   it("removes a card once there are two", () => {
     renderForm();
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
 
     fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus cabang" }),
+    );
 
     expect(categoryCards()).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Hapus cabang \d/ })).toBeNull();
   });
 
-  it("moves a card down and keeps what was typed in it", () => {
+  it("moves a card one place later and keeps what was typed in it", () => {
     renderFormWithTwoCabang();
     const firstTitle = within(categoryCards()[0]!).getByLabelText(
       labelWithMarker("Nama cabang", "wajib"),
     );
     fireEvent.change(firstTitle, { target: { value: "Cabang pertama" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Turunkan cabang 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Geser cabang ke kanan" }));
 
     const titles = screen
       .getAllByLabelText(labelWithMarker("Nama cabang", "wajib"))
@@ -192,6 +206,45 @@ describe("the cabang cards", () => {
     fireEvent.change(cabangTitle(), { target: { value: "Poster remaja" } });
     fireEvent.change(lombaTitle, { target: { value: "Lomba Desain Nasional" } });
     expect(cabangTitle().value).toBe("Poster remaja");
+  });
+});
+
+describe("the cabang card, drawn as the competition editor draws it", () => {
+  it("adds a cabang from the plus button on the heading's line and opens the new one", () => {
+    renderForm();
+    const heading = screen.getByRole("heading", { name: "Detail lomba" });
+    const addButton = screen.getByRole("button", { name: ADD_CABANG });
+    expect(heading.closest(".cabang-card-heading")?.contains(addButton)).toBe(true);
+
+    fireEvent.click(addButton);
+
+    expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    expect(screen.getByText("2/20")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cabang 2" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("picks the topics of a cabang from the list with a search box, and sends them in order", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ repost: { id: "repost-1" } }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+    const card = within(categoryCards()[0]!);
+
+    expect(card.getByRole("combobox", { name: /^Topik/ })).toBeTruthy();
+    expect(card.queryByRole("checkbox", { name: "Esai" })).toBeNull();
+    fireEvent.click(card.getByRole("option", { name: "Esai", hidden: true }));
+    fireEvent.click(card.getByRole("option", { name: "Hukum", hidden: true }));
+
+    expect(card.getByText("2/5")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).categories[0].topics).toEqual(["essay", "law"]);
   });
 });
 
@@ -217,10 +270,10 @@ describe("the fee of a cabang", () => {
   it("lets only the last wave run until the close and adds up to five waves", () => {
     renderForm();
     fireEvent.click(screen.getByRole("radio", { name: /Berbayar/ }));
-    const untilClose = () => screen.getAllByLabelText("sampai pendaftaran ditutup");
+    const untilClose = () => screen.getAllByText("sampai pendaftaran ditutup");
 
     expect(untilClose()).toHaveLength(1);
-    expect((untilClose()[0] as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText(labelWithMarker("Sampai tanggal 1", "wajib"))).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Tambah gelombang" }));
 
@@ -368,7 +421,8 @@ describe("saving a new repost", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/admin/reposts/repost-1"));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(routerReplace).not.toHaveBeenCalled();
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(url).toBe(API_PATH);
@@ -402,6 +456,7 @@ describe("saving a new repost", () => {
     const link = screen.getByRole("link", { name: "Lihat listing" });
     expect(link.getAttribute("href")).toBe("/competitions/info-lomba/lomba-ada");
     expect(routerPush).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
   });
 
   it("shows the server's sentence when the link was removed", async () => {
@@ -434,7 +489,7 @@ describe("saving a new repost", () => {
       ),
     );
     renderForm({ title: "Lomba Desain Poster Nasional" });
-    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang" }));
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
@@ -476,6 +531,7 @@ const renderPosterForm = (options: {
     <UIPrimitivesProvider>
       <PageTransitionProvider>
         <RepostForm
+          heading={status === "new" ? "Repost baru" : "Lomba Desain Poster"}
           competitionId={status === "new" ? null : "repost-1"}
           status={status}
           initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Desain Poster", ...values }}
@@ -584,9 +640,19 @@ describe("posting as a workspace", () => {
     expect(bodyOf(0).organizerDisplayName).toBe(WORKSPACE.displayName);
   });
 
-  it("sends no postAsInstitutionId while the first option is chosen", async () => {
+  it("sends a null postAsInstitutionId while the poster's own account is chosen", async () => {
     fetchMock.mockResolvedValue(okResponse());
     renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }) });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).postAsInstitutionId).toBeNull();
+  });
+
+  it("sends no postAsInstitutionId from a form without workspaces", async () => {
+    fetchMock.mockResolvedValue(okResponse());
+    renderPosterForm({ poster: posterOf({ postAsOptions: [] }) });
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
@@ -594,13 +660,17 @@ describe("posting as a workspace", () => {
     expect(bodyOf(0)).not.toHaveProperty("postAsInstitutionId");
   });
 
-  it("the select is absent without workspaces and on a saved draft", () => {
+  it("the select is absent without workspaces and on a published repost, and stays on a draft", () => {
     renderPosterForm({ poster: posterOf({ postAsOptions: [] }), status: "new" });
     expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
     cleanup();
 
-    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "draft" });
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "published" });
     expect(screen.queryByRole("combobox", { name: /^Posting sebagai/ })).toBeNull();
+    cleanup();
+
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "draft" });
+    expect(screen.getByRole("combobox", { name: /^Posting sebagai/ })).toBeTruthy();
     cleanup();
 
     renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }), status: "new" });
@@ -675,11 +745,11 @@ describe("the refusal a forbidden save shows", () => {
 
     const refusal = await toRefusal(response, "Gagal menyimpan.");
 
-    expect(refusal.message).toBe("Kamu tidak punya akses untuk mengubah repost ini.");
+    expect(refusal.message).toBe("Anda tidak punya akses untuk mengubah repost ini.");
   });
 });
 
-const READ_BUTTON_NAME = "Isi dari postingan";
+const READ_BUTTON_NAME = "Isian AI";
 const READING_HEADING = "Hasil baca postingan";
 const UPLOAD_URL = "https://storage.example/reading-document";
 
@@ -719,6 +789,7 @@ const renderSavedStaffForm = (values: Partial<RepostFormValues> = {}) =>
     <UIPrimitivesProvider>
       <PageTransitionProvider>
         <RepostForm
+          heading="Repost tersimpan"
           competitionId="repost-1"
           status="draft"
           initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
@@ -781,12 +852,12 @@ const sourceFieldValues = (): Record<string, string> => {
   );
 };
 
-describe("the Isi dari postingan control", () => {
-  it("is absent before the first save and says it can be used after the first draft is saved", () => {
+describe("the Isian AI control", () => {
+  it("is offered on a new form, with no line about saving a draft first", () => {
     renderForm();
 
-    expect(screen.queryByRole("button", { name: READ_BUTTON_NAME })).toBeNull();
-    expect(screen.getByText("Bisa dipakai setelah draf pertama tersimpan.")).toBeTruthy();
+    expect(readButton()).toBeTruthy();
+    expect(screen.queryByText(/setelah draf pertama tersimpan/)).toBeNull();
   });
 
   it("is offered on a saved repost with the privacy line and a link to the privacy page", () => {
@@ -1146,7 +1217,7 @@ describe("the Isi dari postingan control", () => {
     );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(websiteInput().getAttribute("aria-invalid")).toBe("true");
-    expect(websiteInput().getAttribute("aria-describedby")).toBe(error.id);
+    expect(websiteInput().getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
     expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
 
     fireEvent.change(websiteInput(), { target: { value: "https://lomba.example.org/" } });
@@ -1226,7 +1297,7 @@ describe("the copy of every reading and upload address refusal", () => {
       "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
     ],
     ["repost_already_taken_down", 409, "Repost ini sudah diturunkan."],
-    ["repost_email_not_confirmed", 403, "Konfirmasi email kamu dulu sebelum melanjutkan."],
+    ["repost_email_not_confirmed", 403, "Konfirmasi email Anda dulu sebelum melanjutkan."],
     ["host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba."],
     ["repost_storage_unavailable", 503, "Unggahan berkas sedang tidak tersedia. Coba lagi nanti."],
     ["repost_not_found", 404, "Repost tidak ditemukan."],
@@ -1563,23 +1634,27 @@ describe("using what the reading found", () => {
 });
 
 describe("the repost cabang card next to the hosted one", () => {
-  it("keeps the repost cabang card as it was", () => {
+  it("keeps the repost cabang card as it was, with arrows for the order on the tab row", () => {
     renderFormWithTwoCabang();
     const card = within(categoryCards()[0]!);
+    const tabRow = within(screen.getByRole("tablist", { name: "Cabang lomba" }).parentElement!);
 
     fireEvent.click(card.getByRole("radio", { name: /Berbayar/ }));
 
+    expect(card.queryByRole("button", { name: /^Geser cabang/ })).toBeNull();
     expect({
-      moveUp: card.queryByRole("button", { name: "Naikkan cabang 1" }) !== null,
-      moveDown: card.queryByRole("button", { name: "Turunkan cabang 1" }) !== null,
+      moveEarlier: tabRow.queryByRole("button", { name: "Geser cabang ke kiri" }) !== null,
+      moveLater: tabRow.queryByRole("button", { name: "Geser cabang ke kanan" }) !== null,
+      moveWords: card.queryByRole("button", { name: /Naik|Turun/ }),
       feeBasis: card.queryByRole("combobox", { name: /^Biaya dihitung/ }) !== null,
       prizeTotal: card.queryByLabelText(/^Total hadiah \(rupiah\)/) !== null,
       prizeFirst: card.queryByLabelText(/^Hadiah juara 1 \(rupiah\)/) !== null,
       feeChoices: card.getAllByRole("radio").map((choice) => choice.textContent),
       minimumEntries: card.queryByLabelText(/^Minimum peserta/),
     }).toEqual({
-      moveUp: true,
-      moveDown: true,
+      moveEarlier: true,
+      moveLater: true,
+      moveWords: null,
       feeBasis: true,
       prizeTotal: true,
       prizeFirst: true,
@@ -1593,7 +1668,7 @@ describe("a repost with one cabang", () => {
   it("shows no cabang wording", () => {
     renderForm({ title: "Lomba Desain Poster" });
 
-    expect(wordingWithCabang()).toEqual(["Tambah cabang"]);
+    expect(wordingWithCabang()).toEqual([ADD_CABANG]);
     const card = within(categoryCards()[0]!);
     expect(categoryCards()[0]!.getAttribute("aria-label")).toBe("Detail lomba");
     expect(card.getByLabelText(/^Deskripsi singkat/)).toBeTruthy();
@@ -1604,8 +1679,9 @@ describe("a repost with one cabang", () => {
     renderFormWithTwoCabang({ title: "Lomba Desain Poster" });
 
     expect(screen.getByRole("heading", { name: "Cabang lomba" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cabang 1" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cabang 2" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Cabang 1" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Cabang 2" })).toBeTruthy();
     expect(screen.getByText(CABANG_DATE_HELP)).toBeTruthy();
   });
 
@@ -1621,11 +1697,15 @@ describe("a repost with one cabang", () => {
       labelWithMarker("Nama cabang", "wajib"),
     );
     fireEvent.change(firstTitle, { target: { value: "Poster remaja" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Cabang 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus cabang" }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/admin/reposts/repost-1"));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body.categories).toHaveLength(1);
@@ -1681,5 +1761,573 @@ describe("a publish the server refuses as incomplete", () => {
     const [publishUrl, publishInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(publishUrl).toBe("/api/v1/reposts/repost-1/publish");
     expect(publishInit.method).toBe("POST");
+  });
+});
+
+describe("the help texts of the repost form's fields", () => {
+  it.each([
+    "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
+    "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.",
+    CABANG_DATE_HELP,
+  ])("keeps %j in an info bubble beside its label, not as a paragraph", (helpText) => {
+    renderFormWithTwoCabang();
+
+    const help = screen.getByText(helpText);
+    expect(help.closest(".info-hint")).not.toBeNull();
+    expect(help.closest(".form-help")).toBeNull();
+  });
+
+  it("names the bubble of a field as the description of its input", () => {
+    renderForm();
+
+    const input = screen.getByLabelText(/Akun sumber/);
+    const bubble = screen.getByText(
+      "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
+    );
+    expect(input.getAttribute("aria-describedby")).toBe(bubble.id);
+  });
+});
+
+const CREATED_ID = "repost-1";
+const EDIT_ADDRESS = `/admin/reposts/${CREATED_ID}`;
+const NOTHING_TO_SAVE = "Belum ada isian yang bisa disimpan.";
+const CHOOSER_BACK = { href: "/tambah-lomba", label: "Kembali ke Tambah lomba" };
+
+const createdResponse = () => jsonResponse(201, { repost: { id: CREATED_ID } });
+
+const linkExistsResponse = () =>
+  jsonResponse(409, {
+    error: {
+      code: "repost_link_exists",
+      message: "x",
+      details: { listingPath: "/competitions/info-lomba/lomba-ada" },
+    },
+  });
+
+const renderStaffForm = (options: {
+  status: RepostFormStatus;
+  values?: Partial<RepostFormValues>;
+  back?: { href: string; label: string };
+}) =>
+  render(
+    <UIPrimitivesProvider>
+      <PageTransitionProvider>
+        <RepostForm
+          heading={options.status === "new" ? "Repost baru" : "Lomba Esai"}
+          competitionId={options.status === "new" ? null : CREATED_ID}
+          status={options.status}
+          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...options.values }}
+          apiBasePath={API_PATH}
+          listHref="/admin/reposts"
+          editHrefBase="/admin/reposts"
+          back={options.back}
+        />
+      </PageTransitionProvider>
+    </UIPrimitivesProvider>,
+  );
+
+const imageInput = () => document.getElementById("repost-image-input") as HTMLInputElement;
+
+const pngFile = () => new File([new Uint8Array(10)], "poster.png", { type: "image/png" });
+
+describe("a new form creates its draft when it is first needed", () => {
+  let replaceState: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    replaceState = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    replaceState.mockRestore();
+  });
+
+  it("saves nothing from an empty form, for Simpan and for Tayangkan", async () => {
+    renderForm({ sourceTakenOn: "2026-12-16" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText(NOTHING_TO_SAVE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+
+    await waitFor(() => expect(screen.getAllByText(NOTHING_TO_SAVE)).toHaveLength(2));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Hapus draf" })).toBeNull();
+  });
+
+  it("offers Tayangkan on a new form and publishes the draft it has just created", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/publish`]: () => okResponse(),
+    });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/admin/reposts"));
+    expect(requestedUrls()).toEqual([API_PATH, `${API_PATH}/${CREATED_ID}/publish`]);
+    expect(bodyOf(0).title).toBe("Lomba Desain Poster Nasional");
+  });
+
+  it("keeps the draft of a refused publish, so the next Simpan changes it and creates no second one", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/publish`]: () =>
+        jsonResponse(400, {
+          error: {
+            code: "repost_publish_incomplete",
+            message: "Lengkapi isian yang wajib diisi.",
+            details: { fields: ["sourceAccount"] },
+          },
+        }),
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
+    });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+    expect(await screen.findByText("Lengkapi isian yang wajib diisi.")).toBeTruthy();
+    expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
+    expect(screen.getByRole("button", { name: "Hapus draf" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(requestedUrls()).toEqual([
+      API_PATH,
+      `${API_PATH}/${CREATED_ID}/publish`,
+      `${API_PATH}/${CREATED_ID}`,
+    ]);
+    expect(fetchMock.mock.calls[2]![1]).toMatchObject({ method: "PATCH" });
+  });
+
+  it("creates the draft before the first reading and files the reading under it", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderForm({ title: "Lomba Esai Nasional", sourceTakenOn: "2026-12-16" });
+
+    fireEvent.click(readButton());
+
+    await readingPanel();
+    expect(requestedUrls()).toEqual([API_PATH, `${API_PATH}/${CREATED_ID}/reading`]);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "POST" });
+    expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Hapus draf" })).toBeTruthy();
+  });
+
+  it("lets Isian AI start before a Judul and keeps the page titled Repost baru", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderForm({ sourceTakenOn: "2026-12-16" });
+
+    fireEvent.click(readButton());
+
+    await readingPanel();
+    expect(requestedUrls()).toEqual([API_PATH, `${API_PATH}/${CREATED_ID}/reading`]);
+    expect(bodyOf(0).title).toBe("");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Repost baru");
+  });
+
+  it("refuses Simpan and Tayangkan without a Judul and sends nothing", () => {
+    renderForm({ sourceAccount: "@panitia" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+
+    expect(screen.getAllByText("Judul wajib diisi.").length).toBeGreaterThan(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("deletes the unnamed draft a reading made when the form is left without a Judul", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+      [`${API_PATH}/${CREATED_ID}`]: () => new Response(null, { status: 204 }),
+    });
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Buang perubahan" }),
+    );
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith(CHOOSER_BACK.href));
+    const deleteCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === `${API_PATH}/${CREATED_ID}`,
+    ) as [string, RequestInit];
+    expect(deleteCall[1].method).toBe("DELETE");
+  });
+
+  it("shows the saved Judul as the page title once Simpan stored the new draft", async () => {
+    answerByUrl({ [API_PATH]: createdResponse });
+    renderForm({ title: "Lomba Esai Nasional" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Repost baru");
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Lomba Esai Nasional");
+  });
+
+  it("asks for no reading when the draft is refused, and shows why on the form", async () => {
+    answerByUrl({ [API_PATH]: linkExistsResponse });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(readButton());
+
+    expect(await screen.findByText("Lomba ini sudah ada di Lombakita.")).toBeTruthy();
+    expect(requestedUrls()).toEqual([API_PATH]);
+    expect(replaceState).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Hapus draf" })).toBeNull();
+  });
+
+  it("creates the draft before the first image and attaches the image to it", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/image-upload-url`]: () =>
+        jsonResponse(200, { uploadUrl: UPLOAD_URL, fileKey: "key-1" }),
+      [UPLOAD_URL]: () => new Response(null, { status: 200 }),
+      [`${API_PATH}/${CREATED_ID}/images`]: () =>
+        jsonResponse(201, { image: { id: "image-1", previewUrl: null } }),
+    });
+    renderForm({ title: "Lomba Esai Nasional", sourceTakenOn: "2026-12-16" });
+    expect(screen.queryByText(/setelah draf pertama tersimpan/)).toBeNull();
+
+    fireEvent.change(imageInput(), { target: { files: [pngFile()] } });
+
+    expect(await screen.findByText("1 dari 10 gambar")).toBeTruthy();
+    expect(requestedUrls()).toEqual([
+      API_PATH,
+      `${API_PATH}/${CREATED_ID}/image-upload-url`,
+      UPLOAD_URL,
+      `${API_PATH}/${CREATED_ID}/images`,
+    ]);
+    expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
+  });
+
+  it("uploads no image when the draft is refused", async () => {
+    answerByUrl({ [API_PATH]: linkExistsResponse });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.change(imageInput(), { target: { files: [pngFile()] } });
+
+    expect(await screen.findByText("Lomba ini sudah ada di Lombakita.")).toBeTruthy();
+    expect(requestedUrls()).toEqual([API_PATH]);
+    expect(screen.getByText("0 dari 10 gambar")).toBeTruthy();
+  });
+
+  it("creates one draft when a reading and Simpan are pressed together", async () => {
+    let answerCreation!: (response: Response) => void;
+    const creation = new Promise<Response>((resolve) => {
+      answerCreation = resolve;
+    });
+    answerByUrl({
+      [API_PATH]: () => creation,
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(readButton());
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    answerCreation(createdResponse());
+
+    await readingPanel();
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    expect(requestedUrls().filter((url) => url === API_PATH)).toHaveLength(1);
+  });
+
+  const DRAFT_ADDRESS = "/admin/reposts/0b9f6c1e-52a4-4d3b-9c7e-1f2a3b4c5d6e";
+
+  it("loads the draft's own page when a new form comes back under the draft's address", () => {
+    window.history.pushState(null, "", DRAFT_ADDRESS);
+    try {
+      renderForm({ sourceTakenOn: "2026-12-16" });
+
+      expect(routerRefresh).toHaveBeenCalled();
+    } finally {
+      window.history.pushState(null, "", "/");
+    }
+  });
+
+  it("reloads nothing for a new form at its own address, or for the form of a draft", () => {
+    renderForm({ sourceTakenOn: "2026-12-16" });
+    window.history.pushState(null, "", DRAFT_ADDRESS);
+    try {
+      renderStaffForm({ status: "draft" });
+
+      expect(routerRefresh).not.toHaveBeenCalled();
+    } finally {
+      window.history.pushState(null, "", "/");
+    }
+  });
+
+  it("stays on the form after Simpan, so a reading still running is not lost", async () => {
+    let answerReading!: (response: Response) => void;
+    const reading = new Promise<Response>((resolve) => {
+      answerReading = resolve;
+    });
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => reading,
+    });
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+
+    fireEvent.click(readButton());
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    answerReading(jsonResponse(200, readingResultOf()));
+
+    await readingPanel();
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("sends what was typed while the draft was being created, when Simpan is pressed", async () => {
+    let answerCreation!: (response: Response) => void;
+    const creation = new Promise<Response>((resolve) => {
+      answerCreation = resolve;
+    });
+    answerByUrl({
+      [API_PATH]: () => creation,
+      [`${API_PATH}/${CREATED_ID}`]: () => okResponse(),
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderForm({ title: "Judul awal", sourceTakenOn: "2026-12-16" });
+
+    fireEvent.click(readButton());
+    fireEvent.change(screen.getByLabelText(labelWithMarker("Judul", "wajib")), {
+      target: { value: "Judul yang diketik belakangan" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    answerCreation(createdResponse());
+
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    const savedCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === `${API_PATH}/${CREATED_ID}`,
+    ) as [string, RequestInit];
+    expect(savedCall[1].method).toBe("PATCH");
+    expect(JSON.parse(String(savedCall[1].body)).title).toBe("Judul yang diketik belakangan");
+    expect(requestedUrls().filter((url) => url === API_PATH)).toHaveLength(1);
+  });
+
+  it("still lets a poster choose who to post as once the draft exists", async () => {
+    answerByUrl({
+      "/api/v1/reposts": createdResponse,
+      [`/api/v1/reposts/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderPosterForm({ poster: posterOf({ postAsOptions: [WORKSPACE] }) });
+    expect(screen.getByRole("combobox", { name: /^Posting sebagai/ })).toBeTruthy();
+
+    fireEvent.click(readButton());
+
+    await readingPanel();
+    expect(screen.getByRole("combobox", { name: /^Posting sebagai/ })).toBeTruthy();
+  });
+});
+
+describe("the back button of the repost form", () => {
+  beforeEach(() => {
+    vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is a plain link to where the form was opened from while a new form is empty", () => {
+    renderStaffForm({ status: "new", values: { sourceTakenOn: "2026-12-16" }, back: CHOOSER_BACK });
+
+    const backLink = screen.getByRole("link", { name: CHOOSER_BACK.label });
+    expect(backLink.getAttribute("href")).toBe(CHOOSER_BACK.href);
+    expect(screen.queryByRole("button", { name: CHOOSER_BACK.label })).toBeNull();
+  });
+
+  it("leads to the list when the page names no other place", () => {
+    renderStaffForm({ status: "draft", values: { title: "Lomba Esai" } });
+
+    const backLink = screen.getByRole("link", { name: "Kembali ke daftar repost" });
+    expect(backLink.getAttribute("href")).toBe("/admin/reposts");
+  });
+
+  it("saves a typed new form as a draft and then leaves", async () => {
+    answerByUrl({ [API_PATH]: createdResponse });
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith(CHOOSER_BACK.href));
+    expect(requestedUrls()).toEqual([API_PATH]);
+    expect(bodyOf(0).title).toBe("Lomba Esai Nasional");
+    expect(screen.getByText("Repost tersimpan sebagai draf.")).toBeTruthy();
+  });
+
+  it("stays on the form when the draft it would keep is refused", async () => {
+    answerByUrl({ [API_PATH]: linkExistsResponse });
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+
+    expect(await screen.findByText("Lomba ini sudah ada di Lombakita.")).toBeTruthy();
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("saves the changes of a draft before leaving to the list", async () => {
+    answerByUrl({ [`${API_PATH}/${CREATED_ID}`]: () => okResponse() });
+    renderStaffForm({ status: "draft", values: { title: "Lomba Esai" } });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/admin/reposts"));
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "PATCH" });
+    expect(bodyOf(0).title).toBe("Lomba Esai Nasional");
+  });
+
+  it("is a plain link again once a draft's changes are saved", async () => {
+    answerByUrl({ [`${API_PATH}/${CREATED_ID}`]: () => okResponse() });
+    renderStaffForm({ status: "draft", values: { title: "Lomba Esai" } });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+    expect(screen.queryByRole("link", { name: "Kembali ke daftar repost" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByRole("link", { name: "Kembali ke daftar repost" })).toBeTruthy();
+  });
+
+  it("asks before dropping the changes of a published repost and saves nothing", () => {
+    renderStaffForm({ status: "published", values: { title: "Lomba Esai" } });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(dialog.getByText("Keluar tanpa menyimpan?")).toBeTruthy();
+    expect(routerPush).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Buang perubahan" }));
+
+    expect(routerPush).toHaveBeenCalledWith("/admin/reposts");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stays when the question about a published repost is dismissed", () => {
+    renderStaffForm({ status: "published", values: { title: "Lomba Esai" } });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Tetap di sini" }),
+    );
+
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("asks before dropping a new form that has no Judul, since no draft is kept without one", () => {
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@panitia" } });
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Buang perubahan" }),
+    );
+
+    expect(routerPush).toHaveBeenCalledWith(CHOOSER_BACK.href);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("tells the user a Judul is needed to save when the form is left without one", () => {
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@panitia" } });
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(
+      dialog.getByText(
+        "Judul wajib diisi untuk menyimpan. Isian di halaman ini akan hilang jika Anda keluar.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("keeps the plain unsaved changes sentence when a Judul is there", () => {
+    renderStaffForm({ status: "published", values: { title: "Lomba Esai" } });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(
+      dialog.getByText(
+        "Perubahan di halaman ini belum tersimpan dan akan hilang jika Anda keluar.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("removing a cabang of a published repost", () => {
+  const openSecondCabang = () => fireEvent.click(screen.getByRole("tab", { name: "Cabang 2" }));
+
+  const renderPublishedWithTwoCabang = () =>
+    renderStaffForm({
+      status: "published",
+      values: { title: "Lomba Esai", categories: [emptyCategory(), emptyCategory()] },
+    });
+
+  it("asks first and removes the cabang only after the confirmation", () => {
+    renderPublishedWithTwoCabang();
+    openSecondCabang();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(
+      dialog.getByText("Cabang ini hilang dari halaman publik setelah Anda menekan Simpan."),
+    ).toBeTruthy();
+    expect(categoryCards()).toHaveLength(2);
+    fireEvent.click(dialog.getByRole("button", { name: "Hapus cabang" }));
+
+    expect(categoryCards()).toHaveLength(1);
+  });
+
+  it("keeps the cabang when the confirmation is dismissed", () => {
+    renderPublishedWithTwoCabang();
+    openSecondCabang();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Batal" }));
+
+    expect(categoryCards()).toHaveLength(2);
+  });
+
+  it("offers no removal of the last cabang", () => {
+    renderStaffForm({ status: "published", values: { title: "Lomba Esai" } });
+
+    expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
+  });
+
+  it("asks on a draft too, with what is lost", () => {
+    renderStaffForm({
+      status: "draft",
+      values: { categories: [emptyCategory(), emptyCategory()] },
+    });
+    openSecondCabang();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus cabang 2" }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(dialog.getByText("Semua isian cabang ini ikut terhapus.")).toBeTruthy();
+    expect(categoryCards()).toHaveLength(2);
+    fireEvent.click(dialog.getByRole("button", { name: "Hapus cabang" }));
+
+    expect(categoryCards()).toHaveLength(1);
   });
 });

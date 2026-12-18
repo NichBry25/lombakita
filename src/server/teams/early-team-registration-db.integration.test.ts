@@ -214,8 +214,8 @@ const seedCompetition = async (
     .values({
       institutionId: institution!.id,
       slug: `early-comp-${id}`,
-      title: `Kompetisi tim ${id}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba tim ${id}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "team",
       location: "online",
       audience: ["umum"],
@@ -251,7 +251,7 @@ const seedCompetition = async (
     competition!.id,
     {
       id: null,
-      title: `Kompetisi tim ${id}`,
+      title: `Lomba tim ${id}`,
       registrationEnd: dateAndTimeOf(competition!.registrationEndAt, true),
       submissionDeadline: dateAndTimeOf(competition!.eventEndAt, true),
       audience: ["umum"],

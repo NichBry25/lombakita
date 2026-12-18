@@ -75,7 +75,7 @@ describe("the team section's refusals", () => {
             JSON.stringify({
               error: {
                 code: "registration_payment_unavailable",
-                message: "Kompetisi ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+                message: "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
               },
             }),
             { status: 409, headers: { "content-type": "application/json" } },
@@ -83,11 +83,11 @@ describe("the team section's refusals", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(
-        "Penyelenggara kompetisi ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
+        "Penyelenggara lomba ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
       ),
     ).toBeTruthy();
   });
@@ -105,11 +105,11 @@ describe("the team section's refusals", () => {
     renderTeam(CAPTAIN);
     stubRefusal("team_member_host_of_competition", 422);
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(
-        "Tim ini memiliki anggota yang merupakan pemilik atau staf penyelenggara kompetisi ini, jadi tim belum dapat didaftarkan. Keluarkan anggota tersebut, lalu daftarkan tim lagi.",
+        "Tim ini memiliki anggota yang merupakan pemilik atau staf penyelenggara lomba ini, jadi tim belum dapat didaftarkan. Keluarkan anggota tersebut, lalu daftarkan tim lagi.",
       ),
     ).toBeTruthy();
   });
@@ -118,11 +118,11 @@ describe("the team section's refusals", () => {
     renderTeam(CAPTAIN);
     stubRefusal("institution_suspended", 403);
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(
-        "Penyelenggara kompetisi ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
+        "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
       ),
     ).toBeTruthy();
   });
@@ -156,7 +156,7 @@ describe("the team section's refusals", () => {
 
     expect(
       await screen.findByText(
-        "Anda pemilik atau staf penyelenggara kompetisi ini, jadi tidak dapat ikut mendaftar.",
+        "Anda pemilik atau staf penyelenggara lomba ini, jadi tidak dapat ikut mendaftar.",
       ),
     ).toBeTruthy();
   });
@@ -165,7 +165,7 @@ describe("the team section's refusals", () => {
     renderTeam(CAPTAIN);
     stubRefusal("competition_frozen", 409);
 
-    fireEvent.click(screen.getByRole("button", { name: "Daftarkan tim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
 
     expect(
       await screen.findByText(COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen),

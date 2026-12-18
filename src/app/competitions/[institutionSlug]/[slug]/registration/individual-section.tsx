@@ -2,7 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Feedback, FormField, FormLabel, FormTextareaWithLimit } from "@/components/ui";
+import {
+  Button,
+  Feedback,
+  FormField,
+  FormLabel,
+  FormTextareaWithLimit,
+  InfoHint,
+} from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import {
   SESSION_MISMATCH_CODE,
@@ -52,18 +59,18 @@ const TEAM_ROW_CANCEL_MESSAGE =
   "Pendaftaran ini terdaftar sebagai tim. Hanya ketua tim yang dapat membatalkan pendaftaran tim, lewat bagian Tim di halaman ini.";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  competition_not_published: "Kompetisi tidak tersedia untuk pendaftaran.",
-  competition_wrong_mode: "Kompetisi ini hanya menerima pendaftaran tim.",
+  competition_not_published: "Lomba tidak tersedia untuk pendaftaran.",
+  competition_wrong_mode: "Lomba ini hanya menerima pendaftaran tim.",
   registration_deadline_passed: "Batas waktu pendaftaran telah terlewat.",
   registration_category_required: "Pilih cabang lomba yang ingin diikuti.",
   registration_category_not_found: "Cabang tidak ditemukan di lomba ini.",
   cabang_cancelled: "Cabang ini dibatalkan penyelenggara.",
   registration_already_exists:
-    "Anda sudah pernah mendaftar untuk kompetisi ini. Pendaftaran ulang tidak tersedia.",
+    "Anda sudah pernah mendaftar untuk lomba ini. Pendaftaran ulang tidak tersedia.",
   registration_host_of_competition: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   institution_suspended: INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
   ...COMPETITION_FREEZE_REFUSAL_COPY,
-  competition_not_found: "Kompetisi tidak ditemukan.",
+  competition_not_found: "Lomba tidak ditemukan.",
   registration_not_found: "Pendaftaran tidak ditemukan.",
   registration_not_owner: "Anda tidak dapat membatalkan pendaftaran orang lain.",
   registration_wrong_status: "Pendaftaran ini sudah dibatalkan.",
@@ -74,11 +81,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   // in force. All three collapse to one code server-side so none of them leaks, and none of them is
   // the candidate's to fix. A generic "coba lagi" message would invite a retry that cannot succeed.
   registration_payment_unavailable:
-    "Penyelenggara kompetisi ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
+    "Penyelenggara lomba ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
   cancellation_not_supported_for_paid:
     "Pendaftaran tidak dapat dibatalkan setelah bukti transfer dikirim.",
   cancellation_disabled_by_institution:
-    "Penyelenggara tidak mengizinkan pembatalan untuk kompetisi ini.",
+    "Penyelenggara tidak mengizinkan pembatalan untuk lomba ini.",
   cancellation_window_closed: "Batas waktu pembatalan telah terlewat.",
   [SESSION_MISMATCH_CODE]: SESSION_MISMATCH_MESSAGE,
 };
@@ -238,7 +245,6 @@ export function IndividualRegistrationSection({
       onClick={handleRegister}
       loading={loading}
       disabled={ctaState !== "open"}
-      className="registration-primary-action"
       variant="primary"
       size="lg"
     >
@@ -254,65 +260,59 @@ export function IndividualRegistrationSection({
     ? TEAM_ROW_CANCEL_MESSAGE
     : "Pendaftaran tidak dapat dibatalkan sendiri setelah bukti transfer dikirim. Hubungi penyelenggara jika ada kekeliruan.";
 
-  return (
-    <section className="content-section registration-path-card">
-      <div className="section-heading">
-        <div>
-          <h2>Individu</h2>
-        </div>
-      </div>
+  const isConfirmed = registration?.status === "confirmed";
+  const isCancelled = registration?.status === "cancelled";
+  // Any other state, a pending payment included, keeps the register control as before.
+  const isOtherState = !isConfirmed && !isCancelled;
+  const offersRegister = isOtherState && !registrationWithheld;
 
-      {registration && registration.status === "confirmed" ? (
-        <>
-          <div className="registration-state stack-sm">
+  return (
+    <section className="page-card registration-path-card">
+      <div className="page-card-head">
+        <h2>Individu</h2>
+        <div className="page-card-head-action">
+          {isConfirmed ? (
             <span className="status-badge" data-status="open">
               Terdaftar
             </span>
-            {cancelWithheld ? null : (
-              <div className="stack-xs">
-                <Button onClick={handleCancel} loading={loading} variant="outline" size="sm">
-                  Batalkan pendaftaran
-                </Button>
-                <p className="form-help">Pembatalan tunduk pada kebijakan penyelenggara.</p>
-              </div>
-            )}
-          </div>
-          {/* WITHHELD, not disabled. A disabled cancel button next to a registration the candidate
-              believes they have paid for reads as a permission they might be able to obtain; the
-              rule is that the decision has left their hands, and the sentence says so.
-
-              It stands OUTSIDE the panel above, and has to. The neutral tone paints the inset
-              ground, which is exactly what `.registration-state` paints, so a neutral note placed
-              inside that panel renders background on background and the explanation disappears.
-              The team section's equivalent note sits in `.team-roster`, which sets no background,
-              so it needs no such placement. */}
-          {cancelWithheld ? <Feedback tone="neutral">{cancelWithheldSentence}</Feedback> : null}
-        </>
-      ) : registration && registration.status === "cancelled" ? (
-        <div className="registration-state stack-xs">
-          <span className="status-badge" data-status="closed">
-            Pendaftaran dibatalkan
-          </span>
-          <p className="form-help">
-            {describeRegisterAgain(
-              registerAgainClosedByPaymentProof,
-              ctaState,
-              registrationWithheld,
-            )}
-          </p>
-          {offersRegisterAgain ? registerButton : null}
+          ) : null}
+          {isCancelled ? (
+            <span className="status-badge" data-status="closed">
+              Pendaftaran dibatalkan
+            </span>
+          ) : null}
+          {offersRegister || (isCancelled && offersRegisterAgain) ? registerButton : null}
         </div>
-      ) : registrationWithheld ? (
-        /* Stands where the register control would have been. An empty card is the same failure the
-           withholding exists to avoid: it removes the control and leaves the candidate to work out
-           why on their own. */
+      </div>
+
+      {isConfirmed && !cancelWithheld ? (
+        <div className="registration-card-line">
+          <Button onClick={handleCancel} loading={loading} variant="link" size="sm">
+            Batalkan pendaftaran
+          </Button>
+          <InfoHint text="Pembatalan tunduk pada kebijakan penyelenggara." />
+        </div>
+      ) : null}
+      {/* WITHHELD, not disabled. A disabled cancel button next to a registration the candidate
+          believes they have paid for reads as a permission they might be able to obtain; the rule
+          is that the decision has left their hands, and the sentence says so. */}
+      {isConfirmed && cancelWithheld ? (
+        <Feedback tone="neutral">{cancelWithheldSentence}</Feedback>
+      ) : null}
+      {isCancelled ? (
+        <p className="muted-copy">
+          {describeRegisterAgain(registerAgainClosedByPaymentProof, ctaState, registrationWithheld)}
+        </p>
+      ) : null}
+      {/* Stands where the register control would have been. An empty card is the same failure the
+          withholding exists to avoid: it removes the control and leaves the candidate to work out
+          why on their own. */}
+      {isOtherState && registrationWithheld ? (
         <Feedback tone="neutral">
           Pendaftaran individu belum dapat dibuka selama penyelenggara belum bisa menerima
           pembayaran.
         </Feedback>
-      ) : (
-        registerButton
-      )}
+      ) : null}
     </section>
   );
 }

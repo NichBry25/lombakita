@@ -1168,8 +1168,8 @@ const plantPublishedCompetition = async (
     .values({
       institutionId: workspace.id,
       slug,
-      title: `Kompetisi ${suffix}`,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: `Lomba ${suffix}`,
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "both",
       location: "online",
       audience: ["umum"],
@@ -4033,7 +4033,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         id: competitionId,
         institutionId,
         slug: `deident-${slugPart}-comp-${f.suffix}`,
-        title: `Kompetisi lain ${f.suffix}`,
+        title: `Lomba lain ${f.suffix}`,
         status: "published",
         publishedAt: new Date(),
       });

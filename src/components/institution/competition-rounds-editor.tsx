@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Feedback, FormInput, FormLabel, FormTextarea, IconButton, Panel } from "@/components/ui";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { Feedback } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
+  CompetitionScheduleContext,
   describePartLoadFailure,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import {
+  LinimasaEditorCard,
+  type StageRow,
+} from "@/components/institution/competition-linimasa-editor";
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
@@ -17,23 +22,19 @@ import { PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON } from "@/lib/competitions/
 const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke kompetisi institusi ini.",
+  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
   competition_rounds_invalid_payload:
     "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   competition_rounds_invalid_value:
     "Periksa data tahapan lalu coba lagi. Tanggal selesai tidak boleh sebelum tanggal mulai.",
+  competition_rounds_outside_schedule:
+    "Periksa tanggal tahapan. Setiap tahapan harus berada di antara Pendaftaran tutup dan Acara berakhir.",
   competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
 };
 
 const SAVE_FALLBACK = "Gagal menyimpan tahapan. Coba lagi.";
 
-type RoundRow = {
-  title: string;
-  platformLabel: string;
-  startsAt: string; // datetime-local value ("YYYY-MM-DDTHH:MM")
-  endsAt: string;
-  description: string;
-};
+type RoundRow = StageRow;
 
 type RoundsResponse = {
   rounds: Array<{
@@ -62,13 +63,12 @@ const toIsoOrNull = (localValue: string): string | null => {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
-const emptyRow = (): RoundRow => ({
-  title: "",
-  platformLabel: "",
-  startsAt: "",
-  endsAt: "",
-  description: "",
-});
+// A stage keeps its key while it is edited and saved, so the panel stays on it.
+let stageKeyCount = 0;
+const nextStageKey = (): string => {
+  stageKeyCount += 1;
+  return `stage-${stageKeyCount}`;
+};
 
 const isBlankRound = (row: RoundRow): boolean =>
   [row.title, row.platformLabel, row.startsAt, row.endsAt, row.description].every(
@@ -97,6 +97,11 @@ export const CompetitionRoundsEditor = ({
   expectedUserId: string;
 }) => {
   const { addToast } = useToast();
+  const schedule = useContext(CompetitionScheduleContext);
+  if (schedule === null) {
+    throw new Error("CompetitionRoundsEditor must be used within InstitutionCompetitionEditShell");
+  }
+  const [nowMoment] = useState(() => Date.now());
   const [rows, setRows] = useState<RoundRow[]>([]);
   const [savedRows, setSavedRows] = useState<RoundRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -115,6 +120,7 @@ export const CompetitionRoundsEditor = ({
       }
       const { rounds } = (await response.json()) as RoundsResponse;
       const loadedRows = rounds.map((round) => ({
+        key: nextStageKey(),
         title: round.title,
         platformLabel: round.platformLabel ?? "",
         startsAt: toLocalInputValue(round.startsAt),
@@ -135,8 +141,8 @@ export const CompetitionRoundsEditor = ({
     void loadRounds();
   }, [loadRounds]);
 
-  const updateRow = (index: number, patch: Partial<RoundRow>) => {
-    setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  const updateRow = (key: string, patch: Partial<RoundRow>) => {
+    setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   };
 
   const isDirty = !roundRowsEqual(rows, savedRows);
@@ -182,101 +188,23 @@ export const CompetitionRoundsEditor = ({
 
   useCompetitionEditorPart("rounds", isDirty, saveRounds);
 
+  const stageStatus = isLoading ? (
+    <p className="muted-copy">Memuat tahapan…</p>
+  ) : !hasLoaded ? (
+    <Feedback tone="error">{describePartLoadFailure("rounds")}</Feedback>
+  ) : null;
+
   return (
-    <section className="content-section stack-md">
-      <div className="stack-xs">
-        <h2 className="section-title">Tahapan &amp; linimasa</h2>
-        <p className="form-help">
-          Tambahkan tahapan kompetisi berurutan. Bila kosong, halaman menampilkan jadwal
-          pendaftaran.
-        </p>
-      </div>
-
-      {isLoading ? (
-        <p className="muted-copy">Memuat tahapan…</p>
-      ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("rounds")}</Feedback>
-      ) : (
-        <div className="stack-md">
-          {rows.map((row, index) => (
-            <Panel key={index} className="stack-sm">
-              <div className="form-field">
-                <FormLabel htmlFor={`round-title-${index}`} required>
-                  Nama tahapan
-                </FormLabel>
-                <FormInput
-                  id={`round-title-${index}`}
-                  value={row.title}
-                  maxLength={160}
-                  onChange={(event) => updateRow(index, { title: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`round-platform-${index}`} optional>
-                  Format (mis. Online / Offline)
-                </FormLabel>
-                <FormInput
-                  id={`round-platform-${index}`}
-                  value={row.platformLabel}
-                  maxLength={80}
-                  onChange={(event) => updateRow(index, { platformLabel: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`round-start-${index}`} optional>
-                  Mulai
-                </FormLabel>
-                <FormInput
-                  id={`round-start-${index}`}
-                  type="datetime-local"
-                  value={row.startsAt}
-                  onChange={(event) => updateRow(index, { startsAt: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`round-end-${index}`} optional>
-                  Selesai
-                </FormLabel>
-                <FormInput
-                  id={`round-end-${index}`}
-                  type="datetime-local"
-                  value={row.endsAt}
-                  onChange={(event) => updateRow(index, { endsAt: event.target.value })}
-                />
-              </div>
-              <div className="form-field">
-                <FormLabel htmlFor={`round-desc-${index}`} optional>
-                  Deskripsi
-                </FormLabel>
-                <FormTextarea
-                  id={`round-desc-${index}`}
-                  rows={3}
-                  value={row.description}
-                  maxLength={2000}
-                  onChange={(event) => updateRow(index, { description: event.target.value })}
-                />
-              </div>
-              <IconButton
-                icon="trash"
-                label={`Hapus tahapan ${index + 1}`}
-                variant="outline"
-                className="remove-row-button"
-                onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-              />
-            </Panel>
-          ))}
-
-          <div className="cluster">
-            <IconButton
-              type="button"
-              variant="outline"
-              icon="plus"
-              label="Tambah tahapan"
-              onClick={() => setRows((prev) => [...prev, emptyRow()])}
-            />
-          </div>
-        </div>
-      )}
-    </section>
+    <LinimasaEditorCard
+      schedule={schedule}
+      stages={hasLoaded ? rows : []}
+      newStageKey={nextStageKey}
+      onAddStage={(stage) => setRows((prev) => [...prev, stage])}
+      onChangeStage={updateRow}
+      onRemoveStage={(key) => setRows((prev) => prev.filter((row) => row.key !== key))}
+      nowMoment={nowMoment}
+      canAddStages={hasLoaded}
+      stageStatus={stageStatus}
+    />
   );
 };

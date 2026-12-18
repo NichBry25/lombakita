@@ -104,7 +104,7 @@ export function ChangePasswordForm({ expectedUserId }: ChangePasswordFormProps) 
 
   return (
     <form onSubmit={onSubmit} className="auth-form stack-md">
-      <header className="auth-entry-header">
+      <header className="auth-entry-header" data-align="center">
         <h1>Ubah password</h1>
       </header>
 

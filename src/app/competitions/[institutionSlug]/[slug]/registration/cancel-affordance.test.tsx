@@ -249,10 +249,12 @@ describe("the way in, when the organiser cannot take payment", () => {
     expect(screen.queryByText(/di tombol Daftar di atas/)).toBeNull();
   });
 
-  it("still points at it when that button is really there", () => {
+  it("carries no helper line about the two paths while the form is there, each card says its own", () => {
     renderTeamEntry(false);
 
-    expect(screen.getByText(/di tombol Daftar di atas/)).toBeTruthy();
+    expect(screen.queryByText(/di tombol Daftar di atas/)).toBeNull();
+    expect(screen.queryByText(/menerima pendaftaran tim maupun individu/)).toBeNull();
+    expect(screen.getByRole("heading", { name: /^Buat tim/ })).toBeTruthy();
   });
 
   it("OFFERS individual registration while the organiser can still be paid", () => {
@@ -302,29 +304,27 @@ describe("what the withheld cards say instead", () => {
 
 // WHERE THE WITHHELD SENTENCE SITS, which is as load-bearing as whether it renders.
 //
-// The neutral tone paints the inset ground. `.registration-state` paints the same ground, so a
-// neutral note placed inside that panel is background on background and the candidate reads an
-// empty card, which is the state this whole pass exists to remove. Asserted structurally rather
-// than by colour, because jsdom applies no stylesheet and a colour assertion here would pass
-// against anything.
+// The neutral tone paints the inset ground, so a neutral note nested in a filled panel is
+// background on background and the candidate reads an empty card. The note sits straight in the
+// white card. Asserted structurally rather than by colour, because jsdom applies no stylesheet and
+// a colour assertion here would pass against anything.
 describe("where the withheld cancel note is placed", () => {
-  it("keeps the note out of the inset panel it would vanish into", () => {
-    const { container } = renderIndividual(true);
+  it("puts the note straight in the white card, inside no filled panel", () => {
+    renderIndividual(true);
     const note = screen.getByText(WITHHELD_COPY).closest(".feedback");
 
     expect(note).toBeTruthy();
-    expect(container.querySelector(".registration-state")).toBeTruthy();
-    expect(note?.closest(".registration-state")).toBeNull();
+    expect(note?.parentElement?.classList.contains("page-card")).toBe(true);
   });
 
-  it("still keeps the cancel control inside that panel when it is offered", () => {
+  it("puts the offered cancel control on the card's line beside its i icon", () => {
     // The pair. Without it the test above passes against a component that stopped rendering the
-    // panel at all, which would be a different regression wearing the same green.
-    const { container } = renderIndividual(false);
+    // offered control's line at all, which would be a different regression wearing the same green.
+    renderIndividual(false);
     const button = screen.getByRole("button", { name: CANCEL_LABEL });
+    const line = button.closest(".registration-card-line");
 
-    expect(button.closest(".registration-state")).toBe(
-      container.querySelector(".registration-state"),
-    );
+    expect(line).toBeTruthy();
+    expect(line?.querySelector(".info-hint")).toBeTruthy();
   });
 });

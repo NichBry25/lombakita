@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
-  REGISTRATION_CLOSED_FOR_REVIEW_NOTE,
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
@@ -150,10 +149,10 @@ describe("the competition page while the competition is under staff review", () 
 
     expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
     expect(html).toContain(COMPETITION_UNDER_REVIEW_BODY);
-    expect(html).toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
+    expect(html).toContain('aria-label="Pendaftaran ditutup sementara"');
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).toMatch(
-      /<a [^>]*href="\/panduan#pemeriksaan"[^>]*>Apa yang terjadi selama pemeriksaan<\/a>/,
+      /<a [^>]*href="\/panduan#pemeriksaan"[^>]*>(?:<[^>]+>)*Apa yang terjadi selama pemeriksaan(?:<\/[^>]+>)*<\/a>/,
     );
   });
 
@@ -168,7 +167,7 @@ describe("the competition page while the competition is under staff review", () 
 
     expect(html).toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
-    expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
+    expect(html).not.toContain("Ditutup sementara");
   });
 
   it("shows neither on a live competition", async () => {
@@ -176,7 +175,6 @@ describe("the competition page while the competition is under staff review", () 
 
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_TITLE);
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_BODY);
-    expect(html).not.toContain(REGISTRATION_CLOSED_FOR_REVIEW_NOTE);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).not.toContain("Apa yang terjadi selama pemeriksaan");
   });
@@ -192,7 +190,7 @@ describe("the registrant count of the competition page", () => {
 
     const html = await renderPage(CANDIDATE_SESSION);
 
-    expect(html).not.toContain("<p>Terdaftar</p>");
+    expect(html).not.toContain("<dt>Terdaftar</dt>");
     expect(html).not.toContain("7 peserta");
   });
 
@@ -205,7 +203,7 @@ describe("the registrant count of the competition page", () => {
 
     const html = await renderPage(CANDIDATE_SESSION);
 
-    expect(html).toContain("<p>Terdaftar</p>");
+    expect(html).toContain("<dt>Terdaftar</dt>");
     expect(html).toContain("7 peserta");
   });
 });

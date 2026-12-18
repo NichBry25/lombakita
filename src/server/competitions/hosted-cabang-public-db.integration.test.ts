@@ -325,7 +325,7 @@ const createDraft = async (
     {
       institutionSlug: host.institutionSlug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "team",

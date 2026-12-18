@@ -49,6 +49,7 @@ const renderPanel = (uploadsPaused: boolean, overrides: Partial<CandidateDocumen
   render(
     <UIPrimitivesProvider>
       <CandidateDocumentRequestPanel
+        step={1}
         expectedUserId="user-1"
         uploadsPaused={uploadsPaused}
         requests={[requestFixture(overrides)]}
@@ -77,8 +78,8 @@ describe("the document panel while the competition is under staff review", () =>
 
     expect(screen.getAllByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toHaveLength(1);
     expect(screen.getByText("kartu.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pilih berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pilih" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hapus kartu.pdf" })).toBeNull();
     expect(screen.queryByText(OVERDUE_SENTENCE)).toBeNull();
   });
@@ -87,8 +88,8 @@ describe("the document panel while the competition is under staff review", () =>
     renderPanel(false);
 
     expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
-    expect(screen.getByRole("button", { name: "Unggah dokumen" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pilih berkas" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unggah" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pilih" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hapus kartu.pdf" })).toBeTruthy();
   });
 
@@ -97,8 +98,8 @@ describe("the document panel while the competition is under staff review", () =>
 
     expect(screen.getAllByText("Unggahan dokumen ditutup saat acara dimulai.")).toHaveLength(1);
     expect(screen.getByText("kartu.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pilih berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pilih" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hapus kartu.pdf" })).toBeNull();
     expect(screen.queryByText(OVERDUE_SENTENCE)).toBeNull();
   });
@@ -119,9 +120,37 @@ describe("the document panel while the competition is under staff review", () =>
     const file = new File(["isi"], "ktp.pdf", { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [file] } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Unggah dokumen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
 
     const refusal = await screen.findByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE);
     expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
+  });
+});
+
+describe("the candidate's own document files", () => {
+  it("offers Lihat even while uploads are paused, and opens the linked file in a new tab", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ url: "https://r2.example/kartu" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const openMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("open", openMock);
+    renderPanel(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Lihat kartu.pdf" }));
+
+    await vi.waitFor(() =>
+      expect(openMock).toHaveBeenCalledWith(
+        "https://r2.example/kartu",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(calledUrl).toBe("/api/v1/me/document-requests/req-1/files/file-1");
   });
 });

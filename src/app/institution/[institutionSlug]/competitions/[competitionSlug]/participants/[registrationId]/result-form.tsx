@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import type { CompetitionResultStatus } from "@/server/db/schema";
 import type { ResultErrorCode } from "@/server/participants/result-service";
 import { useToast } from "@/components/ui/primitives";
-import { Button, CheckboxField, FormInput, FormLabelText, FormTextarea } from "@/components/ui";
+import {
+  Button,
+  CheckboxField,
+  FormInput,
+  FormLabelText,
+  FormTextarea,
+  Icon,
+} from "@/components/ui";
 import { ENTRANT_RESULT_MESSAGE, OWN_RESULT_MESSAGE } from "@/lib/errors/error-copy";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 
@@ -14,7 +21,7 @@ const RESULT_ERROR_MESSAGES: Partial<Record<ResultErrorCode, string>> = {
   result_registration_cancelled:
     "Pendaftaran ini dibatalkan, jadi hasilnya tidak dapat diterbitkan.",
   result_competition_cancelled:
-    "Kompetisi ini dibatalkan, jadi hasilnya tidak dapat disimpan atau diterbitkan.",
+    "Lomba ini dibatalkan, jadi hasilnya tidak dapat disimpan atau diterbitkan.",
   result_already_published: "Hasil sudah diterbitkan. Batalkan publikasi sebelum mengubahnya.",
   result_label_required: "Simpan label hasil sebagai draf sebelum menerbitkan.",
   result_own_place: OWN_RESULT_MESSAGE,
@@ -55,6 +62,7 @@ export function ResultForm({
   const router = useRouter();
   const { addToast } = useToast();
   const winnerHelpId = useId();
+  const headingId = useId();
   const [label, setLabel] = useState<string>(initialLabel ?? "");
   const [notes, setNotes] = useState<string>(initialNotes ?? "");
   const [isWinner, setIsWinner] = useState<boolean>(initialIsWinner);
@@ -133,56 +141,86 @@ export function ResultForm({
     }
   };
 
-  return (
-    <section className="content-section participant-result-card">
-      <div className="section-heading">
-        <div>
-          <h2>Hasil kompetisi</h2>
+  const teamContext =
+    registrationType === "team" && teamName ? (
+      <p className="participant-team-context">
+        Tim: <span className="team-name">{teamName}</span>
+        {activeMemberCount !== null && (
+          <span className="record-meta">({activeMemberCount} anggota)</span>
+        )}
+        <span className="record-meta">Menerbitkan akan memperbarui semua anggota tim.</span>
+      </p>
+    ) : null;
+
+  if (status === "published") {
+    return (
+      <section className="brand-band palm-block result-block" aria-labelledby={headingId}>
+        <div className="result-block-head">
+          <h2 id={headingId}>Hasil lomba</h2>
+          <span className="result-block-status">
+            <Icon name="check" size="sm" aria-hidden="true" />
+            Dipublikasikan
+          </span>
         </div>
-        <span className="status-badge" data-status={status === "published" ? "open" : "awaiting"}>
-          {status === "published" ? "Dipublikasikan" : "Draf"}
+        {teamContext}
+        <div className="result-block-row">
+          <dl className="result-block-values">
+            <div>
+              <dt>Label hasil</dt>
+              <dd className="result-block-label">{label}</dd>
+            </div>
+            <div>
+              <dt>Catatan hasil</dt>
+              {/* One line: a long note is cut with an ellipsis and read in full on hover. */}
+              <dd className="result-block-note" title={notes || undefined}>
+                {notes || "—"}
+              </dd>
+            </div>
+          </dl>
+          <Button variant="outline" type="button" onClick={handleUnpublish} loading={unpublishing}>
+            Batalkan
+          </Button>
+        </div>
+        {isWinner ? (
+          <p className="result-block-footnote">Tampil sebagai pemenang di halaman publik.</p>
+        ) : null}
+      </section>
+    );
+  }
+
+  return (
+    <section className="page-card participant-result-card" aria-labelledby={headingId}>
+      <div className="page-card-head">
+        <h2 id={headingId}>Hasil lomba</h2>
+        <span className="page-card-head-action">
+          <span className="status-badge" data-status="awaiting">
+            Draf
+          </span>
         </span>
       </div>
 
-      {registrationType === "team" && teamName && (
-        <p className="participant-team-context">
-          Tim: <span className="team-name">{teamName}</span>
-          {activeMemberCount !== null && (
-            <span className="record-meta">({activeMemberCount} anggota)</span>
-          )}
-          {registrationType === "team" && (
-            <span className="record-meta">Menerbitkan akan memperbarui semua anggota tim.</span>
-          )}
-        </p>
-      )}
+      {teamContext}
 
-      <div className="stack-md">
-        <label className="form-field">
-          <FormLabelText required>Label hasil</FormLabelText>
-          <FormInput
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="cth. Juara 1, Finalis, Winner"
-            disabled={status === "published"}
-          />
-          <span className="form-help">Wajib diisi sebelum publikasi.</span>
-        </label>
+      <label className="form-field">
+        <FormLabelText required>Label hasil</FormLabelText>
+        <FormInput
+          type="text"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="cth. Juara 1, Finalis, Winner"
+        />
+        <span className="form-help">Wajib diisi sebelum publikasi.</span>
+      </label>
 
-        <label className="form-field">
-          <FormLabelText optional>Catatan hasil</FormLabelText>
-          <FormTextarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={4}
-            disabled={status === "published"}
-          />
-        </label>
+      <label className="form-field">
+        <FormLabelText optional>Catatan hasil</FormLabelText>
+        <FormTextarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} />
+      </label>
 
+      <div className="form-field">
         <CheckboxField
           checked={isWinner}
           onChange={(e) => setIsWinner(e.target.checked)}
-          disabled={status === "published"}
           aria-describedby={winnerHelpId}
         >
           Tampilkan sebagai pemenang di halaman publik
@@ -190,34 +228,15 @@ export function ResultForm({
         <span className="form-help" id={winnerHelpId}>
           Label hasil dan nama pemenang akan tampil untuk umum.
         </span>
+      </div>
 
-        <div className="record-actions">
-          {status === "draft" && (
-            <>
-              <Button variant="outline" type="button" onClick={handleSaveDraft} loading={saving}>
-                Simpan draf
-              </Button>
-              <Button
-                type="button"
-                onClick={handlePublish}
-                loading={publishing}
-                disabled={!label.trim()}
-              >
-                Terbitkan
-              </Button>
-            </>
-          )}
-          {status === "published" && (
-            <Button
-              variant="outline"
-              type="button"
-              onClick={handleUnpublish}
-              loading={unpublishing}
-            >
-              Batalkan publikasi
-            </Button>
-          )}
-        </div>
+      <div className="card-actions">
+        <Button variant="outline" type="button" onClick={handleSaveDraft} loading={saving}>
+          Simpan
+        </Button>
+        <Button type="button" onClick={handlePublish} loading={publishing} disabled={!label.trim()}>
+          Terbitkan
+        </Button>
       </div>
     </section>
   );

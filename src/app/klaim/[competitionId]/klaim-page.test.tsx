@@ -46,7 +46,7 @@ import RepostClaimPage from "./page";
 
 const COMPETITION_ID = "11111111-1111-4111-8111-111111111111";
 const CLAIMANT_ID = "claimant-1";
-const NOT_CONFIRMED_MESSAGE = "Konfirmasi email kamu dulu sebelum menambahkan lomba.";
+const NOT_CONFIRMED_MESSAGE = "Konfirmasi email Anda dulu sebelum menambahkan lomba.";
 
 const collectElements = (node: ReactNode, found: ReactElement[] = []): ReactElement[] => {
   if (Array.isArray(node)) {

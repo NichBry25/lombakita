@@ -14,15 +14,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const ENTRY_LOCKED_MESSAGE =
-  "Pengumpulan karya sudah ditutup. Karya terakhir yang Anda unggah adalah yang dinilai.";
-const WINDOW_CLOSED_MESSAGE = "Jendela submission belum dibuka atau sudah ditutup.";
+// The card's description says the last upload is the one judged, so the closed line is short.
+const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
+const WINDOW_CLOSED_MESSAGE = "Jendela pengumpulan karya belum dibuka atau sudah ditutup.";
 
 type ShellOverrides = {
   uploadsPaused?: boolean;
   registrationCancelled?: boolean;
   windowOpen?: boolean;
   hasEntry?: boolean;
+  description?: string | null;
 };
 
 const renderShell = ({
@@ -30,10 +31,12 @@ const renderShell = ({
   registrationCancelled = false,
   windowOpen = true,
   hasEntry = true,
+  description = null,
 }: ShellOverrides = {}) =>
   render(
     <UIPrimitivesProvider>
       <SubmissionShell
+        step={1}
         expectedUserId="user-1"
         competitionId="comp-1"
         registrationId="reg-1"
@@ -41,7 +44,9 @@ const renderShell = ({
         registrationCancelled={registrationCancelled}
         uploadsPaused={uploadsPaused}
         initialSubmission={
-          hasEntry ? { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1 } : null
+          hasEntry
+            ? { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1, description }
+            : null
         }
       />
     </UIPrimitivesProvider>,
@@ -53,14 +58,14 @@ describe("the submission shell while the competition is under staff review", () 
 
     expect(screen.getByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
     expect(screen.getByText("karya.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
   });
 
   it("offers the upload step when uploads are not paused", () => {
     renderShell({ uploadsPaused: false });
 
     expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
-    expect(screen.getByRole("button", { name: "Unggah berkas" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unggah" })).toBeTruthy();
   });
 
   it("names an upload refused because the competition is under review", async () => {
@@ -79,7 +84,7 @@ describe("the submission shell while the competition is under staff review", () 
     const file = new File(["%PDF-1.4"], "karya-baru.pdf", { type: "application/pdf" });
 
     fireEvent.change(fileInput, { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "Unggah berkas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
 
     const refusal = await screen.findByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE);
     expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
@@ -116,7 +121,7 @@ describe("the submission shell once the entry window is closed", () => {
 
     expect(screen.getByText(ENTRY_LOCKED_MESSAGE)).toBeTruthy();
     expect(screen.getByText("karya.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah berkas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
   });
 
   it("keeps the plain closed text when there is no entry", () => {
@@ -124,5 +129,92 @@ describe("the submission shell once the entry window is closed", () => {
 
     expect(screen.getByText(WINDOW_CLOSED_MESSAGE)).toBeTruthy();
     expect(screen.queryByText(ENTRY_LOCKED_MESSAGE)).toBeNull();
+  });
+});
+
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("the submission description", () => {
+  it("saves a changed description of the current file with PATCH and Simpan", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, {
+        submission: {
+          fileName: "karya.pdf",
+          fileKey: "entry-key-1",
+          version: 1,
+          description: "Video demo: https://contoh.id/demo",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderShell({ description: null });
+
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Deskripsi/), {
+      target: { value: "  Video demo: https://contoh.id/demo  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await screen.findByText("Deskripsi tersimpan.");
+    const [calledUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(calledUrl).toBe("/api/v1/competitions/comp-1/registrations/reg-1/submission");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({
+      description: "Video demo: https://contoh.id/demo",
+    });
+  });
+
+  it("sends a cleared description as null", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, {
+        submission: { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderShell({ description: "Lama" });
+
+    fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await screen.findByText("Deskripsi tersimpan.");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ description: null });
+  });
+
+  it("shows the description with its http link and markup as text once the window is closed", () => {
+    renderShell({
+      windowOpen: false,
+      description: "Lihat https://contoh.id/demo <b>tebal</b> javascript:alert(1)",
+    });
+
+    const link = screen.getByRole("link", { name: "https://contoh.id/demo" });
+    expect(link.getAttribute("href")).toBe("https://contoh.id/demo");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow ugc");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByText(/<b>tebal<\/b>/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Deskripsi/)).toBeNull();
+  });
+});
+
+describe("the participant's own file", () => {
+  it("opens the file the server links in a new tab", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { url: "https://r2.example/karya" }));
+    const openMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("open", openMock);
+    renderShell({ windowOpen: false });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lihat berkas karya.pdf" }));
+
+    await vi.waitFor(() =>
+      expect(openMock).toHaveBeenCalledWith(
+        "https://r2.example/karya",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(calledUrl).toBe("/api/v1/competitions/comp-1/registrations/reg-1/submission/file");
   });
 });

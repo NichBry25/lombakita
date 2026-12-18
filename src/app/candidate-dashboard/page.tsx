@@ -1,42 +1,50 @@
-import type { ReactNode } from "react";
-import { SecondRoleBanner } from "@/components/auth/second-role-banner";
+import Link from "next/link";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   ButtonLink,
   Card,
   EmptyState,
   Icon,
   IconButtonLink,
-  LinkCard,
   PageHeader,
   PageSection,
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
-import { formatDisplayToken } from "@/lib/text/capitalize";
+import { firstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
-import { getUnverifiedRoles } from "@/server/auth/role-verification";
+import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import {
-  listCandidateIndividualRegistrations,
-  listCandidateTeamRegistrations,
+  listCandidateRegistrationsPage,
+  type CandidateRegistrationListItem,
+  type CandidateRegistrationsPage,
   type IndividualRegistrationSummary,
 } from "@/server/candidate-registrations/candidate-registration-service";
-import { deriveUpcomingDeadlines } from "@/server/candidate-registrations/deadline-utils";
-import { listSavedCompetitions } from "@/server/saved-competitions/saved-competition-service";
+import {
+  deriveUpcomingDeadlines,
+  type UpcomingDeadline,
+} from "@/server/candidate-registrations/deadline-utils";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
+import {
+  listSavedCompetitions,
+  type SavedCompetitionItem,
+} from "@/server/saved-competitions/saved-competition-service";
 import { isSubmissionWindowOpen } from "@/server/submissions/submission-core";
+import { countdownLabelOf, daysFromToday, isNearDeadline } from "./dashboard-dates";
+import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
+import { NearestDeadline } from "./nearest-deadline";
+import { registrationActivityOf } from "./registration-activity";
+import { registrationRowOpenHrefOf } from "./registration-row-links";
+import { RegistrationTable, type DashboardRegistrationRow } from "./registration-table";
+import { registrationTabHrefOf } from "./registrations/[registrationId]/registration-tabs";
 
-const getCandidateRegistrationStatusLabel = (status: string): string => {
-  if (status === "confirmed") return "Terdaftar";
-  if (status === "cancelled") return "Dibatalkan";
-  return formatDisplayToken(status);
-};
+// The summary sentence counts the deadlines of the next two weeks.
+const SUMMARY_WINDOW_DAYS = 14;
+// The dashboard shows this many saved competitions, the ones whose registration closes soonest.
+const SAVED_CARD_COUNT = 4;
+// Saved competitions read to find the soonest; the full list is one link away.
+const SAVED_READ_LIMIT = 50;
 
-const getRegistrationPillStatus = (registrationStatus: string): string | undefined => {
-  if (registrationStatus === "confirmed") return "open";
-  if (registrationStatus === "cancelled") return "closed";
-  return undefined;
-};
-
-const getNextUpcomingDate = (reg: IndividualRegistrationSummary): Date | null => {
-  const now = new Date();
+const getNextUpcomingDate = (reg: IndividualRegistrationSummary, now: Date): Date | null => {
   if (reg.registrationEndAt && reg.registrationEndAt > now) return reg.registrationEndAt;
   if (reg.eventStartAt && reg.eventStartAt > now) return reg.eventStartAt;
   return null;
@@ -46,47 +54,155 @@ const getNextUpcomingDate = (reg: IndividualRegistrationSummary): Date | null =>
 const isSubmissionOpenFor = (reg: IndividualRegistrationSummary): boolean =>
   reg.registrationStatus !== "cancelled" && isSubmissionWindowOpen(reg);
 
-function RegistrationRow({
-  reg,
-  metaLine,
-}: {
-  reg: IndividualRegistrationSummary;
-  metaLine: ReactNode;
-}) {
-  const submissionIsOpen = isSubmissionOpenFor(reg);
-  const registrationPath = `/competitions/${reg.institutionSlug}/${reg.competitionSlug}/registration/`;
-  const registrationHref =
-    reg.cabangTitle !== null ? `${registrationPath}?cabang=${reg.categoryId}` : registrationPath;
+// Each institution's logo key becomes one signed address, shared by every row that shows it.
+const resolveLogoUrls = async (keys: (string | null)[]): Promise<Map<string, string | null>> => {
+  const uniqueKeys = [...new Set(keys.filter((key): key is string => key !== null))];
+  const urls = await Promise.all(uniqueKeys.map((key) => resolveInstitutionMediaUrl(key)));
+  return new Map(uniqueKeys.map((key, index) => [key, urls[index] ?? null]));
+};
 
+const logoUrlOf = (logoUrls: Map<string, string | null>, key: string | null): string | null =>
+  key === null ? null : (logoUrls.get(key) ?? null);
+
+// Every own registration, read page by page so none is left out (DEC-0346: 10 to a page).
+const readEveryOwnRegistration = async (userId: string): Promise<CandidateRegistrationsPage> => {
+  const first = await listCandidateRegistrationsPage(userId, 1);
+  const registrations = [...first.registrations];
+  for (let page = 2; registrations.length < first.total; page += 1) {
+    const next = await listCandidateRegistrationsPage(userId, page);
+    if (next.registrations.length === 0) break;
+    registrations.push(...next.registrations);
+  }
+  return { ...first, registrations };
+};
+
+const teamSubtitleOf = (reg: CandidateRegistrationListItem): string | null => {
+  if (reg.cabangTitle !== null && reg.teamName !== null) {
+    return `${reg.cabangTitle} · ${reg.teamName}`;
+  }
+  return reg.teamName ?? reg.cabangTitle;
+};
+
+const registrationRowOf = (
+  reg: CandidateRegistrationListItem,
+  now: Date,
+  logoUrls: Map<string, string | null>,
+): DashboardRegistrationRow => {
+  const isTeam = reg.registrationType === "team";
+  const activity = registrationActivityOf(reg);
+  return {
+    id: reg.id,
+    kind: isTeam ? "team" : "individual",
+    competitionTitle: reg.competitionTitle,
+    subtitle: isTeam ? teamSubtitleOf(reg) : reg.cabangTitle,
+    teamRole: isTeam ? (reg.isCaptain ? "Kapten" : "Anggota") : null,
+    cancelled: reg.registrationStatus === "cancelled",
+    nextDate: getNextUpcomingDate(reg, now)?.toISOString() ?? null,
+    openHref: registrationRowOpenHrefOf(reg),
+    submissionHref: registrationTabHrefOf(reg.id, "karya"),
+    submissionOpen: isSubmissionOpenFor(reg),
+    logoUrl: logoUrlOf(logoUrls, reg.institutionLogoR2Key),
+    activity: activity ? { label: activity.label, at: activity.at.toISOString() } : null,
+    isNew: reg.unseen,
+  };
+};
+
+const deadlineTitleOf = (deadline: UpcomingDeadline): string =>
+  deadline.cabangTitle !== null
+    ? `${deadline.competitionTitle} · ${deadline.cabangTitle}`
+    : deadline.competitionTitle;
+
+function DeadlineSummary({ deadlines, now }: { deadlines: UpcomingDeadline[]; now: Date }) {
+  const soon = deadlines.filter(
+    (deadline) => daysFromToday(deadline.date, now) <= SUMMARY_WINDOW_DAYS,
+  );
+  const nearest = soon[0];
+  if (!nearest) {
+    return <p className="dashboard-summary">Tidak ada tenggat dalam dua minggu ke depan.</p>;
+  }
   return (
-    <LinkCard
-      as="li"
-      href={registrationHref}
-      title={reg.competitionTitle}
-      trailing={
-        <>
-          <span
-            className="status-badge"
-            data-status={getRegistrationPillStatus(reg.registrationStatus)}
-          >
-            {getCandidateRegistrationStatusLabel(reg.registrationStatus)}
+    <p className="dashboard-summary">
+      Ada <strong>{`${soon.length} tenggat`}</strong> dalam dua minggu ke depan. Yang paling dekat:{" "}
+      <NearestDeadline deadline={nearest} now={now} />.
+    </p>
+  );
+}
+
+const hasActiveDeadline = (item: SavedCompetitionItem, now: Date): boolean =>
+  item.registrationEndAt !== null && item.registrationEndAt > now;
+
+// Soonest registration close first; a saved competition with no active deadline goes last.
+const savedBySoonestClose =
+  (now: Date) =>
+  (first: SavedCompetitionItem, second: SavedCompetitionItem): number => {
+    const firstActive = hasActiveDeadline(first, now);
+    const secondActive = hasActiveDeadline(second, now);
+    if (!firstActive && !secondActive) return 0;
+    if (!firstActive) return 1;
+    if (!secondActive) return -1;
+    return (
+      (first.registrationEndAt as Date).getTime() - (second.registrationEndAt as Date).getTime()
+    );
+  };
+
+function SavedCloseLine({ item, now }: { item: SavedCompetitionItem; now: Date }) {
+  if (!hasActiveDeadline(item, now)) {
+    return <span className="record-meta">Tanpa tenggat aktif</span>;
+  }
+  const closesAt = item.registrationEndAt as Date;
+  const days = daysFromToday(closesAt, now);
+  return (
+    <span className="record-meta">
+      Tutup <LocalDate value={closesAt} format="dayMonthShort" />
+      {" · "}
+      <strong className="saved-card-countdown" data-near={isNearDeadline(days) || undefined}>
+        {countdownLabelOf(days)}
+      </strong>
+    </span>
+  );
+}
+
+function SavedCard({
+  item,
+  logoUrl,
+  now,
+}: {
+  item: SavedCompetitionItem;
+  logoUrl: string | null;
+  now: Date;
+}) {
+  const body = (
+    <>
+      <InstitutionLogoTile logoUrl={logoUrl} />
+      <span className="saved-card-text">
+        <span className="saved-card-title">{item.title}</span>
+        <span className="record-meta">{item.institutionName}</span>
+        {item.savedStatus === "available" ? (
+          <SavedCloseLine item={item} now={now} />
+        ) : (
+          <span className="status-badge" data-status="closed">
+            Tidak tersedia
           </span>
-          <ButtonLink
-            href={`/candidate-dashboard/registrations/${reg.id}`}
-            variant="link"
-            size="sm"
-            leadingIcon={<Icon name={submissionIsOpen ? "upload" : "eye"} size="sm" />}
-          >
-            {submissionIsOpen ? "Kirim karya" : "Lihat karya"}
-          </ButtonLink>
-        </>
-      }
-    >
-      <span className="record-meta">
-        {reg.cabangTitle !== null ? `${reg.cabangTitle} · ` : null}
-        {metaLine}
+        )}
       </span>
-    </LinkCard>
+    </>
+  );
+  if (item.savedStatus !== "available") {
+    return (
+      <Card as="li" className="saved-card">
+        {body}
+      </Card>
+    );
+  }
+  return (
+    <li>
+      <Link
+        className="ui-card saved-card saved-card-link"
+        href={`/competitions/${item.institutionSlug}/${item.slug}`}
+      >
+        {body}
+      </Link>
+    </li>
   );
 }
 
@@ -95,181 +211,70 @@ export default async function CandidateDashboardPage() {
     callbackPath: "/candidate-dashboard",
     missingRoleRedirect: "/auth/verify-role?as=candidate",
   });
+  const now = new Date();
 
-  // Onboarding state, not authorization: drives whether the second-role banner is offered.
-  const unverified = await getUnverifiedRoles(session.user.id);
-  const showRecruiterBanner = unverified.includes("recruiter");
+  const [ownRegistrations, savedResult, profile] = await Promise.all([
+    readEveryOwnRegistration(session.user.id),
+    listSavedCompetitions(session.user.id, { limit: SAVED_READ_LIMIT }),
+    getCandidateProfile(session.user.id),
+  ]);
+  const registrations = ownRegistrations.registrations;
 
-  const [individualRegs, teamRegs, savedResult] = await Promise.all([
-    listCandidateIndividualRegistrations(session.user.id),
-    listCandidateTeamRegistrations(session.user.id),
-    listSavedCompetitions(session.user.id, { limit: 5 }),
+  const upcomingDeadlines = deriveUpcomingDeadlines(registrations, now, Number.POSITIVE_INFINITY);
+  const savedCards = [...savedResult.data]
+    .sort(savedBySoonestClose(now))
+    .slice(0, SAVED_CARD_COUNT);
+
+  const logoUrls = await resolveLogoUrls([
+    ...registrations.map((reg) => reg.institutionLogoR2Key),
+    ...savedCards.map((item) => item.institutionLogoR2Key),
   ]);
 
-  const upcomingDeadlines = deriveUpcomingDeadlines([...individualRegs, ...teamRegs]);
-
-  // The link to the competitions list appears once, under the first section that is empty.
-  const emptySectionsFromTop = [
-    upcomingDeadlines.length === 0 ? "deadlines" : null,
-    individualRegs.length === 0 ? "individual" : null,
-    teamRegs.length === 0 ? "team" : null,
-    savedResult.data.length === 0 ? "saved" : null,
-  ].filter((section) => section !== null);
-  const sectionWithExploreLink = emptySectionsFromTop[0];
-  const exploreAction = { label: "Jelajahi kompetisi", href: "/competitions" };
+  const registrationRows = registrations.map((reg) => registrationRowOf(reg, now, logoUrls));
+  const timelineDeadlines: TimelineDeadline[] = upcomingDeadlines.map((deadline) => ({
+    kind: deadline.label,
+    date: deadline.date.toISOString(),
+    title: deadlineTitleOf(deadline),
+  }));
+  const firstName = firstNameOf(profile?.fullName ?? session.user.name);
 
   return (
     <main className="page-shell app-page candidate-dashboard">
-      <PageHeader
-        title="Dasbor kandidat"
-        action={{
-          kind: "icon",
-          control: (
-            <IconButtonLink
-              href="/candidate-dashboard/profile"
-              icon="settings"
-              variant="outline"
-              label="Pengaturan"
-            />
-          ),
-        }}
-      />
+      {/* The greeting and its sentence are one block: the sentence sits under the title like a
+          page description. */}
+      <div className="dashboard-intro">
+        <PageHeader
+          title={firstName ? `Halo, ${firstName}.` : "Halo."}
+          className="dashboard-greeting"
+          action={{
+            kind: "icon",
+            control: (
+              <IconButtonLink
+                href="/profile/edit#data-pribadi"
+                icon="user"
+                variant="outline"
+                label="Data pribadi"
+              />
+            ),
+          }}
+        />
+        <DeadlineSummary deadlines={upcomingDeadlines} now={now} />
+      </div>
 
-      {showRecruiterBanner ? (
-        <SecondRoleBanner unverifiedRole="recruiter" userId={session.user.id} />
-      ) : null}
-
-      <section className="summary-grid" aria-label="Ringkasan kandidat">
-        <div className="candidate-summary-card">
-          <span className="candidate-summary-icon">
-            <Icon name="calendar" size="md" />
-          </span>
-          <span className="candidate-summary-value data-text">{upcomingDeadlines.length}</span>
-          <span>Tenggat mendatang</span>
-        </div>
-        <div className="candidate-summary-card">
-          <span className="candidate-summary-icon">
-            <Icon name="user" size="md" />
-          </span>
-          <span className="candidate-summary-value data-text">{individualRegs.length}</span>
-          <span>Pendaftaran individu</span>
-        </div>
-        <div className="candidate-summary-card">
-          <span className="candidate-summary-icon">
-            <Icon name="users" size="md" />
-          </span>
-          <span className="candidate-summary-value data-text">{teamRegs.length}</span>
-          <span>Pendaftaran tim</span>
-        </div>
-      </section>
-
-      <PageSection title="Tenggat mendatang">
-        {upcomingDeadlines.length === 0 ? (
+      {upcomingDeadlines.length === 0 ? (
+        <PageSection title="Tenggat mendatang">
           <EmptyState
             kind="nothing-yet"
             size="compact"
             title="Tidak ada tenggat mendatang"
-            description="Daftar kompetisi untuk melihat tenggatnya di sini."
-            action={sectionWithExploreLink === "deadlines" ? exploreAction : undefined}
+            description="Daftar lomba untuk melihat tenggatnya di sini."
           />
-        ) : (
-          <ul className="record-list">
-            {upcomingDeadlines.map((deadline, index) => (
-              <li key={index} className="record-row candidate-deadline-row">
-                <span className="candidate-deadline-date data-text">
-                  <LocalDate value={deadline.date} format="dayMonthShort" />
-                </span>
-                <div className="record-row-main">
-                  <span className="record-row-title">
-                    {deadline.cabangTitle !== null
-                      ? `${deadline.competitionTitle} · ${deadline.cabangTitle}`
-                      : deadline.competitionTitle}
-                  </span>
-                  <span className="record-meta">
-                    {deadline.label === "registration_closes"
-                      ? "Pendaftaran tutup"
-                      : "Acara dimulai"}
-                    {" · "}
-                    <LocalDate value={deadline.date} format="longDate" />
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PageSection>
+        </PageSection>
+      ) : (
+        <DeadlineTimeline deadlines={timelineDeadlines} nowIso={now.toISOString()} />
+      )}
 
-      <PageSection title="Pendaftaran individu">
-        {individualRegs.length === 0 ? (
-          <EmptyState
-            kind="nothing-yet"
-            size="compact"
-            title="Belum ada pendaftaran individu"
-            description="Kompetisi yang kamu daftarkan sendiri akan muncul di sini."
-            action={sectionWithExploreLink === "individual" ? exploreAction : undefined}
-          />
-        ) : (
-          <ul className="record-list">
-            {individualRegs.map((reg) => {
-              const deadline = getNextUpcomingDate(reg);
-              return (
-                <RegistrationRow
-                  key={reg.id}
-                  reg={reg}
-                  metaLine={
-                    deadline ? (
-                      <LocalDate value={deadline} format="dayMonth" />
-                    ) : (
-                      "Tanpa tenggat aktif"
-                    )
-                  }
-                />
-              );
-            })}
-          </ul>
-        )}
-      </PageSection>
-
-      <PageSection title="Pendaftaran tim">
-        {teamRegs.length === 0 ? (
-          <EmptyState
-            kind="nothing-yet"
-            size="compact"
-            title="Belum ada pendaftaran tim"
-            description="Tim yang kamu pimpin atau ikuti akan muncul di sini."
-            action={sectionWithExploreLink === "team" ? exploreAction : undefined}
-          />
-        ) : (
-          <ul className="record-list">
-            {teamRegs.map((reg) => {
-              const deadline = getNextUpcomingDate(reg);
-              return (
-                <RegistrationRow
-                  key={reg.id}
-                  reg={reg}
-                  metaLine={
-                    <>
-                      {reg.teamName} · {reg.isCaptain ? "Kapten" : "Anggota"}
-                      {deadline ? (
-                        <>
-                          {" "}
-                          · <LocalDate value={deadline} format="dayMonth" />
-                        </>
-                      ) : null}
-                    </>
-                  }
-                />
-              );
-            })}
-          </ul>
-        )}
-      </PageSection>
-
-      <LinkCard href="/candidate-dashboard/results" title="Hasil yang telah dipublikasikan">
-        <p className="record-meta">
-          Lihat keputusan penyelenggara untuk pendaftaran yang kamu ikuti.
-        </p>
-      </LinkCard>
+      <RegistrationTable rows={registrationRows} nowIso={now.toISOString()} />
 
       <PageSection
         title="Tersimpan"
@@ -277,6 +282,7 @@ export default async function CandidateDashboardPage() {
           savedResult.data.length > 0 ? (
             <ButtonLink href="/saved" variant="link" size="sm">
               Lihat semua
+              <Icon name="chevron-right" size="sm" />
             </ButtonLink>
           ) : null
         }
@@ -285,35 +291,23 @@ export default async function CandidateDashboardPage() {
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada kompetisi yang disimpan"
+            title="Belum ada lomba yang disimpan"
             description="Simpan peluang dari halaman detail untuk membacanya kembali di sini."
-            action={sectionWithExploreLink === "saved" ? exploreAction : undefined}
           />
         ) : (
-          <ul className="record-list">
-            {savedResult.data.map((item) =>
-              item.savedStatus === "available" ? (
-                <LinkCard
+          <>
+            <p className="record-meta">{`${savedResult.meta.total} lomba`}</p>
+            <ul className="saved-card-grid">
+              {savedCards.map((item) => (
+                <SavedCard
                   key={item.competitionId}
-                  as="li"
-                  href={`/competitions/${item.institutionSlug}/${item.slug}`}
-                  title={item.title}
-                >
-                  <span className="record-meta">{item.institutionName}</span>
-                </LinkCard>
-              ) : (
-                <Card as="li" key={item.competitionId} className="candidate-saved-unavailable">
-                  <div className="ui-link-card-main">
-                    <span className="candidate-saved-unavailable-title">{item.title}</span>
-                    <span className="record-meta">{item.institutionName}</span>
-                  </div>
-                  <span className="status-badge" data-status="closed">
-                    Tidak tersedia
-                  </span>
-                </Card>
-              ),
-            )}
-          </ul>
+                  item={item}
+                  logoUrl={logoUrlOf(logoUrls, item.institutionLogoR2Key)}
+                  now={now}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </PageSection>
     </main>

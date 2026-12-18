@@ -22,10 +22,18 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
 }));
 vi.mock("@/server/finance/charging-readiness", () => ({ resolveChargingReadiness: vi.fn() }));
 vi.mock("@/server/competitions/competition-public-service", () => ({
-  listPublicCompetitions: async () => ({ data: [] }),
+  listPublicCompetitions: async () => ({
+    data: [],
+    meta: { total: 0, page: 1, limit: 12, totalPages: 1 },
+  }),
 }));
 vi.mock("@/server/storage/r2.client", () => ({ isR2Available: () => false }));
+vi.mock("@/app/competitions/competition-filter-bar", () => ({ CompetitionFilterBar: () => null }));
+vi.mock("@/app/competitions/competition-search-form", () => ({
+  CompetitionSearchForm: () => null,
+}));
 vi.mock("@/components/ui", () => ({
+  Pagination: () => null,
   ButtonLink: () => null,
   Icon: () => null,
   PageHeader: () => null,

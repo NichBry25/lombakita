@@ -15,7 +15,7 @@ import { VerifyRoleForm, type RegisteredContact } from "./verify-role-form";
 
 const ROLE_HEADLINE: Record<VerifiableRole, string> = {
   candidate: "Daftar sebagai kandidat",
-  recruiter: "Mulai menyelenggarakan kompetisi",
+  recruiter: "Mulai menyelenggarakan lomba",
 };
 
 // The host step shows only the name and phone from sign-up, so no other profile field reaches the
@@ -52,11 +52,8 @@ export default async function VerifyRolePage(props: {
 
   if (!isVerifiableRole(asParam)) {
     return (
-      <AuthPageFrame
-        title="Pilih peran Anda"
-        description="Satu akun dapat menjadi kandidat sekaligus penyelenggara."
-      >
-        <div className="auth-state stack-md">
+      <AuthPageFrame>
+        <div className="auth-state auth-state-centered stack-md">
           <span className="auth-state-icon" data-tone="error" aria-hidden="true">
             !
           </span>
@@ -88,10 +85,7 @@ export default async function VerifyRolePage(props: {
     role === "recruiter" ? await readRegisteredContact(session.user.id) : null;
 
   return (
-    <AuthPageFrame
-      title="Lengkapi data untuk membuka akses"
-      description="Satu akun dapat menjadi kandidat sekaligus penyelenggara."
-    >
+    <AuthPageFrame>
       <div className="stack-md">
         <header className="auth-entry-header">
           <h1>{ROLE_HEADLINE[role]}</h1>

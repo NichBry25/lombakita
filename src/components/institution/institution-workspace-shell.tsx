@@ -49,7 +49,7 @@ const CREATE_ERROR_COPY: Partial<Record<string, string>> = {
   account_deactivated: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",
 };
 
-const CREATE_FALLBACK = "Permintaan ruang kerja institusi gagal diproses.";
+const CREATE_FALLBACK = "Permintaan institusi gagal diproses.";
 
 type CreatedInstitutionResponse = {
   institution: {
@@ -216,10 +216,8 @@ export const InstitutionWorkspaceShell = ({
             ) : null}
             <FormHelp>
               Pilih Pribadi jika Anda menyelenggarakan atas nama sendiri. Nama dan alamat institusi
-              bisa diubah nanti di pengaturan.
-            </FormHelp>
-            <FormHelp>
-              <Link href="/panduan#ruang-kerja">Tentang ruang kerja</Link>
+              bisa diubah nanti di pengaturan.{" "}
+              <Link href="/panduan#ruang-kerja">Tentang institusi</Link>
             </FormHelp>
           </div>
 

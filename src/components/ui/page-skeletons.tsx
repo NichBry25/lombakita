@@ -222,15 +222,6 @@ export function AuthPageSkeleton({
 }: Pick<PageSkeletonProps, "label"> & { variant?: "form" | "state"; fields?: number }) {
   return (
     <main className="auth-page skeleton-page" aria-busy="true" aria-label={label}>
-      <section className="brand-band auth-context-panel">
-        <div className="stack-md">
-          <Skeleton variant="avatar" />
-          <div className="stack-sm">
-            <Skeleton variant="title" />
-            <Skeleton width="wide" />
-          </div>
-        </div>
-      </section>
       <section className="auth-card">
         {variant === "state" ? (
           <div className="auth-state">

@@ -39,9 +39,9 @@ const BLOCKER_CODES: CompetitionPublishBlockerCode[] = [
 const TITLE_OTHER = "Lomba Poster Digital";
 const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
 const TITLED_OTHER_DRAFT_SENTENCE =
-  'Kompetisi "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain.';
+  'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
 const UNTITLED_OTHER_DRAFT_SENTENCE =
-  "Kompetisi lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim kompetisi lain.";
+  "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
 
 // The refusal messages the server actually sends, quoted from the functions the publish path calls:
@@ -56,7 +56,7 @@ const SERVER_REFUSAL_MESSAGES = [
   "Publishing requires a trusted host, or a trusted owner of the institution",
   "This institution has been suspended by platform ops",
   "Cannot publish: 3 validation issue(s) — see details.failures",
-  "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Kompetisi gratis tetap dapat dipublikasikan.",
+  "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Lomba gratis tetap dapat dipublikasikan.",
   "The institution name must be checked by staff before a paid competition can be published.",
   "Competition not found",
   "Cannot transition competition from 'draft' to 'published'",
@@ -70,19 +70,19 @@ const SERVER_REFUSAL_MESSAGES = [
 describe("publish blocker reasons", () => {
   it("names every blocker code with the reason the shell shows", () => {
     const reasons: Record<CompetitionPublishBlockerCode, string> = {
-      forbidden: "Hanya pemilik dan staf institusi yang dapat menerbitkan kompetisi.",
-      competition_invalid_transition: "Hanya kompetisi berstatus draf yang dapat diterbitkan.",
+      forbidden: "Hanya pemilik dan staf institusi yang dapat menerbitkan lomba.",
+      competition_invalid_transition: "Hanya lomba berstatus draf yang dapat diterbitkan.",
       institution_suspended:
-        "Institusi ini sedang ditangguhkan oleh tim Lombakita. Kompetisi tidak dapat diterbitkan.",
-      competition_publish_validation_failed: "Data kompetisi belum lengkap atau belum valid.",
+        "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
+      competition_publish_validation_failed: "Data lomba belum lengkap atau belum valid.",
       competition_organizer_contact_missing:
         "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
       competition_audience_missing:
-        "Untuk siapa kompetisi ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
+        "Untuk siapa lomba ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
       competition_institution_not_verified:
-        "Kompetisi berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
+        "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
       competition_institution_name_check_pending:
-        "Nama ruang kerja sedang diperiksa staf sebelum kompetisi berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+        "Nama institusi sedang diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
       fee_rule_not_in_force:
         "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
     };
@@ -152,7 +152,7 @@ describe("publish refusal toasts", () => {
     ]);
 
     expect(text).toBe(
-      `Data kompetisi belum lengkap: ${getCompetitionFieldLabel("description")}, ${getCompetitionFieldLabel("eventStartAt")}.`,
+      `Data lomba belum lengkap: ${getCompetitionFieldLabel("description")}, ${getCompetitionFieldLabel("eventStartAt")}.`,
     );
     // De-duplicated: the repeated field contributes one label, not two.
     expect(text.match(new RegExp(getCompetitionFieldLabel("description"), "g"))).toHaveLength(1);
@@ -163,7 +163,7 @@ describe("publish refusal toasts", () => {
       resolvePublishRefusalToastText("competition_publish_validation_failed", [
         { field: "locationCity" },
       ]),
-    ).toBe("Data kompetisi belum lengkap: Kota.");
+    ).toBe("Data lomba belum lengkap: Kota.");
   });
 
   it("names a cabang field by its cabang and label", () => {
@@ -173,7 +173,7 @@ describe("publish refusal toasts", () => {
         { field: "categories.0.resultAnnouncement" },
       ]),
     ).toBe(
-      "Data kompetisi belum lengkap: Cabang 2: Pendaftaran ditutup, Cabang 1: Tanggal pengumuman hasil.",
+      "Data lomba belum lengkap: Cabang 2: Pendaftaran ditutup, Cabang 1: Tanggal pengumuman hasil.",
     );
   });
 
@@ -194,27 +194,25 @@ describe("publish refusal toasts", () => {
     );
 
     expect({ ofOne, ofTwo }).toEqual({
-      ofOne: "Data kompetisi belum lengkap: Pendaftaran ditutup.",
-      ofTwo: "Data kompetisi belum lengkap: Cabang 1: Pendaftaran ditutup.",
+      ofOne: "Data lomba belum lengkap: Pendaftaran ditutup.",
+      ofTwo: "Data lomba belum lengkap: Cabang 1: Pendaftaran ditutup.",
     });
     expect(ofOne).not.toContain("Cabang 1: ");
   });
 
   it("drops the clause when the envelope carried no field list", () => {
     expect(resolvePublishRefusalToastText("competition_publish_validation_failed", [])).toBe(
-      "Data kompetisi belum lengkap.",
+      "Data lomba belum lengkap.",
     );
     expect(resolvePublishRefusalToastText("competition_publish_validation_failed")).toBe(
-      "Data kompetisi belum lengkap.",
+      "Data lomba belum lengkap.",
     );
   });
 
   it("names the two non-readiness codes the endpoint can return", () => {
-    expect(resolvePublishRefusalToastText("competition_not_found")).toBe(
-      "Kompetisi tidak ditemukan.",
-    );
+    expect(resolvePublishRefusalToastText("competition_not_found")).toBe("Lomba tidak ditemukan.");
     expect(resolvePublishRefusalToastText("competition_invalid_transition")).toBe(
-      "Status kompetisi sudah berubah. Muat ulang halaman lalu coba lagi.",
+      "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
     );
   });
 
@@ -232,7 +230,7 @@ describe("publish refusal toasts", () => {
     expect(resolvePublishRefusalToastText(null)).toBe(PUBLISH_REFUSAL_FALLBACK_TEXT);
     expect(resolvePublishRefusalToastText(undefined)).toBe(PUBLISH_REFUSAL_FALLBACK_TEXT);
     expect(PUBLISH_REFUSAL_FALLBACK_TEXT).toBe(
-      "Kompetisi gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.",
+      "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.",
     );
   });
 
@@ -278,7 +276,7 @@ describe("the publish control for a host check", () => {
     expect(describePublishControl({ state: "needed" })).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: true,
-      note: `Kompetisi pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`,
+      note: `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`,
       tone: "info",
       withdrawable: false,
     });
@@ -288,7 +286,7 @@ describe("the publish control for a host check", () => {
     expect(describePublishControl({ state: "needed", trustRemoved: true })).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: true,
-      note: "Kompetisi Anda diperiksa staf dulu sebelum tayang. Perkiraan 1x24 jam pada hari kerja.",
+      note: "Lomba Anda diperiksa staf dulu sebelum tayang. Perkiraan 1x24 jam pada hari kerja.",
       tone: "info",
       withdrawable: false,
     });
@@ -298,7 +296,7 @@ describe("the publish control for a host check", () => {
     expect(describePublishControl({ state: "pending" })).toEqual({
       label: "Sedang diperiksa",
       pressable: false,
-      note: `Staf Lombakita sedang memeriksa kompetisi ini. ${WAIT_SENTENCE}`,
+      note: `Staf Lombakita sedang memeriksa lomba ini. ${WAIT_SENTENCE}`,
       tone: "info",
       withdrawable: true,
     });
@@ -356,13 +354,13 @@ describe("the publish control for a host check", () => {
       UNTITLED_OTHER_DRAFT_SENTENCE,
     );
     expect(resolvePublishRefusalToastText("host_check_contact_missing")).toBe(
-      "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim kompetisi.",
+      "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
     );
   });
 
   it("says a press that opened a host check was sent for checking", () => {
     expect(HOST_CHECK_SENT_TOAST_TEXT).toBe(
-      "Kompetisi dikirim untuk diperiksa. Perkiraan 1x24 jam pada hari kerja.",
+      "Lomba dikirim untuk diperiksa. Perkiraan 1x24 jam pada hari kerja.",
     );
   });
 

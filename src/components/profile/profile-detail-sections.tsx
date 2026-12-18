@@ -1,4 +1,4 @@
-import { Icon } from "@/components/ui";
+import { Icon, type IconName } from "@/components/ui";
 import type {
   CertificationEntry,
   EducationEntry,
@@ -69,11 +69,9 @@ function linkHost(url: string): string {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="content-section">
-      <div className="section-heading">
-        <div>
-          <h2>{title}</h2>
-        </div>
+    <section className="page-card">
+      <div className="page-card-head profile-section-head">
+        <h2>{title}</h2>
       </div>
       {children}
     </section>
@@ -84,19 +82,50 @@ function EmptyHint({ label }: { label: string }) {
   return <p className="pf-empty">Belum ada {label}. Tambahkan lewat Edit profil.</p>;
 }
 
+// One entry: the section's icon, the title with its date on the same line, then the sub line and
+// the description.
+function EntryRow({
+  icon,
+  title,
+  date,
+  children,
+}: {
+  icon: IconName;
+  title: string;
+  date: string | null;
+  children?: React.ReactNode;
+}) {
+  return (
+    <li className="profile-entry">
+      <span className="file-row-tile" aria-hidden="true">
+        <Icon name={icon} />
+      </span>
+      <div className="profile-entry-text">
+        <p className="profile-entry-title-row">
+          <span className="pf-entry-title">{title}</span>
+          {date ? <span className="pf-entry-meta">{date}</span> : null}
+        </p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 function ExperienceList({ items }: { items: ExperienceEntry[] }) {
   return (
-    <ul className="pf-timeline">
+    <ul className="profile-entries">
       {items.map((entry) => {
-        const range = experienceRange(entry);
         const subLine = [entry.organizationName, entry.location].filter(Boolean).join(" · ");
         return (
-          <li key={entry.id} className="pf-timeline-item">
-            <p className="pf-entry-title">{entry.title}</p>
+          <EntryRow
+            key={entry.id}
+            icon="briefcase"
+            title={entry.title}
+            date={experienceRange(entry)}
+          >
             {subLine !== "" && <p className="pf-entry-sub">{subLine}</p>}
-            {range && <p className="pf-entry-meta">{range}</p>}
             {entry.description && <p className="pf-entry-body">{entry.description}</p>}
-          </li>
+          </EntryRow>
         );
       })}
     </ul>
@@ -105,88 +134,138 @@ function ExperienceList({ items }: { items: ExperienceEntry[] }) {
 
 function EducationList({ items }: { items: EducationEntry[] }) {
   return (
-    <ul className="pf-timeline">
+    <ul className="profile-entries">
       {items.map((entry) => {
-        const range = educationRange(entry);
         const sub = [entry.degree, entry.fieldOfStudy].filter(Boolean).join(" · ");
         return (
-          <li key={entry.id} className="pf-timeline-item">
-            <p className="pf-entry-title">{entry.school}</p>
+          <EntryRow
+            key={entry.id}
+            icon="graduation-cap"
+            title={entry.school}
+            date={educationRange(entry)}
+          >
             {sub && <p className="pf-entry-sub">{sub}</p>}
-            {range && <p className="pf-entry-meta">{range}</p>}
             {entry.description && <p className="pf-entry-body">{entry.description}</p>}
-          </li>
+          </EntryRow>
         );
       })}
     </ul>
   );
 }
 
-function SkillList({ items }: { items: SkillEntry[] }) {
+// The skills shown before Tampilkan semua: the first three in the order their owner saved.
+const SHOWN_SKILL_COUNT = 3;
+
+function SkillRow({ entry }: { entry: SkillEntry }) {
   return (
-    <ul className="pf-tags">
-      {items.map((entry) => (
-        <li key={entry.id} className="pf-tag">
-          {entry.name}
-        </li>
-      ))}
-    </ul>
+    <li className="pf-skill-row">
+      <span className="pf-entry-title">{entry.name}</span>
+      {entry.links.length > 0 ? (
+        <ul className="pf-skill-links" aria-label={`Terkait dengan ${entry.name}`}>
+          {entry.links.map((link) => (
+            <li key={link.id} className="pf-skill-link">
+              <Icon
+                name={link.kind === "experience" ? "briefcase" : "award"}
+                size="sm"
+                aria-hidden="true"
+              />
+              <span>{link.title}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+function SkillList({ items }: { items: SkillEntry[] }) {
+  const shown = items.slice(0, SHOWN_SKILL_COUNT);
+  const folded = items.slice(SHOWN_SKILL_COUNT);
+  return (
+    <div className="pf-skill-list">
+      <ul className="pf-skill-rows">
+        {shown.map((entry) => (
+          <SkillRow key={entry.id} entry={entry} />
+        ))}
+      </ul>
+      {folded.length > 0 ? (
+        <details className="pf-skill-more">
+          <summary className="ui-table-link">
+            <span>{`Tampilkan semua (${items.length})`}</span>
+            <Icon name="chevron-down" size="sm" aria-hidden="true" />
+          </summary>
+          <ul className="pf-skill-rows">
+            {folded.map((entry) => (
+              <SkillRow key={entry.id} entry={entry} />
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
 function CertificationList({ items }: { items: CertificationEntry[] }) {
   return (
-    <ul className="pf-timeline">
-      {items.map((entry) => {
-        const dates = certificationDates(entry);
-        return (
-          <li key={entry.id} className="pf-timeline-item">
-            <p className="pf-entry-title">{entry.name}</p>
-            {entry.issuer !== null && <p className="pf-entry-sub">{entry.issuer}</p>}
-            {dates && <p className="pf-entry-meta">{dates}</p>}
-            {entry.credentialId && (
-              <p className="pf-entry-meta">ID kredensial: {entry.credentialId}</p>
-            )}
-            {entry.credentialUrl && (
-              <a
-                className="pf-website"
-                href={entry.credentialUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Icon name="link" size="sm" aria-hidden="true" />
-                Lihat kredensial
-              </a>
-            )}
-            {entry.fileUrl && (
-              <a
-                className="pf-website"
-                href={entry.fileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Icon name="inbox" size="sm" aria-hidden="true" />
-                Unduh berkas
-              </a>
-            )}
-          </li>
-        );
-      })}
+    <ul className="profile-entries">
+      {items.map((entry) => (
+        <EntryRow key={entry.id} icon="award" title={entry.name} date={certificationDates(entry)}>
+          {entry.issuer !== null && <p className="pf-entry-sub">{entry.issuer}</p>}
+          {entry.credentialId && (
+            <p className="pf-entry-meta">ID kredensial: {entry.credentialId}</p>
+          )}
+          {entry.credentialUrl || entry.fileUrl ? (
+            <p className="profile-entry-links">
+              {entry.credentialUrl && (
+                <a
+                  className="pf-website"
+                  href={entry.credentialUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Icon name="link" size="sm" aria-hidden="true" />
+                  Lihat kredensial
+                </a>
+              )}
+              {entry.fileUrl && (
+                <a
+                  className="pf-website"
+                  href={entry.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Icon name="download" size="sm" aria-hidden="true" />
+                  Unduh berkas
+                </a>
+              )}
+            </p>
+          ) : null}
+        </EntryRow>
+      ))}
     </ul>
   );
 }
 
+// The whole row is the link: the platform name, its domain under it, and an arrow at the end.
 function SocialLinkList({ items }: { items: SocialLinkEntry[] }) {
   return (
-    <ul className="pf-links">
+    <ul className="profile-entries">
       {items.map((entry) => (
         <li key={entry.id}>
-          <a className="pf-website" href={entry.url} target="_blank" rel="noopener noreferrer">
-            <Icon name="link" size="sm" aria-hidden="true" />
-            <span>
-              {PLATFORM_LABELS[entry.platform]}
-              <span className="pf-link-host"> · {linkHost(entry.url)}</span>
+          <a
+            className="profile-link-row"
+            href={entry.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span className="file-row-tile" aria-hidden="true">
+              <Icon name="link" />
             </span>
+            <span className="profile-entry-text">
+              <span className="pf-entry-title">{PLATFORM_LABELS[entry.platform]}</span>
+              <span className="pf-entry-sub">{linkHost(entry.url)}</span>
+            </span>
+            <Icon name="arrow-up-right" size="sm" aria-hidden="true" />
           </a>
         </li>
       ))}
@@ -204,53 +283,59 @@ export function ProfileDetailSections({
   const isOwner = variant === "owner";
   const { experiences, educations, skills, certifications, socialLinks } = collections;
 
+  const showsLinks = socialLinks.length > 0 || isOwner;
+
   return (
-    <>
-      {(experiences.length > 0 || isOwner) && (
-        <Section title="Pengalaman">
-          {experiences.length > 0 ? (
-            <ExperienceList items={experiences} />
-          ) : (
-            <EmptyHint label="pengalaman" />
-          )}
-        </Section>
-      )}
+    <div className="profile-columns" data-has-side={showsLinks ? "true" : undefined}>
+      <div className="profile-main">
+        {(experiences.length > 0 || isOwner) && (
+          <Section title="Pengalaman">
+            {experiences.length > 0 ? (
+              <ExperienceList items={experiences} />
+            ) : (
+              <EmptyHint label="pengalaman" />
+            )}
+          </Section>
+        )}
 
-      {(educations.length > 0 || isOwner) && (
-        <Section title="Riwayat pendidikan">
-          {educations.length > 0 ? (
-            <EducationList items={educations} />
-          ) : (
-            <EmptyHint label="riwayat pendidikan" />
-          )}
-        </Section>
-      )}
+        {(educations.length > 0 || isOwner) && (
+          <Section title="Riwayat pendidikan">
+            {educations.length > 0 ? (
+              <EducationList items={educations} />
+            ) : (
+              <EmptyHint label="riwayat pendidikan" />
+            )}
+          </Section>
+        )}
 
-      {(skills.length > 0 || isOwner) && (
-        <Section title="Keahlian">
-          {skills.length > 0 ? <SkillList items={skills} /> : <EmptyHint label="keahlian" />}
-        </Section>
-      )}
+        {(certifications.length > 0 || isOwner) && (
+          <Section title="Sertifikasi & lisensi">
+            {certifications.length > 0 ? (
+              <CertificationList items={certifications} />
+            ) : (
+              <EmptyHint label="sertifikasi" />
+            )}
+          </Section>
+        )}
 
-      {(certifications.length > 0 || isOwner) && (
-        <Section title="Sertifikasi & lisensi">
-          {certifications.length > 0 ? (
-            <CertificationList items={certifications} />
-          ) : (
-            <EmptyHint label="sertifikasi" />
-          )}
-        </Section>
-      )}
+        {(skills.length > 0 || isOwner) && (
+          <Section title="Keahlian">
+            {skills.length > 0 ? <SkillList items={skills} /> : <EmptyHint label="keahlian" />}
+          </Section>
+        )}
+      </div>
 
-      {(socialLinks.length > 0 || isOwner) && (
-        <Section title="Tautan sosial">
-          {socialLinks.length > 0 ? (
-            <SocialLinkList items={socialLinks} />
-          ) : (
-            <EmptyHint label="tautan sosial" />
-          )}
-        </Section>
+      {showsLinks && (
+        <aside className="profile-side">
+          <Section title="Tautan sosial">
+            {socialLinks.length > 0 ? (
+              <SocialLinkList items={socialLinks} />
+            ) : (
+              <EmptyHint label="tautan sosial" />
+            )}
+          </Section>
+        </aside>
       )}
-    </>
+    </div>
   );
 }

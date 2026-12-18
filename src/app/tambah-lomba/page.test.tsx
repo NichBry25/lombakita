@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import AddCompetitionPage, { metadata } from "./page";
 
+const mocks = vi.hoisted(() => ({ getCurrentSession: vi.fn() }));
+vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.getCurrentSession }));
+
 // Render a real <a> so renderToStaticMarkup does not need a router context.
 vi.mock("next/link", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,36 +18,74 @@ vi.mock("next/link", () => {
   };
 });
 
-const renderPage = () => renderToStaticMarkup(<AddCompetitionPage />);
+const renderPage = async (role: string | null = null) => {
+  mocks.getCurrentSession.mockResolvedValue(role === null ? null : { user: { id: "u1", role } });
+  return renderToStaticMarkup(await AddCompetitionPage());
+};
 
 const anchorsOf = (html: string): string[] => html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
 
 describe("the add competition page", () => {
-  it("is titled and headed as the choice", () => {
-    const html = renderPage();
+  it("is titled and headed as the choice", async () => {
+    const html = await renderPage();
 
     expect(metadata.title).toBe("Tambah lomba · Lombakita");
     expect(html).toContain("<h1");
     expect(html).toContain("Mau menambahkan lomba?");
   });
 
-  it("holds both choices, each an h2 with its line", () => {
-    const html = renderPage();
+  it("holds both choices, each an h2 with its line", async () => {
+    const html = await renderPage();
 
-    expect(html).toMatch(/<h2[^>]*>Kelola di Lombakita<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Kelola<\/h2>/);
     expect(html).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
-    expect(html).toMatch(/<h2[^>]*>Hanya tampilkan di Lombakita<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
     expect(html).toContain(
-      "Kamu bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.",
+      "Anda bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.",
     );
   });
 
-  it("sends the first choice to the host dashboard and the second to the repost form", () => {
-    const anchors = anchorsOf(renderPage());
+  it("leads back to Jelajahi from its header", async () => {
+    const backLink = anchorsOf(await renderPage()).find((anchor) =>
+      anchor.includes('aria-label="Kembali ke Jelajahi"'),
+    );
 
-    const manageLink = anchors.find((anchor) => anchor.includes("Kelola di Lombakita"));
-    const showcaseLink = anchors.find((anchor) => anchor.includes("Hanya tampilkan di Lombakita"));
-    expect(manageLink).toContain('href="/recruiter-dashboard"');
-    expect(showcaseLink).toContain('href="/repost/baru"');
+    expect(backLink).toContain('href="/competitions"');
   });
+
+  it("makes each whole panel one link: Kelola to the host dashboard, Repost to the repost form", async () => {
+    const anchors = anchorsOf(await renderPage());
+
+    expect(anchors).toHaveLength(4);
+    const manageLink = anchors.find((anchor) => anchor.includes(">Kelola</h2>"));
+    const showcaseLink = anchors.find((anchor) => anchor.includes(">Repost</h2>"));
+    expect(manageLink).toContain('href="/recruiter-dashboard"');
+    expect(manageLink).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
+    expect(showcaseLink).toContain('href="/repost/baru"');
+    expect(showcaseLink).toContain("Pendaftaran tetap di situs penyelenggara.");
+  });
+
+  it.each([null, "candidate", "recruiter"])(
+    "links one's own reposts under the Repost panel and before Kelola for the account %s",
+    async (role) => {
+      const html = await renderPage(role);
+
+      const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("Lihat repost saya"));
+      expect(ownReposts).toContain('href="/repost"');
+      expect(html.indexOf(">Repost</h2>")).toBeLessThan(html.indexOf("Lihat repost saya"));
+      expect(html.indexOf("Lihat repost saya")).toBeLessThan(html.indexOf(">Kelola</h2>"));
+    },
+  );
+
+  it.each(["platform_ops", "finance_ops", "reviewer_or_judge"])(
+    "shows a %s account the Repost panel alone",
+    async (role) => {
+      const html = await renderPage(role);
+
+      expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
+      expect(html).not.toContain(">Kelola</h2>");
+      expect(html).not.toContain('href="/recruiter-dashboard"');
+      expect(html).not.toContain("Lihat repost saya");
+    },
+  );
 });

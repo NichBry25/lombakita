@@ -95,8 +95,8 @@ const seedCompetition = async (tx: Tx, status: "draft" | "published"): Promise<S
     .values({
       institutionId: institution!.id,
       slug: `topics-comp-${id}`,
-      title: "Kompetisi topik",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      title: "Lomba topik",
+      description: "Deskripsi lomba untuk pengujian.",
       mode: "individual",
       minTeamSize: 1,
       maxTeamSize: 1,

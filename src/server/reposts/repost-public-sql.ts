@@ -92,8 +92,9 @@ export const wibDateOfInstantSql = (instant: Date): SQL =>
 
 /**
  * The position of the fee wave a cabang charges on a WIB date: a wave is in force while the date is
- * on or before its end date, and the one with the earliest such end date wins, else the wave with no
- * end date, which also holds after the cabang's close. NULL when the cabang holds no wave.
+ * on or before its end date, and the one with the earliest such end date wins, else the last wave,
+ * which holds until the cabang's close whatever end date it was stored with. NULL when the cabang
+ * holds no wave.
  */
 export const waveInForcePositionSql = (categoryId: AnyColumn, wibDate: SQL): SQL<number | null> =>
   sql<number | null>`(
@@ -101,21 +102,27 @@ export const waveInForcePositionSql = (categoryId: AnyColumn, wibDate: SQL): SQL
   from ${competitionCategoryFeeWaves}
   where ${competitionCategoryFeeWaves.categoryId} = ${categoryId}
     and (${competitionCategoryFeeWaves.endsOn} is null
-      or ${competitionCategoryFeeWaves.endsOn} >= ${wibDate})
+      or ${competitionCategoryFeeWaves.endsOn} >= ${wibDate}
+      or ${competitionCategoryFeeWaves.position} = (
+        select max(last_wave.position)
+        from ${competitionCategoryFeeWaves} as last_wave
+        where last_wave.category_id = ${categoryId}
+      ))
   order by ${competitionCategoryFeeWaves.endsOn} asc nulls last
   limit 1
 )`;
 
 /**
  * The position of the fee wave a cabang charges today: the one with the earliest end date that is
- * not before today, else the open-ended one, else NULL.
+ * not before today, else the last one, else NULL.
  */
 export const repostTodayWavePositionSql = (categoryId: AnyColumn): SQL<number | null> =>
   waveInForcePositionSql(categoryId, todayWibDateSql);
 
 /**
  * What a cabang charges today in whole rupiah: 0 when it is free, the amount of today's wave when
- * the fee is stated, NULL otherwise. A stated fee with no current wave has no current price.
+ * the fee is stated, NULL otherwise. The last wave holds until the close, so a stated fee with a
+ * wave always has a current price.
  */
 export const repostTodayPriceSql = (category: {
   id: AnyColumn;

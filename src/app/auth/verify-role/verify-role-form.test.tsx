@@ -17,7 +17,7 @@ const CODE_URL = "/api/v1/me/organization-email/code";
 const CONFIRM_URL = "/api/v1/me/organization-email/confirm";
 const ADDRESS = "sekretaris@kampus.example";
 const STAFF_CHECK_SENTENCE =
-  "Tanpa email organisasi yang terkonfirmasi, kompetisi pertama Anda diperiksa staf dulu sebelum tayang, kecuali email akun Anda sudah memakai domain organisasi. Perkiraan 1x24 jam pada hari kerja.";
+  "Jika tidak menggunakan email organisasi yang terkonfirmasi, lomba pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang.";
 const REGISTERED_CONTACT = { fullName: "Andi Saputra", phoneNumber: "081234567890" };
 
 const fetchMock = vi.fn();
@@ -189,9 +189,7 @@ describe("where the role form goes once the role is added", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mulai menyelenggarakan" }));
 
     expect(
-      await screen.findByText(
-        "Akun Anda tepercaya. Kompetisi yang Anda terbitkan langsung tayang.",
-      ),
+      await screen.findByText("Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang."),
     ).toBeTruthy();
     expect(assign).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "Lanjut" }).getAttribute("href")).toBe(
@@ -268,13 +266,13 @@ describe("the host step form", () => {
     renderHostStepWith(REGISTERED_CONTACT);
 
     expect(screen.getByLabelText(/^Email organisasi(?: \(opsional\))?$/)).toBeTruthy();
-    expect(screen.getByText(STAFF_CHECK_SENTENCE)).toBeTruthy();
+    expect(screen.getByText(STAFF_CHECK_SENTENCE, { exact: false })).toBeTruthy();
   });
 
   it("links the trusted status section of the guide under the Email organisasi", () => {
     renderHostStepWith(REGISTERED_CONTACT);
 
-    const link = screen.getByRole("link", { name: "Cara kerja status tepercaya" });
+    const link = screen.getByRole("link", { name: "cara kerja status tepercaya" });
     expect(link.getAttribute("href")).toBe("/panduan#tepercaya");
   });
 
@@ -291,7 +289,7 @@ describe("the host step form", () => {
       throw new Error(`unexpected request: ${String(input)}`);
     });
     renderHostStepWith(REGISTERED_CONTACT);
-    expect(screen.getByText(STAFF_CHECK_SENTENCE)).toBeTruthy();
+    expect(screen.getByText(STAFF_CHECK_SENTENCE, { exact: false })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText(/^Email organisasi(?: \(opsional\))?$/), {
       target: { value: ADDRESS },
@@ -303,12 +301,12 @@ describe("the host step form", () => {
         target: { value: "123456" },
       },
     );
-    fireEvent.click(screen.getByRole("button", { name: "Cocokkan kode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cocokkan" }));
 
     expect(
       await screen.findByText("Email organisasi sekretaris@kampus.example sudah terkonfirmasi."),
     ).toBeTruthy();
-    expect(screen.queryByText(STAFF_CHECK_SENTENCE)).toBeNull();
+    expect(screen.queryByText(STAFF_CHECK_SENTENCE, { exact: false })).toBeNull();
   });
 
   it("shows Mulai menyelenggarakan busy while the host step is sent", async () => {

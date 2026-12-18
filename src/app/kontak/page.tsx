@@ -16,11 +16,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * Who operates Lombakita, and how to reach them.
- *
- * A definition list rather than prose: someone arrives here to copy one value, usually the email
- * or the account of record for a dispute, and a value inside a sentence is harder to pick out and
- * easier to mistype. The same shape the payment instructions card uses, for the same reason.
+ * How to reach Lombakita: the support email, named in the first sentence where a visitor looks for
+ * it, and what the competition organisers handle instead.
  */
 export default function ContactPage() {
   return (
@@ -29,45 +26,32 @@ export default function ContactPage() {
         <div className="content-shell document-hero-inner">
           <h1>Kontak</h1>
           <p>
-            Lombakita dioperasikan oleh tim Lombakita. Gunakan email di bawah ini untuk pertanyaan,
-            keluhan, atau sengketa terkait layanan.
+            Gunakan email <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>{" "}
+            untuk pertanyaan, keluhan, atau sengketa terkait layanan.
           </p>
         </div>
       </section>
 
       <div className="page-shell document-page">
         <section className="stack-md">
-          <h2 className="section-title">Kontak tim Lombakita</h2>
-          <dl className="detail-grid">
-            <div>
-              <dt>Email</dt>
-              <dd>
-                <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a>
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        <section className="stack-md">
           <div className="stack-xs">
-            <h2 className="section-title">Hal yang diurus penyelenggara kompetisi</h2>
+            <h2 className="section-title">Hal yang diurus penyelenggara lomba</h2>
           </div>
           <div className="document-clause stack-sm">
             <p>
-              Biaya pendaftaran ditetapkan dan diterima langsung oleh institusi penyelenggara
-              kompetisi, bukan oleh Lombakita. Pertanyaan tentang jumlah biaya, verifikasi bukti
-              transfer, jadwal, penilaian, dan hasil lomba dijawab oleh penyelenggara kompetisi yang
-              bersangkutan.
+              Biaya pendaftaran ditetapkan dan diterima langsung oleh institusi penyelenggara lomba,
+              bukan oleh Lombakita. Pertanyaan tentang jumlah biaya, verifikasi bukti transfer,
+              jadwal, penilaian, dan hasil lomba dijawab oleh penyelenggara lomba yang bersangkutan.
             </p>
             <p>
               Hubungi kami untuk hal yang berkaitan dengan akun, penangguhan akun, data pribadi
-              Anda, atau jika penyelenggara kompetisi tidak dapat dihubungi.
+              Anda, atau jika penyelenggara lomba tidak dapat dihubungi.
             </p>
           </div>
         </section>
 
         <ButtonLink href="/" variant="outline">
-          Kembali ke beranda
+          Kembali
         </ButtonLink>
       </div>
     </main>

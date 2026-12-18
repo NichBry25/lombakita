@@ -125,12 +125,6 @@ export const PAGES = [
   },
   { id: "23-suspended", as: null, path: "/suspended", label: "Suspended account notice" },
   {
-    id: "24-protected-anon",
-    as: null,
-    path: "/protected",
-    label: "Protected route while signed out",
-  },
-  {
     id: "25-registration-anon",
     as: null,
     path: "/competitions/seed-academy/seed-open/registration",
@@ -177,12 +171,6 @@ export const PAGES = [
     label: "Candidate dashboard",
   },
   {
-    id: "31-candidate-profile",
-    as: "candA",
-    path: "/candidate-dashboard/profile",
-    label: "Candidate onboarding profile",
-  },
-  {
     id: "26-registration-unpayable",
     as: "candA",
     path: "/competitions/seed-ventures/seed-b-unpayable/registration",
@@ -192,13 +180,31 @@ export const PAGES = [
     id: "32-registration-detail-docreq",
     as: "candA",
     path: "/candidate-dashboard/registrations/seed-reg-a-inprog",
-    label: "Registration detail — open document request",
+    label: "Registration page, Pendaftaran tab, of a lomba in progress",
+  },
+  {
+    id: "32a-registration-tab-documents",
+    as: "candA",
+    path: "/candidate-dashboard/registrations/seed-reg-a-inprog?tab=pembayaran-dokumen",
+    label: "Registration page, Pembayaran dan dokumen tab, open document request",
   },
   {
     id: "33-registration-detail-entry",
     as: "candA",
     path: "/candidate-dashboard/registrations/seed-reg-a-done",
-    label: "Registration detail — uploaded entry",
+    label: "Registration page, Pendaftaran tab, of a finished lomba",
+  },
+  {
+    id: "33e-registration-tab-entry",
+    as: "candA",
+    path: "/candidate-dashboard/registrations/seed-reg-a-done?tab=karya",
+    label: "Registration page, Karya tab, uploaded entry",
+  },
+  {
+    id: "33f-registration-tab-result",
+    as: "candA",
+    path: "/candidate-dashboard/registrations/seed-reg-a-done?tab=hasil",
+    label: "Registration page, Hasil tab, published result",
   },
   // The manual payment lane in each of the three states a candidate can be in. Three pages rather
   // than one because the panel renders differently in each and a single sample would audit only the
@@ -237,7 +243,7 @@ export const PAGES = [
     id: "35-result-detail",
     as: "candA",
     path: "/candidate-dashboard/results/seed-reg-a-done",
-    label: "Published result detail",
+    label: "Old result address, which forwards to the Hasil tab of the registration page",
   },
   { id: "36-saved", as: "candA", path: "/saved", label: "Saved competitions" },
   {

@@ -32,7 +32,7 @@ const CONTACT_MISSING_MESSAGE = "Pilih kontak yang ingin dihapus.";
 
 const TAKEDOWN_ERROR_COPY: Partial<Record<string, string>> = {
   repost_not_found: "Repost ini sudah tidak tayang.",
-  repost_invalid_value: "Periksa lagi isian kamu.",
+  repost_invalid_value: "Periksa lagi isian Anda.",
   repost_takedown_contact_required: CONTACT_MISSING_MESSAGE,
   repost_takedown_contact_mismatch: "Kontak tidak ditemukan di lomba ini.",
 };
@@ -95,12 +95,12 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
   return (
     <form id={TAKEDOWN_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
       <p>
-        Permintaan dibaca tim Lombakita. Kami membalas lewat email dan tidak menampilkan email kamu
+        Permintaan dibaca tim Lombakita. Kami membalas lewat email dan tidak menampilkan email Anda
         di halaman lomba.
       </p>
       <FormField>
         <FormLabel htmlFor="repost-takedown-email" required>
-          Email kamu
+          Email Anda
         </FormLabel>
         <FormInput
           id="repost-takedown-email"

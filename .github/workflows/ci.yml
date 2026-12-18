@@ -97,6 +97,10 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+        env:
+          # The whole-project check sits at the default V8 heap of about 2 GB and fails there on some
+          # runs, so it gets the 4 GB the build step gets.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # The suites assert against real tables, CHECKs and unique indexes, so the schema has to be
       # there before they run. Guarded rather than raw `drizzle-kit migrate` (CLAUDE.md Rule 13).
@@ -159,6 +163,10 @@ jobs:
 
       - name: Test
         run: npm run test
+        env:
+          # Each test worker inherits this. A worker running the larger form suites reaches the
+          # default V8 heap of about 2 GB on some runs and takes the whole run down with it.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # A static check over api-matrix's own assertions: none may pass for a reason other than the
       # one its name gives. It found 57 that could, where the previous hand count — a grep for the

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { InstitutionCompetitionsShell } from "./institution-competitions-shell";
@@ -75,5 +75,44 @@ describe("InstitutionCompetitionsShell row action", () => {
     const badge = await screen.findByText("Terbit");
     expect(badge.getAttribute("data-status")).toBe("open");
     expect(screen.queryByText("Diperiksa")).toBeNull();
+  });
+});
+
+describe("InstitutionCompetitionsShell search", () => {
+  it("keeps the rows whose title or slug holds the searched words once Cari is pressed", async () => {
+    mountWith([
+      competition("olimpiade-sains", "published"),
+      competition("lomba-poster", "draft"),
+      { ...competition("debat-kota", "published"), title: "Debat Sains Kota" },
+    ]);
+    await screen.findByText("Judul lomba-poster");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
+      target: { value: "SAINS" },
+    });
+    expect(screen.getByText("Judul lomba-poster")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+
+    expect(screen.queryByText("Judul lomba-poster")).toBeNull();
+    expect(screen.getByText("Judul olimpiade-sains")).toBeTruthy();
+    expect(screen.getByText("Debat Sains Kota")).toBeTruthy();
+  });
+
+  it("offers Tampilkan semua when nothing matches, which clears the search", async () => {
+    mountWith([competition("lomba-poster", "draft")]);
+    await screen.findByText("Judul lomba-poster");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
+      target: { value: "tidak ada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+    expect(screen.queryByText("Judul lomba-poster")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan semua" }));
+
+    expect(screen.getByText("Judul lomba-poster")).toBeTruthy();
+    expect((screen.getByRole("searchbox", { name: "Cari lomba" }) as HTMLInputElement).value).toBe(
+      "",
+    );
   });
 });

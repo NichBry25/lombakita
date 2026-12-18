@@ -222,6 +222,36 @@ describe("readCvSections", () => {
   });
 });
 
+describe("readCvSections experience headings", () => {
+  const ENTRY = "Software Engineer at Acme   Jan 2021 - Present";
+
+  it.each([
+    "EXPERIENCE",
+    "Work & Leadership Experience",
+    "Experiences",
+    "PENGALAMAN ORGANISASI",
+    "Pengalaman Magang",
+    "Riwayat Kerja",
+    "Internships",
+    "Employment",
+    "Career History",
+  ])("opens the experience section at the heading %s", (heading) => {
+    const proposal = readCvSections([heading, ENTRY].join("\n"));
+
+    expect(proposal.experiences?.[0]?.title).toBe("Software Engineer");
+    expect(proposal.experiences?.[0]?.organizationName).toBe("Acme");
+  });
+
+  it("keeps a sentence that mentions experience as a line, not a heading", () => {
+    const proposal = readCvSections(
+      ["Ringkasan", "Five years of experience building payment systems."].join("\n"),
+    );
+
+    expect(proposal.experiences).toBeUndefined();
+    expect(proposal.bio).toBe("Five years of experience building payment systems.");
+  });
+});
+
 describe("readCvSections layouts", () => {
   it("splits entries on date range lines when the section has no blank line", () => {
     const proposal = readCvSections(

@@ -1,20 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Button,
-  Feedback,
-  FormActionBar,
-  FormField,
-  FormHelp,
-  FormInput,
-  FormLabel,
-  Icon,
-  IconButton,
-  SelectField,
-} from "@/components/ui";
-import { useToast } from "@/components/ui/primitives";
+import { Feedback, FormField, FormHelp, FormInput, FormLabel, SelectField } from "@/components/ui";
+import { useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { computePlatformFee, findFeeRuleRejection, type FeeRuleTerms } from "@/lib/finance/fee";
 import { SUPPORTED_CURRENCIES } from "@/lib/finance/money";
@@ -25,6 +14,8 @@ import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
 // stored from it and no payment uses it. It exists so a rate is legible as money before it is
 // saved, rather than as an abstract basis-point figure.
 const PREVIEW_GROSS_AMOUNT = 100_000;
+
+export const FEE_RULE_FORM_ID = "fee-rule-form";
 
 const SCOPE_OPTIONS = [
   { value: "global", label: "Global (semua institusi)" },
@@ -80,6 +71,7 @@ const toAmount = (raw: string): number => {
 export function FeeRuleForm() {
   const router = useRouter();
   const { addToast } = useToast();
+  const runModalTask = useModalTask();
 
   const [scope, setScope] = useState("global");
   const [institutionId, setInstitutionId] = useState("");
@@ -90,7 +82,6 @@ export function FeeRuleForm() {
   const [maximumFeeAmount, setMaximumFeeAmount] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("");
   const [effectiveTo, setEffectiveTo] = useState("");
-  const [saving, setSaving] = useState(false);
 
   // Recomputed as the operator types, through the SAME pure function the server prices with, so the
   // preview cannot drift from what the rule would actually do.
@@ -124,10 +115,8 @@ export function FeeRuleForm() {
     }
   }, [basisPoints, flatAmount, minimumFeeAmount, maximumFeeAmount, currency]);
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setSaving(true);
-
+  // The pop-up shows the waiting and the failure, so this reports an outcome.
+  const saveRule = async (): Promise<ModalOutcome> => {
     try {
       const response = await fetch("/api/platform-ops/fee-rules", {
         method: "POST",
@@ -147,25 +136,24 @@ export function FeeRuleForm() {
       const data = (await response.json()) as { error?: { code?: string } };
 
       if (!response.ok) {
-        addToast({
-          type: "error",
-          message: messageFor(data?.error?.code),
-        });
-        return;
+        return { ok: false, message: messageFor(data?.error?.code) };
       }
 
       addToast({ type: "success", message: "Aturan biaya tersimpan." });
-      setInstitutionId("");
       router.refresh();
+      return { ok: true };
     } catch {
-      addToast({ type: "error", message: "Terjadi kesalahan jaringan." });
-    } finally {
-      setSaving(false);
+      return { ok: false, message: "Terjadi kesalahan jaringan." };
     }
   };
 
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void runModalTask(saveRule);
+  };
+
   return (
-    <form onSubmit={(event) => void handleSubmit(event)} className="fee-rule-form">
+    <form id={FEE_RULE_FORM_ID} onSubmit={handleSubmit} className="fee-rule-form">
       <div className="form-grid fee-rule-form-grid">
         <FormField>
           <FormLabel htmlFor="fee-rule-scope" required>
@@ -320,21 +308,6 @@ export function FeeRuleForm() {
           {formatMinorUnits(preview.net, currency)}.
         </Feedback>
       )}
-
-      <FormActionBar>
-        <IconButton
-          variant="plain"
-          size="back"
-          icon="arrow-left"
-          label="Kembali ke Panel Platform Operations"
-          onClick={() => router.push("/admin")}
-        />
-        <div className="form-action-bar-end">
-          <Button type="submit" loading={saving} leadingIcon={<Icon name="save" />}>
-            Simpan
-          </Button>
-        </div>
-      </FormActionBar>
     </form>
   );
 }

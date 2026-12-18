@@ -387,7 +387,7 @@ const createDraft = async (tx: Database, host: Host): Promise<string> => {
     {
       institutionSlug: host.institutionSlug,
       title: "Olimpiade Sains Nasional",
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
       mode: "individual",
@@ -550,7 +550,7 @@ const outcomeEmailGroupLinks = (): Record<string, unknown> =>
   );
 
 const confirmationSentence = (competitionTitle: string): string =>
-  `Pendaftaranmu untuk kompetisi "${competitionTitle}" telah dikonfirmasi.`;
+  `Pendaftaran Anda untuk lomba "${competitionTitle}" telah dikonfirmasi.`;
 
 const verifiedSentence = (payload: PaymentOutcomePayload): string =>
   `Penyelenggara telah memverifikasi pembayaran sebesar ${formatRupiah(payload.owedAmount, payload.currency)}. Pendaftaran Anda aktif.`;

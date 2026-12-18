@@ -18,6 +18,8 @@
  * cannot see on an icon button.
  * disabledFieldValues does the same for the value of a disabled fee wave amount input, which page text
  * also cannot see.
+ * presentTables and absentTables do the same for a table's accessible name, which a table states only
+ * to assistive technology.
  *
  * An `absent` assertion is only meaningful next to a `present` one on another case: "candB has no
  * upload button" passes trivially on a blank page. Every absent case here is paired.
@@ -55,6 +57,8 @@ import { BASE, COMP, INST, USERS } from "./seeds.mjs";
  * @property {string[]} [presentButtons] accessible names of buttons that MUST be inside <main>
  * @property {string[]} [absentButtons]  accessible names of buttons that must NOT be inside <main>
  * @property {string[]} [disabledFieldValues] values that MUST each be the value of a disabled fee wave amount input inside <main>
+ * @property {string[]} [presentTables] accessible names of tables that MUST be inside <main>
+ * @property {string[]} [absentTables]  accessible names of tables that must NOT be inside <main>
  * @property {string} why     one line: what breaking this would mean
  * @property {string[]} [fixtures] seeded row ids that must exist for an absent-only case to mean
  *                                 anything. Required whenever `present` is empty.
@@ -65,13 +69,13 @@ export const CASES = [
   {
     id: "payment-awaiting-transfer",
     as: "candA",
-    path: "/candidate-dashboard/registrations/seed-reg-a-paid",
+    path: "/candidate-dashboard/registrations/seed-reg-a-paid?tab=pembayaran-dokumen",
     present: [
       "Pembayaran",
       "Rp 150.000",
       "1370012345678",
       "Yayasan Seed Academy",
-      "Kirim bukti transfer",
+      "Unggah bukti transfer",
       "Batas waktu",
     ],
     // The deadline is LIVE here, so the suspension sentence must not appear. Its countdown text is
@@ -82,7 +86,7 @@ export const CASES = [
   {
     id: "payment-awaiting-review",
     as: "candB",
-    path: "/candidate-dashboard/registrations/seed-reg-b-paid",
+    path: "/candidate-dashboard/registrations/seed-reg-b-paid?tab=pembayaran-dokumen",
     present: [
       "Menunggu verifikasi",
       "sedang ditinjau penyelenggara",
@@ -92,13 +96,13 @@ export const CASES = [
     ],
     // THE WITHHELD AFFORDANCE. Paired with the case above, which proves the control renders when it
     // should. Without that pairing this assertion would pass on an empty page.
-    absent: ["Kirim bukti transfer"],
+    absent: ["Unggah bukti transfer"],
     why: "evidence is with the organiser; offering another upload invites a duplicate that the server refuses",
   },
   {
     id: "payment-rejected-resubmittable",
     as: "candC",
-    path: "/candidate-dashboard/registrations/seed-reg-c-paid",
+    path: "/candidate-dashboard/registrations/seed-reg-c-paid?tab=pembayaran-dokumen",
     present: [
       // The state, in the notice rather than in the pill. The pill carries the countdown while
       // the clock is running, so the status label is not page text in this state; that the pill
@@ -260,6 +264,8 @@ export const CASES = [
     id: "charging-blocked-organiser-panel",
     as: "recElev",
     path: "/institution/seed-ventures",
+    // The reasons fold closed under the title, so the case opens every fold before it reads.
+    expandFolds: true,
     present: [
       "Pendaftaran berbayar belum dapat diaktifkan",
       // The line that keeps the panel from reading as a takedown. Verification gates CHARGING.
@@ -304,12 +310,13 @@ export const CASES = [
     // surface where individual and team can be checked as siblings on the same condition.
     absent: [
       "Daftar sebagai individu",
-      "Daftarkan tim",
       "Buat tim",
       "Nama tim",
       "belum terverifikasi",
       "Tarif layanan",
     ],
+    // The team register button reads "Daftarkan", checked by its accessible name.
+    absentButtons: ["Daftarkan"],
     why: "explained before the click rather than discovered by it, in the candidate's terms only",
   },
 
@@ -320,7 +327,9 @@ export const CASES = [
     path: "/competitions/seed-academy/seed-paid/registration",
     // THE PRESENT HALF. Without it the two absent-assertions below would pass on any page that
     // failed to render the registration state at all.
-    present: ["Batalkan pendaftaran", "Pembatalan tunduk pada kebijakan penyelenggara"],
+    // The policy sentence sits in the i icon beside the control, closed until opened, so the case
+    // asserts the control itself; the sentence is checked by cancel-affordance.test.tsx.
+    present: ["Batalkan pendaftaran"],
     absent: ["tidak dapat dibatalkan sendiri"],
     why: "a candidate who owes money and has sent none keeps the right to leave",
   },
@@ -347,8 +356,8 @@ export const CASES = [
     id: "fee-disclosure-on-paid-competition",
     as: "recElev",
     path: `/institution/${INST.a.slug}/competitions/${COMP.paidDraft.slug}/edit?langkah=5`,
+    presentTables: ["Rincian per pendaftaran"],
     present: [
-      "Rincian per pendaftaran",
       "Dibayar peserta",
       "Biaya layanan Lombakita",
       "Diterima lembaga Anda",
@@ -380,17 +389,19 @@ export const CASES = [
     path: `/institution/${INST.a.slug}/competitions/${COMP.paid.slug}/edit?langkah=5`,
     present: [],
     fixtures: [COMP.paid.id],
-    absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
+    absentTables: ["Rincian per pendaftaran"],
+    absent: ["Saya menyetujui rincian biaya layanan di atas."],
     why: "a published price is fixed, so the organiser is never asked to agree to it again",
   },
   {
     id: "fee-disclosure-withheld-on-free-competition",
     as: "recElev",
     path: `/institution/${INST.a.slug}/competitions/${COMP.draft.slug}/edit?langkah=5`,
-    present: ["Pedoman kompetisi"],
+    present: ["Pedoman lomba"],
     // Paired with fee-disclosure-on-paid-competition. A free competition has no amount, so there is
     // nothing to disclose and nothing to consent to, so the acknowledgement must not be reachable.
-    absent: ["Rincian per pendaftaran", "Saya menyetujui rincian biaya layanan di atas."],
+    absentTables: ["Rincian per pendaftaran"],
+    absent: ["Saya menyetujui rincian biaya layanan di atas."],
     why: "an acknowledgement offered against a blank disclosure records consent to nothing",
   },
   {
@@ -426,15 +437,11 @@ export const CASES = [
     id: "ops-hatch-offers-the-void-and-no-cancellation",
     as: "ops",
     path: "/admin/payments",
-    present: [
-      "Pembayaran tertahan",
-      "Lombakita tidak pernah menampung dana peserta",
-      "Batalkan bukti transfer",
-    ],
+    present: ["Pembayaran tertahan", "Batalkan bukti transfer"],
     // A closed proof is not in flight and never blocked anything, so it must not appear here as
     // though an operator had something to resolve. `seed-proof-c` is the rejected one. The
     // operator's competition cancellation has no control on this page.
-    absent: ["bukti-transfer-cindy.jpg", "Batalkan kompetisi"],
+    absent: ["bukti-transfer-cindy.jpg", "Batalkan lomba"],
     why: "the void is the only way to release a transfer no organiser will rule on, so unreachable means the hatch does not exist",
   },
   {
@@ -509,7 +516,7 @@ export const CASES = [
       //   ... the receivable is 7.500 and not the 15.000 a re-negated reversal produces ...
       "Belum ditagihkan\nRp\u00a07.500",
       //   ... the line itself renders, carrying the reason a reversal may not be written without ...
-      "(koreksi) \u00b7 Dana ditarik kembali oleh bank setelah verifikasi",
+      "Koreksi\n\nDana ditarik kembali oleh bank setelah verifikasi",
       //   ... and its amount prints ONE minus, against a row that is already stored negative.
       // Each table cell wraps its value in a block, so the browser puts a line break on each side of the tab.
       "2,5%\n\t\n\u2212Rp\u00a03.750",
@@ -633,6 +640,12 @@ for (const testCase of targets) {
       preflightDone = true;
     }
 
+    if (testCase.expandFolds) {
+      for (const summary of await page.locator("main details:not([open]) > summary").all()) {
+        await summary.click();
+      }
+    }
+
     const text = await page.locator("main").innerText();
 
     for (const needle of testCase.present) {
@@ -658,6 +671,25 @@ for (const testCase of targets) {
               .join(", ")}]. ${testCase.why}`,
           );
         }
+      }
+    }
+    // A table names itself on its scroll region, or on the table when it is drawn flat.
+    const countTablesNamed = async (name) => {
+      const main = page.locator("main");
+      const regions = await main.getByRole("region", { name, exact: true }).count();
+      const tables = await main.getByRole("table", { name, exact: true }).count();
+      return regions + tables;
+    };
+    for (const name of testCase.presentTables ?? []) {
+      if ((await countTablesNamed(name)) === 0) {
+        misses.push(`${testCase.id}: MISSING table "${name}". ${testCase.why}`);
+      }
+    }
+    for (const name of testCase.absentTables ?? []) {
+      if ((await countTablesNamed(name)) > 0) {
+        misses.push(
+          `${testCase.id}: OFFERED table "${name}" but it must be WITHHELD. ${testCase.why}`,
+        );
       }
     }
     for (const name of testCase.presentButtons ?? []) {

@@ -199,6 +199,10 @@ export type UserInstitutionMembership = {
   // Count of the institution's active operational members (owner + staff), so the dashboard can show
   // team size. institution_member is excluded — cosmetic-at-launch, no operational surface.
   staffCount: number;
+  // A suspended institution keeps its board, and none of its lomba can be worked on.
+  isSuspended: boolean;
+  // The date staff ask a proof of the institution's name by, or null while none is asked.
+  nameProofDueAt: Date | null;
   // Presigned display URLs of the institution's own logo and banner, null when nothing is stored or
   // R2 is unavailable.
   logoUrl: string | null;
@@ -219,6 +223,8 @@ export const listUserInstitutionMemberships = async (
       about: institutions.about,
       description: institutions.description,
       membershipRole: institutionMemberships.membershipRole,
+      suspendedAt: institutions.suspendedAt,
+      nameProofDueAt: institutions.nameProofDueAt,
       logoR2Key: institutions.logoR2Key,
       bannerR2Key: institutions.bannerR2Key,
     })
@@ -254,6 +260,8 @@ export const listUserInstitutionMemberships = async (
         role: row.membershipRole as typeof OWNER_ROLE | typeof STAFF_ROLE,
         isOwner: row.membershipRole === OWNER_ROLE,
         staffCount: staffCountByInstitution.get(row.institutionId) ?? 0,
+        isSuspended: row.suspendedAt !== null,
+        nameProofDueAt: row.nameProofDueAt,
         logoUrl,
         bannerUrl,
       };
@@ -594,7 +602,7 @@ type WorkspaceSettingsUpdates = {
   updatedAt?: ReturnType<typeof sql>;
 };
 
-const SLUG_CHANGE_AUDIT_REASON = "Alamat ruang kerja diubah.";
+const SLUG_CHANGE_AUDIT_REASON = "Alamat institusi diubah.";
 
 const buildTickRemovalUnconfirmedError = (): VerificationError =>
   new VerificationError(
@@ -967,6 +975,7 @@ export type InstitutionVerificationSummary = {
   nameCheckedAt: Date | null;
   nameProofDueAt: Date | null;
   displayName: string;
+  suspendedAt: Date | null;
 };
 
 // What the owner pages need to know about a workspace's tick: its status, the path that won it, and
@@ -988,6 +997,7 @@ export const loadInstitutionVerificationSummaryBySlug = async (
       nameCheckedAt: institutions.nameCheckedAt,
       nameProofDueAt: institutions.nameProofDueAt,
       displayName: institutions.displayName,
+      suspendedAt: institutions.suspendedAt,
     })
     .from(institutions)
     .where(eq(institutions.slug, normalized))

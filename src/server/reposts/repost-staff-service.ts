@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-staff-service");
 
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, competitionContacts } from "@/server/db/schema";
@@ -215,7 +215,14 @@ export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostLis
       updatedAt: competitions.updatedAt,
     })
     .from(competitions)
-    .where(and(eq(competitions.channel, "staff_repost"), isNull(competitions.deletedAt)))
+    .where(
+      and(
+        eq(competitions.channel, "staff_repost"),
+        isNull(competitions.deletedAt),
+        // An unnamed draft belongs to a form still open, and is no draft staff kept.
+        ne(competitions.title, ""),
+      ),
+    )
     .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));
 
 /** One staff repost with the parts the form edits. Another channel reads as not found. */

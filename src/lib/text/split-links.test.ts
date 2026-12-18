@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { splitLinks } from "./split-links";
+
+describe("splitLinks", () => {
+  it("keeps text with no address as one text part", () => {
+    expect(splitLinks("Karya kami tentang air bersih.")).toEqual([
+      { kind: "text", text: "Karya kami tentang air bersih." },
+    ]);
+  });
+
+  it("makes http and https addresses links and leaves the sentence end out", () => {
+    expect(splitLinks("Demo: https://contoh.id/demo. Kode di http://git.contoh.id/a, ya")).toEqual([
+      { kind: "text", text: "Demo: " },
+      { kind: "link", text: "https://contoh.id/demo", href: "https://contoh.id/demo" },
+      { kind: "text", text: ". Kode di " },
+      { kind: "link", text: "http://git.contoh.id/a", href: "http://git.contoh.id/a" },
+      { kind: "text", text: ", ya" },
+    ]);
+  });
+
+  it("never links another scheme", () => {
+    const text = "javascript:alert(1) data:text/html,x ftp://x.id mailto:a@seed.lombakita.local";
+    expect(splitLinks(text)).toEqual([{ kind: "text", text }]);
+  });
+
+  it("keeps markup as text", () => {
+    expect(splitLinks("<b>tebal</b> <script>x</script>")).toEqual([
+      { kind: "text", text: "<b>tebal</b> <script>x</script>" },
+    ]);
+  });
+});

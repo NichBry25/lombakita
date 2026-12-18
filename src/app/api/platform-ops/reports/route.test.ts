@@ -3,31 +3,52 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 
-const { requireAuthenticatedSession, requireSessionRole, listReportQueue } = vi.hoisted(() => ({
-  requireAuthenticatedSession: vi.fn(),
-  requireSessionRole: vi.fn(),
-  listReportQueue: vi.fn(),
-}));
+const { requireAuthenticatedSession, requireSessionRole, listReportQueue, listReportQueueSection } =
+  vi.hoisted(() => ({
+    requireAuthenticatedSession: vi.fn(),
+    requireSessionRole: vi.fn(),
+    listReportQueue: vi.fn(),
+    listReportQueueSection: vi.fn(),
+  }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession, requireSessionRole }));
-vi.mock("@/server/competitions/competition-report-service", () => ({ listReportQueue }));
+vi.mock("@/server/competitions/competition-report-service", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/competitions/competition-report-service")>();
+  return {
+    isReportQueueSection: actual.isReportQueueSection,
+    listReportQueue,
+    listReportQueueSection,
+  };
+});
 
 import { GET } from "./route";
 
 const opsSession = { user: { id: "ops1", role: "platform_ops" }, expires: "x" };
 const candidateSession = { user: { id: "cand1", role: "candidate" }, expires: "x" };
 const QUEUE = { groups: [{ competitionId: "comp_1" }], frozen: [] };
+const requestFor = (query = "") =>
+  new Request(`https://lombakita.test/api/platform-ops/reports${query}`);
 
 beforeEach(() => {
   requireSessionRole.mockResolvedValue(opsSession);
   requireAuthenticatedSession.mockResolvedValue(opsSession);
   listReportQueue.mockResolvedValue(QUEUE);
+  listReportQueueSection.mockResolvedValue({ reportQueue: QUEUE, total: 21 });
 });
 afterEach(() => vi.clearAllMocks());
 
 describe("GET platform-ops reports", () => {
+  it("returns one page of the asked list and its count, read as the caller", async () => {
+    const response = await GET(requestFor("?section=frozen&page=3"));
+
+    expect(await response.json()).toEqual({ reportQueue: QUEUE, total: 21 });
+    expect(listReportQueueSection).toHaveBeenCalledWith("ops1", "frozen", 3);
+    expect(listReportQueue).not.toHaveBeenCalled();
+  });
+
   it("returns the queue for platform_ops", async () => {
-    const response = await GET();
+    const response = await GET(requestFor());
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ reportQueue: QUEUE });
@@ -39,7 +60,7 @@ describe("GET platform-ops reports", () => {
     requireSessionRole.mockRejectedValueOnce(new AccessError("forbidden", 403, "no"));
     requireAuthenticatedSession.mockResolvedValueOnce(candidateSession);
 
-    const response = await GET();
+    const response = await GET(requestFor());
 
     expect(response.status).toBe(403);
     expect(listReportQueue).not.toHaveBeenCalled();
@@ -50,7 +71,7 @@ describe("GET platform-ops reports", () => {
     requireSessionRole.mockRejectedValueOnce(unauthenticated);
     requireAuthenticatedSession.mockRejectedValueOnce(unauthenticated);
 
-    const response = await GET();
+    const response = await GET(requestFor());
 
     expect(response.status).toBe(401);
     expect(listReportQueue).not.toHaveBeenCalled();

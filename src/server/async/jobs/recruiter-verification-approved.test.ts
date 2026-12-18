@@ -62,13 +62,13 @@ describe("processRecruiterVerificationApprovedJob", () => {
       "u_1",
       "recruiter_verification_approved",
       "Akun Anda kini penyelenggara tepercaya",
-      'Anda sekarang dapat menerbitkan kompetisi. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
+      'Anda sekarang dapat menerbitkan lomba. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
     );
     expect(mockSendRecruiterVerificationApprovedEmail).toHaveBeenCalledWith({
       toEmail: "host@seed.lombakita.local",
       recipientId: "u_1",
       title: "Akun Anda kini penyelenggara tepercaya",
-      body: 'Anda sekarang dapat menerbitkan kompetisi. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
+      body: 'Anda sekarang dapat menerbitkan lomba. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
       path: "/institution/budi/competitions/lomba-esai",
     });
   });
@@ -85,13 +85,13 @@ describe("processRecruiterVerificationApprovedJob", () => {
       "u_1",
       "recruiter_verification_approved",
       "Akun Anda kini penyelenggara tepercaya",
-      "Anda sekarang dapat menerbitkan kompetisi dari dasbor penyelenggara.",
+      "Anda sekarang dapat menerbitkan lomba dari dasbor penyelenggara.",
     );
     expect(mockSendRecruiterVerificationApprovedEmail).toHaveBeenCalledWith({
       toEmail: "host@seed.lombakita.local",
       recipientId: "u_1",
       title: "Akun Anda kini penyelenggara tepercaya",
-      body: "Anda sekarang dapat menerbitkan kompetisi dari dasbor penyelenggara.",
+      body: "Anda sekarang dapat menerbitkan lomba dari dasbor penyelenggara.",
       path: "/recruiter-dashboard",
     });
   });
@@ -107,13 +107,13 @@ describe("processRecruiterVerificationApprovedJob", () => {
       expect.anything(),
       "u_1",
       "recruiter_verification_approved",
-      "Kompetisi Anda lolos pemeriksaan",
+      "Lomba Anda lolos pemeriksaan",
       'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.',
     );
     expect(mockSendRecruiterVerificationApprovedEmail).toHaveBeenCalledWith({
       toEmail: "host@seed.lombakita.local",
       recipientId: "u_1",
-      title: "Kompetisi Anda lolos pemeriksaan",
+      title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.',
       path: "/competitions/budi/lomba-esai",
     });
@@ -132,13 +132,13 @@ describe("processRecruiterVerificationApprovedJob", () => {
       expect.anything(),
       "u_1",
       "recruiter_verification_approved",
-      "Kompetisi Anda lolos pemeriksaan",
+      "Lomba Anda lolos pemeriksaan",
       'Akun Anda kini tepercaya. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
     );
     expect(mockSendRecruiterVerificationApprovedEmail).toHaveBeenCalledWith({
       toEmail: "host@seed.lombakita.local",
       recipientId: "u_1",
-      title: "Kompetisi Anda lolos pemeriksaan",
+      title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
       path: "/institution/budi/competitions/lomba-esai",
     });
@@ -160,7 +160,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       expect.anything(),
       "u_1",
       "recruiter_verification_approved",
-      "Kompetisi Anda lolos pemeriksaan",
+      "Lomba Anda lolos pemeriksaan",
       'Akun Anda kini tepercaya. Biaya pendaftaran perlu Anda setujui lagi. Buka draf "Lomba Esai", periksa rincian biayanya, lalu tekan Terbitkan.',
     );
   });
@@ -181,7 +181,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       expect.anything(),
       "u_1",
       "recruiter_verification_approved",
-      "Kompetisi Anda lolos pemeriksaan",
+      "Lomba Anda lolos pemeriksaan",
       'Akun Anda kini tepercaya. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
     );
   });
@@ -197,14 +197,14 @@ describe("processRecruiterVerificationApprovedJob", () => {
       expect.anything(),
       "u_1",
       "recruiter_verification_approved",
-      "Kompetisi Anda lolos pemeriksaan",
-      "Akun Anda kini tepercaya. Kompetisi yang Anda terbitkan langsung tayang.",
+      "Lomba Anda lolos pemeriksaan",
+      "Akun Anda kini tepercaya. Lomba yang Anda terbitkan langsung tayang.",
     );
     expect(mockSendRecruiterVerificationApprovedEmail).toHaveBeenCalledWith({
       toEmail: "host@seed.lombakita.local",
       recipientId: "u_1",
-      title: "Kompetisi Anda lolos pemeriksaan",
-      body: "Akun Anda kini tepercaya. Kompetisi yang Anda terbitkan langsung tayang.",
+      title: "Lomba Anda lolos pemeriksaan",
+      body: "Akun Anda kini tepercaya. Lomba yang Anda terbitkan langsung tayang.",
       path: "/recruiter-dashboard",
     });
   });

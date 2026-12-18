@@ -41,6 +41,7 @@ import {
   resolvePlatformOpsActor,
   type ResolvedPlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
+import { sliceToQueuePage } from "@/lib/pagination/queue-page";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -263,11 +264,38 @@ const readContactsOfHostedCompetition = async (
   return listCompetitionContacts(competitionId, tx);
 };
 
+// A list read in full, or one page of it. The reads per entry run only for the entries kept.
+type ListedPage<T> = { entries: T[]; total: number };
+
+const keepPage = <T>(rows: T[], page: number | undefined): ListedPage<T> =>
+  page === undefined ? { entries: rows, total: rows.length } : sliceToQueuePage(rows, page);
+
+// The competitions with open reports in the order the queue shows them: the one whose oldest open
+// report is newest first. The rows come oldest report first, so a competition's first row is its
+// oldest open report.
+const competitionIdsByNewestOldestReport = (
+  rows: { competitionId: string; createdAt: Date }[],
+): string[] => {
+  const oldestByCompetition = new Map<string, Date>();
+  for (const row of rows) {
+    if (!oldestByCompetition.has(row.competitionId)) {
+      oldestByCompetition.set(row.competitionId, row.createdAt);
+    }
+  }
+  return [...oldestByCompetition.entries()]
+    .sort(
+      ([leftId, leftAt], [rightId, rightAt]) =>
+        rightAt.getTime() - leftAt.getTime() || leftId.localeCompare(rightId),
+    )
+    .map(([competitionId]) => competitionId);
+};
+
 const readOpenReportGroups = async (
   tx: TransactionClient,
   readConflict: ConflictReader,
   now: Date,
-): Promise<ReportQueueGroup[]> => {
+  page?: number,
+): Promise<ListedPage<ReportQueueGroup>> => {
   const rows = await tx
     .select({
       ...reportColumns,
@@ -289,9 +317,15 @@ const readOpenReportGroups = async (
     .leftJoin(users, eq(users.id, competitionReports.reporterUserId))
     .where(eq(competitionReports.status, "open"))
     .orderBy(asc(competitionReports.createdAt), asc(competitionReports.id));
+  const { entries: competitionIdsOnPage, total } = keepPage(
+    competitionIdsByNewestOldestReport(rows),
+    page,
+  );
+  const keptIds = new Set(competitionIdsOnPage);
 
   const groupByCompetition = new Map<string, ReportQueueGroup>();
   for (const row of rows) {
+    if (!keptIds.has(row.competitionId)) continue;
     let group = groupByCompetition.get(row.competitionId);
     if (!group) {
       const viewerConflicted = await readConflict(row.institutionId);
@@ -320,11 +354,12 @@ const readOpenReportGroups = async (
     group.reports.push(toQueueReport(row, group.viewerConflicted));
   }
 
-  return [...groupByCompetition.values()].sort(
+  const groups = [...groupByCompetition.values()].sort(
     (left, right) =>
       right.oldestOpenAt.getTime() - left.oldestOpenAt.getTime() ||
       left.competitionId.localeCompare(right.competitionId),
   );
+  return { entries: groups, total };
 };
 
 type FreezeAuditMetadata = { guidelineItem?: unknown; fraudCompetitionId?: unknown };
@@ -374,8 +409,9 @@ const readFrozenCompetitions = async (
   tx: TransactionClient,
   readConflict: ConflictReader,
   now: Date,
-): Promise<ReportQueueFrozen[]> => {
-  const frozenRows = await tx
+  page?: number,
+): Promise<ListedPage<ReportQueueFrozen>> => {
+  const allFrozenRows = await tx
     .select({
       competitionId: competitions.id,
       title: competitions.title,
@@ -392,8 +428,9 @@ const readFrozenCompetitions = async (
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(isNotNull(competitions.frozenAt))
     .orderBy(asc(competitions.frozenAt), asc(competitions.id));
+  const { entries: frozenRows, total } = keepPage(allFrozenRows, page);
 
-  if (frozenRows.length === 0) return [];
+  if (frozenRows.length === 0) return { entries: [], total };
 
   const reportRows = await tx
     .select({ ...reportColumns, competitionId: competitionReports.competitionId })
@@ -437,7 +474,7 @@ const readFrozenCompetitions = async (
         .map((report) => toQueueReport(report, viewerConflicted)),
     });
   }
-  return frozen;
+  return { entries: frozen, total };
 };
 
 export const listReportQueue = async (
@@ -451,7 +488,35 @@ export const listReportQueue = async (
 
     const groups = await readOpenReportGroups(tx, readConflict, now);
     const frozen = await readFrozenCompetitions(tx, readConflict, now);
-    return { groups, frozen };
+    return { groups: groups.entries, frozen: frozen.entries };
+  });
+};
+
+export type ReportQueueSection = keyof ReportQueue;
+
+export const isReportQueueSection = (value: unknown): value is ReportQueueSection =>
+  value === "groups" || value === "frozen";
+
+/**
+ * One page of one list of the report queue, the other list left empty, and how many entries the
+ * list holds. The reads per competition run only for the page.
+ */
+export const listReportQueueSection = async (
+  viewerUserId: string,
+  section: ReportQueueSection,
+  page: number,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<{ reportQueue: ReportQueue; total: number }> => {
+  return db.transaction(async (tx) => {
+    const actor = await resolvePlatformOpsActor(tx, viewerUserId);
+    const readConflict = makeConflictReader(tx, actor);
+    if (section === "groups") {
+      const groups = await readOpenReportGroups(tx, readConflict, now, page);
+      return { reportQueue: { groups: groups.entries, frozen: [] }, total: groups.total };
+    }
+    const frozen = await readFrozenCompetitions(tx, readConflict, now, page);
+    return { reportQueue: { groups: [], frozen: frozen.entries }, total: frozen.total };
   });
 };
 

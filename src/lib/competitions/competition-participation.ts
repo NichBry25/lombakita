@@ -93,7 +93,7 @@ export const getCompetitionCancellationReasonLabel = (
 ): string | null => {
   if (reason === INSUFFICIENT_PARTICIPANTS_REASON) return "Minimum peserta tidak tercapai.";
   if (reason === FRAUD_CANCELLATION_REASON) {
-    return "Dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.";
+    return "Dibatalkan oleh Lombakita karena melanggar pedoman lomba.";
   }
   if (reason === ALL_CABANG_CANCELLED_REASON) {
     if (cabangCount === 1)
@@ -106,7 +106,7 @@ export const getCompetitionCancellationReasonLabel = (
 // Staff found the organizer to be a fraud, so the notice names Lombakita and tells a payer what
 // Lombakita knows of the money. DEC-0130 points a payer at the organizer and is not used here.
 export const fraudCancellationNoticeOpening = (competitionTitle: string): string =>
-  `"${competitionTitle}" dibatalkan oleh Lombakita karena melanggar pedoman kompetisi.`;
+  `"${competitionTitle}" dibatalkan oleh Lombakita karena melanggar pedoman lomba.`;
 
 export const FRAUD_CANCELLATION_MONEY_NOTICE =
   "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.";

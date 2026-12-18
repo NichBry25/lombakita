@@ -142,7 +142,7 @@ export const cancelCompetitionAsOps = async (
       .limit(1);
 
     if (!competition) {
-      throw new OpsPaymentError("ops_competition_not_found", "Kompetisi tidak ditemukan", 404);
+      throw new OpsPaymentError("ops_competition_not_found", "Lomba tidak ditemukan", 404);
     }
     assertCompetitionIsHosted(
       competition,
@@ -168,7 +168,7 @@ export const cancelCompetitionAsOps = async (
     if (await hasCompetitionPaymentInFlight(competitionId, tx)) {
       throw new OpsPaymentError(
         "ops_competition_payment_in_flight",
-        "Kompetisi tidak dapat dibatalkan selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Selesaikan dulu setiap bukti yang menunggu: penyelenggara memverifikasi atau menolaknya, atau Anda membatalkan bukti itu. Kompetisi dengan transfer yang sudah diverifikasi tidak dapat dibatalkan.",
+        "Lomba tidak dapat dibatalkan selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Selesaikan dulu setiap bukti yang menunggu: penyelenggara memverifikasi atau menolaknya, atau Anda membatalkan bukti itu. Lomba dengan transfer yang sudah diverifikasi tidak dapat dibatalkan.",
         409,
       );
     }
@@ -182,7 +182,7 @@ export const cancelCompetitionAsOps = async (
     if (!statusRow) {
       throw new OpsPaymentError(
         "ops_competition_concurrently_modified",
-        "Status kompetisi berubah bersamaan, muat ulang lalu coba batalkan lagi",
+        "Status lomba berubah bersamaan, muat ulang lalu coba batalkan lagi",
         409,
       );
     }

@@ -366,7 +366,7 @@ const createPublishableDraft = async (
     {
       institutionSlug: owner.slug,
       title,
-      description: "Deskripsi kompetisi untuk pengujian.",
+      description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["hackathon"],
       mode: "individual",
@@ -487,12 +487,15 @@ const reportIdOf = (answer: ReportAnswer): string => {
 const readQueueThroughRoute = async (
   tx: Database,
   staffId: string,
-): Promise<{ status: number; reportQueue: ReportQueue }> => {
+  query = "",
+): Promise<{ status: number; reportQueue: ReportQueue; total?: number }> => {
   routeState.transaction = tx;
   routeState.actorUserId = staffId;
-  const response = await reportQueueRoute();
-  const body = (await response.json()) as { reportQueue: ReportQueue };
-  return { status: response.status, reportQueue: body.reportQueue };
+  const response = await reportQueueRoute(
+    new Request(`https://lombakita.test/api/platform-ops/reports${query}`),
+  );
+  const body = (await response.json()) as { reportQueue: ReportQueue; total?: number };
+  return { status: response.status, reportQueue: body.reportQueue, total: body.total };
 };
 
 const closeThroughRoute = async (
@@ -799,6 +802,21 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
       });
 
       const tiedQueue = await listReportQueue(tiedStaffId, tx);
+      const firstPageThroughRoute = await readQueueThroughRoute(
+        tx,
+        tiedStaffId,
+        "?section=groups&page=1",
+      );
+      expect({
+        groups: firstPageThroughRoute.reportQueue.groups,
+        frozen: firstPageThroughRoute.reportQueue.frozen,
+        total: firstPageThroughRoute.total,
+      }).toEqual({
+        // The route answers dates as text, so the full list is compared after the same trip.
+        groups: JSON.parse(JSON.stringify(tiedQueue.groups.slice(0, 20))),
+        frozen: [],
+        total: tiedQueue.groups.length,
+      });
       const tiedQueueThroughRoute = await readQueueThroughRoute(tx, tiedStaffId);
       const unrelatedQueue = await listReportQueue(unrelatedStaffId, tx);
 
