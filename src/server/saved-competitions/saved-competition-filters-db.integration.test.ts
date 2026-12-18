@@ -4,7 +4,7 @@
 // candidate's own saves, Cari matches the title or the organizer, and the status reads the
 // registration window. Everything is planted inside a transaction that is always rolled back.
 
-import { TransactionRollbackError } from "drizzle-orm";
+import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -205,6 +205,103 @@ describe.skipIf(skipWithoutDatabase)("the saved list's search and status filters
         "Klub Literasi",
         "Komunitas Kode",
       ]);
+    });
+  });
+
+  it("finds a saved repost by the organiser its card names, and suggests that name", async () => {
+    await inRollback(async (tx) => {
+      const { own } = await plant(tx);
+      // Planted directly as a draft: the repost routes build a whole repost, and only the channel
+      // and the organiser line matter here.
+      const [house] = await tx
+        .insert(schema.institutions)
+        .values({
+          slug: `saved-filter-house-${freshPart()}`,
+          institutionType: "company",
+          displayName: "Rumah Lombakita",
+          verificationStatus: "verified",
+        })
+        .returning({ id: schema.institutions.id });
+      const [repost] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: house!.id,
+          createdByUserId: own,
+          channel: "manual_repost",
+          status: "draft",
+          slug: `saved-filter-repost-${freshPart()}`,
+          title: "Lomba Fisika Terapan",
+          organizerDisplayName: "HIMA Fisika UI",
+        })
+        .returning({ id: schema.competitions.id });
+      await save(tx, own, repost!.id);
+
+      const byShownName = await listSavedCompetitions(own, { text: "hima", now: NOW }, tx);
+      const byHouseName = await listSavedCompetitions(own, { text: "rumah", now: NOW }, tx);
+      const names = await listSavedCompetitionNames(own, tx);
+
+      expect(titlesOf(byShownName)).toEqual(["Lomba Fisika Terapan"]);
+      expect(byShownName.data[0]?.institutionName).toBe("HIMA Fisika UI");
+      expect(titlesOf(byHouseName)).toEqual([]);
+      expect(names.organizers).toContain("HIMA Fisika UI");
+      expect(names.organizers).not.toContain("Rumah Lombakita");
+    });
+  });
+
+  it("reads a typed % or _ as itself, not as a wildcard", async () => {
+    await inRollback(async (tx) => {
+      const { own } = await plant(tx);
+
+      const percent = await listSavedCompetitions(own, { text: "%", now: NOW }, tx);
+      const underscore = await listSavedCompetitions(own, { text: "_", now: NOW }, tx);
+
+      expect(percent.meta.total).toBe(0);
+      expect(underscore.meta.total).toBe(0);
+    });
+  });
+
+  it("puts a lomba of two cabang in the same phase as the public list, and a cancelled one in none", async () => {
+    await inRollback(async (tx) => {
+      const { own } = await plant(tx);
+      const twoCabang = await seedCompetition(
+        tx,
+        "Lomba Sains Dua Cabang",
+        "Himpunan Sains",
+        new Date(NOW.getTime() + 30 * DAY),
+      );
+      await tx
+        .update(schema.competitionCategories)
+        .set({ registrationEndAt: new Date(NOW.getTime() + 3 * DAY) })
+        .where(eq(schema.competitionCategories.competitionId, twoCabang));
+      await tx.insert(schema.competitionCategories).values({
+        competitionId: twoCabang,
+        position: 1,
+        title: "Kimia",
+        registrationEndAt: new Date(NOW.getTime() + 30 * DAY),
+        registrationEndHasTime: false,
+      });
+      const cancelled = await seedCompetition(
+        tx,
+        "Lomba Batal",
+        "Klub Batal",
+        new Date(NOW.getTime() + 30 * DAY),
+      );
+      await tx
+        .update(schema.competitions)
+        .set({ cancelledAt: new Date(NOW.getTime() - DAY), cancellationReason: "fraud" })
+        .where(eq(schema.competitions.id, cancelled));
+      await save(tx, own, twoCabang);
+      await save(tx, own, cancelled);
+
+      const closing = await listSavedCompetitions(
+        own,
+        { registrationWindow: "closing", now: NOW },
+        tx,
+      );
+      const open = await listSavedCompetitions(own, { registrationWindow: "open", now: NOW }, tx);
+
+      expect(titlesOf(closing)).toEqual(["Lomba Esai Senja", "Lomba Sains Dua Cabang"]);
+      expect(titlesOf(open)).toEqual(["Lomba Sains Dua Cabang", "Olimpiade Kopi Terbuka"]);
     });
   });
 });

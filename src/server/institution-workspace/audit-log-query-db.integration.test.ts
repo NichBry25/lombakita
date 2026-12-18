@@ -214,6 +214,26 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
     });
   });
 
+  it("Cari reads a typed % or _ as itself, not as a wildcard", async () => {
+    await inRollback(async (tx) => {
+      const planted = await plant(tx);
+      const percent = await listAuditLogPage(
+        planted.ownId,
+        { ...NO_QUERY, text: "%" },
+        PAGE,
+        tx as unknown as Database,
+      );
+      const underscore = await listAuditLogPage(
+        planted.ownId,
+        { ...NO_QUERY, text: "_" },
+        PAGE,
+        tx as unknown as Database,
+      );
+      expect(percent.total).toBe(0);
+      expect(underscore.total).toBe(0);
+    });
+  });
+
   it("lists as filter choices only the event types and actors of the institution's own log", async () => {
     await inRollback(async (tx) => {
       const planted = await plant(tx);

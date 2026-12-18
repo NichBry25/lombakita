@@ -2,7 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/saved-competitions/saved-competition-service");
 
-import { and, asc, desc, eq, gt, ilike, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { buildStatusCondition } from "@/server/competitions/competition-public-service";
+import { containsPattern } from "@/server/db/like-pattern";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -71,6 +73,10 @@ const resolveLimit = (raw: number | undefined): number => {
   return raw;
 };
 
+// The organiser the saved card names: a repost's own organiser line, else the institution's name.
+// The search and its suggestions read the same, so a candidate finds what the card shows.
+const shownOrganizerSql = channelValueSql<string>(institutions.displayName, repostOrganizerLineSql);
+
 const SAVED_COLUMNS = {
   competitionId: competitions.id,
   slug: competitions.slug,
@@ -81,7 +87,7 @@ const SAVED_COLUMNS = {
   registrationEndAt: competitions.registrationEndAt,
   status: competitions.status,
   institutionSlug: institutions.slug,
-  institutionDisplayName: channelValueSql<string>(institutions.displayName, repostOrganizerLineSql),
+  institutionDisplayName: shownOrganizerSql,
   institutionSuspendedAt: institutions.suspendedAt,
   institutionLogoR2Key: institutions.logoR2Key,
   savedAt: competitionSaves.savedAt,
@@ -145,29 +151,18 @@ export const isSavedCompetition = async (
 /** Where a saved competition's registration stands, as the saved page filters it. */
 export type SavedRegistrationWindow = "open" | "closing" | "closed";
 
-// The same seven days the competition card reads as "Segera ditutup".
-const CLOSING_SOON_MS = 7 * 24 * 60 * 60 * 1000;
-
-const registrationWindowCondition = (
-  window: SavedRegistrationWindow,
-  now: Date,
-): SQL | undefined => {
-  const closingFrom = new Date(now.getTime() + CLOSING_SOON_MS);
-  if (window === "closed") return lte(competitions.registrationEndAt, now);
-  if (window === "closing") {
-    return and(
-      gt(competitions.registrationEndAt, now),
-      lte(competitions.registrationEndAt, closingFrom),
-    );
-  }
-  return and(
-    or(isNull(competitions.registrationStartAt), lte(competitions.registrationStartAt, now)),
-    or(isNull(competitions.registrationEndAt), gt(competitions.registrationEndAt, closingFrom)),
-  );
+// The public list's own phases, so a lomba of several cabang sits in the same one on both lists. A
+// cancelled lomba is neither open nor closing, as its card says Dibatalkan.
+const registrationWindowCondition = (window: SavedRegistrationWindow, now: Date): SQL | undefined => {
+  const phase = buildStatusCondition(window, sql`${now.toISOString()}::timestamptz`);
+  if (window === "closed") return phase;
+  return and(phase, isNull(competitions.cancelledAt));
 };
 
-const textCondition = (text: string): SQL | undefined =>
-  or(ilike(competitions.title, `%${text}%`), ilike(institutions.displayName, `%${text}%`));
+const textCondition = (text: string): SQL | undefined => {
+  const pattern = containsPattern(text);
+  return or(ilike(competitions.title, pattern), ilike(shownOrganizerSql, pattern));
+};
 
 export const listSavedCompetitions = async (
   userId: string,
@@ -245,7 +240,7 @@ export const listSavedCompetitionNames = async (
   db: Database = getDb(),
 ): Promise<{ titles: string[]; organizers: string[] }> => {
   const rows = await db
-    .selectDistinct({ title: competitions.title, organizer: institutions.displayName })
+    .selectDistinct({ title: competitions.title, organizer: shownOrganizerSql })
     .from(competitionSaves)
     .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))

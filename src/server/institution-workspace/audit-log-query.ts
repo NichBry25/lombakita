@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import { institutionAuditLogs, users } from "@/server/db/schema";
+import { containsPattern } from "@/server/db/like-pattern";
 import type { Database } from "@/server/db/client";
 
 /** What the audit log page narrows one institution's log by. Empty fields narrow nothing. */
@@ -34,7 +35,7 @@ export function buildAuditLogWhere(institutionId: string, query: AuditLogQuery):
     conditions.push(gte(institutionAuditLogs.createdAt, query.fromInclusive));
   if (query.toExclusive) conditions.push(lt(institutionAuditLogs.createdAt, query.toExclusive));
   if (query.text) {
-    const actorMatches = ilike(users.name, `%${query.text}%`);
+    const actorMatches = ilike(users.name, containsPattern(query.text));
     const textMatch =
       query.eventTypesNamedByText.length > 0
         ? or(actorMatches, inArray(institutionAuditLogs.action, [...query.eventTypesNamedByText]))

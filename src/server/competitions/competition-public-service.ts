@@ -428,34 +428,38 @@ const anyCabangMeets = (condition: SQL): SQL => sql`exists (
 // competitions. "closing" = under 7 days left, matching the competition card badge window. Open
 // and closing read the close of each cabang of the competition. The others read
 // the close of the whole competition, which is kept equal to its latest cabang close.
-const buildStatusCondition = (status: string | undefined): SQL => {
+/**
+ * The registration phase a list filters on, read against `now` (the database clock unless a caller
+ * names a moment): upcoming, open, closing within seven days, closed, all, or by default not closed.
+ * The saved page filters with it too, so a lomba sits in the same phase on both lists.
+ */
+export const buildStatusCondition = (status: string | undefined, now: SQL = sql`now()`): SQL => {
   const start = competitions.registrationStartAt;
   const end = competitions.registrationEndAt;
   const cabangEnd = competitionCategories.registrationEndAt;
+  const closingFrom = sql`${now} + interval '7 days'`;
   if (status === "upcoming") {
-    return and(isNotNull(start), gt(start, sql`now()`))!;
+    return and(isNotNull(start), gt(start, now))!;
   }
   if (status === "open") {
-    const started = or(isNull(start), lte(start, sql`now()`))!;
-    const anyCabangOpen = anyCabangMeets(gte(cabangEnd, sql`now() + interval '7 days'`));
+    const started = or(isNull(start), lte(start, now))!;
+    const anyCabangOpen = anyCabangMeets(gte(cabangEnd, closingFrom));
     return and(started, anyCabangOpen)!;
   }
   if (status === "closing") {
-    const started = or(isNull(start), lte(start, sql`now()`))!;
-    const anyCabangClosing = anyCabangMeets(
-      and(gte(cabangEnd, sql`now()`), lt(cabangEnd, sql`now() + interval '7 days'`))!,
-    );
+    const started = or(isNull(start), lte(start, now))!;
+    const anyCabangClosing = anyCabangMeets(and(gte(cabangEnd, now), lt(cabangEnd, closingFrom))!);
     return and(started, anyCabangClosing)!;
   }
   if (status === "closed") {
-    return and(isNotNull(end), lt(end, sql`now()`))!;
+    return and(isNotNull(end), lt(end, now))!;
   }
   // "all" spans every registration phase, including finished competitions. The organizer's own
   // public page uses it: a finished competition is the record participants come back to.
   if (status === "all") {
     return sql`true`;
   }
-  return or(isNull(end), gte(end, sql`now()`))!;
+  return or(isNull(end), gte(end, now))!;
 };
 
 // A team competition that leaves its minimum empty still needs a team.
