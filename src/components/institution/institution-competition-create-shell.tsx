@@ -33,7 +33,11 @@ import {
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import { getCompetitionStepHref } from "@/components/institution/competition-steps";
-import { CompetitionTopicsEditor } from "@/components/institution/competition-topics-editor";
+import {
+  CompetitionTopicsEditor,
+  saveCompetitionTopics,
+} from "@/components/institution/competition-topics-editor";
+import { sessionFetch } from "@/lib/session/session-fetch";
 
 const COMPETITION_CREATE_ERROR_MESSAGES: Record<string, string> = {
   recruiter_role_not_verified:
@@ -60,6 +64,32 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
 };
 
 type CreatedCompetition = { id: string; slug: string };
+
+// What this screen holds for the draft, compared at Lanjut with what the draft was made from.
+type StartScreenFields = {
+  title: string;
+  slug: string;
+  description: string;
+  guidebookUrl: string;
+  topics: string[];
+};
+
+// The text fields typed after the draft was made. An emptied slug is left out, because the
+// server named the draft's address when none was given.
+const changedTextFieldsOf = (
+  sent: StartScreenFields,
+  now: StartScreenFields,
+): Record<string, string> => {
+  const changed: Record<string, string> = {};
+  if (now.title !== sent.title) changed.title = now.title;
+  if (now.description !== sent.description) changed.description = now.description;
+  if (now.guidebookUrl !== sent.guidebookUrl) changed.guidebookUrl = now.guidebookUrl;
+  if (now.slug !== "" && now.slug !== sent.slug) changed.slug = now.slug;
+  return changed;
+};
+
+const haveSameTopics = (left: string[], right: string[]): boolean =>
+  left.join("\n") === right.join("\n");
 
 // Where the page goes once the draft is saved: on to step 2, or to one card of step 1, which
 // needs the saved draft to hold its files or its contacts.
@@ -115,6 +145,8 @@ export const InstitutionCompetitionCreateShell = ({
   // reuses it, so two presses at once or a failed upload after the creation never make a second.
   const creationRef = useRef<Promise<CreatedCompetition | null> | null>(null);
   const createdRef = useRef<CreatedCompetition | null>(null);
+  // What the draft holds from this screen: the fields it was made with, then any sent at Lanjut.
+  const draftFieldsRef = useRef<StartScreenFields | null>(null);
   const backHref = `/institution/${institutionSlug}/competitions`;
   // Nothing is saved on this page until "Lanjut" creates the draft, so anything typed is unsaved.
   const hasUnsavedChanges =
@@ -162,6 +194,7 @@ export const InstitutionCompetitionCreateShell = ({
       addToast({ type: "error", message: DRAFT_NEEDS_MESSAGE });
       return null;
     }
+    draftFieldsRef.current = startScreenFields();
     creationRef.current = createDraft().then((created) => {
       createdRef.current = created;
       creationRef.current = null;
@@ -170,16 +203,84 @@ export const InstitutionCompetitionCreateShell = ({
     return creationRef.current;
   };
 
+  const startScreenFields = (): StartScreenFields => ({
+    title: title.trim(),
+    slug: slug.trim(),
+    description,
+    guidebookUrl: guidebookUrl.trim(),
+    topics,
+  });
+
+  // Sends the text fields changed since the draft was made, and returns the draft as stored, or
+  // null when the server refused and its toast is shown.
+  const sendChangedTextFields = async (
+    draft: CreatedCompetition,
+    changed: Record<string, string>,
+  ): Promise<CreatedCompetition | null> => {
+    if (Object.keys(changed).length === 0) return draft;
+    let response: Response;
+    try {
+      response = await sessionFetch(
+        expectedUserId,
+        `${COMPETITION_API_BASE_PATH}/${encodeURIComponent(draft.id)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(changed),
+        },
+      );
+    } catch {
+      addToast({ type: "error", message: "Gagal mengirim permintaan karena gangguan koneksi." });
+      return null;
+    }
+    if (!response.ok) {
+      addToast({ type: "error", message: await extractErrorMessage(response) });
+      return null;
+    }
+    const data = (await response.json()) as { competition: CreatedCompetition };
+    return { id: data.competition.id, slug: data.competition.slug };
+  };
+
+  // A draft made by a poster whose upload failed leaves this screen open, so what is typed after
+  // it reaches the draft here, before the draft's own page opens.
+  const saveChangesToDraft = async (
+    draft: CreatedCompetition,
+  ): Promise<CreatedCompetition | null> => {
+    const sent = draftFieldsRef.current;
+    if (sent === null) return draft;
+    const now = startScreenFields();
+    const changed = changedTextFieldsOf(sent, now);
+    const topicsChanged = !haveSameTopics(sent.topics, now.topics);
+    if (Object.keys(changed).length === 0 && !topicsChanged) return draft;
+    if (now.title.length < TITLE_MIN_LENGTH || now.topics.length === 0) {
+      addToast({ type: "error", message: DRAFT_NEEDS_MESSAGE });
+      return null;
+    }
+    const saved = await sendChangedTextFields(draft, changed);
+    if (saved === null) return null;
+    if (topicsChanged) {
+      const result = await saveCompetitionTopics(expectedUserId, draft.id, now.topics);
+      if (!result.ok) {
+        addToast({ type: "error", message: result.errorMessage });
+        return null;
+      }
+    }
+    draftFieldsRef.current = now;
+    createdRef.current = saved;
+    return saved;
+  };
+
   // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. Lanjut
   // opens step 2, and the button of a card opens step 1 at that card.
   const createAndOpen = async (destination: CreateDestination): Promise<boolean> => {
     setPendingDestination(destination);
     const created = await ensureDraft();
-    if (!created) {
+    const saved = created === null ? null : await saveChangesToDraft(created);
+    if (!saved) {
       setPendingDestination(null);
       return false;
     }
-    router.replace(hrefOfDestination(institutionSlug, created.slug, destination));
+    router.replace(hrefOfDestination(institutionSlug, saved.slug, destination));
     return true;
   };
 

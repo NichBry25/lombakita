@@ -223,6 +223,88 @@ describe("InstitutionCompetitionCreateShell", () => {
     ]);
   });
 
+  describe("after a poster made the draft and its upload failed", () => {
+    const RENAMED = { id: "comp_new", slug: "lomba-esai-nasional-2026" };
+
+    const stubFailedUpload = () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          requestLog.push(`${init?.method ?? "GET"} ${url}`);
+          requestBodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+          if (url === "/api/v1/competitions") return jsonResponse(201, { competition: CREATED });
+          if (url.endsWith("/image-upload-url")) return jsonResponse(500, {});
+          if (init?.method === "PATCH") return jsonResponse(200, { competition: RENAMED });
+          return jsonResponse(200, { topics: ["law", "essay"] });
+        }),
+      );
+    };
+
+    const pickPosterThatFails = async () => {
+      const poster = new File(["x"], "poster.png", { type: "image/png" });
+      fireEvent.change(document_input(), { target: { files: [poster] } });
+      await waitFor(() =>
+        expect(requestLog).toContain("POST /api/v1/competitions/comp_new/image-upload-url"),
+      );
+    };
+
+    it("sends what was changed since, then opens the draft under its new address", async () => {
+      stubFailedUpload();
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.change(screen.getByLabelText(/Judul/), {
+        target: { value: "Lomba Esai Nasional 2026" },
+      });
+      pick("Esai");
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      await waitFor(() =>
+        expect(mockReplace).toHaveBeenCalledWith(
+          "/institution/institusi-contoh/competitions/lomba-esai-nasional-2026/edit?langkah=2",
+        ),
+      );
+      expect(requestLog.slice(2)).toEqual([
+        "PATCH /api/v1/competitions/comp_new",
+        "PUT /api/v1/competitions/comp_new/topics",
+      ]);
+      expect(requestBodies[2]).toEqual({ title: "Lomba Esai Nasional 2026" });
+      expect(requestBodies[3]).toEqual({ topics: ["law", "essay"] });
+      expect(requestLog.filter((line) => line === "POST /api/v1/competitions")).toHaveLength(1);
+    });
+
+    it("sends nothing more when nothing was changed since", async () => {
+      stubFailedUpload();
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}2`));
+      expect(requestLog).toEqual([
+        "POST /api/v1/competitions",
+        "POST /api/v1/competitions/comp_new/image-upload-url",
+      ]);
+    });
+
+    it("asks for the Judul again and stays when it was emptied", async () => {
+      stubFailedUpload();
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "" } });
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
+      expect(requestLog).toHaveLength(2);
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+  });
+
   it("sends the guidebook link typed on this screen with the draft", async () => {
     stubCreate();
     mountAndTypeTitle();
