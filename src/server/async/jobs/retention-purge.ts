@@ -16,6 +16,7 @@ import {
 } from "@/server/registration-documents/registration-document-service";
 import { purgeStaleReadingDocuments } from "@/server/reposts/repost-reading-document-purge";
 import { eraseDecidedTakedownRequesterEmails } from "@/server/reposts/repost-takedown-email-erase";
+import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
 
 export type RetentionPurgeJob = Job<
   RetentionPurgePayload,
@@ -114,6 +115,19 @@ const purgeStaleRegistrantReminders = async (): Promise<void> => {
   }
 };
 
+// The unnamed repost drafts live in the database, so they are purged whether or not storage is
+// available. A failure is logged and never stops the other purges.
+const purgeUnnamedRepostDrafts = async (): Promise<void> => {
+  try {
+    const draftsDeleted = await purgeAbandonedUnnamedRepostDrafts(getDb(), new Date());
+    logger.info("retention.purge.unnamed_repost_drafts_completed", { draftsDeleted });
+  } catch (error: unknown) {
+    logger.error("retention.purge.unnamed_repost_drafts_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 // The reader's documents live in storage, so this step runs only where storage is available. A
 // failure is logged and never stops the other purges.
 const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
@@ -134,10 +148,10 @@ const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
  * evidence is a liability. Competition submissions are never reclaimed: an entry is kept forever.
  *
  * It is a no-op when nothing is due, so the daily run is cheap on an idle platform. Before the
- * sweep, and before the storage check, it runs four database-only purges: the trust removal records
+ * sweep, and before the storage check, it runs five database-only purges: the trust removal records
  * older than 2 years, the organisation email code records older than 24 hours, the email of
- * takedown requests decided more than 30 days ago and the registrant reminders due more than 7 days
- * ago. Once storage is confirmed available, it also deletes the reader's documents left in storage
+ * takedown requests decided more than 30 days ago, the registrant reminders due more than 7 days
+ * ago and the unnamed repost drafts left for more than a day. Once storage is confirmed available, it also deletes the reader's documents left in storage
  * for more than an hour.
  *
  * Storage being unavailable skips the document sweep, not the run: retrying a purge against
@@ -149,6 +163,7 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
   await purgeStaleOrganizationEmailChallenges();
   await eraseDecidedTakedownRequestEmails();
   await purgeStaleRegistrantReminders();
+  await purgeUnnamedRepostDrafts();
 
   if (!isR2Available()) {
     logger.warn("retention.purge.skipped_storage_unavailable", {

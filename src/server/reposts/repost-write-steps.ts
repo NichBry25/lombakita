@@ -76,8 +76,6 @@ export const createDraftWithFreeSlug = async <T>(
   db: Database,
   attempt: (slug: string) => Promise<T>,
 ): Promise<T> => {
-  // A body without the title key skips the title reader, so the creation checks the name itself.
-  if (title.trim() === "") throw invalidRepostValue("title", "Judul wajib diisi.");
   const baseSlug = slugBaseOfDraftTitle(title);
 
   for (let candidate = 0; candidate < MAX_SLUG_ATTEMPTS; candidate += 1) {
@@ -297,12 +295,21 @@ export const changedLombaFields = (repost: RepostRow, patch: RepostPatch): strin
 
 type SaveResult = { saved: RepostRow; auditMetadata: Record<string, unknown> };
 
+// A draft is kept only under a name (DEC-0351). An unnamed one exists only while a new form reads a
+// poster before its Judul, is listed nowhere, and is deleted when its form is left or by the
+// retention purge. A repost that has a name never loses it.
+const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): void => {
+  if (repost.title === "" || patch.title === undefined || patch.title !== "") return;
+  throw invalidRepostValue("title", "Judul wajib diisi.");
+};
+
 export const writeRepostInput = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
 ): Promise<SaveResult> => {
   const patch = buildRepostPatch(repost, input);
+  assertNamedRepostKeepsItsName(repost, patch);
   assertPublishedRepostStaysComplete(repost, patch, input);
   await assertWrittenLinksFree(tx, repost.id, patch);
 

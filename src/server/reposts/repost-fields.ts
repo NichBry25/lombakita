@@ -103,8 +103,6 @@ const readTitle = (body: Body): string => {
   const raw = body.title;
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
   const trimmed = raw.trim();
-  // A repost is kept only under a name: a draft without one is never stored.
-  if (trimmed === "") throw invalidRepostValue(ref.key, `${ref.label} wajib diisi.`);
   if (trimmed.length > MAX_TITLE_LENGTH) {
     throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_TITLE_LENGTH} karakter.`);
   }

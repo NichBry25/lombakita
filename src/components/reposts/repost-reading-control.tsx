@@ -210,8 +210,6 @@ type RepostReadingControlProps = {
   // The repost a reading is filed under. A form without a saved repost creates its draft here, and
   // resolves to null when that was refused and the form shows why.
   resolveCompetitionId: () => Promise<string | null>;
-  // A new form without a Judul cannot save its draft yet, so no reading starts.
-  startDisabled?: boolean;
   expectedUserId: string | null;
   caption: string;
   currentValues: RepostFormValues;
@@ -225,7 +223,6 @@ type RepostReadingControlProps = {
 export function RepostReadingControl({
   apiBasePath,
   resolveCompetitionId,
-  startDisabled = false,
   expectedUserId,
   caption,
   currentValues,
@@ -369,7 +366,6 @@ export function RepostReadingControl({
           id={READ_BUTTON_ID}
           variant="primary"
           loading={isReading}
-          disabled={startDisabled}
           onClick={() => void readPost()}
         >
           Isian AI

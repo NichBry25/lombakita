@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-manual-service");
 
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import {
   SOURCE_FIELDS_LOCKED_BY_CLAIM,
@@ -493,6 +493,8 @@ export const listMyManualReposts = (
         eq(competitions.createdByUserId, posterUserId),
         isNull(competitions.deletedAt),
         isNull(competitions.claimedAt),
+        // An unnamed draft belongs to a form still open, and is no draft the poster kept.
+        ne(competitions.title, ""),
       ),
     )
     .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));

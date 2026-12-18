@@ -1917,19 +1917,51 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(screen.getByRole("button", { name: "Hapus draf" })).toBeTruthy();
   });
 
-  it("keeps Isian AI and the image upload waiting until a Judul is typed", () => {
-    renderForm({ sourceTakenOn: "2026-12-16" });
-    const upload = () => screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement;
-
-    expect((readButton() as HTMLButtonElement).disabled).toBe(true);
-    expect(upload().disabled).toBe(true);
-
-    fireEvent.change(screen.getByLabelText(labelWithMarker("Judul", "wajib")), {
-      target: { value: "Lomba Esai Nasional" },
+  it("lets Isian AI start before a Judul and keeps the page titled Repost baru", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
     });
+    renderForm({ sourceTakenOn: "2026-12-16" });
 
-    expect((readButton() as HTMLButtonElement).disabled).toBe(false);
-    expect(upload().disabled).toBe(false);
+    fireEvent.click(readButton());
+
+    await readingPanel();
+    expect(requestedUrls()).toEqual([API_PATH, `${API_PATH}/${CREATED_ID}/reading`]);
+    expect(bodyOf(0).title).toBe("");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Repost baru");
+  });
+
+  it("refuses Simpan and Tayangkan without a Judul and sends nothing", () => {
+    renderForm({ sourceAccount: "@panitia" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+
+    expect(screen.getAllByText("Judul wajib diisi.").length).toBeGreaterThan(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("deletes the unnamed draft a reading made when the form is left without a Judul", async () => {
+    answerByUrl({
+      [API_PATH]: createdResponse,
+      [`${API_PATH}/${CREATED_ID}/reading`]: () => jsonResponse(200, readingResultOf()),
+      [`${API_PATH}/${CREATED_ID}`]: () => new Response(null, { status: 204 }),
+    });
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.click(readButton());
+    await readingPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Buang perubahan" }),
+    );
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith(CHOOSER_BACK.href));
+    const deleteCall = fetchMock.mock.calls.find(
+      (call) => String(call[0]) === `${API_PATH}/${CREATED_ID}`,
+    ) as [string, RequestInit];
+    expect(deleteCall[1].method).toBe("DELETE");
   });
 
   it("shows the saved Judul as the page title once Simpan stored the new draft", async () => {
@@ -2120,7 +2152,7 @@ describe("the back button of the repost form", () => {
   });
 
   it("leads to the list when the page names no other place", () => {
-    renderStaffForm({ status: "draft" });
+    renderStaffForm({ status: "draft", values: { title: "Lomba Esai" } });
 
     const backLink = screen.getByRole("link", { name: "Kembali ke daftar repost" });
     expect(backLink.getAttribute("href")).toBe("/admin/reposts");

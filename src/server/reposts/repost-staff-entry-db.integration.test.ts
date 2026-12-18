@@ -9,7 +9,7 @@
 // `repost-incomplete-commit-db.integration.test.ts`, which commits.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -104,7 +104,8 @@ import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[compet
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/[imageId]/route";
-import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-service";
+import { REPOST_AUDIT_EVENTS, listStaffReposts } from "@/server/reposts/repost-staff-service";
+import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { isRepostLinkUniqueViolation } from "@/server/reposts/repost-link-guard";
 
@@ -599,18 +600,48 @@ describe("an address whose id is not shaped as an id (no database call)", () => 
 // ── Draft, save and audit ────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", () => {
-  it("refuses a draft with no Judul and stores nothing", async () => {
+  it("keeps a draft made before its Judul out of the staff list, and lets no named draft lose its Judul", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const before = await tx.select().from(schema.competitions);
+      const unnamed = await reply(await createRoute(jsonRequest("POST", {})));
+      const named = await postDraft({ title: `Lomba Bernama ${freshPart()}` });
 
-      const refused = await reply(await createRoute(jsonRequest("POST", {})));
-      const blank = await reply(await createRoute(jsonRequest("POST", { title: "   " })));
+      expect(unnamed.status).toBe(201);
+      const listed = (await listStaffReposts(tx)).map((item) => item.id);
+      expect(listed).not.toContain(unnamed.body.repost.id);
+      expect(listed).toContain(named.body.repost.id);
 
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.details.fields).toEqual(["title"]);
-      expect(blank.status).toBe(400);
-      expect(await tx.select().from(schema.competitions)).toHaveLength(before.length);
+      const named2 = await patchRepost(unnamed.body.repost.id, { title: "Lomba Kini Bernama" });
+      const cleared = await patchRepost(named.body.repost.id, { title: "" });
+
+      expect(named2.status).toBe(200);
+      expect((await listStaffReposts(tx)).map((item) => item.id)).toContain(
+        unnamed.body.repost.id,
+      );
+      expect(cleared.status).toBe(400);
+      expect(cleared.body.error.details.fields).toEqual(["title"]);
+    });
+  });
+
+  it("deletes an unnamed draft left for more than a day, and no named or recent one", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const old = await reply(await createRoute(jsonRequest("POST", {})));
+      const recent = await reply(await createRoute(jsonRequest("POST", {})));
+      const named = await postDraft({});
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      // Planted directly: no route sets when a row last changed.
+      await tx
+        .update(schema.competitions)
+        .set({ updatedAt: twoDaysAgo })
+        .where(inArray(schema.competitions.id, [old.body.repost.id, named.body.repost.id]));
+
+      const deleted = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
+
+      expect(deleted).toBe(1);
+      expect((await rowOf(tx, old.body.repost.id)).deletedAt).not.toBeNull();
+      expect((await rowOf(tx, recent.body.repost.id)).deletedAt).toBeNull();
+      expect((await rowOf(tx, named.body.repost.id)).deletedAt).toBeNull();
     });
   });
 

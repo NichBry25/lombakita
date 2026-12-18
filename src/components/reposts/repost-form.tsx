@@ -76,6 +76,7 @@ export type RepostFormBack = { href: string; label: string };
 
 const LIST_BACK_LABEL = "Kembali ke daftar repost";
 const NOTHING_TO_SAVE_MESSAGE = "Belum ada isian yang bisa disimpan.";
+const TITLE_NEEDED_MESSAGE = "Judul wajib diisi.";
 
 const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
 
@@ -249,8 +250,14 @@ export function RepostForm({
   const [errors, setErrors] = useState<RepostFieldErrors>({});
   const [formRefusal, setFormRefusal] = useState<Refusal | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  // The title follows the last save, so a new form reads as its draft once Simpan stored it.
+  // The title follows the last save that named the repost, so a new form reads as its draft once
+  // Simpan stored it under its Judul.
   const [shownHeading, setShownHeading] = useState(heading);
+  // An unnamed draft is one a poster image or Isian AI made before the Judul. It is no kept draft
+  // (DEC-0351): leaving the form deletes it.
+  const [hasSavedName, setHasSavedName] = useState(
+    competitionId !== null && initialValues.title.trim() !== "",
+  );
 
   const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
     setValues((previous) => {
@@ -348,7 +355,11 @@ export function RepostForm({
       }
       const payload = (await response.json()) as { repost: { id: string } };
       setSavedBodyText(JSON.stringify(requestBody));
-      setShownHeading(requestBody.title.trim());
+      const savedTitle = requestBody.title.trim();
+      if (savedTitle !== "") {
+        setShownHeading(savedTitle);
+        setHasSavedName(true);
+      }
       return payload.repost.id;
     } catch {
       showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
@@ -389,16 +400,23 @@ export function RepostForm({
   };
 
   const isEmptyNewForm = repostId === null && isEmptyForm(values);
-  // A draft is kept only under a name, so the poster images and Isian AI, which save the draft
-  // first, wait for the Judul.
-  const waitsForTitle = repostId === null && values.title.trim() === "";
+  const hasNoTitle = values.title.trim() === "";
+  const isUnnamedDraft = repostId !== null && !hasSavedName;
+
+  // Simpan and Tayangkan keep a draft, and a draft is kept only under its Judul.
+  const refusesWithoutTitle = (): boolean => {
+    if (isEmptyNewForm) {
+      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
+      return true;
+    }
+    if (!hasNoTitle) return false;
+    showRefusal({ message: TITLE_NEEDED_MESSAGE, fieldErrors: { title: TITLE_NEEDED_MESSAGE }, listingPath: null });
+    return true;
+  };
 
   const save = async () => {
     clearRefusal();
-    if (isEmptyNewForm) {
-      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
-      return;
-    }
+    if (refusesWithoutTitle()) return;
     setIsSaving(true);
     try {
       const savedId = await saveRepost();
@@ -411,10 +429,7 @@ export function RepostForm({
 
   const publishAfterSave = async (): Promise<boolean> => {
     clearRefusal();
-    if (isEmptyNewForm) {
-      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
-      return false;
-    }
+    if (refusesWithoutTitle()) return false;
     const savedId = await saveRepost();
     if (savedId === null) return false;
     try {
@@ -526,10 +541,11 @@ export function RepostForm({
   const backHref = back?.href ?? listHref;
   const backLabel = back?.label ?? LIST_BACK_LABEL;
   // Leaving a draft keeps what was typed. A published repost is not saved on the way out, because
-  // its changes show on the public page at once, and a new form without a Judul makes no draft.
-  // Both ask before the typing is dropped.
-  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm && !waitsForTitle;
-  const asksBeforeLeaving = hasUnsavedChanges && !isEmptyNewForm && !savesOnLeave;
+  // its changes show on the public page at once, and a form without a Judul keeps no draft. Both
+  // ask before the typing is dropped, and an unnamed draft is deleted on the way out.
+  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm && !hasNoTitle;
+  const asksBeforeLeaving =
+    isUnnamedDraft || (hasUnsavedChanges && !isEmptyNewForm && !savesOnLeave);
 
   const saveThenLeave = async (): Promise<boolean> => {
     clearRefusal();
@@ -544,8 +560,27 @@ export function RepostForm({
     void runAndNavigate(saveThenLeave, { message: "Menyimpan draf" });
   };
 
+  const deleteUnnamedDraftThenLeave = async (): Promise<boolean> => {
+    const draftId = repostIdRef.current;
+    if (draftId !== null) {
+      try {
+        await repostApiFetch(expectedUserId, `${apiBasePath}/${draftId}`, jsonRequest("DELETE"));
+      } catch {
+        // The retention purge deletes an unnamed draft whose delete did not reach the server.
+      }
+    }
+    router.push(backHref);
+    return true;
+  };
+
   const leaveWithoutSaving = () => {
-    confirmLeavingUnsavedChanges(() => router.push(backHref));
+    confirmLeavingUnsavedChanges(() => {
+      if (!isUnnamedDraft) {
+        router.push(backHref);
+        return;
+      }
+      void runAndNavigate(deleteUnnamedDraftThenLeave, { message: "Keluar" });
+    });
   };
 
   return (
@@ -585,7 +620,6 @@ export function RepostForm({
             <RepostReadingControl
               apiBasePath={apiBasePath}
               resolveCompetitionId={ensureRepostId}
-              startDisabled={waitsForTitle}
               expectedUserId={expectedUserId}
               caption={caption}
               currentValues={values}
@@ -609,7 +643,6 @@ export function RepostForm({
         <CompetitionImageSection
           competitionId={repostId}
           createCompetitionId={ensureRepostId}
-          uploadDisabled={waitsForTitle}
           apiBasePath={apiBasePath}
           heading="Gambar"
           helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
