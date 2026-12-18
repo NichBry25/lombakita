@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 export type TabItem = { id: string; label: string; panel: ReactNode };
@@ -39,6 +39,17 @@ export function Tabs({
     setCurrentId(selectedId);
   }
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // On a narrow screen the tab row scrolls sideways, so the open tab is brought into the row's view.
+  // Only the row scrolls: the page itself does not move.
+  useEffect(() => {
+    const openTab = tabRefs.current[tabs.findIndex((tab) => tab.id === currentId)];
+    const row = openTab?.parentElement;
+    if (!openTab || !row || row.scrollWidth <= row.clientWidth) return;
+    const tabBox = openTab.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    if (tabBox.left < rowBox.left) row.scrollLeft -= rowBox.left - tabBox.left;
+    else if (tabBox.right > rowBox.right) row.scrollLeft += tabBox.right - rowBox.right;
+  }, [currentId, tabs]);
 
   const select = (tab: TabItem) => {
     setCurrentId(tab.id);
