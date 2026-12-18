@@ -48,9 +48,7 @@ describe("parseRepostInput category validation", () => {
   it("refuses an end date on the last wave, so the prices cover the whole registration", () => {
     const onlyWaveEnding = { amount: 50_000, endsOn: "2027-01-05" };
 
-    expect(
-      refusalTextOf({ categories: [statedCategory({ feeWaves: [onlyWaveEnding] })] }),
-    ).toBe(
+    expect(refusalTextOf({ categories: [statedCategory({ feeWaves: [onlyWaveEnding] })] })).toBe(
       "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
     );
   });

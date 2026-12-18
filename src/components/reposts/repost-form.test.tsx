@@ -2266,7 +2266,9 @@ describe("the back button of the repost form", () => {
 
     const dialog = within(screen.getByRole("alertdialog"));
     expect(
-      dialog.getByText("Perubahan di halaman ini belum tersimpan dan akan hilang jika Anda keluar."),
+      dialog.getByText(
+        "Perubahan di halaman ini belum tersimpan dan akan hilang jika Anda keluar.",
+      ),
     ).toBeTruthy();
   });
 });

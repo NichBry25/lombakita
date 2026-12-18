@@ -153,7 +153,10 @@ export type SavedRegistrationWindow = "open" | "closing" | "closed";
 
 // The public list's own phases, so a lomba of several cabang sits in the same one on both lists. A
 // cancelled lomba is neither open nor closing, as its card says Dibatalkan.
-const registrationWindowCondition = (window: SavedRegistrationWindow, now: Date): SQL | undefined => {
+const registrationWindowCondition = (
+  window: SavedRegistrationWindow,
+  now: Date,
+): SQL | undefined => {
   const phase = buildStatusCondition(window, sql`${now.toISOString()}::timestamptz`);
   if (window === "closed") return phase;
   return and(phase, isNull(competitions.cancelledAt));

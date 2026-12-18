@@ -577,7 +577,9 @@ describeDb("what the public reads return for a published repost", () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const word = `kataunik${freshPart()}`;
-      const competitionId = await publishLomba({ description: `Deskripsi dengan ${word} di dalamnya.` });
+      const competitionId = await publishLomba({
+        description: `Deskripsi dengan ${word} di dalamnya.`,
+      });
       const house = await houseWorkspaceOf(tx);
 
       const searchFor = (q: string) =>

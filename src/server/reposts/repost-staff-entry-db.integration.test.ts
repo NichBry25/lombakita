@@ -615,9 +615,7 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       const cleared = await patchRepost(named.body.repost.id, { title: "" });
 
       expect(named2.status).toBe(200);
-      expect((await listStaffReposts(tx)).map((item) => item.id)).toContain(
-        unnamed.body.repost.id,
-      );
+      expect((await listStaffReposts(tx)).map((item) => item.id)).toContain(unnamed.body.repost.id);
       expect(cleared.status).toBe(400);
       expect(cleared.body.error.details.fields).toEqual(["title"]);
     });

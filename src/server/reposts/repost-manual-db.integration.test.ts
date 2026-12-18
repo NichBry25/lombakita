@@ -785,7 +785,10 @@ describeDb("posting as a workspace (real database)", () => {
 
       expect(moved.status).toBe(200);
       const rows = await workspaceAuditRowsOf(tx, competitionId);
-      const left = rows.find((row) => row.institutionId === houseId && "movedToInstitutionId" in (row.metadata as object));
+      const left = rows.find(
+        (row) =>
+          row.institutionId === houseId && "movedToInstitutionId" in (row.metadata as object),
+      );
       const joined = rows.find((row) => row.institutionId === workspaceId);
       expect((left?.metadata as Record<string, unknown>).movedToInstitutionId).toBe(workspaceId);
       expect((joined?.metadata as Record<string, unknown>).movedFromInstitutionId).toBe(houseId);

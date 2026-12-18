@@ -84,28 +84,28 @@ export function Tabs({
 
   const tabList = (
     <div role="tablist" aria-label={label} className="ui-tablist">
-        {tabs.map((tab, index) => {
-          const isSelected = tab.id === currentId;
-          return (
-            <button
-              key={tab.id}
-              ref={(element) => {
-                tabRefs.current[index] = element;
-              }}
-              type="button"
-              role="tab"
-              className="ui-tab"
-              id={`${baseId}-tab-${tab.id}`}
-              aria-selected={isSelected}
-              aria-controls={`${baseId}-panel-${tab.id}`}
-              tabIndex={isSelected ? 0 : -1}
-              onClick={() => select(tab)}
-              onKeyDown={(event) => handleKeyDown(event, index)}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      {tabs.map((tab, index) => {
+        const isSelected = tab.id === currentId;
+        return (
+          <button
+            key={tab.id}
+            ref={(element) => {
+              tabRefs.current[index] = element;
+            }}
+            type="button"
+            role="tab"
+            className="ui-tab"
+            id={`${baseId}-tab-${tab.id}`}
+            aria-selected={isSelected}
+            aria-controls={`${baseId}-panel-${tab.id}`}
+            tabIndex={isSelected ? 0 : -1}
+            onClick={() => select(tab)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
     </div>
   );
 

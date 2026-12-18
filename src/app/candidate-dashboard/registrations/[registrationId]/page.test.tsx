@@ -386,7 +386,8 @@ describe("the registration-detail page of a competition under staff review", () 
   });
 });
 
-const ALL_TABS = "pendaftaran=Pendaftaran|pembayaran-dokumen=Pembayaran dan dokumen|karya=Karya|hasil=Hasil";
+const ALL_TABS =
+  "pendaftaran=Pendaftaran|pembayaran-dokumen=Pembayaran dan dokumen|karya=Karya|hasil=Hasil";
 
 describe("the tabs of the registration page", () => {
   it("is titled by the lomba and links the lomba's public page", async () => {

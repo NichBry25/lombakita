@@ -244,9 +244,7 @@ export function RepostForm({
     JSON.stringify(requestBodyOf(startValues)),
   );
   const hasUnsavedChanges = JSON.stringify(requestBodyOf(values)) !== savedBodyText;
-  const [postAsInstitutionId, setPostAsInstitutionId] = useState(
-    poster?.postAsInstitutionId ?? "",
-  );
+  const [postAsInstitutionId, setPostAsInstitutionId] = useState(poster?.postAsInstitutionId ?? "");
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
@@ -343,7 +341,10 @@ export function RepostForm({
     const url = isNew ? apiBasePath : `${apiBasePath}/${savedUnderId}`;
     const requestBody = requestBodyOf(values);
     const body = canChoosePostAs
-      ? { ...requestBody, postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId }
+      ? {
+          ...requestBody,
+          postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
+        }
       : requestBody;
     try {
       const response = await repostApiFetch(
@@ -412,7 +413,11 @@ export function RepostForm({
       return true;
     }
     if (!hasNoTitle) return false;
-    showRefusal({ message: TITLE_NEEDED_MESSAGE, fieldErrors: { title: TITLE_NEEDED_MESSAGE }, listingPath: null });
+    showRefusal({
+      message: TITLE_NEEDED_MESSAGE,
+      fieldErrors: { title: TITLE_NEEDED_MESSAGE },
+      listingPath: null,
+    });
     return true;
   };
 
@@ -588,106 +593,106 @@ export function RepostForm({
 
   return (
     <>
-    <PageHeader title={shownHeading === "" ? "Repost tanpa judul" : shownHeading} />
-    <form
-      id="repost-form"
-      ref={formRef}
-      noValidate
-      onSubmit={submit}
-      className="competition-edit-form"
-    >
-      <div className="competition-edit-content">
-        {formRefusal ? (
-          <Feedback tone="error" id="repost-form-refusal">
-            {formRefusal.message}
-            {formRefusal.listingPath ? (
-              <>
-                {" "}
-                <a href={formRefusal.listingPath}>Lihat listing</a>
-              </>
-            ) : null}
-          </Feedback>
-        ) : null}
-        {isPublished ? (
-          <Feedback tone="info">
-            Repost ini tayang. Perubahan langsung terlihat di halaman publik.
-          </Feedback>
-        ) : null}
-        <RepostLombaSection
-          values={values}
-          errors={errors}
-          onChange={changeValue}
-          caption={caption}
-          onCaptionChange={setCaption}
-          readingControl={
-            <RepostReadingControl
-              apiBasePath={apiBasePath}
-              resolveCompetitionId={ensureRepostId}
-              expectedUserId={expectedUserId}
-              caption={caption}
-              currentValues={values}
-              isOrganizerNameLocked={isOrganizerNameLocked}
-              areSourceFieldsLocked={areSourceFieldsLocked}
-              onUseValues={applyReadingValues}
-            />
-          }
-          postAs={postAsControl}
-          isOrganizerNameLocked={isOrganizerNameLocked}
-          areSourceFieldsLocked={areSourceFieldsLocked}
-        />
-        <RepostCategoriesSection
-          categories={values.categories}
-          errors={errors}
-          today={today}
-          onStructureChange={changeCategoryStructure}
-          onCategoryChange={changeCategory}
-          isPublished={isPublished}
-        />
-        <CompetitionImageSection
-          competitionId={repostId}
-          createCompetitionId={ensureRepostId}
-          apiBasePath={apiBasePath}
-          heading="Gambar"
-          helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
-          initialImages={initialImages}
-          expectedUserId={expectedUserId}
-        />
-      </div>
-      {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
-      <FormActionBar>
-        {savesOnLeave || asksBeforeLeaving ? (
-          <IconButton
-            label={backLabel}
-            icon="arrow-left"
-            variant="outline"
-            disabled={isSaving}
-            onClick={savesOnLeave ? leave : leaveWithoutSaving}
-          />
-        ) : (
-          <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
-        )}
-        <div className="form-action-bar-end">
-          {repostStatus === "draft" ? (
-            <Button variant="outline" onClick={openDelete} disabled={isSaving}>
-              Hapus draf
-            </Button>
+      <PageHeader title={shownHeading === "" ? "Repost tanpa judul" : shownHeading} />
+      <form
+        id="repost-form"
+        ref={formRef}
+        noValidate
+        onSubmit={submit}
+        className="competition-edit-form"
+      >
+        <div className="competition-edit-content">
+          {formRefusal ? (
+            <Feedback tone="error" id="repost-form-refusal">
+              {formRefusal.message}
+              {formRefusal.listingPath ? (
+                <>
+                  {" "}
+                  <a href={formRefusal.listingPath}>Lihat listing</a>
+                </>
+              ) : null}
+            </Feedback>
           ) : null}
           {isPublished ? (
-            <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
-              Turunkan
-            </Button>
+            <Feedback tone="info">
+              Repost ini tayang. Perubahan langsung terlihat di halaman publik.
+            </Feedback>
           ) : null}
-          <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
-            Simpan
-          </Button>
-          {isPublished ? null : (
-            <Button variant="primary" onClick={publish} disabled={isSaving}>
-              Tayangkan
-            </Button>
-          )}
+          <RepostLombaSection
+            values={values}
+            errors={errors}
+            onChange={changeValue}
+            caption={caption}
+            onCaptionChange={setCaption}
+            readingControl={
+              <RepostReadingControl
+                apiBasePath={apiBasePath}
+                resolveCompetitionId={ensureRepostId}
+                expectedUserId={expectedUserId}
+                caption={caption}
+                currentValues={values}
+                isOrganizerNameLocked={isOrganizerNameLocked}
+                areSourceFieldsLocked={areSourceFieldsLocked}
+                onUseValues={applyReadingValues}
+              />
+            }
+            postAs={postAsControl}
+            isOrganizerNameLocked={isOrganizerNameLocked}
+            areSourceFieldsLocked={areSourceFieldsLocked}
+          />
+          <RepostCategoriesSection
+            categories={values.categories}
+            errors={errors}
+            today={today}
+            onStructureChange={changeCategoryStructure}
+            onCategoryChange={changeCategory}
+            isPublished={isPublished}
+          />
+          <CompetitionImageSection
+            competitionId={repostId}
+            createCompetitionId={ensureRepostId}
+            apiBasePath={apiBasePath}
+            heading="Gambar"
+            helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
+            initialImages={initialImages}
+            expectedUserId={expectedUserId}
+          />
         </div>
-      </FormActionBar>
-    </form>
+        {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
+        <FormActionBar>
+          {savesOnLeave || asksBeforeLeaving ? (
+            <IconButton
+              label={backLabel}
+              icon="arrow-left"
+              variant="outline"
+              disabled={isSaving}
+              onClick={savesOnLeave ? leave : leaveWithoutSaving}
+            />
+          ) : (
+            <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
+          )}
+          <div className="form-action-bar-end">
+            {repostStatus === "draft" ? (
+              <Button variant="outline" onClick={openDelete} disabled={isSaving}>
+                Hapus draf
+              </Button>
+            ) : null}
+            {isPublished ? (
+              <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
+                Turunkan
+              </Button>
+            ) : null}
+            <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
+              Simpan
+            </Button>
+            {isPublished ? null : (
+              <Button variant="primary" onClick={publish} disabled={isSaving}>
+                Tayangkan
+              </Button>
+            )}
+          </div>
+        </FormActionBar>
+      </form>
     </>
   );
 }

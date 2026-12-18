@@ -295,7 +295,8 @@ const moveDraftToPostAsTarget = async (
       .returning();
   } catch (error) {
     // Another draft took the same free address at the same moment.
-    if (isSlugCollision(error)) throw invalidRepostValue("postAsInstitutionId", ADDRESS_RACE_MESSAGE);
+    if (isSlugCollision(error))
+      throw invalidRepostValue("postAsInstitutionId", ADDRESS_RACE_MESSAGE);
     throw error;
   }
   if (!moved) throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
