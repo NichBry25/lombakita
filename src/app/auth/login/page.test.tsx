@@ -22,6 +22,7 @@ vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
 vi.mock("@/config/env.server", () => ({ serverEnv: { authUrl: "https://lombakita.local" } }));
 
 import LoginPage from "@/app/auth/login/page";
+import { signInLinkOf } from "@/lib/auth/signInLinkOf";
 
 const authEntryPropsFor = async (searchParams: Record<string, string>) => {
   renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve(searchParams) }));
@@ -118,6 +119,15 @@ describe("the sign-in page reason line", () => {
 
     expect(props?.reasonLine).toBeUndefined();
     expect(props?.callbackUrl).toBe("/competitions");
+  });
+
+  it("gives no reason line for the address the sign-in link builder produces", async () => {
+    const link = signInLinkOf("/competitions/acme/lomba-1");
+    const query = new URL(link, "https://lombakita.local").searchParams;
+    const props = await authEntryPropsFor(Object.fromEntries(query));
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/competitions/acme/lomba-1");
   });
 
   it("gives the reason line for an absolute return address on this site", async () => {

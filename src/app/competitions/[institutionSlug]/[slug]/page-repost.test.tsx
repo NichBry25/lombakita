@@ -221,7 +221,8 @@ const TEASER: PublicRepostTeaser = {
 };
 
 const SIGNED_IN = { user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] } };
-const SIGN_IN_PATH = "/auth/login?callbackUrl=%2Fcompetitions%2Flombakita%2Flomba-uji";
+const SIGN_IN_PATH =
+  "/auth/login?callbackUrl=%2Fcompetitions%2Flombakita%2Flomba-uji&amp;sendiri=1";
 
 const RAIL_ITEM = {
   id: "competition-2",
