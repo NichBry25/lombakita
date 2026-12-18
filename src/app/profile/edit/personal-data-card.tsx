@@ -112,6 +112,7 @@ export function PersonalDataCard({
 
   const requestSaveOnEnter = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+    if (event.nativeEvent.isComposing) return;
     event.preventDefault();
     onSaveRequested();
   };

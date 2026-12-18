@@ -169,6 +169,62 @@ describe("the one Simpan of the profile edit page", () => {
     expect(screen.getAllByText("Belum disimpan")).toHaveLength(1);
   });
 
+  it("a card field typed back to its saved value clears the note", () => {
+    renderShell();
+
+    typeInto(/Nomor telepon/, "089999999999");
+    expect(screen.getByText("Belum disimpan")).toBeTruthy();
+
+    typeInto(/Nomor telepon/, PERSONAL_DATA.phoneNumber);
+    expect(screen.queryByText("Belum disimpan")).toBeNull();
+  });
+
+  it("a refused profile save keeps the card's unsaved note", async () => {
+    profileAnswer = () => jsonResponse(400, { error: { code: "profile_username_taken" } });
+    renderShell();
+    typeInto(/Nomor telepon/, "089999999999");
+
+    pressSimpan();
+
+    expect(await screen.findByText("Username sudah dipakai akun lain.")).toBeTruthy();
+    expect(requestAddresses()).toEqual([PROFILE_ADDRESS]);
+    expect(screen.getByText("Belum disimpan")).toBeTruthy();
+    expect(valueOf(/Nomor telepon/)).toBe("089999999999");
+  });
+
+  it("a refused card save refreshes once, for the profile save only", async () => {
+    cardAnswer = () => jsonResponse(400, { error: { code: "candidate_profile_invalid_value" } });
+    renderShell();
+    typeInto(/Nomor telepon/, "089999999999");
+
+    pressSimpan();
+
+    expect(await screen.findByText(CARD_REFUSED_TOAST)).toBeTruthy();
+    expect(requestAddresses()).toEqual([PROFILE_ADDRESS, CARD_ADDRESS]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a saved page refreshes after each section", async () => {
+    renderShell();
+    typeInto(/Nomor telepon/, "089999999999");
+
+    pressSimpan();
+
+    expect(await screen.findByText("Data pribadi berhasil disimpan.")).toBeTruthy();
+    expect(requestAddresses()).toEqual([PROFILE_ADDRESS, CARD_ADDRESS]);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("an Enter that ends a composition does not save", async () => {
+    renderShell();
+    typeInto(/Nama lengkap/, "Dimas Pratama Putra");
+
+    fireEvent.keyDown(screen.getByLabelText(/Nama lengkap/), { key: "Enter", isComposing: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("Enter in a card field runs the bar's save", async () => {
     renderShell();
     typeInto(/Nomor telepon/, "089999999999");

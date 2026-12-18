@@ -73,4 +73,20 @@ describe("the list of my reposts", () => {
     expect(markup).not.toContain(`href="/repost/${TAKEN_DOWN_WITHOUT_REASON_ID}"`);
     expect(markup).toContain("Lomba Diturunkan");
   });
+
+  it("a taken-down row with an empty stored reason shows no button", async () => {
+    mocks.listMyManualReposts.mockResolvedValue([
+      repostOf({
+        id: TAKEN_DOWN_WITHOUT_REASON_ID,
+        title: "Lomba Diturunkan Alasan Kosong",
+        takenDownAt: TAKEN_DOWN_AT,
+        takenDownReason: "   ",
+      }),
+    ]);
+
+    const markup = await renderPage();
+
+    expect(markup).not.toContain('aria-label="Lihat alasan ');
+    expect(markup).toContain("Lomba Diturunkan Alasan Kosong");
+  });
 });
