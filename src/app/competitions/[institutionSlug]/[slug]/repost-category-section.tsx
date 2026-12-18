@@ -37,8 +37,18 @@ export function DateOrNotStated({ at, hasTime }: { at: Date | null; hasTime: boo
   return <LocalDate value={at} format={hasTime === true ? "longDateTime" : "longDate"} />;
 }
 
-function FeeWaveLine({ wave, basisText }: { wave: RepostFeeWaveView; basisText: string | null }) {
-  const untilText = wave.endsOn === null ? "" : ` sampai ${formatCalendarDate(wave.endsOn)}`;
+// The last price holds until registration closes (DEC-0354), whatever end date an older save gave it.
+function FeeWaveLine({
+  wave,
+  isLast,
+  basisText,
+}: {
+  wave: RepostFeeWaveView;
+  isLast: boolean;
+  basisText: string | null;
+}) {
+  const untilText =
+    isLast || wave.endsOn === null ? "" : ` sampai ${formatCalendarDate(wave.endsOn)}`;
   const line = `${formatRupiah(wave.amount, "IDR")}${untilText}${basisText ? ` ${basisText}` : ""}`;
   return (
     <li className="cluster">
@@ -56,7 +66,12 @@ export function FeeValue({ category, kind }: { category: RepostCategoryView; kin
     <div className="stack-xs">
       <ul className="stack-xs">
         {category.feeWaves.map((wave, index) => (
-          <FeeWaveLine key={index} wave={wave} basisText={basisText} />
+          <FeeWaveLine
+            key={index}
+            wave={wave}
+            isLast={index === category.feeWaves.length - 1}
+            basisText={basisText}
+          />
         ))}
       </ul>
       {kind === "repost" ? <p className="detail-rail-note">{PAYMENT_OUTSIDE_NOTE}</p> : null}

@@ -184,7 +184,10 @@ describe("the form's parse over a proposal", () => {
           registration_close: parts(10, 12, 2026),
           fee_state: "stated",
           fee_basis: "per_person",
-          fee_waves: [{ amount_idr: 50000, until: parts(20, 12, 2026) }],
+          fee_waves: [
+            { amount_idr: 50000, until: parts(20, 12, 2026) },
+            { amount_idr: 75000, until: NO_DATE },
+          ],
         }),
       ]),
       TODAY,
@@ -194,6 +197,29 @@ describe("the form's parse over a proposal", () => {
     expect(first?.feeState).toBeNull();
     expect(first?.feeWaves).toEqual([]);
     expect(first?.registrationEnd).toEqual({ date: "2026-12-10", time: null });
+  });
+
+  it("keeps the last price when the poster prints an end date on it, and leaves that date out", () => {
+    const proposal = buildProposal(
+      answer({}, [
+        cabang({
+          registration_close: parts(30, 12, 2026),
+          fee_state: "stated",
+          fee_basis: "per_person",
+          fee_waves: [
+            { amount_idr: 50000, until: parts(10, 12, 2026) },
+            { amount_idr: 75000, until: parts(20, 12, 2026) },
+          ],
+        }),
+      ]),
+      TODAY,
+    );
+
+    expect(proposal.categories?.[0]?.feeState).toBe("stated");
+    expect(proposal.categories?.[0]?.feeWaves).toEqual([
+      { amount: 50000, endsOn: "2026-12-10" },
+      { amount: 75000, endsOn: null },
+    ]);
   });
 
   it("keeps the prices of a stated fee the parse accepts", () => {

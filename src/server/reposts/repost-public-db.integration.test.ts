@@ -573,6 +573,25 @@ describeDb("what the public reads return for a published repost", () => {
     });
   });
 
+  it("reads a typed _ or % in a search as itself, so no hidden description is matched by a pattern", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const word = `kataunik${freshPart()}`;
+      const competitionId = await publishLomba({ description: `Deskripsi dengan ${word} di dalamnya.` });
+      const house = await houseWorkspaceOf(tx);
+
+      const searchFor = (q: string) =>
+        listPublicCompetitions({ institutionSlug: house.slug, q, status: "all" }, tx);
+      const exact = await searchFor(word);
+      const underscored = await searchFor(`${word.slice(0, -1)}_`);
+      const percented = await searchFor(`${word.slice(0, 6)}%${word.slice(-3)}`);
+
+      expect(exact.data.map((item) => item.id)).toContain(competitionId);
+      expect(underscored.data.map((item) => item.id)).not.toContain(competitionId);
+      expect(percented.data.map((item) => item.id)).not.toContain(competitionId);
+    });
+  });
+
   it("search document of a repost", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

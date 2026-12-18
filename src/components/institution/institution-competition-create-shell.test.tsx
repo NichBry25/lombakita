@@ -54,6 +54,8 @@ const mountAndTypeTitle = () => {
   fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Lomba Baru 2026" } });
 };
 
+const document_input = () => document.getElementById("repost-image-input") as HTMLInputElement;
+
 // The topic list stays in the DOM while it is closed, so its options are found with hidden.
 const topicOption = (label: string) => screen.getByRole("option", { name: label, hidden: true });
 
@@ -233,6 +235,18 @@ describe("InstitutionCompetitionCreateShell", () => {
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}2`));
     expect(requestBodies[0]).toMatchObject({ guidebookUrl: "https://lomba.example/panduan.pdf" });
+  });
+
+  it("refuses a poster file it cannot take before any draft is made", async () => {
+    stubCreate();
+    mountAndTypeTitle();
+    pick("Hukum");
+
+    const document = new File(["x"], "poster.pdf", { type: "application/pdf" });
+    fireEvent.change(document_input(), { target: { files: [document] } });
+
+    expect(await screen.findByText("Gambar harus berupa JPEG, PNG, atau WebP.")).toBeTruthy();
+    expect(requestLog).toEqual([]);
   });
 
   it("asks for the Judul and a topic before a poster, and uploads nothing", async () => {

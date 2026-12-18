@@ -9,6 +9,8 @@ export type UpcomingDeadline = {
 };
 
 type RegistrationWithDates = {
+  // Tells two lomba of the same title apart. A caller without it is told apart by title.
+  competitionId?: string;
   registrationStatus: string;
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
@@ -36,7 +38,8 @@ export const deriveUpcomingDeadlines = (
 
     const add = (label: UpcomingDeadline["label"], date: Date | null) => {
       if (!date || date.getTime() <= now.getTime()) return;
-      const key = `${label}:${date.getTime()}:${reg.competitionTitle}:${reg.cabangTitle ?? ""}`;
+      const lomba = reg.competitionId ?? reg.competitionTitle;
+      const key = `${label}:${date.getTime()}:${lomba}:${reg.cabangTitle ?? ""}`;
       if (seen.has(key)) return;
       seen.add(key);
       candidates.push({

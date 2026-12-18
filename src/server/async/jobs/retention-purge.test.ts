@@ -12,6 +12,7 @@ const {
   mockPurgeRegistrantReminders,
   mockEraseRequesterEmails,
   mockPurgeReadingDocuments,
+  mockPurgeUnnamedDrafts,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -22,6 +23,7 @@ const {
   mockPurgeRegistrantReminders: vi.fn(),
   mockEraseRequesterEmails: vi.fn(),
   mockPurgeReadingDocuments: vi.fn(),
+  mockPurgeUnnamedDrafts: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -49,6 +51,9 @@ vi.mock("@/server/reposts/repost-takedown-email-erase", () => ({
 vi.mock("@/server/reposts/repost-reading-document-purge", () => ({
   purgeStaleReadingDocuments: mockPurgeReadingDocuments,
 }));
+vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
+  purgeAbandonedUnnamedRepostDrafts: mockPurgeUnnamedDrafts,
+}));
 
 import { logger } from "@/lib/logger";
 import { processRetentionPurgeJob, type RetentionPurgeJob } from "./retention-purge";
@@ -66,10 +71,20 @@ beforeEach(() => {
   mockPurgeRegistrantReminders.mockResolvedValue(0);
   mockEraseRequesterEmails.mockResolvedValue(0);
   mockPurgeReadingDocuments.mockResolvedValue(0);
+  mockPurgeUnnamedDrafts.mockResolvedValue(0);
 });
 afterEach(() => vi.clearAllMocks());
 
 describe("processRetentionPurgeJob", () => {
+  it("purges the unnamed repost drafts with the job's database, with or without storage", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeUnnamedDrafts).toHaveBeenCalledTimes(1);
+    expect(mockPurgeUnnamedDrafts.mock.calls[0]?.[0]).toBe(JOB_DB);
+  });
+
   it("purges every competition the document due-list returns", async () => {
     mockListDocumentsDue.mockResolvedValue(["comp_1", "comp_2"]);
 

@@ -110,6 +110,12 @@ export function CompetitionImageSection({
     setError(null);
     setPendingAction("upload");
     try {
+      // A refused file is told before anything is created, so a refused poster makes no lomba.
+      const firstRefusal = files.map(fileRefusalOf).find((refusal) => refusal !== null);
+      if (firstRefusal) {
+        setError(firstRefusal);
+        return;
+      }
       const lombaId = competitionId ?? (await createCompetitionId?.()) ?? null;
       if (lombaId === null) return;
       const countBefore = images.length;

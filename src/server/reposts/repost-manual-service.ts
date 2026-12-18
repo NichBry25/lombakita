@@ -47,6 +47,7 @@ import {
   changedLombaFields,
   createDraftWithFreeSlug,
   findFreeDraftAddressIn,
+  isSlugCollision,
   loadRepostContacts,
   publishRepostDraft,
   requestSearchSync,
@@ -262,6 +263,7 @@ const assertSaveKeepsWhatStaffRemoved = async (
 };
 
 const POST_AS_FIXED_MESSAGE = "Posting sebagai tidak bisa diubah setelah repost tayang.";
+const ADDRESS_RACE_MESSAGE = "Alamat repost ini baru saja dipakai. Coba simpan lagi.";
 
 /**
  * Moves a draft to the institution its poster now posts as, or back to the house workspace, under a
@@ -280,18 +282,36 @@ const moveDraftToPostAsTarget = async (
   }
   if (repost.createdByUserId !== poster.userId) throw postAsRefusedError();
   const slug = await findFreeDraftAddressIn(tx, repost, target.institutionId);
-  const [moved] = await tx
-    .update(competitions)
-    .set({
-      institutionId: target.institutionId,
-      slug,
-      organizerDisplayName: target.lockedOrganizerName ?? repost.organizerDisplayName,
-    })
-    .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")))
-    .returning();
+  let moved: RepostRow | undefined;
+  try {
+    [moved] = await tx
+      .update(competitions)
+      .set({
+        institutionId: target.institutionId,
+        slug,
+        organizerDisplayName: target.lockedOrganizerName ?? repost.organizerDisplayName,
+      })
+      .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")))
+      .returning();
+  } catch (error) {
+    // Another draft took the same free address at the same moment.
+    if (isSlugCollision(error)) throw invalidRepostValue("postAsInstitutionId", ADDRESS_RACE_MESSAGE);
+    throw error;
+  }
   if (!moved) throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
   return moved;
 };
+
+// A choice that names where the draft already is moves nothing, so it needs no trust check: a
+// poster whose trust there lapsed can still save the draft's other fields.
+const choosesCurrentInstitution = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  postAsInstitutionId: string | null,
+): Promise<boolean> =>
+  postAsInstitutionId === null
+    ? isHouseWorkspaceId(tx, repost.institutionId)
+    : postAsInstitutionId === repost.institutionId;
 
 /**
  * Saves fields of a draft or a published repost. The source facts stay as they were while a claim
@@ -308,15 +328,17 @@ export const updateManualRepost = (
   runManualRepostMutation(poster, competitionId, db, async (mutation) => {
     const { tx } = mutation;
     assertRepostNotTakenDown(mutation.repost);
-    const repost =
-      postAsInstitutionId === undefined
-        ? mutation.repost
-        : await moveDraftToPostAsTarget(
-            tx,
-            poster,
-            mutation.repost,
-            await resolveDraftTarget(poster.userId, postAsInstitutionId, db),
-          );
+    const staysPut =
+      postAsInstitutionId === undefined ||
+      (await choosesCurrentInstitution(tx, mutation.repost, postAsInstitutionId));
+    const repost = staysPut
+      ? mutation.repost
+      : await moveDraftToPostAsTarget(
+          tx,
+          poster,
+          mutation.repost,
+          await resolveDraftTarget(poster.userId, postAsInstitutionId ?? null, db),
+        );
     const changedFields = changedLombaFields(repost, buildRepostPatch(repost, input));
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
     assertOrganizerNameNotChangedInWorkspace(changedFields, isHouseWorkspace);
@@ -325,7 +347,11 @@ export const updateManualRepost = (
 
     const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
     if (repost.institutionId !== mutation.repost.institutionId) {
-      auditMetadata.movedToInstitutionId = repost.institutionId;
+      // Each institution's own log records the move: the one it left and the one it joined.
+      auditMetadata.movedFromInstitutionId = mutation.repost.institutionId;
+      await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.updated, {
+        movedToInstitutionId: repost.institutionId,
+      });
     }
     await writeManualAuditRow(
       { ...mutation, repost },

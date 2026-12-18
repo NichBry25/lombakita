@@ -27,6 +27,7 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
+import { containsPattern } from "@/server/db/like-pattern";
 import {
   competitionCategories,
   competitionCategoryTopics,
@@ -687,7 +688,7 @@ const buildDbWhere = (filters: PublicListingFilters) => {
 
   if (filters.q?.trim()) {
     if (hasSearchableQuery(filters.q)) {
-      conditions.push(buildTextCondition(`%${filters.q.trim()}%`));
+      conditions.push(buildTextCondition(containsPattern(filters.q.trim())));
     } else {
       // Token-less query (punctuation/symbols only) cannot match any competition.
       conditions.push(sql`false`);

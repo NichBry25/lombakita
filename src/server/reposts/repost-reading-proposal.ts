@@ -86,6 +86,11 @@ const registrationEndBody = (cabang: JsonObject, today: CalendarMonth): JsonObje
   return { date, time: time === "" ? null : time };
 };
 
+// The last price holds until registration closes (DEC-0354), so an end date a poster prints on it is
+// left out rather than refused, which would drop the whole fee of the cabang.
+const withLastWaveUntilClose = (waves: JsonObject[]): JsonObject[] =>
+  waves.map((wave, index) => (index === waves.length - 1 ? { ...wave, endsOn: null } : wave));
+
 export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
   const body: JsonObject = {};
   const feeState = textOf(cabang.fee_state);
@@ -98,12 +103,10 @@ export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject
   putIfPresent(body, "feeState", feeState);
   putIfPresent(body, "feeBasis", textOf(cabang.fee_basis));
   if (feeState === "stated") {
-    const waves = objectsOf(cabang.fee_waves).map((wave) => feeWaveBody(wave, today));
-    putIfPresent(
-      body,
-      "feeWaves",
-      waves.filter((wave) => wave !== null),
-    );
+    const waves = objectsOf(cabang.fee_waves)
+      .map((wave) => feeWaveBody(wave, today))
+      .filter((wave) => wave !== null);
+    putIfPresent(body, "feeWaves", withLastWaveUntilClose(waves));
   }
   putIfPresent(body, "prizeTotalAmount", positiveIntegerOf(cabang.prize_total_idr));
   putIfPresent(body, "prizeFirstAmount", positiveIntegerOf(cabang.prize_first_idr));

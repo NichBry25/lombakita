@@ -90,7 +90,11 @@ vi.mock("@/server/redis/rate-limit", () => ({
 }));
 
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
-import { MAX_SLUG_ATTEMPTS } from "@/server/competitions/competition-service";
+import {
+  MAX_SLUG_ATTEMPTS,
+  listCompetitionsForMember,
+} from "@/server/competitions/competition-service";
+import { listMyManualReposts } from "@/server/reposts/repost-manual-service";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
@@ -762,6 +766,56 @@ describeDb("posting as a workspace (real database)", () => {
       expect(afterPublish.status).toBe(400);
       expect(afterPublish.body.error.details.fields).toEqual(["postAsInstitutionId"]);
       expect((await rowOf(tx, competitionId)).institutionId).toBe(houseId);
+    });
+  });
+
+  it("records a move in the log of the institution it left and of the one it joined", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+      const competitionId = await createBaseDraft(lombaFields());
+      const houseId = (await rowOf(tx, competitionId)).institutionId;
+
+      const moved = await patchRepost(competitionId, {
+        postAsInstitutionId: workspaceId,
+        organizerDisplayName: WORKSPACE_NAME,
+      });
+
+      expect(moved.status).toBe(200);
+      const rows = await workspaceAuditRowsOf(tx, competitionId);
+      const left = rows.find((row) => row.institutionId === houseId && "movedToInstitutionId" in (row.metadata as object));
+      const joined = rows.find((row) => row.institutionId === workspaceId);
+      expect((left?.metadata as Record<string, unknown>).movedToInstitutionId).toBe(workspaceId);
+      expect((joined?.metadata as Record<string, unknown>).movedFromInstitutionId).toBe(houseId);
+    });
+  });
+
+  it("lists an unnamed draft nowhere: not in Repost saya and not in the institution's lomba", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pemilik", { isElevated: true });
+      routeState.actorUserId = poster.id;
+      const workspaceId = await seedWorkspace(tx, WORKSPACE_NAME);
+      await seedMembership(tx, workspaceId, poster.id, "institution_owner");
+      const unnamed = await postDraft({ postAsInstitutionId: workspaceId });
+      const [workspace] = await tx
+        .select({ slug: schema.institutions.slug })
+        .from(schema.institutions)
+        .where(eq(schema.institutions.id, workspaceId));
+
+      const mine = await listMyManualReposts(poster.id, tx);
+      const lombaOfWorkspace = await listCompetitionsForMember(
+        poster.id,
+        { institutionSlug: workspace!.slug },
+        tx,
+      );
+
+      expect(unnamed.status).toBe(201);
+      expect(mine.map((item) => item.id)).not.toContain(unnamed.body.repost.id);
+      expect(lombaOfWorkspace.competitions.map((item) => item.id)).not.toContain(
+        unnamed.body.repost.id,
+      );
     });
   });
 

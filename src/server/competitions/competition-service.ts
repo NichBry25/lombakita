@@ -482,13 +482,13 @@ export const listCompetitionsForMember = async (
   const page = Math.max(1, filters.page ?? 1);
   const offset = (page - 1) * PAGE_SIZE;
 
-  const where = filters.status
-    ? and(
-        eq(competitions.institutionId, institutionId),
-        isNull(competitions.deletedAt),
-        eq(competitions.status, filters.status),
-      )
-    : and(eq(competitions.institutionId, institutionId), isNull(competitions.deletedAt));
+  // An unnamed repost draft belongs to a form still open, and is no lomba of the list (DEC-0351).
+  const where = and(
+    eq(competitions.institutionId, institutionId),
+    isNull(competitions.deletedAt),
+    ne(competitions.title, ""),
+    filters.status ? eq(competitions.status, filters.status) : undefined,
+  );
 
   const rows = await db
     .select(PUBLIC_COMPETITION_COLUMNS)

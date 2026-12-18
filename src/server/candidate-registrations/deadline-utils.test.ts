@@ -15,6 +15,7 @@ const reg = (overrides: {
   registrationEndAt?: Date | null;
   eventStartAt?: Date | null;
   competitionTitle?: string;
+  competitionId?: string;
   cabangTitle?: string | null;
 }) => ({
   registrationStatus: "confirmed",
@@ -87,6 +88,15 @@ describe("deriveUpcomingDeadlines", () => {
     expect(result.filter((r) => r.label === "registration_closes" && r.date === D1)).toHaveLength(
       1,
     );
+  });
+
+  it("keeps two lomba of the same title that close at the same minute", () => {
+    const regs = [
+      reg({ registrationEndAt: D1, competitionTitle: "A", competitionId: "lomba-1" }),
+      reg({ registrationEndAt: D1, competitionTitle: "A", competitionId: "lomba-2" }),
+    ];
+    const result = deriveUpcomingDeadlines(regs, NOW);
+    expect(result.filter((r) => r.label === "registration_closes")).toHaveLength(2);
   });
 
   it("keeps two lomba that close at the same minute", () => {

@@ -111,8 +111,9 @@ export const InstitutionCompetitionCreateShell = ({
   const { runAndNavigate } = usePageTransition();
   const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
   const router = useRouter();
-  // The draft once a poster, a card button or Lanjut made it. Every later press reuses it, so a
-  // failed upload after the creation never makes a second draft.
+  // The draft once a poster, a card button or Lanjut made it, or is making it. Every later press
+  // reuses it, so two presses at once or a failed upload after the creation never make a second.
+  const creationRef = useRef<Promise<CreatedCompetition | null> | null>(null);
   const createdRef = useRef<CreatedCompetition | null>(null);
   const backHref = `/institution/${institutionSlug}/competitions`;
   // Nothing is saved on this page until "Lanjut" creates the draft, so anything typed is unsaved.
@@ -156,13 +157,17 @@ export const InstitutionCompetitionCreateShell = ({
   // The server makes a draft only with a Judul and one topic, so a press before both asks for them.
   const ensureDraft = async (): Promise<CreatedCompetition | null> => {
     if (createdRef.current !== null) return createdRef.current;
+    if (creationRef.current !== null) return creationRef.current;
     if (title.trim().length < TITLE_MIN_LENGTH || topics.length === 0) {
       addToast({ type: "error", message: DRAFT_NEEDS_MESSAGE });
       return null;
     }
-    const created = await createDraft();
-    createdRef.current = created;
-    return created;
+    creationRef.current = createDraft().then((created) => {
+      createdRef.current = created;
+      creationRef.current = null;
+      return created;
+    });
+    return creationRef.current;
   };
 
   // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. Lanjut

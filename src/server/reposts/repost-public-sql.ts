@@ -121,7 +121,8 @@ export const repostTodayWavePositionSql = (categoryId: AnyColumn): SQL<number | 
 
 /**
  * What a cabang charges today in whole rupiah: 0 when it is free, the amount of today's wave when
- * the fee is stated, NULL otherwise. A stated fee with no current wave has no current price.
+ * the fee is stated, NULL otherwise. The last wave holds until the close, so a stated fee with a
+ * wave always has a current price.
  */
 export const repostTodayPriceSql = (category: {
   id: AnyColumn;
