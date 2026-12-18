@@ -33,7 +33,7 @@ export function ApplicationHeader() {
   const keepsReturnPath = returnPath !== "" && !returnPath.startsWith("/auth/");
   const onSignInForm = returnPath === "/auth/login" || returnPath === "/auth/register";
   const signInHref = keepsReturnPath
-    ? `/auth/login?callbackUrl=${encodeURIComponent(returnPath)}`
+    ? `/auth/login?callbackUrl=${encodeURIComponent(returnPath)}&sendiri=1`
     : "/auth/login";
   const { data: session, status } = useSession();
   const [theme, setTheme] = useState<ThemeName>("light");

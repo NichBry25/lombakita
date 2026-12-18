@@ -107,6 +107,19 @@ describe("the sign-in page reason line", () => {
     expect(props?.reasonLine).toBe(REASON_SENTENCE);
   });
 
+  it("gives the reason line when a page guard sends a visitor with only a return address", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/inbox" });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
+  it("gives no reason line when the visitor chose to sign in from the header", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/competitions", sendiri: "1" });
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/competitions");
+  });
+
   it("gives the reason line for an absolute return address on this site", async () => {
     const props = await authEntryPropsFor({
       callbackUrl: "https://lombakita.local/saved",

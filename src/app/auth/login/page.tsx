@@ -66,6 +66,7 @@ export default async function LoginPage(props: {
     passwordChanged?: string;
     email?: string;
     callbackUrl?: string;
+    sendiri?: string;
     oauth?: string;
     invite?: string;
   }>;
@@ -118,7 +119,9 @@ export default async function LoginPage(props: {
   }
 
   const callbackUrl = checkedReturn || (searchParams?.invite ? "/inbox" : undefined);
-  const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/";
+  // The header sign-in link adds sendiri: that visitor chose to sign in, no page sent them.
+  const choseToSignIn = searchParams?.sendiri !== undefined;
+  const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/" && !choseToSignIn;
   const reasonLine = sentHereFromAnotherPage ? SIGN_IN_REASON_LINE : undefined;
 
   return (

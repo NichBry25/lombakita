@@ -596,6 +596,33 @@ describe("the fee and close summary of the registration page", () => {
     expect(rowValueOf(html, "Pendaftaran ditutup")).not.toContain("pukul");
   });
 
+  it("shows the per-team basis beside the price of a team cabang", async () => {
+    const teamCabang = cabangOf({
+      mode: "team",
+      minTeamSize: 3,
+      maxTeamSize: 4,
+      feeState: "stated",
+      feeBasis: "per_team",
+      todayPrice: 75000,
+    });
+
+    const html = await renderPage(competitionWith([teamCabang]));
+
+    expect(rowValueOf(html, "Biaya")).toBe(`${formatRupiah(75000, "IDR")} per tim`);
+  });
+
+  it("shows the per-person basis beside the price of a cabang priced per person", async () => {
+    const personCabang = cabangOf({
+      feeState: "stated",
+      feeBasis: "per_person",
+      todayPrice: 75000,
+    });
+
+    const html = await renderPage(competitionWith([personCabang]));
+
+    expect(rowValueOf(html, "Biaya")).toBe(`${formatRupiah(75000, "IDR")} per orang`);
+  });
+
   it("shows Gratis for a free cabang", async () => {
     const html = await renderPage(competitionWith([cabangOf({ todayPrice: 0 })]));
 

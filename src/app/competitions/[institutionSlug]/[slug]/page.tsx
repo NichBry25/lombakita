@@ -483,7 +483,7 @@ export async function generateMetadata({
     if (await isTakenDownRepostAt(institutionSlug, slug)) {
       return { title: REMOVED_REPOST_TITLE, robots: NON_INDEXABLE_ROBOTS };
     }
-    return { title: "Lomba tidak ditemukan · Lombakita" };
+    return { title: "Halaman tidak ditemukan · Lombakita" };
   }
 
   if (isRepostChannel(competition.channel)) {
