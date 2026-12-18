@@ -232,6 +232,7 @@ export type CompetitionCreateInput = {
   description: string;
   slug: string | null;
   topics: CompetitionTopic[];
+  guidebookUrl?: string | null;
   mode?: CompetitionMode | null;
   minTeamSize?: number | null;
   maxTeamSize?: number | null;
@@ -597,6 +598,7 @@ const CREATE_FIELDS: readonly string[] = [
   "title",
   "description",
   "slug",
+  "guidebookUrl",
   "mode",
   "minTeamSize",
   "maxTeamSize",

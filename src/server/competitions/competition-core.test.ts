@@ -64,6 +64,16 @@ describe("normalizeCompetitionSlug", () => {
 });
 
 describe("parseCompetitionCreateInput", () => {
+  it("keeps the guidebook link a draft is created with", () => {
+    const input = parseCompetitionCreateInput({
+      institutionSlug: "lk",
+      title: "Lomba Coding 2026",
+      topics: ["essay"],
+      guidebookUrl: "https://lomba.example/panduan.pdf",
+    });
+    expect(input.guidebookUrl).toBe("https://lomba.example/panduan.pdf");
+  });
+
   it("requires institutionSlug", () => {
     expect(() => parseCompetitionCreateInput({ title: "Lomba Coding 2026" })).toThrow(
       CompetitionError,

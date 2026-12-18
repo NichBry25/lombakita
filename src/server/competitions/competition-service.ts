@@ -408,6 +408,7 @@ export const createCompetitionDraft = async (
             slug: candidate,
             title: input.title,
             description: input.description,
+            guidebookUrl: input.guidebookUrl ?? null,
             status: "draft",
             mode: effectiveMode,
             minTeamSize,

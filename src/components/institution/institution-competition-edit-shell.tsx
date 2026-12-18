@@ -43,6 +43,7 @@ import {
 } from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import {
+  GUIDEBOOK_LINK_HINT,
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
   HostedReadingPanel,
@@ -1711,7 +1712,7 @@ export const InstitutionCompetitionEditShell = ({
         <label className="form-label" htmlFor="competition-guidebook">
           Tautan buku panduan
         </label>
-        <InfoHint text="Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya." />
+        <InfoHint text={GUIDEBOOK_LINK_HINT} />
       </span>
       <FormInput
         id="competition-guidebook"

@@ -221,6 +221,20 @@ describe("InstitutionCompetitionCreateShell", () => {
     ]);
   });
 
+  it("sends the guidebook link typed on this screen with the draft", async () => {
+    stubCreate();
+    mountAndTypeTitle();
+    pick("Hukum");
+    fireEvent.change(screen.getByLabelText("Tautan buku panduan"), {
+      target: { value: " https://lomba.example/panduan.pdf " },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}2`));
+    expect(requestBodies[0]).toMatchObject({ guidebookUrl: "https://lomba.example/panduan.pdf" });
+  });
+
   it("asks for the Judul and a topic before a poster, and uploads nothing", async () => {
     stubCreate();
     mountAndTypeTitle();

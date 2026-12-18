@@ -72,6 +72,9 @@ import type {
 } from "@/server/competitions/hosted-reading-proposal";
 import type { HostedReadingResult } from "@/server/competitions/hosted-reading-service";
 
+// The guidebook link field, on the start screen of Buat lomba and on Langkah 1.
+export const GUIDEBOOK_LINK_HINT = "Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.";
+
 // The poster part of Dokumen lomba, on the start screen of Buat lomba and on Langkah 1.
 export const HOSTED_POSTER_HEADING = "Poster lomba";
 export const HOSTED_POSTER_HELP_TEXT =

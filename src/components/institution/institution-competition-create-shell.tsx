@@ -26,6 +26,7 @@ import { CompetitionImageSection } from "@/components/competitions/competition-i
 import {
   DOKUMEN_LOMBA_HEADING,
   DOKUMEN_LOMBA_HELP_LINE,
+  GUIDEBOOK_LINK_HINT,
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
 } from "@/components/institution/hosted-reading-panel";
@@ -103,6 +104,7 @@ export const InstitutionCompetitionCreateShell = ({
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
+  const [guidebookUrl, setGuidebookUrl] = useState("");
   const [topics, setTopics] = useState<string[]>([]);
   const [pendingDestination, setPendingDestination] = useState<CreateDestination | null>(null);
   const { addToast } = useToast();
@@ -114,7 +116,8 @@ export const InstitutionCompetitionCreateShell = ({
   const createdRef = useRef<CreatedCompetition | null>(null);
   const backHref = `/institution/${institutionSlug}/competitions`;
   // Nothing is saved on this page until "Lanjut" creates the draft, so anything typed is unsaved.
-  const hasUnsavedChanges = hasUnsavedFields({ title, slug, description }, {}) || topics.length > 0;
+  const hasUnsavedChanges =
+    hasUnsavedFields({ title, slug, description, guidebookUrl }, {}) || topics.length > 0;
 
   // Resolves to the new draft, or to null when the create failed and its toast is shown.
   const createDraft = async (): Promise<CreatedCompetition | null> => {
@@ -125,6 +128,7 @@ export const InstitutionCompetitionCreateShell = ({
       description,
     };
     if (slug.trim().length > 0) body.slug = slug.trim();
+    if (guidebookUrl.trim().length > 0) body.guidebookUrl = guidebookUrl.trim();
 
     let response: Response;
     try {
@@ -249,6 +253,22 @@ export const InstitutionCompetitionCreateShell = ({
                 <FormInput type="text" value={slug} onChange={(e) => setSlug(e.target.value)} />
                 <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
               </label>
+
+              <div className="form-field">
+                <span className="form-label-row">
+                  <label className="form-label" htmlFor="competition-guidebook">
+                    Tautan buku panduan
+                  </label>
+                  <InfoHint text={GUIDEBOOK_LINK_HINT} />
+                </span>
+                <FormInput
+                  id="competition-guidebook"
+                  type="url"
+                  inputMode="url"
+                  value={guidebookUrl}
+                  onChange={(e) => setGuidebookUrl(e.target.value)}
+                />
+              </div>
             </form>
 
             {/* Outside the form: Enter in the topic search must not submit the draft. */}
