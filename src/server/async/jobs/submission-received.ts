@@ -42,7 +42,7 @@ const loadTeamNoticeNames = async (teamId: string, uploaderUserId: string, db: D
 };
 
 const wordIndividualNoticeBody = (fileName: string, competitionTitle: string): string =>
-  `Karyamu diterima: ${fileName} untuk lomba "${competitionTitle}".`;
+  `Karya Anda diterima: ${fileName} untuk lomba "${competitionTitle}".`;
 
 const wordTeamNoticeBody = (input: {
   teamName: string;

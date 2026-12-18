@@ -361,8 +361,8 @@ const ketentuanRowsOf = (
   if (competition.eligibilityNote) {
     rows.push({ label: "Kelayakan", value: competition.eligibilityNote });
   }
-  if (onlyCabang) {
-    rows.push({ label: "Deskripsi", value: onlyCabang.description || NOT_STATED_TEXT });
+  if (onlyCabang?.description) {
+    rows.push({ label: "Deskripsi cabang", value: onlyCabang.description });
   }
   if (competition.guidebookUrl) {
     rows.push({

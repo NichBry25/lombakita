@@ -1,0 +1,97 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { formatWib } from "@/lib/dates/date-format";
+
+const { mockRequireSelfServicePage, mockListSavedCompetitions, mockListSavedCompetitionNames } =
+  vi.hoisted(() => ({
+    mockRequireSelfServicePage: vi.fn(),
+    mockListSavedCompetitions: vi.fn(),
+    mockListSavedCompetitionNames: vi.fn(),
+  }));
+
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require("react");
+  return {
+    default: ({ children, href, ...rest }: { children: unknown; href: string }) =>
+      React.createElement("a", { href, ...rest }, children),
+    useLinkStatus: () => ({ pending: false }),
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/server/auth/page-guard", () => ({
+  requireSelfServicePage: mockRequireSelfServicePage,
+}));
+vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
+  listSavedCompetitions: mockListSavedCompetitions,
+  listSavedCompetitionNames: mockListSavedCompetitionNames,
+}));
+vi.mock("./saved-controls", () => ({
+  SavedControls: () => null,
+  SavedPageSize: () => null,
+}));
+
+import SavedCompetitionsPage from "./page";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const savedItemOf = (registrationEndAt: Date | null) => ({
+  competitionId: "comp_1",
+  slug: "lomba-uji",
+  title: "Lomba Uji",
+  institutionSlug: "acme",
+  institutionName: "Acme",
+  topics: [],
+  mode: "individual",
+  registrationEndAt,
+  savedAt: new Date("2026-11-01T00:00:00.000Z"),
+  savedStatus: "available",
+  institutionLogoR2Key: null,
+});
+
+const renderSavedPageWith = async (registrationEndAt: Date | null): Promise<string> => {
+  mockRequireSelfServicePage.mockResolvedValue({ user: { id: "user_1" } });
+  mockListSavedCompetitions.mockResolvedValue({
+    data: [savedItemOf(registrationEndAt)],
+    meta: { total: 1, page: 1, limit: 20, totalPages: 1 },
+  });
+  mockListSavedCompetitionNames.mockResolvedValue({ titles: ["Lomba Uji"], organizers: ["Acme"] });
+  const page = await SavedCompetitionsPage({ searchParams: Promise.resolve({}) });
+  return renderToStaticMarkup(page);
+};
+
+describe("the saved list page", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("shows the close date in the short format of the dashboard", async () => {
+    const closesAt = new Date(Date.now() + 5 * DAY_MS);
+
+    const html = await renderSavedPageWith(closesAt);
+
+    expect(html).toContain(formatWib(closesAt, "shortDate"));
+    expect(html).not.toContain(formatWib(closesAt, "longDate"));
+  });
+
+  it("marks a passed registration close with the closed badge", async () => {
+    const html = await renderSavedPageWith(new Date(Date.now() - DAY_MS));
+
+    expect(html).toContain('data-status="closed"');
+    expect(html).toContain("Pendaftaran ditutup");
+  });
+
+  it("shows no closed badge while registration is still open", async () => {
+    const html = await renderSavedPageWith(new Date(Date.now() + DAY_MS));
+
+    expect(html).not.toContain("Pendaftaran ditutup");
+  });
+
+  it("shows no closed badge for a lomba with no close date", async () => {
+    const html = await renderSavedPageWith(null);
+
+    expect(html).not.toContain("Pendaftaran ditutup");
+    expect(html).not.toContain("Batas pendaftaran");
+  });
+});

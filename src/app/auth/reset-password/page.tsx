@@ -4,7 +4,7 @@ import { ResetLinkErrorState } from "./reset-link-error-state";
 import { ResetPasswordForm } from "./reset-password-form";
 
 // The reset token is in this page's URL, so the browser must not hand it on in a Referer header.
-export const metadata: Metadata = { referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Password baru · Lombakita", referrer: "no-referrer" };
 
 // Does not look the token up on load: a page view must not spend or reveal a link. The server
 // judges it when the new password is submitted.

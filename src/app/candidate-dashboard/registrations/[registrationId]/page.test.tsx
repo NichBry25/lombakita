@@ -115,14 +115,26 @@ vi.mock("@/components/registration-documents/candidate-document-request-panel", 
   ),
 }));
 vi.mock("@/components/submissions/submission-shell", () => ({
-  SubmissionShell: ({ uploadsPaused }: { uploadsPaused: boolean }) => (
-    <div>{`SHELL:${uploadsPaused}`}</div>
+  SubmissionShell: ({
+    uploadsPaused,
+    windowClosedMessage,
+  }: {
+    uploadsPaused: boolean;
+    windowClosedMessage: string | null;
+  }) => (
+    <>
+      <div>{`SHELL:${uploadsPaused}`}</div>
+      <div>{`MESSAGE:${windowClosedMessage}`}</div>
+    </>
   ),
 }));
 
 import RegistrationPage from "./page";
+import { formatWib } from "@/lib/dates/date-format";
 
-const viewOf = (competitionUnderReview: boolean) => ({
+type SubmissionDates = { eventStartAt: Date | null; submissionClosesAt: Date | null };
+
+const viewOf = (competitionUnderReview: boolean, dates: Partial<SubmissionDates> = {}) => ({
   competitionId: "comp-1",
   competitionTitle: "Lomba Desain Poster",
   competitionSlug: "lomba-desain-poster",
@@ -131,11 +143,13 @@ const viewOf = (competitionUnderReview: boolean) => ({
   cabangTitle: null as string | null,
   registrationStatus: "confirmed",
   registrationType: "individual",
-  eventStartAt: null,
+  eventStartAt: null as Date | null,
   eventEndAt: null,
+  submissionClosesAt: null as Date | null,
   windowOpen: true,
   competitionUnderReview,
   submission: null,
+  ...dates,
 });
 
 const documentRequestFixture = () => ({
@@ -613,5 +627,43 @@ describe("the next-step line of the registration page", () => {
     mocks.loadPayment.mockResolvedValue(null);
 
     expect(timesIn(await renderPage(), NEXT_STEP_LINE)).toBe(0);
+  });
+});
+
+describe("the closed-window sentence the registration page hands the Karya card", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  it("hands the shell the opens sentence before the window opens", async () => {
+    const eventStartAt = new Date(Date.now() + DAY_MS);
+    mocks.getView.mockResolvedValue({ ...viewOf(false, { eventStartAt }), windowOpen: false });
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(html).toContain(
+      `MESSAGE:Pengumpulan karya dibuka pada ${formatWib(eventStartAt, "longDateTime")}.`,
+    );
+  });
+
+  it("hands the shell the closes sentence after the window closed", async () => {
+    const eventStartAt = new Date(Date.now() - 7 * DAY_MS);
+    const submissionClosesAt = new Date(Date.now() - DAY_MS);
+    mocks.getView.mockResolvedValue(viewOf(false, { eventStartAt, submissionClosesAt }));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(html).toContain(
+      `MESSAGE:Pengumpulan karya ditutup pada ${formatWib(submissionClosesAt, "longDateTime")}.`,
+    );
+  });
+
+  it("hands the shell no sentence when no dates are known", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(html).toContain("MESSAGE:null");
   });
 });

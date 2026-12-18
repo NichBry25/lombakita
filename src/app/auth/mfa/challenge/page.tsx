@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { isOperationalRole } from "@/lib/access/roles";
 import { sameSitePathOr } from "@/lib/session/return-path";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { MfaChallengeForm } from "./mfa-challenge-form";
+
+export const metadata: Metadata = { title: "Kode verifikasi · Lombakita" };
 
 const defaultDestination = (role: string): string => (role === "platform_ops" ? "/admin" : "/");
 

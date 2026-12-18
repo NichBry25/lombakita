@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Feedback } from "@/components/ui";
+import { DetailList, Feedback, Panel } from "@/components/ui";
+import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
+import { formatWib } from "@/lib/dates/date-format";
 import {
   deriveCTAState,
   type PublicCompetitionDetail,
@@ -22,6 +24,7 @@ import {
 import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { getDb } from "@/server/db/client";
 import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
+import { NOT_STATED_TEXT } from "../repost-category-section";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
 
@@ -228,6 +231,44 @@ export function RegistrationAdvisories({ state }: { state: RegistrationCardsStat
         <Feedback tone="info">{MINIMUM_PARTICIPANTS_WARNING}</Feedback>
       ) : null}
     </>
+  );
+}
+
+const feeTextOf = ({ competition, cabang }: RegistrationCardsState): string => {
+  if (cabang === null) {
+    return competitionCardFeeText({
+      kind: "hosted",
+      amount: competition.feeAmount,
+      currency: competition.feeCurrency,
+    });
+  }
+  if (cabang.todayPrice === null) return NOT_STATED_TEXT;
+  return competitionCardFeeText({
+    kind: "cabang",
+    lowestPriceToday: cabang.todayPrice,
+    everyCabangStatesPrice: true,
+    statedPricesAllEqual: true,
+  });
+};
+
+const registrationCloseTextOf = ({
+  cabang,
+  registrationClosesAt,
+}: RegistrationCardsState): string | null => {
+  if (registrationClosesAt === null) return null;
+  const hasTime = cabang === null || cabang.registrationEndHasTime === true;
+  return formatWib(registrationClosesAt, hasTime ? "longDateTime" : "longDate");
+};
+
+/** The fee and the close of the registration, above the cards that start it. */
+export function RegistrationSummary({ state }: { state: RegistrationCardsState }) {
+  const closeText = registrationCloseTextOf(state);
+  const rows = [{ label: "Biaya", value: feeTextOf(state) }];
+  if (closeText !== null) rows.push({ label: "Pendaftaran ditutup", value: closeText });
+  return (
+    <Panel as="section" aria-label="Ringkasan pendaftaran">
+      <DetailList rows={rows} layout="stacked" />
+    </Panel>
   );
 }
 

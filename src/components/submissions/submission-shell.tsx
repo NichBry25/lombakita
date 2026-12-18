@@ -35,6 +35,7 @@ type SubmissionShellProps = {
   competitionId: string;
   registrationId: string;
   windowOpen: boolean;
+  windowClosedMessage: string | null;
   registrationCancelled: boolean;
   uploadsPaused: boolean;
   initialSubmission: ClientSubmission;
@@ -101,6 +102,7 @@ export const SubmissionShell = ({
   competitionId,
   registrationId,
   windowOpen,
+  windowClosedMessage,
   registrationCancelled,
   uploadsPaused,
   initialSubmission,
@@ -292,7 +294,7 @@ export const SubmissionShell = ({
     <div className="stack-xs">
       {showsClosedNote ? (
         <StepCardNote icon="lock">
-          {submission ? ENTRY_LOCKED_MESSAGE : WINDOW_CLOSED_MESSAGE}
+          {windowClosedMessage ?? (submission ? ENTRY_LOCKED_MESSAGE : WINDOW_CLOSED_MESSAGE)}
         </StepCardNote>
       ) : null}
       {showsPausedNote ? (

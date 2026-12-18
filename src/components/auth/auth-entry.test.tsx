@@ -39,11 +39,16 @@ const answerByUrl = async (url: string) => {
   throw new Error(`unexpected fetch to ${url}`);
 };
 
-const renderEntry = (callbackUrl?: string) =>
+const renderEntry = (callbackUrl?: string, reasonLine?: string) =>
   render(
     <UIPrimitivesProvider>
       <PageTransitionProvider>
-        <AuthEntry googleEnabled={false} verificationEnabled callbackUrl={callbackUrl} />
+        <AuthEntry
+          googleEnabled={false}
+          verificationEnabled
+          callbackUrl={callbackUrl}
+          reasonLine={reasonLine}
+        />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
   );
@@ -457,5 +462,24 @@ describe("the email example on the sign-in page", () => {
     submitProfile();
 
     expect(await screen.findByText(INVALID_EMAIL_SENTENCE)).toBeTruthy();
+  });
+});
+
+describe("the reason line of the sign-in page", () => {
+  const REASON_SENTENCE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
+
+  it("shows the reason line under the heading", () => {
+    renderEntry("/saved", REASON_SENTENCE);
+
+    const heading = screen.getByRole("heading", { level: 1, name: "Masuk atau daftar" });
+
+    expect(heading.nextElementSibling?.tagName).toBe("P");
+    expect(heading.nextElementSibling?.textContent).toBe(REASON_SENTENCE);
+  });
+
+  it("shows no reason line without the prop", () => {
+    renderEntry("/saved");
+
+    expect(screen.queryByText(REASON_SENTENCE)).toBeNull();
   });
 });

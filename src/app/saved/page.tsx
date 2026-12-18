@@ -8,6 +8,10 @@ import { SavedControls, SavedPageSize } from "./saved-controls";
 import { hasSavedFilters, readSavedFilters, savedHref } from "./saved-filters";
 import { EmptyState, Icon, PageHeader, Pagination } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import {
+  getCompetitionPhaseBadgeStatus,
+  getCompetitionPhaseLabel,
+} from "@/lib/competitions/competition-phase";
 
 export default async function SavedCompetitionsPage({
   searchParams,
@@ -33,6 +37,7 @@ export default async function SavedCompetitionsPage({
   const isFiltered = hasSavedFilters(filters);
   const hasAnySaved = names.titles.length > 0;
   const firstShown = (result.meta.page - 1) * result.meta.limit + 1;
+  const now = new Date();
 
   return (
     <main className="page-shell app-page saved-page">
@@ -77,7 +82,18 @@ export default async function SavedCompetitionsPage({
                 {item.registrationEndAt ? (
                   <p className="record-meta">
                     Batas pendaftaran:{" "}
-                    <LocalDate value={item.registrationEndAt} format="longDate" />
+                    <LocalDate value={item.registrationEndAt} format="shortDate" />
+                    {item.registrationEndAt.getTime() < now.getTime() ? (
+                      <>
+                        {" "}
+                        <span
+                          className="status-badge"
+                          data-status={getCompetitionPhaseBadgeStatus("registration_closed")}
+                        >
+                          {getCompetitionPhaseLabel("registration_closed")}
+                        </span>
+                      </>
+                    ) : null}
                   </p>
                 ) : null}
                 {item.savedStatus === "unavailable" ? (

@@ -10,6 +10,8 @@ import {
   COMPETITION_UNDER_REVIEW_TITLE,
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
+import { formatWib } from "@/lib/dates/date-format";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 
@@ -557,5 +559,60 @@ describe("the registration page of a competition with cabang", () => {
 
     expect(biologiHtml).toContain(MINIMUM_WARNING);
     expect(fisikaHtml).not.toContain(MINIMUM_WARNING);
+  });
+});
+
+describe("the fee and close summary of the registration page", () => {
+  const rowValueOf = (html: string, label: string): string =>
+    html.match(new RegExp(`<dt>${label}</dt><dd>([^<]*)</dd>`))?.[1] ?? "";
+
+  it("shows Gratis and the close time for a free lomba with no cabang", async () => {
+    const html = await renderPage({ ...COMPETITION, registrationEndAt: OPEN_CLOSE });
+
+    expect(html).toContain("<dt>Biaya</dt>");
+    expect(rowValueOf(html, "Biaya")).toBe("Gratis");
+    expect(html).toContain("<dt>Pendaftaran ditutup</dt>");
+    expect(rowValueOf(html, "Pendaftaran ditutup")).toBe(formatWib(OPEN_CLOSE, "longDateTime"));
+  });
+
+  it("shows today's price for a paid lomba with no cabang", async () => {
+    const html = await renderPage({ ...COMPETITION, feeAmount: 150000, feeCurrency: "IDR" });
+
+    expect(rowValueOf(html, "Biaya")).toBe(formatRupiah(150000, "IDR"));
+  });
+
+  it("shows the price and close of the chosen cabang", async () => {
+    const closesAt = new Date("2099-12-01T00:00:00.000Z");
+    const paidCabang = cabangOf({
+      todayPrice: 75000,
+      registrationEndAt: closesAt,
+      registrationEndHasTime: false,
+    });
+
+    const html = await renderPage(competitionWith([paidCabang]));
+
+    expect(rowValueOf(html, "Biaya")).toBe(formatRupiah(75000, "IDR"));
+    expect(rowValueOf(html, "Pendaftaran ditutup")).toBe(formatWib(closesAt, "longDate"));
+    expect(rowValueOf(html, "Pendaftaran ditutup")).not.toContain("pukul");
+  });
+
+  it("shows Gratis for a free cabang", async () => {
+    const html = await renderPage(competitionWith([cabangOf({ todayPrice: 0 })]));
+
+    expect(rowValueOf(html, "Biaya")).toBe("Gratis");
+  });
+
+  it("leaves out the close row when no close date is known", async () => {
+    const html = await renderPage({ ...COMPETITION, registrationEndAt: null });
+
+    expect(html).toContain("<dt>Biaya</dt>");
+    expect(html).not.toContain("<dt>Pendaftaran ditutup</dt>");
+  });
+
+  it("puts the summary above the Individu section", async () => {
+    const html = await renderPage({ ...COMPETITION, registrationEndAt: OPEN_CLOSE });
+
+    expect(html.indexOf("<dt>Biaya</dt>")).toBeGreaterThan(-1);
+    expect(html.indexOf("<dt>Biaya</dt>")).toBeLessThan(html.indexOf("INDIVIDUAL SECTION"));
   });
 });

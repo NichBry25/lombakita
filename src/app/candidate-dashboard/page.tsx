@@ -34,7 +34,11 @@ import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
 import { NearestDeadline } from "./nearest-deadline";
 import { registrationActivityOf } from "./registration-activity";
 import { registrationRowOpenHrefOf } from "./registration-row-links";
-import { RegistrationTable, type DashboardRegistrationRow } from "./registration-table";
+import {
+  RegistrationTable,
+  type DashboardRegistrationRow,
+  type NextDateKind,
+} from "./registration-table";
 import { registrationTabHrefOf } from "./registrations/[registrationId]/registration-tabs";
 
 // The summary sentence counts the deadlines of the next two weeks.
@@ -44,10 +48,25 @@ const SAVED_CARD_COUNT = 4;
 // Saved competitions read to find the soonest; the full list is one link away.
 const SAVED_READ_LIMIT = 50;
 
-const getNextUpcomingDate = (reg: IndividualRegistrationSummary, now: Date): Date | null => {
-  if (reg.registrationEndAt && reg.registrationEndAt > now) return reg.registrationEndAt;
-  if (reg.eventStartAt && reg.eventStartAt > now) return reg.eventStartAt;
-  return null;
+type NextTimelineDate = { kind: NextDateKind; date: Date };
+
+// The earliest of the three dates of the registration that is still ahead. A tie goes to the kind
+// that comes first in the list below.
+const nextTimelineDateOf = (
+  reg: IndividualRegistrationSummary,
+  now: Date,
+): NextTimelineDate | null => {
+  const timeline: { kind: NextDateKind; date: Date | null }[] = [
+    { kind: "registration_closes", date: reg.registrationEndAt },
+    { kind: "event_starts", date: reg.eventStartAt },
+    { kind: "event_ends", date: reg.eventEndAt },
+  ];
+  let next: NextTimelineDate | null = null;
+  for (const { kind, date } of timeline) {
+    if (date === null || date <= now) continue;
+    if (next === null || date < next.date) next = { kind, date };
+  }
+  return next;
 };
 
 // A cancelled registration blocks every submission operation on the server, so it is never open.
@@ -90,6 +109,7 @@ const registrationRowOf = (
 ): DashboardRegistrationRow => {
   const isTeam = reg.registrationType === "team";
   const activity = registrationActivityOf(reg);
+  const next = nextTimelineDateOf(reg, now);
   return {
     id: reg.id,
     kind: isTeam ? "team" : "individual",
@@ -97,7 +117,8 @@ const registrationRowOf = (
     subtitle: isTeam ? teamSubtitleOf(reg) : reg.cabangTitle,
     teamRole: isTeam ? (reg.isCaptain ? "Kapten" : "Anggota") : null,
     cancelled: reg.registrationStatus === "cancelled",
-    nextDate: getNextUpcomingDate(reg, now)?.toISOString() ?? null,
+    nextDate: next?.date.toISOString() ?? null,
+    nextDateKind: next?.kind ?? null,
     openHref: registrationRowOpenHrefOf(reg),
     submissionHref: registrationTabHrefOf(reg.id, "karya"),
     submissionOpen: isSubmissionOpenFor(reg),

@@ -253,7 +253,7 @@ const main = async () => {
     "cand.a inbox lists seeded notifications",
     "200 + items",
     `${inbox.status}`,
-    inbox.status === 200 && bodyHasValue(inbox.body, "Hasil kompetisi diumumkan"),
+    inbox.status === 200 && bodyHasValue(inbox.body, "Hasil lomba diumumkan"),
   );
 
   // Inbox count spans notifications AND pending invitations: 2 unread notifs + 1 pending team invite.

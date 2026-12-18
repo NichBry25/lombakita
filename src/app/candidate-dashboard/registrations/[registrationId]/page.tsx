@@ -31,6 +31,7 @@ import {
 import { logger } from "@/lib/logger";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { markOwnRegistrationSeen } from "@/server/candidate-registrations/registration-seen-service";
+import { submissionWindowClosedMessageOf } from "@/server/submissions/submission-core";
 import {
   getSubmissionViewForRegistration,
   type SubmissionView,
@@ -312,6 +313,12 @@ export default async function RegistrationPage({
     </div>
   );
 
+  const submissionWindow = {
+    eventStartAt: view.eventStartAt,
+    submissionClosesAt: view.submissionClosesAt,
+  };
+  const windowClosedMessage = submissionWindowClosedMessageOf(submissionWindow, new Date());
+
   const submissionPanel = (
     <SubmissionShell
       step={1}
@@ -319,6 +326,7 @@ export default async function RegistrationPage({
       competitionId={view.competitionId}
       registrationId={registrationId}
       windowOpen={view.windowOpen}
+      windowClosedMessage={windowClosedMessage}
       registrationCancelled={view.registrationStatus === "cancelled"}
       uploadsPaused={view.competitionUnderReview}
       initialSubmission={

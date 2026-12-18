@@ -169,7 +169,7 @@ describe("sendSubmissionReceivedEmail", () => {
   });
 
   it("sends the received subject, the notice sentence and a link to the registrations", async () => {
-    const body = 'Karyamu diterima: karya.pdf untuk lomba "Hackathon 2026".';
+    const body = 'Karya Anda diterima: karya.pdf untuk lomba "Hackathon 2026".';
     await sendSubmissionReceivedEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "user_1",

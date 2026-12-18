@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { AuthEntry } from "@/components/auth/auth-entry";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
@@ -9,6 +10,10 @@ import { getDb } from "@/server/db/client";
 import { sameSiteReturnPathOr } from "@/lib/session/return-path";
 import { serverEnv } from "@/config/env.server";
 import { GOOGLE_EMAIL_UNVERIFIED_MESSAGE } from "@/lib/errors/error-copy";
+
+export const metadata: Metadata = { title: "Masuk · Lombakita" };
+
+const SIGN_IN_REASON_LINE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
 
 // Single method-first auth entry. `/auth/login` is the one canonical entry point;
 // `/auth/register`, `/auth/signup`, and `/auth/sign-in` all redirect here. Auth.js `pages.signIn`
@@ -113,6 +118,8 @@ export default async function LoginPage(props: {
   }
 
   const callbackUrl = checkedReturn || (searchParams?.invite ? "/inbox" : undefined);
+  const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/";
+  const reasonLine = sentHereFromAnotherPage ? SIGN_IN_REASON_LINE : undefined;
 
   return (
     <AuthPageFrame>
@@ -121,6 +128,7 @@ export default async function LoginPage(props: {
           googleEnabled={isGoogleAuthConfigured}
           verificationEnabled={isEmailAuthConfigured}
           callbackUrl={callbackUrl}
+          reasonLine={reasonLine}
           initialEmail={email}
           verifiedNotice={verified}
           passwordChangedNotice={passwordChanged}

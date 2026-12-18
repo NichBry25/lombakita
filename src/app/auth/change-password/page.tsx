@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { ButtonLink, Icon } from "@/components/ui";
@@ -5,6 +6,8 @@ import { isOperationalRole } from "@/lib/access/roles";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { accountHasPassword } from "@/server/auth/password-reset";
 import { ChangePasswordForm } from "./change-password-form";
+
+export const metadata: Metadata = { title: "Ubah password · Lombakita" };
 
 const CHANGE_PASSWORD_PATH = "/auth/change-password";
 

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { isOperationalRole } from "@/lib/access/roles";
@@ -8,6 +9,8 @@ import { startMfaEnrolment } from "@/server/auth/mfa/factor-service";
 import { MfaError } from "@/server/auth/mfa/mfa-core";
 import { renderOtpauthQrDataUrl } from "@/server/auth/mfa/otpauth-qr";
 import { MfaEnrollForm } from "./mfa-enroll-form";
+
+export const metadata: Metadata = { title: "Aktifkan verifikasi dua langkah · Lombakita" };
 
 const defaultDestination = (role: string): string => (role === "platform_ops" ? "/admin" : "/");
 

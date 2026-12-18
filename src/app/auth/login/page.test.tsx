@@ -98,6 +98,50 @@ describe("the sign-in page return address", () => {
   });
 });
 
+describe("the sign-in page reason line", () => {
+  const REASON_SENTENCE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
+
+  it("gives the reason line for a return address on this site", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/saved" });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
+  it("gives the reason line for an absolute return address on this site", async () => {
+    const props = await authEntryPropsFor({
+      callbackUrl: "https://lombakita.local/saved",
+      error: "Callback",
+    });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
+  it("gives no reason line without a return address", async () => {
+    const props = await authEntryPropsFor({});
+
+    expect(props?.reasonLine).toBeUndefined();
+  });
+
+  it("gives no reason line for a return address to another site", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "//example.com" });
+
+    expect(props?.reasonLine).toBeUndefined();
+  });
+
+  it("gives no reason line when the return address is the home page", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/" });
+
+    expect(props?.reasonLine).toBeUndefined();
+  });
+
+  it("gives no reason line for an invite claim that falls back to the inbox", async () => {
+    const props = await authEntryPropsFor({ invite: "tok" });
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/inbox");
+  });
+});
+
 describe("the sign-in page refusal notices", () => {
   it("tells a person Google could not verify to sign up by email and code", async () => {
     const props = await authEntryPropsFor({ error: "oauth_email_unverified" });

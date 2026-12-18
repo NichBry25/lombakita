@@ -1,10 +1,12 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { formatWib } from "@/lib/dates/date-format";
 import {
   isSubmissionWindowOpen,
   parseSubmissionDescriptionEdit,
   parseSubmissionFileMetadata,
+  submissionWindowClosedMessageOf,
   SubmissionError,
   type ValidatedFileMetadata,
 } from "./submission-core";
@@ -66,6 +68,74 @@ describe("isSubmissionWindowOpen", () => {
     expect(isSubmissionWindowOpen({ eventStartAt: START, submissionClosesAt: END }, END)).toBe(
       true,
     );
+  });
+});
+
+describe("the dated sentence of a closed submission window", () => {
+  const opensSentence = `Pengumpulan karya dibuka pada ${formatWib(START, "longDateTime")}.`;
+  const closesSentence = `Pengumpulan karya ditutup pada ${formatWib(END, "longDateTime")}.`;
+
+  it("says when the window opens before it opens", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: START, submissionClosesAt: END },
+      new Date(START.getTime() - 60_000),
+    );
+
+    expect(message).toBe(opensSentence);
+  });
+
+  it("says nothing at the instant of the start", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: START, submissionClosesAt: END },
+      START,
+    );
+
+    expect(message).toBeNull();
+  });
+
+  it("says nothing at the instant of the close", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: START, submissionClosesAt: END },
+      END,
+    );
+
+    expect(message).toBeNull();
+  });
+
+  it("says when the window closed after it closed", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: START, submissionClosesAt: END },
+      new Date(END.getTime() + 60_000),
+    );
+
+    expect(message).toBe(closesSentence);
+  });
+
+  it("says nothing without a start date while the close is ahead", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: null, submissionClosesAt: END },
+      new Date(END.getTime() - 60_000),
+    );
+
+    expect(message).toBeNull();
+  });
+
+  it("says nothing without a close date after the start", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: START, submissionClosesAt: null },
+      new Date(START.getTime() + 60_000),
+    );
+
+    expect(message).toBeNull();
+  });
+
+  it("says when the window closed with no start date", () => {
+    const message = submissionWindowClosedMessageOf(
+      { eventStartAt: null, submissionClosesAt: END },
+      new Date(END.getTime() + 60_000),
+    );
+
+    expect(message).toBe(closesSentence);
   });
 });
 

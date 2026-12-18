@@ -729,6 +729,7 @@ export type SubmissionView = {
   registrationType: "individual" | "team";
   eventStartAt: Date | null;
   eventEndAt: Date | null;
+  submissionClosesAt: Date | null;
   windowOpen: boolean;
   // Read for display only: the upload and save paths refuse a frozen competition themselves.
   competitionUnderReview: boolean;
@@ -772,6 +773,7 @@ export const getSubmissionViewForRegistration = async (
     registrationType: loaded.registration.registrationType,
     eventStartAt: loaded.competition.eventStartAt,
     eventEndAt: loaded.competition.eventEndAt,
+    submissionClosesAt: loaded.competition.submissionClosesAt,
     windowOpen: isSubmissionWindowOpen(loaded.competition, now),
     competitionUnderReview: loaded.competition.frozenAt !== null,
     submission,

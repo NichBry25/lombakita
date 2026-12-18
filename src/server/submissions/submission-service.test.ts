@@ -645,6 +645,12 @@ describe("getSubmissionViewForRegistration", () => {
     expect(view?.competitionId).toBe("comp_1");
   });
 
+  it("carries the close time of the submission window", async () => {
+    const { db } = createDbMock([[individualRegRow], []]);
+    const view = await getSubmissionViewForRegistration("reg_1", "stud_1", db, NOW_IN_WINDOW);
+    expect(view?.submissionClosesAt).toEqual(individualRegRow.submissionClosesAt);
+  });
+
   it("returns null when the registration does not exist (no access)", async () => {
     const { db } = createDbMock([[]]);
     const view = await getSubmissionViewForRegistration("reg_x", "stud_1", db, NOW_IN_WINDOW);

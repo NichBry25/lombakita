@@ -14,7 +14,7 @@ export async function generateMetadata({
   const { username } = await params;
   const profile = await getPublicProfile(username);
   if (!profile) {
-    return { title: "Profil tidak ditemukan · Lombakita" };
+    return { title: "Halaman tidak ditemukan · Lombakita" };
   }
   const name = profile.displayName ?? `@${profile.username}`;
   return {

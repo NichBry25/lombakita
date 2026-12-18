@@ -60,18 +60,19 @@ export default async function PublicCompetitionsPage({
 
   return (
     <main>
-      <h1 className="sr-only">Lomba</h1>
-
       <section className="brand-band listing-hero">
-        <div className="content-shell listing-hero-inner">
-          <CompetitionSearchForm params={params} />
-          <IconButtonLink
-            href="/tambah-lomba"
-            icon="plus"
-            label="Tambah lomba"
-            variant="fill"
-            size="lg"
-          />
+        <div className="content-shell stack-md">
+          <h1 className="display-title">Lomba</h1>
+          <div className="listing-hero-inner">
+            <CompetitionSearchForm params={params} />
+            <IconButtonLink
+              href="/tambah-lomba"
+              icon="plus"
+              label="Tambah lomba"
+              variant="fill"
+              size="lg"
+            />
+          </div>
         </div>
       </section>
 
