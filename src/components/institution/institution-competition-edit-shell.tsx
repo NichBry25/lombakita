@@ -42,7 +42,11 @@ import {
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
-import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
+import {
+  HOSTED_POSTER_HEADING,
+  HOSTED_POSTER_HELP_TEXT,
+  HostedReadingPanel,
+} from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
@@ -2229,8 +2233,8 @@ export const InstitutionCompetitionEditShell = ({
                         <CompetitionImageSection
                           competitionId={competitionId}
                           apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
-                          heading="Poster lomba"
-                          helpText="Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan."
+                          heading={HOSTED_POSTER_HEADING}
+                          helpText={HOSTED_POSTER_HELP_TEXT}
                           initialImages={initialImages}
                           expectedUserId={expectedUserId}
                           embedded

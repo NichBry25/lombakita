@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -22,9 +22,12 @@ import {
   UnsavedDraftStepNav,
   type EditSectionLink,
 } from "@/components/institution/competition-edit-frame";
+import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
 import {
   DOKUMEN_LOMBA_HEADING,
   DOKUMEN_LOMBA_HELP_LINE,
+  HOSTED_POSTER_HEADING,
+  HOSTED_POSTER_HELP_TEXT,
 } from "@/components/institution/hosted-reading-panel";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
@@ -86,8 +89,13 @@ const hrefOfDestination = (
     : `${stepOneHref}#${CONTACTS_SECTION_ID}`;
 };
 
+const COMPETITION_API_BASE_PATH = "/api/v1/competitions";
+const TITLE_MIN_LENGTH = 5;
+const DRAFT_NEEDS_MESSAGE = "Isi Judul dan pilih minimal satu topik terlebih dahulu.";
+
 export const InstitutionCompetitionCreateShell = ({
   institutionSlug,
+  expectedUserId,
 }: {
   institutionSlug: string;
   expectedUserId: string;
@@ -101,6 +109,9 @@ export const InstitutionCompetitionCreateShell = ({
   const { runAndNavigate } = usePageTransition();
   const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
   const router = useRouter();
+  // The draft once a poster, a card button or Lanjut made it. Every later press reuses it, so a
+  // failed upload after the creation never makes a second draft.
+  const createdRef = useRef<CreatedCompetition | null>(null);
   const backHref = `/institution/${institutionSlug}/competitions`;
   // Nothing is saved on this page until "Lanjut" creates the draft, so anything typed is unsaved.
   const hasUnsavedChanges = hasUnsavedFields({ title, slug, description }, {}) || topics.length > 0;
@@ -138,11 +149,23 @@ export const InstitutionCompetitionCreateShell = ({
     return data.competition;
   };
 
+  // The server makes a draft only with a Judul and one topic, so a press before both asks for them.
+  const ensureDraft = async (): Promise<CreatedCompetition | null> => {
+    if (createdRef.current !== null) return createdRef.current;
+    if (title.trim().length < TITLE_MIN_LENGTH || topics.length === 0) {
+      addToast({ type: "error", message: DRAFT_NEEDS_MESSAGE });
+      return null;
+    }
+    const created = await createDraft();
+    createdRef.current = created;
+    return created;
+  };
+
   // Institution-side competition pages are slug-keyed, so the draft is opened by its slug. Lanjut
   // opens step 2, and the button of a card opens step 1 at that card.
   const createAndOpen = async (destination: CreateDestination): Promise<boolean> => {
     setPendingDestination(destination);
-    const created = await createDraft();
+    const created = await ensureDraft();
     if (!created) {
       setPendingDestination(null);
       return false;
@@ -152,11 +175,15 @@ export const InstitutionCompetitionCreateShell = ({
   };
 
   const onCreate = (destination: CreateDestination) => {
-    if (topics.length === 0) {
-      addToast({ type: "error", message: "Pilih minimal satu topik." });
-      return;
-    }
     void runAndNavigate(() => createAndOpen(destination), { message: "Membuat lomba…" });
+  };
+
+  // The first poster saves the draft, and once it is stored the page goes on as the draft's own
+  // Langkah 1, the same screen with the reader open over the poster.
+  const openReaderOverPoster = () => {
+    const created = createdRef.current;
+    if (created === null) return;
+    router.replace(hrefOfDestination(institutionSlug, created.slug, "documents"));
   };
 
   const goBackToList = () => router.push(backHref);
@@ -228,8 +255,8 @@ export const InstitutionCompetitionCreateShell = ({
             <CompetitionTopicsEditor value={topics} onChange={setTopics} />
           </section>
 
-          {/* The two cards below hold files and contacts of a saved draft, so their button saves
-              the draft and opens the card itself on step 1. */}
+          {/* The poster uploads here: its first image saves the draft. The guidebook and the
+              contacts belong to a saved draft, so their button saves it and opens that card. */}
           <section
             className="content-section stack-md"
             id={DOCUMENTS_SECTION_ID}
@@ -241,6 +268,17 @@ export const InstitutionCompetitionCreateShell = ({
               </h2>
               <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
             </span>
+            <CompetitionImageSection
+              competitionId={null}
+              createCompetitionId={async () => (await ensureDraft())?.id ?? null}
+              apiBasePath={COMPETITION_API_BASE_PATH}
+              heading={HOSTED_POSTER_HEADING}
+              helpText={HOSTED_POSTER_HELP_TEXT}
+              initialImages={[]}
+              expectedUserId={expectedUserId}
+              embedded
+              onImagesAdded={openReaderOverPoster}
+            />
             <div className="cluster">
               <Button
                 type="button"
@@ -250,7 +288,7 @@ export const InstitutionCompetitionCreateShell = ({
                 disabled={isCreating && pendingDestination !== "documents"}
                 leadingIcon={<Icon name="upload" />}
               >
-                Unggah poster atau buku panduan
+                Unggah buku panduan
               </Button>
             </div>
           </section>

@@ -26,6 +26,8 @@ type CompetitionImageSectionProps = LombaOfImages & {
   expectedUserId: string | null;
   // Drawn as one part of a larger section, under a small heading, instead of a card of its own.
   embedded?: boolean;
+  // Told the lomba once a press of Unggah has added its images, for a form that moves on then.
+  onImagesAdded?: (lombaId: string) => void;
 };
 
 const UPLOAD_FALLBACK = "Gambar gagal diunggah. Coba lagi.";
@@ -60,6 +62,7 @@ export function CompetitionImageSection({
   initialImages,
   expectedUserId,
   embedded = false,
+  onImagesAdded,
 }: CompetitionImageSectionProps) {
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -109,7 +112,8 @@ export function CompetitionImageSection({
     try {
       const lombaId = competitionId ?? (await createCompetitionId?.()) ?? null;
       if (lombaId === null) return;
-      let count = images.length;
+      const countBefore = images.length;
+      let count = countBefore;
       for (const file of files) {
         if (count >= MAX_REPOST_IMAGES) {
           setError(errorMessageFor("repost_image_limit", {}, UPLOAD_FALLBACK));
@@ -125,6 +129,7 @@ export function CompetitionImageSection({
         count += 1;
         setImages((previous) => [...previous, image]);
       }
+      if (count > countBefore) onImagesAdded?.(lombaId);
     } catch {
       setError(NETWORK_ERROR_MESSAGE);
     } finally {

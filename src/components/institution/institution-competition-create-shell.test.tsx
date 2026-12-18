@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
 import { InstitutionCompetitionCreateShell } from "./institution-competition-create-shell";
 
 const CREATED = { id: "comp_new", slug: "lomba-baru-2026" };
+const NEEDS_TITLE_AND_TOPIC = "Isi Judul dan pilih minimal satu topik terlebih dahulu.";
 const STEP_URL = "/institution/institusi-contoh/competitions/lomba-baru-2026/edit?langkah=";
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -82,13 +83,13 @@ describe("InstitutionCompetitionCreateShell", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("shows Pilih minimal satu topik. and sends no request when no topic is picked", async () => {
+  it("asks for the Judul and a topic and sends no request when no topic is picked", async () => {
     stubCreate();
 
     mountAndTypeTitle();
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
-    expect(await screen.findByText("Pilih minimal satu topik.")).toBeTruthy();
+    expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
     expect(requestLog).toEqual([]);
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -148,14 +149,14 @@ describe("InstitutionCompetitionCreateShell", () => {
     const actionBar = screen.getByRole("button", { name: "Lanjut" }).closest(".form-action-bar");
     expect(actionBar).not.toBeNull();
     const cardButtons = [
-      screen.getByRole("button", { name: "Unggah poster atau buku panduan" }),
+      screen.getByRole("button", { name: "Unggah buku panduan" }),
       screen.getByRole("button", { name: "Isi kontak panitia" }),
     ];
     for (const button of cardButtons) expect(actionBar?.contains(button)).toBe(false);
   });
 
   it.each([
-    ["Unggah poster atau buku panduan", "1&baca=1#dokumen-kompetisi"],
+    ["Unggah buku panduan", "1&baca=1#dokumen-kompetisi"],
     ["Isi kontak panitia", "1#kontak-peserta"],
   ])(
     "saves the draft from %s with the same request and opens that card of step 1",
@@ -172,7 +173,7 @@ describe("InstitutionCompetitionCreateShell", () => {
     },
   );
 
-  it.each(["Unggah poster atau buku panduan", "Isi kontak panitia"])(
+  it.each(["Unggah buku panduan", "Isi kontak panitia"])(
     "sends no request from %s when no topic is picked",
     async (name) => {
       stubCreate();
@@ -180,11 +181,58 @@ describe("InstitutionCompetitionCreateShell", () => {
       mountAndTypeTitle();
       fireEvent.click(screen.getByRole("button", { name }));
 
-      expect(await screen.findByText("Pilih minimal satu topik.")).toBeTruthy();
+      expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
       expect(requestLog).toEqual([]);
       expect(mockReplace).not.toHaveBeenCalled();
     },
   );
+
+  it("uploads the first poster on this screen, which saves the draft, then opens the reader over it", async () => {
+    const UPLOAD_URL = "https://storage.test/upload";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requestLog.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/v1/competitions") return jsonResponse(201, { competition: CREATED });
+        if (url.endsWith("/image-upload-url")) {
+          return jsonResponse(200, { uploadUrl: UPLOAD_URL, fileKey: "key-1" });
+        }
+        if (url === UPLOAD_URL) return new Response(null, { status: 200 });
+        return jsonResponse(201, { image: { id: "image-1", previewUrl: null } });
+      }),
+    );
+    mountAndTypeTitle();
+    pick("Hukum");
+
+    const poster = new File(["x"], "poster.png", { type: "image/png" });
+    fireEvent.change(document.getElementById("repost-image-input") as HTMLInputElement, {
+      target: { files: [poster] },
+    });
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}1&baca=1#dokumen-kompetisi`),
+    );
+    expect(requestLog).toEqual([
+      "POST /api/v1/competitions",
+      "POST /api/v1/competitions/comp_new/image-upload-url",
+      `PUT ${UPLOAD_URL}`,
+      "POST /api/v1/competitions/comp_new/images",
+    ]);
+  });
+
+  it("asks for the Judul and a topic before a poster, and uploads nothing", async () => {
+    stubCreate();
+    mountAndTypeTitle();
+
+    const poster = new File(["x"], "poster.png", { type: "image/png" });
+    fireEvent.change(document.getElementById("repost-image-input") as HTMLInputElement, {
+      target: { files: [poster] },
+    });
+
+    expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
+    expect(requestLog).toEqual([]);
+  });
 
   it("shows the server's too many refusal in words", async () => {
     stubCreate(jsonResponse(400, { error: { code: "competition_topics_too_many" } }));
