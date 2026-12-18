@@ -97,6 +97,10 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+        env:
+          # The whole-project check sits at the default V8 heap of about 2 GB and fails there on some
+          # runs, so it gets the 4 GB the build step gets.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # The suites assert against real tables, CHECKs and unique indexes, so the schema has to be
       # there before they run. Guarded rather than raw `drizzle-kit migrate` (CLAUDE.md Rule 13).
