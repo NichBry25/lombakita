@@ -102,7 +102,7 @@ export function CabangResultsPublishButton({
         Terbitkan semua hasil
       </Button>
       {isWaiting ? (
-        <p id={waitMessageId} className="muted-copy">
+        <p id={waitMessageId} className="participant-summary-withheld">
           {publishWaitMessage}
         </p>
       ) : null}

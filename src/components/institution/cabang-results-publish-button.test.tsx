@@ -157,6 +157,7 @@ describe("CabangResultsPublishButton", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.getAttribute("aria-describedby")).toBe(line.id);
     expect(line.id).not.toBe("");
+    expect(line.classList.contains("participant-summary-withheld")).toBe(true);
   });
 
   it("opens nothing when pressed before the event end", () => {
