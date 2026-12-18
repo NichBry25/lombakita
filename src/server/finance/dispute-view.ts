@@ -37,13 +37,16 @@ import {
 } from "@/server/finance/manual-payment-proof-service";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 
-// WHAT finance_ops CAN SEE, AND WHY IT IS ONLY SEEING.
+// WHAT finance_ops CAN SEE IN A DISPUTE, AND WHY THIS MODULE ONLY READS.
 //
 // DEC-0162: under the manual origin the money lands in the ORGANISER'S own bank account and never
 // touches platform infrastructure, so finance_ops has no independent record that a transfer
 // happened and no way to confirm one. Only the organiser can look at their own statement. This
 // module therefore reads and never writes a verdict: there is no reject, no verify, no void here,
 // and the surface withholds those controls entirely rather than rendering them refused.
+//
+// A void is a rescue, not a verdict (DEC-0357). finance_ops voids a held proof through
+// ops-payment-service.ts on the held-payments page, and that power never enters this module.
 //
 // PLATFORM-SCOPED, NOT TENANT-SCOPED, and that inverts the usual test. Every other reader in this
 // lane is confined to one institution and the negative to prove is "cannot see the neighbour's

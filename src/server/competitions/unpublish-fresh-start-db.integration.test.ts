@@ -172,7 +172,7 @@ const seedOperator = async (tx: Tx): Promise<string> => {
     .values({
       email: `${username}@example.test`,
       username,
-      role: "platform_ops",
+      role: "finance_ops",
       candidateVerifiedAt: new Date(),
     })
     .returning({ id: users.id });

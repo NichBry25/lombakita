@@ -77,7 +77,7 @@ type Props = {
  *
  * VERDICT CONTROLS ARE WITHHELD on anything not awaiting review. A verified payment cannot be
  * un-verified here, because reversing it writes a compensating ledger event, which is a
- * platform_ops correction. A rejected one is reopened by the candidate submitting again, not by the
+ * finance_ops correction. A rejected one is reopened by the candidate submitting again, not by the
  * organiser. Rendering either control disabled would advertise an action this surface does not own
  * and send the reviewer looking for the permission that would enable it.
  */
@@ -336,7 +336,7 @@ const rejectFormId = (proofId: string) => `reject-form-${proofId}`;
 /**
  * The rejection reason, and the organiser's decision about whether the candidate may try again.
  *
- * Resubmission defaults to ALLOWED. Barring it strands the payer until platform_ops intervenes, so
+ * Resubmission defaults to ALLOWED. Barring it strands the payer until finance_ops intervenes, so
  * it is opt-in: a reviewer who simply wants a clearer photograph must not have to notice a checkbox
  * in order to avoid ending someone's registration.
  *

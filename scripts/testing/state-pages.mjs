@@ -421,7 +421,7 @@ const foldFirstBlockedCompetition = async (page) => {
 };
 
 const blockedPaymentEntries = [
-  entryFor("/admin/payments", "ops", "folded", foldFirstBlockedCompetition),
+  entryFor("/finance/payments/tertahan", "finOps", "folded", foldFirstBlockedCompetition),
 ];
 
 const validationErrorEntry = (path, as, interact) =>
@@ -474,7 +474,7 @@ const validationErrorEntries = [
     "recElev",
     submitFormOf("#institution-invite-identifier"),
   ),
-  validationErrorEntry("/admin/fee-rules", "ops", async (page) => {
+  validationErrorEntry("/finance/fee-rules", "finOps", async (page) => {
     await page.getByRole("button", { name: "Buat aturan baru", exact: true }).click();
     await page.fill("#fee-rule-basis-points", "");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan", exact: true }).click();

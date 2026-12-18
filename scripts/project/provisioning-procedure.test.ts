@@ -574,7 +574,10 @@ const FIXTURE_PREFIX = "provisioning-fixture-";
 let seq = 0;
 const fixtureId = (): string => `${FIXTURE_PREFIX}${Date.now()}-${seq++}`;
 
-const insertAccount = async (id: string, role: "candidate" | "platform_ops"): Promise<void> => {
+const insertAccount = async (
+  id: string,
+  role: "candidate" | "platform_ops" | "finance_ops",
+): Promise<void> => {
   if (!client) throw new Error("no database");
   await client`
     insert into users (id, email, username, role, candidate_verified_at)
@@ -715,6 +718,36 @@ describe.skipIf(skipWithoutDatabase)("the residue an omitted step leaves", () =>
     expect(state.hasVerifiedFactor).toBe(true);
     expect(state.isProvisioned).toBe(true);
     expect(state.mfaStatus).toBe("challenge_required");
+  }, 30_000);
+
+  it("reads the completion predicate against the target role", async () => {
+    if (!client) throw new Error("no database");
+    const financeAccount = fixtureId();
+    await insertAccount(financeAccount, "finance_ops");
+    await insertVerifiedFactor(financeAccount);
+    const platformAccount = fixtureId();
+    await insertAccount(platformAccount, "platform_ops");
+    await insertVerifiedFactor(platformAccount);
+
+    const financeAsFinance = await runProcedure(client, [], financeAccount, "finance_ops");
+    const financeAsPlatform = await runProcedure(client, [], financeAccount, "platform_ops");
+    const platformAsFinance = await runProcedure(client, [], platformAccount, "finance_ops");
+    const platformAsPlatform = await runProcedure(client, [], platformAccount, "platform_ops");
+
+    expect(stateOf(financeAsFinance).isProvisioned).toBe(true);
+    expect(financeAsFinance.targetRole).toBe("finance_ops");
+    expect(stateOf(financeAsPlatform).isProvisioned).toBe(false);
+    expect(stateOf(platformAsFinance).isProvisioned).toBe(false);
+    expect(stateOf(platformAsPlatform).isProvisioned).toBe(true);
+
+    for (const run of [
+      financeAsFinance,
+      financeAsPlatform,
+      platformAsFinance,
+      platformAsPlatform,
+    ]) {
+      expect(run.rolledBack).toBe(true);
+    }
   }, 30_000);
 
   it("makes the three answers three different strings, which is the whole of the claim", async () => {

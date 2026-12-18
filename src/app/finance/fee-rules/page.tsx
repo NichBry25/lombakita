@@ -18,8 +18,8 @@ const toFeeRuleRow = (rule: FeeRuleListEntry): FeeRuleRow => ({
   effectiveTo: rule.effectiveTo === null ? null : rule.effectiveTo.toISOString(),
 });
 
-export default async function AdminFeeRulesPage() {
-  await requireRolePage("platform_ops", { callbackPath: "/admin/fee-rules" });
+export default async function FinanceFeeRulesPage() {
+  await requireRolePage("finance_ops", { callbackPath: "/finance/fee-rules" });
 
   const rules = await listFeeRules();
   const active = selectActiveFeeRules(rules, new Date());
@@ -40,11 +40,11 @@ export default async function AdminFeeRulesPage() {
 
       <FormActionBar>
         <IconButtonLink
-          href="/admin"
+          href="/finance"
           variant="plain"
           size="back"
           icon="arrow-left"
-          label="Kembali ke Panel Platform Operations"
+          label="Kembali ke Finance Operations"
         />
       </FormActionBar>
     </main>

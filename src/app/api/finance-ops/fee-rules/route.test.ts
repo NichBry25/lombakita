@@ -27,10 +27,10 @@ vi.mock("@/server/finance/fee-rule-service", () => ({ createFeeRule, listFeeRule
 
 import { GET, POST } from "./route";
 
-const OPERATOR = { user: { id: "ops-1", role: "platform_ops" } };
+const OPERATOR = { user: { id: "ops-1", role: "finance_ops" } };
 
 const postBody = (body: Record<string, unknown>): Request =>
-  new Request("http://localhost/api/platform-ops/fee-rules", {
+  new Request("http://localhost/api/finance-ops/fee-rules", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -52,13 +52,13 @@ beforeEach(() => {
   requireSessionRole.mockResolvedValue(OPERATOR);
 });
 
-describe("GET /api/platform-ops/fee-rules", () => {
-  it("gates on the platform_ops role, which is where the MFA challenge is applied", async () => {
+describe("GET /api/finance-ops/fee-rules", () => {
+  it("gates on the finance_ops role, which is where the MFA challenge is applied", async () => {
     listFeeRules.mockResolvedValue([]);
 
     await GET();
 
-    expect(requireSessionRole).toHaveBeenCalledWith(["platform_ops"]);
+    expect(requireSessionRole).toHaveBeenCalledWith(["finance_ops"]);
   });
 
   it("refuses a caller the role gate rejects", async () => {
@@ -82,7 +82,16 @@ describe("GET /api/platform-ops/fee-rules", () => {
   });
 });
 
-describe("POST /api/platform-ops/fee-rules", () => {
+describe("POST /api/finance-ops/fee-rules", () => {
+  it("gates the write on the finance_ops role", async () => {
+    createFeeRule.mockResolvedValue({ id: "rule-1" });
+
+    const response = await POST(postBody(validBody));
+
+    expect(response.status).toBe(201);
+    expect(requireSessionRole).toHaveBeenCalledWith(["finance_ops"]);
+  });
+
   it("records a rule and attributes it to the calling operator", async () => {
     createFeeRule.mockResolvedValue({ id: "rule-1" });
 

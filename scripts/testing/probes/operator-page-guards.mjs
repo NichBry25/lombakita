@@ -12,20 +12,6 @@ const PAGES = [
     readerTail: "      desc(competitions.createdAt),\n    );\n",
   },
   {
-    path: "/admin/fee-rules",
-    file: "src/app/admin/fee-rules/page.tsx",
-    role: "platform_ops",
-    callbackPath: "/admin/fee-rules",
-    readerTail: "  const rules = await listFeeRules();\n",
-  },
-  {
-    path: "/admin/payments",
-    file: "src/app/admin/payments/page.tsx",
-    role: "platform_ops",
-    callbackPath: "/admin/payments",
-    readerTail: "    loadOpsBarredProofs(),\n  ]);\n",
-  },
-  {
     path: "/finance/payments",
     file: "src/app/finance/payments/page.tsx",
     role: "finance_ops",
@@ -38,6 +24,20 @@ const PAGES = [
     role: "finance_ops",
     callbackPath: "/finance/payments",
     readerTail: "  const detail = await loadDisputePaymentDetail(paymentId);\n",
+  },
+  {
+    path: "/finance/payments/tertahan",
+    file: "src/app/finance/payments/tertahan/page.tsx",
+    role: "finance_ops",
+    callbackPath: "/finance/payments/tertahan",
+    readerTail: "      countOpsBarredProofs({ query }),\n    ]);\n",
+  },
+  {
+    path: "/finance/fee-rules",
+    file: "src/app/finance/fee-rules/page.tsx",
+    role: "finance_ops",
+    callbackPath: "/finance/fee-rules",
+    readerTail: "  const rules = await listFeeRules();\n",
   },
 ];
 

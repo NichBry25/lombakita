@@ -30,8 +30,8 @@
  * own tests, and it is the one reader here this procedure's author did not write for this purpose.
  *
  * Usage:
- *   node --import tsx scripts/project/run-provisioning-procedure.ts <userId>
- *   node --import tsx scripts/project/run-provisioning-procedure.ts --select provisioned|self-service-unenrolled|self-service-with-leftover
+ *   node --import tsx scripts/project/run-provisioning-procedure.ts [--role platform_ops|finance_ops] <userId>
+ *   node --import tsx scripts/project/run-provisioning-procedure.ts [--role platform_ops|finance_ops] --select provisioned|self-service-unenrolled|self-service-with-leftover
  *   node --import tsx scripts/project/run-provisioning-procedure.ts --demonstrate --out <path>
  */
 
@@ -120,10 +120,14 @@ const describeError = (error: unknown): DescribedError => {
   };
 };
 
+/** The operational role a run provisions the account into. */
+export type ProvisioningTargetRole = "platform_ops" | "finance_ops";
+
 /**
  * The account's provisioning state, read by this file with its own query.
  *
- * `isProvisioned` is the procedure's completion predicate — `users.role = 'platform_ops'` AND a
+ * `isProvisioned` is the procedure's completion predicate — `users.role` equal to the target role
+ * (`platform_ops` unless a run names `finance_ops`) AND a
  * verified MFA factor — computed here from the two columns rather than taken from the document's
  * `postcondition` step, so the report of a run does not depend on the run's own arithmetic.
  *
@@ -154,6 +158,7 @@ export type ProvisioningState = {
 const readProvisioningState = async (
   sql: postgres.Sql,
   userId: string,
+  targetRole: ProvisioningTargetRole,
 ): Promise<ProvisioningState | null> => {
   const [row] = await sql<
     {
@@ -180,7 +185,7 @@ const readProvisioningState = async (
   if (row === undefined) return null;
 
   const hasVerifiedFactor = row.has_verified_factor;
-  const isProvisioned = row.role === "platform_ops" && hasVerifiedFactor;
+  const isProvisioned = row.role === targetRole && hasVerifiedFactor;
 
   return {
     userId: row.id,
@@ -240,6 +245,8 @@ export type ProcedureRun = {
    * guarantees a real account; this flag cannot tell you the account was there.
    */
   rolledBack: boolean;
+  /** The role the completion predicate was read against. */
+  targetRole: ProvisioningTargetRole;
 };
 
 /**
@@ -257,16 +264,18 @@ export const runProcedure = async (
   sql: postgres.Sql,
   steps: readonly ProcedureStep[],
   userId: string,
+  targetRole: ProvisioningTargetRole = "platform_ops",
 ): Promise<ProcedureRun> => {
   const run: ProcedureRun = {
     steps: [],
     state: null,
     completedWithoutError: true,
     rolledBack: false,
+    targetRole,
   };
 
   // Read BEFORE the transaction opens, so the comparison below has something to compare against.
-  const before = await readProvisioningState(sql, userId);
+  const before = await readProvisioningState(sql, userId, targetRole);
 
   await sql.unsafe("begin");
   try {
@@ -296,14 +305,14 @@ export const runProcedure = async (
     }
 
     if (run.completedWithoutError) {
-      run.state = await readProvisioningState(sql, userId);
+      run.state = await readProvisioningState(sql, userId, targetRole);
     }
 
     await sql.unsafe("rollback");
 
     // After the transaction has closed, on the same connection, the way the failure path reads the
     // row back. This is the measurement; `run.rolledBack` above is only where it lands.
-    run.rolledBack = sameState(before, await readProvisioningState(sql, userId));
+    run.rolledBack = sameState(before, await readProvisioningState(sql, userId, targetRole));
 
     return run;
   } catch (error) {
@@ -488,7 +497,7 @@ const renderCase = (entry: CaseRun): string[] => {
     "",
     "### The two answers",
     "",
-    `The procedure's completion predicate — \`users.role = 'platform_ops'\` **and** a verified factor:`,
+    `The procedure's completion predicate — \`users.role = '${run.targetRole}'\` **and** a verified factor:`,
     `**${state.isProvisioned}**.`,
     "",
     `The application's own gate, \`resolveMfaStatus\` from \`src/server/auth/mfa/mfa-status.ts\`, asked`,
@@ -499,6 +508,12 @@ const renderCase = (entry: CaseRun): string[] => {
   return lines;
 };
 
+const readTargetRole = (flagValue: string | null): ProvisioningTargetRole => {
+  if (flagValue === null) return "platform_ops";
+  if (flagValue === "platform_ops" || flagValue === "finance_ops") return flagValue;
+  throw new ProcedureRefusal(`--role must be platform_ops or finance_ops, found ${flagValue}`);
+};
+
 const main = async (): Promise<void> => {
   const argv = process.argv.slice(2);
   const omit = new Set<string>();
@@ -506,6 +521,7 @@ const main = async (): Promise<void> => {
   let explicitUserId: string | null = null;
   let demonstrate = false;
   let out: string | null = null;
+  let roleFlag: string | null = null;
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]!;
@@ -514,11 +530,12 @@ const main = async (): Promise<void> => {
       if (name === undefined) throw new ProcedureRefusal("--omit needs a step name");
       omit.add(name);
       index += 1;
-    } else if (argument === "--select" || argument === "--out") {
+    } else if (argument === "--select" || argument === "--out" || argument === "--role") {
       const value = argv[index + 1];
       if (value === undefined) throw new ProcedureRefusal(`${argument} needs a value`);
       if (argument === "--select") select = value;
       if (argument === "--out") out = value;
+      if (argument === "--role") roleFlag = value;
       index += 1;
     } else if (argument === "--demonstrate") {
       demonstrate = true;
@@ -528,6 +545,8 @@ const main = async (): Promise<void> => {
       explicitUserId = argument;
     }
   }
+
+  const targetRole = readTargetRole(roleFlag);
 
   const { loadedFrom } = loadEnvFile({});
   // `presentOrUndefined`, not a bare `=== undefined` test. `DATABASE_URL=""` IS a value, so an empty
@@ -565,9 +584,9 @@ const main = async (): Promise<void> => {
 
   try {
     if (demonstrate) {
-      if (select !== null || explicitUserId !== null || omit.size > 0) {
+      if (select !== null || roleFlag !== null || explicitUserId !== null || omit.size > 0) {
         throw new ProcedureRefusal(
-          "--demonstrate runs the fixed case list and takes no --select, user id or --omit",
+          "--demonstrate runs the fixed case list and takes no --select, --role, user id or --omit",
         );
       }
       await demonstrateAll(sql, declared, out ?? DEMONSTRATION_PATH);
@@ -576,7 +595,7 @@ const main = async (): Promise<void> => {
 
     let selection: Selection;
     if (select !== null) {
-      selection = await selectTarget(sql, select, declared);
+      selection = await selectTarget(sql, select, declared, targetRole);
     } else if (explicitUserId !== null) {
       selection = { userId: explicitUserId, criterion: "named on the command line", matched: 1 };
     } else {
@@ -584,7 +603,7 @@ const main = async (): Promise<void> => {
     }
 
     const steps = declared.filter((step) => !omit.has(step.name));
-    const run = await runProcedure(sql, steps, selection.userId);
+    const run = await runProcedure(sql, steps, selection.userId, targetRole);
 
     const text = renderCase({
       label: "The procedure, executed",
@@ -637,7 +656,8 @@ export const demonstrateAll = async (
     }
 
     const selection =
-      namedSubject(spec.select, subjects) ?? (await selectTarget(sql, spec.select, declared));
+      namedSubject(spec.select, subjects) ??
+      (await selectTarget(sql, spec.select, declared, "platform_ops"));
     const steps = declared.filter((step) => !spec.omit.includes(step.name));
     const run = await runProcedure(sql, steps, selection.userId);
 
@@ -877,12 +897,13 @@ const selectTarget = async (
   sql: postgres.Sql,
   which: string,
   declared: readonly ProcedureStep[],
+  targetRole: ProvisioningTargetRole,
 ): Promise<Selection> => {
   if (which === "provisioned") {
     const rows = await sql<{ id: string }[]>`
       select u.id
       from users u
-      where u.role = 'platform_ops'
+      where u.role = ${targetRole}
         and u.suspended_at is null
         and exists (
           select 1 from mfa_factors mf
@@ -893,7 +914,7 @@ const selectTarget = async (
 
     if (rows.length === 0) {
       throw new ProcedureRefusal(
-        "no account on this database holds `platform_ops` with a verified factor, so there is " +
+        `no account on this database holds \`${targetRole}\` with a verified factor, so there is ` +
           "nothing to measure a completed provisioning against. The operator accounts are the " +
           "opt-in `npm run db:seed:operators` lane, which the base reset does not run",
       );
@@ -902,7 +923,7 @@ const selectTarget = async (
     return {
       userId: rows[0]!.id,
       criterion:
-        "`role = 'platform_ops'`, not suspended, and holding a verified MFA factor; ties broken " +
+        `\`role = '${targetRole}'\`, not suspended, and holding a verified MFA factor; ties broken ` +
         "by lowest `users.id`",
       matched: rows.length,
     };

@@ -2,20 +2,20 @@ import { NextResponse } from "next/server";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { ManualProofError } from "@/server/finance/manual-payment-proof-service";
-import { OpsPaymentError, voidPaymentProofAsOps } from "@/server/finance/ops-payment-service";
+import { cancelCompetitionAsOps, OpsPaymentError } from "@/server/finance/ops-payment-service";
 
-type RouteParams = { params: Promise<{ proofId: string }> };
+type RouteParams = { params: Promise<{ competitionId: string }> };
 
-// Void a bukti transfer that is awaiting review, the DEC-0132 escape hatch. platform_ops only,
-// MFA-gated by requireSessionRole (DEC-0113 choke point). Body: { reason: string }.
+// Cancel a competition on an organiser's behalf. finance_ops only, MFA-gated by requireSessionRole
+// (DEC-0113 choke point). Body: { reason: string }.
 //
-// Writes NO finance event: nothing was confirmed received, so there is nothing to record about the
-// money. The audit row is written inside the service transaction.
+// Refused, as the organiser's unpublish is (DEC-0132), while any transfer on the competition awaits
+// verification or was verified. Outstanding proofs are NOT voided as a side effect. Each is its own
+// audited decision.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   try {
-    const session = await requireSessionRole(["platform_ops"]);
-    const { proofId } = await params;
+    const session = await requireSessionRole(["finance_ops"]);
+    const { competitionId } = await params;
 
     let body: unknown;
     try {
@@ -26,10 +26,10 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     const rawReason = (body as { reason?: unknown })?.reason;
     const reason = typeof rawReason === "string" ? rawReason : "";
 
-    const proof = await voidPaymentProofAsOps(session.user.id, proofId, reason);
-    return NextResponse.json({ proof }, { status: 200 });
+    const result = await cancelCompetitionAsOps(session.user.id, competitionId, reason);
+    return NextResponse.json(result, { status: 200 });
   } catch (error) {
-    if (error instanceof OpsPaymentError || error instanceof ManualProofError) {
+    if (error instanceof OpsPaymentError) {
       return NextResponse.json(
         { error: { code: error.code, message: error.message } },
         { status: error.status },

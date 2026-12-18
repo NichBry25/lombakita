@@ -223,14 +223,17 @@ const signUpLegacyHost = async (tx: Database): Promise<string> => {
 };
 
 // Planted directly: no sign-up path creates a platform_ops account.
-const seedStaff = async (tx: Database): Promise<string> => {
+const seedStaff = async (
+  tx: Database,
+  role: "platform_ops" | "finance_ops" = "platform_ops",
+): Promise<string> => {
   const suffix = freshPart();
   const [row] = await tx
     .insert(schema.users)
     .values({
       email: `ops_repost_${suffix}@example.test`,
       username: `ops_repost_${suffix}`,
-      role: "platform_ops",
+      role,
       candidateVerifiedAt: new Date(),
     })
     .returning({ id: schema.users.id });
@@ -741,7 +744,7 @@ describe.skipIf(skipWithoutDatabase)("the hosted flow refuses a repost (real dat
 
   it("entry 58 refuses a repost: payment cancel competition (staff)", async () => {
     await inRollback(async (tx) => {
-      const staffId = await seedStaff(tx);
+      const staffId = await seedStaff(tx, "finance_ops");
       const repostId = await plantHouseRepost(tx, { status: "published" });
 
       const error = await refusalOf(cancelCompetitionAsOps(staffId, repostId, "Alasan uji", tx));

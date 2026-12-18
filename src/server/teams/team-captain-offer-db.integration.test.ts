@@ -893,7 +893,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         tx as never,
       );
       // No product path gives a candidate the operator role, so the fixture sets it.
-      await tx.update(users).set({ role: "platform_ops" }).where(eq(users.id, world.memberCId));
+      await tx.update(users).set({ role: "finance_ops" }).where(eq(users.id, world.memberCId));
 
       const refusal = await manualRefusalOf(
         voidPaymentProofAsOps(world.memberCId, proof.id, "Mencoba membuka kembali", tx as never),

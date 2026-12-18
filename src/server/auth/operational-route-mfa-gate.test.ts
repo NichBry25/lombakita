@@ -13,6 +13,7 @@ const OPERATIONAL_ROUTE_ROOTS = [
   "src/app/api/platform-ops",
   "src/app/api/admin",
   "src/app/api/v1",
+  "src/app/api/finance-ops",
 ] as const;
 const GUARDED_IMPORTS: Record<string, readonly string[]> = {
   "@/server/auth/session": ["requireAuthenticatedSession", "requireSessionRole"],

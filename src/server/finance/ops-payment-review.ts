@@ -47,8 +47,8 @@ import {
 // supposed to unblock, and the competition missing from the list is precisely the one nobody can
 // rescue. One fact, one place.
 //
-// Cross-tenant by design and NOT a leak: platform_ops is the one role whose whole job spans
-// institutions, and every page under /admin is gated on it plus the operational MFA challenge.
+// Cross-tenant by design and NOT a leak: finance_ops handles payments from every institution, and
+// every page under /finance is gated on it plus the operational MFA challenge.
 //
 // TWO LISTS, TWO DIFFERENT QUESTIONS. The blocked list answers "which competitions cannot be
 // withdrawn"; `loadOpsBarredProofs` answers "which payers cannot move". They are read separately

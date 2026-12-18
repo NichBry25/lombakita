@@ -33,20 +33,6 @@ const ADMIN_LINKS = [
     description: "Tayangkan lomba dari postingan platform lain atas nama Info Lomba.",
     icon: "link" as const,
   },
-  {
-    href: "/admin/payments",
-    label: "Pembayaran tertahan",
-    description: "Batalkan bukti transfer yang menahan lomba atau menghalangi pengiriman ulang.",
-    // No money glyph exists in the canonical set and inventing one is a defect, so the icon says
-    // what the queue is (an exception state waiting on an operator) instead of what it is about.
-    icon: "alert-triangle" as const,
-  },
-  {
-    href: "/admin/fee-rules",
-    label: "Aturan biaya platform",
-    description: "Tetapkan tarif komisi yang berlaku sejak tanggal tertentu.",
-    icon: "settings" as const,
-  },
 ];
 
 export default async function AdminHubPage() {
