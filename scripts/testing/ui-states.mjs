@@ -435,8 +435,8 @@ export const CASES = [
   },
   {
     id: "ops-hatch-offers-the-void-and-no-cancellation",
-    as: "ops",
-    path: "/admin/payments",
+    as: "finOps",
+    path: "/finance/payments/tertahan",
     present: ["Pembayaran tertahan", "Batalkan bukti transfer"],
     // A closed proof is not in flight and never blocked anything, so it must not appear here as
     // though an operator had something to resolve. `seed-proof-c` is the rejected one. The
@@ -446,8 +446,8 @@ export const CASES = [
   },
   {
     id: "ops-hatch-withholds-void-on-a-verified-proof",
-    as: "ops",
-    path: "/admin/payments",
+    as: "finOps",
+    path: "/finance/payments/tertahan",
     // Paired with the case above: the void control is present on the page (asserted there) and the
     // verified row carries the sentence explaining why it has none, rather than a disabled button.
     present: ["Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi."],
@@ -467,8 +467,8 @@ export const CASES = [
       "Tanggal transfer tidak terbaca pada bukti.",
       "Status buku besar",
     ],
-    // DEC-0162: no verdict power. The controls are ABSENT, not disabled. A disabled Verifikasi
-    // still tells the operator they are the person who decides.
+    // DEC-0162: the dispute page decides nothing. A held proof is voided only on Pembayaran Tertahan,
+    // so the controls are ABSENT here, not disabled.
     absent: ["Verifikasi", "Tolak", "Batalkan bukti transfer"],
     absentButtons: ["Verifikasi", "Tolak pembayaran"],
     why: "a dispute is almost always about the attempt the live row overwrote",
@@ -479,7 +479,7 @@ export const CASES = [
     path: "/finance/payments",
     present: [
       "Sengketa pembayaran",
-      "Halaman ini tidak dapat memverifikasi, menolak, atau membatalkan",
+      "Halaman ini tidak dapat memverifikasi atau menolak pembayaran mana pun",
       // Two institutions in one list. finance_ops is platform-scoped, so seeing across tenants is
       // the requirement here, not the leak. The boundary that exists is role, not tenancy.
       "seed-academy",

@@ -46,9 +46,13 @@ vi.mock("@/server/finance/dispute-view", () => ({
   loadDisputeLedgerState: mocks.ledger,
 }));
 vi.mock("./admin/featured/featured-row-form", () => ({ FeaturedRowForm: () => null }));
-vi.mock("./admin/fee-rules/fee-rule-form", () => ({ FeeRuleForm: () => null }));
-vi.mock("./admin/payments/ops-payment-actions", () => ({ OpsPaymentActions: () => null }));
-vi.mock("./admin/payments/ops-payment-search", () => ({ OpsPaymentSearch: () => null }));
+vi.mock("./finance/fee-rules/fee-rule-form", () => ({ FeeRuleForm: () => null }));
+vi.mock("./finance/payments/tertahan/ops-payment-actions", () => ({
+  OpsPaymentActions: () => null,
+}));
+vi.mock("./finance/payments/tertahan/ops-payment-search", () => ({
+  OpsPaymentSearch: () => null,
+}));
 vi.mock("./admin/moderation/moderation-console", () => ({ ModerationConsole: () => null }));
 vi.mock("@/components/admin/host-check-queue", () => ({ HostCheckQueue: () => null }));
 vi.mock("@/components/admin/host-trust-watch-list", () => ({ HostTrustWatchList: () => null }));
@@ -81,12 +85,6 @@ const CASES = [
     run: async () => (await import("./admin/featured/page")).default(),
   },
   {
-    path: "/admin/fee-rules",
-    role: "platform_ops",
-    readers: [mocks.feeRules],
-    run: async () => (await import("./admin/fee-rules/page")).default(),
-  },
-  {
     path: "/admin/moderation",
     role: "platform_ops",
     readers: [],
@@ -105,13 +103,6 @@ const CASES = [
     role: "platform_ops",
     readers: [],
     run: async () => (await import("./admin/verification/page")).default(),
-  },
-  {
-    path: "/admin/payments",
-    role: "platform_ops",
-    readers: [mocks.blocked, mocks.barred],
-    run: async () =>
-      (await import("./admin/payments/page")).default({ searchParams: Promise.resolve({}) }),
   },
   {
     path: "/finance",
@@ -134,6 +125,21 @@ const CASES = [
       (await import("./finance/payments/[paymentId]/page")).default({
         params: Promise.resolve({ paymentId: "test-payment" }),
       }),
+  },
+  {
+    path: "/finance/payments/tertahan",
+    role: "finance_ops",
+    readers: [mocks.blocked, mocks.barred],
+    run: async () =>
+      (await import("./finance/payments/tertahan/page")).default({
+        searchParams: Promise.resolve({}),
+      }),
+  },
+  {
+    path: "/finance/fee-rules",
+    role: "finance_ops",
+    readers: [mocks.feeRules],
+    run: async () => (await import("./finance/fee-rules/page")).default(),
   },
 ];
 

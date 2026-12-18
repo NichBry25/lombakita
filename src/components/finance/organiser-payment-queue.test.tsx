@@ -58,7 +58,7 @@ describe("OrganiserPaymentQueue", () => {
 
   it("WITHHOLDS both verdicts on a verified proof", () => {
     // Withheld, not disabled. Reversing a verification writes a compensating ledger event, which is
-    // a platform_ops correction. Rendering a greyed-out control here would advertise an action
+    // a finance_ops correction. Rendering a greyed-out control here would advertise an action
     // this surface does not own and send the reviewer hunting for the permission to enable it.
     renderQueue([proof({ status: "verified" })]);
 

@@ -29,7 +29,7 @@ describe("the admin layout", () => {
     expect(requireRolePage).toHaveBeenCalledWith("platform_ops", { callbackPath: "/admin" });
   });
 
-  it("links every admin area from its sub-menu, Repost after Moderasi", async () => {
+  it("links every admin area from its sub-menu, Repost after Moderasi, and no money area", async () => {
     const html = renderToStaticMarkup(await AdminLayout({ children: null }));
 
     expect(navLinksOf(html)).toEqual([
@@ -39,8 +39,6 @@ describe("the admin layout", () => {
       "/admin/moderation",
       "/admin/reposts",
       "/admin/featured",
-      "/admin/payments",
-      "/admin/fee-rules",
     ]);
   });
 });

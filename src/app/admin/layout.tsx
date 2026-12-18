@@ -42,14 +42,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             Unggulan
             <LinkPendingSlot />
           </Link>
-          <Link href="/admin/payments">
-            Pembayaran
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/admin/fee-rules">
-            Biaya
-            <LinkPendingSlot />
-          </Link>
         </div>
       </nav>
       {children}

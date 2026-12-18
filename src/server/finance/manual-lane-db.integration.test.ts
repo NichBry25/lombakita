@@ -3341,7 +3341,7 @@ describe.skipIf(skipWithoutDatabase)("cancelCompetitionAsOps: the DEC-0132 escap
       .values({
         email: `ops_${id}@example.test`,
         username: `ops_${id}`,
-        role: "platform_ops",
+        role: "finance_ops",
         candidateVerifiedAt: NOW,
       })
       .returning({ id: users.id });
@@ -3450,7 +3450,7 @@ describe.skipIf(skipWithoutDatabase)("cancelCompetitionAsOps: the DEC-0132 escap
         .from(platformOpsAuditLogs)
         .where(eq(platformOpsAuditLogs.actorUserId, operatorId));
 
-      expect(audit!.eventType).toBe("platform_ops_competition_cancelled");
+      expect(audit!.eventType).toBe("finance_ops_competition_cancelled");
       expect(audit!.reason).toBe("organiser cannot run the event");
       expect(audit!.targetInstitutionId).toBe(fixture.institutionId);
     });
@@ -4298,7 +4298,7 @@ describe.skipIf(skipWithoutDatabase)("what a candidate is told about money they 
 
   it("offers resubmission after a VOID even though the organiser barred it", async () => {
     // The void arm ignores the bar deliberately: the bar was set against the organiser's own
-    // rejection, and a void is platform_ops correcting something else. Without this the payer is
+    // rejection, and a void is finance_ops correcting something else. Without this the payer is
     // stranded, nothing in flight, no way to refile, and the deadline still running.
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
@@ -6815,7 +6815,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       await publish(tx, fixture.competitionId);
 
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Bukti milik peserta lain",
         tx as never,
@@ -6840,7 +6840,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       mockEnqueuePaymentOutcome.mockClear();
 
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Bukti milik peserta lain",
         tx as never,
@@ -6875,7 +6875,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const proof = await submitProof(tx, fixture, paymentId);
 
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Salah unggah",
         tx as never,
@@ -6895,7 +6895,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       );
 
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Salah lagi",
         tx as never,
@@ -6919,7 +6919,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
 
   it("reopens a voided proof, bumping the attempt", async () => {
     // R9/R20's reachable half. A void removes the payer's evidence without ruling on their money,
-    // so leaving them unable to resend it would strand someone platform_ops itself acted on.
+    // so leaving them unable to resend it would strand someone finance_ops itself acted on.
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const { reopenManualPaymentProof } =
@@ -6929,7 +6929,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const paymentId = await seedManualPayment(tx, fixture);
       const proof = await submitProof(tx, fixture, paymentId);
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Salah unggah",
         tx as never,
@@ -6994,7 +6994,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       );
 
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Peserta menghubungi dukungan",
         tx as never,
@@ -7097,7 +7097,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
     // this test pins it.
     //
     // THE VOIDED ARM'S BAR-BYPASS IS THE RELEASE, and it is load-bearing rather than defensive: the
-    // void CAS accepts `rejected`, so platform_ops can carry a barred row to `voided`, from which
+    // void CAS accepts `rejected`, so finance_ops can carry a barred row to `voided`, from which
     // the reopen lets the payer through regardless of the organiser's setting. The sibling test in
     // "voiding a proof the organiser barred" walks that path. What must not happen is a UI
     // reintroducing the bar on the voided path, which would re-strand the person it exists to save.
@@ -7163,7 +7163,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       await publish(tx, fixture.competitionId);
 
       await expect(
-        voidPaymentProofAsOps(fixture.platformOpsUserId, proof.id, "   ", tx as never, NOW),
+        voidPaymentProofAsOps(fixture.financeOpsUserId, proof.id, "   ", tx as never, NOW),
       ).rejects.toMatchObject({ code: "ops_reason_required" });
 
       // Post-state, because the reason check sits before any write: an override with no recorded
@@ -7177,7 +7177,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       // A transfer in flight refuses the cancellation on its own, so the cancellation's reason check
       // is measured once the transfer is resolved.
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Bukti milik peserta lain",
         tx as never,
@@ -7185,7 +7185,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       );
       await expect(
         cancelCompetitionAsOps(
-          fixture.platformOpsUserId,
+          fixture.financeOpsUserId,
           fixture.competitionId,
           "",
           tx as never,
@@ -7219,7 +7219,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
         .where(eq(financePaymentEvents.paymentId, paymentId));
 
       const result = await cancelCompetitionAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         fixture.competitionId,
         "Penyelenggara meminta penarikan lewat dukungan",
         tx as never,
@@ -7267,7 +7267,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
 
       await expect(
         cancelCompetitionAsOps(
-          fixture.platformOpsUserId,
+          fixture.financeOpsUserId,
           fixture.competitionId,
           "Acara dibatalkan",
           tx as never,
@@ -7300,7 +7300,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const proof = await submitProof(tx, fixture, paymentId);
 
       await voidPaymentProofAsOps(
-        fixture.platformOpsUserId,
+        fixture.financeOpsUserId,
         proof.id,
         "Bukti milik peserta lain",
         tx as never,
@@ -7315,10 +7315,11 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
           metadata: platformOpsAuditLogs.metadata,
         })
         .from(platformOpsAuditLogs)
-        .where(eq(platformOpsAuditLogs.actorUserId, fixture.platformOpsUserId));
+        .where(eq(platformOpsAuditLogs.actorUserId, fixture.financeOpsUserId));
 
       expect(audit).toMatchObject({
-        eventType: "platform_ops_payment_proof_voided",
+        actorUserId: fixture.financeOpsUserId,
+        eventType: "finance_ops_payment_proof_voided",
         reason: "Bukti milik peserta lain",
       });
       // The attempt is on the audit row too: two voids on one proof are two decisions, and an audit
@@ -8129,14 +8130,14 @@ describe.skipIf(skipWithoutDatabase)(
         await publishCompetition(tx, fixture.competitionId);
         await tx.insert(institutionMemberships).values({
           institutionId: fixture.institutionId,
-          userId: fixture.platformOpsUserId,
+          userId: fixture.financeOpsUserId,
           membershipRole: "institution_member",
           status: "active",
         });
 
         await expect(
           cancelCompetitionAsOps(
-            fixture.platformOpsUserId,
+            fixture.financeOpsUserId,
             fixture.competitionId,
             "organiser cannot run the event",
             tx as never,
@@ -8148,7 +8149,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(competition.status).toBe("published");
         expect(competition.cancelledAt).toBeNull();
         expect(await readRegistrationStatus(tx, fixture.registrationId)).not.toBe("cancelled");
-        expect(await auditRowCount(tx, fixture.platformOpsUserId)).toBe(0);
+        expect(await auditRowCount(tx, fixture.financeOpsUserId)).toBe(0);
       });
     });
 
@@ -8157,13 +8158,13 @@ describe.skipIf(skipWithoutDatabase)(
         const fixture = await seedFixture(tx);
         const { voidPaymentProofAsOps } = await import("@/server/finance/ops-payment-service");
         const paymentId = await seedManualPayment(tx, fixture, {
-          payerUserId: fixture.platformOpsUserId,
+          payerUserId: fixture.financeOpsUserId,
         });
         const proofId = await seedProof(tx, fixture, paymentId);
 
         await expect(
           voidPaymentProofAsOps(
-            fixture.platformOpsUserId,
+            fixture.financeOpsUserId,
             proofId,
             "refunded by bank",
             tx as never,
@@ -8172,7 +8173,7 @@ describe.skipIf(skipWithoutDatabase)(
         ).rejects.toMatchObject({ code: "operator_actor_is_target", status: 403 });
 
         expect(await readProofStatus(tx, proofId)).toBe("pending_review");
-        expect(await auditRowCount(tx, fixture.platformOpsUserId)).toBe(0);
+        expect(await auditRowCount(tx, fixture.financeOpsUserId)).toBe(0);
       });
     });
 
@@ -8184,10 +8185,32 @@ describe.skipIf(skipWithoutDatabase)(
         const proofId = await seedProof(tx, fixture, paymentId);
         await tx.insert(institutionMemberships).values({
           institutionId: fixture.institutionId,
-          userId: fixture.platformOpsUserId,
+          userId: fixture.financeOpsUserId,
           membershipRole: "institution_member",
           status: "active",
         });
+
+        await expect(
+          voidPaymentProofAsOps(
+            fixture.financeOpsUserId,
+            proofId,
+            "refunded by bank",
+            tx as never,
+            NOW,
+          ),
+        ).rejects.toMatchObject({ code: "operator_actor_conflicted", status: 403 });
+
+        expect(await readProofStatus(tx, proofId)).toBe("pending_review");
+        expect(await auditRowCount(tx, fixture.financeOpsUserId)).toBe(0);
+      });
+    });
+
+    it("refuses a platform_ops account voiding a proof, writing no audit row", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await seedFixture(tx);
+        const { voidPaymentProofAsOps } = await import("@/server/finance/ops-payment-service");
+        const paymentId = await seedManualPayment(tx, fixture);
+        const proofId = await seedProof(tx, fixture, paymentId);
 
         await expect(
           voidPaymentProofAsOps(
@@ -8197,9 +8220,33 @@ describe.skipIf(skipWithoutDatabase)(
             tx as never,
             NOW,
           ),
-        ).rejects.toMatchObject({ code: "operator_actor_conflicted", status: 403 });
+        ).rejects.toMatchObject({ code: "operator_actor_not_platform_ops", status: 403 });
 
         expect(await readProofStatus(tx, proofId)).toBe("pending_review");
+        expect(await auditRowCount(tx, fixture.platformOpsUserId)).toBe(0);
+      });
+    });
+
+    it("refuses a platform_ops account cancelling a competition, writing no audit row", async () => {
+      await inRollback(async (tx) => {
+        const fixture = await seedFixture(tx);
+        const { cancelCompetitionAsOps } = await import("@/server/finance/ops-payment-service");
+        await publishCompetition(tx, fixture.competitionId);
+
+        await expect(
+          cancelCompetitionAsOps(
+            fixture.platformOpsUserId,
+            fixture.competitionId,
+            "organiser cannot run the event",
+            tx as never,
+            NOW,
+          ),
+        ).rejects.toMatchObject({ code: "operator_actor_not_platform_ops", status: 403 });
+
+        const competition = await readCompetitionState(tx, fixture.competitionId);
+        expect(competition.status).toBe("published");
+        expect(competition.cancelledAt).toBeNull();
+        expect(await readRegistrationStatus(tx, fixture.registrationId)).not.toBe("cancelled");
         expect(await auditRowCount(tx, fixture.platformOpsUserId)).toBe(0);
       });
     });

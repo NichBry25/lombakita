@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// DEC-0162 AT THE ROUTE: finance_ops may LOOK at a bukti transfer and may do nothing else to it.
+// DEC-0162 AT THE ROUTE: through this route finance_ops may LOOK at a bukti transfer and do nothing else.
 //
 // The ruling was enforced in code and asserted only by the browser and API harnesses, both of which
 // run locally and have never run in CI. So widening this gate, or pointing the finance shell at a
@@ -115,6 +115,43 @@ describe("the finance surface cannot reach a verdict", () => {
     expect(source.length).toBeGreaterThan(200);
 
     for (const writer of VERDICT_WRITERS) {
+      expect(source, `${relative} must not reach ${writer}`).not.toContain(writer);
+    }
+  });
+});
+
+describe("the held-payment and fee-rule surface reaches no verdict", () => {
+  // DEC-0162 and DEC-0357: finance_ops may void a held proof, cancel a competition with no proof in
+  // flight and record fee rules, and none of those is a verdict. These modules reach no verify,
+  // reject or reopen writer.
+  const MONEY_MODULES = [
+    "src/app/finance/payments/tertahan/page.tsx",
+    "src/app/finance/payments/tertahan/ops-payment-actions.tsx",
+    "src/app/finance/payments/tertahan/ops-payment-search.tsx",
+    "src/app/finance/fee-rules/page.tsx",
+    "src/app/finance/fee-rules/active-fee-rules.ts",
+    "src/app/finance/fee-rules/fee-rule-display.ts",
+    "src/app/finance/fee-rules/fee-rule-form.tsx",
+    "src/app/finance/fee-rules/fee-rule-tables.tsx",
+    "src/app/finance/fee-rules/new-fee-rule-button.tsx",
+    "src/app/api/finance-ops/payment-proofs/[proofId]/void/route.ts",
+    "src/app/api/finance-ops/payment-proofs/search-suggestions/route.ts",
+    "src/app/api/finance-ops/fee-rules/route.ts",
+    "src/app/api/finance-ops/competitions/[competitionId]/cancel/route.ts",
+  ];
+
+  const MONEY_VERDICT_WRITERS = [
+    "verifyManualPaymentProof",
+    "rejectManualPaymentProof",
+    "reopenManualPaymentProof",
+  ];
+
+  it.each(MONEY_MODULES)("%s names no verdict writer", (relative) => {
+    const source = readFileSync(resolve(process.cwd(), relative), "utf8");
+
+    expect(source.length).toBeGreaterThan(200);
+
+    for (const writer of MONEY_VERDICT_WRITERS) {
       expect(source, `${relative} must not reach ${writer}`).not.toContain(writer);
     }
   });

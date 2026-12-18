@@ -29,11 +29,11 @@ vi.mock("@/server/finance/ops-payment-service", () => ({
 
 import { POST } from "./route";
 
-const OPERATOR = { user: { id: "ops-1", role: "platform_ops" } };
+const OPERATOR = { user: { id: "ops-1", role: "finance_ops" } };
 const params = Promise.resolve({ competitionId: "comp-1" });
 
 const postBody = (body: unknown): Request =>
-  new Request("http://localhost/api/platform-ops/competitions/comp-1/cancel", {
+  new Request("http://localhost/api/finance-ops/competitions/comp-1/cancel", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -48,11 +48,11 @@ beforeEach(() => {
   });
 });
 
-describe("POST /api/platform-ops/competitions/[competitionId]/cancel", () => {
-  it("gates on the platform_ops role, which is where the MFA challenge is applied", async () => {
+describe("POST /api/finance-ops/competitions/[competitionId]/cancel", () => {
+  it("gates on the finance_ops role, which is where the MFA challenge is applied", async () => {
     await POST(postBody({ reason: "organiser cannot run the event" }), { params });
 
-    expect(requireSessionRole).toHaveBeenCalledWith(["platform_ops"]);
+    expect(requireSessionRole).toHaveBeenCalledWith(["finance_ops"]);
   });
 
   it("cancels on behalf of the organiser and attributes it to the calling operator", async () => {
@@ -104,7 +104,7 @@ describe("POST /api/platform-ops/competitions/[competitionId]/cancel", () => {
     cancelCompetitionAsOps.mockRejectedValue(
       new OpsPaymentError("ops_reason_required", "reason required"),
     );
-    const request = new Request("http://localhost/api/platform-ops/competitions/comp-1/cancel", {
+    const request = new Request("http://localhost/api/finance-ops/competitions/comp-1/cancel", {
       method: "POST",
       body: "not json",
     });

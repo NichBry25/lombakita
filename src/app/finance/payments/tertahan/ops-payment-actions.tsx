@@ -78,7 +78,7 @@ export type OpsBarredProofView = {
  * The one control an operator has on a blocked payment: voiding a bukti transfer.
  *
  * THE VOID IS NOT GUARDED HERE BEYOND WHAT THE SERVICE ENFORCES. It is the only way to release a
- * transfer no organiser will rule on, so a gate here tighter than platform_ops itself would strand
+ * transfer no organiser will rule on, so a gate here tighter than finance_ops itself would strand
  * the organiser and the payer the block protects. Voiding says nothing about the competition: it
  * releases the transfer, and the organiser then withdraws the competition themselves.
  */
@@ -147,7 +147,7 @@ export function OpsPaymentActions({
           placeholder="Contoh: bukti transfer milik peserta lain, diunggah ke pendaftaran yang keliru."
           onSubmit={(reason) =>
             post(
-              `/api/platform-ops/payments/proofs/${proof.proofId}/void`,
+              `/api/finance-ops/payment-proofs/${proof.proofId}/void`,
               reason,
               "Bukti transfer dibatalkan.",
               VOID_PROOF_FALLBACK,
@@ -173,7 +173,7 @@ export function OpsPaymentActions({
           placeholder="Contoh: peserta menghubungi dukungan dengan bukti transfer yang sah."
           onSubmit={(reason) =>
             post(
-              `/api/platform-ops/payments/proofs/${proof.proofId}/void`,
+              `/api/finance-ops/payment-proofs/${proof.proofId}/void`,
               reason,
               "Bukti transfer dibatalkan.",
               VOID_PROOF_FALLBACK,

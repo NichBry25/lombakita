@@ -42,11 +42,11 @@ vi.mock("@/server/finance/manual-payment-proof-service", () => ({ ManualProofErr
 
 import { POST } from "./route";
 
-const OPERATOR = { user: { id: "ops-1", role: "platform_ops" } };
+const OPERATOR = { user: { id: "ops-1", role: "finance_ops" } };
 const params = Promise.resolve({ proofId: "proof-1" });
 
 const postBody = (body: unknown): Request =>
-  new Request("http://localhost/api/platform-ops/payments/proofs/proof-1/void", {
+  new Request("http://localhost/api/finance-ops/payment-proofs/proof-1/void", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -58,11 +58,11 @@ beforeEach(() => {
   voidPaymentProofAsOps.mockResolvedValue({ id: "proof-1", status: "voided" });
 });
 
-describe("POST /api/platform-ops/payments/proofs/[proofId]/void", () => {
-  it("gates on the platform_ops role, which is where the MFA challenge is applied", async () => {
+describe("POST /api/finance-ops/payment-proofs/[proofId]/void", () => {
+  it("gates on the finance_ops role, which is where the MFA challenge is applied", async () => {
     await POST(postBody({ reason: "refunded by bank" }), { params });
 
-    expect(requireSessionRole).toHaveBeenCalledWith(["platform_ops"]);
+    expect(requireSessionRole).toHaveBeenCalledWith(["finance_ops"]);
   });
 
   it("voids the proof and attributes it to the calling operator", async () => {
@@ -105,7 +105,7 @@ describe("POST /api/platform-ops/payments/proofs/[proofId]/void", () => {
     voidPaymentProofAsOps.mockRejectedValue(
       new OpsPaymentError("ops_reason_required", "reason required"),
     );
-    const request = new Request("http://localhost/api/platform-ops/payments/proofs/proof-1/void", {
+    const request = new Request("http://localhost/api/finance-ops/payment-proofs/proof-1/void", {
       method: "POST",
       body: "not json",
     });

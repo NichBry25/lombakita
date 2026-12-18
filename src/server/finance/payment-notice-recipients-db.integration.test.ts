@@ -154,7 +154,7 @@ const seedUser = async (
   tx: Tx,
   label: string,
   suffix: string,
-  role?: "platform_ops",
+  role?: "platform_ops" | "finance_ops",
 ): Promise<string> => {
   const [row] = await tx
     .insert(users)
@@ -173,7 +173,7 @@ const seedUser = async (
 const seedTeamOfThree = async (tx: Tx, mode: "team" | "both"): Promise<Seed> => {
   const suffix = uniqueSuffix();
   const organiserUserId = await seedUser(tx, "organiser", suffix);
-  const opsUserId = await seedUser(tx, "ops", suffix, "platform_ops");
+  const opsUserId = await seedUser(tx, "ops", suffix, "finance_ops");
   const captainUserId = await seedUser(tx, "captain", suffix);
   const memberUserId = await seedUser(tx, "member", suffix);
   const thirdUserId = await seedUser(tx, "third", suffix);

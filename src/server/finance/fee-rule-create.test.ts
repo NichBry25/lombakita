@@ -46,7 +46,8 @@ const makeDb = (
     relationshipReads?: SelectRows[];
   } = {},
 ) => {
-  const actorRow = extras.actorRow === undefined ? operatorActorRow(OPS_ACTOR_ID) : extras.actorRow;
+  const actorRow =
+    extras.actorRow === undefined ? operatorActorRow(OPS_ACTOR_ID, "finance_ops") : extras.actorRow;
   const reads: SelectRows[] = [actorRow ? [actorRow] : []];
   if (input.institutionId !== null) {
     reads.push(extras.institutionRows ?? [{ id: input.institutionId }]);
@@ -77,7 +78,7 @@ const auditRows = (inserted: Array<Record<string, unknown>>) =>
   inserted.filter((row) => "eventType" in row);
 
 describe("createFeeRule operator integrity", () => {
-  it.each(invalidOperatorActorCases(OPS_ACTOR_ID))(
+  it.each(invalidOperatorActorCases(OPS_ACTOR_ID, "finance_ops"))(
     "refuses a $label actor before any other read, and writes nothing",
     async ({ row, code }) => {
       const { db, inserted } = makeDb(institutionRule, { actorRow: row });
@@ -127,7 +128,7 @@ describe("createFeeRule operator integrity", () => {
 
   it("records a global rule without running the institution check, naming the database actor", async () => {
     const { db, inserted } = makeDb(globalRule, {
-      actorRow: operatorActorRow("database-actor"),
+      actorRow: operatorActorRow("database-actor", "finance_ops"),
     });
     await createFeeRule("claimed-actor", globalRule, db);
 
@@ -144,7 +145,7 @@ describe("createFeeRule operator integrity", () => {
 
   it("records an institution-scoped rule against its institution, naming the database actor", async () => {
     const { db, inserted } = makeDb(institutionRule, {
-      actorRow: operatorActorRow("database-actor"),
+      actorRow: operatorActorRow("database-actor", "finance_ops"),
     });
     await createFeeRule("claimed-actor", institutionRule, db);
 

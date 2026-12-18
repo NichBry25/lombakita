@@ -304,7 +304,7 @@ export const loadCandidatePaymentView = async (
   const canSubmitProof = laneOpen && proof === undefined;
 
   // The two reopenable arms, restated from the CAS they must agree with: a rejection the organiser
-  // left open, or a void. A void ignores the organiser's bar deliberately. It is platform_ops
+  // left open, or a void. A void ignores the organiser's bar deliberately. It is finance_ops
   // correcting something the organiser's rejection was not about.
   const canResubmitProof =
     laneOpen &&

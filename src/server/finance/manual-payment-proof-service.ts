@@ -71,7 +71,7 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 //   CANDIDATE SIDE  (submit / reopen):        scoped to the payment's group: its payer, or any
 //                   active member of its team. Whoever sends a proof is recorded on it.
 //
-// `voidManualPaymentProof` is deliberately unscoped: it is platform_ops-only, and operating across
+// `voidManualPaymentProof` is deliberately unscoped: it is finance_ops-only, and operating across
 // every tenant is what that role is for. Its authorization lives at its route.
 
 export type ManualProofErrorCode =
@@ -1272,7 +1272,7 @@ export type ReopenManualProofInput = {
  *
  *   rejected → pending_review   requires `resubmission_allowed = true`. The organiser looked at the
  *                               evidence and set a bar; this is that bar.
- *   voided   → pending_review   IGNORES the bar, deliberately. A void is platform_ops correcting a
+ *   voided   → pending_review   IGNORES the bar, deliberately. A void is finance_ops correcting a
  *                               platform-side or dispute-side mistake, not the organiser ruling on
  *                               the money, and the organiser's bar was set against their own
  *                               rejection, which is a different decision about a different thing.
@@ -1404,7 +1404,7 @@ export const reopenManualPaymentProof = async (
 
 /**
  * Closes out an unsettled bukti transfer without ruling on the money. The DEC-0132 escape hatch,
- * for `platform_ops` only.
+ * for `finance_ops` only.
  *
  * ACCEPTS A REJECTED PROOF AS WELL AS A PENDING ONE, AND THAT IS THE WHOLE POINT OF THE SECOND ARM.
  * A rejection carrying `resubmission_allowed = false` was otherwise terminal: the payer cannot

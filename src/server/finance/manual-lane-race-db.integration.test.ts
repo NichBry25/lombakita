@@ -1127,7 +1127,7 @@ describe.skipIf(skipWithoutDatabase)(
       const [operator] = await control.sql<{ id: string }[]>`
         insert into users (email, username, role, candidate_verified_at)
         values (
-          ${`${operatorName}@example.test`}, ${operatorName}, 'platform_ops',
+          ${`${operatorName}@example.test`}, ${operatorName}, 'finance_ops',
           ${FEE_RULE_FROM.toISOString()}
         )
         returning id`;
