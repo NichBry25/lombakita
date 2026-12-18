@@ -63,9 +63,11 @@ describe("two-step challenge page", () => {
   });
 
   it("keeps a path on this site", async () => {
-    givenSession("platform_ops", "satisfied");
-    await expect(MfaChallengePage(withCallbackUrl("/admin/payments"))).rejects.toMatchObject({
-      digest: redirectDigest("/admin/payments"),
+    givenSession("finance_ops", "satisfied");
+    await expect(
+      MfaChallengePage(withCallbackUrl("/finance/payments/tertahan")),
+    ).rejects.toMatchObject({
+      digest: redirectDigest("/finance/payments/tertahan"),
     });
   });
 
@@ -95,9 +97,11 @@ describe("two-step enrolment page", () => {
   }
 
   it("keeps a path on this site", async () => {
-    givenSession("platform_ops", "satisfied");
-    await expect(MfaEnrollPage(withCallbackUrl("/admin/payments"))).rejects.toMatchObject({
-      digest: redirectDigest("/admin/payments"),
+    givenSession("finance_ops", "satisfied");
+    await expect(
+      MfaEnrollPage(withCallbackUrl("/finance/payments/tertahan")),
+    ).rejects.toMatchObject({
+      digest: redirectDigest("/finance/payments/tertahan"),
     });
   });
 

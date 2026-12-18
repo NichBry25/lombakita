@@ -19,7 +19,7 @@ export const metadata = {
  * The DEC-0132 escape hatch, made findable.
  *
  * The void here is the only way to release a transfer no organiser will rule on, so a guard stricter
- * than platform_ops would not harden the product, it would leave the organiser permanently stuck
+ * than finance_ops would not harden the product, it would leave the organiser permanently stuck
  * behind the block that exists to protect their candidates.
  *
  * The lists are the affected sets themselves, and the search narrows them by name. An operator
@@ -40,12 +40,12 @@ const pageNumberOf = (value: string | undefined): number => {
 
 const pageCountOf = (total: number): number => Math.ceil(total / OPS_LIST_PAGE_SIZE);
 
-export default async function AdminBlockedPaymentsPage({
+export default async function FinanceHeldPaymentsPage({
   searchParams,
 }: {
   searchParams: Promise<PaymentsSearchParams>;
 }) {
-  await requireRolePage("platform_ops", { callbackPath: "/admin/payments" });
+  await requireRolePage("finance_ops", { callbackPath: "/finance/payments/tertahan" });
 
   const params = await searchParams;
   const query = (params.q ?? "").trim();
@@ -70,7 +70,7 @@ export default async function AdminBlockedPaymentsPage({
     if (blocked !== "1") next.set("page", blocked);
     if (barred !== "1") next.set("barredPage", barred);
     const text = next.toString();
-    return text ? `/admin/payments?${text}` : "/admin/payments";
+    return text ? `/finance/payments/tertahan?${text}` : "/finance/payments/tertahan";
   };
 
   return (
@@ -97,7 +97,7 @@ export default async function AdminBlockedPaymentsPage({
       {query === "" ? null : (
         <p className="search-result-line" role="status">
           {`${foundBlocked.competitions} lomba tertahan dan ${foundBarred} peserta terhalang untuk “${query}”`}
-          <ButtonLink variant="link" size="sm" href="/admin/payments">
+          <ButtonLink variant="link" size="sm" href="/finance/payments/tertahan">
             Tampilkan semua
           </ButtonLink>
         </p>

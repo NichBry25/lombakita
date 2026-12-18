@@ -379,14 +379,17 @@ const confirmOrganizationEmail = async (
 };
 
 // Planted directly: the house plants platform_ops accounts, because no sign-up path creates one.
-const seedStaff = async (tx: Database): Promise<string> => {
+const seedStaff = async (
+  tx: Database,
+  role: "platform_ops" | "finance_ops" = "platform_ops",
+): Promise<string> => {
   const suffix = freshPart();
   const [row] = await tx
     .insert(schema.users)
     .values({
       email: `ops_freeze_${suffix}@example.test`,
       username: `ops_freeze_${suffix}`,
-      role: "platform_ops",
+      role,
       candidateVerifiedAt: new Date(),
     })
     .returning({ id: schema.users.id });
@@ -1398,7 +1401,13 @@ describe.skipIf(skipWithoutDatabase)(
         await makeCompetitionWait(tx, staffId, competitionId);
         const { closeAt } = await storedDatesOf(tx, competitionId);
         await moveCloseLater(tx, owner, competitionId);
-        await cancelCompetitionAsOps(staffId, competitionId, "Dibatalkan untuk pengujian.", tx);
+        const financeStaffId = await seedStaff(tx, "finance_ops");
+        await cancelCompetitionAsOps(
+          financeStaffId,
+          competitionId,
+          "Dibatalkan untuk pengujian.",
+          tx,
+        );
         expect(await storedStatusOf(tx, competitionId)).toBe("draft");
         const before = await competitionRowOf(tx, competitionId);
 

@@ -118,7 +118,7 @@ export function FeeRuleForm() {
   // The pop-up shows the waiting and the failure, so this reports an outcome.
   const saveRule = async (): Promise<ModalOutcome> => {
     try {
-      const response = await fetch("/api/platform-ops/fee-rules", {
+      const response = await fetch("/api/finance-ops/fee-rules", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

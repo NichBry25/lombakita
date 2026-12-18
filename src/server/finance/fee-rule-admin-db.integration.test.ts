@@ -57,14 +57,17 @@ const inRollback = async (body: (tx: Tx) => Promise<void>): Promise<void> => {
 let seq = 0;
 const uniqueSuffix = (): string => `${Date.now()}_${seq++}`;
 
-const seedOperator = async (tx: Tx): Promise<string> => {
+const seedOperator = async (
+  tx: Tx,
+  role: "platform_ops" | "finance_ops" = "finance_ops",
+): Promise<string> => {
   const suffix = uniqueSuffix();
   const [operator] = await tx
     .insert(users)
     .values({
       email: `ops_${suffix}@example.test`,
       username: `ops_${suffix}`,
-      role: "platform_ops",
+      role,
       // users_one_verified_role_chk requires at least one verified role.
       candidateVerifiedAt: EFFECTIVE_FROM,
     })
@@ -284,6 +287,20 @@ describe.skipIf(skipWithoutDatabase)("fee-rule institution conflict (real databa
       await expect(
         createFeeRule(actorUserId, { ...baseInput, institutionId }, tx as unknown as Database),
       ).rejects.toMatchObject({ code: "operator_actor_conflicted", status: 403 });
+
+      expect(await countFeeRules(tx)).toBe(rulesBefore);
+      expect(await auditRowsBy(tx, actorUserId)).toHaveLength(0);
+    });
+  });
+
+  it("refuses a platform_ops account recording a rule, writing neither rule nor audit row", async () => {
+    await inRollback(async (tx) => {
+      const actorUserId = await seedOperator(tx, "platform_ops");
+      const rulesBefore = await countFeeRules(tx);
+
+      await expect(
+        createFeeRule(actorUserId, baseInput, tx as unknown as Database),
+      ).rejects.toMatchObject({ code: "operator_actor_not_platform_ops", status: 403 });
 
       expect(await countFeeRules(tx)).toBe(rulesBefore);
       expect(await auditRowsBy(tx, actorUserId)).toHaveLength(0);

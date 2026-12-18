@@ -137,7 +137,9 @@ describe("cancelCompetitionAsOps operator integrity", () => {
     } = {},
   ) => {
     const actorRow =
-      extras.actorRow === undefined ? operatorActorRow(OPS_ACTOR_ID) : extras.actorRow;
+      extras.actorRow === undefined
+        ? operatorActorRow(OPS_ACTOR_ID, "finance_ops")
+        : extras.actorRow;
     return makeTx(
       [
         actorRow ? [actorRow] : [],
@@ -148,7 +150,7 @@ describe("cancelCompetitionAsOps operator integrity", () => {
     );
   };
 
-  it.each(invalidOperatorActorCases(OPS_ACTOR_ID))(
+  it.each(invalidOperatorActorCases(OPS_ACTOR_ID, "finance_ops"))(
     "refuses a $label actor before taking the lock, and writes nothing",
     async ({ row, code }) => {
       const { db, tx, inserted } = makeCancelDb({ actorRow: row });
@@ -236,14 +238,16 @@ describe("cancelCompetitionAsOps operator integrity", () => {
   });
 
   it("writes exactly one audit row naming the database actor", async () => {
-    const { db, inserted } = makeCancelDb({ actorRow: operatorActorRow("database-actor") });
+    const { db, inserted } = makeCancelDb({
+      actorRow: operatorActorRow("database-actor", "finance_ops"),
+    });
     const result = await cancelCompetitionAsOps("claimed-actor", "comp_1", " reason ", db, NOW);
     expect(result).toEqual({ competitionId: "comp_1", cancelledRegistrationCount: 2 });
     expect(inserted).toHaveLength(1);
     expect(inserted[0]).toMatchObject({
       actorUserId: "database-actor",
       targetInstitutionId: "inst_1",
-      eventType: "platform_ops_competition_cancelled",
+      eventType: "finance_ops_competition_cancelled",
       reason: "reason",
       metadata: {
         competitionId: "comp_1",
@@ -280,7 +284,9 @@ describe("voidPaymentProofAsOps operator integrity", () => {
     } = {},
   ) => {
     const actorRow =
-      extras.actorRow === undefined ? operatorActorRow(OPS_ACTOR_ID) : extras.actorRow;
+      extras.actorRow === undefined
+        ? operatorActorRow(OPS_ACTOR_ID, "finance_ops")
+        : extras.actorRow;
     const partiesRows = extras.partiesRows ?? [parties];
     const reads: SelectRows[] = [actorRow ? [actorRow] : [], partiesRows];
     if (partiesRows.length > 0) {
@@ -294,7 +300,7 @@ describe("voidPaymentProofAsOps operator integrity", () => {
     voidManualPaymentProof.mockResolvedValue(voidedProof);
   });
 
-  it.each(invalidOperatorActorCases(OPS_ACTOR_ID))(
+  it.each(invalidOperatorActorCases(OPS_ACTOR_ID, "finance_ops"))(
     "refuses a $label actor before reading the proof, and writes nothing",
     async ({ row, code }) => {
       const { db, inserted } = makeVoidDb({ actorRow: row });
@@ -358,7 +364,9 @@ describe("voidPaymentProofAsOps operator integrity", () => {
   });
 
   it("passes the database actor to voidManualPaymentProof and writes one audit row naming it", async () => {
-    const { db, tx, inserted } = makeVoidDb({ actorRow: operatorActorRow("database-actor") });
+    const { db, tx, inserted } = makeVoidDb({
+      actorRow: operatorActorRow("database-actor", "finance_ops"),
+    });
     await voidPaymentProofAsOps("claimed-actor", "proof_1", " reason ", db, NOW);
     expect(voidManualPaymentProof).toHaveBeenCalledWith(
       "database-actor",
@@ -371,14 +379,14 @@ describe("voidPaymentProofAsOps operator integrity", () => {
     expect(inserted[0]).toMatchObject({
       actorUserId: "database-actor",
       targetInstitutionId: "inst_1",
-      eventType: "platform_ops_payment_proof_voided",
+      eventType: "finance_ops_payment_proof_voided",
       reason: "reason",
     });
   });
 
   it("names the actor as target when the competition cannot be read", async () => {
     const { db, inserted } = makeVoidDb({
-      actorRow: operatorActorRow("database-actor"),
+      actorRow: operatorActorRow("database-actor", "finance_ops"),
       competitionRows: [],
     });
     await voidPaymentProofAsOps("claimed-actor", "proof_1", "reason", db, NOW);

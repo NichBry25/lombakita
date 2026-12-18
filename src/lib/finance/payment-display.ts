@@ -22,7 +22,7 @@ export type PaymentDisplayStatus =
   | "awaiting_review"
   /** Refused, and the organiser left the door open. The candidate sends a new receipt. */
   | "rejected_resubmittable"
-  /** Refused and barred. Only platform_ops can reopen this; the candidate cannot act. */
+  /** Refused and barred. Only finance_ops can reopen this; the candidate cannot act. */
   | "rejected_final"
   /** Confirmed received. */
   | "paid"
@@ -49,7 +49,7 @@ export const derivePaymentDisplayStatus = (payment: {
       return "awaiting_review";
     case "rejected":
       return payment.proof.resubmissionAllowed ? "rejected_resubmittable" : "rejected_final";
-    // A void is platform_ops closing an attempt without ruling on the money, and the payer may
+    // A void is finance_ops closing an attempt without ruling on the money, and the payer may
     // always refile after one, so it reads as "nothing sent", which is what it leaves behind.
     case "voided":
       return "awaiting_transfer";

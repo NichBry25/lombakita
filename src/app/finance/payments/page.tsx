@@ -36,6 +36,7 @@ const PAYMENT_COLUMNS: readonly TableColumn[] = [
  * confirm one. Only the organiser can look at their statement. There is therefore no verify, no
  * reject and no void anywhere on this surface. Not disabled, ABSENT, because a control that
  * cannot be exercised still tells the operator they are the person who decides, and they are not.
+ * A held proof is voided on the Pembayaran Tertahan page, a rescue and not a verdict (DEC-0357), never here.
  *
  * Cross-institution on purpose: a dispute arrives naming a person and a competition, not a tenant.
  */
@@ -80,8 +81,8 @@ export default async function FinanceDisputePaymentsPage() {
 
       <Feedback tone="info">
         Keputusan atas bukti transfer dibuat oleh penyelenggara, yang menerima dananya langsung di
-        rekening mereka. Halaman ini tidak dapat memverifikasi, menolak, atau membatalkan pembayaran
-        mana pun.
+        rekening mereka. Halaman ini tidak dapat memverifikasi atau menolak pembayaran mana pun.
+        Bukti yang tertahan dapat dibatalkan di halaman Pembayaran Tertahan.
       </Feedback>
 
       {payments.length === 0 ? (

@@ -413,14 +413,17 @@ const confirmOrganizationEmail = async (
 };
 
 // Planted directly: the house plants platform_ops accounts, because no sign-up path creates one.
-const seedStaff = async (tx: Database): Promise<string> => {
+const seedStaff = async (
+  tx: Database,
+  role: "platform_ops" | "finance_ops" = "platform_ops",
+): Promise<string> => {
   const suffix = freshPart();
   const [row] = await tx
     .insert(schema.users)
     .values({
       email: `ops_fraud_${suffix}@example.test`,
       username: `ops_fraud_${suffix}`,
-      role: "platform_ops",
+      role,
       candidateVerifiedAt: new Date(),
     })
     .returning({ id: schema.users.id });
@@ -1309,7 +1312,13 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       const { owner, competitionId } = await buildFreeWorkspace(tx, "Lomba Draf");
       const staffId = await seedStaff(tx);
       await freezeCompetitionOnReport(tx, staffId, competitionId);
-      await cancelCompetitionAsOps(staffId, competitionId, "Dibatalkan untuk pengujian.", tx);
+      const financeStaffId = await seedStaff(tx, "finance_ops");
+      await cancelCompetitionAsOps(
+        financeStaffId,
+        competitionId,
+        "Dibatalkan untuk pengujian.",
+        tx,
+      );
       const moved = await competitionRowOf(tx, competitionId);
       expect(moved.status).toBe("draft");
       expect(moved.frozenAt).not.toBeNull();
@@ -1630,7 +1639,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
   it("the operator's draft cancellation is unchanged", async () => {
     await inRollback(async (tx) => {
       const { pc } = await buildPaidWorkspace(tx);
-      const staffId = await seedStaff(tx);
+      const staffId = await seedStaff(tx, "finance_ops");
       const at = await registrationNowOf(tx, pc);
       const payer = await registerPayerOn(tx, pc, at);
       await fileProof(tx, payer, "bukti.jpg", at);

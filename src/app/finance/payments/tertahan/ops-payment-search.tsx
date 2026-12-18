@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SearchSuggest, useFetchedSuggestions, type SearchSuggestion } from "@/components/ui";
 
-const PAGE_PATH = "/admin/payments";
+const PAGE_PATH = "/finance/payments/tertahan";
 
 const suggestionsOf = (body: unknown): SearchSuggestion[] =>
   (body as { suggestions: { kind: string; label: string; detail: string }[] }).suggestions.map(
@@ -12,7 +12,7 @@ const suggestionsOf = (body: unknown): SearchSuggestion[] =>
   );
 
 const suggestionsUrlFor = (query: string): string =>
-  `/api/platform-ops/payments/search-suggestions?${new URLSearchParams({ q: query })}`;
+  `/api/finance-ops/payment-proofs/search-suggestions?${new URLSearchParams({ q: query })}`;
 
 const pathForQuery = (query: string): string =>
   query === "" ? PAGE_PATH : `${PAGE_PATH}?${new URLSearchParams({ q: query })}`;

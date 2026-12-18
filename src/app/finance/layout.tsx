@@ -7,9 +7,9 @@ import { requireRolePage } from "@/server/auth/page-guard";
 // one: a layout cannot read the pathname of the page it wraps.
 //
 // A SEPARATE SHELL FROM /admin, not a shared one with a widened guard. `requireRolePage` takes one
-// role, and widening the admin layout to admit finance_ops would put a role with NO verdict power
-// inside the shell whose whole purpose is exercising it, one forgotten page-level check away from
-// finance_ops reaching the DEC-0132 hatch. Two shells, two roles, no overlap.
+// role, and the money actions live here for finance_ops only (DEC-0352). Admitting platform_ops
+// to this shell, or finance_ops to /admin, would leave each role one forgotten page-level check
+// away from the other's actions. Two shells, two roles, no overlap.
 const PAGE_PATH = "/finance";
 
 export default async function FinanceLayout({ children }: { children: ReactNode }) {
@@ -27,6 +27,14 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
         <div className="admin-nav-links">
           <Link href="/finance/payments">
             Sengketa Pembayaran
+            <LinkPendingSlot />
+          </Link>
+          <Link href="/finance/payments/tertahan">
+            Pembayaran Tertahan
+            <LinkPendingSlot />
+          </Link>
+          <Link href="/finance/fee-rules">
+            Aturan Biaya
             <LinkPendingSlot />
           </Link>
         </div>

@@ -11,7 +11,7 @@ import {
 } from "@/server/institution-verification/operator-institution-conflict";
 import {
   recordOperatorAuditEntry,
-  resolvePlatformOpsActor,
+  resolveOperatorActor,
 } from "@/server/platform-ops/operator-actor";
 import {
   computePlatformFee,
@@ -221,7 +221,7 @@ export const createFeeRule = async (
   }
 
   return db.transaction(async (tx) => {
-    const actor = await resolvePlatformOpsActor(tx, actorUserId);
+    const actor = await resolveOperatorActor(tx, actorUserId, ["finance_ops"]);
 
     if (input.institutionId !== null) {
       const [institution] = await tx
@@ -289,7 +289,7 @@ export type FeeRuleListEntry = FinanceFeeRuleRecord & {
  * Every fee rule, newest effective window first, with the institution each names.
  *
  * Unscoped by design: this is the platform-wide pricing surface, reached only through the
- * `platform_ops` gate, and an operator setting a global rate has to see the institution-scoped rules
+ * `finance_ops` gate, and an operator setting a global rate has to see the institution-scoped rules
  * that will override it.
  */
 export const listFeeRules = async (db: Database = getDb()): Promise<FeeRuleListEntry[]> => {

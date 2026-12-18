@@ -11,8 +11,8 @@ import {
 
 // MFA is enforced inside requireSessionRole. assertSessionRole applies the operational-session
 // challenge to every non-self-service role, so this surface is gated on the same choke point as the
-// other platform_ops surfaces rather than on a check of its own.
-const OPERATIONAL_ROLES = ["platform_ops"] as const;
+// other operational surfaces rather than on a check of its own.
+const OPERATIONAL_ROLES = ["finance_ops"] as const;
 
 const toErrorResponse = (error: unknown): NextResponse => {
   if (error instanceof FeeRuleError) {
@@ -94,7 +94,7 @@ const toCreateInput = (body: unknown): CreateFeeRuleInput => {
   };
 };
 
-// List every fee rule. platform_ops only.
+// List every fee rule. finance_ops only.
 export async function GET(): Promise<Response> {
   try {
     await requireSessionRole(OPERATIONAL_ROLES);
@@ -105,7 +105,7 @@ export async function GET(): Promise<Response> {
   }
 }
 
-// Record a new fee rule. platform_ops only. Rules are effective-dated, so there is no PATCH. A rate
+// Record a new fee rule. finance_ops only. Rules are effective-dated, so there is no PATCH. A rate
 // change is a new rule taking over from a date.
 export async function POST(request: Request): Promise<Response> {
   try {

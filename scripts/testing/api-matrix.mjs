@@ -11,6 +11,7 @@ import {
   assertAppReachable,
   assertSeedLanesPresent,
   missingFixtures,
+  proofStatusesOf,
 } from "./lib-preconditions.mjs";
 import { BASE, USERS, INST, COMP, REG } from "./seeds.mjs";
 
@@ -1738,7 +1739,8 @@ const main = async () => {
   // literal means the mutation that breaks a case is the mutation the control sees.
   const FIN_PROOF = "seed-proof-b"; // seed-inst-a's competition — the subject of every negative here
   const FIN_PROOF_CROSS_TENANT = "seed-proof-d"; // seed-inst-d's — the cross-tenant positive
-  const FIN_FIXTURES = [FIN_PROOF, FIN_PROOF_CROSS_TENANT, COMP.paid.id];
+  const FIN_PROOF_SETTLED = "seed-proof-d-settled"; // the verified transfer on COMP.paid
+  const FIN_FIXTURES = [FIN_PROOF, FIN_PROOF_SETTLED, FIN_PROOF_CROSS_TENANT, COMP.paid.id];
   const absentFinFixtures = new Set(await missingFixtures(FIN_FIXTURES));
   const finHeld = (...ids) => ids.every((id) => !absentFinFixtures.has(id));
   const finControl = (...ids) => {
@@ -1823,24 +1825,25 @@ const main = async () => {
     finViewAnon.status === 401,
   );
 
-  // DEC-0162 AT THE HTTP LAYER. Withholding the controls in the UI is presentation; these two are
-  // the enforcement, and they are what makes "no verdict power" true rather than merely displayed.
-  //
-  // THE VACUITY IS SHARPEST HERE. This route is refused for finance_ops at the gate, so a proof id
-  // that does not exist produces exactly the 403 the case is looking for, and FIN-05 was one of
-  // three green for that reason against a reset-only database.
-  const finVoid = await apiFetch(`/api/platform-ops/payments/proofs/${FIN_PROOF}/void`, {
+  // A VOID IS A RESCUE, NOT A VERDICT (DEC-0357). finance_ops reaches the void handler, and no
+  // positive void runs here: a void cannot be undone and no spare seeded proof exists. The DB
+  // integration tests prove the void and the cancel with rows they create and remove.
+  const finVoid = await apiFetch(`/api/finance-ops/payment-proofs/${FIN_PROOF}/void`, {
     method: "POST",
     cookie: sessions.finOps,
-    json: { reason: "percobaan finance_ops" },
+    json: { reason: "" },
   });
+  const finProofStatusesAfterVoid = await proofStatusesOf([FIN_PROOF]);
   record(
     "FIN-05",
-    "finance_ops cannot void a bukti transfer",
-    "403",
-    `${finVoid.status}`,
-    finHeld(FIN_PROOF) && finVoid.status === 403,
-    finControl(FIN_PROOF),
+    "finance_ops reaches the void handler",
+    "422 ops_reason_required",
+    `${finVoid.status} ${errorCode(finVoid)}`,
+    finHeld(FIN_PROOF) &&
+      finVoid.status === 422 &&
+      errorCode(finVoid) === "ops_reason_required" &&
+      finProofStatusesAfterVoid.get(FIN_PROOF) === "pending_review",
+    `${finControl(FIN_PROOF)}  status after: ${finProofStatusesAfterVoid.get(FIN_PROOF)}`.trim(),
   );
 
   const finVerdict = await apiFetch(
@@ -1860,19 +1863,71 @@ const main = async () => {
     finControl(FIN_PROOF, COMP.paid.id),
   );
 
-  const finCancel = await apiFetch(`/api/platform-ops/competitions/${COMP.paid.id}/cancel`, {
+  const finCancel = await apiFetch(`/api/finance-ops/competitions/${COMP.paid.id}/cancel`, {
     method: "POST",
     cookie: sessions.finOps,
     json: { reason: "percobaan finance_ops" },
   });
+  const finSettledStatuses = await proofStatusesOf([FIN_PROOF_SETTLED]);
   record(
     "FIN-07",
-    "finance_ops cannot cancel a competition",
-    "403",
-    `${finCancel.status}`,
-    finHeld(COMP.paid.id) && finCancel.status === 403,
-    finControl(COMP.paid.id),
+    "finance_ops reaches the cancel and DEC-0271 still holds",
+    "409 ops_competition_payment_in_flight",
+    `${finCancel.status} ${errorCode(finCancel)}`,
+    finHeld(COMP.paid.id, FIN_PROOF_SETTLED) &&
+      finCancel.status === 409 &&
+      errorCode(finCancel) === "ops_competition_payment_in_flight" &&
+      finSettledStatuses.get(FIN_PROOF_SETTLED) === "verified",
+    `${finControl(COMP.paid.id, FIN_PROOF_SETTLED)}  settled proof: ${finSettledStatuses.get(FIN_PROOF_SETTLED)}`.trim(),
   );
+
+  // NOT GATED ON A FIXTURE, and deliberately. The role gate refuses before any lookup, so no seeded
+  // row can change the answer and gating these would assert a relationship that does not exist.
+  const MOVED_HANDLERS_AS_PLATFORM_OPS = [
+    [
+      "void",
+      "POST",
+      `/api/finance-ops/payment-proofs/${FIN_PROOF}/void`,
+      { reason: "percobaan platform_ops" },
+    ],
+    ["search-suggestions", "GET", "/api/finance-ops/payment-proofs/search-suggestions?q=seed"],
+    ["fee-rules-list", "GET", "/api/finance-ops/fee-rules"],
+    ["fee-rules-create", "POST", "/api/finance-ops/fee-rules", {}],
+    [
+      "cancel",
+      "POST",
+      `/api/finance-ops/competitions/${COMP.paid.id}/cancel`,
+      { reason: "percobaan platform_ops" },
+    ],
+  ];
+  for (const [label, method, path, json] of MOVED_HANDLERS_AS_PLATFORM_OPS) {
+    const refused = await apiFetch(path, { method, cookie: sessions.ops, json });
+    const refusalCode = refused.body?.error?.code ?? "";
+    record(
+      `FIN-08-${label}`,
+      `platform_ops refused on the moved ${label} handler (role, not MFA)`,
+      "403 forbidden",
+      `${refused.status} ${refusalCode}`,
+      refused.status === 403 && refusalCode !== "mfa_challenge_required",
+    );
+  }
+
+  const OLD_ADDRESSES_AS_PLATFORM_OPS = [
+    ["void", "POST", `/api/platform-ops/payments/proofs/${FIN_PROOF}/void`],
+    ["search-suggestions", "GET", "/api/platform-ops/payments/search-suggestions?q=seed"],
+    ["fee-rules", "GET", "/api/platform-ops/fee-rules"],
+    ["cancel", "POST", `/api/platform-ops/competitions/${COMP.paid.id}/cancel`],
+  ];
+  for (const [label, method, path] of OLD_ADDRESSES_AS_PLATFORM_OPS) {
+    const gone = await apiFetch(path, { method, cookie: sessions.ops });
+    record(
+      `FIN-09-${label}`,
+      `the old platform_ops ${label} address is gone`,
+      "404",
+      `${gone.status}`,
+      gone.status === 404,
+    );
+  }
 
   // ---- write artifacts ------------------------------------------------------
   mkdirSync(`${REPO}/test-artifacts/behavior`, { recursive: true });

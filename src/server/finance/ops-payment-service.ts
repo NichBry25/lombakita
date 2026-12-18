@@ -17,7 +17,7 @@ import {
 } from "@/server/institution-verification/operator-institution-conflict";
 import {
   recordOperatorAuditEntry,
-  resolvePlatformOpsActor,
+  resolveOperatorActor,
 } from "@/server/platform-ops/operator-actor";
 import { assertOperatorIsNotPayer } from "@/server/finance/operator-payer-conflict";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
@@ -37,7 +37,7 @@ import {
 } from "@/server/finance/manual-payment-proof-service";
 import { notifyPaymentOutcome } from "@/server/finance/payment-notifications";
 
-// THE PLATFORM_OPS PAYMENT ACTIONS. One operational surface, two actions, both platform_ops only.
+// THE FINANCE_OPS PAYMENT ACTIONS. One operational surface, two actions, both finance_ops only.
 //
 // DEC-0132 blocks an ORGANISER from unpublishing while a bukti transfer is in flight, because doing
 // so cancels every registration and would strand a candidate who has already transferred real
@@ -50,10 +50,9 @@ import { notifyPaymentOutcome } from "@/server/finance/payment-notifications";
 // Both actions are AUDITED and both REQUIRE A REASON, because each is an operator's decision over an
 // organiser's competition or a payer's transfer, and the reason is the only record of why.
 
-// Both actions are taken by platform_ops, so the event names say platform_ops. Naming them for the
-// finance domain they happen to touch would split one operator's audit trail across two prefixes.
-const COMPETITION_CANCELLED_EVENT = "platform_ops_competition_cancelled";
-const PROOF_VOIDED_EVENT = "platform_ops_payment_proof_voided";
+// The prefix of an event name names the actor's role, and both actions are taken by finance_ops.
+const COMPETITION_CANCELLED_EVENT = "finance_ops_competition_cancelled";
+const PROOF_VOIDED_EVENT = "finance_ops_payment_proof_voided";
 
 export type OpsPaymentErrorCode =
   | "ops_reason_required"
@@ -126,7 +125,7 @@ export const cancelCompetitionAsOps = async (
   const auditReason = requireReason(reason);
 
   const result = await db.transaction(async (tx) => {
-    const actor = await resolvePlatformOpsActor(tx, actorUserId);
+    const actor = await resolveOperatorActor(tx, actorUserId, ["finance_ops"]);
 
     await acquireCompetitionParticipationLock(tx, competitionId);
 
@@ -222,7 +221,7 @@ export const cancelCompetitionAsOps = async (
     return { competitionId, cancelledRegistrationCount: cancelledRows.length };
   });
 
-  logger.info("competition.cancelled.platform-ops", {
+  logger.info("competition.cancelled.finance-ops", {
     competitionId,
     actorUserId,
     cancelledRegistrations: result.cancelledRegistrationCount,
@@ -271,7 +270,7 @@ export const voidPaymentProofAsOps = async (
   const auditReason = requireReason(reason);
 
   const { proof: voided, recipientUserIds } = await db.transaction(async (tx) => {
-    const actor = await resolvePlatformOpsActor(tx, actorUserId);
+    const actor = await resolveOperatorActor(tx, actorUserId, ["finance_ops"]);
 
     // A proof that does not exist has no parties to refuse: voidManualPaymentProof raises its own
     // not-found below.

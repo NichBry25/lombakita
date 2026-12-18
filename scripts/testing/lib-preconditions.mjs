@@ -338,5 +338,25 @@ export const missingFixtures = async (fixtureIds) => {
   return fixtureIds.filter((id) => !found.has(id));
 };
 
+/**
+ * The stored status of each named bukti transfer, keyed by proof id.
+ *
+ * Read only. A proof id the database does not hold is absent from the map, so a caller that expects
+ * a status reads `undefined` rather than a made-up one.
+ */
+export const proofStatusesOf = async (proofIds) => {
+  if (proofIds.length === 0) return new Map();
+
+  const rows = await withDatabase(
+    (sql) => sql`
+      select id, status::text as status
+      from finance_manual_payment_proofs
+      where id in ${sql(proofIds)}
+    `,
+  );
+
+  return new Map(rows.map((row) => [row.id, row.status]));
+};
+
 /** The commands themselves, so a harness's own notes quote the same list this module refuses with. */
 export const seedCommands = () => [...SEED_COMMANDS];
