@@ -38,8 +38,9 @@ export const INDEXABLE_SHELL_ROUTES = [
   {
     path: "/competitions/seed-academy/seed-open",
     // NOT the competition's title — see the head note. A section heading is body and only body.
-    needle: "Gambaran umum",
-    label: "the competition's overview heading",
+    // Not "Ketentuan" either: the footer's "Syarat dan Ketentuan" link carries it on every page.
+    needle: "Linimasa",
+    label: "the competition's Linimasa heading",
   },
   {
     path: "/institution/seed-academy",
