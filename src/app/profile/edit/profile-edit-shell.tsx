@@ -19,7 +19,11 @@ import {
   InfoHint,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { PersonalDataCard, type PersonalDataValues } from "./personal-data-card";
+import {
+  PersonalDataCard,
+  type PersonalDataCardHandle,
+  type PersonalDataValues,
+} from "./personal-data-card";
 import { ProfileCollectionsEditor } from "./profile-collections-editor";
 import {
   AVATAR_HINT,
@@ -117,14 +121,18 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
   const currentBannerUrl =
     profile.bannerUrl.status === "populated" ? profile.bannerUrl.value : null;
 
-  const [saving, setSaving] = useState(false);
+  const [isSavingAll, setIsSavingAll] = useState(false);
   const [savedFields, setSavedFields] = useState({
     username: profile.username,
     displayName: fieldValue(profile.displayName),
     bio: fieldValue(profile.bio),
     location: fieldValue(profile.location),
   });
-  const hasUnsavedChanges = hasUnsavedFields({ username, displayName, bio, location }, savedFields);
+  const personalDataRef = useRef<PersonalDataCardHandle>(null);
+  const [personalDataHasUnsavedChanges, setPersonalDataHasUnsavedChanges] = useState(false);
+  const hasUnsavedChanges =
+    hasUnsavedFields({ username, displayName, bio, location }, savedFields) ||
+    personalDataHasUnsavedChanges;
 
   // The collections editor keeps its entries in state from the first render, so after a CV import
   // it is mounted again when the refreshed collections arrive.
@@ -144,9 +152,7 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
     setSavedFields((fields) => ({ ...fields, bio: importedBio }));
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    setSaving(true);
+  const saveProfileFields = async (): Promise<"saved" | "stopped"> => {
     const sentFields = { username, displayName, bio, location };
 
     const payload = {
@@ -172,28 +178,55 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
           type: "error",
           message: errorMessageFor(copyKey, PROFILE_ERROR_COPY, PROFILE_SAVE_FALLBACK),
         });
-      } else {
-        // A success answer whose body is not JSON still ends in the connection catch below.
-        await res.json();
-        setSavedFields(sentFields);
-        addToast({ type: "success", message: "Profil berhasil disimpan." });
-        // Re-fetch the /profile server component so it shows the just-saved values.
-        router.refresh();
+        return "stopped";
       }
+
+      // A success answer whose body is not JSON still ends in the connection catch below.
+      await res.json();
+      setSavedFields(sentFields);
+      addToast({ type: "success", message: "Profil berhasil disimpan." });
+      // Re-fetch the /profile server component so it shows the just-saved values.
+      router.refresh();
+      return "saved";
     } catch {
       addToast({ type: "error", message: "Gagal terhubung ke server. Coba lagi." });
+      return "stopped";
+    }
+  };
+
+  // The bar's one Simpan saves the profile fields, changed or not, then the personal data when it
+  // has unsaved changes. It stops at the first section that is refused, whose own toast says which
+  // it was, and a section it did not reach keeps its typed values.
+  const saveAll = async () => {
+    if (isSavingAll) return;
+    setIsSavingAll(true);
+    try {
+      if ((await saveProfileFields()) !== "saved") return;
+      if (personalDataRef.current?.hasUnsavedChanges()) await personalDataRef.current.save();
     } finally {
-      setSaving(false);
+      setIsSavingAll(false);
     }
   };
 
   return (
     <div className="profile-edit">
       {personalData ? (
-        <PersonalDataCard expectedUserId={expectedUserId} initial={personalData} />
+        <PersonalDataCard
+          expectedUserId={expectedUserId}
+          initial={personalData}
+          handleRef={personalDataRef}
+          onUnsavedChange={setPersonalDataHasUnsavedChanges}
+          onSaveRequested={() => void saveAll()}
+        />
       ) : null}
 
-      <form className="profile-edit-form" onSubmit={handleSubmit}>
+      <form
+        className="profile-edit-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveAll();
+        }}
+      >
         <section className="page-card">
           <div className="page-card-head">
             <h2>Alamat profil publik</h2>
@@ -268,8 +301,8 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
           {hasUnsavedChanges ? <BarNote>Belum disimpan</BarNote> : null}
           <Button
             type="button"
-            onClick={() => handleSubmit()}
-            loading={saving}
+            onClick={() => void saveAll()}
+            loading={isSavingAll}
             leadingIcon={<Icon name="save" />}
           >
             Simpan

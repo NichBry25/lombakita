@@ -480,6 +480,26 @@ describe("InstitutionCompetitionDetailShell host check", () => {
 });
 
 describe("InstitutionCompetitionDetailShell withdrawal", () => {
+  it("the Tarik dialog says what Tarik does", async () => {
+    const withdrawableCompetition = {
+      ...PUBLISHED_COMPETITION,
+      registrationEndAt: new Date(now() + 5 * DAY).toISOString(),
+    };
+    stubFetchSequence([() => loadOk(BLOCKED, withdrawableCompetition)]);
+
+    mount();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tarik" }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(within(dialog).getByText("Tarik publikasi lomba?")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        `Tarik mengembalikan lomba ini ke draf dan menghapusnya dari daftar publik. Semua pendaftaran peserta untuk “${PUBLISHED_COMPETITION.title}” dibatalkan, semua tim dibubarkan, dan setiap peserta diberi tahu. Jika lomba diterbitkan lagi, pendaftaran yang sudah dibatalkan tidak kembali.`,
+      ),
+    ).toBeTruthy();
+  });
+
   it("says that owners and staff may withdraw when the server refuses the withdrawal as forbidden", async () => {
     const withdrawableCompetition = {
       ...PUBLISHED_COMPETITION,

@@ -13,6 +13,10 @@ import {
 } from "@/server/competitions/competition-service";
 import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
+import {
+  bulkPublishWaitMessageOf,
+  hasEventEnded,
+} from "@/lib/competitions/bulk-result-publish-window";
 import { truncateText } from "@/lib/text/truncate";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import {
@@ -156,6 +160,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   let competitionStatus: string;
   let registrationEndAt: Date | null;
   let eventStartAt: Date | null;
+  let eventEndAt: Date | null;
   let frozenAt: Date | null;
   let primaryTopic: string | null;
   try {
@@ -165,6 +170,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       status: competitionStatus,
       registrationEndAt = null,
       eventStartAt = null,
+      eventEndAt = null,
       frozenAt = null,
       primaryTopic = null,
     } = await getCompetitionIdentityByInstitutionAndSlug(institutionSlug, competitionSlug, db));
@@ -248,6 +254,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
   ]);
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
+  const publishWaitMessage = hasEventEnded(eventEndAt, new Date())
+    ? null
+    : bulkPublishWaitMessageOf(eventEndAt);
   const askingPausedUntilStart = isDocumentAskingPausedUntilStart(
     {
       status: competitionStatus,
@@ -453,6 +462,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
                 categoryId={cabang.id}
                 categoryTitle={cabang.title}
                 isOnlyCabang={categories.length === 1}
+                publishWaitMessage={publishWaitMessage}
               />
             ) : null}
           </div>

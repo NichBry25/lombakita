@@ -72,9 +72,7 @@ describe("the forgot-password form", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(400, { error: { code: "invalid_payload" } }));
     fireEvent.click(screen.getByRole("button", { name: "Kirim tautan atur ulang" }));
     expect(
-      await screen.findByText(
-        "Format email tidak valid. Gunakan format seperti nama@kampus.ac.id.",
-      ),
+      await screen.findByText("Format email tidak valid. Gunakan format seperti nama@email.com."),
     ).toBeTruthy();
   });
 

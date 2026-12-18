@@ -236,6 +236,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
   status: CompetitionRow["status"];
   registrationEndAt: Date | null;
   eventStartAt: Date | null;
+  eventEndAt: Date | null;
   frozenAt: Date | null;
   primaryTopic: CompetitionTopic | null;
 }> => {
@@ -246,6 +247,7 @@ export const getCompetitionIdentityByInstitutionAndSlug = async (
       status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
+      eventEndAt: competitions.eventEndAt,
       frozenAt: competitions.frozenAt,
       primaryTopic: repostFirstTopicSql,
     })

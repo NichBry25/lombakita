@@ -13,10 +13,12 @@ import {
   listMyManualReposts,
   type ManualRepostListItem,
 } from "@/server/reposts/repost-manual-service";
+import { TakenDownReasonButton } from "./taken-down-reason-button";
 
 const REPOST_COLUMNS: readonly TableColumn[] = [
   { key: "title", header: "Judul", kind: "name" },
   { key: "status", header: "Status", kind: "text" },
+  { key: "reason", header: "Alasan", kind: "control" },
   { key: "close", header: "Pendaftaran ditutup", kind: "text" },
   { key: "updated", header: "Terakhir diubah", kind: "text" },
 ];
@@ -31,6 +33,12 @@ const titleCellOf = (repost: ManualRepostListItem) =>
   ) : (
     titleOf(repost)
   );
+
+// Only a taken-down repost with a stored reason has anything to read.
+const reasonCellOf = (repost: ManualRepostListItem) =>
+  repost.takenDownAt !== null && repost.takenDownReason !== null ? (
+    <TakenDownReasonButton title={titleOf(repost)} reason={repost.takenDownReason} />
+  ) : null;
 
 export default async function MyRepostsPage() {
   const session = await requireActiveSessionPage({ callbackPath: "/repost" });
@@ -49,6 +57,7 @@ export default async function MyRepostsPage() {
             {status.label}
           </span>
         ),
+        reason: reasonCellOf(repost),
         close: repost.registrationEndAt ? formatWib(repost.registrationEndAt, "longDate") : "",
         updated: formatWib(repost.updatedAt, "shortDateTime"),
       },

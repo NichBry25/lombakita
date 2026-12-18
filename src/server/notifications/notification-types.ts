@@ -43,7 +43,7 @@ export const NOTIFICATION_TYPES = {
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
-// The notice types whose inbox row points at the recipient's registration, so its dashboard row shows news.
+// The notice types whose inbox row points at the recipient's registration, so its dashboard row shows news (DEC-0346, DEC-0358).
 export type RegistrationLinkedNotificationType =
   | typeof NOTIFICATION_TYPES.resultPublished
   | typeof NOTIFICATION_TYPES.registrationDocumentRequested
@@ -52,7 +52,8 @@ export type RegistrationLinkedNotificationType =
   | typeof NOTIFICATION_TYPES.paymentOutcome
   | typeof NOTIFICATION_TYPES.participantRemoved
   | typeof NOTIFICATION_TYPES.competitionCancelled
-  | typeof NOTIFICATION_TYPES.competitionEventStartMoved;
+  | typeof NOTIFICATION_TYPES.competitionEventStartMoved
+  | typeof NOTIFICATION_TYPES.participantRemovalUndone;
 
 export const NOTIFICATION_TYPE_VALUES = Object.values(NOTIFICATION_TYPES) as NotificationType[];
 

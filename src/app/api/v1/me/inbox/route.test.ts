@@ -45,6 +45,7 @@ describe("GET /api/v1/me/inbox", () => {
         body: "B",
         readAt: null,
         createdAt: new Date(),
+        linkHref: "/candidate-dashboard/registrations/reg_1",
       },
     ]);
     countUnreadInboxItems.mockResolvedValue(1);
@@ -56,6 +57,7 @@ describe("GET /api/v1/me/inbox", () => {
     expect(body.unreadCount).toBe(1);
     expect(body.items).toHaveLength(1);
     expect(body.items[0].kind).toBe("notification");
+    expect(body.items[0].linkHref).toBe("/candidate-dashboard/registrations/reg_1");
   });
 
   it("scopes the inbox to the session user id (no cross-user reads)", async () => {

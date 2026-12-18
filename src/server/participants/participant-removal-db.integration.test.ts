@@ -63,6 +63,9 @@ import {
   undoParticipantRemoval,
 } from "@/server/participants/participant-removal-service";
 import { processParticipantRemovedJob } from "@/server/async/jobs/participant-removed";
+import { processParticipantRemovalUndoneJob } from "@/server/async/jobs/participant-removal-undone";
+import { listUserInbox, type InboxNotificationItem } from "@/server/notifications/inbox-service";
+import { writeNotification } from "@/server/notifications/notification-service";
 
 const enqueueSpies = vi.hoisted(() => ({
   enqueueRegistrationConfirmed: vi.fn(),
@@ -1379,6 +1382,186 @@ describe.skipIf(skipWithoutDatabase)("the refund sentence", () => {
       expect(memberNotice?.body).toBe(
         `Penyelenggara menghapus Anda dari ${teamCompetition!.title}. Alasan: ${REASON}`,
       );
+    });
+  });
+});
+
+const runUndoNoticeJob = async (tx: Tx, removalId: string) => {
+  deliveryState.database = tx;
+  try {
+    await processParticipantRemovalUndoneJob({
+      id: "job-undone",
+      data: { removalId },
+    } as never);
+  } finally {
+    deliveryState.database = null;
+  }
+};
+
+const noticesOfTypeFor = (tx: Tx, userId: string, type: string) =>
+  tx
+    .select({ id: notifications.id, registrationId: notifications.registrationId })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), eq(notifications.type, type)));
+
+const inboxNotificationsOf = async (tx: Tx, userId: string): Promise<InboxNotificationItem[]> => {
+  const items = await listUserInbox(userId, tx as never, UNDO_AT);
+  return items.filter((item): item is InboxNotificationItem => item.kind === "notification");
+};
+
+describe.skipIf(skipWithoutDatabase)("the undo notice of a removal", () => {
+  it("the undo notice points at the restored registration", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, world, "person");
+      await removeParticipant(removeRequest(world, person.registrationId), tx as never);
+      await undoParticipantRemoval(undoRequest(world, person.registrationId), tx as never);
+      const [removal] = await removalRowsOf(tx, world.competitionId);
+
+      await runUndoNoticeJob(tx, removal!.id);
+
+      const notices = await noticesOfTypeFor(tx, person.id, "participant_removal_undone");
+      expect(notices).toHaveLength(1);
+      expect(notices[0]!.registrationId).toBe(person.registrationId);
+    });
+  });
+
+  it("the undo notice of a team member points at that member's own row", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "team", minTeamSize: 2, maxTeamSize: 4 });
+      const team = await registerTeam(tx, world, 3);
+      const memberId = team.memberIds[0]!;
+      const memberRow = team.rowIdByUser.get(memberId)!;
+      await removeParticipant(removeRequest(world, memberRow), tx as never);
+      await undoParticipantRemoval(undoRequest(world, memberRow), tx as never);
+      const [removal] = await removalRowsOf(tx, world.competitionId);
+
+      await runUndoNoticeJob(tx, removal!.id);
+
+      const memberNotices = await noticesOfTypeFor(tx, memberId, "participant_removal_undone");
+      const captainNotices = await noticesOfTypeFor(
+        tx,
+        team.captainId,
+        "participant_removal_undone",
+      );
+      expect(memberNotices.map((notice) => notice.registrationId)).toEqual([memberRow]);
+      expect(captainNotices).toHaveLength(0);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the inbox link of a notice against the real database", () => {
+  it("an individual's own registration gives a link", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, world, "person");
+      await removeParticipant(removeRequest(world, person.registrationId), tx as never);
+      await undoParticipantRemoval(undoRequest(world, person.registrationId), tx as never);
+      const [removal] = await removalRowsOf(tx, world.competitionId);
+      await runUndoNoticeJob(tx, removal!.id);
+
+      const items = await inboxNotificationsOf(tx, person.id);
+
+      expect(items.map((item) => item.linkHref)).toEqual([
+        `/candidate-dashboard/registrations/${person.registrationId}`,
+      ]);
+    });
+  });
+
+  it("an active team member gets a link", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "team", minTeamSize: 2, maxTeamSize: 4 });
+      const team = await registerTeam(tx, world, 3);
+      const memberId = team.memberIds[0]!;
+      const memberRow = team.rowIdByUser.get(memberId)!;
+      await writeNotification(tx, memberId, "payment_outcome", "Judul", "Isi", {
+        kind: "registration",
+        registrationId: memberRow,
+      });
+
+      const items = await inboxNotificationsOf(tx, memberId);
+
+      expect(items.map((item) => item.linkHref)).toEqual([
+        `/candidate-dashboard/registrations/${memberRow}`,
+      ]);
+    });
+  });
+
+  it("a removed team member gets none", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "team", minTeamSize: 2, maxTeamSize: 4 });
+      const team = await registerTeam(tx, world, 3);
+      const memberId = team.memberIds[0]!;
+      await removeParticipant(removeRequest(world, team.rowIdByUser.get(memberId)!), tx as never);
+      const [removedCall] = enqueueSpies.enqueueParticipantRemoved.mock.calls.map(
+        ([payload]) => payload,
+      );
+      await noticeBodyOf(tx, removedCall.removalId, removedCall.includePaymentSentence, memberId);
+
+      const items = await inboxNotificationsOf(tx, memberId);
+
+      expect(items.map((item) => [item.type, item.linkHref])).toEqual([
+        ["participant_removed", null],
+      ]);
+    });
+  });
+
+  it("a deleted lomba gives none", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, world, "person");
+      await writeNotification(tx, person.id, "payment_outcome", "Judul", "Isi", {
+        kind: "registration",
+        registrationId: person.registrationId,
+      });
+      await tx
+        .update(competitions)
+        .set({ deletedAt: UNDO_AT })
+        .where(eq(competitions.id, world.competitionId));
+
+      const items = await inboxNotificationsOf(tx, person.id);
+
+      expect(items.map((item) => item.linkHref)).toEqual([null]);
+    });
+  });
+
+  it("a notice without a registration gives none", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, world, "person");
+      await writeNotification(tx, person.id, "payment_outcome", "Judul", "Isi");
+
+      const items = await inboxNotificationsOf(tx, person.id);
+
+      expect(items.map((item) => item.linkHref)).toEqual([null]);
+    });
+  });
+
+  it("another user's registration gives none and another user's notice is not listed", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const personA = await registerIndividual(tx, world, "persona");
+      const personB = await registerIndividual(tx, world, "personb");
+      // The one hand-built row: the writer refuses a registration that is not the recipient's.
+      await tx.insert(notifications).values({
+        userId: personA.id,
+        type: "payment_outcome",
+        title: "Catatan A",
+        body: "Isi A",
+        registrationId: personB.registrationId,
+      });
+      await writeNotification(tx, personB.id, "payment_outcome", "Catatan B", "Isi B", {
+        kind: "registration",
+        registrationId: personB.registrationId,
+      });
+
+      const itemsOfA = await inboxNotificationsOf(tx, personA.id);
+      const itemsOfB = await inboxNotificationsOf(tx, personB.id);
+
+      expect(itemsOfA.map((item) => [item.title, item.linkHref])).toEqual([["Catatan A", null]]);
+      expect(itemsOfB.map((item) => [item.title, item.linkHref])).toEqual([
+        ["Catatan B", `/candidate-dashboard/registrations/${personB.registrationId}`],
+      ]);
     });
   });
 });

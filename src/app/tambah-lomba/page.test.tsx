@@ -37,7 +37,7 @@ describe("the add competition page", () => {
   it("holds both choices, each an h2 with its line", async () => {
     const html = await renderPage();
 
-    expect(html).toMatch(/<h2[^>]*>Kelola<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Buat dan Kelola<\/h2>/);
     expect(html).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
     expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
     expect(html).toContain(
@@ -53,11 +53,11 @@ describe("the add competition page", () => {
     expect(backLink).toContain('href="/competitions"');
   });
 
-  it("makes each whole panel one link: Kelola to the host dashboard, Repost to the repost form", async () => {
+  it("makes each whole panel one link: Buat dan Kelola to the host dashboard, Repost to the repost form", async () => {
     const anchors = anchorsOf(await renderPage());
 
     expect(anchors).toHaveLength(4);
-    const manageLink = anchors.find((anchor) => anchor.includes(">Kelola</h2>"));
+    const manageLink = anchors.find((anchor) => anchor.includes(">Buat dan Kelola</h2>"));
     const showcaseLink = anchors.find((anchor) => anchor.includes(">Repost</h2>"));
     expect(manageLink).toContain('href="/recruiter-dashboard"');
     expect(manageLink).toContain("Pendaftaran, tim dan pembayaran berjalan di Lombakita.");
@@ -66,14 +66,14 @@ describe("the add competition page", () => {
   });
 
   it.each([null, "candidate", "recruiter"])(
-    "links one's own reposts under the Repost panel and before Kelola for the account %s",
+    "links one's own reposts under the Repost panel and before Buat dan Kelola for the account %s",
     async (role) => {
       const html = await renderPage(role);
 
       const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("Lihat repost saya"));
       expect(ownReposts).toContain('href="/repost"');
       expect(html.indexOf(">Repost</h2>")).toBeLessThan(html.indexOf("Lihat repost saya"));
-      expect(html.indexOf("Lihat repost saya")).toBeLessThan(html.indexOf(">Kelola</h2>"));
+      expect(html.indexOf("Lihat repost saya")).toBeLessThan(html.indexOf(">Buat dan Kelola</h2>"));
     },
   );
 
@@ -83,7 +83,7 @@ describe("the add competition page", () => {
       const html = await renderPage(role);
 
       expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
-      expect(html).not.toContain(">Kelola</h2>");
+      expect(html).not.toContain(">Buat dan Kelola</h2>");
       expect(html).not.toContain('href="/recruiter-dashboard"');
       expect(html).not.toContain("Lihat repost saya");
     },

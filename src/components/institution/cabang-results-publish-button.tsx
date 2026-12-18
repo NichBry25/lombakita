@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -7,6 +8,8 @@ import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitive
 const PUBLISH_FAILED_MESSAGE = "Hasil gagal diterbitkan. Coba lagi.";
 const NOTHING_TO_PUBLISH_TOAST = "Belum ada hasil draf untuk diterbitkan.";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
+const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
+const REFUSAL_CODES_WITH_OWN_MESSAGE = [CATEGORY_NOT_FOUND_CODE, BEFORE_EVENT_END_CODE];
 
 type PublishAllCounts = { publishedCount: number; skippedWithoutLabelCount: number };
 
@@ -23,8 +26,9 @@ const publishedToastFor = ({
 const refusalMessageFrom = async (response: Response): Promise<string> => {
   try {
     const body = (await response.json()) as { error?: { code?: string; message?: string } };
-    const isCategoryNotFound = body.error?.code === CATEGORY_NOT_FOUND_CODE;
-    if (isCategoryNotFound && typeof body.error?.message === "string") return body.error.message;
+    const code = body.error?.code;
+    const speaksForItself = code !== undefined && REFUSAL_CODES_WITH_OWN_MESSAGE.includes(code);
+    if (speaksForItself && typeof body.error?.message === "string") return body.error.message;
     return PUBLISH_FAILED_MESSAGE;
   } catch {
     return PUBLISH_FAILED_MESSAGE;
@@ -37,6 +41,7 @@ export function CabangResultsPublishButton({
   categoryId,
   categoryTitle,
   isOnlyCabang,
+  publishWaitMessage,
 }: {
   institutionSlug: string;
   competitionId: string;
@@ -44,10 +49,13 @@ export function CabangResultsPublishButton({
   categoryTitle: string;
   // The competition holds this one cabang, so the confirmation speaks of all results.
   isOnlyCabang: boolean;
+  // Why the button waits, or null once the event has ended.
+  publishWaitMessage: string | null;
 }) {
   const router = useRouter();
   const { openModal } = useModal();
   const { addToast } = useToast();
+  const waitMessageId = useId();
 
   // Plain fetch: the route acts on other people's results and reads no expected-user header.
   const requestPublishAll = async (): Promise<ModalOutcome> => {
@@ -81,9 +89,23 @@ export function CabangResultsPublishButton({
     });
   };
 
+  const isWaiting = publishWaitMessage !== null;
+
   return (
-    <Button variant="primary" onClick={confirmPublishAll}>
-      Terbitkan semua hasil
-    </Button>
+    <>
+      <Button
+        variant="primary"
+        onClick={confirmPublishAll}
+        disabled={isWaiting}
+        aria-describedby={isWaiting ? waitMessageId : undefined}
+      >
+        Terbitkan semua hasil
+      </Button>
+      {isWaiting ? (
+        <p id={waitMessageId} className="muted-copy">
+          {publishWaitMessage}
+        </p>
+      ) : null}
+    </>
   );
 }

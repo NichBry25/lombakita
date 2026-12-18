@@ -21,6 +21,7 @@ import {
   competitionCategories,
   competitionRegistrations,
   competitionResults,
+  competitions,
   financeFeeRules,
   institutionMemberships,
   institutionPaymentInstructions,
@@ -445,6 +446,20 @@ const publishCabangResultsViaRoute = async (
   return answerOf(response);
 };
 
+// The competitions here hold several cabang, so only the competition's own dates move: the copy
+// helper of the hosted cabang seed refuses a competition that does not hold exactly one.
+const endTheEvent = async (tx: Database, competitionId: string): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({
+      registrationStartAt: new Date(Date.now() - 10 * DAY_MS),
+      registrationEndAt: new Date(Date.now() - 5 * DAY_MS),
+      eventStartAt: new Date(Date.now() - 3 * DAY_MS),
+      eventEndAt: new Date(Date.now() - DAY_MS),
+    })
+    .where(eq(competitions.id, competitionId));
+};
+
 // ── Competitions ─────────────────────────────────────────────────────────────────────────────
 
 const newCabang = (title: string, overrides: CabangRequest = {}): CabangRequest => ({
@@ -859,6 +874,7 @@ describe.skipIf(skipWithoutDatabase)("the winner mark and the first published ti
         false,
       );
       await draftWinnerViaRoute(tx, host, competitionId, captainRow, "Juara 2", true);
+      await endTheEvent(tx, competitionId);
 
       const answer = await publishCabangResultsViaRoute(tx, host, competitionId, matematika);
 

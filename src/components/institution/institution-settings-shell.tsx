@@ -27,7 +27,6 @@ import {
   type PaymentInstructionsHandle,
 } from "@/components/institution/payment-instructions-section";
 import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
-import { INSTITUTION_STATUS_LABELS } from "@/lib/institutions/status-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -152,7 +151,6 @@ export const InstitutionSettingsShell = ({
   // Identity — the page's primary form, saved from the sticky action bar (§13.1 group 2).
   const [displayName, setDisplayName] = useState("");
   const [slug, setSlug] = useState("");
-  const [status, setStatus] = useState<"active" | "inactive" | "suspended">("inactive");
   const [institutionType, setInstitutionType] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -189,7 +187,6 @@ export const InstitutionSettingsShell = ({
       displayName: data.institution.displayName,
       slug: data.institution.slug,
     });
-    setStatus(data.institution.status);
     setInstitutionType(data.institution.institutionType);
   }, []);
 
@@ -536,15 +533,6 @@ export const InstitutionSettingsShell = ({
               {tickPath === "instagram" && slug !== savedIdentity.slug ? (
                 <FormHelp>{INSTAGRAM_BIO_NOTE}</FormHelp>
               ) : null}
-            </div>
-
-            <div className="form-field">
-              <FormLabel htmlFor="institution-settings-status">Status awal platform</FormLabel>
-              <FormInput
-                id="institution-settings-status"
-                value={INSTITUTION_STATUS_LABELS[status]}
-                readOnly
-              />
             </div>
           </form>
         )}

@@ -51,6 +51,7 @@ const notifRow = (overrides: Record<string, unknown> = {}) => ({
   body: "Pendaftaran Anda telah dikonfirmasi.",
   readAt: null,
   createdAt: new Date("2026-06-01T00:00:00.000Z"),
+  openRegistrationId: null,
   ...overrides,
 });
 
@@ -184,6 +185,65 @@ describe("listUserInbox", () => {
 
     // i1 (06-02) > n1 (06-01) > t1 (05-30)
     expect(items.map((x) => x.id)).toEqual(["i1", "n1", "t1"]);
+  });
+});
+
+describe("the address of an inbox notice", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const linkHrefOfOnly = async (row: Record<string, unknown>) => {
+    const db = makeInboxDb([[row], [], [], []], []);
+    const [item] = await listUserInbox("user_1", db);
+    return item && item.kind === "notification" ? item.linkHref : undefined;
+  };
+
+  it.each(["payment_outcome", "participant_removal_undone"])(
+    "gives a notice the address of a registration the read says the recipient can open (%s)",
+    async (type) => {
+      const linkHref = await linkHrefOfOnly(notifRow({ type, openRegistrationId: "reg_1" }));
+
+      expect(linkHref).toBe("/candidate-dashboard/registrations/reg_1");
+    },
+  );
+
+  it.each([
+    "registration_document_requested",
+    "registration_documents_requested",
+    "registration_document_reviewed",
+  ])("gives a document notice the Pembayaran dan dokumen tab (%s)", async (type) => {
+    const linkHref = await linkHrefOfOnly(notifRow({ type, openRegistrationId: "reg_1" }));
+
+    expect(linkHref).toBe("/candidate-dashboard/registrations/reg_1?tab=pembayaran-dokumen");
+  });
+
+  it("gives no address to a notice the read says the recipient cannot open", async () => {
+    const linkHref = await linkHrefOfOnly(
+      notifRow({ type: "payment_outcome", openRegistrationId: null }),
+    );
+
+    expect(linkHref).toBeNull();
+  });
+
+  it("reads the same number of times for one linked notice and for three", async () => {
+    const countSelectCalls = async (rows: Record<string, unknown>[]) => {
+      const inner = makeInboxDb([rows, [], [], []], []) as unknown as { select: () => unknown };
+      let selectCalls = 0;
+      const db = {
+        select: () => {
+          selectCalls += 1;
+          return inner.select();
+        },
+      } as never;
+      await listUserInbox("user_1", db);
+      return selectCalls;
+    };
+    const linked = (id: string) =>
+      notifRow({ id, type: "payment_outcome", openRegistrationId: `reg_${id}` });
+
+    const oneNotice = await countSelectCalls([linked("a")]);
+    const threeNotices = await countSelectCalls([linked("a"), linked("b"), linked("c")]);
+
+    expect(threeNotices).toBe(oneNotice);
   });
 });
 

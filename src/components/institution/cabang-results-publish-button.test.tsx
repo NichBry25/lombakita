@@ -33,7 +33,7 @@ const stubFetchWith = (answer: () => Promise<Response>): FetchCall[] => {
   return calls;
 };
 
-const renderButton = (isOnlyCabang = false) =>
+const renderButton = (isOnlyCabang = false, publishWaitMessage: string | null = null) =>
   render(
     <UIPrimitivesProvider>
       <CabangResultsPublishButton
@@ -42,9 +42,13 @@ const renderButton = (isOnlyCabang = false) =>
         categoryId="cat_4"
         categoryTitle="Fisika"
         isOnlyCabang={isOnlyCabang}
+        publishWaitMessage={publishWaitMessage}
       />
     </UIPrimitivesProvider>,
   );
+
+const WAIT_SENTENCE =
+  "Semua hasil dapat diterbitkan sekaligus setelah acara berakhir pada 2 Januari 2027 pukul 17.00.";
 
 const openDialog = async (): Promise<HTMLElement> => {
   fireEvent.click(screen.getByRole("button", { name: "Terbitkan semua hasil" }));
@@ -142,5 +146,52 @@ describe("CabangResultsPublishButton", () => {
     expect(
       await within(otherDialog).findByText("Hasil gagal diterbitkan. Coba lagi."),
     ).toBeTruthy();
+  });
+
+  it("is dimmed before the event end with the line beside it", () => {
+    renderButton(false, WAIT_SENTENCE);
+
+    const button = screen.getByRole("button", { name: "Terbitkan semua hasil" });
+    const line = screen.getByText(WAIT_SENTENCE);
+
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute("aria-describedby")).toBe(line.id);
+    expect(line.id).not.toBe("");
+  });
+
+  it("opens nothing when pressed before the event end", () => {
+    const calls = stubFetchWith(async () => responseOf(200, {}));
+    renderButton(false, WAIT_SENTENCE);
+
+    fireEvent.click(screen.getByRole("button", { name: "Terbitkan semua hasil" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("shows no line once the event has ended", () => {
+    renderButton(false, null);
+
+    const button = screen.getByRole("button", { name: "Terbitkan semua hasil" });
+
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(/setelah acara berakhir/)).toBeNull();
+  });
+
+  it("shows the server's line when it refuses before the event end", async () => {
+    stubFetchWith(async () =>
+      responseOf(409, {
+        error: { code: "result_publish_before_event_end", message: WAIT_SENTENCE },
+      }),
+    );
+
+    renderButton();
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terbitkan" }));
+
+    expect(await within(dialog).findByText(WAIT_SENTENCE)).toBeTruthy();
+    expect(within(dialog).queryByText("Hasil gagal diterbitkan. Coba lagi.")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

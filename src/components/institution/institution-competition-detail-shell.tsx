@@ -444,7 +444,7 @@ export const InstitutionCompetitionDetailShell = ({
     if (!competition) return;
     openModal({
       title: "Tarik publikasi lomba?",
-      body: `Semua pendaftaran peserta untuk “${competition.title}” akan dibatalkan dan setiap peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.`,
+      body: `Tarik mengembalikan lomba ini ke draf dan menghapusnya dari daftar publik. Semua pendaftaran peserta untuk “${competition.title}” dibatalkan, semua tim dibubarkan, dan setiap peserta diberi tahu. Jika lomba diterbitkan lagi, pendaftaran yang sudah dibatalkan tidak kembali.`,
       alert: true,
       actions: [
         { label: "Batal" },

@@ -76,6 +76,35 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("the identity section of settings", () => {
+  it("shows no Status awal platform field", async () => {
+    const inactive = institution("Akademi Lama");
+    inactive.institution.status = "inactive";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = `${init?.method ?? "GET"} ${String(input)}`;
+      if (request === `GET ${SETTINGS_URL}`) return jsonResponse(200, inactive);
+      return answerByUrlAndMethod(input, init);
+    });
+
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionSettingsShell
+            institutionSlug="academy"
+            expectedUserId="user-42"
+            tickPath={null}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(document.body.textContent).not.toContain("Status awal platform");
+    expect(document.body.textContent).not.toContain("Nonaktif");
+  });
+});
+
 describe("the account the settings save is bound to", () => {
   it("sends the expected user id with the settings save", async () => {
     render(

@@ -77,7 +77,7 @@ const SIGNUP_ERROR_COPY: Partial<Record<string, string>> = {
   ...ONBOARDING_FIELD_REFUSAL_COPY,
   rate_limited: "Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.",
   invalid_name: "Isi nama lengkap (minimal 2 karakter) untuk mendaftar.",
-  invalid_email: "Format email tidak valid. Gunakan format seperti nama@kampus.ac.id.",
+  invalid_email: "Format email tidak valid. Gunakan format seperti nama@email.com.",
   invalid_password: "Password harus 8 sampai 72 karakter.",
   candidate_profile_invalid_value: "Periksa data kandidat Anda lalu coba lagi.",
   email_exists: "Akun untuk email ini sudah ada. Silakan masuk, bukan mendaftar.",
@@ -279,7 +279,7 @@ export const AuthEntry = ({
       if (!response.ok) {
         addToast({
           type: "error",
-          message: "Format email tidak valid. Gunakan format seperti nama@kampus.ac.id.",
+          message: "Format email tidak valid. Gunakan format seperti nama@email.com.",
         });
         return;
       }
@@ -631,7 +631,7 @@ export const AuthEntry = ({
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="nama@kampus.ac.id"
+              placeholder="nama@email.com"
             />
           </div>
 

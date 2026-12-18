@@ -63,7 +63,10 @@ const ORGANIZER_NAME_FIELD = "organizerDisplayName";
 
 export type PostAsWorkspace = { institutionId: string; displayName: string };
 
-export type ManualRepostListItem = StaffRepostListItem & { isHouseWorkspace: boolean };
+export type ManualRepostListItem = StaffRepostListItem & {
+  isHouseWorkspace: boolean;
+  takenDownReason: string | null;
+};
 
 export type ManualRepostDetail = RepostEditDetail & {
   workspaceDisplayName: string;
@@ -508,6 +511,7 @@ export const listMyManualReposts = (
       status: competitions.status,
       registrationEndAt: competitions.registrationEndAt,
       takenDownAt: competitions.takenDownAt,
+      takenDownReason: competitions.takenDownReason,
       claimedAt: competitions.claimedAt,
       updatedAt: competitions.updatedAt,
       isHouseWorkspace: institutions.isHouseWorkspace,

@@ -9,7 +9,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 
 const MESSAGES = {
   rateLimited: "Terlalu banyak percobaan. Coba lagi beberapa saat.",
-  invalidEmail: "Format email tidak valid. Gunakan format seperti nama@kampus.ac.id.",
+  invalidEmail: "Format email tidak valid. Gunakan format seperti nama@email.com.",
   connection: "Terjadi gangguan koneksi. Coba lagi beberapa saat.",
   generic: "Terjadi kesalahan. Coba lagi beberapa saat.",
 } as const;

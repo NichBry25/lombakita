@@ -7553,6 +7553,8 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
         "Alasan pertama",
         "Alasan kedua",
       ]);
+      expect(detail!.resubmissionCount).toBe(2);
+      expect(detail!.submittedAt).toEqual(NOW);
     });
   });
 
