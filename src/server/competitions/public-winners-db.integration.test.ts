@@ -1125,6 +1125,7 @@ describe.skipIf(skipWithoutDatabase)("the public winners of a hosted competition
         "categoryTitles",
         "createdAt",
         "deadline",
+        "description",
         "featuredOrder",
         "id",
         "institutionName",

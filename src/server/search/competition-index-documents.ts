@@ -29,6 +29,7 @@ import {
 export const COMPETITION_INDEX_COLUMNS = {
   id: competitions.id,
   title: competitions.title,
+  description: competitions.description,
   categoryTitles: cabangTitlesInOrderSql,
   slug: competitions.slug,
   // A competition takes its topics and mode from its cabang, and a repost names its organiser.
@@ -45,6 +46,7 @@ export const COMPETITION_INDEX_COLUMNS = {
 export type CompetitionIndexRow = {
   id: string;
   title: string;
+  description: string;
   categoryTitles: string[];
   slug: string;
   topics: string[];
@@ -82,6 +84,7 @@ export const publishedCompetitionsFilter = () =>
 export const toCompetitionIndexDocument = (row: CompetitionIndexRow): CompetitionIndexDocument => ({
   id: row.id,
   title: row.title,
+  description: row.description,
   categoryTitles: row.categoryTitles,
   slug: row.slug,
   topics: row.topics,

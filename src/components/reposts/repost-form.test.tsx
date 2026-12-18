@@ -2243,6 +2243,32 @@ describe("the back button of the repost form", () => {
     expect(routerPush).toHaveBeenCalledWith(CHOOSER_BACK.href);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("tells the user a Judul is needed to save when the form is left without one", () => {
+    renderStaffForm({ status: "new", back: CHOOSER_BACK });
+    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@panitia" } });
+
+    fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(
+      dialog.getByText(
+        "Judul wajib diisi untuk menyimpan. Isian di halaman ini akan hilang jika Anda keluar.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("keeps the plain unsaved changes sentence when a Judul is there", () => {
+    renderStaffForm({ status: "published", values: { title: "Lomba Esai" } });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(
+      dialog.getByText("Perubahan di halaman ini belum tersimpan dan akan hilang jika Anda keluar."),
+    ).toBeTruthy();
+  });
 });
 
 describe("removing a cabang of a published repost", () => {

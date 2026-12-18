@@ -634,6 +634,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is never
         "categoryTitles",
         "createdAt",
         "deadline",
+        "description",
         "featuredOrder",
         "id",
         "institutionName",

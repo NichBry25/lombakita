@@ -77,6 +77,8 @@ export type RepostFormBack = { href: string; label: string };
 const LIST_BACK_LABEL = "Kembali ke daftar repost";
 const NOTHING_TO_SAVE_MESSAGE = "Belum ada isian yang bisa disimpan.";
 const TITLE_NEEDED_MESSAGE = "Judul wajib diisi.";
+const TITLE_NEEDED_TO_SAVE_BODY =
+  "Judul wajib diisi untuk menyimpan. Isian di halaman ini akan hilang jika Anda keluar.";
 
 const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
 
@@ -574,13 +576,14 @@ export function RepostForm({
   };
 
   const leaveWithoutSaving = () => {
+    const leaveBody = hasNoTitle ? TITLE_NEEDED_TO_SAVE_BODY : undefined;
     confirmLeavingUnsavedChanges(() => {
       if (!isUnnamedDraft) {
         router.push(backHref);
         return;
       }
       void runAndNavigate(deleteUnnamedDraftThenLeave, { message: "Keluar" });
-    });
+    }, leaveBody);
   };
 
   return (

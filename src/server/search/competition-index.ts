@@ -13,6 +13,7 @@ export const COMPETITION_INDEX_NAME = "competitions" as const;
 // Field mapping from DB:
 //   competitions.id                → id
 //   competitions.title             → title
+//   competitions.description       → description
 //   competition_categories.title   → categoryTitles (the cabang titles in position order)
 //   competitions.slug              → slug
 //   competition_topics.topic       → topics (the tokens in position order)
@@ -27,6 +28,7 @@ export const COMPETITION_INDEX_NAME = "competitions" as const;
 export type CompetitionIndexDocument = {
   id: string;
   title: string;
+  description: string;
   categoryTitles: string[];
   slug: string;
   topics: string[];
@@ -60,4 +62,5 @@ export const COMPETITION_INDEX_SEARCHABLE_ATTRIBUTES = [
   "title",
   "categoryTitles",
   "institutionName",
+  "description",
 ] as const;
