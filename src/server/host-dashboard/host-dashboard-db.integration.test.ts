@@ -4,7 +4,7 @@
 // row is planted directly: the read only selects, and the services that write these rows need
 // sessions, payments and storage this file does not drive.
 
-import { TransactionRollbackError } from "drizzle-orm";
+import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -113,6 +113,73 @@ const plantRegistration = async (
     .returning({ id: schema.competitionRegistrations.id });
   if (!registration) throw new Error("No registration row");
   return registration.id;
+};
+
+const plantFeeRule = async (tx: Database, institutionId: string): Promise<string> => {
+  const [rule] = await tx
+    .insert(schema.financeFeeRules)
+    .values({
+      institutionId,
+      currency: "IDR",
+      basisPoints: 250,
+      flatAmount: 0,
+      effectiveFrom: CONFIRMED_AT,
+    })
+    .returning({ id: schema.financeFeeRules.id });
+  if (!rule) throw new Error("No fee rule row");
+  return rule.id;
+};
+
+type ProofStatus = "pending_review" | "rejected";
+
+// A registration of the cabang, its transfer payment and one proof of that payment.
+const plantProof = async (
+  tx: Database,
+  lomba: { id: string; institutionId: string; feeRuleId: string },
+  categoryId: string,
+  status: ProofStatus,
+): Promise<void> => {
+  const registrationId = await plantRegistration(tx, lomba.id, categoryId, "confirmed");
+  const [registration] = await tx
+    .select({ studentId: schema.competitionRegistrations.studentId })
+    .from(schema.competitionRegistrations)
+    .where(eq(schema.competitionRegistrations.id, registrationId));
+  if (!registration) throw new Error("No registration row");
+  const [payment] = await tx
+    .insert(schema.financePayments)
+    .values({
+      payerUserId: registration.studentId,
+      receivingInstitutionId: lomba.institutionId,
+      origin: "manual_transfer",
+      subjectType: "competition_registration",
+      competitionRegistrationId: registrationId,
+      currency: "IDR",
+      grossAmount: 50_000,
+      feeRuleId: lomba.feeRuleId,
+      feeBasisPoints: 250,
+      feeFlatAmount: 0,
+      platformFeeAmount: 0,
+      institutionNetAmount: 50_000,
+      dueAt: new Date(Date.now() + 72 * HOUR_MS),
+    })
+    .returning({ id: schema.financePayments.id });
+  if (!payment) throw new Error("No payment row");
+  const reviewed =
+    status === "rejected"
+      ? { reviewedAt: new Date(), rejectionReason: "Nominal tidak sesuai." }
+      : {};
+  await tx.insert(schema.financeManualPaymentProofs).values({
+    paymentId: payment.id,
+    competitionId: lomba.id,
+    submittedByUserId: registration.studentId,
+    status,
+    r2Key: `payment-proofs/${lomba.id}/${payment.id}/bukti.jpg`,
+    originalFileName: "bukti.jpg",
+    fileSizeBytes: 2048,
+    contentType: "image/jpeg",
+    submittedAt: new Date(),
+    ...reviewed,
+  });
 };
 
 const plantSubmittedDocument = async (
@@ -293,6 +360,39 @@ describe.skipIf(skipWithoutDatabase)(
             submittedDocumentCount: 1,
             awaitingProofCount: 0,
           },
+        ]);
+      });
+    });
+
+    it("counts each cabang's transfer proofs that wait for a decision, through the registration paid for", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const lombaId = await plantLomba(tx, owned, "Lomba Sains");
+        const physicsId = await plantCabangFromCompetition(tx, lombaId);
+        const [chemistry] = await tx
+          .insert(schema.competitionCategories)
+          .values({ competitionId: lombaId, position: 1, title: "Kimia" })
+          .returning({ id: schema.competitionCategories.id });
+        if (!chemistry) throw new Error("No second cabang");
+        const lomba = {
+          id: lombaId,
+          institutionId: owned,
+          feeRuleId: await plantFeeRule(tx, owned),
+        };
+        await plantProof(tx, lomba, physicsId, "pending_review");
+        await plantProof(tx, lomba, physicsId, "rejected");
+        await plantProof(tx, lomba, chemistry.id, "pending_review");
+        await plantProof(tx, lomba, chemistry.id, "pending_review");
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba[0]?.awaitingProofCount).toBe(3);
+        expect(dashboard.lomba[0]?.cabang).toMatchObject([
+          { id: physicsId, awaitingProofCount: 1 },
+          { id: chemistry.id, awaitingProofCount: 2 },
         ]);
       });
     });
