@@ -172,68 +172,71 @@ const readinessFor = (tx: Tx, institutionId: string, competitionId: string | nul
     ? resolveChargingReadiness(institutionId, new Date(), asDatabase(tx))
     : resolveChargingReadiness(institutionId, new Date(), asDatabase(tx), competitionId);
 
-describe.skipIf(skipWithoutDatabase)("charging readiness and fee rule consent (real database)", () => {
-  it("names the missing consent for the lomba createPayment would refuse", async () => {
-    await inRollback(async (tx) => {
-      const { institutionId } = await seedInstitution(tx, { asksConsent: true });
-      const lomba = await seedPaidLomba(tx, institutionId);
+describe.skipIf(skipWithoutDatabase)(
+  "charging readiness and fee rule consent (real database)",
+  () => {
+    it("names the missing consent for the lomba createPayment would refuse", async () => {
+      await inRollback(async (tx) => {
+        const { institutionId } = await seedInstitution(tx, { asksConsent: true });
+        const lomba = await seedPaidLomba(tx, institutionId);
 
-      expect(await readinessFor(tx, institutionId, lomba.id)).toEqual(CONSENT_MISSING);
-    });
-  });
-
-  it("is ready for a lomba whose acknowledgement names the rule", async () => {
-    await inRollback(async (tx) => {
-      const { institutionId, feeRuleId } = await seedInstitution(tx, { asksConsent: true });
-      const userId = await seedUser(tx);
-      const lombaA = await seedPaidLomba(tx, institutionId);
-      const lombaB = await seedPaidLomba(tx, institutionId);
-      await acknowledge(tx, institutionId, lombaB, feeRuleId, userId);
-
-      expect(await readinessFor(tx, institutionId, lombaB.id)).toEqual(READY);
-      expect(await readinessFor(tx, institutionId, lombaA.id)).toEqual(CONSENT_MISSING);
-    });
-  });
-
-  it("is ready once the institution has consented", async () => {
-    await inRollback(async (tx) => {
-      const { institutionId, feeRuleId } = await seedInstitution(tx, { asksConsent: true });
-      const userId = await seedUser(tx);
-      const lomba = await seedPaidLomba(tx, institutionId);
-      await consentTo(tx, institutionId, feeRuleId, userId);
-
-      expect(await readinessFor(tx, institutionId, lomba.id)).toEqual(READY);
-    });
-  });
-
-  it("the institution-wide answer counts only open paid lombas", async () => {
-    await inRollback(async (tx) => {
-      const first = await seedInstitution(tx, { asksConsent: true });
-      await seedPaidLomba(tx, first.institutionId);
-
-      expect(await readinessFor(tx, first.institutionId, null)).toEqual(CONSENT_MISSING);
-
-      const second = await seedInstitution(tx, { asksConsent: true });
-      await seedPaidLomba(tx, second.institutionId, { status: "draft" });
-      const freeWaveOnly = await seedPaidLomba(tx, second.institutionId, { feeAmount: 0 });
-      await tx
-        .insert(competitionCategoryFeeWaves)
-        .values({ categoryId: freeWaveOnly.cabangId, position: 0, amount: 0, endsOn: null });
-      await seedPaidLomba(tx, second.institutionId, {
-        registrationEndAt: new Date(Date.now() - DAY_MS),
+        expect(await readinessFor(tx, institutionId, lomba.id)).toEqual(CONSENT_MISSING);
       });
-
-      expect(await readinessFor(tx, second.institutionId, null)).toEqual(READY);
     });
-  });
 
-  it("never asks under a rule that does not ask", async () => {
-    await inRollback(async (tx) => {
-      const { institutionId } = await seedInstitution(tx, { asksConsent: false });
-      const lomba = await seedPaidLomba(tx, institutionId);
+    it("is ready for a lomba whose acknowledgement names the rule", async () => {
+      await inRollback(async (tx) => {
+        const { institutionId, feeRuleId } = await seedInstitution(tx, { asksConsent: true });
+        const userId = await seedUser(tx);
+        const lombaA = await seedPaidLomba(tx, institutionId);
+        const lombaB = await seedPaidLomba(tx, institutionId);
+        await acknowledge(tx, institutionId, lombaB, feeRuleId, userId);
 
-      expect(await readinessFor(tx, institutionId, lomba.id)).toEqual(READY);
-      expect(await readinessFor(tx, institutionId, null)).toEqual(READY);
+        expect(await readinessFor(tx, institutionId, lombaB.id)).toEqual(READY);
+        expect(await readinessFor(tx, institutionId, lombaA.id)).toEqual(CONSENT_MISSING);
+      });
     });
-  });
-});
+
+    it("is ready once the institution has consented", async () => {
+      await inRollback(async (tx) => {
+        const { institutionId, feeRuleId } = await seedInstitution(tx, { asksConsent: true });
+        const userId = await seedUser(tx);
+        const lomba = await seedPaidLomba(tx, institutionId);
+        await consentTo(tx, institutionId, feeRuleId, userId);
+
+        expect(await readinessFor(tx, institutionId, lomba.id)).toEqual(READY);
+      });
+    });
+
+    it("the institution-wide answer counts only open paid lombas", async () => {
+      await inRollback(async (tx) => {
+        const first = await seedInstitution(tx, { asksConsent: true });
+        await seedPaidLomba(tx, first.institutionId);
+
+        expect(await readinessFor(tx, first.institutionId, null)).toEqual(CONSENT_MISSING);
+
+        const second = await seedInstitution(tx, { asksConsent: true });
+        await seedPaidLomba(tx, second.institutionId, { status: "draft" });
+        const freeWaveOnly = await seedPaidLomba(tx, second.institutionId, { feeAmount: 0 });
+        await tx
+          .insert(competitionCategoryFeeWaves)
+          .values({ categoryId: freeWaveOnly.cabangId, position: 0, amount: 0, endsOn: null });
+        await seedPaidLomba(tx, second.institutionId, {
+          registrationEndAt: new Date(Date.now() - DAY_MS),
+        });
+
+        expect(await readinessFor(tx, second.institutionId, null)).toEqual(READY);
+      });
+    });
+
+    it("never asks under a rule that does not ask", async () => {
+      await inRollback(async (tx) => {
+        const { institutionId } = await seedInstitution(tx, { asksConsent: false });
+        const lomba = await seedPaidLomba(tx, institutionId);
+
+        expect(await readinessFor(tx, institutionId, lomba.id)).toEqual(READY);
+        expect(await readinessFor(tx, institutionId, null)).toEqual(READY);
+      });
+    });
+  },
+);

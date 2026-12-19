@@ -24,10 +24,7 @@ import {
   users,
 } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
-import {
-  isFeeRuleConsentHeld,
-  listOpenPaidLombas,
-} from "@/server/finance/fee-rule-consent";
+import { isFeeRuleConsentHeld, listOpenPaidLombas } from "@/server/finance/fee-rule-consent";
 import { listFeeRules, resolveFeeRule } from "@/server/finance/fee-rule-service";
 import { PaymentError, createPayment } from "@/server/finance/payment-service";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -273,7 +270,10 @@ describe.skipIf(skipWithoutDatabase)("the fee rule consent read (real database)"
       const otherInstitutionId = await seedInstitution(tx);
       const userId = await seedUser(tx);
       const lomba = await seedPaidLomba(tx, institutionId);
-      const rule = { id: await seedRule(tx, institutionId, { asksConsent: true }), asksConsent: true };
+      const rule = {
+        id: await seedRule(tx, institutionId, { asksConsent: true }),
+        asksConsent: true,
+      };
       const otherRuleId = await seedRule(tx, institutionId, {
         asksConsent: true,
         basisPoints: 300,
@@ -297,7 +297,10 @@ describe.skipIf(skipWithoutDatabase)("the fee rule consent read (real database)"
       const userId = await seedUser(tx);
       const acknowledgedLomba = await seedPaidLomba(tx, institutionId);
       const otherLomba = await seedPaidLomba(tx, institutionId);
-      const rule = { id: await seedRule(tx, institutionId, { asksConsent: true }), asksConsent: true };
+      const rule = {
+        id: await seedRule(tx, institutionId, { asksConsent: true }),
+        asksConsent: true,
+      };
       await acknowledge(tx, institutionId, acknowledgedLomba, rule.id, userId);
 
       expect(await askAboutConsent(tx, institutionId, acknowledgedLomba, rule)).toBe(true);
