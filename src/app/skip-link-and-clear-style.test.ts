@@ -63,16 +63,20 @@ describe("the skip link and the clear button styles", () => {
     expect(tokens).toContain("--edit-time-width: 10rem;");
   });
 
-  it("stacks the date and the time of a schedule line on a phone", () => {
+  it("stacks a cabang schedule line when the cabang rows are narrow", () => {
     const stylesheet = readStylesheet();
 
     const phoneRuleStart = stylesheet.indexOf("\n  .cabang-schedule-line {");
-    const phoneMediaStart = stylesheet.lastIndexOf("@media (max-width: 767px) {", phoneRuleStart);
+    const phoneMediaStart = stylesheet.lastIndexOf(
+      "@container (max-width: 44rem) {",
+      phoneRuleStart,
+    );
     const fromPhoneMedia = stylesheet.slice(phoneMediaStart);
     const phoneMediaEnd = fromPhoneMedia.indexOf("\n}\n");
     const phoneMedia = fromPhoneMedia.slice(0, phoneMediaEnd);
     const lineBody = findRuleBody(phoneMedia, "  .cabang-schedule-line");
     const rowBody = findRuleBody(phoneMedia, "  .cabang-row");
+    const rowsBody = findRuleBody(stylesheet, ".cabang-rows");
 
     const smallPhoneRuleStart = stylesheet.indexOf("\n  .location-select {");
     const smallPhoneMediaStart = stylesheet.lastIndexOf(
@@ -86,11 +90,14 @@ describe("the skip link and the clear button styles", () => {
     const baseRuleStart = stylesheet.indexOf("\n.cabang-schedule-line {");
 
     expect(phoneRuleStart, "globals.css has no indented .cabang-schedule-line rule").not.toBe(-1);
-    expect(phoneMediaStart, "the phone rule sits in no phone media block").not.toBe(-1);
-    expect(lineBody, "the phone media block has no rule for .cabang-schedule-line").not.toBeNull();
+    expect(phoneMediaStart, "the narrow rule sits in no container block").not.toBe(-1);
+    expect(rowsBody, "globals.css has no rule for .cabang-rows").not.toBeNull();
+    expect(rowsBody).toContain("container-type: inline-size;");
+    expect(stylesheet).not.toContain("@media (max-width: 767px)");
+    expect(lineBody, "the container block has no rule for .cabang-schedule-line").not.toBeNull();
     expect(lineBody).toContain("grid-template-columns: minmax(0, 1fr);");
     expect(lineBody).not.toContain("var(--edit-time-width)");
-    expect(rowBody, "the phone media block has no rule for .cabang-row").not.toBeNull();
+    expect(rowBody, "the container block has no rule for .cabang-row").not.toBeNull();
     expect(rowBody).toContain("grid-template-columns: minmax(0, 1fr);");
     expect(smallPhoneMediaStart, "globals.css has no small phone media block").not.toBe(-1);
     expect(smallPhoneMedia).not.toContain(".cabang-");
