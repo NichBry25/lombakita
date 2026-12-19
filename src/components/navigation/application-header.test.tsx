@@ -323,15 +323,15 @@ describe("ApplicationHeader signed in", () => {
     );
   });
 
-  it("lists Repost saya as the third row of Dasbor, open to an account with one profile", () => {
+  it("lists Repost Saya as the third row of Dasbor, open to an account with one profile", () => {
     signInAs("candidate", ["candidate"]);
     render(<ApplicationHeader />);
 
     fireEvent.click(screen.getByRole("button", { name: "Dasbor" }));
 
     const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
-    expect(rows[2]).toBe("Repost saya");
-    const ownReposts = screen.getByRole("menuitem", { name: "Repost saya" });
+    expect(rows[2]).toBe("Repost Saya");
+    const ownReposts = screen.getByRole("menuitem", { name: "Repost Saya" });
     expect(ownReposts.getAttribute("href")).toBe("/repost");
   });
 

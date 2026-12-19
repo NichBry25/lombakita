@@ -43,6 +43,13 @@ const textOfLinkTo = (html: string, href: string): string | undefined => {
     .trim();
 };
 
+const openingTagOfLinkTo = (html: string, href: string): string | undefined =>
+  html.match(new RegExp(`<a href="${href}"[^>]*>`))?.[0];
+
+const TAKEDOWN_QUEUE_HREF = "/admin/host-checks/penurunan/permintaan";
+const CLAIM_QUEUE_HREF = "/admin/host-checks/klaim/menunggu";
+const QUEUE_HREFS = [TAKEDOWN_QUEUE_HREF, CLAIM_QUEUE_HREF];
+
 beforeEach(() => {
   vi.clearAllMocks();
   requireRolePage.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
@@ -67,13 +74,71 @@ describe("the staff repost page", () => {
     expect(countPendingClaims).toHaveBeenCalledWith("staff-1");
   });
 
-  it("links the two queues above the list, each with how many wait", async () => {
+  it("links the two queues from the title line, each with how many wait", async () => {
     const html = renderToStaticMarkup(await AdminRepostsPage());
 
-    expect(textOfLinkTo(html, "/admin/host-checks/penurunan/permintaan")).toBe(
-      "Permintaan penurunan (3)",
-    );
-    expect(textOfLinkTo(html, "/admin/host-checks/klaim/menunggu")).toBe("Klaim menunggu (0)");
+    expect(textOfLinkTo(html, TAKEDOWN_QUEUE_HREF)).toBe("Permintaan penurunan (3)");
+    expect(textOfLinkTo(html, CLAIM_QUEUE_HREF)).toBe("Klaim menunggu (0)");
     expect(html.indexOf("Klaim menunggu")).toBeLessThan(html.indexOf("Belum ada repost"));
+  });
+
+  it("puts both pills inside the page heading, after the title", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    const heading = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? "";
+    const markupBeforeFirstPill = heading.slice(0, heading.indexOf("<a "));
+    expect(markupBeforeFirstPill.replace(/<[^>]+>/g, "")).toBe("Repost lomba");
+    for (const href of QUEUE_HREFS) {
+      const anchorTag = openingTagOfLinkTo(heading, href);
+      expect(anchorTag).toMatch(/class="status-badge"/);
+      expect(anchorTag?.match(/href=/g)).toHaveLength(1);
+    }
+  });
+
+  it("gives a queue with something waiting the attention tone and an empty queue the neutral one", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    expect(openingTagOfLinkTo(html, TAKEDOWN_QUEUE_HREF)).toContain('data-status="closing"');
+    expect(openingTagOfLinkTo(html, CLAIM_QUEUE_HREF)).toContain('data-status="closed"');
+
+    countOpenTakedownRequests.mockResolvedValue(0);
+    countPendingClaims.mockResolvedValue(2);
+    const swappedHtml = renderToStaticMarkup(await AdminRepostsPage());
+
+    expect(openingTagOfLinkTo(swappedHtml, TAKEDOWN_QUEUE_HREF)).toContain('data-status="closed"');
+    expect(openingTagOfLinkTo(swappedHtml, CLAIM_QUEUE_HREF)).toContain('data-status="closing"');
+    expect(textOfLinkTo(swappedHtml, CLAIM_QUEUE_HREF)).toBe("Klaim menunggu (2)");
+  });
+
+  it("names each pill link with its label and its count", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    expect(textOfLinkTo(html, TAKEDOWN_QUEUE_HREF)).toBe("Permintaan penurunan (3)");
+    expect(textOfLinkTo(html, CLAIM_QUEUE_HREF)).toBe("Klaim menunggu (0)");
+    for (const href of QUEUE_HREFS) {
+      expect(openingTagOfLinkTo(html, href)).not.toContain("aria-label");
+    }
+  });
+
+  it("draws no queue row under the header", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    expect(html).not.toContain("<nav");
+    expect(html).not.toContain("Antrean repost");
+    const buttonStyledQueueLinks = (html.match(/<a [^>]*>/g) ?? []).filter(
+      (anchorTag) =>
+        QUEUE_HREFS.some((href) => anchorTag.includes(`href="${href}"`)) &&
+        /class="[^"]*\bui-button\b/.test(anchorTag),
+    );
+    expect(buttonStyledQueueLinks).toEqual([]);
+  });
+
+  it("shows the pills on the empty state too", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    for (const href of QUEUE_HREFS) {
+      expect(openingTagOfLinkTo(html, href)).not.toBeUndefined();
+    }
+    expect(html).toContain("Belum ada repost");
   });
 });

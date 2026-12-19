@@ -860,6 +860,41 @@ describe("the Isian AI control", () => {
     expect(screen.queryByText(/setelah draf pertama tersimpan/)).toBeNull();
   });
 
+  it("puts an info bubble with the AI sentence beside Isian AI, as the hosted panel does", () => {
+    renderForm();
+
+    const hint = screen.getByText("Dokumen yang Anda unggah dibaca dengan AI.");
+    expect(hint.closest(".record-actions")).toBe(readButton().closest(".record-actions"));
+    expect(hint.closest(".record-actions")).not.toBeNull();
+  });
+
+  it("ends the control with Isian AI after the Pilih button and the website field, in the primary variant", () => {
+    renderForm();
+
+    const control = document.querySelector(".repost-reading-control") as HTMLElement;
+    const controlsInOrder = Array.from(
+      control.querySelectorAll('.ui-button, input[type="url"]'),
+    ).map((element) => (element.tagName === "INPUT" ? "url" : (element.textContent ?? "").trim()));
+
+    expect(controlsInOrder).toEqual(["Pilih", "url", READ_BUTTON_NAME]);
+    expect(readButton().getAttribute("data-variant")).toBe("primary");
+  });
+
+  it("spaces the fields and the start row like the hosted panel", () => {
+    renderForm();
+
+    const control = document.querySelector(".repost-reading-control") as HTMLElement;
+    const fields = websiteInput().closest(".stack-md") as HTMLElement;
+    const startRow = readButton().closest(".record-actions") as HTMLElement;
+
+    expect(control.classList.contains("stack-md")).toBe(true);
+    expect(fields.parentElement).toBe(control);
+    expect(startRow.parentElement).toBe(control);
+    expect(
+      fields.compareDocumentPosition(startRow) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("is offered on a saved repost with the privacy line and a link to the privacy page", () => {
     renderSavedStaffForm();
 
