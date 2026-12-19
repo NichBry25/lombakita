@@ -255,6 +255,25 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
       expect(listedAfter.some((entry) => entry.id === created.id)).toBe(true);
     });
   });
+
+  it("lists the display name of an institution rule and null for a global rule", async () => {
+    await inRollback(async (tx) => {
+      const actorUserId = await seedOperator(tx);
+      const institutionId = await seedInstitution(tx);
+      const global = await createFeeRule(actorUserId, baseInput, tx as unknown as Database);
+      const scoped = await createFeeRule(
+        actorUserId,
+        { ...baseInput, institutionId },
+        tx as unknown as Database,
+      );
+
+      const listed = await listFeeRules(tx as unknown as Database);
+
+      const entryOf = (id: string) => listed.find((entry) => entry.id === id);
+      expect(entryOf(global.id)?.institutionName).toBeNull();
+      expect(entryOf(scoped.id)?.institutionName).toBe("Fee Rule Fixture");
+    });
+  });
 });
 
 describe.skipIf(skipWithoutDatabase)("fee-rule institution conflict (real database)", () => {

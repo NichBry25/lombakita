@@ -375,11 +375,25 @@ describe("validatePublishChecklist", () => {
     );
   });
 
-  it("flags missing description (whitespace only) with code 'missing'", () => {
+  it("accepts an empty description at publish", () => {
     const result = validatePublishChecklist({ ...passing(), description: "   " });
-    expect(result.failures).toContainEqual(
-      expect.objectContaining({ field: "description", code: "missing" }),
-    );
+
+    expect(fields(result.failures)).not.toContain("description");
+    expect(result.passed).toBe(true);
+    expect(findMissingPublishFields({ ...passing(), description: "" })).toEqual([]);
+  });
+
+  it.each([
+    ["title", { title: "" }],
+    ["registrationStartAt", { registrationStartAt: null }],
+    ["registrationEndAt", { registrationEndAt: null }],
+    ["eventStartAt", { eventStartAt: null }],
+    ["eventEndAt", { eventEndAt: null }],
+    ["resultAnnouncementAt", { resultAnnouncementAt: null }],
+  ])("still flags a missing %s at publish", (field, patch) => {
+    const result = validatePublishChecklist({ ...passing(), ...patch });
+
+    expect(result.failures).toContainEqual(expect.objectContaining({ field, code: "missing" }));
   });
 
   it("flags a missing location with code 'missing'", () => {
@@ -517,7 +531,7 @@ describe("validatePublishChecklist", () => {
       eventStartAt: null,
       eventEndAt: null,
     });
-    expect(result.failures.length).toBeGreaterThanOrEqual(8);
+    expect(result.failures.length).toBeGreaterThanOrEqual(7);
   });
 });
 

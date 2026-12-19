@@ -29,16 +29,16 @@ describe("the admin layout", () => {
     expect(requireRolePage).toHaveBeenCalledWith("platform_ops", { callbackPath: "/admin" });
   });
 
-  it("links every admin area from its sub-menu, Repost after Moderasi, and no money area", async () => {
+  it("links every admin area from its sub-menu in the order of the hub cards, and no money area", async () => {
     const html = renderToStaticMarkup(await AdminLayout({ children: null }));
 
     expect(navLinksOf(html)).toEqual([
       "/admin",
       "/admin/institutions",
-      "/admin/host-checks",
       "/admin/moderation",
-      "/admin/reposts",
+      "/admin/host-checks",
       "/admin/featured",
+      "/admin/reposts",
     ]);
   });
 });

@@ -84,6 +84,18 @@ const buildHistoryRow = (submission: SubmissionItem): TableRowData => ({
   },
 });
 
+// A tick that staff gave directly leaves no submission, so the history shows it as a row of its own.
+const buildStaffTickRow = (verifiedAt: string): TableRowData => ({
+  key: "staff-tick",
+  cells: {
+    target: "Diverifikasi oleh staf Lombakita",
+    status: null,
+    documents: null,
+    submittedAt: <LocalDate value={verifiedAt} format="shortDate" />,
+    notes: null,
+  },
+});
+
 type DocField = {
   documentType: string;
   fileName: string;
@@ -114,6 +126,9 @@ type InstitutionVerificationShellProps = {
   // survives a reload, never as a toast.
   rejectionReason: string | null;
   tickPath: TickPath | null;
+  // When the institution was verified, as an ISO string. A staff tick shows it as a row of the
+  // history, because that tick has no submission behind it.
+  verifiedAt: string | null;
   nameChecked: boolean;
   nameProofDueAt: string | null;
   tickState: TickPageState;
@@ -541,6 +556,7 @@ export const InstitutionVerificationShell = ({
   isVerified,
   rejectionReason,
   tickPath,
+  verifiedAt,
   nameChecked,
   nameProofDueAt,
   tickState,
@@ -568,6 +584,10 @@ export const InstitutionVerificationShell = ({
   const pendingSubmission = submissions.find((s) => s.status === "pending_review") ?? null;
   const approvedSubmission = submissions.find((s) => s.status === "approved") ?? null;
   const canSubmit = offersInstagramAndDocuments && !pendingSubmission;
+  const historyRows = [
+    ...(tickPath === "staff" && verifiedAt !== null ? [buildStaffTickRow(verifiedAt)] : []),
+    ...submissions.map(buildHistoryRow),
+  ];
 
   useEffect(() => {
     const requiredDocs = REQUIRED_DOCUMENTS_BY_TYPE[institutionType] ?? [];
@@ -888,7 +908,7 @@ export const InstitutionVerificationShell = ({
         <div className="page-card-head">
           <h2>Riwayat verifikasi</h2>
           <span className="page-card-head-action">
-            <CountPill count={submissions.length} />
+            <CountPill count={historyRows.length} />
           </span>
         </div>
         {loadingHistory && (
@@ -897,7 +917,7 @@ export const InstitutionVerificationShell = ({
             <Skeleton variant="media" />
           </div>
         )}
-        {!loadingHistory && submissions.length === 0 && (
+        {!loadingHistory && historyRows.length === 0 && (
           <EmptyState
             kind="nothing-yet"
             size="compact"
@@ -911,12 +931,8 @@ export const InstitutionVerificationShell = ({
             }
           />
         )}
-        {!loadingHistory && submissions.length > 0 && (
-          <Table
-            label="Riwayat verifikasi"
-            columns={HISTORY_COLUMNS}
-            rows={submissions.map(buildHistoryRow)}
-          />
+        {!loadingHistory && historyRows.length > 0 && (
+          <Table label="Riwayat verifikasi" columns={HISTORY_COLUMNS} rows={historyRows} />
         )}
       </section>
     </main>

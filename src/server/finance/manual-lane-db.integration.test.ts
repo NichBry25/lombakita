@@ -6750,6 +6750,43 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       .where(eq(competitions.id, competitionId));
   };
 
+  it("reads the institution's display name in the held payments lists", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const { loadOpsBarredProofs, loadOpsBlockedCompetitions } =
+        await import("@/server/finance/ops-payment-review");
+      const { rejectManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      const [institution] = await tx
+        .select({ displayName: institutions.displayName })
+        .from(institutions)
+        .where(eq(institutions.id, fixture.institutionId));
+      const paymentId = await seedManualPayment(tx, fixture);
+      const proof = await submitProof(tx, fixture, paymentId);
+      await publish(tx, fixture.competitionId);
+
+      const blocked = (await loadOpsBlockedCompetitions(tx as never)).find(
+        (row) => row.competitionId === fixture.competitionId,
+      );
+      await rejectManualPaymentProof(
+        fixture.institutionId,
+        fixture.reviewerUserId,
+        proof.id,
+        "Bukan transfer ke rekening kami",
+        false,
+        tx as never,
+        NOW,
+      );
+      const barred = (await loadOpsBarredProofs(tx as never)).find(
+        (row) => row.proofId === proof.id,
+      );
+
+      expect(institution!.displayName).toBeTruthy();
+      expect(blocked?.institutionName).toBe(institution!.displayName);
+      expect(barred?.institutionName).toBe(institution!.displayName);
+    });
+  });
+
   it("lists a competition held open by a bukti transfer awaiting review", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
@@ -7447,6 +7484,35 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
    * LEFT-joined, so when there was no proof the inner join eliminated the row and the whole read
    * returned null. The page 404'd, and every branch written for the no-proof case was unreachable.
    */
+  it("reads the institution's display name next to its address in the dispute list and detail", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const { loadDisputePayments, loadDisputePaymentDetail } =
+        await import("@/server/finance/dispute-view");
+      const [institution] = await tx
+        .select({ displayName: institutions.displayName, slug: institutions.slug })
+        .from(institutions)
+        .where(eq(institutions.id, fixture.institutionId));
+      const paymentId = await seedManualPayment(tx, fixture);
+      await submitProof(tx, fixture, paymentId);
+
+      const listed = (await loadDisputePayments(tx as never)).find(
+        (row) => row.paymentId === paymentId,
+      );
+      const detail = await loadDisputePaymentDetail(paymentId, tx as never);
+
+      expect(institution!.displayName).toBeTruthy();
+      expect({ name: listed?.institutionName, slug: listed?.institutionSlug }).toEqual({
+        name: institution!.displayName,
+        slug: institution!.slug,
+      });
+      expect({ name: detail?.institutionName, slug: detail?.institutionSlug }).toEqual({
+        name: institution!.displayName,
+        slug: institution!.slug,
+      });
+    });
+  });
+
   it("opens a payment nobody ever submitted evidence for", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);

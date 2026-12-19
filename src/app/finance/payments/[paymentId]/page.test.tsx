@@ -30,6 +30,7 @@ const detailOf = (overrides: Record<string, unknown>) => ({
   payerDisplayName: "Dimas Pratama",
   sentByDisplayName: null,
   competitionTitle: "Lomba Desain Poster",
+  institutionName: "Acme Studio",
   institutionSlug: "acme",
   owedAmount: 150_000,
   currency: "IDR",
@@ -65,6 +66,25 @@ beforeEach(() => {
     status: "pending",
     netRecordedAmount: 0,
     currency: "IDR",
+  });
+});
+
+describe("the payment facts of the finance payment page", () => {
+  it("shows the institution name with its address under it", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({}));
+
+    const markup = await renderPage();
+
+    expect(markup).toContain('<dt>Lembaga</dt><dd>Acme Studio<p class="record-meta">acme</p></dd>');
+  });
+
+  it("names the ledger row Status pencatatan and not Status buku besar", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({}));
+
+    const markup = await renderPage();
+
+    expect(markup).toContain("<dt>Status pencatatan</dt>");
+    expect(markup).not.toContain("Status buku besar");
   });
 });
 

@@ -53,6 +53,7 @@ export default async function InstitutionVerificationPage({
       // find the form back with no explanation of what changed.
       rejectionReason={summary.verificationStatus === "rejected" ? summary.rejectionReason : null}
       tickPath={summary.tickPath}
+      verifiedAt={summary.verifiedAt?.toISOString() ?? null}
       nameChecked={summary.nameCheckedAt !== null}
       nameProofDueAt={summary.nameProofDueAt?.toISOString() ?? null}
       tickState={tickState}

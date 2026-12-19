@@ -56,13 +56,22 @@ export function CompetitionEditHeader({
   );
 }
 
-/** "Langkah N dari 5 · <step> · * wajib diisi", the last part only where the step has one. */
+// Said by the title of a step link that shows the dot, and in the header of the open step, which
+// is the place a keyboard or screen reader user reaches.
+export const MISSING_REQUIRED_FIELD_SENTENCE = "Ada isian wajib yang kosong.";
+
+/**
+ * "Langkah N dari 5 · <step> · * wajib diisi", the last part only where the step has one, then
+ * the sentence that names an empty required field when the step holds one.
+ */
 export function DraftStepSubLine({
   step,
   hasRequiredFields,
+  hasMissingRequiredField = false,
 }: {
   step: CompetitionStep;
   hasRequiredFields: boolean;
+  hasMissingRequiredField?: boolean;
 }) {
   return (
     <>
@@ -77,6 +86,7 @@ export function DraftStepSubLine({
           {" wajib diisi"}
         </>
       ) : null}
+      {hasMissingRequiredField ? ` · ${MISSING_REQUIRED_FIELD_SENTENCE}` : null}
     </>
   );
 }
@@ -182,6 +192,7 @@ export function DraftStepNav({
                 href={href}
                 className="competition-edit-nav-step"
                 aria-current={isCurrent ? "step" : undefined}
+                title={isMissing && !isCurrent ? MISSING_REQUIRED_FIELD_SENTENCE : undefined}
                 onClick={(event) => onStepLinkClick(event, href, isCurrent)}
               >
                 <StepMark step={step} state={state} />
@@ -260,6 +271,7 @@ export function PublishedSectionNav({
                 href={href}
                 className="competition-edit-nav-step"
                 aria-current={isCurrent ? "page" : undefined}
+                title={isMissing && !isCurrent ? MISSING_REQUIRED_FIELD_SENTENCE : undefined}
                 onClick={(event) => onStepLinkClick(event, href, isCurrent)}
               >
                 <StepMark step={step} state={state} />

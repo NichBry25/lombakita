@@ -21,11 +21,42 @@ const FISIKA: CabangDashboardCardView = {
 const valueOf = (term: string): string | null | undefined =>
   screen.getByText(term).nextElementSibling?.textContent;
 
+const PAYMENTS = "/institution/seed/competitions/lomba/payments?cabang=cat_4";
+
 afterEach(cleanup);
 
 describe("CabangDashboardCard", () => {
+  it("links a paid cabang to its payments page from below the counts", () => {
+    render(<CabangDashboardCard card={FISIKA} href="/x" paymentsHref={PAYMENTS} showsTitle />);
+
+    const link = screen.getByRole("link", { name: "Verifikasi pembayaran Fisika" });
+    expect(link.getAttribute("href")).toBe(PAYMENTS);
+    expect(link.closest("dl")).toBeNull();
+  });
+
+  it("names the only cabang's link without a cabang title", () => {
+    render(
+      <CabangDashboardCard card={FISIKA} href="/x" paymentsHref={PAYMENTS} showsTitle={false} />,
+    );
+
+    expect(screen.getByRole("link", { name: "Verifikasi pembayaran" })).toBeTruthy();
+  });
+
+  it("shows no link on a free cabang", () => {
+    render(
+      <CabangDashboardCard
+        card={{ ...FISIKA, isPaid: false, unpaidCount: null }}
+        href="/x"
+        paymentsHref={PAYMENTS}
+        showsTitle
+      />,
+    );
+
+    expect(screen.queryByRole("link", { name: /Verifikasi pembayaran/ })).toBeNull();
+  });
+
   it("shows a paid cabang's four counts and its link", () => {
-    render(<CabangDashboardCard card={FISIKA} href="/x" showsTitle />);
+    render(<CabangDashboardCard card={FISIKA} href="/x" paymentsHref={PAYMENTS} showsTitle />);
 
     expect(screen.getByRole("article", { name: "Fisika" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Fisika" })).toBeTruthy();
@@ -43,6 +74,7 @@ describe("CabangDashboardCard", () => {
       <CabangDashboardCard
         card={{ ...FISIKA, isPaid: false, unpaidCount: null }}
         href="/x"
+        paymentsHref={PAYMENTS}
         showsTitle
       />,
     );
@@ -52,7 +84,9 @@ describe("CabangDashboardCard", () => {
   });
 
   it("heads the only cabang as Peserta, without its cabang title or its close", () => {
-    render(<CabangDashboardCard card={FISIKA} href="/x" showsTitle={false} />);
+    render(
+      <CabangDashboardCard card={FISIKA} href="/x" paymentsHref={PAYMENTS} showsTitle={false} />,
+    );
 
     expect(screen.getByRole("article", { name: "Peserta" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Peserta" })).toBeTruthy();
@@ -66,6 +100,7 @@ describe("CabangDashboardCard", () => {
       <CabangDashboardCard
         card={{ ...FISIKA, participationState: "cancelled" }}
         href="/x"
+        paymentsHref={PAYMENTS}
         showsTitle
       />,
     );

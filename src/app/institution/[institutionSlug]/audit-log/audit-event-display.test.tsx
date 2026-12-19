@@ -2,10 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ParticipantRemovalNames } from "@/server/institution-workspace/audit-log-query";
 import { auditEventDataEntries, auditEventName, auditEventSummary } from "./audit-event-display";
 
-const summaryText = (action: string, metadata: unknown): string =>
-  renderToStaticMarkup(<>{auditEventSummary(action, metadata)}</>).replace(/<[^>]+>/g, "");
+const summaryText = (
+  action: string,
+  metadata: unknown,
+  participantRemoval: ParticipantRemovalNames | null = null,
+): string =>
+  renderToStaticMarkup(<>{auditEventSummary(action, metadata, participantRemoval)}</>).replace(
+    /<[^>]+>/g,
+    "",
+  );
 
 describe("audit event names", () => {
   it.each([
@@ -105,6 +113,42 @@ describe("audit event summaries", () => {
     expect(auditEventSummary("member.role_changed", { from: "institution_staff" })).toBeNull();
     expect(auditEventSummary("payment_proof.file_accessed", {})).toBeNull();
     expect(auditEventSummary("member.removed", null)).toBeNull();
+  });
+});
+
+describe("audit event summaries of a participant removal", () => {
+  const METADATA = { competitionId: "comp-1", removalGroupId: "group-1" };
+
+  it("names the participant and the lomba of a removal", () => {
+    const removal = { removedNames: ["Bela Rahma"], competitionTitle: "Lomba Esai" };
+
+    expect(summaryText("participant.removed", METADATA, removal)).toBe(
+      "Bela Rahma dari Lomba Esai",
+    );
+  });
+
+  it("names every member of a removed team, in order", () => {
+    const removal = {
+      removedNames: ["Citra", "Andi", "Bela"],
+      competitionTitle: "Lomba Esai",
+    };
+
+    expect(summaryText("participant.removed", METADATA, removal)).toBe(
+      "Citra, Andi, Bela dari Lomba Esai",
+    );
+  });
+
+  it("keeps the undo row naming the participant", () => {
+    const removal = { removedNames: ["Bela Rahma"], competitionTitle: "Lomba Esai" };
+
+    expect(summaryText("participant.removal_undone", METADATA, removal)).toBe(
+      "Bela Rahma dari Lomba Esai",
+    );
+  });
+
+  it("says nothing for a removal with no resolved participant", () => {
+    expect(summaryText("participant.removed", METADATA, null)).toBe("");
+    expect(summaryText("participant.removal_undone", METADATA)).toBe("");
   });
 });
 

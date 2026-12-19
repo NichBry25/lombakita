@@ -465,7 +465,7 @@ export const CASES = [
       "Percobaan ke-1",
       "bukti-transfer-bela.jpg",
       "Tanggal transfer tidak terbaca pada bukti.",
-      "Status buku besar",
+      "Status pencatatan",
     ],
     // DEC-0162: the dispute page decides nothing. A held proof is voided only on Pembayaran Tertahan,
     // so the controls are ABSENT here, not disabled.

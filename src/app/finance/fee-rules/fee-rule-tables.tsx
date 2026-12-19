@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Button,
   EmptyState,
@@ -20,8 +20,11 @@ import { NewFeeRuleButton } from "./new-fee-rule-button";
 /** One fee rule as the tables show it. Dates are ISO strings. */
 export type FeeRuleRow = {
   id: string;
-  // "Global", or the slug of the institution the rule is for.
+  // "Global", or the slug of the institution the rule is for. The filter and the suggestions read it.
   scope: string;
+  // The display name of that institution, null for a global rule. Names are not unique, so the
+  // scope cell shows the slug under it.
+  institutionName: string | null;
   isGlobal: boolean;
   basisPoints: number;
   flatAmount: number;
@@ -79,10 +82,20 @@ const MISSING_GLOBAL_ROW: TableRowData = {
   },
 };
 
+const scopeCellOf = (rule: FeeRuleRow): ReactNode => {
+  if (rule.isGlobal || rule.institutionName === null) return rule.scope;
+  return (
+    <>
+      {rule.institutionName}
+      <span className="ui-table-sub data-text">{rule.scope}</span>
+    </>
+  );
+};
+
 const toTableRow = (rule: FeeRuleRow): TableRowData => ({
   key: rule.id,
   cells: {
-    scope: rule.scope,
+    scope: scopeCellOf(rule),
     rate: formatBasisPoints(rule.basisPoints),
     flatAmount: formatMinorUnits(rule.flatAmount, rule.currency),
     minimum:

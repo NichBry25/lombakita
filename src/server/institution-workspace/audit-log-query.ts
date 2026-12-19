@@ -1,5 +1,10 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lt, or, sql, type SQL } from "drizzle-orm";
-import { institutionAuditLogs, users } from "@/server/db/schema";
+import {
+  competitionParticipantRemovals,
+  competitions,
+  institutionAuditLogs,
+  users,
+} from "@/server/db/schema";
 import { containsPattern } from "@/server/db/like-pattern";
 import type { Database } from "@/server/db/client";
 
@@ -15,13 +20,24 @@ export type AuditLogQuery = {
   eventTypesNamedByText: readonly string[];
 };
 
+/** Who a participant removal group took out, and the lomba it was in. */
+export type ParticipantRemovalNames = { removedNames: string[]; competitionTitle: string };
+
 export type AuditLogRow = {
   id: string;
   eventType: string;
   actorName: string | null;
   metadata: unknown;
   createdAt: Date;
+  participantRemoval: ParticipantRemovalNames | null;
 };
+
+type StoredAuditLogRow = Omit<AuditLogRow, "participantRemoval">;
+
+const REMOVAL_EVENT_TYPES: readonly string[] = [
+  "participant.removed",
+  "participant.removal_undone",
+];
 
 /**
  * The rows of this institution's log that the query keeps. Every condition is joined to the
@@ -62,6 +78,68 @@ export async function listAuditLogFilterChoices(institutionId: string, db: Datab
   return { eventTypes: eventTypeRows.map((row) => row.action), actors: actorRows };
 }
 
+const removalGroupIdOf = (row: StoredAuditLogRow): string | null => {
+  if (!REMOVAL_EVENT_TYPES.includes(row.eventType)) return null;
+  if (typeof row.metadata !== "object" || row.metadata === null) return null;
+  const groupId = (row.metadata as Record<string, unknown>).removalGroupId;
+  return typeof groupId === "string" && groupId !== "" ? groupId : null;
+};
+
+// One read for the whole page. A group holds one row per removed team member, so it is read apart
+// from the paged query, whose limit, offset and total count audit rows. Only groups of this
+// institution's own lomba are read.
+const readRemovalsByGroupId = async (
+  institutionId: string,
+  groupIds: string[],
+  db: Database,
+): Promise<Map<string, ParticipantRemovalNames>> => {
+  const byGroupId = new Map<string, ParticipantRemovalNames>();
+  if (groupIds.length === 0) return byGroupId;
+  const removalRows = await db
+    .select({
+      removalGroupId: competitionParticipantRemovals.removalGroupId,
+      removedUserName: competitionParticipantRemovals.removedUserName,
+      competitionTitle: competitions.title,
+    })
+    .from(competitionParticipantRemovals)
+    .innerJoin(competitions, eq(competitions.id, competitionParticipantRemovals.competitionId))
+    .where(
+      and(
+        inArray(competitionParticipantRemovals.removalGroupId, groupIds),
+        eq(competitions.institutionId, institutionId),
+      ),
+    )
+    .orderBy(
+      asc(competitionParticipantRemovals.removedAt),
+      asc(competitionParticipantRemovals.removedUserName),
+    );
+  for (const removal of removalRows) {
+    const group = byGroupId.get(removal.removalGroupId);
+    if (group) {
+      group.removedNames.push(removal.removedUserName);
+      continue;
+    }
+    byGroupId.set(removal.removalGroupId, {
+      removedNames: [removal.removedUserName],
+      competitionTitle: removal.competitionTitle,
+    });
+  }
+  return byGroupId;
+};
+
+const withParticipantRemovals = async (
+  institutionId: string,
+  rows: StoredAuditLogRow[],
+  db: Database,
+): Promise<AuditLogRow[]> => {
+  const groupIds = [...new Set(rows.map(removalGroupIdOf).filter((id) => id !== null))];
+  const byGroupId = await readRemovalsByGroupId(institutionId, groupIds, db);
+  return rows.map((row) => {
+    const groupId = removalGroupIdOf(row);
+    return { ...row, participantRemoval: groupId ? (byGroupId.get(groupId) ?? null) : null };
+  });
+};
+
 /** One page of the kept rows, newest first, with the count of every kept row. */
 export async function listAuditLogPage(
   institutionId: string,
@@ -70,7 +148,7 @@ export async function listAuditLogPage(
   db: Database,
 ): Promise<{ rows: AuditLogRow[]; total: number }> {
   const where = buildAuditLogWhere(institutionId, query);
-  const [rows, countRows] = await Promise.all([
+  const [storedRows, countRows] = await Promise.all([
     db
       .select({
         id: institutionAuditLogs.id,
@@ -91,5 +169,6 @@ export async function listAuditLogPage(
       .leftJoin(users, eq(users.id, institutionAuditLogs.actorUserId))
       .where(where),
   ]);
+  const rows = await withParticipantRemovals(institutionId, storedRows, db);
   return { rows, total: countRows[0]?.count ?? 0 };
 }

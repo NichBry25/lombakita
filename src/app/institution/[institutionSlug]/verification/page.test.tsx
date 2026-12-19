@@ -93,11 +93,26 @@ describe("the workspace verification page", () => {
       isVerified: true,
       rejectionReason: null,
       tickPath: "domain",
+      verifiedAt: null,
       nameChecked: false,
       nameProofDueAt: "2026-12-31T00:00:00.000Z",
       tickState: MATCHING_TICK_STATE,
       isSuspended: false,
     });
+  });
+
+  it("passes the staff tick date to the shell", async () => {
+    mockLoadVerificationSummary.mockResolvedValue({
+      ...PERSONAL_SUMMARY,
+      verificationStatus: "verified",
+      tickPath: "staff",
+      verifiedAt: new Date("2026-11-05T03:00:00.000Z"),
+    });
+
+    const element = (await callPage()) as { props: { tickPath: string; verifiedAt: string } };
+
+    expect(element.props.tickPath).toBe("staff");
+    expect(element.props.verifiedAt).toBe("2026-11-05T03:00:00.000Z");
   });
 
   it("builds the Instagram page link from the stored slug, not the address typed", async () => {

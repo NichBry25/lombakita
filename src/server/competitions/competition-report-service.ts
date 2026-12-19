@@ -60,12 +60,15 @@ export type ReportQueueReport = {
 export type ReportQueueGroup = {
   competitionId: string;
   title: string;
+  competitionSlug: string;
   channel: (typeof competitions.$inferSelect)["channel"];
   claimedAt: Date | null;
   institutionId: string;
   institutionSlug: string;
   institutionDisplayName: string;
   competitionState: "live" | "frozen" | "cancelled" | "unavailable";
+  // Whether the public page of the lomba opens for a visitor, by the same rule the public site uses.
+  isPubliclyVisible: boolean;
   oldestOpenAt: Date;
   overdue: boolean;
   viewerConflicted: boolean;
@@ -301,12 +304,14 @@ const readOpenReportGroups = async (
       ...reportColumns,
       competitionId: competitions.id,
       title: competitions.title,
+      competitionSlug: competitions.slug,
       channel: competitions.channel,
       claimedAt: competitions.claimedAt,
       competitionStatus: competitions.status,
       deletedAt: competitions.deletedAt,
       cancelledAt: competitions.cancelledAt,
       frozenAt: competitions.frozenAt,
+      isPubliclyVisible: sql<boolean>`(${buildPublicVisibilityCondition()})`,
       institutionId: institutions.id,
       institutionSlug: institutions.slug,
       institutionDisplayName: institutions.displayName,
@@ -332,6 +337,7 @@ const readOpenReportGroups = async (
       group = {
         competitionId: row.competitionId,
         title: row.title,
+        competitionSlug: row.competitionSlug,
         channel: row.channel,
         claimedAt: row.claimedAt,
         institutionId: row.institutionId,
@@ -343,6 +349,7 @@ const readOpenReportGroups = async (
           cancelledAt: row.cancelledAt,
           frozenAt: row.frozenAt,
         }),
+        isPubliclyVisible: row.isPubliclyVisible,
         oldestOpenAt: row.createdAt,
         overdue: isReportWindowOver(row.createdAt, now),
         viewerConflicted,

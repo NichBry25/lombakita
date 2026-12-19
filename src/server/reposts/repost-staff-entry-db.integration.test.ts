@@ -104,7 +104,11 @@ import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[compet
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/[imageId]/route";
-import { REPOST_AUDIT_EVENTS, listStaffReposts } from "@/server/reposts/repost-staff-service";
+import {
+  REPOST_AUDIT_EVENTS,
+  getTakedownActorName,
+  listStaffReposts,
+} from "@/server/reposts/repost-staff-service";
 import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { isRepostLinkUniqueViolation } from "@/server/reposts/repost-link-guard";
@@ -1892,6 +1896,35 @@ describe.skipIf(skipWithoutDatabase)("the images of a repost (real database)", (
 
       expect(removed.status).toBe(200);
       expect((await rowOf(tx, competitionId)).status).toBe("published");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("who took a repost down (real database)", () => {
+  it("reads the name of the person who took a repost down, the username without a name, and null for none", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await stageStaff(tx);
+      await tx.update(schema.users).set({ name: "Rina Staf" }).where(eq(schema.users.id, staffId));
+      const competitionId = await createCompleteDraft(tx);
+      await publishRepost(competitionId);
+      const taken = await takedownRepost(competitionId, { reason: "Lomba dibatalkan." });
+      expect(taken.status).toBe(200);
+      const takenDownBy = (await rowOf(tx, competitionId)).takenDownByUserId!;
+
+      const withName = await getTakedownActorName(takenDownBy, tx);
+      await tx.update(schema.users).set({ name: null }).where(eq(schema.users.id, staffId));
+      const withoutName = await getTakedownActorName(takenDownBy, tx);
+      const [staff] = await tx
+        .select({ username: schema.users.username })
+        .from(schema.users)
+        .where(eq(schema.users.id, staffId));
+      const unknown = await getTakedownActorName(randomUUID(), tx);
+
+      expect({ withName, withoutName, unknown }).toEqual({
+        withName: "Rina Staf",
+        withoutName: staff!.username,
+        unknown: null,
+      });
     });
   });
 });

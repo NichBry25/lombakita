@@ -396,6 +396,15 @@ const storedStatusOf = async (tx: Database, competitionId: string) => {
   return row.status;
 };
 
+const slugOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select({ slug: schema.competitions.slug })
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  if (!row) throw new Error("No competition row");
+  return row.slug;
+};
+
 const pressPublish = async (
   tx: Database,
   owner: Owner,
@@ -870,6 +879,34 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
       expect(groupOf(queue, live.competitionId).competitionState).toBe("live");
       expect(groupOf(queue, cancelled.competitionId).competitionState).toBe("cancelled");
       expect(groupOf(queue, unpublished.competitionId).competitionState).toBe("unavailable");
+    });
+  });
+
+  it("tells which reported lomba have a public page", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const candidateId = await signUpCandidate(tx);
+      const body = { reason: "penipuan", note: "Uji." };
+
+      const live = await buildPublishedCompetition(tx, "Lomba Tayang");
+      const unpublished = await buildPublishedCompetition(tx, "Lomba Ditarik");
+      const suspended = await buildPublishedCompetition(tx, "Lomba Institusi Ditangguhkan");
+      for (const built of [live, unpublished, suspended]) {
+        reportIdOf(await reportThroughRoute(tx, candidateId, built.competitionId, body));
+      }
+      await unpublishCompetition(unpublished.owner.ownerId, unpublished.competitionId, tx);
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, suspended.owner.institutionId));
+
+      const queue = await listReportQueue(staffId, tx);
+
+      const liveGroup = groupOf(queue, live.competitionId);
+      expect(liveGroup.isPubliclyVisible).toBe(true);
+      expect(liveGroup.competitionSlug).toBe(await slugOf(tx, live.competitionId));
+      expect(groupOf(queue, unpublished.competitionId).isPubliclyVisible).toBe(false);
+      expect(groupOf(queue, suspended.competitionId).isPubliclyVisible).toBe(false);
     });
   });
 

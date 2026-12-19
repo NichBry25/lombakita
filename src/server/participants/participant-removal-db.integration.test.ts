@@ -64,6 +64,10 @@ import {
 } from "@/server/participants/participant-removal-service";
 import { processParticipantRemovedJob } from "@/server/async/jobs/participant-removed";
 import { processParticipantRemovalUndoneJob } from "@/server/async/jobs/participant-removal-undone";
+import {
+  listAuditLogPage,
+  type AuditLogQuery,
+} from "@/server/institution-workspace/audit-log-query";
 import { listUserInbox, type InboxNotificationItem } from "@/server/notifications/inbox-service";
 import { writeNotification } from "@/server/notifications/notification-service";
 
@@ -1905,6 +1909,93 @@ describe.skipIf(skipWithoutDatabase)("the staff log of removals", () => {
         unknown: [],
         unknownHasMore: false,
       });
+    });
+  });
+});
+
+const NARROWS_NOTHING: AuditLogQuery = {
+  eventType: "",
+  actorUserId: "",
+  fromInclusive: null,
+  toExclusive: null,
+  text: "",
+  eventTypesNamedByText: [],
+};
+
+const auditLogPageOf = (tx: Tx, institutionId: string) =>
+  listAuditLogPage(institutionId, NARROWS_NOTHING, { limit: 50, offset: 0 }, tx as never);
+
+const competitionTitleOf = async (tx: Tx, competitionId: string): Promise<string> => {
+  const [row] = await tx
+    .select({ title: competitions.title })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId));
+  return row!.title;
+};
+
+describe.skipIf(skipWithoutDatabase)("the audit log names the removed participant", () => {
+  it("an individual's removal and its undo name the person and the lomba, for the old row too", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const person = await registerIndividual(tx, world, "person");
+      await tx.insert(userProfiles).values({ userId: person.id, displayName: "Rina Pertama" });
+      await removeParticipant(removeRequest(world, person.registrationId), tx as never);
+      await undoParticipantRemoval(undoRequest(world, person.registrationId), tx as never);
+
+      const { rows } = await auditLogPageOf(tx, world.institutionId);
+
+      const title = await competitionTitleOf(tx, world.competitionId);
+      expect(rows.map((row) => [row.eventType, row.participantRemoval]).sort()).toEqual([
+        ["participant.removal_undone", { removedNames: ["Rina Pertama"], competitionTitle: title }],
+        ["participant.removed", { removedNames: ["Rina Pertama"], competitionTitle: title }],
+      ]);
+    });
+  });
+
+  it("a team of three removed as a whole gives one audit row naming all three, one row in the page and a total of 1", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "team", minTeamSize: 3, maxTeamSize: 4 });
+      const team = await registerTeam(tx, world, 3);
+      const names = ["Citra", "Andi", "Bela"];
+      for (const [index, userId] of [...team.usernames.keys()].entries()) {
+        await tx.insert(userProfiles).values({ userId, displayName: names[index]! });
+      }
+      const captainRow = team.rowIdByUser.get(team.captainId)!;
+      await removeParticipant(
+        removeRequest(world, captainRow, { confirmWholeTeam: true }),
+        tx as never,
+      );
+
+      const { rows, total } = await auditLogPageOf(tx, world.institutionId);
+
+      expect({ rowCount: rows.length, total }).toEqual({ rowCount: 1, total: 1 });
+      expect(rows[0]?.participantRemoval?.removedNames).toEqual(["Andi", "Bela", "Citra"]);
+    });
+  });
+
+  it("another institution's removal group is not read", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { mode: "individual" });
+      const otherWorld = await seedWorld(tx, { mode: "individual" });
+      const otherPerson = await registerIndividual(tx, otherWorld, "other");
+      const otherRemoval = await removeParticipant(
+        removeRequest(otherWorld, otherPerson.registrationId),
+        tx as never,
+      );
+      // The one hand-built row: an audit row of this institution that names another institution's group.
+      await tx.insert(institutionAuditLogs).values({
+        institutionId: world.institutionId,
+        actorUserId: world.hostId,
+        action: "participant.removed",
+        metadata: {
+          competitionId: world.competitionId,
+          removalGroupId: otherRemoval.removalGroupId,
+        },
+      });
+
+      const { rows } = await auditLogPageOf(tx, world.institutionId);
+
+      expect(rows.map((row) => row.participantRemoval)).toEqual([null]);
     });
   });
 });

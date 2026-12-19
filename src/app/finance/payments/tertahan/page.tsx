@@ -124,6 +124,7 @@ export default async function FinanceHeldPaymentsPage({
         competitions={competitions.map((competition) => ({
           competitionId: competition.competitionId,
           title: competition.title,
+          institutionName: competition.institutionName,
           institutionSlug: competition.institutionSlug,
           slug: competition.slug,
           status: competition.status,
@@ -151,6 +152,7 @@ export default async function FinanceHeldPaymentsPage({
           payerDisplayName: proof.payerDisplayName,
           sentByDisplayName: proof.sentByDisplayName,
           competitionTitle: proof.competitionTitle,
+          institutionName: proof.institutionName,
           institutionSlug: proof.institutionSlug,
         }))}
       />

@@ -38,7 +38,7 @@ vi.mock("@/app/competitions/competition-search-form", () => ({
 vi.mock("@/components/ui", () => ({
   Pagination: () => null,
   ButtonLink: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
-  Icon: () => null,
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
   PageHeader: ({
     title,
     action,
@@ -317,6 +317,26 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
 
     expect(html).toContain(`href="/institution/${NORMALISED_SLUG}/settings"`);
     expect(html).toContain("<h2>Pengaturan</h2>");
+  });
+
+  it("gives every hub card its own matching icon", async () => {
+    const html = await renderPage("user_owner");
+
+    const iconByLabel = new Map<string, string>();
+    for (const card of html.split("<li>").slice(1)) {
+      const label = /<h2>([^<]+)<\/h2>/.exec(card)?.[1];
+      const icon = /data-icon="([^"]+)"/.exec(card)?.[1];
+      if (label && icon) iconByLabel.set(label, icon);
+    }
+
+    expect(Object.fromEntries(iconByLabel)).toEqual({
+      Lomba: "trophy",
+      Anggota: "users",
+      Pengaturan: "settings",
+      "Centang terverifikasi": "check",
+      "Biaya layanan tercatat": "file",
+      "Log audit": "clock",
+    });
   });
 
   it("hides the Pengaturan card from staff and keeps the other cards", async () => {

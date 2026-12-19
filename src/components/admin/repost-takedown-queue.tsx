@@ -22,6 +22,7 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { TAKEDOWN_KIND_LINES } from "@/lib/reposts/takedown-kind-lines";
 import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
@@ -115,12 +116,6 @@ const CHANNEL_LINES: Record<RepostChannel, string> = {
   staff_repost: "Repost staf",
   manual_repost: "Repost pengunggah",
 };
-
-const KIND_LINES = {
-  organizer_request: "Atas permintaan penyelenggara",
-  staff: "Oleh staf",
-  poster: "Oleh pengunggah",
-} as const;
 
 const TAKEDOWN_SENTENCE =
   "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua permintaan yang masih terbuka untuk repost ini ditutup.";
@@ -549,7 +544,7 @@ function TakenDownCard({
   onRestore: () => void;
 }) {
   const rows: { label: string; value: ReactNode }[] = [
-    { label: "Diturunkan", value: KIND_LINES[repost.takenDownKind] },
+    { label: "Diturunkan", value: TAKEDOWN_KIND_LINES[repost.takenDownKind] },
     { label: "Tanggal", value: <LocalDate value={repost.takenDownAt} format="longDate" /> },
   ];
   if (repost.linksReleasedAt !== null) {

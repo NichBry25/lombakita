@@ -54,6 +54,7 @@ export type OpsProofView = {
 export type OpsCompetitionView = {
   competitionId: string;
   title: string;
+  institutionName: string;
   institutionSlug: string;
   slug: string;
   status: string;
@@ -71,6 +72,7 @@ export type OpsBarredProofView = {
   payerDisplayName: string;
   sentByDisplayName: string;
   competitionTitle: string;
+  institutionName: string;
   institutionSlug: string;
 };
 
@@ -234,7 +236,7 @@ export function OpsPaymentActions({
               <QueueCard
                 key={proof.proofId}
                 title={proof.payerDisplayName}
-                meta={`${proof.institutionSlug} · ${amountLineOf(proof)} · ${proof.competitionTitle}`}
+                meta={`${proof.institutionName} (${proof.institutionSlug}) · ${amountLineOf(proof)} · ${proof.competitionTitle}`}
                 headerAside={<ProofFacts proof={proof} />}
                 main={
                   proof.rejectionReason ? (
@@ -278,7 +280,8 @@ function BlockedCompetitionGroup({
     <li className="ops-payment-group">
       <div className="section-heading ops-payment-group-head">
         <div>
-          <p>{competition.institutionSlug}</p>
+          <p>{competition.institutionName}</p>
+          <p className="record-meta">{competition.institutionSlug}</p>
           <h3 className="ops-payment-group-title">{competition.title}</h3>
         </div>
         <div className="ops-payment-group-controls">

@@ -12,6 +12,7 @@ afterEach(cleanup);
 const rule = (overrides: Partial<FeeRuleRow>): FeeRuleRow => ({
   id: "rule",
   scope: "Global",
+  institutionName: null,
   isGlobal: true,
   basisPoints: 0,
   flatAmount: 0,
@@ -34,6 +35,7 @@ const RULES: FeeRuleRow[] = [
   rule({
     id: "seed-academy",
     scope: "seed-academy",
+    institutionName: "Seed Academy",
     isGlobal: false,
     basisPoints: 250,
     effectiveFrom: "2026-03-01T00:00:00.000Z",
@@ -41,6 +43,7 @@ const RULES: FeeRuleRow[] = [
   rule({
     id: "juara",
     scope: "juara-nusantara",
+    institutionName: "Juara Nusantara",
     isGlobal: false,
     basisPoints: 500,
     effectiveFrom: "2026-09-01T00:00:00.000Z",
@@ -96,6 +99,38 @@ describe("the fee rule search and order", () => {
     expect({ picked, lowestFirst: ratesIn("Aturan tersimpan") }).toEqual({
       picked: { active: ["1%"], saved: ["1%", "0%"] },
       lowestFirst: ["0%", "1%"],
+    });
+  });
+
+  it("shows the institution name with the address under it in the scope cell, and Global for a global rule", () => {
+    mount();
+
+    const saved = within(
+      within(
+        screen.getAllByRole("region", { name: "Aturan tersimpan" }).at(-1) as HTMLElement,
+      ).getByRole("table"),
+    );
+    const scopeCells = saved
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0] as HTMLElement);
+    const seedCell = scopeCells.find((cell) => cell.textContent?.includes("Seed Academy"));
+    expect(seedCell?.querySelector(".ui-table-sub")?.textContent).toBe("seed-academy");
+    expect(seedCell?.textContent).toBe("Seed Academyseed-academy");
+    const globalCells = scopeCells.filter((cell) => cell.textContent === "Global");
+    expect(globalCells).toHaveLength(2);
+  });
+
+  it("still filters by the address of the scope", () => {
+    mount();
+    const field = screen.getByRole("combobox", { name: "Cari cakupan" });
+    fireEvent.change(field, { target: { value: "seed-acad" } });
+
+    fireEvent.click(screen.getByRole("option", { name: /seed-academy/ }));
+
+    expect({ active: ratesIn("Aturan aktif"), saved: ratesIn("Aturan tersimpan") }).toEqual({
+      active: ["2,5%"],
+      saved: ["2,5%"],
     });
   });
 

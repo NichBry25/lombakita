@@ -5,7 +5,7 @@ assertServerOnly("server/reposts/repost-staff-service");
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
-import { competitions, competitionContacts } from "@/server/db/schema";
+import { competitions, competitionContacts, users } from "@/server/db/schema";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
@@ -169,6 +169,20 @@ export const takedownRepostAsStaff = (
     requestSearchSync(taken.id, "remove");
     return taken;
   });
+};
+
+/** The name of the account that took a repost down, its username when it has no name, else null. */
+export const getTakedownActorName = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<string | null> => {
+  const [row] = await db
+    .select({ name: users.name, username: users.username })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!row) return null;
+  return row.name ?? row.username;
 };
 
 /** Deletes a draft. A published repost is taken down and never deleted. */

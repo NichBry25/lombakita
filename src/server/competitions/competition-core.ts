@@ -920,13 +920,6 @@ export const findMissingPublishFields = (
   if (!isNonEmpty(candidate.title)) {
     failures.push({ field: "title", code: "missing", message: "title is required to publish" });
   }
-  if (!isNonEmpty(candidate.description)) {
-    failures.push({
-      field: "description",
-      code: "missing",
-      message: "description is required to publish",
-    });
-  }
   for (const field of PUBLISH_REQUIRED_DATE_FIELDS) {
     if (!candidate[field]) {
       failures.push({ field, code: "missing", message: `${field} is required to publish` });

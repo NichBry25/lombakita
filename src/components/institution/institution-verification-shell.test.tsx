@@ -50,6 +50,7 @@ const BASE_PROPS: ShellProps = {
   isVerified: false,
   rejectionReason: null,
   tickPath: null,
+  verifiedAt: null,
   nameChecked: false,
   nameProofDueAt: null,
   tickState: MATCHING_TICK_STATE,
@@ -618,6 +619,54 @@ describe("the owner tick page", () => {
     mount({ isVerified: true, tickPath: "domain" });
     expect(await screen.findByText(EMPTY_HISTORY_SENTENCE)).toBeTruthy();
     expect(screen.queryByText(STAFF_HISTORY_SENTENCE)).toBeNull();
+  });
+});
+
+describe("the staff row of the history", () => {
+  const STAFF_ROW_TEXT = "Diverifikasi oleh staf Lombakita";
+  const VERIFIED_AT = "2026-11-05T03:00:00.000Z";
+  const historyCount = () =>
+    screen
+      .getByRole("heading", { name: "Riwayat verifikasi" })
+      .closest(".page-card-head")
+      ?.querySelector("[data-pill='count']")?.textContent;
+
+  beforeEach(() => {
+    stubHistory();
+  });
+
+  it("shows one row Diverifikasi oleh staf Lombakita with its date for a staff tick and counts 1", async () => {
+    mount({ isVerified: true, tickPath: "staff", verifiedAt: VERIFIED_AT });
+
+    const row = (await screen.findByText(STAFF_ROW_TEXT)).closest("tr") as HTMLElement;
+    expect(row.textContent).toContain("2026");
+    expect(historyCount()).toBe("1");
+    expect(screen.queryByText("Belum ada pengajuan")).toBeNull();
+  });
+
+  it("keeps the empty state of a staff tick that has no stored date", async () => {
+    mount({ isVerified: true, tickPath: "staff", verifiedAt: null });
+
+    expect(await screen.findByText(STAFF_HISTORY_SENTENCE)).toBeTruthy();
+    expect(screen.queryByText(STAFF_ROW_TEXT)).toBeNull();
+    expect(historyCount()).toBe("0");
+  });
+
+  it("shows no staff row for a tick of another path even with a stored date", async () => {
+    mount({ isVerified: true, tickPath: "domain", verifiedAt: VERIFIED_AT });
+
+    expect(await screen.findByText(EMPTY_HISTORY_SENTENCE)).toBeTruthy();
+    expect(screen.queryByText(STAFF_ROW_TEXT)).toBeNull();
+  });
+
+  it("adds the staff row to the submissions of the history and counts both", async () => {
+    stubHistory([PENDING_SUBMISSION]);
+
+    mount({ isVerified: true, tickPath: "staff", verifiedAt: VERIFIED_AT });
+
+    expect(await screen.findByText(STAFF_ROW_TEXT)).toBeTruthy();
+    await waitFor(() => expect(historyCount()).toBe("2"));
+    expect(screen.getByText("Menunggu ditinjau")).toBeTruthy();
   });
 });
 

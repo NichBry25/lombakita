@@ -101,6 +101,22 @@ describe("the Lomba Anda table", () => {
     expect(titlesInOrder()).toEqual(["Masih Draf"]);
   });
 
+  it("keeps a suspended lomba under the Terbit filter while its badge reads Ditangguhkan", () => {
+    renderTable([
+      rowFixture({
+        id: "a",
+        title: "Tertahan",
+        statusLabel: "Ditangguhkan",
+        statusTone: "closed",
+      }),
+    ]);
+
+    const row = screen.getByText("Tertahan").closest("tr") as HTMLElement;
+    expect(within(row).getByText("Ditangguhkan")).toBeTruthy();
+    const filter = screen.getByRole("group", { name: "Status lomba" });
+    expect(within(filter).getByRole("button", { name: "Terbit 1" })).toBeTruthy();
+  });
+
   it("shows ten rows a page and moves to the next page", () => {
     renderTable(manyRows(12));
 

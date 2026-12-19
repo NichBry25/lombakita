@@ -50,12 +50,15 @@ export type ReportQueueContact = { id: string; name: string; phone: string; role
 export type ReportQueueGroup = {
   competitionId: string;
   title: string;
+  competitionSlug: string;
   channel: "hosted" | "staff_repost" | "manual_repost";
   claimedAt: string | null;
   institutionId: string;
   institutionSlug: string;
   institutionDisplayName: string;
   competitionState: "live" | "frozen" | "cancelled" | "unavailable";
+  // Whether the public page of the lomba opens for a visitor.
+  isPubliclyVisible: boolean;
   oldestOpenAt: string;
   overdue: boolean;
   viewerConflicted: boolean;
@@ -551,6 +554,17 @@ function ReportGroupMain({ group }: { group: ReportQueueGroup }) {
   );
 }
 
+// A staff repost has an admin page of its own. Any other lomba leads to its public page, and only
+// while that page opens for a visitor.
+const titleHrefOf = (group: ReportQueueGroup): string | undefined => {
+  if (group.channel === "staff_repost") {
+    return `/admin/reposts/${encodeURIComponent(group.competitionId)}`;
+  }
+  if (!group.isPubliclyVisible) return undefined;
+  const institutionSlug = encodeURIComponent(group.institutionSlug);
+  return `/competitions/${institutionSlug}/${encodeURIComponent(group.competitionSlug)}`;
+};
+
 function ReportGroupCard({
   group,
   now,
@@ -568,6 +582,7 @@ function ReportGroupCard({
   return (
     <QueueCard
       title={group.title}
+      titleHref={titleHrefOf(group)}
       meta={group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group)}
       headerAside={group.reports.length === 0 ? null : <ReportPairRows reports={group.reports} />}
       main={hasReportGroupMain(group) ? <ReportGroupMain group={group} /> : null}

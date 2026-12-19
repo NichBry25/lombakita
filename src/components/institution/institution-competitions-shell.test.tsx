@@ -22,7 +22,10 @@ const competition = (slug: string, status: "draft" | "published") => ({
   createdAt: new Date(Date.now() - DAY).toISOString(),
 });
 
-const mountWith = (competitions: unknown[]) => {
+const mountWith = (
+  competitions: unknown[],
+  names = { institutionSlug: "institusi-contoh", institutionName: "Institusi Contoh" },
+) => {
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({ ok: true, json: async () => ({ competitions }) } as Response),
@@ -30,11 +33,23 @@ const mountWith = (competitions: unknown[]) => {
   render(
     <UIPrimitivesProvider>
       <PageTransitionProvider>
-        <InstitutionCompetitionsShell institutionSlug="institusi-contoh" />
+        <InstitutionCompetitionsShell {...names} />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,
   );
 };
+
+describe("InstitutionCompetitionsShell header", () => {
+  it("names the institution, not its address, in the header", async () => {
+    mountWith([], { institutionSlug: "seed-academy", institutionName: "Seed Academy" });
+
+    const description = await screen.findByText(/^Kelola seluruh lomba/);
+    expect(description.textContent).toBe(
+      "Kelola seluruh lomba yang diterbitkan melalui Seed Academy.",
+    );
+    expect(description.textContent).not.toContain("seed-academy");
+  });
+});
 
 describe("InstitutionCompetitionsShell row action", () => {
   it("offers a draft's editor as Lanjutkan", async () => {

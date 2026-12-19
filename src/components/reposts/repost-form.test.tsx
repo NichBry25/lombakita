@@ -342,7 +342,7 @@ describe("a WhatsApp source", () => {
 describe("the descriptions", () => {
   it("holds the Lomba description and the short description to 500 characters", () => {
     renderForm();
-    const lomba = screen.getByLabelText(/^Deskripsi \(opsional\)/) as HTMLTextAreaElement;
+    const lomba = screen.getByLabelText(/^Deskripsi lomba \(opsional\)/) as HTMLTextAreaElement;
     const cabang = within(categoryCards()[0]!).getByLabelText(
       /^Deskripsi singkat/,
     ) as HTMLTextAreaElement;

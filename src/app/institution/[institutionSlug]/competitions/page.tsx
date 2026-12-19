@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { InstitutionCompetitionsShell } from "@/components/institution/institution-competitions-shell";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
+import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 
 type Props = { params: Promise<{ institutionSlug: string }> };
 
@@ -14,5 +15,11 @@ export default async function InstitutionCompetitionsPage({ params }: Props) {
   if (!isAdmin) {
     redirect("/");
   }
-  return <InstitutionCompetitionsShell institutionSlug={institutionSlug} />;
+  const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
+  return (
+    <InstitutionCompetitionsShell
+      institutionSlug={institutionSlug}
+      institutionName={summary?.displayName || institutionSlug}
+    />
+  );
 }

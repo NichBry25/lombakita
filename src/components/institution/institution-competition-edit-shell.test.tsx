@@ -1321,6 +1321,68 @@ describe("InstitutionCompetitionEditShell steps", () => {
     ).toBe("/panduan#pedoman");
   });
 
+  describe("the sentence about an empty required field", () => {
+    const MISSING_SENTENCE = "Ada isian wajib yang kosong.";
+    const headerLine = () => document.querySelector(".tile-header-sub-line")?.textContent ?? "";
+
+    it("names the empty required field in the header of a draft step", async () => {
+      const incomplete = { ...COMPETITION, title: "" };
+      stubFetchSequence([
+        () => okJson({ competition: incomplete, publishReadiness: BLOCKED_BY_CHECKLIST }),
+      ]);
+      const draft = render(shellAt(1));
+      await screen.findByRole("button", { name: "Lanjut" });
+
+      expect(headerLine()).toContain(MISSING_SENTENCE);
+
+      draft.unmount();
+      stubFetchSequence([() => loadOk(READY)]);
+      render(shellAt(1));
+      await screen.findByRole("button", { name: "Lanjut" });
+
+      expect(headerLine()).not.toContain(MISSING_SENTENCE);
+    });
+
+    it("names it in the header of step 1 when only the contact person is missing", async () => {
+      const contactMissing = {
+        canPublish: false,
+        blockers: ["competition_organizer_contact_missing" as const],
+      };
+      stubFetchSequence([
+        () => okJson({ competition: COMPETITION, publishReadiness: contactMissing }),
+      ]);
+
+      render(shellAt(1));
+
+      await screen.findByRole("button", { name: "Lanjut" });
+      expect(headerLine()).toContain(MISSING_SENTENCE);
+    });
+
+    it("names it in the header of a published lomba whose location is empty", async () => {
+      const competition = { ...COMPETITION, status: "published", location: null };
+      stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+
+      render(shellAt(2));
+
+      await screen.findByRole("button", { name: "Simpan" });
+      expect(headerLine()).toContain(
+        "Perubahan yang memengaruhi peserta akan mengirim notifikasi.",
+      );
+      expect(headerLine()).toContain(MISSING_SENTENCE);
+    });
+
+    it("gives the step link of another step the same sentence as its title", async () => {
+      const competition = { ...COMPETITION, location: null };
+      stubFetchSequence([() => okJson({ competition, publishReadiness: BLOCKED_BY_CHECKLIST })]);
+
+      render(shellAt(1));
+
+      await screen.findByRole("button", { name: "Lanjut" });
+      const link = screen.getByRole("link", { name: /Detail dan peserta/ });
+      expect(link.getAttribute("title")).toBe(MISSING_SENTENCE);
+    });
+  });
+
   it("shows the Pedoman lomba panel on step 5 of a draft that cannot be published yet", async () => {
     const competition = { ...COMPETITION, category: null, mode: null };
     stubFetchSequence([() => okJson({ competition, publishReadiness: BLOCKED_BY_CHECKLIST })]);
@@ -1702,7 +1764,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     }
   });
 
-  it("marks an empty required description as not filled, with no button", async () => {
+  it("marks an empty description as not filled and not required", async () => {
     const competition = { ...COMPETITION, description: "" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
 
@@ -1713,8 +1775,29 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const descriptionValue = screen
       .getByText("Deskripsi", { selector: "dt" })
       .nextElementSibling?.querySelector(".summary-missing");
-    expect(descriptionValue?.getAttribute("data-required")).toBe("true");
+    expect(descriptionValue?.hasAttribute("data-required")).toBe(false);
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
+  });
+
+  it("marks Deskripsi optional on the edit form", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(1));
+
+    const textarea = (await screen.findByLabelText(/Deskripsi/)) as HTMLTextAreaElement;
+    expect(textarea.required).toBe(false);
+    expect(textarea.closest("label")?.textContent).toContain("(opsional)");
+  });
+
+  it("an empty description leaves step 1 without a missing dot and out of the publish note", async () => {
+    const competition = { ...COMPETITION, description: "" };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+
+    render(shellAt(5));
+
+    await screen.findByRole("button", { name: "Terbitkan" });
+    expect(screen.queryByLabelText("ada isian wajib yang kosong")).toBeNull();
+    expect(screen.queryByText(/Lengkapi.*Deskripsi/)).toBeNull();
   });
 
   it("shows no cutoff on step 5 when participants may not cancel", async () => {

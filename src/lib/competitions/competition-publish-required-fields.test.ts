@@ -32,13 +32,9 @@ describe("getMissingCompetitionPublishFields", () => {
     expect(missing).toEqual(["Lokasi"]);
   });
 
-  it("treats whitespace-only title and description as missing", () => {
-    const missing = getMissingCompetitionPublishFields({
-      ...completeForm(),
-      title: " ",
-      description: "\n",
-    });
+  it("treats a whitespace-only title as missing and an empty description as allowed", () => {
+    const values = { ...completeForm(), title: " ", description: "\n" };
 
-    expect(missing).toEqual(["Judul", "Deskripsi"]);
+    expect(getMissingCompetitionPublishFields(values)).toEqual(["Judul"]);
   });
 });

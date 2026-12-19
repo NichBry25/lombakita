@@ -87,6 +87,7 @@ const READER_PART_HEADING = "Buku panduan dan situs lomba";
 export const DOKUMEN_LOMBA_HELP_LINE =
   "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
 const READ_BUTTON_LABEL = "Isian AI";
+const READ_BUTTON_HINT = "Dokumen yang Anda unggah dibaca dengan AI.";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
 const NEXT_PAGE_LABEL = "Berikutnya";
 const PREVIOUS_PAGE_LABEL = "Sebelumnya";
@@ -655,6 +656,7 @@ export function HostedReadingPanel({
         {refusal ? <FormError id="hosted-reading-error">{refusal}</FormError> : null}
       </div>
       <ReadingStartRow>
+        <InfoHint text={READ_BUTTON_HINT} />
         <Button
           variant="primary"
           loading={isReading}

@@ -12,6 +12,7 @@ export type CabangDashboardCardView = Omit<CabangDashboardCardData, "registratio
 };
 
 const ONLY_CABANG_LABEL = "Peserta";
+const PAYMENTS_LINK_LABEL = "Verifikasi pembayaran";
 
 const formatCount = (count: number): string => count.toLocaleString("id-ID");
 
@@ -32,10 +33,12 @@ function CountRow({ term, count }: { term: string; count: number }) {
 export function CabangDashboardCard({
   card,
   href,
+  paymentsHref,
   showsTitle,
 }: {
   card: CabangDashboardCardView;
   href: string;
+  paymentsHref: string;
   showsTitle: boolean;
 }) {
   const isCancelled = card.participationState === "cancelled";
@@ -78,6 +81,16 @@ export function CabangDashboardCard({
         <CountRow term="Dokumen kurang" count={card.missingDocumentCount} />
         <CountRow term="Hasil terbit" count={card.resultPublishedCount} />
       </dl>
+      {card.isPaid && card.unpaidCount !== null ? (
+        <ButtonLink
+          href={paymentsHref}
+          variant="link"
+          size="sm"
+          aria-label={showsTitle ? `${PAYMENTS_LINK_LABEL} ${card.title}` : undefined}
+        >
+          {PAYMENTS_LINK_LABEL}
+        </ButtonLink>
+      ) : null}
     </article>
   );
 }

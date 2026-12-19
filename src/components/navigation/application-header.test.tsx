@@ -175,6 +175,39 @@ describe("ApplicationHeader while the session loads", () => {
     expect(screen.queryByRole("button", { name: "Akun" })).toBeNull();
     expect(screen.queryByTestId("notification-bell")).toBeNull();
   });
+
+  it("draws neither the bookmark nor the bell while the session loads", () => {
+    auth.status = "loading";
+
+    render(<ApplicationHeader />);
+
+    expect(screen.queryByRole("link", { name: "Lomba tersimpan" })).toBeNull();
+    expect(screen.queryByTestId("notification-bell")).toBeNull();
+  });
+
+  it("holds the width of one icon while the session loads", () => {
+    auth.status = "loading";
+
+    const { container } = render(<ApplicationHeader />);
+
+    expect(container.querySelectorAll(".header-icon-reserve")).toHaveLength(1);
+  });
+
+  it("draws no placeholder once the session is known", () => {
+    const readStates = [
+      () => undefined,
+      () => signInAs("candidate", ["candidate"]),
+      () => signInAs("platform_ops", []),
+    ];
+
+    for (const setUp of readStates) {
+      setUp();
+      const { container, unmount } = render(<ApplicationHeader />);
+
+      expect(container.querySelector(".header-icon-reserve")).toBeNull();
+      unmount();
+    }
+  });
 });
 
 describe("ApplicationHeader signed in", () => {

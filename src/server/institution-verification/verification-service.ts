@@ -6,6 +6,7 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   institutionVerificationAudit,
   institutions,
+  users,
   type InstitutionVerificationStatus,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
@@ -59,6 +60,12 @@ export type VerificationAuditEntry = {
   toStatus: InstitutionVerificationStatus;
   reason: string | null;
   createdAt: Date;
+};
+
+/** An audit entry of the staff status log, with who acted by name and username. */
+export type VerificationAuditListEntry = VerificationAuditEntry & {
+  actorName: string | null;
+  actorUsername: string | null;
 };
 
 export type VerifyResult = {
@@ -184,19 +191,22 @@ export const getInstitutionVerificationAudit = async (
   institutionId: string,
   actorRole: string,
   db: Database = getDb(),
-): Promise<VerificationAuditEntry[]> => {
+): Promise<VerificationAuditListEntry[]> => {
   requirePlatformOps(actorRole);
 
   return db
     .select({
       id: institutionVerificationAudit.id,
       actorUserId: institutionVerificationAudit.actorUserId,
+      actorName: users.name,
+      actorUsername: users.username,
       fromStatus: institutionVerificationAudit.fromStatus,
       toStatus: institutionVerificationAudit.toStatus,
       reason: institutionVerificationAudit.reason,
       createdAt: institutionVerificationAudit.createdAt,
     })
     .from(institutionVerificationAudit)
+    .leftJoin(users, eq(users.id, institutionVerificationAudit.actorUserId))
     .where(eq(institutionVerificationAudit.institutionId, institutionId))
     .orderBy(asc(institutionVerificationAudit.createdAt));
 };

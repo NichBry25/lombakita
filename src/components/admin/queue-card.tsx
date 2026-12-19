@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Card } from "@/components/ui";
 
 type QueueCardProps = {
   title: string;
+  // Where the title leads, for a title whose page the staff member can open.
+  titleHref?: string;
   // The line under the title.
   meta?: ReactNode;
   // A plain line under the meta line, for a fact about the title that is not part of the meta.
@@ -23,6 +26,7 @@ type QueueCardProps = {
 /** Kartu antrean: one queue entry as a header, a body and a footer bar with the decision. */
 export function QueueCard({
   title,
+  titleHref,
   meta,
   titleNote,
   headerAside,
@@ -36,7 +40,9 @@ export function QueueCard({
     <Card as={as} className="queue-card">
       <header className="queue-card-header">
         <div className="queue-card-title-block">
-          <h2 className="queue-card-title">{title}</h2>
+          <h2 className="queue-card-title">
+            {titleHref ? <Link href={titleHref}>{title}</Link> : title}
+          </h2>
           {meta ? <p className="queue-card-meta">{meta}</p> : null}
           {titleNote ? <p className="queue-card-note">{titleNote}</p> : null}
         </div>
