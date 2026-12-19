@@ -56,6 +56,17 @@ const optionLabels = () =>
     .queryAllByRole("option")
     .map((option) => option.textContent);
 
+describe("the institution cell", () => {
+  it("shows the institution name with its address as the second line", () => {
+    mount();
+
+    const row = screen.getByText("Olimpiade Sains").closest("tr") as HTMLElement;
+    const cell = row.querySelector('td[data-label="Institusi"]') as HTMLElement;
+    expect(cell.textContent).toBe("Universitas Indonesiauniversitas-indonesia");
+    expect(cell.querySelector(".ui-table-sub")?.textContent).toBe("universitas-indonesia");
+  });
+});
+
 describe("the featured competitions search", () => {
   it("suggests every institution with the typed word, then the competitions, from a name or a slug", () => {
     mount();

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
+import type { ParticipantRemovalNames } from "@/server/institution-workspace/audit-log-query";
 import { REVIEW_STATUS_LABELS } from "@/app/institution/[institutionSlug]/competitions/[competitionSlug]/participants/review-status-labels";
 
 type AuditMetadata = Record<string, unknown>;
@@ -113,11 +114,24 @@ const extendedDeadlineSummary = (metadata: AuditMetadata): ReactNode => {
   );
 };
 
+const removedParticipantSummary = (removal: ParticipantRemovalNames | null): string | null => {
+  if (removal === null) return null;
+  return `${removal.removedNames.join(", ")} dari ${removal.competitionTitle}`;
+};
+
 // One short line built from the fields the event carries. Free text such as a rejection note is
-// never part of it, and an event with nothing useful to say returns null.
-export const auditEventSummary = (action: string, rawMetadata: unknown): ReactNode => {
+// never part of it, and an event with nothing useful to say returns null. A removal names its
+// participants from the removal records, because its own metadata holds only the group id.
+export const auditEventSummary = (
+  action: string,
+  rawMetadata: unknown,
+  participantRemoval: ParticipantRemovalNames | null = null,
+): ReactNode => {
   const metadata = asMetadata(rawMetadata);
   switch (action) {
+    case "participant.removed":
+    case "participant.removal_undone":
+      return removedParticipantSummary(participantRemoval);
     case "member.role_changed":
       return roleChangeSummary(metadata);
     case "member.removed":

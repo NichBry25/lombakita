@@ -193,6 +193,15 @@ describe("the hosted reading panel", () => {
     });
   });
 
+  it("puts an info bubble with the AI sentence beside Isian AI", () => {
+    mountPanel();
+
+    const hint = screen.getByText("Dokumen yang Anda unggah dibaca dengan AI.");
+    const read = screen.getByRole("button", { name: "Isian AI" });
+    expect(hint.closest(".record-actions")).toBe(read.closest(".record-actions"));
+    expect(hint.closest(".record-actions")).not.toBeNull();
+  });
+
   it("shows its read controls without a fold, whatever the address asks", () => {
     const { container } = mountPanel({ startsOpen: false });
 

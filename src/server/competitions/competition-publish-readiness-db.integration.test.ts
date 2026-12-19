@@ -354,8 +354,7 @@ const seedCompetition = async (
       slug: `readiness-comp-${id}`,
       title: `Readiness Fixture ${id}`,
       // The column is NOT NULL DEFAULT '', so a draft that names no description holds an empty
-      // string rather than a null — and `findMissingPublishFields` reads `''` as missing, which is
-      // the state a half-filled draft is actually in.
+      // string rather than a null.
       description: input.validChecklist ? "Deskripsi lomba untuk pengujian." : "",
       mode: input.mode,
       // Every fixture names a location, so a gate case fails the one gate it is about. The
@@ -698,6 +697,57 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
       expect(await storedStatusOf(tx, fixture.competitionId)).toBe("published");
     });
   });
+
+  it("publishes a draft with an empty description", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx, { feeAmount: null });
+      await tx
+        .update(competitions)
+        .set({ description: "" })
+        .where(eq(competitions.id, fixture.competitionId));
+
+      const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
+      expect(readiness.blockers).toEqual([]);
+      expect(readiness.canPublish).toBe(true);
+
+      const published = await publishViaRoute(fixture, fixture.actorUserId, tx);
+
+      expect(published.status).toBe(200);
+      expect(published.code).toBeNull();
+      expect(await storedStatusOf(tx, fixture.competitionId)).toBe("published");
+    });
+  });
+
+  it.each([
+    ["title", { title: "   " }],
+    ["registrationStartAt", { registrationStartAt: null }],
+    ["registrationEndAt", { registrationEndAt: null }],
+    ["eventStartAt", { eventStartAt: null }],
+    ["eventEndAt", { eventEndAt: null }],
+    ["resultAnnouncementAt", { resultAnnouncementAt: null }],
+  ])(
+    "still refuses a draft with an empty %s through the real route and keeps it a draft",
+    async (field, stored) => {
+      await inRollback(async (tx) => {
+        const fixture = await seedFixture(tx, { feeAmount: null });
+        await tx.update(competitions).set(stored).where(eq(competitions.id, fixture.competitionId));
+
+        const refused = await publishViaRoute(fixture, fixture.actorUserId, tx);
+
+        expect(refused.status).toBe(422);
+        expect(refused.code).toBe("competition_publish_validation_failed");
+        expect(refused.body.error?.details?.failures?.map((failure) => failure.message)).toContain(
+          `${field} is required to publish`,
+        );
+        const [row] = await tx
+          .select({ status: competitions.status, publishedAt: competitions.publishedAt })
+          .from(competitions)
+          .where(eq(competitions.id, fixture.competitionId))
+          .limit(1);
+        expect(row).toEqual({ status: "draft", publishedAt: null });
+      });
+    },
+  );
 
   it("refuses to publish without a topic and publishes with one", async () => {
     await inRollback(async (tx) => {

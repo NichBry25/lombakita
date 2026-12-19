@@ -137,7 +137,7 @@ describe("the table", () => {
     }
   });
 
-  it("shows a badge for a tick, a suspension and a waiting request, and none for a row with nothing decided", async () => {
+  it("shows a badge for a tick, a suspension and a waiting request, and Belum bercentang for a row with nothing decided", async () => {
     await showPage([
       rowFixture({ id: "inst_1" }),
       untickedRow({ id: "inst_2" }),
@@ -153,12 +153,66 @@ describe("the table", () => {
     );
     expect(badgesOfRow).toEqual([
       ["Centang"],
-      [],
+      ["Belum bercentang"],
       ["Ditinjau"],
       ["Ditolak"],
       ["Centang", "Ditangguhkan"],
       ["Menunggu"],
     ]);
+  });
+
+  it("shows Belum bercentang for a row with nothing pending", async () => {
+    await showPage([untickedRow()]);
+
+    const cell = document.querySelector('td[data-label="Status"]') as HTMLElement;
+    const badge = within(cell).getByText("Belum bercentang");
+    expect(badge.getAttribute("class")).toContain("status-badge");
+    expect(badge.hasAttribute("data-status")).toBe(false);
+  });
+
+  it("shows no Belum bercentang beside another badge", async () => {
+    await showPage([
+      untickedRow({ id: "inst_1", waitingRequestId: "request_1" }),
+      untickedRow({ id: "inst_2", isSuspended: true }),
+    ]);
+
+    const cells = Array.from(document.querySelectorAll('td[data-label="Status"]'));
+    for (const cell of cells) {
+      expect(within(cell as HTMLElement).queryByText("Belum bercentang")).toBeNull();
+    }
+    expect(cells.map((cell) => cell.textContent)).toEqual(["Menunggu", "Ditangguhkan"]);
+  });
+
+  it("shows the actor's name in the status log, Sistem for no actor and the username for a nameless actor", async () => {
+    await showPage([rowFixture()]);
+    const entryOf = (id: string, actor: Record<string, string | null>) => ({
+      id,
+      fromStatus: "pending_verification",
+      toStatus: "verified",
+      reason: null,
+      createdAt: "2026-11-02T03:00:00.000Z",
+      ...actor,
+    });
+    answerIdentity = () =>
+      jsonResponse({
+        entries: [
+          entryOf("audit_1", {
+            actorUserId: "user_1",
+            actorName: "Rina Staf",
+            actorUsername: "rina",
+          }),
+          entryOf("audit_2", { actorUserId: null, actorName: null, actorUsername: null }),
+          entryOf("audit_3", { actorUserId: "user_3", actorName: null, actorUsername: "seed_ops" }),
+        ],
+      });
+
+    fireEvent.click(screen.getByRole("button", { name: /Lihat log/ }));
+
+    const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
+    const actors = Array.from(history.querySelectorAll('td[data-label="Aktor"]')).map(
+      (cell) => cell.textContent,
+    );
+    expect(actors).toEqual(["Rina Staf", "Sistem", "seed_ops"]);
   });
 
   it("keeps Lihat log in the Aksi cell and opens the history of its row", async () => {
@@ -214,7 +268,7 @@ describe("the actions of a directory row", () => {
       .map((control) => control.textContent || control.getAttribute("aria-label") || "");
   };
 
-  it("offers Beri Centang without a tick, Cabut centang with one, and Buka only while a request waits", async () => {
+  it("offers Beri centang without a tick, Cabut centang with one, and Buka only while a request waits", async () => {
     await showPage([
       untickedRow({ id: "inst_1" }),
       rowFixture({ id: "inst_2" }),
@@ -222,7 +276,7 @@ describe("the actions of a directory row", () => {
     ]);
 
     expect(actionNamesOf(0)).toEqual([
-      "Beri Centang",
+      "Beri centang",
       "Ubah nama Komunitas Lama",
       "Lihat log",
       "Moderasi",
@@ -257,10 +311,10 @@ describe("the actions of a directory row", () => {
   });
 });
 
-describe("the Beri Centang dialog", () => {
+describe("the Beri centang dialog", () => {
   const openDialog = (): HTMLElement => {
-    fireEvent.click(screen.getByRole("button", { name: "Beri Centang" }));
-    return screen.getByRole("dialog", { name: "Beri Centang" });
+    fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
+    return screen.getByRole("dialog", { name: "Beri centang" });
   };
 
   it("sends nothing without a reason and says the reason is required", async () => {
@@ -268,7 +322,7 @@ describe("the Beri Centang dialog", () => {
     const dialog = openDialog();
 
     typeInto(dialog, /^Alasan memberi centang/, "   ");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri centang" }));
 
     expect(await within(dialog).findByText("Alasan memberi centang wajib diisi.")).toBeTruthy();
     expect(fieldOf(dialog, /^Alasan memberi centang/).getAttribute("aria-invalid")).toBe("true");
@@ -280,7 +334,7 @@ describe("the Beri Centang dialog", () => {
     const dialog = openDialog();
 
     typeInto(dialog, /^Alasan memberi centang/, "  Dikenal tim.  ");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri centang" }));
 
     await waitFor(() => {
       expect(verifyRequests()).toEqual([
@@ -306,7 +360,7 @@ describe("the Beri Centang dialog", () => {
     const dialog = openDialog();
 
     typeInto(dialog, /^Alasan memberi centang/, "Dikenal tim.");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Beri Centang" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Beri centang" }));
 
     await waitFor(() => {
       expect(failureOf(dialog)).toBe(

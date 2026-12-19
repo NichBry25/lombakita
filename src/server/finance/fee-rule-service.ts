@@ -283,6 +283,7 @@ export const createFeeRule = async (
 
 export type FeeRuleListEntry = FinanceFeeRuleRecord & {
   institutionSlug: string | null;
+  institutionName: string | null;
 };
 
 /**
@@ -297,10 +298,15 @@ export const listFeeRules = async (db: Database = getDb()): Promise<FeeRuleListE
     .select({
       rule: financeFeeRules,
       institutionSlug: institutions.slug,
+      institutionName: institutions.displayName,
     })
     .from(financeFeeRules)
     .leftJoin(institutions, eq(institutions.id, financeFeeRules.institutionId))
     .orderBy(desc(financeFeeRules.effectiveFrom), desc(financeFeeRules.createdAt));
 
-  return rows.map((row) => ({ ...row.rule, institutionSlug: row.institutionSlug }));
+  return rows.map((row) => ({
+    ...row.rule,
+    institutionSlug: row.institutionSlug,
+    institutionName: row.institutionName,
+  }));
 };

@@ -10,6 +10,7 @@ import { OpsPaymentActions, type OpsCompetitionView } from "./ops-payment-action
 const COMPETITION: OpsCompetitionView = {
   competitionId: "comp_1",
   title: "Lomba Robotik",
+  institutionName: "Universitas Contoh",
   institutionSlug: "universitas-contoh",
   slug: "lomba-robotik",
   status: "published",
@@ -28,6 +29,41 @@ const COMPETITION: OpsCompetitionView = {
     },
   ],
 };
+
+describe("the institution of a held payment", () => {
+  const BARRED = {
+    proofId: "proof_2",
+    submittedAt: "2026-11-02T00:00:00.000Z",
+    attempt: 1,
+    rejectionReason: null,
+    owedAmount: 150_000,
+    currency: "IDR",
+    dueAt: null,
+    payerDisplayName: "Budi Hartono",
+    sentByDisplayName: "Budi Hartono",
+    competitionTitle: "Lomba Robotik",
+    institutionName: "Universitas Contoh",
+    institutionSlug: "universitas-contoh",
+  };
+
+  it("shows the institution name in the group head and in the barred card, with the address kept", () => {
+    const { container } = render(
+      <UIPrimitivesProvider>
+        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[BARRED]} />
+      </UIPrimitivesProvider>,
+    );
+
+    const head = container.querySelector(".ops-payment-group-head") as HTMLElement;
+    expect(head.querySelector("p")?.textContent).toBe("Universitas Contoh");
+    expect(head.querySelector("p.record-meta")?.textContent).toBe("universitas-contoh");
+    const metaLines = Array.from(container.querySelectorAll(".queue-card-meta")).map(
+      (meta) => meta.textContent,
+    );
+    expect(
+      metaLines.some((line) => line?.includes("Universitas Contoh (universitas-contoh)")),
+    ).toBe(true);
+  });
+});
 
 describe("what an operator can do on a blocked competition", () => {
   it("offers the bukti transfer void and no competition cancellation", () => {

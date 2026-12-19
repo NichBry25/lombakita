@@ -4,6 +4,7 @@ import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
+import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import {
   listAuditLogFilterChoices,
   listAuditLogPage,
@@ -72,6 +73,9 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const limit = 50;
   const offset = (page - 1) * limit;
 
+  const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
+  const institutionName = summary?.displayName || institutionSlug;
+
   const filters = readAuditLogFilters(sp);
   const choices = await listAuditLogFilterChoices(institutionId, db);
   const { rows: events, total } = await listAuditLogPage(
@@ -94,7 +98,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     cells: {
       event: auditEventName(event.eventType),
       actor: event.actorName,
-      summary: auditEventSummary(event.eventType, event.metadata),
+      summary: auditEventSummary(event.eventType, event.metadata, event.participantRemoval),
       time: <LocalDate value={event.createdAt} format="shortDateTimeSeconds" />,
       data: <TableExpandToggle>Lihat data</TableExpandToggle>,
     },
@@ -105,7 +109,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     <main className="page-shell app-page audit-log-page">
       <PageHeader
         title="Log audit"
-        description={`Riwayat perubahan penting untuk ${institutionSlug}, diurutkan dari yang terbaru.`}
+        description={`Riwayat perubahan penting untuk ${institutionName}, diurutkan dari yang terbaru.`}
         backHref={`/institution/${institutionSlug}`}
       />
 

@@ -46,6 +46,32 @@ const renderQueue = (proofs: OrganiserProofView[]) =>
     </UIPrimitivesProvider>,
   );
 
+describe("the Terlambat marker", () => {
+  it("marks a proof sent after its deadline as Terlambat", () => {
+    renderQueue([proof({ submittedAt: "2026-08-22T02:00:00.000Z" })]);
+
+    expect(screen.getByText("Terlambat").getAttribute("data-status")).toBe("overdue");
+  });
+
+  it("marks no proof sent before its deadline", () => {
+    renderQueue([proof({ submittedAt: "2026-08-20T02:00:00.000Z" })]);
+
+    expect(screen.queryByText("Terlambat")).toBeNull();
+  });
+
+  it("marks no proof sent at the very instant of its deadline", () => {
+    renderQueue([proof({ submittedAt: "2026-08-21T02:00:00.000Z" })]);
+
+    expect(screen.queryByText("Terlambat")).toBeNull();
+  });
+
+  it("marks no proof that has no deadline", () => {
+    renderQueue([proof({ dueAt: null, submittedAt: "2026-08-30T02:00:00.000Z" })]);
+
+    expect(screen.queryByText("Terlambat")).toBeNull();
+  });
+});
+
 describe("OrganiserPaymentQueue", () => {
   it("offers both verdicts on a proof awaiting review", () => {
     // The positive. Every absent-assertion below is worthless without it, since they would all pass

@@ -17,7 +17,7 @@ export const REPOST_FIELD_LABELS = {
   resultAnnouncementDate: "Pengumuman hasil",
   location: "Lokasi",
   locationCity: "Kota",
-  description: "Deskripsi",
+  description: "Deskripsi lomba",
   contacts: "Kontak",
   categories: "Cabang lomba",
 } as const;

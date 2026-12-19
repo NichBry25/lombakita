@@ -92,7 +92,13 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
   }
 };
 
-export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionSlug: string }) => {
+export const InstitutionCompetitionsShell = ({
+  institutionSlug,
+  institutionName,
+}: {
+  institutionSlug: string;
+  institutionName: string;
+}) => {
   const [items, setItems] = useState<Competition[]>([]);
   const [filter, setFilter] = useState<CompetitionListFilter>("all");
   const [searchText, setSearchText] = useState("");
@@ -158,7 +164,7 @@ export const InstitutionCompetitionsShell = ({ institutionSlug }: { institutionS
     <main className="page-shell app-page competition-management-page">
       <PageHeader
         title="Lomba"
-        description={`Kelola seluruh lomba yang diterbitkan melalui ${institutionSlug}.`}
+        description={`Kelola seluruh lomba yang diterbitkan melalui ${institutionName}.`}
         backHref={`/institution/${institutionSlug}`}
         action={{
           kind: "icon",

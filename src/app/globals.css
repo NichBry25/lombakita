@@ -2783,6 +2783,12 @@ button.header-nav-link[aria-expanded="true"] {
   block-size: var(--touch-target);
 }
 
+.header-icon-reserve {
+  display: inline-block;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+}
+
 /* While its menu is open the account icon keeps its held state, and its tooltip would only cover
    the menu. */
 .header-account-menu-root .ui-icon-button[aria-expanded="true"] {

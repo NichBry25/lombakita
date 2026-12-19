@@ -104,7 +104,12 @@ const tableRowOf = (row: FeaturedCompetitionRow): TableRowData => ({
   key: row.id,
   cells: {
     title: row.title,
-    institution: row.institutionSlug,
+    institution: (
+      <>
+        {row.institutionName}
+        <span className="ui-table-sub data-text">{row.institutionSlug}</span>
+      </>
+    ),
     order: row.featuredOrder,
     actions: (
       <FeaturedRowForm

@@ -4,7 +4,6 @@ import { COMPETITION_STEP_TITLES, getCompetitionResumeStep } from "./competition
 
 const completeForm = (): CompetitionPublishFormValues => ({
   title: "Lomba Inovasi",
-  description: "Deskripsi lomba",
   location: "online",
   registrationStartAt: "2026-08-01T09:00",
   eventStartAt: "2026-08-15T09:00",
@@ -24,7 +23,6 @@ describe("getCompetitionResumeStep", () => {
 
   it.each([
     ["title", 1],
-    ["description", 1],
     ["location", 2],
     ["registrationStartAt", 3],
     ["eventStartAt", 3],
@@ -44,7 +42,12 @@ describe("getCompetitionResumeStep", () => {
   });
 
   it("opens the first step that holds a missing field", () => {
-    const values = { ...completeForm(), description: "", eventEndAt: "" };
+    const values = { ...completeForm(), title: "", eventEndAt: "" };
     expect(getCompetitionResumeStep(values)).toBe(1);
+  });
+
+  it("opens step 3 when only the end of the event is empty", () => {
+    const values = { ...completeForm(), eventEndAt: "" };
+    expect(getCompetitionResumeStep(values)).toBe(3);
   });
 });

@@ -512,6 +512,15 @@ describe("the city and guidebook link of a hosted competition's page", () => {
   });
 });
 
+describe("the description of a hosted competition's page", () => {
+  it("shows no description paragraph and no undefined for a hosted lomba with an empty description", async () => {
+    const html = await renderPage(hostedWith([BIOLOGI], { description: "" }));
+
+    expect(html).not.toContain("detail-hero-description");
+    expect(html).not.toContain("undefined");
+  });
+});
+
 describe("the Linimasa of a hosted competition with one cabang", () => {
   const NOW = new Date("2027-02-01T03:00:00.000Z");
 

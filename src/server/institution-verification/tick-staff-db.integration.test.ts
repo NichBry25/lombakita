@@ -150,7 +150,11 @@ import {
 } from "./name-check-service";
 import { reviewVerificationSubmission, SubmissionError } from "./submission-service";
 import { tickByOrganizationDomain } from "./tick-service";
-import { listInstitutionsForPlatformOps, verifyInstitution } from "./verification-service";
+import {
+  getInstitutionVerificationAudit,
+  listInstitutionsForPlatformOps,
+  verifyInstitution,
+} from "./verification-service";
 import { VerificationError } from "./verification-core";
 import { POST as submitRoute } from "@/app/api/v1/institutions/[institutionSlug]/verification/submit/route";
 import { PATCH as settingsRoute } from "@/app/api/v1/institutions/[institutionSlug]/settings/route";
@@ -719,6 +723,46 @@ describe.skipIf(skipWithoutDatabase)(
           "pending_verification->verified",
           "verified->rejected",
         ]);
+      });
+    });
+
+    it("reads the name of the staff actor into the status log and nothing for the system", async () => {
+      await inRollback(async (tx) => {
+        const owner = await buildUntrustedOwner(tx, "personal");
+        const staffId = await seedStaff(tx);
+        await tx
+          .update(schema.users)
+          .set({ name: "Rina Staf" })
+          .where(eq(schema.users.id, staffId));
+        const staffUsername = await usernameOf(tx, staffId);
+        await verifyInstitution({
+          institutionId: owner.institutionId,
+          targetStatus: "verified",
+          actorUserId: staffId,
+          db: tx,
+        });
+        // The one hand-built row: a status change that no account made.
+        await tx.insert(schema.institutionVerificationAudit).values({
+          institutionId: owner.institutionId,
+          actorUserId: null,
+          fromStatus: "verified",
+          toStatus: "under_review",
+        });
+
+        const entries = await getInstitutionVerificationAudit(
+          owner.institutionId,
+          "platform_ops",
+          tx,
+        );
+
+        const actorsOf = (actorUserId: string | null) =>
+          entries
+            .filter((entry) => entry.actorUserId === actorUserId)
+            .map(({ actorName, actorUsername }) => ({ actorName, actorUsername }));
+        expect(actorsOf(staffId)).toEqual([
+          { actorName: "Rina Staf", actorUsername: staffUsername },
+        ]);
+        expect(actorsOf(null)).toEqual([{ actorName: null, actorUsername: null }]);
       });
     });
 

@@ -143,7 +143,6 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
       <TileHeader
         tile={<MotifTile seedText="Biaya layanan tercatat" />}
         title="Biaya layanan tercatat"
-        subLine="Atas setiap pembayaran peserta yang Anda verifikasi."
         backHref={`/institution/${institutionSlug}`}
       />
 

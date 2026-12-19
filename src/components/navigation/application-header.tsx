@@ -62,6 +62,7 @@ export function ApplicationHeader() {
   // An operational account cannot act on any participant surface, so the participant entry points
   // are withheld rather than shown and then refused. Its own workspace is offered instead. Signed-
   // out visitors keep every participant entry point — those lead to sign-in, which is the point.
+  const isSessionLoading = status === "loading";
   const isAuthenticated = status === "authenticated";
   const role = session?.user?.role;
   const isOperationalAccount = isAuthenticated && !isSelfServiceRole(role);
@@ -152,12 +153,23 @@ export function ApplicationHeader() {
         </nav>
 
         <div className="header-actions">
-          {isOperationalAccount ? null : (
-            <IconButtonLink href="/saved" icon="bookmark" label="Lomba tersimpan" variant="plain" />
+          {isSessionLoading ? (
+            <span className="header-icon-reserve" aria-hidden="true" />
+          ) : (
+            <>
+              {isOperationalAccount ? null : (
+                <IconButtonLink
+                  href="/saved"
+                  icon="bookmark"
+                  label="Lomba tersimpan"
+                  variant="plain"
+                />
+              )}
+              {showsNotificationBell ? (
+                <NotificationBell isCurrentPage={pathname.startsWith("/inbox")} />
+              ) : null}
+            </>
           )}
-          {showsNotificationBell ? (
-            <NotificationBell isCurrentPage={pathname.startsWith("/inbox")} />
-          ) : null}
           <IconButton
             icon="moon"
             label="Tema gelap"

@@ -18,7 +18,6 @@ export const COMPETITION_STEP_TITLES: Record<CompetitionStep, string> = {
 // Keyed by the labels getMissingCompetitionPublishFields reports.
 const STEP_BY_MISSING_FIELD_LABEL: Record<string, CompetitionStep> = {
   Judul: 1,
-  Deskripsi: 1,
   Lokasi: 2,
   "Pendaftaran mulai": 3,
   "Acara mulai": 3,

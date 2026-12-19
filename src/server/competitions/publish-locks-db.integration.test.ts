@@ -575,6 +575,20 @@ describe.skipIf(skipWithoutDatabase)("an edit to a published competition", () =>
     },
   );
 
+  it("a published lomba may clear its description and its registrants are told", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedCompetition(tx, { status: "published", paid: false });
+      await seedIndividualRegistration(tx, seed);
+
+      await editVia(tx, seed, { description: "" });
+
+      expect({
+        description: (await readStored(tx, seed.competitionId)).description,
+        announced: announcedFields(),
+      }).toEqual({ description: "", announced: [["description"]] });
+    });
+  });
+
   it("a later event start tells every registrant the new date once", async () => {
     await inRollback(async (tx) => {
       const seed = await seedCompetition(tx, { status: "published", paid: false });

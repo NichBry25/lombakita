@@ -277,6 +277,7 @@ const nextDateOf = (lomba: HostDashboardLomba, now: Date): Date | null => {
 
 const statusOf = (
   lomba: HostDashboardLomba,
+  institution: UserInstitutionMembership,
   now: Date,
 ): Pick<DashboardLombaRow, "statusLabel" | "statusTone"> => {
   if (lomba.status === "draft") {
@@ -286,6 +287,7 @@ const statusOf = (
   if (lomba.eventEndAt !== null && lomba.eventEndAt < now) {
     return { statusLabel: "Selesai", statusTone: "closed" };
   }
+  if (institution.isSuspended) return { statusLabel: "Ditangguhkan", statusTone: "closed" };
   return { statusLabel: getCompetitionStatusLabel("published"), statusTone: "open" };
 };
 
@@ -334,7 +336,7 @@ export const lombaRowsOf = (dashboard: HostDashboard, now: Date): DashboardLomba
       institutionName: institution.displayName,
       logoUrl: institution.logoUrl,
       status: lomba.status,
-      ...statusOf(lomba, now),
+      ...statusOf(lomba, institution, now),
       nextDate: nextDateOf(lomba, now)?.toISOString() ?? null,
       participantCount: lomba.participantCount,
       ...activityOf(lomba),

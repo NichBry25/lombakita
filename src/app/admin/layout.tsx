@@ -26,20 +26,20 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             Institusi
             <LinkPendingSlot />
           </Link>
-          <Link href="/admin/host-checks">
-            Antrean
-            <LinkPendingSlot />
-          </Link>
           <Link href="/admin/moderation">
             Moderasi
             <LinkPendingSlot />
           </Link>
-          <Link href="/admin/reposts">
-            Repost
+          <Link href="/admin/host-checks">
+            Antrean
             <LinkPendingSlot />
           </Link>
           <Link href="/admin/featured">
             Unggulan
+            <LinkPendingSlot />
+          </Link>
+          <Link href="/admin/reposts">
+            Repost
             <LinkPendingSlot />
           </Link>
         </div>

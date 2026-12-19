@@ -159,12 +159,14 @@ const R4: ReportQueueReport = {
 const GROUP: ReportQueueGroup = {
   competitionId: "comp_a",
   title: "Lomba Esai Nasional 2027",
+  competitionSlug: "lomba-esai-nasional-2027",
   channel: "hosted",
   claimedAt: null,
   institutionId: "inst_1",
   institutionSlug: "komunitas-pena",
   institutionDisplayName: "Komunitas Pena",
   competitionState: "live",
+  isPubliclyVisible: false,
   oldestOpenAt: "2027-01-04T03:00:00.000Z",
   overdue: false,
   viewerConflicted: false,
@@ -422,6 +424,42 @@ describe("a report group of a repost", () => {
     expect(within(cardOf("Lomba Hosted Uji")).queryByRole("link", { name: "Ubah" })).toBeNull();
   });
 
+  it("links a staff repost title to its admin page", async () => {
+    await showQueue({ groups: [REPOST_GROUP], frozen: [] });
+
+    const title = within(cardOf("Repost Uji Satu")).getByRole("heading", {
+      name: "Repost Uji Satu",
+    });
+    expect(within(title).getByRole("link").getAttribute("href")).toBe("/admin/reposts/repost_a");
+  });
+
+  it("links a visible user repost to its public address", async () => {
+    const repost = {
+      ...REPOST_GROUP,
+      channel: "manual_repost" as const,
+      isPubliclyVisible: true,
+      competitionSlug: "repost-uji-satu",
+    };
+    await showQueue({ groups: [repost], frozen: [] });
+
+    const title = within(cardOf("Repost Uji Satu")).getByRole("heading", {
+      name: "Repost Uji Satu",
+    });
+    expect(within(title).getByRole("link").getAttribute("href")).toBe(
+      "/competitions/komunitas-pena/repost-uji-satu",
+    );
+  });
+
+  it("leaves the title of a user repost that is not publicly visible as plain text", async () => {
+    const repost = { ...REPOST_GROUP, channel: "manual_repost" as const, isPubliclyVisible: false };
+    await showQueue({ groups: [repost], frozen: [] });
+
+    const title = within(cardOf("Repost Uji Satu")).getByRole("heading", {
+      name: "Repost Uji Satu",
+    });
+    expect(within(title).queryByRole("link")).toBeNull();
+  });
+
   it("leaves a hosted group exactly as it was", async () => {
     await showQueue({ groups: [GROUP], frozen: [] });
 
@@ -444,6 +482,25 @@ describe("a report group of a repost", () => {
       expect(postsTo("/api/platform-ops/reposts/repost_a/moderation-takedown")).toHaveLength(1);
     });
     expect(posts()[0]?.body).toEqual({ note: NOTE_TRIMMED });
+  });
+});
+
+describe("the title of a report group", () => {
+  const titleOf = (title: string): HTMLElement =>
+    within(cardOf(title)).getByRole("heading", { name: title });
+
+  it("links a visible hosted lomba to its public address", async () => {
+    await showQueue({ groups: [{ ...GROUP, isPubliclyVisible: true }], frozen: [] });
+
+    expect(within(titleOf("Lomba Esai Nasional 2027")).getByRole("link").getAttribute("href")).toBe(
+      "/competitions/komunitas-pena/lomba-esai-nasional-2027",
+    );
+  });
+
+  it("leaves the title of a hosted lomba that is not publicly visible as plain text", async () => {
+    await showQueue({ groups: [{ ...GROUP, isPubliclyVisible: false }], frozen: [] });
+
+    expect(within(titleOf("Lomba Esai Nasional 2027")).queryByRole("link")).toBeNull();
   });
 });
 

@@ -8,6 +8,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 const toFeeRuleRow = (rule: FeeRuleListEntry): FeeRuleRow => ({
   id: rule.id,
   scope: rule.institutionId === null ? "Global" : (rule.institutionSlug ?? rule.institutionId),
+  institutionName: rule.institutionName,
   isGlobal: rule.institutionId === null,
   basisPoints: rule.basisPoints,
   flatAmount: rule.flatAmount,

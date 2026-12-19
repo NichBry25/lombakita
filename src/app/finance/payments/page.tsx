@@ -54,7 +54,12 @@ export default async function FinanceDisputePaymentsPage() {
         </TableNameLink>
       ),
       competition: payment.competitionTitle,
-      institution: payment.institutionSlug,
+      institution: (
+        <>
+          {payment.institutionName}
+          <span className="ui-table-sub data-text">{payment.institutionSlug}</span>
+        </>
+      ),
       amount: formatRupiah(payment.owedAmount, payment.currency),
       proof: payment.proofStatus ? (
         <span className="status-badge" data-status={PROOF_STATUS_TONES[payment.proofStatus]}>

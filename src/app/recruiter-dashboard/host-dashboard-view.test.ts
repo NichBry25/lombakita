@@ -422,6 +422,51 @@ describe("the rows of Lomba Anda", () => {
     });
   });
 
+  describe("a lomba of a suspended institution", () => {
+    const suspended = [institutionOf({ isSuspended: true })];
+
+    it("shows a published lomba of a suspended institution as Ditangguhkan", () => {
+      const row = lombaRowsOf(dashboardOf([lombaOf()], suspended), NOW)[0];
+
+      expect(row).toMatchObject({
+        statusLabel: "Ditangguhkan",
+        statusTone: "closed",
+        status: "published",
+      });
+    });
+
+    it("keeps Dibatalkan over Ditangguhkan", () => {
+      const lomba = lombaOf({ cancelledAt: daysFromNow(-1) });
+
+      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW)[0]).toMatchObject({
+        statusLabel: "Dibatalkan",
+      });
+    });
+
+    it("keeps Selesai over Ditangguhkan", () => {
+      const lomba = lombaOf({ eventEndAt: daysFromNow(-1) });
+
+      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW)[0]).toMatchObject({
+        statusLabel: "Selesai",
+      });
+    });
+
+    it("keeps Draf for a draft of a suspended institution", () => {
+      const lomba = lombaOf({ status: "draft" });
+
+      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW)[0]).toMatchObject({
+        statusLabel: "Draf",
+        statusTone: "awaiting",
+      });
+    });
+
+    it("still shows Terbit for a published lomba of an institution that is not suspended", () => {
+      const row = lombaRowsOf(dashboardOf([lombaOf()], [institutionOf()]), NOW)[0];
+
+      expect(row).toMatchObject({ statusLabel: "Terbit", statusTone: "open" });
+    });
+  });
+
   it("keeps the lomba of a suspended institution in the list", () => {
     const rows = lombaRowsOf(dashboardOf([lombaOf()], [institutionOf({ isSuspended: true })]), NOW);
 

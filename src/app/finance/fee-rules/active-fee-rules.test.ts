@@ -8,6 +8,7 @@ const makeRule = (overrides: Partial<FeeRuleListEntry>): FeeRuleListEntry => ({
   id: "rule-1",
   institutionId: null,
   institutionSlug: null,
+  institutionName: null,
   currency: "IDR",
   basisPoints: 250,
   flatAmount: 0,
@@ -122,6 +123,21 @@ describe("selectActiveFeeRules", () => {
       "seed-kolektif",
     ]);
     expect(result.institutions[0]).toBe(academyNew);
+  });
+
+  it("keeps two institutions with the same name apart", () => {
+    const first = makeInstitutionRule("osis-sma-1", { id: "first", institutionName: "OSIS SMA 1" });
+    const second = makeInstitutionRule("osis-sma-1-bandung", {
+      id: "second",
+      institutionName: "OSIS SMA 1",
+    });
+
+    const result = selectActiveFeeRules([first, second], RENDER_MOMENT);
+
+    expect(result.institutions.map((entry) => entry.institutionSlug)).toEqual([
+      "osis-sma-1",
+      "osis-sma-1-bandung",
+    ]);
   });
 
   it("leaves out an institution whose only rule starts later", () => {

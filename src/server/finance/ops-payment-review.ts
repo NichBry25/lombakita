@@ -93,6 +93,7 @@ export type OpsBarredProof = {
   payerDisplayName: string;
   sentByDisplayName: string;
   competitionTitle: string;
+  institutionName: string;
   institutionSlug: string;
 };
 
@@ -137,6 +138,7 @@ export type OpsBlockedCompetition = {
   title: string;
   slug: string;
   institutionId: string;
+  institutionName: string;
   institutionSlug: string;
   /**
    * The operator's cancellation refuses anything but `published`, and refuses a competition on
@@ -223,6 +225,7 @@ export const loadOpsBlockedCompetitions = async (
       slug: competitions.slug,
       competitionStatus: competitions.status,
       institutionId: institutions.id,
+      institutionName: institutions.displayName,
       institutionSlug: institutions.slug,
     })
     .from(financeManualPaymentProofs)
@@ -252,6 +255,7 @@ export const loadOpsBlockedCompetitions = async (
         title: row.title,
         slug: row.slug,
         institutionId: row.institutionId,
+        institutionName: row.institutionName,
         institutionSlug: row.institutionSlug,
         status: row.competitionStatus,
         proofs: [],
@@ -317,6 +321,7 @@ export const loadOpsBarredProofs = async (
       senderUsername: senderUser.username,
       senderFullName: senderProfile.fullName,
       competitionTitle: competitions.title,
+      institutionName: institutions.displayName,
       institutionSlug: institutions.slug,
     })
     .from(financeManualPaymentProofs)
@@ -348,6 +353,7 @@ export const loadOpsBarredProofs = async (
     payerDisplayName: row.fullName ?? row.username,
     sentByDisplayName: row.senderFullName ?? row.senderUsername,
     competitionTitle: row.competitionTitle,
+    institutionName: row.institutionName,
     institutionSlug: row.institutionSlug,
   }));
 };

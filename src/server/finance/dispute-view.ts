@@ -72,6 +72,7 @@ export type DisputePaymentSummary = {
   proofId: string | null;
   payerDisplayName: string;
   competitionTitle: string;
+  institutionName: string;
   institutionSlug: string;
   owedAmount: number;
   currency: string;
@@ -117,6 +118,7 @@ export const loadDisputePayments = async (
       username: users.username,
       fullName: candidateProfiles.fullName,
       competitionTitle: competitions.title,
+      institutionName: institutions.displayName,
       institutionSlug: institutions.slug,
     })
     .from(financeManualPaymentProofs)
@@ -132,6 +134,7 @@ export const loadDisputePayments = async (
     proofId: row.proofId,
     payerDisplayName: row.fullName ?? row.username,
     competitionTitle: row.competitionTitle,
+    institutionName: row.institutionName,
     institutionSlug: row.institutionSlug,
     owedAmount: row.owedAmount,
     currency: row.currency,
@@ -177,6 +180,7 @@ export const loadDisputePaymentDetail = async (
       senderUsername: senderUser.username,
       senderFullName: senderProfile.fullName,
       competitionTitle: competitions.title,
+      institutionName: institutions.displayName,
       institutionSlug: institutions.slug,
     })
     .from(financePayments)
@@ -214,6 +218,7 @@ export const loadDisputePaymentDetail = async (
     payerDisplayName: row.fullName ?? row.username,
     sentByDisplayName: row.senderFullName ?? row.senderUsername,
     competitionTitle: row.competitionTitle,
+    institutionName: row.institutionName,
     institutionSlug: row.institutionSlug,
     owedAmount: row.owedAmount,
     currency: row.currency,

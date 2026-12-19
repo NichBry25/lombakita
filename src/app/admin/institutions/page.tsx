@@ -110,6 +110,8 @@ const RENAME_REASON_MAX_LENGTH = 1000;
 type AuditEntry = {
   id: string;
   actorUserId: string | null;
+  actorName: string | null;
+  actorUsername: string | null;
   fromStatus: VerificationStatus;
   toStatus: VerificationStatus;
   reason: string | null;
@@ -164,19 +166,30 @@ const SHORT_STATUS_LABELS: Partial<Record<VerificationStatus, string>> = {
   rejected: "Ditolak",
 };
 
-type StatusBadge = { label: string; tone: string | undefined };
-
-// A row holds no badge while nothing about it is decided or waits.
-const statusBadgesOf = (row: InstitutionRow): StatusBadge[] => [
-  ...(row.verificationStatus === "verified" ? [{ label: "Centang", tone: "open" }] : []),
-  ...(row.verificationStatus === "rejected" ? [{ label: "Ditolak", tone: "closing" }] : []),
-  ...(row.verificationStatus === "under_review" ? [{ label: "Ditinjau", tone: undefined }] : []),
-  ...(row.isSuspended ? [{ label: "Ditangguhkan", tone: "closing" }] : []),
-  ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "awaiting" }]),
-];
-
 const shortStatusLabel = (status: VerificationStatus): string =>
   SHORT_STATUS_LABELS[status] ?? INSTITUTION_VERIFICATION_STATUS_LABELS[status];
+
+type StatusBadge = { label: string; tone: string | undefined };
+
+// A row nothing is decided or waiting on reads as not yet ticked, so its status cell is never empty.
+const statusBadgesOf = (row: InstitutionRow): StatusBadge[] => {
+  const badges: StatusBadge[] = [
+    ...(row.verificationStatus === "verified" ? [{ label: "Centang", tone: "open" }] : []),
+    ...(row.verificationStatus === "rejected" ? [{ label: "Ditolak", tone: "closing" }] : []),
+    ...(row.verificationStatus === "under_review" ? [{ label: "Ditinjau", tone: undefined }] : []),
+    ...(row.isSuspended ? [{ label: "Ditangguhkan", tone: "closing" }] : []),
+    ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "awaiting" }]),
+  ];
+  if (badges.length > 0) return badges;
+  return [{ label: shortStatusLabel("pending_verification"), tone: undefined }];
+};
+
+const SYSTEM_ACTOR_LABEL = "Sistem";
+
+const actorLabelOf = (entry: AuditEntry): string => {
+  if (entry.actorUserId === null) return SYSTEM_ACTOR_LABEL;
+  return entry.actorName ?? entry.actorUsername ?? entry.actorUserId;
+};
 
 const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
   { key: "from", header: "Dari", kind: "text" },
@@ -204,7 +217,7 @@ function StatusHistory({
       from: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.fromStatus],
       to: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.toStatus],
       reason: entry.reason,
-      actor: entry.actorUserId,
+      actor: actorLabelOf(entry),
       at: <LocalDate value={entry.createdAt} format="shortDateTime" />,
     },
   }));
@@ -235,7 +248,7 @@ const TICK_DECISION_COPY: Record<
   }
 > = {
   give: {
-    title: "Beri Centang",
+    title: "Beri centang",
     targetStatus: "verified",
     reasonLabel: "Alasan memberi centang",
     reasonMissing: "Alasan memberi centang wajib diisi.",
@@ -616,7 +629,7 @@ export default function AdminInstitutionsPage() {
             ) : null}
             {!holdsTick && !hasWaitingRequest ? (
               <Button size="sm" onClick={() => openTickDecisionModal(row, "give")}>
-                Beri Centang
+                Beri centang
               </Button>
             ) : null}
             {hasWaitingRequest ? (

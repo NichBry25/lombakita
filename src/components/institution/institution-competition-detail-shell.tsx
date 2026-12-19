@@ -543,10 +543,13 @@ export const InstitutionCompetitionDetailShell = ({
   const publicPath = `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`;
   const publicUrl = `${window.location.origin}${publicPath}`;
   const participantsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/participants`;
+  const paymentsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/payments`;
   const cabangPageHref = (cabangId: string): string =>
     cabang.length > 1
       ? `${participantsPath}?cabang=${encodeURIComponent(cabangId)}`
       : participantsPath;
+  const cabangPaymentsHref = (cabangId: string): string =>
+    cabang.length > 1 ? `${paymentsPath}?cabang=${encodeURIComponent(cabangId)}` : paymentsPath;
 
   const copyPublicUrl = async () => {
     try {
@@ -727,6 +730,7 @@ export const InstitutionCompetitionDetailShell = ({
               key={card.id}
               card={card}
               href={cabangPageHref(card.id)}
+              paymentsHref={cabangPaymentsHref(card.id)}
               showsTitle
             />
           ))}
@@ -746,6 +750,7 @@ export const InstitutionCompetitionDetailShell = ({
           <CabangDashboardCard
             card={cabang[0]!}
             href={cabangPageHref(cabang[0]!.id)}
+            paymentsHref={cabangPaymentsHref(cabang[0]!.id)}
             showsTitle={false}
           />
         </>

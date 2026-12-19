@@ -87,6 +87,7 @@ import {
   DraftStepNav,
   DraftStepSubLine,
   EditBarLeaveControl,
+  MISSING_REQUIRED_FIELD_SENTENCE,
   PublishedSectionNav,
   type EditSectionLink,
   type EditStepLink,
@@ -323,7 +324,6 @@ const missingFieldsPublishReason = (fieldLabels: string[]): string =>
 // The card each missing field sits in, for the step 5 notice's links.
 const MISSING_FIELD_SECTION_IDS: Record<string, string> = {
   Judul: "informasi-utama",
-  Deskripsi: "informasi-utama",
   Lokasi: "lokasi",
   "Pendaftaran mulai": "tahapan",
   "Acara mulai": "tahapan",
@@ -564,7 +564,6 @@ const readSavedContacts = async (
 // The summary rows a draft cannot be published without. An empty one is marked in orange.
 const REQUIRED_SUMMARY_TERMS = new Set([
   "Judul",
-  "Deskripsi",
   CONTACT_TERM,
   "Lokasi",
   "Kota",
@@ -896,7 +895,6 @@ export const InstitutionCompetitionEditShell = ({
   const hasUnsavedChanges = isDirty || partsHaveUnsavedChanges;
   const missingPublishFields = getMissingCompetitionPublishFields({
     title,
-    description,
     location: competitionLocation,
     registrationStartAt: regStart,
     eventStartAt: evtStart,
@@ -1159,7 +1157,6 @@ export const InstitutionCompetitionEditShell = ({
     if (step !== null || competition?.status !== "draft" || !savedSnapshot) return;
     const resumeStep = getCompetitionResumeStep({
       title: savedSnapshot.title,
-      description: savedSnapshot.description,
       location: savedSnapshot.location,
       registrationStartAt: savedSnapshot.regStart,
       eventStartAt: savedSnapshot.evtStart,
@@ -1696,11 +1693,10 @@ export const InstitutionCompetitionEditShell = ({
   );
   const descriptionField = (
     <label className="form-field">
-      <FormLabelText required>Deskripsi</FormLabelText>
+      <FormLabelText optional>Deskripsi</FormLabelText>
       <FormTextarea
         value={description}
         onChange={(e) => setDescription(e.target.value)}
-        required
         rows={4}
         maxLength={10000}
       />
@@ -1771,7 +1767,7 @@ export const InstitutionCompetitionEditShell = ({
       {
         id: "informasi-utama",
         label: "Informasi utama",
-        isMissing: isMissingField("Judul") || isMissingField("Deskripsi"),
+        isMissing: isMissingField("Judul"),
       },
       ...(initialImages !== undefined
         ? [{ id: "dokumen-kompetisi", label: "Dokumen lomba", isMissing: false }]
@@ -2075,10 +2071,17 @@ export const InstitutionCompetitionEditShell = ({
 
   // Steps 1 to 3 hold required fields. A published competition says what a save does, and a frozen
   // one has its notice instead.
+  const activeStepHasMissingField = activeStep !== null && stepsWithMissingFields.has(activeStep);
   const headerSubLine = isDraftStep ? (
-    <DraftStepSubLine step={activeStep} hasRequiredFields={activeStep <= 3} />
+    <DraftStepSubLine
+      step={activeStep}
+      hasRequiredFields={activeStep <= 3}
+      hasMissingRequiredField={activeStepHasMissingField}
+    />
   ) : isPublished && !isFrozen && activeStep !== null ? (
-    "Perubahan yang memengaruhi peserta akan mengirim notifikasi."
+    `Perubahan yang memengaruhi peserta akan mengirim notifikasi.${
+      activeStepHasMissingField ? ` ${MISSING_REQUIRED_FIELD_SENTENCE}` : ""
+    }`
   ) : null;
 
   // The host check sentence sits in the page flow and never in the fixed action bar. The last step

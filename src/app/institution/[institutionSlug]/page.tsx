@@ -183,7 +183,7 @@ export default async function InstitutionHubPage({
             href: `${base}/settings`,
             label: "Pengaturan",
             description: "Perbarui identitas institusi dan profil penyelenggara.",
-            icon: "building" as const,
+            icon: "settings" as const,
           },
         ]
       : []),
@@ -199,13 +199,13 @@ export default async function InstitutionHubPage({
       href: `${base}/fees`,
       label: "Biaya layanan tercatat",
       description: "Lihat biaya layanan Lombakita yang tercatat atas lembaga Anda.",
-      icon: "settings" as const,
+      icon: "file" as const,
     },
     {
       href: `${base}/audit-log`,
       label: "Log audit",
       description: "Telusuri perubahan penting dalam urutan waktu.",
-      icon: "inbox" as const,
+      icon: "clock" as const,
     },
   ];
 

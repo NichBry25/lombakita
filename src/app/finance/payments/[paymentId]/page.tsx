@@ -70,7 +70,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
             <dd>{formatRupiah(ledger.netRecordedAmount, ledger.currency ?? detail.currency)}</dd>
           </div>
           <div>
-            <dt>Status buku besar</dt>
+            <dt>Status pencatatan</dt>
             {/* FOLDED from the append-only event stream, never read from a column. There is no
                 status column to read (DEC-0133). This is what the ledger actually says happened,
                 which is the figure a billing dispute turns on. */}
@@ -80,7 +80,10 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         <dl className="stat-columns stat-columns-plain payment-detail-facts">
           <div>
             <dt>Lembaga</dt>
-            <dd className="data-text">{detail.institutionSlug}</dd>
+            <dd>
+              {detail.institutionName}
+              <p className="record-meta">{detail.institutionSlug}</p>
+            </dd>
           </div>
           {detail.dueAt ? (
             <div>

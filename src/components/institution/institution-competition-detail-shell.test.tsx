@@ -904,6 +904,38 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(screen.queryByRole("heading", { name: "Menunggu keputusan" })).toBeNull();
   });
 
+  it("gives each cabang card the payments address of its cabang", async () => {
+    stubFetchSequence([
+      () =>
+        loadWithCabang(PUBLISHED_COMPETITION, [
+          cardOf({ id: "cat_1", title: "Biologi", isPaid: true, unpaidCount: 2 }),
+          cardOf({ id: "cat_2", position: 1, title: "Fisika", isPaid: true, unpaidCount: 1 }),
+        ]),
+    ]);
+
+    mount();
+
+    await screen.findByRole("heading", { name: "Cabang lomba" });
+    const base = "/institution/institusi-contoh/competitions/lomba-1/payments";
+    const biologiLink = screen.getByRole("link", { name: "Verifikasi pembayaran Biologi" });
+    const fisikaLink = screen.getByRole("link", { name: "Verifikasi pembayaran Fisika" });
+    expect(biologiLink.getAttribute("href")).toBe(`${base}?cabang=cat_1`);
+    expect(fisikaLink.getAttribute("href")).toBe(`${base}?cabang=cat_2`);
+  });
+
+  it("gives the only cabang the payments address without a query", async () => {
+    stubFetchSequence([
+      () => loadWithCabang(PUBLISHED_COMPETITION, [cardOf({ isPaid: true, unpaidCount: 1 })]),
+    ]);
+
+    mount();
+
+    const link = await screen.findByRole("link", { name: "Verifikasi pembayaran" });
+    expect(link.getAttribute("href")).toBe(
+      "/institution/institusi-contoh/competitions/lomba-1/payments",
+    );
+  });
+
   it("shows the only cabang under Peserta with no cabang heading", async () => {
     stubFetchSequence([() => loadWithCabang(PUBLISHED_COMPETITION, [cardOf({})])]);
 

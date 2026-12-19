@@ -66,6 +66,9 @@ export type OrganiserProofView = {
   resubmissionAllowed: boolean;
 };
 
+const wasSentAfterDeadline = (proof: OrganiserProofView): boolean =>
+  proof.dueAt !== null && Date.parse(proof.submittedAt) > Date.parse(proof.dueAt);
+
 type Props = {
   institutionSlug: string;
   competitionId: string;
@@ -247,6 +250,14 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                 <dt>Dikirim</dt>
                 <dd className="stat-columns-date">
                   <ShortDateWithTime value={proof.submittedAt} />
+                  {wasSentAfterDeadline(proof) ? (
+                    <>
+                      {" "}
+                      <span className="status-badge" data-status="overdue">
+                        Terlambat
+                      </span>
+                    </>
+                  ) : null}
                 </dd>
               </div>
               {proof.dueAt ? (

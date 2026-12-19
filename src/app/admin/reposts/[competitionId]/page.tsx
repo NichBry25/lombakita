@@ -1,16 +1,42 @@
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { Card, DetailList, PageHeader } from "@/components/ui";
+import { LocalDate } from "@/components/ui/local-date";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { RepostError } from "@/server/reposts/repost-error";
-import { getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
+import { getStaffRepostDetail, getTakedownActorName } from "@/server/reposts/repost-staff-service";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
+import { TAKEDOWN_KIND_LINES } from "@/lib/reposts/takedown-kind-lines";
 
 const REPOST_API_PATH = "/api/platform-ops/reposts";
 const LIST_HREF = "/admin/reposts";
+const NOT_RECORDED_LINE = "Tidak tercatat";
+const NO_STORED_REASON_LINE = "Tidak ada alasan yang tersimpan.";
+
+type TakenDownRepost = RepostEditDetail["repost"] & { takenDownAt: Date };
+
+const takedownRowsOf = async (
+  repost: TakenDownRepost,
+): Promise<{ label: string; value: ReactNode }[]> => {
+  const actorName =
+    repost.takenDownByUserId === null ? null : await getTakedownActorName(repost.takenDownByUserId);
+  return [
+    {
+      label: "Dasar",
+      value:
+        repost.takenDownKind === null
+          ? NOT_RECORDED_LINE
+          : TAKEDOWN_KIND_LINES[repost.takenDownKind],
+    },
+    { label: "Alasan", value: repost.takenDownReason ?? NO_STORED_REASON_LINE },
+    { label: "Tanggal", value: <LocalDate value={repost.takenDownAt} format="shortDateTime" /> },
+    { label: "Oleh", value: actorName ?? NOT_RECORDED_LINE },
+  ];
+};
 
 const loadDetailOrNotFound = async (competitionId: string): Promise<RepostEditDetail> => {
   if (!isRepostIdShaped(competitionId)) notFound();
@@ -38,6 +64,10 @@ export default async function EditRepostPage({
       : repost.takenDownAt !== null
         ? "Repost ini sudah diturunkan dan tidak bisa diubah."
         : null;
+  const takedownRows =
+    repost.takenDownAt === null
+      ? []
+      : await takedownRowsOf({ ...repost, takenDownAt: repost.takenDownAt });
 
   return (
     <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
@@ -49,6 +79,11 @@ export default async function EditRepostPage({
             backName="Repost lomba"
           />
           <RepostLockedNotice message={lockedMessage} listHref={LIST_HREF} />
+          {repost.takenDownAt === null ? null : (
+            <Card>
+              <DetailList rows={takedownRows} />
+            </Card>
+          )}
         </>
       ) : (
         <RepostForm

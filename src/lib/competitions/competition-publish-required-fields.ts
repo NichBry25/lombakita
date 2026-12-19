@@ -1,6 +1,5 @@
 export type CompetitionPublishFormValues = {
   title: string;
-  description: string;
   location: string;
   registrationStartAt: string;
   eventStartAt: string;
@@ -12,7 +11,6 @@ const REQUIRED_PUBLISH_FIELDS: ReadonlyArray<{
   label: string;
 }> = [
   { field: "title", label: "Judul" },
-  { field: "description", label: "Deskripsi" },
   { field: "location", label: "Lokasi" },
   { field: "registrationStartAt", label: "Pendaftaran mulai" },
   { field: "eventStartAt", label: "Acara mulai" },

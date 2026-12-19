@@ -19,6 +19,18 @@ const statedCategory = (overrides: Record<string, unknown>) => ({
   ...overrides,
 });
 
+describe("parseRepostInput lomba description validation", () => {
+  it("names the lomba description in its refusals", () => {
+    expect({
+      notText: refusalTextOf({ description: 42 }),
+      tooLong: refusalTextOf({ description: "a".repeat(501) }),
+    }).toEqual({
+      notText: "Deskripsi lomba harus teks.",
+      tooLong: "Deskripsi lomba maksimal 500 karakter.",
+    });
+  });
+});
+
 describe("parseRepostInput category validation", () => {
   it("the category validation texts name no cabang", () => {
     const closeOnTheTenth = { date: "2027-01-10", time: null };

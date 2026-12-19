@@ -90,6 +90,13 @@ describe("toCompetitionIndexDocument", () => {
     expect(document.description).toBe("Beasiswa penuh");
   });
 
+  it("carries an empty description without undefined", () => {
+    const document = toCompetitionIndexDocument(row({ description: "" }));
+
+    expect(document.description).toBe("");
+    expect(JSON.stringify(document)).not.toContain("undefined");
+  });
+
   it("names the document by the institution's stored name", () => {
     const document = toCompetitionIndexDocument(
       row({ institutionDisplayName: "Institusi pribadi" }),
