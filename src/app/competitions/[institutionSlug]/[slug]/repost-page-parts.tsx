@@ -6,7 +6,7 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { NOT_STATED_TEXT } from "./repost-category-section";
 
-export const REPOST_LABEL = "Dikelola di luar Lombakita";
+export const REPOST_LABEL = "Repost";
 
 type RepostOrganizer = Pick<PublicCompetitionDetail["organizer"], "slug" | "isHouseWorkspace">;
 

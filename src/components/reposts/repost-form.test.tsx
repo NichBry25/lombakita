@@ -607,9 +607,10 @@ describe("the session match header", () => {
     fetchMock.mockClear();
 
     renderPosterForm({ status: "draft" });
-    fireEvent.click(screen.getByRole("button", { name: "Hapus draf" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+    expect(screen.getByRole("alertdialog", { name: "Hapus Draf" })).toBeTruthy();
     fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus draf" }),
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus Draf" }),
     );
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(expectedUserOf(0)).toBe(POSTER_ID);
@@ -1887,7 +1888,7 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(routerReplace).not.toHaveBeenCalled();
     expect(replaceState).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Hapus draf" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus Draf" })).toBeNull();
   });
 
   it("offers Tayangkan on a new form and publishes the draft it has just created", async () => {
@@ -1922,7 +1923,7 @@ describe("a new form creates its draft when it is first needed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
     expect(await screen.findByText("Lengkapi isian yang wajib diisi.")).toBeTruthy();
     expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
-    expect(screen.getByRole("button", { name: "Hapus draf" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
@@ -1949,7 +1950,7 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "POST" });
     expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
     expect(routerReplace).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Hapus draf" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
   });
 
   it("lets Isian AI start before a Judul and keeps the page titled Repost baru", async () => {
@@ -2019,7 +2020,7 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(await screen.findByText("Lomba ini sudah ada di Lombakita.")).toBeTruthy();
     expect(requestedUrls()).toEqual([API_PATH]);
     expect(replaceState).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Hapus draf" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus Draf" })).toBeNull();
   });
 
   it("creates the draft before the first image and attaches the image to it", async () => {
@@ -2364,5 +2365,97 @@ describe("removing a cabang of a published repost", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Hapus cabang" }));
 
     expect(categoryCards()).toHaveLength(1);
+  });
+});
+
+const DOKUMEN_LOMBA = "Dokumen lomba";
+const READER_PART = "Buku panduan dan situs lomba";
+const POSTER_HELP_TEXT =
+  "Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan.";
+const DOKUMEN_LOMBA_HELP =
+  "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
+
+const dokumenBox = (): HTMLElement => screen.getByRole("region", { name: DOKUMEN_LOMBA });
+
+const isBefore = (first: Node, second: Node): boolean =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe("the Dokumen lomba box", () => {
+  it("draws one Dokumen lomba box inside Postingan asli, after the caption", () => {
+    renderForm();
+
+    expect(screen.getAllByRole("region", { name: DOKUMEN_LOMBA })).toHaveLength(1);
+    const box = dokumenBox();
+    expect(box.classList.contains("repost-dokumen-panel")).toBe(true);
+    const sourceCard = screen.getByRole("region", { name: "Postingan asli" });
+    expect(box.parentElement?.closest("section")).toBe(sourceCard);
+    const caption = screen.getByLabelText(/^Keterangan postingan/);
+    expect(box.contains(caption)).toBe(false);
+    expect(isBefore(caption, box)).toBe(true);
+  });
+
+  it("gives the box an h3 title and its two parts h4 headings", () => {
+    renderForm();
+
+    const headings = within(dokumenBox()).getAllByRole("heading");
+
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      DOKUMEN_LOMBA,
+      "Poster lomba",
+      READER_PART,
+    ]);
+    expect(
+      within(dokumenBox()).getByRole("heading", { name: DOKUMEN_LOMBA, level: 3 }),
+    ).toBeTruthy();
+    expect(
+      within(dokumenBox()).getByRole("heading", { name: "Poster lomba", level: 4 }),
+    ).toBeTruthy();
+    expect(within(dokumenBox()).getByRole("heading", { name: READER_PART, level: 4 })).toBeTruthy();
+  });
+
+  it("orders the poster upload, the reader fields and Isian AI inside the box", () => {
+    renderForm();
+    const box = dokumenBox();
+
+    const posterInput = imageInput();
+    const websiteInput = box.querySelector('input[type="url"]');
+    const readButton = within(box).getByRole("button", { name: "Isian AI" });
+
+    expect(box.contains(posterInput)).toBe(true);
+    expect(websiteInput).not.toBeNull();
+    expect(isBefore(posterInput, websiteInput!)).toBe(true);
+    expect(isBefore(websiteInput!, readButton)).toBe(true);
+    expect(within(box).getByText(POSTER_HELP_TEXT)).toBeTruthy();
+  });
+
+  it("keeps the privacy line in the box before Isian AI, and the box last in Postingan asli", () => {
+    renderForm();
+    const box = dokumenBox();
+
+    const privacyLine = within(box).getByText(/Baca kebijakan privasi/);
+    const readButton = within(box).getByRole("button", { name: "Isian AI" });
+
+    expect(isBefore(privacyLine, readButton)).toBe(true);
+    expect(screen.getByRole("region", { name: "Postingan asli" }).lastElementChild).toBe(box);
+  });
+
+  it("puts the hosted help bubble beside Dokumen lomba", () => {
+    renderForm();
+
+    const hint = within(dokumenBox()).getByText(DOKUMEN_LOMBA_HELP);
+
+    const headingRow = hint.closest(".form-label-row");
+    expect(headingRow).not.toBeNull();
+    expect(
+      within(headingRow as HTMLElement).getByRole("heading", { name: DOKUMEN_LOMBA, level: 3 }),
+    ).toBeTruthy();
+  });
+
+  it("draws no Gambar card", () => {
+    renderForm();
+
+    expect(screen.queryByRole("heading", { name: "Gambar" })).toBeNull();
+    expect(screen.queryByText(/Post yang disertai gambarnya lebih enak dibaca\./)).toBeNull();
+    expect(screen.getAllByText("0 dari 10 gambar")).toHaveLength(1);
   });
 });

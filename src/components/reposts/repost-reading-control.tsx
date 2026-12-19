@@ -19,6 +19,7 @@ import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
+import { READER_PART_HEADING } from "@/components/institution/dokumen-lomba-texts";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
@@ -341,6 +342,7 @@ export function RepostReadingControl({
   return (
     <div className="repost-reading-control stack-md">
       <div className="stack-md">
+        <h4 className="dokumen-part-title">{READER_PART_HEADING}</h4>
         <ReadingSourceFields
           documentInputId={DOCUMENT_INPUT_ID}
           documentInputRef={documentInputRef}

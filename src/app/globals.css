@@ -6666,6 +6666,23 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-weight: 600;
 }
 
+/* The Dokumen lomba box of the repost form, drawn as a bordered part of its card. */
+.repost-dokumen-panel {
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-panel);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
+/* The box title sits one step below the card title it lives in. */
+.competition-form-page[data-layout="steps"]
+  .competition-edit-content
+  .repost-dokumen-panel
+  > .form-label-row
+  > .section-title {
+  font-size: var(--text-card-title);
+}
+
 /* The + of a list that has no heading of its own sits alone at the list's top right. */
 .list-editor-add {
   display: flex;
