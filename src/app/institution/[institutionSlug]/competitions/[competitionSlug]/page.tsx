@@ -9,6 +9,7 @@ import { resolveCompetitionPublishReadiness } from "@/server/competitions/compet
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 import { getOrganizerFreezeNotice } from "@/server/competitions/competition-report-service";
 import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import { loadFeeConsentBanner } from "@/server/finance/organiser-fee-consent";
 import { detailLinimasaNodes } from "@/app/competitions/[institutionSlug]/[slug]/detail-hosted-parts";
 
 type Props = { params: Promise<{ institutionSlug: string; competitionSlug: string }> };
@@ -47,6 +48,7 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
   const publicDetail = await getPublicCompetitionDetail(institutionSlug, competitionSlug);
   const now = new Date();
   const publicLinimasaNodes = publicDetail ? detailLinimasaNodes(publicDetail, now) : null;
+  const feeConsentBanner = await loadFeeConsentBanner(competitionId, now);
 
   return (
     <InstitutionCompetitionDetailShell
@@ -58,6 +60,7 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
       expectedUserId={session.user.id}
       initialPublishReadiness={publishReadiness}
       freezeNotice={freezeNoticeView}
+      feeConsentBanner={feeConsentBanner}
     />
   );
 }

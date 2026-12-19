@@ -52,6 +52,10 @@ import {
   PARTICIPATION_DECISION_REFUSAL_FALLBACK,
 } from "@/components/institution/cabang-participation-panel";
 import {
+  FeeRuleConsentBanner,
+  type FeeConsentBannerView,
+} from "@/components/institution/fee-rule-consent-banner";
+import {
   FEE_CONSENT_REQUIRED_REASON,
   feeConsentBodyOf,
   PaidPublishConsent,
@@ -209,6 +213,7 @@ export const InstitutionCompetitionDetailShell = ({
   expectedUserId,
   initialPublishReadiness,
   freezeNotice,
+  feeConsentBanner,
   publicLinimasaNodes,
   primaryTopic,
   nowIso,
@@ -220,6 +225,8 @@ export const InstitutionCompetitionDetailShell = ({
   initialPublishReadiness: CompetitionPublishReadiness;
   // Read on the server for the owner and staff only, so the staff note never rides the competition read.
   freezeNotice: OrganizerFreezeNoticeView | null;
+  // A fee rule this lomba's institution has not yet agreed to; read on the server for owner and staff.
+  feeConsentBanner?: FeeConsentBannerView | null;
   // The public page's Linimasa, rounds included; null for a competition with no public page yet.
   publicLinimasaNodes: LinimasaNode[] | null;
   primaryTopic: string | null;
@@ -640,6 +647,14 @@ export const InstitutionCompetitionDetailShell = ({
             </ButtonLink>
           </p>
         </Feedback>
+      ) : null}
+
+      {feeConsentBanner ? (
+        <FeeRuleConsentBanner
+          view={feeConsentBanner}
+          competitionId={competitionId}
+          expectedUserId={expectedUserId}
+        />
       ) : null}
 
       {isWaitingForDateCheck ? (

@@ -46,7 +46,8 @@ export type FeeRuleErrorCode =
   | "fee_rule_not_found"
   | "fee_rule_not_cancellable"
   | "fee_rule_cancel_too_late"
-  | "fee_rule_cancel_exposes_rule";
+  | "fee_rule_cancel_exposes_rule"
+  | "fee_rule_consent_stale";
 
 export class FeeRuleError extends Error {
   constructor(

@@ -29,6 +29,7 @@ import {
 } from "@/lib/competitions/competition-freeze-copy";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { SESSION_MISMATCH_MESSAGE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import type { FeeConsentBannerView } from "./fee-rule-consent-banner";
 import {
   InstitutionCompetitionDetailShell,
   type OrganizerFreezeNoticeView,
@@ -135,6 +136,7 @@ const stubFetchSequence = (responses: Array<() => Response>) => {
 const mount = (
   institutionSlug = "institusi-contoh",
   freezeNotice: OrganizerFreezeNoticeView | null = null,
+  feeConsentBanner: FeeConsentBannerView | null = null,
 ) =>
   render(
     <UIPrimitivesProvider>
@@ -145,6 +147,7 @@ const mount = (
           expectedUserId="org_1"
           initialPublishReadiness={BLOCKED}
           freezeNotice={freezeNotice}
+          feeConsentBanner={feeConsentBanner}
           publicLinimasaNodes={null}
           primaryTopic={null}
           nowIso="2026-12-08T00:00:00.000Z"
@@ -1129,5 +1132,31 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(await screen.findByRole("button", { name: "Tetap jalankan" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
     expect(screen.queryByText(OWNER_ONLY_NOTE)).toBeNull();
+  });
+});
+
+describe("InstitutionCompetitionDetailShell fee consent banner", () => {
+  const FEE_BANNER_LEAD = "Biaya layanan Lombakita berubah mulai 3 Januari 2027";
+  const FEE_BANNER: FeeConsentBannerView = {
+    feeRuleId: "rule_g",
+    phase: "scheduled",
+    startDateText: "3 Januari 2027",
+    currentTermsText: "0%",
+    newTermsText: "2,5%",
+    institutionName: "Komunitas Pena",
+  };
+
+  it("shows the fee consent banner it is given", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
+    const withBanner = mount("institusi-contoh", null, FEE_BANNER);
+
+    expect(await screen.findByText(FEE_BANNER_LEAD)).toBeTruthy();
+
+    withBanner.unmount();
+    stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
+    mount("institusi-contoh", null);
+
+    await screen.findByText(PUBLISHED_COMPETITION.title);
+    expect(screen.queryByText(FEE_BANNER_LEAD)).toBeNull();
   });
 });
