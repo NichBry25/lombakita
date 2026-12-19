@@ -165,6 +165,13 @@ describe("a status pill that is a link", () => {
     expect(body).toMatch(/text-decoration:\s*underline\s*;/);
   });
 
+  it("carries a hit area of the touch target height", () => {
+    const body = findRuleBody("a.status-badge::after");
+
+    expect(body, "globals.css has no rule for a.status-badge::after").not.toBeNull();
+    expect(body).toMatch(/block-size:\s*var\(--touch-target\)\s*;/);
+  });
+
   it("removes no focus ring", () => {
     const linkPillRules = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((rule) =>
       rule[1]!.includes("a.status-badge"),

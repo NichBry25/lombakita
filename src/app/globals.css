@@ -1495,7 +1495,8 @@ svg {
   text-underline-offset: 4px;
 }
 
-/* Pills. A pill is a label and never presses: a pressable one is a chip, a button or a link. */
+/* Pills. A pill is a label and never presses: a pressable one is a chip, a button or a link. The one
+   exception is a pill rendered as a link (a.status-badge), which presses and carries a 44 px hit area. */
 .status-badge {
   --pill-pad-start: var(--space-3);
 
@@ -1617,9 +1618,20 @@ svg {
   padding-inline: var(--space-2);
 }
 
-/* A status pill that is a link keeps the pill's own ink and shows no underline until it is hovered. */
+/* A status pill that is a link keeps the pill's own ink and shows no underline until it is hovered.
+   Its press area is an invisible band taller than the pill, the same shape the topic chips use. */
 a.status-badge {
+  position: relative;
   text-decoration: none;
+}
+
+a.status-badge::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
 }
 
 a.status-badge:hover {
