@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { useState } from "react";
+import { createRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -118,6 +118,13 @@ function ControlledDateField({
 
 const clearButtonNamed = (name: string) => screen.queryAllByRole("button", { name });
 
+// jsdom never sets badInput, so a partly typed date is stood in for by a validity the test owns.
+function stubBadInput(input: HTMLInputElement, badInput: boolean) {
+  const validity = { badInput };
+  Object.defineProperty(input, "validity", { configurable: true, get: () => validity });
+  return validity;
+}
+
 describe("the clear button of a date or time field", () => {
   it("shows no clear button on an empty date field and one after a date is typed", () => {
     render(<ControlledDateField initialValue="" />);
@@ -194,5 +201,75 @@ describe("the clear button of a date or time field", () => {
 
     expect(firstInput.value).toBe("");
     expect(secondInput.value).toBe("2027-02-09");
+  });
+
+  it("shows the button after one typed segment of an empty date field", () => {
+    render(<ControlledDateField initialValue="" />);
+    const input = screen.getByLabelText("Tanggal acara") as HTMLInputElement;
+    const validity = stubBadInput(input, true);
+
+    fireEvent.keyUp(input);
+
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(1);
+
+    validity.badInput = false;
+    fireEvent.blur(input);
+
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(0);
+  });
+
+  it("clears a partly typed date", () => {
+    render(<ControlledDateField initialValue="" />);
+    const input = screen.getByLabelText("Tanggal acara") as HTMLInputElement;
+    const validity = stubBadInput(input, true);
+    const onInputEvent = vi.fn();
+    input.addEventListener("input", onInputEvent);
+    fireEvent.keyUp(input);
+
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan tanggal" }));
+
+    expect(onInputEvent).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe("");
+    validity.badInput = false;
+    fireEvent.input(input);
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(0);
+  });
+
+  it("hides the button when the parent empties a controlled field", () => {
+    const { rerender } = render(
+      <FormInput type="date" aria-label="Tanggal acara" value="2027-01-05" onChange={vi.fn()} />,
+    );
+
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(1);
+
+    rerender(<FormInput type="date" aria-label="Tanggal acara" value="" onChange={vi.fn()} />);
+
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(0);
+  });
+
+  it("reserves room only while the button shows", () => {
+    render(<ControlledDateField initialValue="" />);
+    const input = screen.getByLabelText("Tanggal acara");
+    const wrapper = input.parentElement!;
+
+    expect(wrapper.hasAttribute("data-clear-shown")).toBe(false);
+
+    fireEvent.change(input, { target: { value: "2027-01-05" } });
+
+    expect(wrapper.getAttribute("data-clear-shown")).toBe("true");
+  });
+
+  it("hands the input to the caller's ref", () => {
+    const callbackRef = vi.fn();
+    const objectRef = createRef<HTMLInputElement>();
+    render(
+      <>
+        <FormInput type="date" aria-label="Mulai" ref={callbackRef} />
+        <FormInput type="date" aria-label="Selesai" ref={objectRef} />
+      </>,
+    );
+
+    expect(callbackRef).toHaveBeenCalledWith(screen.getByLabelText("Mulai"));
+    expect(objectRef.current).toBe(screen.getByLabelText("Selesai"));
   });
 });

@@ -39,4 +39,27 @@ describe("the skip link and the clear button styles", () => {
     expect(buttonBody, "globals.css has no rule for the clear button").not.toBeNull();
     expect(buttonBody).toMatch(/position:\s*absolute;/);
   });
+
+  it("reserves the end padding only while the clear button shows", () => {
+    const stylesheet = readStylesheet();
+
+    const shownBody = findRuleBody(
+      stylesheet,
+      '.form-input-clear-wrap[data-clear-shown="true"] .form-input-clear-input',
+    );
+    const alwaysBody = findRuleBody(stylesheet, ".form-input-clear-wrap .form-input-clear-input");
+
+    expect(
+      shownBody,
+      "globals.css has no rule for the padding while the button shows",
+    ).not.toBeNull();
+    expect(shownBody).toContain("padding-inline-end: calc(var(--touch-target) + var(--space-2))");
+    expect(alwaysBody).toBeNull();
+  });
+
+  it("gives the time column room for the clear button", () => {
+    const tokens = fs.readFileSync(path.join(process.cwd(), "src/styles/brand-tokens.css"), "utf8");
+
+    expect(tokens).toContain("--edit-time-width: 10rem;");
+  });
 });

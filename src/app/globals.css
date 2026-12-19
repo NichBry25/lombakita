@@ -1341,7 +1341,7 @@ svg {
   display: block;
 }
 
-.form-input-clear-wrap .form-input-clear-input {
+.form-input-clear-wrap[data-clear-shown="true"] .form-input-clear-input {
   padding-inline-end: calc(var(--touch-target) + var(--space-2));
 }
 
@@ -4568,6 +4568,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   transform: translateX(0) scale(0);
 }
 
+.form-input-clear-wrap .ui-icon-button[data-tooltip]::after {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  transform: translateX(0) scale(0);
+}
+
 .ui-icon-button[data-tooltip]:hover::after,
 .ui-icon-button[data-tooltip]:focus-visible::after {
   opacity: 1;
@@ -4579,6 +4585,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 .site-header .ui-icon-button[data-tooltip]:hover::after,
 .site-header .ui-icon-button[data-tooltip]:focus-visible::after {
+  transform: translateX(0) scale(1);
+}
+
+.form-input-clear-wrap .ui-icon-button[data-tooltip]:hover::after,
+.form-input-clear-wrap .ui-icon-button[data-tooltip]:focus-visible::after {
   transform: translateX(0) scale(1);
 }
 

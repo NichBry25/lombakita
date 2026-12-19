@@ -5,10 +5,13 @@ import type {
   ChangeEvent,
   ComponentProps,
   CSSProperties,
+  FocusEvent,
   InputEvent,
   InputHTMLAttributes,
+  KeyboardEvent,
   LabelHTMLAttributes,
   ReactNode,
+  Ref,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
@@ -123,34 +126,74 @@ function readTypedContent(input: HTMLInputElement): TypedContent {
   return { isFilled: input.value !== "", hasBadInput: input.validity.badInput };
 }
 
-type ClearableDateInputProps = ComponentProps<"input"> & { type: ClearableInputType };
+// Returning the previous object keeps a re-read of unchanged content from rendering again.
+function keepIfUnchanged(next: TypedContent) {
+  return (previous: TypedContent) =>
+    previous.isFilled === next.isFilled && previous.hasBadInput === next.hasBadInput
+      ? previous
+      : next;
+}
+
+function assignRef(ref: Ref<HTMLInputElement> | undefined, input: HTMLInputElement | null) {
+  if (typeof ref === "function") {
+    ref(input);
+  } else if (ref) {
+    ref.current = input;
+  }
+}
+
+type ClearableTemporalInputProps = ComponentProps<"input"> & { type: ClearableInputType };
 
 // A browser date or time field cannot always be blanked from the keyboard, and a partly cleared
 // one looks filled while its value is empty, so the field carries its own clear button.
-function ClearableDateInput({
+function ClearableTemporalInput({
   type,
   className,
   value,
+  ref: callerRef,
   onInput,
   onChange,
+  onKeyUp,
+  onBlur,
   ...inputProps
-}: ClearableDateInputProps) {
+}: ClearableTemporalInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [typedContent, setTypedContent] = useState<TypedContent>(NO_TYPED_CONTENT);
 
-  const attachInput = useCallback((input: HTMLInputElement | null) => {
-    inputRef.current = input;
-    if (input) setTypedContent(readTypedContent(input));
+  const rememberTypedContent = useCallback((input: HTMLInputElement) => {
+    setTypedContent(keepIfUnchanged(readTypedContent(input)));
   }, []);
 
+  // The caller's ref gets the input too, because this component's own ref would replace it.
+  const attachInput = useCallback(
+    (input: HTMLInputElement | null) => {
+      inputRef.current = input;
+      assignRef(callerRef, input);
+      if (input) rememberTypedContent(input);
+    },
+    [callerRef, rememberTypedContent],
+  );
+
   function handleInput(event: InputEvent<HTMLInputElement>) {
-    setTypedContent(readTypedContent(event.currentTarget));
+    rememberTypedContent(event.currentTarget);
     onInput?.(event);
   }
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    setTypedContent(readTypedContent(event.currentTarget));
+    rememberTypedContent(event.currentTarget);
     onChange?.(event);
+  }
+
+  // Typing one segment into an empty date field fires no input or change event while the value
+  // stays empty, so the key and the leaving of the field are read as well.
+  function handleKeyUp(event: KeyboardEvent<HTMLInputElement>) {
+    rememberTypedContent(event.currentTarget);
+    onKeyUp?.(event);
+  }
+
+  function handleBlur(event: FocusEvent<HTMLInputElement>) {
+    rememberTypedContent(event.currentTarget);
+    onBlur?.(event);
   }
 
   const isControlled = value !== undefined;
@@ -165,7 +208,7 @@ function ClearableDateInput({
   }
 
   return (
-    <span className="form-input-clear-wrap">
+    <span className="form-input-clear-wrap" data-clear-shown={showsAnything ? "true" : undefined}>
       <input
         {...inputProps}
         ref={attachInput}
@@ -173,6 +216,8 @@ function ClearableDateInput({
         value={value}
         onInput={handleInput}
         onChange={handleChange}
+        onKeyUp={handleKeyUp}
+        onBlur={handleBlur}
         className={joinClassNames("form-input", "form-input-clear-input", className)}
       />
       {showsAnything ? (
@@ -192,7 +237,7 @@ function ClearableDateInput({
 export function FormInput({ className, readOnly, ...inputProps }: ComponentProps<"input">) {
   const { type, disabled } = inputProps;
   if (isClearableInputType(type) && !readOnly && !disabled) {
-    return <ClearableDateInput {...inputProps} type={type} className={className} />;
+    return <ClearableTemporalInput {...inputProps} type={type} className={className} />;
   }
   const input = (
     <input
