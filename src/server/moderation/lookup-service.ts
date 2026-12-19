@@ -1,5 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
+import { startsWithPattern } from "@/server/db/like-pattern";
 import { competitions, institutions, users } from "@/server/db/schema";
 import type { InstitutionVerificationStatus } from "@/server/db/schema";
 import type { AppRole } from "@/lib/access/roles";
@@ -71,6 +72,40 @@ export const lookupUserByEmail = async (
     .limit(1);
 
   return row ?? null;
+};
+
+export type SuggestedUser = {
+  email: string;
+  name: string | null;
+  username: string;
+};
+
+const SUGGESTION_MIN_LETTERS = 3;
+// The longest an email address can be, so a longer text can match no account.
+const SUGGESTION_MAX_LETTERS = 320;
+const SUGGESTION_LIMIT = 10;
+
+// Users whose email or username starts with the typed text, for the support search suggestions.
+// De-identified accounts are left out, and a lookup by their full email still finds them.
+export const suggestUsersByPrefix = async (
+  text: string,
+  db: Database = getDb(),
+): Promise<SuggestedUser[]> => {
+  const typed = text.trim();
+  if (typed.length < SUGGESTION_MIN_LETTERS || typed.length > SUGGESTION_MAX_LETTERS) return [];
+
+  const pattern = startsWithPattern(typed.toLowerCase());
+  return db
+    .select({ email: users.email, name: users.name, username: users.username })
+    .from(users)
+    .where(
+      and(
+        or(sql`lower(${users.email}) LIKE ${pattern}`, sql`lower(${users.username}) LIKE ${pattern}`),
+        ne(users.status, "deactivated"),
+      ),
+    )
+    .orderBy(users.email)
+    .limit(SUGGESTION_LIMIT);
 };
 
 // Support lookup by institution slug. Owner identity resolved via the earliest active

@@ -53,6 +53,53 @@ describe("SearchSuggest", () => {
     }).toEqual({ hiddenAtOneLetter: true, hiddenAtTwo: false, expanded: "true", shown: 8 });
   });
 
+  it("opens from the given letters and shows at most the given suggestions", () => {
+    const twelve: SearchSuggestion[] = Array.from({ length: 12 }, (_, index) => ({
+      id: `a${index}`,
+      kind: "Akun",
+      label: `akun${index}@example.test`,
+    }));
+    render(
+      <SearchSuggest
+        label="Cari akun"
+        value="bu"
+        onValueChange={() => {}}
+        suggestions={twelve}
+        onSearch={() => {}}
+        onPick={() => {}}
+        onClear={() => {}}
+        minLetters={3}
+        maxSuggestions={10}
+      />,
+    );
+    const input = screen.getByRole("combobox", { name: "Cari akun" });
+    const listbox = () => screen.getByRole("listbox", { hidden: true });
+
+    fireEvent.focus(input);
+    const hiddenAtTwo = listbox().hidden;
+    cleanup();
+    render(
+      <SearchSuggest
+        label="Cari akun"
+        value="bud"
+        onValueChange={() => {}}
+        suggestions={twelve}
+        onSearch={() => {}}
+        onPick={() => {}}
+        onClear={() => {}}
+        minLetters={3}
+        maxSuggestions={10}
+      />,
+    );
+    fireEvent.focus(screen.getByRole("combobox", { name: "Cari akun" }));
+
+    expect({
+      hiddenAtTwo,
+      hiddenAtThree: listbox().hidden,
+      shown: within(listbox()).getAllByRole("option").length,
+    }).toEqual({ hiddenAtTwo: true, hiddenAtThree: false, shown: 10 });
+  });
+
   it("picks the suggestion chosen with the arrow keys on Enter, and searches the text otherwise", () => {
     const onPick = vi.fn();
     const onSearch = vi.fn();

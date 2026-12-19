@@ -293,6 +293,8 @@ export const users = pgTable(
   },
   (table) => [
     uniqueIndex("users_username_unique_idx").on(table.username),
+    index("users_email_lower_prefix_idx").on(sql`lower(${table.email}) text_pattern_ops`),
+    index("users_username_lower_prefix_idx").on(sql`lower(${table.username}) text_pattern_ops`),
     check(
       "users_one_verified_role_chk",
       sql`${table.candidateVerifiedAt} IS NOT NULL OR ${table.recruiterVerifiedAt} IS NOT NULL`,

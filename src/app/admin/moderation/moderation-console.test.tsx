@@ -19,7 +19,7 @@
 // would leave those assertions measuring the stub.
 
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { ParticipantRemovalLogItem } from "@/components/admin/competition-removal-log";
 import { ModerationConsole } from "./moderation-console";
@@ -130,6 +130,7 @@ const sent: SentRequest[] = [];
 let lookedUpUser: ConsoleUser = userFixture();
 let lookedUpInstitution: ConsoleInstitution = institutionFixture();
 let lookupResponse: (() => Response) | null = null;
+let suggestedUsers: { email: string; name: string | null; username: string }[] = [];
 let competitionLookupResponse: (url: string) => Response = () =>
   jsonResponse({ competition: competitionFixture() });
 let removalLogResponse: (url: string) => Response = () =>
@@ -152,6 +153,10 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     method: init?.method ?? "GET",
     body: rawBody === null ? null : JSON.parse(rawBody),
   });
+
+  if (url.startsWith("/api/platform-ops/users/suggestions")) {
+    return jsonResponse({ suggestions: suggestedUsers });
+  }
 
   if (url.startsWith("/api/platform-ops/users/lookup")) {
     return lookupResponse === null ? jsonResponse({ user: lookedUpUser }) : lookupResponse();
@@ -184,6 +189,7 @@ afterEach(() => {
   lookedUpUser = userFixture();
   lookedUpInstitution = institutionFixture();
   lookupResponse = null;
+  suggestedUsers = [];
   competitionLookupResponse = () => jsonResponse({ competition: competitionFixture() });
   removalLogResponse = () => jsonResponse({ removals: [], hasMore: false, page: 1 });
   actionResponse = () => jsonResponse({});
@@ -234,7 +240,7 @@ const lookUp = async (user: ConsoleUser) => {
   renderConsole();
 
   const panel = within(showUserPanel());
-  fireEvent.change(panel.getByLabelText(/^Email(?: \* \(wajib\)| \(opsional\))?$/), {
+  fireEvent.change(panel.getByRole("combobox", { name: "Email atau username" }), {
     target: { value: user.email },
   });
   fireEvent.click(panel.getByRole("button", { name: "Cari" }));
@@ -279,15 +285,143 @@ describe("the search cards", () => {
   it("runs the user lookup when the email form is submitted with Enter", async () => {
     lookedUpUser = userFixture();
     renderConsole();
-    const emailField = within(showUserPanel()).getByLabelText(
-      /^Email(?: \* \(wajib\)| \(opsional\))?$/,
-    );
+    const emailField = within(showUserPanel()).getByRole("combobox", {
+      name: "Email atau username",
+    });
     fireEvent.change(emailField, { target: { value: lookedUpUser.email } });
 
     fireEvent.submit(emailField.closest("form") as HTMLFormElement);
 
     await screen.findByText(lookedUpUser.name as string);
     expect(emailField.closest("form")?.getAttribute("role")).toBe("search");
+  });
+});
+
+const BUDI_SUGGESTION = {
+  email: "budi.santoso@example.test",
+  name: "Budi Santoso",
+  username: "budi_s",
+};
+const SUGGESTIONS_URL_START = "/api/platform-ops/users/suggestions";
+const LOOKUP_URL_START = "/api/platform-ops/users/lookup";
+
+const userField = (): HTMLInputElement =>
+  screen.getByRole("combobox", { name: "Email atau username" }) as HTMLInputElement;
+
+const typeInUserField = (text: string) => {
+  fireEvent.change(userField(), { target: { value: text } });
+};
+
+const requestUrlsStartingWith = (start: string): string[] =>
+  sent.filter((request) => request.url.startsWith(start)).map((request) => request.url);
+
+const waitRealMilliseconds = (milliseconds: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, milliseconds));
+  });
+
+const optionParts = (option: HTMLElement) => ({
+  kind: option.querySelector(".search-suggest-kind")?.textContent,
+  label: option.querySelector(".search-suggest-label")?.textContent,
+  detail: option.querySelector(".search-suggest-detail")?.textContent ?? null,
+});
+
+const pickBudiFromSuggestions = async () => {
+  suggestedUsers = [BUDI_SUGGESTION];
+  lookedUpUser = userFixture({
+    email: BUDI_SUGGESTION.email,
+    name: BUDI_SUGGESTION.name,
+    username: BUDI_SUGGESTION.username,
+    recruiterVerificationTier: "verified",
+  });
+  renderConsole();
+  showUserPanel();
+  typeInUserField("bud");
+  const [option] = await screen.findAllByRole("option");
+  fireEvent.click(option as HTMLElement);
+  await screen.findByText(BUDI_SUGGESTION.name);
+};
+
+describe("the user suggestions", () => {
+  it("labels the field Email atau username", () => {
+    renderConsole();
+    showUserPanel();
+
+    expect(userField().getAttribute("placeholder")).toBe("nama@email.com atau username");
+  });
+
+  it("shows the email with the name and username under it", async () => {
+    suggestedUsers = [
+      BUDI_SUGGESTION,
+      { email: "siti@example.test", name: null, username: "siti_r" },
+      { email: "rina@example.test", name: "", username: "rina_k" },
+    ];
+    renderConsole();
+    showUserPanel();
+
+    typeInUserField("bud");
+    const options = await screen.findAllByRole("option");
+
+    expect(options.map(optionParts)).toEqual([
+      { kind: "Akun", label: "budi.santoso@example.test", detail: "Budi Santoso · budi_s" },
+      { kind: "Akun", label: "siti@example.test", detail: "siti_r" },
+      { kind: "Akun", label: "rina@example.test", detail: "rina_k" },
+    ]);
+  });
+
+  it("lists at most 10 suggestions from 3 letters, and none under 3", async () => {
+    suggestedUsers = Array.from({ length: 12 }, (_, index) => ({
+      email: `akun${index}@example.test`,
+      name: null,
+      username: `akun_${index}`,
+    }));
+    renderConsole();
+    showUserPanel();
+
+    typeInUserField("bu");
+    await waitRealMilliseconds(350);
+    const hiddenAtTwoLetters = screen.getByRole("listbox", { hidden: true }).hidden;
+    const requestsAtTwoLetters = requestUrlsStartingWith(SUGGESTIONS_URL_START);
+    typeInUserField("bud");
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(10));
+
+    expect({
+      hiddenAtTwoLetters,
+      requestsAtTwoLetters,
+      requestsAtThreeLetters: requestUrlsStartingWith(SUGGESTIONS_URL_START),
+    }).toEqual({
+      hiddenAtTwoLetters: true,
+      requestsAtTwoLetters: [],
+      requestsAtThreeLetters: ["/api/platform-ops/users/suggestions?q=bud"],
+    });
+  });
+
+  it("opens the picked user, not the typed text", async () => {
+    await pickBudiFromSuggestions();
+
+    await waitFor(() =>
+      expect(requestUrlsStartingWith(LOOKUP_URL_START)).toEqual([
+        "/api/platform-ops/users/lookup?email=budi.santoso%40example.test",
+      ]),
+    );
+    expect(userField().value).toBe("budi.santoso@example.test");
+  });
+
+  it("looks the shown account up again after an action, not the field", async () => {
+    await pickBudiFromSuggestions();
+    typeInUserField("other");
+    actionResponse = () => jsonResponse({ changed: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Naikkan ke tingkat penuh" }));
+    fireEvent.click(screen.getByRole("button", { name: "Naikkan" }));
+    await waitFor(() => {
+      expect(screen.getByText("Tingkat rekruter dinaikkan.")).toBeTruthy();
+    });
+    await waitFor(() => expect(requestUrlsStartingWith(LOOKUP_URL_START)).toHaveLength(2));
+
+    const lookups = requestUrlsStartingWith(LOOKUP_URL_START);
+    expect(lookups.at(-1)).toBe("/api/platform-ops/users/lookup?email=budi.santoso%40example.test");
+    expect(lookups).not.toContain("/api/platform-ops/users/lookup?email=other");
   });
 });
 
@@ -634,7 +768,7 @@ describe("what the console tells the operator when a lookup or an institution ac
     renderConsole();
 
     const panel = within(showUserPanel());
-    fireEvent.change(panel.getByLabelText(/^Email(?: \* \(wajib\)| \(opsional\))?$/), {
+    fireEvent.change(panel.getByRole("combobox", { name: "Email atau username" }), {
       target: { value: "nobody@example.test" },
     });
     fireEvent.click(panel.getByRole("button", { name: "Cari" }));
@@ -967,7 +1101,7 @@ describe("the search tabs", () => {
     openTab("Pengguna");
     expect(screen.getByText("Bela Rahma")).toBeTruthy();
     expect(
-      (screen.getByLabelText(/^Email(?: \* \(wajib\)| \(opsional\))?$/) as HTMLInputElement).value,
+      (screen.getByRole("combobox", { name: "Email atau username" }) as HTMLInputElement).value,
     ).toBe("target@example.test");
   });
 });
