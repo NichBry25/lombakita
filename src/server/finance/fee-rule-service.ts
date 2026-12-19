@@ -2,9 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/fee-rule-service");
 
-import { and, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
-import { financeFeeRules, institutions, type FinanceFeeRuleRecord } from "@/server/db/schema";
+import {
+  financeFeeRuleCancellations,
+  financeFeeRules,
+  institutions,
+  type FinanceFeeRuleRecord,
+} from "@/server/db/schema";
 import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
@@ -50,7 +55,8 @@ export class FeeRuleError extends Error {
  * An institution-scoped rule beats the global default (`institution_id IS NULL`) whenever both are
  * in force, and among rules of the same scope the one that started most recently wins. Overlapping
  * windows are therefore resolved rather than rejected: a rule written today to start tomorrow
- * simply takes over tomorrow, without anyone having to close the previous one first.
+ * simply takes over tomorrow, without anyone having to close the previous one first. A cancelled
+ * rule is never in force.
  *
  * Returns null when nothing is in force. That is a real state — no commercial rate is seeded — and
  * the caller decides what it means rather than being handed a fabricated default.
@@ -68,6 +74,12 @@ export const resolveFeeRule = async (
         or(eq(financeFeeRules.institutionId, institutionId), isNull(financeFeeRules.institutionId)),
         lte(financeFeeRules.effectiveFrom, at),
         or(isNull(financeFeeRules.effectiveTo), gt(financeFeeRules.effectiveTo, at)),
+        notExists(
+          db
+            .select({ feeRuleId: financeFeeRuleCancellations.feeRuleId })
+            .from(financeFeeRuleCancellations)
+            .where(eq(financeFeeRuleCancellations.feeRuleId, financeFeeRules.id)),
+        ),
       ),
     )
     // Institution-scoped first (NULL institution_id sorts last), then most recently effective. Two
@@ -253,6 +265,7 @@ export const createFeeRule = async (
         maximumFeeAmount: input.maximumFeeAmount,
         effectiveFrom: input.effectiveFrom,
         effectiveTo: input.effectiveTo,
+        asksConsent: true,
       })
       .returning();
 
@@ -284,10 +297,14 @@ export const createFeeRule = async (
 export type FeeRuleListEntry = FinanceFeeRuleRecord & {
   institutionSlug: string | null;
   institutionName: string | null;
+  cancelledAt: Date | null;
 };
 
 /**
  * Every fee rule, newest effective window first, with the institution each names.
+ *
+ * A cancelled rule stays in the list, marked by its cancellation instant, so a caller can show it
+ * as cancelled and leave it out of the rules in force.
  *
  * Unscoped by design: this is the platform-wide pricing surface, reached only through the
  * `finance_ops` gate, and an operator setting a global rate has to see the institution-scoped rules
@@ -299,14 +316,20 @@ export const listFeeRules = async (db: Database = getDb()): Promise<FeeRuleListE
       rule: financeFeeRules,
       institutionSlug: institutions.slug,
       institutionName: institutions.displayName,
+      cancelledAt: financeFeeRuleCancellations.cancelledAt,
     })
     .from(financeFeeRules)
     .leftJoin(institutions, eq(institutions.id, financeFeeRules.institutionId))
+    .leftJoin(
+      financeFeeRuleCancellations,
+      eq(financeFeeRuleCancellations.feeRuleId, financeFeeRules.id),
+    )
     .orderBy(desc(financeFeeRules.effectiveFrom), desc(financeFeeRules.createdAt));
 
   return rows.map((row) => ({
     ...row.rule,
     institutionSlug: row.institutionSlug,
     institutionName: row.institutionName,
+    cancelledAt: row.cancelledAt,
   }));
 };

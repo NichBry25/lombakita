@@ -49,6 +49,10 @@ export function ChargingReadinessPanel({
       what: "Tarif layanan Lombakita belum dikonfigurasi.",
       action: <span className="muted-copy">Hubungi tim Lombakita.</span>,
     },
+    fee_rule_consent_missing: {
+      what: "Ada lomba berbayar yang menunggu persetujuan biaya layanan baru.",
+      action: <Link href={`${base}/competitions`}>Buka daftar lomba</Link>,
+    },
   };
 
   // The title row stays one line and says in the same breath that nothing was taken down. The

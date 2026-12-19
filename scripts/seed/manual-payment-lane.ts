@@ -59,8 +59,8 @@ export const seedManualPaymentLane = async (
   // what any other tenant resolves.
   await sql`
     INSERT INTO finance_fee_rules (id, institution_id, currency, basis_points, flat_amount,
-      effective_from)
-    VALUES ('seed-feerule-default', 'seed-inst-a', 'IDR', 250, 0, ${d(-90)})
+      effective_from, asks_consent)
+    VALUES ('seed-feerule-default', 'seed-inst-a', 'IDR', 250, 0, ${d(-90)}, false)
     ON CONFLICT (id) DO NOTHING
   `;
 
@@ -142,8 +142,8 @@ export const seedManualPaymentLane = async (
   // symptom, whereas two tenants sharing "1370012345678" would leak silently.
   await sql`
     INSERT INTO finance_fee_rules (id, institution_id, currency, basis_points, flat_amount,
-      effective_from)
-    VALUES ('seed-feerule-d', 'seed-inst-d', 'IDR', 250, 0, ${d(-60)})
+      effective_from, asks_consent)
+    VALUES ('seed-feerule-d', 'seed-inst-d', 'IDR', 250, 0, ${d(-60)}, false)
     ON CONFLICT (id) DO NOTHING
   `;
   await sql`
@@ -264,8 +264,8 @@ export const seedManualPaymentLane = async (
   // instead of reading the accrual's own snapshot would show 2,5% here and be wrong.
   await sql`
     INSERT INTO finance_fee_rules (id, institution_id, currency, basis_points, flat_amount,
-      effective_from, effective_to)
-    VALUES ('seed-feerule-retired', 'seed-inst-a', 'IDR', 500, 0, ${d(-365)}, ${d(-120)})
+      effective_from, effective_to, asks_consent)
+    VALUES ('seed-feerule-retired', 'seed-inst-a', 'IDR', 500, 0, ${d(-365)}, ${d(-120)}, false)
     ON CONFLICT (id) DO NOTHING
   `;
   await sql`

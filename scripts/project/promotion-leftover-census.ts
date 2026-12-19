@@ -181,6 +181,8 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   blocks("money", "finance_payment_events", "actor_user_id"),
   blocks("money", "finance_fee_disclosure_acknowledgements", "acknowledged_by_user_id"),
   blocks("money", "host_check_fee_consents", "consented_by_user_id"),
+  blocks("money", "finance_fee_rule_consents", "consented_by_user_id"),
+  blocks("money", "finance_fee_rule_cancellations", "cancelled_by_user_id"),
 
   blocks("moderation history", "platform_ops_notes", "target_user_id"),
   blocks("moderation history", "platform_ops_notes", "created_by_id"),

@@ -92,6 +92,8 @@ describe("the derived Postgres population", () => {
       blockingForeignKeys().map((key) => `${key.sourceTable}.${key.sourceColumns.join("+")}`),
     ).toEqual([
       "finance_fee_disclosure_acknowledgements.acknowledged_by_user_id",
+      "finance_fee_rule_cancellations.cancelled_by_user_id",
+      "finance_fee_rule_consents.consented_by_user_id",
       "finance_manual_payment_proof_attempts.submitted_by_user_id",
       "finance_manual_payment_proof_attempts.reviewer_user_id",
       "finance_manual_payment_proofs.submitted_by_user_id",
@@ -323,6 +325,8 @@ describe("the rulings cover the derived population", () => {
       // the reminder that "holds no personal data" and "can be deleted" are different questions.
       "finance_payments",
       "finance_fee_disclosure_acknowledgements",
+      "finance_fee_rule_consents",
+      "finance_fee_rule_cancellations",
       "host_check_fee_consents",
     ]);
   });
@@ -444,6 +448,8 @@ describe("the rendered enumeration", () => {
         "competition_saves",
         "competition_topics",
         "finance_fee_disclosure_acknowledgements",
+        "finance_fee_rule_cancellations",
+        "finance_fee_rule_consents",
         "finance_fee_rules",
         "finance_payments",
         "host_check_fee_consents",

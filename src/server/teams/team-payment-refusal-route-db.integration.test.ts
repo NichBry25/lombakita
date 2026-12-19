@@ -95,7 +95,7 @@ const seedCandidate = async (tx: Tx, label: string): Promise<string> => {
 
 const seedFormingTeamOfPaidCompetition = async (
   tx: Tx,
-  { withFeeRule }: { withFeeRule: boolean },
+  { withFeeRule, asksConsent = false }: { withFeeRule: boolean; asksConsent?: boolean },
 ): Promise<{
   captainUserId: string;
   memberUserId: string;
@@ -131,6 +131,7 @@ const seedFormingTeamOfPaidCompetition = async (
       basisPoints: 250,
       flatAmount: 0,
       effectiveFrom: new Date(Date.now() - 30 * DAY_MS),
+      asksConsent,
     });
   }
 
@@ -241,6 +242,33 @@ describe.skipIf(skipWithoutDatabase)(
         ).toHaveLength(0);
         const { captainUserId, memberUserId, competitionId, teamId } =
           await seedFormingTeamOfPaidCompetition(tx, { withFeeRule: false });
+
+        const { status, body } = await registerTeamViaRoute(
+          tx,
+          captainUserId,
+          competitionId,
+          teamId,
+        );
+
+        expect(status).toBe(409);
+        expect(body).toEqual({
+          error: {
+            code: "registration_payment_unavailable",
+            message: "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+          },
+        });
+        expect(
+          await registeredStudentIds(tx, competitionId, [captainUserId, memberUserId]),
+        ).toHaveLength(0);
+        expect(await teamStatus(tx, teamId)).toBe("forming");
+        expect(await paymentsPaidBy(tx, captainUserId)).toHaveLength(0);
+      });
+    });
+
+    it("answers 409 and leaves the team forming under an asking rule nobody has consented to", async () => {
+      await inRollback(async (tx) => {
+        const { captainUserId, memberUserId, competitionId, teamId } =
+          await seedFormingTeamOfPaidCompetition(tx, { withFeeRule: true, asksConsent: true });
 
         const { status, body } = await registerTeamViaRoute(
           tx,

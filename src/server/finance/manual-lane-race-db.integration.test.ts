@@ -349,8 +349,8 @@ const seedCommittedFixture = async (): Promise<RaceFixture> => {
     returning id`;
 
   const [feeRule] = await control.sql<{ id: string }[]>`
-    insert into finance_fee_rules (institution_id, currency, basis_points, flat_amount, effective_from)
-    values (${institution!.id}, 'IDR', 250, 0, ${FEE_RULE_FROM.toISOString()})
+    insert into finance_fee_rules (institution_id, currency, basis_points, flat_amount, effective_from, asks_consent)
+    values (${institution!.id}, 'IDR', 250, 0, ${FEE_RULE_FROM.toISOString()}, false)
     returning id`;
 
   const [payment] = await control.sql<{ id: string }[]>`

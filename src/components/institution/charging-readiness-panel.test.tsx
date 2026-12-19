@@ -55,6 +55,22 @@ describe("ChargingReadinessPanel", () => {
     expect(screen.queryByText(STAFF_LINE)).toBeNull();
   });
 
+  it("names the lomba waiting for consent and links the lomba list", () => {
+    render(
+      <ChargingReadinessPanel
+        blockers={["fee_rule_consent_missing"]}
+        institutionSlug={SLUG}
+        viewerIsOwner
+      />,
+    );
+
+    expect(
+      screen.getByText(/Ada lomba berbayar yang menunggu persetujuan biaya layanan baru\./),
+    ).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Buka daftar lomba" });
+    expect(link.getAttribute("href")).toBe(`/institution/${SLUG}/competitions`);
+  });
+
   it("folds the reasons closed under a one-line title that says nothing was taken down", () => {
     const { container } = render(
       <ChargingReadinessPanel

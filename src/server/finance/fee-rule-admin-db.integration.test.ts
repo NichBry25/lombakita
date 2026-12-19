@@ -157,6 +157,26 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
     });
   });
 
+  it("records a new rule that asks for consent", async () => {
+    await inRollback(async (tx) => {
+      const actorUserId = await seedOperator(tx);
+      const institutionId = await seedInstitution(tx);
+
+      const created = await createFeeRule(
+        actorUserId,
+        { ...baseInput, institutionId },
+        tx as unknown as Database,
+      );
+
+      const [stored] = await tx
+        .select({ asksConsent: financeFeeRules.asksConsent })
+        .from(financeFeeRules)
+        .where(eq(financeFeeRules.id, created.id));
+
+      expect(stored?.asksConsent).toBe(true);
+    });
+  });
+
   it("REFUSES a rule whose clamp resolves to the full gross, writing neither rule nor audit", async () => {
     await inRollback(async (tx) => {
       const actorUserId = await seedOperator(tx);

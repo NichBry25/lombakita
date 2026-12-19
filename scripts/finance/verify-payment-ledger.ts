@@ -104,8 +104,8 @@ const main = async (): Promise<void> => {
     const rule = oneRow(
       await client<{ id: string }[]>`
         INSERT INTO finance_fee_rules
-          (institution_id, currency, basis_points, flat_amount, effective_from)
-        VALUES (NULL, 'IDR', 250, 0, ${iso(LAST_MONTH)}) RETURNING id`,
+          (institution_id, currency, basis_points, flat_amount, effective_from, asks_consent)
+        VALUES (NULL, 'IDR', 250, 0, ${iso(LAST_MONTH)}, false) RETURNING id`,
       "fee rule",
     );
     created.feeRules.push(rule.id);

@@ -149,6 +149,7 @@ const plantFeeRule = async (tx: Tx): Promise<string> => {
     basis_points: 250,
     flat_amount: 0,
     effective_from: new Date(Date.now() - 30 * DAY_MS).toISOString(),
+    asks_consent: false,
   });
   return String(row.id);
 };

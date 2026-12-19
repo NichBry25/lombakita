@@ -17,6 +17,8 @@ const makeRule = (overrides: Partial<FeeRuleListEntry>): FeeRuleListEntry => ({
   effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
   effectiveTo: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  asksConsent: false,
+  cancelledAt: null,
   ...overrides,
 });
 

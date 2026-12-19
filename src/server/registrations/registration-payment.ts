@@ -89,7 +89,7 @@ export const loadRegistrationPricing = async (
   return loadCabangPricing(competitionId, categoryId, at, db);
 };
 
-// The codes of the three refusals that mean the organiser is not ready to take money yet. Any other
+// The codes of the four refusals that mean the organiser is not ready to take money yet. Any other
 // failure is a platform fault, so it surfaces as the unexpected error it is.
 const organiserRefusalCodeOf = (error: unknown): string | null => {
   if (error instanceof CompetitionError && error.code === "competition_institution_not_verified") {
@@ -99,6 +99,9 @@ const organiserRefusalCodeOf = (error: unknown): string | null => {
     return error.code;
   }
   if (error instanceof PaymentError && error.code === "payment_fee_rule_not_found") {
+    return error.code;
+  }
+  if (error instanceof PaymentError && error.code === "payment_fee_consent_missing") {
     return error.code;
   }
   return null;
@@ -117,9 +120,10 @@ const organiserRefusalCodeOf = (error: unknown): string | null => {
  * deadline this candidate was already given. The one later change is the lift of a freeze, which
  * moves a running deadline later by the length of the freeze (payment-deadline-extension.ts).
  *
- * The three refusals that mean the organiser cannot take money (the institution is unverified, it
- * has published no account, no fee rule is in force) collapse to ONE candidate-facing code. All
- * three mean the same thing to the person registering: this organiser cannot take payment right
+ * The four refusals that mean the organiser cannot take money (the institution is unverified, it
+ * has published no account, no fee rule is in force, or the organiser has not consented to the fee
+ * rule in force) collapse to ONE candidate-facing code. All
+ * four mean the same thing to the person registering: this organiser cannot take payment right
  * now, and none of it is the candidate's to fix. Distinguishing them here would leak the
  * organiser's verification state and its billing configuration to anyone who clicks register.
  */
@@ -156,7 +160,7 @@ export const createRegistrationPayment = async (
   } catch (error) {
     const refusalCode = organiserRefusalCodeOf(error);
     if (refusalCode === null) throw error;
-    // The candidate sees one code; operators see which of the three it was.
+    // The candidate sees one code; operators see which of the four it was.
     logger.warn("registration.payment_unavailable", {
       institutionId: pricing.institutionId,
       reason: refusalCode,
