@@ -20,6 +20,7 @@ const rowFixture = (overrides: Partial<DashboardRegistrationRow>): DashboardRegi
   teamRole: null,
   cancelled: false,
   nextDate: "2026-12-15T03:00:00.000Z",
+  nextDateKind: "registration_closes",
   openHref: "/candidate-dashboard/registrations/reg",
   submissionHref: "/candidate-dashboard/registrations/reg?tab=karya",
   submissionOpen: false,
@@ -47,7 +48,7 @@ describe("the registrations table", () => {
 
     expect(titlesInOrder()).toEqual(["Dekat", "Jauh", "Tanpa tanggal"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tanggal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
 
     expect(titlesInOrder()).toEqual(["Jauh", "Dekat", "Tanpa tanggal"]);
   });
@@ -82,6 +83,41 @@ describe("the registrations table", () => {
     expect(titlesInOrder()).toEqual(["Bersama"]);
   });
 
+  const mixedCancelledRows = () => [
+    rowFixture({ id: "a", competitionTitle: "Individu aktif" }),
+    rowFixture({ id: "b", competitionTitle: "Individu batal", cancelled: true }),
+    rowFixture({ id: "c", competitionTitle: "Tim aktif", kind: "team", teamRole: "Kapten" }),
+    rowFixture({
+      id: "d",
+      competitionTitle: "Tim batal",
+      kind: "team",
+      teamRole: "Anggota",
+      cancelled: true,
+    }),
+  ];
+
+  it("counts only the rows the table shows while cancelled rows are hidden", () => {
+    renderTable(mixedCancelledRows());
+
+    expect(screen.getByRole("button", { name: "Semua 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Individu 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tim 1" })).toBeTruthy();
+    expect(screen.getByText(/dari 2$/)).toBeTruthy();
+  });
+
+  it("counts the cancelled rows once they are shown", () => {
+    renderTable(mixedCancelledRows());
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Tampilkan 2 pendaftaran yang dibatalkan" }),
+    );
+
+    expect(screen.getByRole("button", { name: "Semua 4" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Individu 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tim 2" })).toBeTruthy();
+    expect(screen.getByText(/dari 4$/)).toBeTruthy();
+  });
+
   it("pages ten rows at a time and says which rows show", () => {
     const rows = Array.from({ length: 12 }, (_, index) =>
       rowFixture({
@@ -99,6 +135,47 @@ describe("the registrations table", () => {
 
     expect(titlesInOrder()).toEqual(["Lomba 10", "Lomba 11"]);
     expect(screen.getByText("11–12 dari 12")).toBeTruthy();
+  });
+});
+
+describe("the date column of the registrations table", () => {
+  const rowTextOf = (title: string): string =>
+    (screen.getByText(title).closest("tr") as HTMLElement).textContent ?? "";
+
+  const DATE_NAMES = ["Pendaftaran ditutup", "Acara dimulai", "Acara berakhir"];
+
+  it("names the next date under it", () => {
+    renderTable([
+      rowFixture({ id: "a", competitionTitle: "Tutup", nextDateKind: "registration_closes" }),
+      rowFixture({ id: "b", competitionTitle: "Mulai", nextDateKind: "event_starts" }),
+      rowFixture({ id: "c", competitionTitle: "Selesai", nextDateKind: "event_ends" }),
+    ]);
+
+    const namesIn = (title: string) => DATE_NAMES.filter((name) => rowTextOf(title).includes(name));
+
+    expect(namesIn("Tutup")).toEqual(["Pendaftaran ditutup"]);
+    expect(namesIn("Mulai")).toEqual(["Acara dimulai"]);
+    expect(namesIn("Selesai")).toEqual(["Acara berakhir"]);
+  });
+
+  it("keeps the text for a row with no date ahead", () => {
+    renderTable([
+      rowFixture({ id: "a", competitionTitle: "Lewat", nextDate: null, nextDateKind: null }),
+    ]);
+
+    const text = rowTextOf("Lewat");
+
+    expect(text).toContain("Tanpa tenggat aktif");
+    expect(DATE_NAMES.filter((name) => text.includes(name))).toEqual([]);
+  });
+
+  it("has no column named Tanggal", () => {
+    renderTable([rowFixture({ id: "a" })]);
+
+    const headerRow = document.querySelector("thead tr") as HTMLElement;
+
+    expect(headerRow.textContent).toContain("Berikutnya");
+    expect(headerRow.textContent).not.toContain("Tanggal");
   });
 });
 

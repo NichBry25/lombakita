@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { ButtonLink, Feedback } from "@/components/ui";
@@ -12,6 +13,8 @@ import {
   type VerifiableRole,
 } from "@/server/auth/role-verification";
 import { VerifyRoleForm, type RegisteredContact } from "./verify-role-form";
+
+export const metadata: Metadata = { title: "Verifikasi peran · Lombakita" };
 
 const ROLE_HEADLINE: Record<VerifiableRole, string> = {
   candidate: "Daftar sebagai kandidat",

@@ -121,7 +121,7 @@ describe("the public profile badges", () => {
 describe("the public profile page without a profile", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("shows the not-found page for an account with no public profile", async () => {
+  it("shows the not-found page and the not-found tab title for an account with no public profile", async () => {
     const notFoundError = new Error("NEXT_NOT_FOUND");
     mockGetCurrentSession.mockResolvedValue(null);
     mockIsUsernameOwnedBy.mockResolvedValue(false);
@@ -130,7 +130,7 @@ describe("the public profile page without a profile", () => {
 
     await expect(PublicProfilePage({ params })).rejects.toThrow(notFoundError);
     await expect(generateMetadata({ params })).resolves.toMatchObject({
-      title: "Profil tidak ditemukan · Lombakita",
+      title: "Halaman tidak ditemukan · Lombakita",
     });
   });
 });

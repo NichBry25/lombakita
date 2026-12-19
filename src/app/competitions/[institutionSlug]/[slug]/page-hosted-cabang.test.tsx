@@ -331,13 +331,42 @@ describe("the cabang lomba of a hosted competition's page", () => {
     expect(fisika).toContain(row("Pembatalan", "Minimum peserta tidak tercapai."));
   });
 
-  it("shows the only cabang's facts across the page, with no cabang heading or tabs", async () => {
+  it("shows the only cabang's facts across the page, with no cabang heading, tabs or empty Deskripsi row", async () => {
     const html = await renderPage(hostedWith([cabangOf({ id: "cat_bio", title: "Biologi" })]));
 
     expect(html).not.toContain("Cabang lomba");
     expect(html).not.toContain('role="tablist"');
     expect(html).not.toContain(">Biologi<");
-    expect(sectionOf(html, 'aria-labelledby="ketentuan-heading"')).toContain("<dt>Deskripsi</dt>");
+    const ketentuan = sectionOf(html, 'aria-labelledby="ketentuan-heading"');
+    expect(ketentuan).not.toContain("<dt>Deskripsi</dt>");
+    expect(ketentuan).not.toContain("<dt>Deskripsi cabang</dt>");
+  });
+
+  it("leaves out the Deskripsi row of Ketentuan when the only cabang has no description", async () => {
+    const html = await renderPage(hostedWith([cabangOf({ description: null })]));
+
+    const ketentuan = sectionOf(html, 'aria-labelledby="ketentuan-heading"');
+    expect(ketentuan).not.toContain("<dt>Deskripsi</dt>");
+    expect(ketentuan).not.toContain("<dt>Deskripsi cabang</dt>");
+    expect(ketentuan).not.toContain("Tidak disebut");
+    expect(ketentuan).toContain("<dt>Peserta</dt>");
+  });
+
+  it("labels the row Deskripsi cabang when the only cabang has a description", async () => {
+    const html = await renderPage(hostedWith([cabangOf({ description: "Seleksi daring." })]));
+
+    const ketentuan = sectionOf(html, 'aria-labelledby="ketentuan-heading"');
+    expect(ketentuan).toContain("<dt>Deskripsi cabang</dt>");
+    expect(ketentuan).toContain("Seleksi daring.");
+    expect(ketentuan).not.toContain("<dt>Deskripsi</dt>");
+  });
+
+  it("leaves out the row for a blank description", async () => {
+    const html = await renderPage(hostedWith([cabangOf({ description: "" })]));
+
+    const ketentuan = sectionOf(html, 'aria-labelledby="ketentuan-heading"');
+    expect(ketentuan).not.toContain("<dt>Deskripsi</dt>");
+    expect(ketentuan).not.toContain("<dt>Deskripsi cabang</dt>");
   });
 
   it("leaves the prize section, audience and team size to the cabang", async () => {

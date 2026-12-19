@@ -49,6 +49,7 @@ type AuthEntryProps = {
   googleEnabled: boolean;
   verificationEnabled: boolean;
   callbackUrl?: string;
+  reasonLine?: string;
   initialEmail?: string;
   // True when arriving from the email-verification success redirect (?verified=1). Opens the
   // credentials method directly with a confirmation message.
@@ -126,6 +127,7 @@ export const AuthEntry = ({
   googleEnabled,
   verificationEnabled,
   callbackUrl,
+  reasonLine,
   initialEmail,
   verifiedNotice,
   passwordChangedNotice,
@@ -583,6 +585,7 @@ export const AuthEntry = ({
       ) : null}
       <header className="auth-entry-header" data-align="center">
         <h1>Masuk atau daftar</h1>
+        {reasonLine ? <p>{reasonLine}</p> : null}
       </header>
 
       {method === "choose" ? (

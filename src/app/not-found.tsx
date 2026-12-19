@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { ButtonLink, Icon } from "@/components/ui";
+
+export const metadata: Metadata = { title: "Halaman tidak ditemukan · Lombakita" };
 
 export default function NotFoundPage() {
   return (

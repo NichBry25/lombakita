@@ -22,6 +22,7 @@ vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
 vi.mock("@/config/env.server", () => ({ serverEnv: { authUrl: "https://lombakita.local" } }));
 
 import LoginPage from "@/app/auth/login/page";
+import { signInLinkOf } from "@/lib/auth/signInLinkOf";
 
 const authEntryPropsFor = async (searchParams: Record<string, string>) => {
   renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve(searchParams) }));
@@ -95,6 +96,72 @@ describe("the sign-in page return address", () => {
     const callbackUrl = await callbackUrlPassedFor({ callbackUrl: "/" + "a".repeat(512) });
 
     expect(callbackUrl).toBeUndefined();
+  });
+});
+
+describe("the sign-in page reason line", () => {
+  const REASON_SENTENCE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
+
+  it("gives the reason line for a return address on this site", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/saved" });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
+  it("gives the reason line when a page guard sends a visitor with only a return address", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/inbox" });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
+  it("gives no reason line when the visitor chose to sign in from the header", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/competitions", sendiri: "1" });
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/competitions");
+  });
+
+  it("gives no reason line for the address the sign-in link builder produces", async () => {
+    const link = signInLinkOf("/competitions/acme/lomba-1");
+    const query = new URL(link, "https://lombakita.local").searchParams;
+    const props = await authEntryPropsFor(Object.fromEntries(query));
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/competitions/acme/lomba-1");
+  });
+
+  it("gives the reason line for an absolute return address on this site", async () => {
+    const props = await authEntryPropsFor({
+      callbackUrl: "https://lombakita.local/saved",
+      error: "Callback",
+    });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
+  it("gives no reason line without a return address", async () => {
+    const props = await authEntryPropsFor({});
+
+    expect(props?.reasonLine).toBeUndefined();
+  });
+
+  it("gives no reason line for a return address to another site", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "//example.com" });
+
+    expect(props?.reasonLine).toBeUndefined();
+  });
+
+  it("gives no reason line when the return address is the home page", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/" });
+
+    expect(props?.reasonLine).toBeUndefined();
+  });
+
+  it("gives no reason line for an invite claim that falls back to the inbox", async () => {
+    const props = await authEntryPropsFor({ invite: "tok" });
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/inbox");
   });
 });
 

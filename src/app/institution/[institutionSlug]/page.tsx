@@ -67,7 +67,7 @@ function resolveSlugParam(rawSlug: string): string | null {
 // staff, so they get its name in the tab. Everyone else gets the not-found title. Not indexed: the
 // root layout's noindex stays in force because no robots value is set here.
 async function workspaceTitleForItsAdmin(slug: string): Promise<string> {
-  const notFoundTitle = "Institusi tidak ditemukan · Lombakita";
+  const notFoundTitle = "Halaman tidak ditemukan · Lombakita";
   const session = await getCurrentSession();
   if (!session?.user?.id) return notFoundTitle;
   const isAdmin = await isInstitutionAdminBySlug(session.user.id, slug);
@@ -82,7 +82,7 @@ export async function generateMetadata({ params }: InstitutionHubPageProps): Pro
   const institution = slug ? await getPublicInstitution(slug) : null;
 
   if (!slug) {
-    return { title: "Institusi tidak ditemukan · Lombakita" };
+    return { title: "Halaman tidak ditemukan · Lombakita" };
   }
   if (!institution) {
     return { title: await workspaceTitleForItsAdmin(slug) };

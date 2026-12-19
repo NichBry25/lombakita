@@ -7,7 +7,7 @@ import { RegistrationButton } from "./registration-button";
 
 const base = {
   registrationPath: "/competitions/seed-academy/seed-open/registration",
-  signInPath: "/auth/login?callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open",
+  signInPath: "/auth/login?callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open&sendiri=1",
   candidateRoleOfferPath: null,
   isCancelled: false,
 };
@@ -25,7 +25,7 @@ describe("RegistrationButton", () => {
     );
 
     expect(html).toContain(
-      'href="/auth/login?callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open"',
+      'href="/auth/login?callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open&amp;sendiri=1"',
     );
     expect(visibleTextOf(html)).toBe("Daftar");
     expect(html).not.toContain("disabled");

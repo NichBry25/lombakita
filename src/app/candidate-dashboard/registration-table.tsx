@@ -19,6 +19,14 @@ import { LocalDate } from "@/components/ui/local-date";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { countdownLabelOf, daysFromToday, isNearDeadline } from "./dashboard-dates";
 
+export type NextDateKind = "registration_closes" | "event_starts" | "event_ends";
+
+const NEXT_DATE_NAMES: Record<NextDateKind, string> = {
+  registration_closes: "Pendaftaran ditutup",
+  event_starts: "Acara dimulai",
+  event_ends: "Acara berakhir",
+};
+
 export type DashboardRegistrationRow = {
   id: string;
   kind: "individual" | "team";
@@ -30,6 +38,8 @@ export type DashboardRegistrationRow = {
   cancelled: boolean;
   // The next date of the registration that has not passed, as an ISO string.
   nextDate: string | null;
+  // Which date of the registration nextDate is. Null exactly when nextDate is null.
+  nextDateKind: NextDateKind | null;
   // Where the row's arrow leads, and the Karya tab of the registration's page.
   openHref: string;
   submissionHref: string;
@@ -111,11 +121,14 @@ function KindCell({ row }: { row: DashboardRegistrationRow }) {
 }
 
 function DateCell({ row, now }: { row: DashboardRegistrationRow; now: Date }) {
-  if (row.nextDate === null) return <span className="record-meta">Tanpa tenggat aktif</span>;
+  if (row.nextDate === null || row.nextDateKind === null) {
+    return <span className="record-meta">Tanpa tenggat aktif</span>;
+  }
   const days = daysFromToday(new Date(row.nextDate), now);
   return (
     <span className="registration-table-stack">
       <LocalDate value={row.nextDate} format="shortDate" />
+      <span className="record-meta">{NEXT_DATE_NAMES[row.nextDateKind]}</span>
       <span className="registration-table-countdown" data-near={isNearDeadline(days) || undefined}>
         {countdownLabelOf(days)}
       </span>
@@ -186,10 +199,11 @@ export function RegistrationTable({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
+  const countedRows = showsCancelled ? rows : rows.filter((row) => !row.cancelled);
   const counts: Record<KindFilter, number> = {
-    all: rows.length,
-    individual: rows.filter((row) => row.kind === "individual").length,
-    team: rows.filter((row) => row.kind === "team").length,
+    all: countedRows.length,
+    individual: countedRows.filter((row) => row.kind === "individual").length,
+    team: countedRows.filter((row) => row.kind === "team").length,
   };
   const filtered = rows.filter((row) => matchesKind(row, filter));
   const cancelledCount = filtered.filter((row) => row.cancelled).length;
@@ -212,7 +226,7 @@ export function RegistrationTable({
     { key: "kind", header: "Jenis" },
     {
       key: "date",
-      header: "Tanggal",
+      header: "Berikutnya",
       nowrap: true,
       sort: {
         direction,

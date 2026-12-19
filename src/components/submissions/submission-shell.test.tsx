@@ -22,6 +22,7 @@ type ShellOverrides = {
   uploadsPaused?: boolean;
   registrationCancelled?: boolean;
   windowOpen?: boolean;
+  windowClosedMessage?: string | null;
   hasEntry?: boolean;
   description?: string | null;
 };
@@ -30,6 +31,7 @@ const renderShell = ({
   uploadsPaused = false,
   registrationCancelled = false,
   windowOpen = true,
+  windowClosedMessage = null,
   hasEntry = true,
   description = null,
 }: ShellOverrides = {}) =>
@@ -41,6 +43,7 @@ const renderShell = ({
         competitionId="comp-1"
         registrationId="reg-1"
         windowOpen={windowOpen}
+        windowClosedMessage={windowClosedMessage}
         registrationCancelled={registrationCancelled}
         uploadsPaused={uploadsPaused}
         initialSubmission={
@@ -129,6 +132,43 @@ describe("the submission shell once the entry window is closed", () => {
 
     expect(screen.getByText(WINDOW_CLOSED_MESSAGE)).toBeTruthy();
     expect(screen.queryByText(ENTRY_LOCKED_MESSAGE)).toBeNull();
+  });
+});
+
+describe("the dated closed note of the submission shell", () => {
+  const OPENS_SENTENCE = "Pengumpulan karya dibuka pada 2 Januari 2027 pukul 17.00.";
+  const CLOSED_SENTENCE = "Pengumpulan karya ditutup pada 2 Januari 2027 pukul 17.00.";
+
+  it("says when the window opens, for a card with no entry", () => {
+    renderShell({ windowOpen: false, hasEntry: false, windowClosedMessage: OPENS_SENTENCE });
+
+    expect(screen.getByText(OPENS_SENTENCE)).toBeTruthy();
+    expect(screen.queryByText(WINDOW_CLOSED_MESSAGE)).toBeNull();
+  });
+
+  it("says when the window closed, for a card that holds an entry", () => {
+    renderShell({ windowOpen: false, hasEntry: true, windowClosedMessage: CLOSED_SENTENCE });
+
+    expect(screen.getByText(CLOSED_SENTENCE)).toBeTruthy();
+    expect(screen.queryByText(ENTRY_LOCKED_MESSAGE)).toBeNull();
+  });
+
+  it("keeps today's sentence without a date", () => {
+    renderShell({ windowOpen: false, hasEntry: false, windowClosedMessage: null });
+
+    expect(screen.getByText(WINDOW_CLOSED_MESSAGE)).toBeTruthy();
+  });
+
+  it("keeps the entry sentence without a date", () => {
+    renderShell({ windowOpen: false, hasEntry: true, windowClosedMessage: null });
+
+    expect(screen.getByText(ENTRY_LOCKED_MESSAGE)).toBeTruthy();
+  });
+
+  it("shows no dated sentence while the window is open", () => {
+    renderShell({ windowOpen: true, windowClosedMessage: OPENS_SENTENCE });
+
+    expect(screen.queryByText(OPENS_SENTENCE)).toBeNull();
   });
 });
 

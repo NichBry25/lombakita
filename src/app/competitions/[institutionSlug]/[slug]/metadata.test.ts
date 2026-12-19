@@ -117,7 +117,7 @@ describe("competition detail metadata", () => {
     const metadata = await generateMetadata({ params: params("seed-academy", "draft-only") });
 
     expect(metadata.robots).toBeUndefined();
-    expect(metadata.title).toBe("Lomba tidak ditemukan · Lombakita");
+    expect(metadata.title).toBe("Halaman tidak ditemukan · Lombakita");
     expect(metadata.openGraph).toBeUndefined();
   });
 

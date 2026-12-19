@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { formatWib } from "@/lib/dates/date-format";
 
 const {
   mockGetCurrentSession,
@@ -542,5 +543,89 @@ describe("Step 11 — Link hrefs", () => {
     const html = renderToStaticMarkup(await CandidateDashboardPage());
 
     expect(html).toContain("Tidak ada tenggat mendatang");
+  });
+});
+
+describe("the next date of a registration", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const daysFromNow = (days: number): Date => new Date(Date.now() + days * DAY_MS);
+
+  // The timeline strip above the table also names these dates, so only the table is read.
+  const renderTableOfRegistration = async (dates: Record<string, Date>) => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue([{ ...confirmedIndReg, ...dates }]);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+    const html = renderToStaticMarkup(await CandidateDashboardPage());
+    return html.slice(html.indexOf('aria-labelledby="registrations-heading"'));
+  };
+
+  it("names the registration close while it is ahead", async () => {
+    const table = await renderTableOfRegistration({
+      registrationEndAt: daysFromNow(3),
+      eventStartAt: daysFromNow(10),
+      eventEndAt: daysFromNow(12),
+    });
+
+    expect(table).toContain("Pendaftaran ditutup");
+  });
+
+  it("names the event start once the close has passed", async () => {
+    const table = await renderTableOfRegistration({
+      registrationEndAt: daysFromNow(-2),
+      eventStartAt: daysFromNow(5),
+      eventEndAt: daysFromNow(9),
+    });
+
+    expect(table).toContain("Acara dimulai");
+    expect(table).not.toContain("Pendaftaran ditutup");
+  });
+
+  it("names the event end once the event started", async () => {
+    const table = await renderTableOfRegistration({
+      registrationEndAt: daysFromNow(-9),
+      eventStartAt: daysFromNow(-2),
+      eventEndAt: daysFromNow(4),
+    });
+
+    expect(table).toContain("Acara berakhir");
+  });
+
+  it("shows no deadline when every date has passed", async () => {
+    const table = await renderTableOfRegistration({
+      registrationEndAt: daysFromNow(-9),
+      eventStartAt: daysFromNow(-5),
+      eventEndAt: daysFromNow(-2),
+    });
+
+    expect(table).toContain("Tanpa tenggat aktif");
+    expect(table).not.toContain("Pendaftaran ditutup");
+    expect(table).not.toContain("Acara dimulai");
+    expect(table).not.toContain("Acara berakhir");
+  });
+
+  it("takes the date of the cabang the registration is in", async () => {
+    const cabangClose = daysFromNow(3);
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue([
+      {
+        ...confirmedIndReg,
+        categoryId: "cat_1",
+        cabangTitle: "Biologi",
+        registrationEndAt: cabangClose,
+        eventStartAt: daysFromNow(10),
+        eventEndAt: daysFromNow(12),
+      },
+    ]);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+
+    const html = renderToStaticMarkup(await CandidateDashboardPage());
+    const table = html.slice(html.indexOf('aria-labelledby="registrations-heading"'));
+
+    expect(table).toContain("Pendaftaran ditutup");
+    expect(table).toContain(formatWib(cabangClose, "shortDate"));
   });
 });

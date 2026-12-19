@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { formatWib } from "@/lib/dates/date-format";
 import {
   SUBMISSION_DESCRIPTION_MAX_LENGTH,
   SUBMISSIONS_MAX_FILE_SIZE_BYTES,
@@ -116,6 +117,20 @@ export const isSubmissionWindowOpen = (
 
   const t = now.getTime();
   return t >= window.eventStartAt.getTime() && t <= window.submissionClosesAt.getTime();
+};
+
+export const submissionWindowClosedMessageOf = (
+  window: { eventStartAt: Date | null; submissionClosesAt: Date | null },
+  now: Date,
+): string | null => {
+  const { eventStartAt, submissionClosesAt } = window;
+  if (eventStartAt && now.getTime() < eventStartAt.getTime()) {
+    return `Pengumpulan karya dibuka pada ${formatWib(eventStartAt, "longDateTime")}.`;
+  }
+  if (submissionClosesAt && now.getTime() > submissionClosesAt.getTime()) {
+    return `Pengumpulan karya ditutup pada ${formatWib(submissionClosesAt, "longDateTime")}.`;
+  }
+  return null;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {

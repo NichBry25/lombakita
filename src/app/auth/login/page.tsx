@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { AuthEntry } from "@/components/auth/auth-entry";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
@@ -7,8 +8,13 @@ import { verifyGoogleIdentityCarrier } from "@/server/auth/oauth-identity-carrie
 import { resolveClaimInviteEmailByToken } from "@/server/invitations/invite-resolution";
 import { getDb } from "@/server/db/client";
 import { sameSiteReturnPathOr } from "@/lib/session/return-path";
+import { SIGN_IN_CHOSEN_PARAM } from "@/lib/auth/signInLinkOf";
 import { serverEnv } from "@/config/env.server";
 import { GOOGLE_EMAIL_UNVERIFIED_MESSAGE } from "@/lib/errors/error-copy";
+
+export const metadata: Metadata = { title: "Masuk · Lombakita" };
+
+const SIGN_IN_REASON_LINE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
 
 // Single method-first auth entry. `/auth/login` is the one canonical entry point;
 // `/auth/register`, `/auth/signup`, and `/auth/sign-in` all redirect here. Auth.js `pages.signIn`
@@ -61,6 +67,7 @@ export default async function LoginPage(props: {
     passwordChanged?: string;
     email?: string;
     callbackUrl?: string;
+    [SIGN_IN_CHOSEN_PARAM]?: string;
     oauth?: string;
     invite?: string;
   }>;
@@ -113,6 +120,10 @@ export default async function LoginPage(props: {
   }
 
   const callbackUrl = checkedReturn || (searchParams?.invite ? "/inbox" : undefined);
+  // A sign-in link a person presses (signInLinkOf) carries the marker: that visitor chose to sign in, no page sent them.
+  const choseToSignIn = searchParams?.[SIGN_IN_CHOSEN_PARAM] !== undefined;
+  const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/" && !choseToSignIn;
+  const reasonLine = sentHereFromAnotherPage ? SIGN_IN_REASON_LINE : undefined;
 
   return (
     <AuthPageFrame>
@@ -121,6 +132,7 @@ export default async function LoginPage(props: {
           googleEnabled={isGoogleAuthConfigured}
           verificationEnabled={isEmailAuthConfigured}
           callbackUrl={callbackUrl}
+          reasonLine={reasonLine}
           initialEmail={email}
           verifiedNotice={verified}
           passwordChangedNotice={passwordChanged}

@@ -37,11 +37,19 @@ const renderPage = async () => {
 describe("the competition list page", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it("has one visually hidden h1, Lomba, and no visible heading text above the search field", async () => {
+  it("shows one visible h1, Lomba, inside the listing hero band", async () => {
     const html = await renderPage();
 
-    expect(html).toContain('<h1 class="sr-only">Lomba</h1>');
+    const heroAt = html.indexOf('<section class="brand-band listing-hero">');
+    const headingAt = html.indexOf('<h1 class="display-title">Lomba</h1>');
+    const searchAt = html.indexOf("listing-search");
+
+    expect(html.split('<h1 class="display-title">Lomba</h1>').length - 1).toBe(1);
+    expect(html).not.toContain('<h1 class="sr-only"');
     expect(html.split("<h1").length - 1).toBe(1);
+    expect(heroAt).toBeGreaterThan(-1);
+    expect(headingAt).toBeGreaterThan(heroAt);
+    expect(searchAt).toBeGreaterThan(headingAt);
     expect(html).not.toContain("Temukan lomba yang layak Anda kejar");
     expect(html).not.toContain("Cari berdasarkan judul, lalu saring arena");
   });

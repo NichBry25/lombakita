@@ -111,6 +111,7 @@ export function ForgotPasswordForm({ initialEmail }: ForgotPasswordFormProps) {
     <form onSubmit={onSubmit} className="auth-form stack-md">
       <header className="auth-entry-header" data-align="center">
         <h1>Atur ulang password</h1>
+        <p>Kami kirim tautan untuk membuat password baru ke email Anda.</p>
       </header>
 
       <div className="form-field">
@@ -131,6 +132,9 @@ export function ForgotPasswordForm({ initialEmail }: ForgotPasswordFormProps) {
       <Button type="submit" loading={busy}>
         Kirim tautan atur ulang
       </Button>
+      <ButtonLink href="/auth/login" variant="link">
+        Kembali ke halaman masuk
+      </ButtonLink>
     </form>
   );
 }

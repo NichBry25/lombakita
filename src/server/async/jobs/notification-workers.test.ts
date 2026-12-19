@@ -218,7 +218,7 @@ describe("processSubmissionReceivedJob", () => {
   it("writes the individual inbox row and sends the email on the happy path", async () => {
     mockGetDb.mockReturnValue(makeSelectMock([[USER_ROW], [COMP_ROW], [INDIVIDUAL_ENTRY_REG_ROW]]));
     mockSendSubmissionReceivedEmail.mockResolvedValue(undefined);
-    const individualBody = 'Karyamu diterima: karya.pdf untuk lomba "Hackathon 2026".';
+    const individualBody = 'Karya Anda diterima: karya.pdf untuk lomba "Hackathon 2026".';
 
     await processSubmissionReceivedJob(makeReceivedJob());
 
@@ -288,7 +288,7 @@ describe("processSubmissionReceivedJob", () => {
 
     expect(mockWriteInboxNotificationSafely.mock.calls[0]![1]).toEqual(
       expect.objectContaining({
-        body: 'Karyamu diterima: karya-versi-1.pdf untuk lomba "Hackathon 2026".',
+        body: 'Karya Anda diterima: karya-versi-1.pdf untuk lomba "Hackathon 2026".',
       }),
     );
     // The recipient, the competition and the registration are the only rows it reads.

@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { ButtonLink, Icon } from "@/components/ui";
+
+export const metadata: Metadata = { title: "Verifikasi email · Lombakita" };
 
 export default function VerifyRequestPage() {
   return (

@@ -382,7 +382,7 @@ describe("generateMetadata — the address it declares", () => {
 
     const metadata = await generateMetadata(metadataProps("!!!"));
 
-    expect(metadata.title).toBe("Institusi tidak ditemukan · Lombakita");
+    expect(metadata.title).toBe("Halaman tidak ditemukan · Lombakita");
     expect(metadata.alternates).toBeUndefined();
     expect(metadata.openGraph).toBeUndefined();
     expect(mockGetPublicInstitution).not.toHaveBeenCalled();
@@ -408,7 +408,7 @@ describe("generateMetadata — the address it declares", () => {
 
     const metadata = await generateMetadata(metadataProps());
 
-    expect(metadata.title).toBe("Institusi tidak ditemukan · Lombakita");
+    expect(metadata.title).toBe("Halaman tidak ditemukan · Lombakita");
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates).toBeUndefined();
   });

@@ -14,6 +14,7 @@ import {
   loadRegistrationCardsState,
   RegistrationAdvisories,
   RegistrationSections,
+  RegistrationSummary,
   RegistrationWindowNotice,
 } from "./registration-cards";
 import { Feedback, PageHeader, TileHeader } from "@/components/ui";
@@ -150,6 +151,7 @@ export default async function CompetitionRegistrationPage(props: {
         <Feedback tone="warning">{removedByHostNotice(cards.removedByHostReason)}</Feedback>
       )}
 
+      <RegistrationSummary state={cards} />
       <RegistrationSections state={cards} />
     </main>
   );

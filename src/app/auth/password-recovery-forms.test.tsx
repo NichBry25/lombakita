@@ -114,6 +114,35 @@ describe("the forgot-password form", () => {
 
     expect(await screen.findByText(CONNECTION)).toBeTruthy();
   });
+
+  it("says what the email will bring before sending", () => {
+    inProviders(<ForgotPasswordForm initialEmail="" />);
+
+    expect(
+      screen.getByText("Kami kirim tautan untuk membuat password baru ke email Anda."),
+    ).toBeTruthy();
+  });
+
+  it("offers the way back to the sign-in page before sending", () => {
+    inProviders(<ForgotPasswordForm initialEmail="" />);
+
+    const wayBack = screen.getByRole("link", { name: "Kembali ke halaman masuk" });
+
+    expect(wayBack.getAttribute("href")).toBe("/auth/login");
+  });
+
+  it("keeps the sent state as it was", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+    inProviders(<ForgotPasswordForm initialEmail="" />);
+
+    submitEmail();
+
+    expect(await screen.findByText("Cek email Anda")).toBeTruthy();
+    expect(
+      screen.queryByText("Kami kirim tautan untuk membuat password baru ke email Anda."),
+    ).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Kembali ke halaman masuk" })).toHaveLength(1);
+  });
 });
 
 describe("the reset-password form", () => {
