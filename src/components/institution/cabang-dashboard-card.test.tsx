@@ -21,20 +21,17 @@ const FISIKA: CabangDashboardCardView = {
 const valueOf = (term: string): string | null | undefined =>
   screen.getByText(term).nextElementSibling?.textContent;
 
-// The Belum bayar dd holds the count in its own span, followed by the payments link.
-const unpaidCountOf = (): string | null | undefined =>
-  screen.getByText("Belum bayar").nextElementSibling?.firstElementChild?.textContent;
-
 const PAYMENTS = "/institution/seed/competitions/lomba/payments?cabang=cat_4";
 
 afterEach(cleanup);
 
 describe("CabangDashboardCard", () => {
-  it("links a paid cabang's Belum bayar row to its payments page", () => {
+  it("links a paid cabang to its payments page from below the counts", () => {
     render(<CabangDashboardCard card={FISIKA} href="/x" paymentsHref={PAYMENTS} showsTitle />);
 
     const link = screen.getByRole("link", { name: "Verifikasi pembayaran Fisika" });
     expect(link.getAttribute("href")).toBe(PAYMENTS);
+    expect(link.closest("dl")).toBeNull();
   });
 
   it("names the only cabang's link without a cabang title", () => {
@@ -66,7 +63,7 @@ describe("CabangDashboardCard", () => {
     expect(screen.getByText("Mengumpulkan peserta")).toBeTruthy();
     expect(screen.getByText("Pendaftaran ditutup")).toBeTruthy();
     expect(valueOf("Pendaftar")).toBe("2");
-    expect(unpaidCountOf()).toBe("1");
+    expect(valueOf("Belum bayar")).toBe("1");
     expect(valueOf("Dokumen kurang")).toBe("1");
     expect(valueOf("Hasil terbit")).toBe("0");
     expect(screen.getByRole("link", { name: "Kelola cabang" }).getAttribute("href")).toBe("/x");

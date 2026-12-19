@@ -76,24 +76,21 @@ export function CabangDashboardCard({
         ) : null}
         <CountRow term="Pendaftar" count={card.entrantCount} />
         {card.isPaid && card.unpaidCount !== null ? (
-          <div>
-            <dt>Belum bayar</dt>
-            <dd>
-              <span>{formatCount(card.unpaidCount)}</span>
-              <ButtonLink
-                href={paymentsHref}
-                variant="link"
-                size="sm"
-                aria-label={showsTitle ? `${PAYMENTS_LINK_LABEL} ${card.title}` : undefined}
-              >
-                {PAYMENTS_LINK_LABEL}
-              </ButtonLink>
-            </dd>
-          </div>
+          <CountRow term="Belum bayar" count={card.unpaidCount} />
         ) : null}
         <CountRow term="Dokumen kurang" count={card.missingDocumentCount} />
         <CountRow term="Hasil terbit" count={card.resultPublishedCount} />
       </dl>
+      {card.isPaid && card.unpaidCount !== null ? (
+        <ButtonLink
+          href={paymentsHref}
+          variant="link"
+          size="sm"
+          aria-label={showsTitle ? `${PAYMENTS_LINK_LABEL} ${card.title}` : undefined}
+        >
+          {PAYMENTS_LINK_LABEL}
+        </ButtonLink>
+      ) : null}
     </article>
   );
 }
