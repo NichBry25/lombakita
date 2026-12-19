@@ -24,7 +24,7 @@ import {
 import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { getDb } from "@/server/db/client";
 import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
-import { NOT_STATED_TEXT } from "../repost-category-section";
+import { FEE_BASIS_TEXT, NOT_STATED_TEXT } from "../repost-category-section";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
 
@@ -243,12 +243,14 @@ const feeTextOf = ({ competition, cabang }: RegistrationCardsState): string => {
     });
   }
   if (cabang.todayPrice === null) return NOT_STATED_TEXT;
-  return competitionCardFeeText({
+  const priceText = competitionCardFeeText({
     kind: "cabang",
     lowestPriceToday: cabang.todayPrice,
     everyCabangStatesPrice: true,
     statedPricesAllEqual: true,
   });
+  if (cabang.todayPrice === 0 || cabang.feeBasis === null) return priceText;
+  return `${priceText} ${FEE_BASIS_TEXT[cabang.feeBasis]}`;
 };
 
 const registrationCloseTextOf = ({

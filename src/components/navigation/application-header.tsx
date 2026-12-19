@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { isSelfServiceRole, sessionHasRole } from "@/lib/access/roles";
+import { signInLinkOf } from "@/lib/auth/signInLinkOf";
 import { sameSitePathOr } from "@/lib/session/return-path";
 import { NotificationBell } from "@/app/notification-bell";
 import { IconButton, IconButtonLink, LinkPendingSlot } from "@/components/ui";
@@ -32,9 +33,7 @@ export function ApplicationHeader() {
   const returnPath = sameSitePathOr(pathname, "");
   const keepsReturnPath = returnPath !== "" && !returnPath.startsWith("/auth/");
   const onSignInForm = returnPath === "/auth/login" || returnPath === "/auth/register";
-  const signInHref = keepsReturnPath
-    ? `/auth/login?callbackUrl=${encodeURIComponent(returnPath)}`
-    : "/auth/login";
+  const signInHref = keepsReturnPath ? signInLinkOf(returnPath) : "/auth/login";
   const { data: session, status } = useSession();
   const [theme, setTheme] = useState<ThemeName>("light");
   const [scrolled, setScrolled] = useState(false);

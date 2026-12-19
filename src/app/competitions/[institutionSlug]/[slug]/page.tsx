@@ -8,6 +8,7 @@ import { ButtonLink, Feedback, Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { INDEXABLE_ROBOTS, NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { isSelfServiceRole, sessionHasRole } from "@/lib/access/roles";
+import { signInLinkOf } from "@/lib/auth/signInLinkOf";
 import {
   buildContactWhatsAppHref,
   formatContactPhone,
@@ -483,7 +484,7 @@ export async function generateMetadata({
     if (await isTakenDownRepostAt(institutionSlug, slug)) {
       return { title: REMOVED_REPOST_TITLE, robots: NON_INDEXABLE_ROBOTS };
     }
-    return { title: "Lomba tidak ditemukan · Lombakita" };
+    return { title: "Halaman tidak ditemukan · Lombakita" };
   }
 
   if (isRepostChannel(competition.channel)) {
@@ -613,7 +614,7 @@ async function renderRepostTeaserPage(
   if (!teaser) notFound();
 
   const competitionPath = `/competitions/${institutionSlug}/${slug}`;
-  const signInPath = `/auth/login?callbackUrl=${encodeURIComponent(competitionPath)}`;
+  const signInPath = signInLinkOf(competitionPath);
   const firstTopic = teaser.categories[0]?.topics[0];
   const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
   const rails = await readRepostRails(showsOrganizerRail, firstTopic, institutionSlug, slug);
@@ -712,7 +713,7 @@ export default async function CompetitionDetailPage({
 
   const registrationPath = `/competitions/${institutionSlug}/${slug}/registration`;
   const competitionPath = `/competitions/${institutionSlug}/${slug}`;
-  const signInPath = `/auth/login?callbackUrl=${encodeURIComponent(competitionPath)}`;
+  const signInPath = signInLinkOf(competitionPath);
   const calendarEvent = {
     competitionId: competition.id,
     title: competition.title,

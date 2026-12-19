@@ -115,14 +115,14 @@ describe("ApplicationHeader logo", () => {
 const hrefsOf = (links: HTMLElement[]) => links.map((link) => link.getAttribute("href"));
 
 describe("ApplicationHeader sign-in link", () => {
-  it("offers one Masuk on the bar and one in the phone sheet, back to the current page, and no Daftar", () => {
+  it("offers one Masuk on the bar and one in the phone sheet, back to the current page marked as the visitor's own choice, and no Daftar", () => {
     navigation.pathname = "/competitions/acme/lomba-1";
 
     render(<ApplicationHeader />);
 
     expect(hrefsOf(screen.getAllByRole("link", { name: "Masuk" }))).toEqual([
-      "/auth/login?callbackUrl=%2Fcompetitions%2Facme%2Flomba-1",
-      "/auth/login?callbackUrl=%2Fcompetitions%2Facme%2Flomba-1",
+      "/auth/login?callbackUrl=%2Fcompetitions%2Facme%2Flomba-1&sendiri=1",
+      "/auth/login?callbackUrl=%2Fcompetitions%2Facme%2Flomba-1&sendiri=1",
     ]);
     expect(screen.queryAllByRole("link", { name: /^Daftar/ })).toHaveLength(0);
   });
