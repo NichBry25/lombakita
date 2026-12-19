@@ -754,6 +754,36 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "finance_fee_disclosure_acknowledgements.fee_currency",
     reason: "a currency code from the fixed ISO set",
   },
+  // finance_fee_rule_cancellations
+  {
+    column: "finance_fee_rule_cancellations.fee_rule_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_cancellations.cancelled_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // finance_fee_rule_consents
+  {
+    column: "finance_fee_rule_consents.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_consents.institution_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_consents.fee_rule_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_consents.consented_by_user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_consents.currency",
+    reason: "a currency code from the fixed ISO set",
+  },
   // finance_fee_rules
   { column: "finance_fee_rules.id", reason: "an app-minted id; nothing a person typed reaches it" },
   {
@@ -2503,6 +2533,20 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "blocks-deletion",
     reason:
       "records that an institution's owner acknowledged a fee rule; the acknowledging user is " +
+      "named on a NOT NULL NO ACTION edge and the row is part of the fee record",
+  },
+  {
+    store: "finance_fee_rule_consents",
+    survival: "blocks-deletion",
+    reason:
+      "records that an institution's owner or staff member consented to a fee rule; the consenting user is " +
+      "named on a NOT NULL RESTRICT edge and the row is part of the fee record",
+  },
+  {
+    store: "finance_fee_rule_cancellations",
+    survival: "blocks-deletion",
+    reason:
+      "records that a finance_ops account cancelled a scheduled fee rule before its start; the cancelling user is " +
       "named on a NOT NULL NO ACTION edge and the row is part of the fee record",
   },
   {

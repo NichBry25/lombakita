@@ -36,9 +36,10 @@ const FISIKA_TWO_WAVES: PaidCabang = {
   ],
 };
 
-const stubFeeRoute = (feeRule: unknown) => {
+const stubFeeRoute = (feeRule: unknown, scheduledFeeRule: unknown = null) => {
   const fetchMock = vi.fn(
-    async () => new Response(JSON.stringify({ pricing: {}, feeRule }), { status: 200 }),
+    async () =>
+      new Response(JSON.stringify({ pricing: {}, feeRule, scheduledFeeRule }), { status: 200 }),
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -120,6 +121,31 @@ describe("the fee consent at publish", () => {
     expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
     fireEvent.click(checkbox);
     expect(lastCall(onConsentChange)).toBeNull();
+  });
+
+  it("tells of the coming change and still binds the rule in force", async () => {
+    stubFeeRoute(PC2_RULE, {
+      id: "rule_next",
+      basisPoints: 250,
+      flatAmount: 0,
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+      currency: "IDR",
+      effectiveFrom: "2027-01-02T17:00:00.000Z",
+    });
+    const { onConsentChange } = renderConsent([FISIKA]);
+
+    const checkbox = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+
+    expect(
+      screen.getByText(
+        "Biaya layanan Lombakita berubah mulai 3 Januari 2027 menjadi 2,5%. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah tanggal itu.",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(checkbox);
+
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
   });
 
   it("does not name the cabang when the competition holds one cabang", async () => {

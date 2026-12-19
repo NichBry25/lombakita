@@ -76,8 +76,8 @@ export const buildFixture = async (sql: Sql): Promise<Fixture> => {
     values (${subjectMembership}, ${institution}, ${subject}, 'institution_owner', 'active'),
            (${randomUUID()}, ${institution}, ${bystander}, 'institution_staff', 'active')`;
 
-  await sql`insert into finance_fee_rules (id, institution_id, basis_points, flat_amount, currency, effective_from)
-    values (${feeRule}, ${institution}, 0, 0, 'IDR', now())`;
+  await sql`insert into finance_fee_rules (id, institution_id, basis_points, flat_amount, currency, effective_from, asks_consent)
+    values (${feeRule}, ${institution}, 0, 0, 'IDR', now(), false)`;
 
   await sql`insert into competitions (id, institution_id, slug, title, status)
     values (${competition}, ${institution}, ${`oracle-comp-${competition.slice(0, 8)}`}, 'Oracle Fixture Competition', 'draft')`;
@@ -792,6 +792,27 @@ const financeProbes: Probe[] = [
         ${fx.feeRule}, 0, 0, 100000, 'IDR'
       )`;
     return { table: "finance_fee_disclosure_acknowledgements", identity: { id } };
+  }),
+  probe(["finance_fee_rule_consents.consented_by_user_id"], async (sql, fx) => {
+    const id = randomUUID();
+    await sql`insert into finance_fee_rule_consents (
+        id, institution_id, fee_rule_id, consented_by_user_id, consented_by_role,
+        fee_basis_points, fee_flat_amount, currency
+      ) values (
+        ${id}, ${fx.institution}, ${fx.feeRule}, ${fx.subject}, 'institution_owner', 0, 0, 'IDR'
+      )`;
+    return { table: "finance_fee_rule_consents", identity: { id } };
+  }),
+  probe(["finance_fee_rule_cancellations.cancelled_by_user_id"], async (sql, fx) => {
+    const feeRule = randomUUID();
+    await sql`insert into finance_fee_rules (
+        id, institution_id, basis_points, flat_amount, currency, effective_from, asks_consent
+      ) values (
+        ${feeRule}, ${fx.institution}, 0, 0, 'IDR', now() + interval '30 days', true
+      )`;
+    await sql`insert into finance_fee_rule_cancellations (fee_rule_id, cancelled_by_user_id)
+      values (${feeRule}, ${fx.subject})`;
+    return { table: "finance_fee_rule_cancellations", identity: { fee_rule_id: feeRule } };
   }),
   probe(["host_check_fee_consents.consented_by_user_id"], async (sql, fx) => {
     const check = await insertRecruiterSubmission(sql, fx.bystander);

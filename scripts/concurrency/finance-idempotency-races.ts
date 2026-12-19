@@ -317,8 +317,8 @@ const main = async (): Promise<void> => {
     // `resolveFeeRule` picks the most recently effective, so the litter is not inert.
     const feeRule = oneRow(
       await client<{ id: string }[]>`
-        INSERT INTO finance_fee_rules (id, institution_id, currency, basis_points, flat_amount, effective_from)
-        VALUES (${randomUUID()}, ${institution.id}, 'IDR', 250, 0, now() - interval '30 days')
+        INSERT INTO finance_fee_rules (id, institution_id, currency, basis_points, flat_amount, effective_from, asks_consent)
+        VALUES (${randomUUID()}, ${institution.id}, 'IDR', 250, 0, now() - interval '30 days', false)
         RETURNING id
       `,
       "finance_fee_rules",

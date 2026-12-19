@@ -6,7 +6,12 @@ import { Feedback, FormField, FormHelp, FormInput, FormLabel, SelectField } from
 import { useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { computePlatformFee, findFeeRuleRejection, type FeeRuleTerms } from "@/lib/finance/fee";
+import {
+  earliestFeeRuleStartDate,
+  FEE_RULE_START_TOO_EARLY_MESSAGE,
+} from "@/lib/finance/fee-rule-start";
 import { SUPPORTED_CURRENCIES } from "@/lib/finance/money";
+import { formatWib } from "@/lib/dates/date-format";
 import type { FeeRuleErrorCode } from "@/server/finance/fee-rule-service";
 import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
 
@@ -34,13 +39,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   fee_rule_terms_invalid:
     "Nilai aturan tidak valid. Setiap nominal harus bilangan bulat dan tidak boleh negatif.",
   fee_rule_effective_window_invalid:
-    "Rentang berlaku tidak valid. Tanggal mulai wajib diisi dan tanggal berakhir harus setelah tanggal mulai.",
+    "Tanggal mulai wajib diisi, dan aturan baru tidak memiliki tanggal berakhir.",
+  fee_rule_start_too_early: FEE_RULE_START_TOO_EARLY_MESSAGE,
   fee_rule_currency_unsupported: "Mata uang ini belum didukung.",
   fee_rule_institution_not_found: "Institusi tidak ditemukan. Periksa kembali ID institusi.",
 } satisfies Partial<Record<FeeRuleErrorCode, string>>;
 
 // Raised by the operator check in front of the service, so they are not FeeRuleErrorCode values.
-const OPERATOR_ERROR_MESSAGES: Partial<Record<string, string>> = {
+export const OPERATOR_ERROR_MESSAGES: Partial<Record<string, string>> = {
   operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
   operator_actor_not_platform_ops:
     "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
@@ -81,7 +87,9 @@ export function FeeRuleForm() {
   const [minimumFeeAmount, setMinimumFeeAmount] = useState("");
   const [maximumFeeAmount, setMaximumFeeAmount] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("");
-  const [effectiveTo, setEffectiveTo] = useState("");
+
+  // A hint for the picker only. The server decides the first allowed day when it saves.
+  const earliestStart = earliestFeeRuleStartDate(new Date());
 
   // Recomputed as the operator types, through the SAME pure function the server prices with, so the
   // preview cannot drift from what the rule would actually do.
@@ -128,8 +136,7 @@ export function FeeRuleForm() {
           flatAmount: toAmount(flatAmount),
           minimumFeeAmount: toOptionalAmount(minimumFeeAmount),
           maximumFeeAmount: toOptionalAmount(maximumFeeAmount),
-          effectiveFrom: effectiveFrom === "" ? "" : new Date(effectiveFrom).toISOString(),
-          effectiveTo: effectiveTo === "" ? null : new Date(effectiveTo).toISOString(),
+          effectiveFrom,
         }),
       });
 
@@ -273,24 +280,15 @@ export function FeeRuleForm() {
           </FormLabel>
           <FormInput
             id="fee-rule-effective-from"
-            type="datetime-local"
+            type="date"
+            min={earliestStart}
             value={effectiveFrom}
             onChange={(event) => setEffectiveFrom(event.target.value)}
             required
           />
-        </FormField>
-
-        <FormField>
-          <FormLabel htmlFor="fee-rule-effective-to" optional>
-            Berlaku sampai
-          </FormLabel>
-          <FormInput
-            id="fee-rule-effective-to"
-            type="datetime-local"
-            value={effectiveTo}
-            onChange={(event) => setEffectiveTo(event.target.value)}
-          />
-          <FormHelp>Kosongkan untuk aturan tanpa batas akhir.</FormHelp>
+          <FormHelp>
+            {`Paling cepat ${formatWib(`${earliestStart}T00:00:00+07:00`, "longDate")}. Aturan berlaku mulai pukul 00.00 WIB.`}
+          </FormHelp>
         </FormField>
       </div>
 

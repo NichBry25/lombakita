@@ -10,6 +10,7 @@ const {
   mockGetCompetitionIdByInstitutionAndSlug,
   mockResolveCompetitionPublishReadiness,
   mockGetOrganizerFreezeNotice,
+  mockLoadFeeConsentBanner,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockIsInstitutionAdminBySlug: vi.fn(),
@@ -17,6 +18,7 @@ const {
   mockGetCompetitionIdByInstitutionAndSlug: vi.fn(),
   mockResolveCompetitionPublishReadiness: vi.fn(),
   mockGetOrganizerFreezeNotice: vi.fn(),
+  mockLoadFeeConsentBanner: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -37,9 +39,21 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 vi.mock("@/server/competitions/competition-report-service", () => ({
   getOrganizerFreezeNotice: mockGetOrganizerFreezeNotice,
 }));
+vi.mock("@/server/finance/organiser-fee-consent", () => ({
+  loadFeeConsentBanner: mockLoadFeeConsentBanner,
+}));
 vi.mock("@/components/institution/institution-competition-detail-shell", () => ({
-  InstitutionCompetitionDetailShell: ({ freezeNotice }: { freezeNotice: unknown }) => (
-    <p>{`NOTICE:${JSON.stringify(freezeNotice)}`}</p>
+  InstitutionCompetitionDetailShell: ({
+    freezeNotice,
+    feeConsentBanner,
+  }: {
+    freezeNotice: unknown;
+    feeConsentBanner: unknown;
+  }) => (
+    <>
+      <p>{`NOTICE:${JSON.stringify(freezeNotice)}`}</p>
+      <p>{`FEE:${JSON.stringify(feeConsentBanner)}`}</p>
+    </>
   ),
 }));
 
@@ -61,6 +75,7 @@ beforeEach(() => {
   mockIsInstitutionOwnerBySlug.mockResolvedValue(true);
   mockGetCompetitionIdByInstitutionAndSlug.mockResolvedValue("comp_1");
   mockResolveCompetitionPublishReadiness.mockResolvedValue({ canPublish: true, blockers: [] });
+  mockLoadFeeConsentBanner.mockResolvedValue(null);
 });
 
 describe("the organizer competition page", () => {
@@ -87,5 +102,23 @@ describe("the organizer competition page", () => {
     const html = await renderPage();
 
     expect(html).toContain("NOTICE:null");
+  });
+
+  it("passes the fee consent banner to the shell", async () => {
+    mockGetOrganizerFreezeNotice.mockResolvedValue(null);
+    const view = {
+      feeRuleId: "rule_g",
+      phase: "scheduled",
+      startDateText: "3 Januari 2027",
+      currentTermsText: "0%",
+      newTermsText: "2,5%",
+      institutionName: "Komunitas Pena",
+    };
+    mockLoadFeeConsentBanner.mockResolvedValue(view);
+
+    const html = await renderPage();
+
+    expect(mockLoadFeeConsentBanner).toHaveBeenCalledWith("comp_1", expect.any(Date));
+    expect(html).toContain(escapedForMarkup(`FEE:${JSON.stringify(view)}`));
   });
 });

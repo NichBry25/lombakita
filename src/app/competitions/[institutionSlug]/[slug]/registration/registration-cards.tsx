@@ -157,10 +157,12 @@ export const loadRegistrationCardsState = async (input: {
   // competition was priced and published, so a paid competition whose organiser cannot currently
   // take payment is a state a candidate can genuinely arrive at, and the server WILL refuse the
   // registration. Asked here so the refusal is explained before the click rather than discovered by
-  // it. The candidate is told only that payment is unavailable; which of the three conditions
+  // it. The candidate is told only that payment is unavailable; which condition
   // failed is the organiser's business and is not surfaced.
   const paidRegistrationUnavailable =
-    isPaid && !(await resolveChargingReadinessBySlug(institutionSlug)).ready;
+    isPaid &&
+    !(await resolveChargingReadinessBySlug(institutionSlug, new Date(), getDb(), competition.id))
+      .ready;
 
   const removedByHostReason = await findOpenRemovalReason(getDb(), userId, competition.id);
 

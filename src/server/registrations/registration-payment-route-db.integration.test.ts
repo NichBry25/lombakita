@@ -1,19 +1,23 @@
 // @vitest-environment node
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq, isNull } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionCategoryFeeWaves,
   competitionRegistrations,
   competitions,
+  financeFeeRuleCancellations,
+  financeFeeRuleConsents,
   financeFeeRules,
   financePayments,
   institutionPaymentInstructions,
   institutions,
   users,
 } from "@/server/db/schema";
+import { resolveChargingReadinessBySlug } from "@/server/finance/charging-readiness";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
@@ -79,8 +83,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const seedPaidCompetition = async (
   tx: Tx,
-  { withFeeRule }: { withFeeRule: boolean },
-): Promise<{ candidateUserId: string; competitionId: string }> => {
+  { withFeeRule, asksConsent = false }: { withFeeRule: boolean; asksConsent?: boolean },
+): Promise<{
+  candidateUserId: string;
+  competitionId: string;
+  cabangId: string;
+  institutionId: string;
+  institutionSlug: string;
+  feeRuleId: string | null;
+}> => {
   const id = uniqueSuffix();
   const now = Date.now();
 
@@ -110,14 +121,20 @@ const seedPaidCompetition = async (
     accountHolderName: "Panitia Lomba",
   });
 
+  let feeRuleId: string | null = null;
   if (withFeeRule) {
-    await tx.insert(financeFeeRules).values({
-      institutionId: institution!.id,
-      currency: "IDR",
-      basisPoints: 250,
-      flatAmount: 0,
-      effectiveFrom: new Date(now - 30 * DAY_MS),
-    });
+    const [feeRule] = await tx
+      .insert(financeFeeRules)
+      .values({
+        institutionId: institution!.id,
+        currency: "IDR",
+        basisPoints: 250,
+        flatAmount: 0,
+        effectiveFrom: new Date(now - 30 * DAY_MS),
+        asksConsent,
+      })
+      .returning({ id: financeFeeRules.id });
+    feeRuleId = feeRule!.id;
   }
 
   const [competition] = await tx
@@ -134,9 +151,33 @@ const seedPaidCompetition = async (
       paymentWindowDays: 3,
     })
     .returning({ id: competitions.id });
-  await plantCabangFromCompetition(tx, competition!.id);
+  const cabangId = await plantCabangFromCompetition(tx, competition!.id);
 
-  return { candidateUserId: candidate!.id, competitionId: competition!.id };
+  return {
+    candidateUserId: candidate!.id,
+    competitionId: competition!.id,
+    cabangId,
+    institutionId: institution!.id,
+    institutionSlug: `pay-refusal-inst-${id}`,
+    feeRuleId,
+  };
+};
+
+const consentToRule = async (
+  tx: Tx,
+  institutionId: string,
+  feeRuleId: string,
+  userId: string,
+): Promise<void> => {
+  await tx.insert(financeFeeRuleConsents).values({
+    institutionId,
+    feeRuleId,
+    consentedByUserId: userId,
+    consentedByRole: "institution_owner",
+    feeBasisPoints: 250,
+    feeFlatAmount: 0,
+    currency: "IDR",
+  });
 };
 
 const registerViaRoute = async (
@@ -168,6 +209,14 @@ const paymentsPaidBy = async (tx: Tx, payerUserId: string) =>
     .select({ id: financePayments.id })
     .from(financePayments)
     .where(eq(financePayments.payerUserId, payerUserId));
+
+const feeRuleIdsOfPaymentsPaidBy = async (tx: Tx, payerUserId: string): Promise<string[]> => {
+  const rows = await tx
+    .select({ feeRuleId: financePayments.feeRuleId })
+    .from(financePayments)
+    .where(eq(financePayments.payerUserId, payerUserId));
+  return rows.map((row) => row.feeRuleId);
+};
 
 const platformWideFeeRules = async (tx: Tx) =>
   tx
@@ -218,6 +267,129 @@ describe.skipIf(skipWithoutDatabase)(
         expect(status).toBe(201);
         expect(await registrationsFor(tx, candidateUserId)).toHaveLength(1);
         expect(await paymentsPaidBy(tx, candidateUserId)).toHaveLength(1);
+      });
+    });
+
+    it("answers 409 and registers nobody under an asking rule nobody has consented to", async () => {
+      await inRollback(async (tx) => {
+        const { candidateUserId, competitionId } = await seedPaidCompetition(tx, {
+          withFeeRule: true,
+          asksConsent: true,
+        });
+
+        const { status, body } = await registerViaRoute(tx, candidateUserId, competitionId);
+
+        expect(status).toBe(409);
+        expect(body).toEqual({
+          error: {
+            code: "registration_payment_unavailable",
+            message: "Lomba ini belum dapat menerima pembayaran. Hubungi penyelenggara.",
+          },
+        });
+        expect(await registrationsFor(tx, candidateUserId)).toHaveLength(0);
+        expect(await paymentsPaidBy(tx, candidateUserId)).toHaveLength(0);
+      });
+    });
+
+    it("registers once an owner has consented to the rule", async () => {
+      await inRollback(async (tx) => {
+        const { candidateUserId, competitionId, institutionId, feeRuleId } =
+          await seedPaidCompetition(tx, { withFeeRule: true, asksConsent: true });
+        await consentToRule(tx, institutionId, feeRuleId!, candidateUserId);
+
+        const { status } = await registerViaRoute(tx, candidateUserId, competitionId);
+
+        expect(status).toBe(201);
+        expect(await registrationsFor(tx, candidateUserId)).toHaveLength(1);
+        expect(await paymentsPaidBy(tx, candidateUserId)).toHaveLength(1);
+        expect(await feeRuleIdsOfPaymentsPaidBy(tx, candidateUserId)).toEqual([feeRuleId]);
+      });
+    });
+
+    it("says the same as the route, before and after the consent", async () => {
+      await inRollback(async (tx) => {
+        const { candidateUserId, competitionId, institutionId, institutionSlug, feeRuleId } =
+          await seedPaidCompetition(tx, { withFeeRule: true, asksConsent: true });
+
+        const readinessBefore = await resolveChargingReadinessBySlug(
+          institutionSlug,
+          new Date(),
+          tx as unknown as Database,
+          competitionId,
+        );
+        const before = await registerViaRoute(tx, candidateUserId, competitionId);
+
+        expect(readinessBefore.ready).toBe(false);
+        expect(before.status).toBe(409);
+
+        await consentToRule(tx, institutionId, feeRuleId!, candidateUserId);
+
+        const readinessAfter = await resolveChargingReadinessBySlug(
+          institutionSlug,
+          new Date(),
+          tx as unknown as Database,
+          competitionId,
+        );
+        const after = await registerViaRoute(tx, candidateUserId, competitionId);
+
+        expect(readinessAfter.ready).toBe(true);
+        expect(after.status).toBe(201);
+      });
+    });
+
+    it("registers in a free first wave without asking", async () => {
+      await inRollback(async (tx) => {
+        const { candidateUserId, competitionId, cabangId } = await seedPaidCompetition(tx, {
+          withFeeRule: true,
+          asksConsent: true,
+        });
+        const wibDateInSevenDays = new Date(Date.now() + 7 * DAY_MS + 7 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 10);
+        await tx
+          .update(competitionCategoryFeeWaves)
+          .set({ amount: 0, endsOn: wibDateInSevenDays })
+          .where(
+            and(
+              eq(competitionCategoryFeeWaves.categoryId, cabangId),
+              eq(competitionCategoryFeeWaves.position, 0),
+            ),
+          );
+        await tx
+          .insert(competitionCategoryFeeWaves)
+          .values({ categoryId: cabangId, position: 1, amount: 150_000, endsOn: null });
+
+        const { status } = await registerViaRoute(tx, candidateUserId, competitionId);
+
+        expect(status).toBe(201);
+        expect(await registrationsFor(tx, candidateUserId)).toHaveLength(1);
+        expect(await paymentsPaidBy(tx, candidateUserId)).toHaveLength(0);
+      });
+    });
+
+    it("is priced by the older rule while the newer one is cancelled", async () => {
+      await inRollback(async (tx) => {
+        const { candidateUserId, competitionId, institutionId, feeRuleId } =
+          await seedPaidCompetition(tx, { withFeeRule: true });
+        const [newerRule] = await tx
+          .insert(financeFeeRules)
+          .values({
+            institutionId,
+            currency: "IDR",
+            basisPoints: 500,
+            flatAmount: 0,
+            effectiveFrom: new Date(Date.now() - DAY_MS),
+            asksConsent: true,
+          })
+          .returning({ id: financeFeeRules.id });
+        await tx
+          .insert(financeFeeRuleCancellations)
+          .values({ feeRuleId: newerRule!.id, cancelledByUserId: candidateUserId });
+
+        const { status } = await registerViaRoute(tx, candidateUserId, competitionId);
+
+        expect(status).toBe(201);
+        expect(await feeRuleIdsOfPaymentsPaidBy(tx, candidateUserId)).toEqual([feeRuleId]);
       });
     });
   },

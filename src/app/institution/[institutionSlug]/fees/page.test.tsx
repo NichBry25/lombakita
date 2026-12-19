@@ -5,12 +5,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const DB = { name: "the-database" };
 
-const { mockRequireRolePage, mockRequireAdminInstitutionBySlug, mockLoadInstitutionFeeStatement } =
-  vi.hoisted(() => ({
-    mockRequireRolePage: vi.fn(),
-    mockRequireAdminInstitutionBySlug: vi.fn(),
-    mockLoadInstitutionFeeStatement: vi.fn(),
-  }));
+const {
+  mockRequireRolePage,
+  mockRequireAdminInstitutionBySlug,
+  mockLoadInstitutionFeeStatement,
+  mockListFeeRuleConsentsOfInstitution,
+} = vi.hoisted(() => ({
+  mockRequireRolePage: vi.fn(),
+  mockRequireAdminInstitutionBySlug: vi.fn(),
+  mockLoadInstitutionFeeStatement: vi.fn(),
+  mockListFeeRuleConsentsOfInstitution: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
@@ -20,6 +25,9 @@ vi.mock("@/server/institution-members/member-service", () => ({
 }));
 vi.mock("@/server/finance/fee-statement", () => ({
   loadInstitutionFeeStatement: mockLoadInstitutionFeeStatement,
+}));
+vi.mock("@/server/finance/organiser-fee-consent", () => ({
+  listFeeRuleConsentsOfInstitution: mockListFeeRuleConsentsOfInstitution,
 }));
 
 import InstitutionFeeStatementPage from "./page";
@@ -45,6 +53,7 @@ beforeEach(() => {
   mockRequireRolePage.mockResolvedValue({ user: { id: "user-7" } });
   mockRequireAdminInstitutionBySlug.mockResolvedValue({ institutionId: "inst-1" });
   mockLoadInstitutionFeeStatement.mockResolvedValue(EMPTY_STATEMENT);
+  mockListFeeRuleConsentsOfInstitution.mockResolvedValue([]);
 });
 
 describe("the institution fee statement page", () => {
@@ -53,5 +62,32 @@ describe("the institution fee statement page", () => {
 
     expect(html).toContain("Biaya layanan tercatat");
     expect(html).not.toContain("Atas setiap pembayaran");
+  });
+
+  it("lists the consents to fee rules", async () => {
+    mockListFeeRuleConsentsOfInstitution.mockResolvedValue([
+      {
+        feeRuleId: "rule_g",
+        feeBasisPoints: 250,
+        feeFlatAmount: 0,
+        minimumFeeAmount: null,
+        maximumFeeAmount: null,
+        currency: "IDR",
+        effectiveFrom: new Date("2027-01-02T17:00:00.000Z"),
+        consentedAt: new Date("2026-12-28T03:00:00.000Z"),
+      },
+    ]);
+
+    const html = await renderPage();
+
+    expect(mockListFeeRuleConsentsOfInstitution).toHaveBeenCalledWith("inst-1", DB);
+    expect(html).toContain("Persetujuan biaya layanan");
+    expect(html).toContain("2,5%");
+  });
+
+  it("says when there is no consent yet", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain("Belum ada persetujuan biaya layanan");
   });
 });

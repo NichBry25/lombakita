@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FeeRuleListEntry } from "@/server/finance/fee-rule-service";
-import { selectActiveFeeRules } from "./active-fee-rules";
+import { feeRuleStatusOf, selectActiveFeeRules } from "./active-fee-rules";
 
 const RENDER_MOMENT = new Date("2026-12-07T10:00:00.000Z");
 
@@ -17,6 +17,8 @@ const makeRule = (overrides: Partial<FeeRuleListEntry>): FeeRuleListEntry => ({
   effectiveFrom: new Date("2026-01-01T00:00:00.000Z"),
   effectiveTo: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  asksConsent: false,
+  cancelledAt: null,
   ...overrides,
 });
 
@@ -146,5 +148,42 @@ describe("selectActiveFeeRules", () => {
     });
 
     expect(selectActiveFeeRules([later], RENDER_MOMENT).institutions).toEqual([]);
+  });
+
+  it("leaves out a cancelled rule", () => {
+    const cancelled = makeRule({ cancelledAt: new Date("2026-06-01T00:00:00.000Z") });
+
+    expect(selectActiveFeeRules([cancelled], RENDER_MOMENT).global).toBeNull();
+  });
+});
+
+describe("feeRuleStatusOf", () => {
+  const TEN_DAYS_LATER = new Date("2026-12-17T10:00:00.000Z");
+
+  it("names each future rule by its state", () => {
+    const first = makeRule({
+      id: "first",
+      effectiveFrom: TEN_DAYS_LATER,
+      createdAt: new Date("2026-12-01T00:00:00.000Z"),
+    });
+    const second = makeRule({
+      id: "second",
+      effectiveFrom: TEN_DAYS_LATER,
+      createdAt: new Date("2026-12-02T00:00:00.000Z"),
+    });
+    const cancelled = makeRule({
+      id: "cancelled",
+      effectiveFrom: TEN_DAYS_LATER,
+      cancelledAt: new Date("2026-12-03T00:00:00.000Z"),
+    });
+    const started = makeRule({ id: "started" });
+
+    expect(feeRuleStatusOf(first, [first], RENDER_MOMENT)).toBe("scheduled");
+
+    const rules = [first, second, cancelled, started];
+    expect(feeRuleStatusOf(first, rules, RENDER_MOMENT)).toBe("replaced");
+    expect(feeRuleStatusOf(second, rules, RENDER_MOMENT)).toBe("scheduled");
+    expect(feeRuleStatusOf(cancelled, rules, RENDER_MOMENT)).toBe("cancelled");
+    expect(feeRuleStatusOf(started, rules, RENDER_MOMENT)).toBeNull();
   });
 });

@@ -19,6 +19,7 @@ import { resolveFeeRule, toFeeRuleTerms } from "@/server/finance/fee-rule-servic
 import { computePlatformFee } from "@/lib/finance/fee";
 import { PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
+import { listUpcomingFeeRules } from "@/server/finance/organiser-fee-consent";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
@@ -105,7 +106,9 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
     );
 
     const pricing = await loadCompetitionPricing(competitionId, db);
-    const rule = await resolveFeeRule(competition.institutionId, new Date(), db);
+    const now = new Date();
+    const rule = await resolveFeeRule(competition.institutionId, now, db);
+    const [scheduledRule] = await listUpcomingFeeRules(competition.institutionId, now, db);
 
     // Previewed against the price currently set, so the organiser sees the actual figures rather
     // than a percentage they have to apply themselves.
@@ -128,6 +131,19 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
               currency: rule.currency,
               minimumFeeAmount: rule.minimumFeeAmount,
               maximumFeeAmount: rule.maximumFeeAmount,
+            },
+      // Information only: the publish panel tells of the coming change, and no consent is taken here.
+      scheduledFeeRule:
+        scheduledRule === undefined
+          ? null
+          : {
+              id: scheduledRule.id,
+              basisPoints: scheduledRule.basisPoints,
+              flatAmount: scheduledRule.flatAmount,
+              currency: scheduledRule.currency,
+              minimumFeeAmount: scheduledRule.minimumFeeAmount,
+              maximumFeeAmount: scheduledRule.maximumFeeAmount,
+              effectiveFrom: scheduledRule.effectiveFrom.toISOString(),
             },
       preview,
     });

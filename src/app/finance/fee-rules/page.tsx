@@ -1,11 +1,32 @@
 import { FormActionBar, IconButtonLink, PageHeader } from "@/components/ui";
+import {
+  countFeeRuleConsents,
+  listInstitutionsAskedByRule,
+} from "@/server/finance/fee-rule-audience";
 import { listFeeRules } from "@/server/finance/fee-rule-service";
 import type { FeeRuleListEntry } from "@/server/finance/fee-rule-service";
-import { selectActiveFeeRules } from "./active-fee-rules";
+import { feeRuleStatusOf, selectActiveFeeRules, type FeeRuleStatus } from "./active-fee-rules";
 import { FeeRuleTables, type FeeRuleRow } from "./fee-rule-tables";
 import { requireRolePage } from "@/server/auth/page-guard";
 
-const toFeeRuleRow = (rule: FeeRuleListEntry): FeeRuleRow => ({
+const HOUR_MS = 60 * 60 * 1000;
+
+// How many of the institutions a scheduled rule asks have consented. Null for a rule that asks
+// nobody to consent.
+const consentCountOf = async (
+  rule: FeeRuleListEntry,
+  status: FeeRuleStatus | null,
+): Promise<FeeRuleRow["consentCount"]> => {
+  if (status !== "scheduled" || !rule.asksConsent) return null;
+
+  const asked = await listInstitutionsAskedByRule(rule);
+  const consented = await countFeeRuleConsents(rule.id, asked);
+  return { consented, asked: asked.length };
+};
+
+const toRuleFields = (
+  rule: FeeRuleListEntry,
+): Omit<FeeRuleRow, "status" | "consentCount" | "canCancel"> => ({
   id: rule.id,
   scope: rule.institutionId === null ? "Global" : (rule.institutionSlug ?? rule.institutionId),
   institutionName: rule.institutionName,
@@ -19,11 +40,28 @@ const toFeeRuleRow = (rule: FeeRuleListEntry): FeeRuleRow => ({
   effectiveTo: rule.effectiveTo === null ? null : rule.effectiveTo.toISOString(),
 });
 
+const toFeeRuleRow = async (
+  rule: FeeRuleListEntry,
+  rules: FeeRuleListEntry[],
+  now: Date,
+): Promise<FeeRuleRow> => {
+  const status = feeRuleStatusOf(rule, rules, now);
+
+  return {
+    ...toRuleFields(rule),
+    status,
+    consentCount: await consentCountOf(rule, status),
+    canCancel: status === "scheduled" && rule.effectiveFrom.getTime() > now.getTime() + HOUR_MS,
+  };
+};
+
 export default async function FinanceFeeRulesPage() {
   await requireRolePage("finance_ops", { callbackPath: "/finance/fee-rules" });
 
   const rules = await listFeeRules();
-  const active = selectActiveFeeRules(rules, new Date());
+  const now = new Date();
+  const rows = await Promise.all(rules.map((rule) => toFeeRuleRow(rule, rules, now)));
+  const active = selectActiveFeeRules(rules, now);
   const activeRules = [...(active.global === null ? [] : [active.global]), ...active.institutions];
 
   return (
@@ -34,7 +72,7 @@ export default async function FinanceFeeRulesPage() {
       />
 
       <FeeRuleTables
-        rules={rules.map(toFeeRuleRow)}
+        rules={rows}
         activeRuleIds={activeRules.map((rule) => rule.id)}
         hasActiveGlobal={active.global !== null}
       />

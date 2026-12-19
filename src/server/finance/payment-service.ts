@@ -5,9 +5,11 @@ assertServerOnly("server/finance/payment-service");
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionRegistrations,
   financePaymentEvents,
   financePaymentInstructionSnapshots,
   financePayments,
+  type FinanceFeeRuleRecord,
   type FinancePaymentEventRecord,
   type FinancePaymentRecord,
 } from "@/server/db/schema";
@@ -26,6 +28,7 @@ import {
   foldPaymentEvents,
   type PaymentDerivedState,
 } from "@/lib/finance/payment-state";
+import { isFeeRuleConsentHeld } from "@/server/finance/fee-rule-consent";
 import { resolveFeeRule, toFeeRuleTerms } from "@/server/finance/fee-rule-service";
 import { isPaymentEventIdempotencyKey } from "@/server/finance/idempotency-key";
 import {
@@ -54,6 +57,7 @@ export type PaymentErrorCode =
   | "payment_due_at_not_applicable"
   | "payment_fee_rule_not_found"
   | "payment_fee_rule_currency_mismatch"
+  | "payment_fee_consent_missing"
   | "payment_not_found"
   | "payment_event_amount_invalid"
   | "payment_event_currency_mismatch"
@@ -162,6 +166,35 @@ export type CreatePaymentInput = {
   dueAt?: Date | null;
 };
 
+const assertFeeRuleConsentGiven = async (
+  rule: FinanceFeeRuleRecord,
+  receivingInstitutionId: string,
+  subject: PaymentSubject,
+  db: Database,
+): Promise<void> => {
+  if (!rule.asksConsent) return;
+
+  const [registration] = await db
+    .select({ competitionId: competitionRegistrations.competitionId })
+    .from(competitionRegistrations)
+    .where(eq(competitionRegistrations.id, subject.competitionRegistrationId))
+    .limit(1);
+
+  const consentHeld = registration
+    ? await isFeeRuleConsentHeld(
+        { rule, institutionId: receivingInstitutionId, competitionId: registration.competitionId },
+        db,
+      )
+    : false;
+
+  if (!consentHeld) {
+    throw new PaymentError(
+      "payment_fee_consent_missing",
+      "The receiving institution has not consented to the fee rule that prices this payment",
+    );
+  }
+};
+
 /**
  * Records a payment, pricing it under the fee rule in force at `pricedAt` and SNAPSHOTTING the
  * result onto the row.
@@ -235,6 +268,11 @@ export const createPayment = async (
       "payment_fee_rule_currency_mismatch",
       `Fee rule ${rule.id} is denominated in ${terms.currency}, payment is in ${input.currency}`,
     );
+  }
+
+  // The consent is checked on the rule that prices this payment, at the instant it is priced.
+  if (input.grossAmount > 0) {
+    await assertFeeRuleConsentGiven(rule, input.receivingInstitutionId, input.subject, db);
   }
 
   const fee = computePlatformFee(input.grossAmount, terms);

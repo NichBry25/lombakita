@@ -6,6 +6,8 @@ export type ActiveFeeRules = {
 };
 
 const isInForce = (rule: FeeRuleListEntry, at: Date): boolean => {
+  if (rule.cancelledAt !== null) return false;
+
   const hasStarted = rule.effectiveFrom.getTime() <= at.getTime();
   const hasNotEnded = rule.effectiveTo === null || rule.effectiveTo.getTime() > at.getTime();
 
@@ -51,4 +53,27 @@ export const selectActiveFeeRules = (rules: FeeRuleListEntry[], at: Date): Activ
   });
 
   return { global, institutions };
+};
+
+export type FeeRuleStatus = "scheduled" | "cancelled" | "replaced";
+
+// The state of a rule that has not started: scheduled while it is the rule that will take over in
+// its scope at its start, replaced when another rule of the scope will take over instead. A rule
+// that has started has no state of its own here.
+export const feeRuleStatusOf = (
+  rule: FeeRuleListEntry,
+  rules: FeeRuleListEntry[],
+  now: Date,
+): FeeRuleStatus | null => {
+  if (rule.cancelledAt !== null) return "cancelled";
+  if (rule.effectiveFrom.getTime() <= now.getTime()) return null;
+
+  const activeAtStart = selectActiveFeeRules(rules, rule.effectiveFrom);
+  const winners = [
+    ...(activeAtStart.global === null ? [] : [activeAtStart.global]),
+    ...activeAtStart.institutions,
+  ];
+  const isWinner = winners.some((winner) => winner.id === rule.id);
+
+  return isWinner ? "scheduled" : "replaced";
 };

@@ -39,6 +39,7 @@ export const NOTIFICATION_TYPES = {
   savedListingReminder: "saved_listing_reminder",
   organizerActivity: "organizer_activity",
   registrantReminder: "registrant_reminder",
+  feeRuleChangeNotice: "fee_rule_change_notice",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];

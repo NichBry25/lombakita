@@ -11,7 +11,7 @@
 // has not yet published bank details, the most likely legitimate refusal on this surface) arrived
 // exactly that way until these tests were written.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
@@ -26,6 +26,7 @@ const {
   assertCompetitionAccess,
   loadCompetitionPricing,
   resolveFeeRule,
+  listUpcomingFeeRules,
 } = vi.hoisted(() => ({
   requireAuthenticatedSession: vi.fn(),
   assertSessionMatchesExpectedUser: vi.fn(),
@@ -35,6 +36,7 @@ const {
   assertCompetitionAccess: vi.fn(),
   loadCompetitionPricing: vi.fn(),
   resolveFeeRule: vi.fn(),
+  listUpcomingFeeRules: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
@@ -68,6 +70,8 @@ vi.mock("@/server/finance/fee-rule-service", async () => {
   return { ...actual, resolveFeeRule };
 });
 
+vi.mock("@/server/finance/organiser-fee-consent", () => ({ listUpcomingFeeRules }));
+
 import { GET, PATCH, PUT } from "./route";
 
 const ORGANISER = {
@@ -99,6 +103,7 @@ const feeReadRequest = (): Request =>
   new Request("http://localhost/api/v1/competitions/comp_1/fee", { method: "GET" });
 
 describe("GET …/competitions/[competitionId]/fee", () => {
+  beforeEach(() => listUpcomingFeeRules.mockResolvedValue([]));
   afterEach(() => vi.resetAllMocks());
 
   it("answers institution staff with the pricing", async () => {
@@ -179,6 +184,44 @@ describe("GET …/competitions/[competitionId]/fee", () => {
       minimumFeeAmount: null,
       maximumFeeAmount: null,
     });
+  });
+
+  it("carries the next fee rule that will apply, as information", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ORGANISER);
+    assertCompetitionAccess.mockResolvedValue({ competition: { institutionId: "inst_1" } });
+    loadCompetitionPricing.mockResolvedValue(PRICING);
+    resolveFeeRule.mockResolvedValue(null);
+    listUpcomingFeeRules.mockResolvedValue([
+      {
+        id: "rule_next",
+        basisPoints: 250,
+        flatAmount: 0,
+        currency: "IDR",
+        minimumFeeAmount: null,
+        maximumFeeAmount: null,
+        effectiveFrom: new Date("2027-01-02T17:00:00.000Z"),
+      },
+    ]);
+
+    const withScheduledRule = await GET(feeReadRequest(), context);
+    const bodyWithRule = (await withScheduledRule.json()) as { scheduledFeeRule: unknown };
+
+    expect(bodyWithRule.scheduledFeeRule).toEqual({
+      id: "rule_next",
+      basisPoints: 250,
+      flatAmount: 0,
+      currency: "IDR",
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+      effectiveFrom: "2027-01-02T17:00:00.000Z",
+    });
+
+    listUpcomingFeeRules.mockResolvedValue([]);
+
+    const withoutScheduledRule = await GET(feeReadRequest(), context);
+    const bodyWithoutRule = (await withoutScheduledRule.json()) as { scheduledFeeRule: unknown };
+
+    expect(bodyWithoutRule.scheduledFeeRule).toBeNull();
   });
 
   it("tells the form that a published competition's price is locked", async () => {

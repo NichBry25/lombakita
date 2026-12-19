@@ -14,7 +14,8 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { loadInstitutionFeeStatement, type FeeStatementLine } from "@/server/finance/fee-statement";
-import { formatBasisPoints } from "@/lib/finance/fee-display";
+import { listFeeRuleConsentsOfInstitution } from "@/server/finance/organiser-fee-consent";
+import { describeFeeTerms, formatBasisPoints } from "@/lib/finance/fee-display";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
@@ -67,6 +68,12 @@ const ACKNOWLEDGEMENT_COLUMNS: readonly TableColumn[] = [
   { key: "name", header: "Nama", kind: "name", wide: true },
   { key: "rate", header: "Tarif disetujui", kind: "number" },
   { key: "fee", header: "Untuk biaya", kind: "number" },
+  { key: "approvedAt", header: "Disetujui", kind: "date" },
+];
+
+const FEE_RULE_CONSENT_COLUMNS: readonly TableColumn[] = [
+  { key: "rate", header: "Tarif disetujui", kind: "number" },
+  { key: "from", header: "Berlaku mulai", kind: "date" },
   { key: "approvedAt", header: "Disetujui", kind: "date" },
 ];
 
@@ -133,6 +140,22 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
       rate: formatBasisPoints(ack.feeBasisPoints),
       fee: formatRupiah(ack.feeAmount, ack.feeCurrency),
       approvedAt: <LocalDate value={ack.acknowledgedAt} format="shortDateTime" />,
+    },
+  }));
+
+  const feeRuleConsents = await listFeeRuleConsentsOfInstitution(institutionId, db);
+  const feeRuleConsentRows: TableRowData[] = feeRuleConsents.map((consent) => ({
+    key: consent.feeRuleId,
+    cells: {
+      rate: describeFeeTerms({
+        basisPoints: consent.feeBasisPoints,
+        flatAmount: consent.feeFlatAmount,
+        minimumFeeAmount: consent.minimumFeeAmount,
+        maximumFeeAmount: consent.maximumFeeAmount,
+        currency: consent.currency,
+      }),
+      from: <LocalDate value={consent.effectiveFrom} format="shortDate" />,
+      approvedAt: <LocalDate value={consent.consentedAt} format="shortDateTime" />,
     },
   }));
 
@@ -208,6 +231,32 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
               label="Persetujuan tarif"
               columns={ACKNOWLEDGEMENT_COLUMNS}
               rows={acknowledgementRows}
+            />
+          </>
+        )}
+      </section>
+
+      <section className="page-card">
+        <div className="page-card-head">
+          <h2>Persetujuan biaya layanan</h2>
+        </div>
+        {feeRuleConsents.length === 0 ? (
+          <EmptyState
+            kind="nothing-yet"
+            size="compact"
+            title="Belum ada persetujuan biaya layanan"
+            description="Tercatat saat Anda menyetujui perubahan biaya layanan Lombakita."
+          />
+        ) : (
+          <>
+            <p className="muted-copy">
+              Biaya layanan baru yang Anda setujui untuk semua lomba lembaga Anda, tersimpan apa
+              adanya.
+            </p>
+            <Table
+              label="Persetujuan biaya layanan"
+              columns={FEE_RULE_CONSENT_COLUMNS}
+              rows={feeRuleConsentRows}
             />
           </>
         )}

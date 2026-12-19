@@ -3106,6 +3106,11 @@ export const financeFeeRules = pgTable(
     // NULL = open-ended.
     effectiveTo: timestamp("effective_to", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    // FINANCE-D56. No database default: a raw insert that leaves it out is refused. The ORM
+    // default keeps a rule written without it from asking.
+    asksConsent: boolean("asks_consent")
+      .notNull()
+      .$defaultFn(() => false),
   },
   (table) => [
     index("finance_fee_rules_scope_effective_idx").on(table.institutionId, table.effectiveFrom),
@@ -3836,7 +3841,65 @@ export const hostCheckFeeConsents = pgTable(
   ],
 );
 
+// One row per institution and fee rule: an owner or a staff member agreed that this rule may price
+// the institution's paid registrations (FINANCE-D56, DEC-0337). The terms are copied in, so the row
+// still says what was agreed if the rule is ever read differently. Rows are only inserted.
+export const financeFeeRuleConsents = pgTable(
+  "finance_fee_rule_consents",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    institutionId: text("institution_id")
+      .notNull()
+      .references(() => institutions.id),
+    feeRuleId: text("fee_rule_id")
+      .notNull()
+      .references(() => financeFeeRules.id),
+    consentedByUserId: text("consented_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    consentedByRole: institutionMembershipRoleEnum("consented_by_role").notNull(),
+    feeBasisPoints: integer("fee_basis_points").notNull(),
+    feeFlatAmount: bigint("fee_flat_amount", { mode: "number" }).notNull(),
+    minimumFeeAmount: bigint("minimum_fee_amount", { mode: "number" }),
+    maximumFeeAmount: bigint("maximum_fee_amount", { mode: "number" }),
+    currency: text("currency").notNull(),
+    consentedAt: timestamp("consented_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("finance_fee_rule_consents_institution_rule_unique_idx").on(
+      table.institutionId,
+      table.feeRuleId,
+    ),
+    index("finance_fee_rule_consents_fee_rule_id_idx").on(table.feeRuleId),
+    check(
+      "finance_fee_rule_consents_role_chk",
+      sql`${table.consentedByRole} IN ('institution_owner', 'institution_staff')`,
+    ),
+    check("finance_fee_rule_consents_currency_chk", sql`${table.currency} ~ '^[A-Z]{3}$'`),
+  ],
+);
+
+// One row per cancelled fee rule: finance_ops withdrew a scheduled rule before its start
+// (FINANCE-D56). The finance tables are append-only (DEC-0133), so a cancel is a row of its own
+// and never an edit of the rule. The key refuses a second cancel of the same rule.
+export const financeFeeRuleCancellations = pgTable("finance_fee_rule_cancellations", {
+  feeRuleId: text("fee_rule_id")
+    .primaryKey()
+    .references(() => financeFeeRules.id),
+  cancelledByUserId: text("cancelled_by_user_id")
+    .notNull()
+    .references(() => users.id),
+  cancelledAt: timestamp("cancelled_at", { mode: "date", withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
 export type FinanceFeeRuleRecord = typeof financeFeeRules.$inferSelect;
+export type FinanceFeeRuleConsentRecord = typeof financeFeeRuleConsents.$inferSelect;
 export type FinancePaymentRecord = typeof financePayments.$inferSelect;
 export type FinancePaymentEventRecord = typeof financePaymentEvents.$inferSelect;
 export type FinanceFeeAccrualRecord = typeof financeFeeAccruals.$inferSelect;

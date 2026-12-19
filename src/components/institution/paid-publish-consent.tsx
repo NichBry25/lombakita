@@ -12,7 +12,9 @@ import {
 } from "@/components/ui";
 import { describePartLoadFailure } from "@/components/institution/competition-editor-parts";
 import { longDateOf } from "@/components/reposts/repost-reading-panel";
+import { formatWib } from "@/lib/dates/date-format";
 import { computePlatformFee, type FeeRuleTerms } from "@/lib/finance/fee";
+import { describeFeeTerms } from "@/lib/finance/fee-display";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
 type FeeRule = {
@@ -24,7 +26,11 @@ type FeeRule = {
   maximumFeeAmount: number | null;
 };
 
-type FeeLoadOutcome = { failed: true } | { failed: false; feeRule: FeeRule | null };
+type ScheduledFeeRule = FeeRule & { effectiveFrom: string };
+
+type FeeLoadOutcome =
+  | { failed: true }
+  | { failed: false; feeRule: FeeRule | null; scheduledFeeRule: ScheduledFeeRule | null };
 
 export type PaidCabangWave = { position: number; amount: number; endDate: string | null };
 
@@ -84,8 +90,15 @@ const readFeeRule = async (competitionId: string): Promise<FeeLoadOutcome> => {
       credentials: "include",
     });
     if (!response.ok) return { failed: true };
-    const data = (await response.json()) as { feeRule: FeeRule | null };
-    return { failed: false, feeRule: data.feeRule };
+    const data = (await response.json()) as {
+      feeRule: FeeRule | null;
+      scheduledFeeRule?: ScheduledFeeRule | null;
+    };
+    return {
+      failed: false,
+      feeRule: data.feeRule,
+      scheduledFeeRule: data.scheduledFeeRule ?? null,
+    };
   } catch {
     return { failed: true };
   }
@@ -188,6 +201,7 @@ export function PaidPublishConsent({
 
   const terms = toFeeRuleTerms(outcome.feeRule);
   const feeRuleId = outcome.feeRule.id;
+  const scheduledFeeRule = outcome.scheduledFeeRule;
 
   return (
     <div className="stack-md">
@@ -203,6 +217,11 @@ export function PaidPublishConsent({
         Dana peserta masuk langsung ke rekening lembaga Anda. Biaya layanan dicatat sebagai tagihan
         Lombakita kepada lembaga, bukan dipotong dari transfer peserta.
       </p>
+      {scheduledFeeRule === null ? null : (
+        <Feedback tone="info">
+          {`Biaya layanan Lombakita berubah mulai ${formatWib(scheduledFeeRule.effectiveFrom, "longDate")} menjadi ${describeFeeTerms(scheduledFeeRule)}. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah tanggal itu.`}
+        </Feedback>
+      )}
       <CheckboxField
         id="publish-fee-ack"
         checked={given}
