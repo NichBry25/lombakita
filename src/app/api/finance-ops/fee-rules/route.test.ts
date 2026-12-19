@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 
-const { requireSessionRole, createFeeRule, listFeeRules, FeeRuleError } = vi.hoisted(() => {
+const {
+  requireSessionRole,
+  createFeeRule,
+  listFeeRules,
+  enqueueFeeRuleChangeFanout,
+  FeeRuleError,
+} = vi.hoisted(() => {
   class FeeRuleError extends Error {
     constructor(
       public readonly code: string,
@@ -18,12 +24,14 @@ const { requireSessionRole, createFeeRule, listFeeRules, FeeRuleError } = vi.hoi
     requireSessionRole: vi.fn(),
     createFeeRule: vi.fn(),
     listFeeRules: vi.fn(),
+    enqueueFeeRuleChangeFanout: vi.fn(),
     FeeRuleError,
   };
 });
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
 vi.mock("@/server/finance/fee-rule-service", () => ({ createFeeRule, listFeeRules, FeeRuleError }));
+vi.mock("@/server/async/enqueue", () => ({ enqueueFeeRuleChangeFanout }));
 
 import { GET, POST } from "./route";
 
@@ -43,13 +51,14 @@ const validBody = {
   flatAmount: 0,
   minimumFeeAmount: null,
   maximumFeeAmount: null,
-  effectiveFrom: "2026-09-01T00:00:00.000Z",
+  effectiveFrom: "2026-09-01",
   effectiveTo: null,
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   requireSessionRole.mockResolvedValue(OPERATOR);
+  enqueueFeeRuleChangeFanout.mockResolvedValue({});
 });
 
 describe("GET /api/finance-ops/fee-rules", () => {
@@ -137,6 +146,44 @@ describe("POST /api/finance-ops/fee-rules", () => {
     expect((await POST(postBody({ ...validBody, effectiveFrom: "" }))).status).toBe(422);
     expect((await POST(postBody({ ...validBody, effectiveFrom: "not a date" }))).status).toBe(422);
     expect(createFeeRule).not.toHaveBeenCalled();
+  });
+
+  it("reads the start as a WIB calendar date", async () => {
+    createFeeRule.mockResolvedValue({ id: "rule-1" });
+
+    await POST(postBody({ ...validBody, effectiveFrom: "2027-01-03" }));
+
+    expect(createFeeRule).toHaveBeenCalledWith(
+      "ops-1",
+      expect.objectContaining({ effectiveFrom: new Date("2027-01-02T17:00:00.000Z") }),
+    );
+  });
+
+  it("refuses a start written with a time before reaching the service", async () => {
+    const response = await POST(
+      postBody({ ...validBody, effectiveFrom: "2027-01-03T00:00:00.000Z" }),
+    );
+
+    expect(response.status).toBe(422);
+    expect(createFeeRule).not.toHaveBeenCalled();
+  });
+
+  it("queues the change notice after the rule is recorded", async () => {
+    createFeeRule.mockResolvedValue({ id: "rule-1" });
+
+    await POST(postBody(validBody));
+
+    expect(enqueueFeeRuleChangeFanout).toHaveBeenCalledTimes(1);
+    expect(enqueueFeeRuleChangeFanout).toHaveBeenCalledWith({ feeRuleId: "rule-1" });
+  });
+
+  it("answers 201 when the notice cannot be queued", async () => {
+    createFeeRule.mockResolvedValue({ id: "rule-1" });
+    enqueueFeeRuleChangeFanout.mockRejectedValue(new Error("redis is down"));
+
+    const response = await POST(postBody(validBody));
+
+    expect(response.status).toBe(201);
   });
 
   it("treats a blank optional bound as absent rather than as zero", async () => {

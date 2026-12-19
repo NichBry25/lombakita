@@ -6,6 +6,9 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { FeeRuleTables, type FeeRuleRow } from "./fee-rule-tables";
 
 vi.mock("./new-fee-rule-button", () => ({ NewFeeRuleButton: () => null }));
+vi.mock("./cancel-fee-rule-button", () => ({
+  CancelFeeRuleButton: () => <button type="button">Batalkan aturan</button>,
+}));
 
 afterEach(cleanup);
 
@@ -21,6 +24,9 @@ const rule = (overrides: Partial<FeeRuleRow>): FeeRuleRow => ({
   currency: "IDR",
   effectiveFrom: "2026-01-01T00:00:00.000Z",
   effectiveTo: null,
+  status: null,
+  consentCount: null,
+  canCancel: false,
   ...overrides,
 });
 
@@ -72,6 +78,61 @@ const ratesIn = (tableName: string): string[] =>
     .getAllByRole("row")
     .slice(1)
     .map((row) => within(row).getAllByRole("cell")[1]?.textContent ?? "");
+
+const mountSavedRules = (rules: FeeRuleRow[]) =>
+  render(
+    <UIPrimitivesProvider>
+      <FeeRuleTables rules={rules} activeRuleIds={[]} hasActiveGlobal />
+    </UIPrimitivesProvider>,
+  );
+
+const savedTable = () =>
+  within(
+    within(
+      screen.getAllByRole("region", { name: "Aturan tersimpan" }).at(-1) as HTMLElement,
+    ).getByRole("table"),
+  );
+
+describe("the status of a fee rule that has not started", () => {
+  it("shows Terjadwal with its count, Dibatalkan and Digantikan", () => {
+    mountSavedRules([
+      rule({
+        id: "scheduled",
+        basisPoints: 300,
+        status: "scheduled",
+        consentCount: { consented: 2, asked: 5 },
+      }),
+      rule({ id: "cancelled", basisPoints: 400, status: "cancelled" }),
+      rule({ id: "replaced", basisPoints: 500, status: "replaced" }),
+    ]);
+
+    const table = savedTable();
+    expect(table.getByText("Terjadwal")).toBeTruthy();
+    expect(table.getByText("2 dari 5 institusi menyetujui")).toBeTruthy();
+    expect(table.getByText("Dibatalkan")).toBeTruthy();
+    expect(table.getByText("Digantikan")).toBeTruthy();
+  });
+
+  it("offers the cancel only where it can still run", () => {
+    mountSavedRules([
+      rule({ id: "can", basisPoints: 300, status: "scheduled", canCancel: true }),
+      rule({ id: "cannot", basisPoints: 400, status: "scheduled", canCancel: false }),
+      rule({ id: "cancelled", basisPoints: 500, status: "cancelled" }),
+    ]);
+
+    const hasCancelByRate = Object.fromEntries(
+      savedTable()
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => [
+          within(row).getAllByRole("cell")[1]?.textContent,
+          within(row).queryAllByRole("button", { name: "Batalkan aturan" }).length > 0,
+        ]),
+    );
+
+    expect(hasCancelByRate).toEqual({ "3%": true, "4%": false, "5%": false });
+  });
+});
 
 describe("the fee rule search and order", () => {
   it("opens both tables newest first", () => {

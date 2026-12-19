@@ -21,7 +21,7 @@ describe("async queue registration baseline", () => {
     // participant.removed, participant.removal_undone and team.captain_changed, and so is
     // competition.event_start_moved.
     // competition.category_cancelled is on notifications too.
-    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(41);
+    expect(ASYNC_JOB_REGISTRATIONS).toHaveLength(43);
 
     const probe = getRegistrationByJobName(ASYNC_JOB_NAMES.probePing);
     expect(probe).toBeDefined();
@@ -190,6 +190,6 @@ describe("async queue registration baseline", () => {
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.infrastructure)).toHaveLength(9);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.competition)).toHaveLength(1);
     expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.results)).toHaveLength(1);
-    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(30);
+    expect(getQueueRegistrations(ASYNC_QUEUE_NAMES.notifications)).toHaveLength(32);
   });
 });

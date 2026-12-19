@@ -22,7 +22,7 @@ import {
 // deadline is acted on the same day it falls.
 const formatEmailDate = (isoDate: string): string => formatWib(isoDate, "longDateTime");
 
-const resolveBaseUrl = (): string => {
+export const resolveBaseUrl = (): string => {
   return serverEnv.authUrl ?? serverEnv.appBaseUrl ?? publicEnv.appUrl ?? "http://localhost:3000";
 };
 
@@ -508,6 +508,40 @@ export const sendInstitutionTickNoticeEmail = async (options: {
 
   logger.info("notification.sent", {
     event: "institution.tick.notice",
+    recipientId: options.recipientId,
+  });
+};
+
+// The notice of a fee rule change: the notice's title as subject, its body and its link line.
+export const sendFeeRuleChangeEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  title: string;
+  body: string;
+  linkLine: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("fee_rule_change_notice", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: options.title,
+    text: [options.body, "", options.linkLine].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("fee_rule_change_notice", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "fee.rule.change.notice",
     recipientId: options.recipientId,
   });
 };

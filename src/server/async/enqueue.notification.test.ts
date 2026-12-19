@@ -27,6 +27,7 @@ import {
   enqueueCompetitionEdited,
   enqueueOrganizerActivity,
   enqueueRegistrantReminder,
+  enqueueFeeRuleChangeNotice,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -621,6 +622,38 @@ describe("enqueueRepostNotice", () => {
 
     expect(first).toBe(`repost.notice__${digest}`);
     expect(again).toBe(first);
+  });
+});
+
+describe("enqueueFeeRuleChangeNotice", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const RULE_ID = "3f1c2a9e-7b4d-4e0a-9c55-2d6b8a1f0e11";
+  const INSTITUTION_ID = "9a7d3c1b-5e2f-4b86-8d40-1c9e6f2a7b33";
+
+  const jobIdOf = async (kind: "scheduled" | "cancelled"): Promise<string> => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    await enqueueFeeRuleChangeNotice({
+      feeRuleId: RULE_ID,
+      institutionId: INSTITUTION_ID,
+      kind,
+    });
+    const [jobId] = queue.getJob.mock.calls.at(-1) as unknown as [string];
+    expect(getAsyncQueue).toHaveBeenLastCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    return jobId;
+  };
+
+  it("keys a fee rule notice by its kind and a digest of the rule and the institution", async () => {
+    const scheduled = await jobIdOf("scheduled");
+    const scheduledAgain = await jobIdOf("scheduled");
+    const cancelled = await jobIdOf("cancelled");
+
+    expect(scheduledAgain).toBe(scheduled);
+    expect(cancelled).not.toBe(scheduled);
+    // The whole digest survives the 80 character limit of the idempotency key.
+    expect(scheduled).toMatch(/^fee\.rule\.change\.notice__scheduled__[0-9a-f]{32}$/);
+    expect(cancelled).toMatch(/^fee\.rule\.change\.notice__cancelled__[0-9a-f]{32}$/);
   });
 });
 

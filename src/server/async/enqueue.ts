@@ -11,6 +11,8 @@ import {
   type CompetitionCategoryCancelledPayload,
   type CompetitionEditedPayload,
   type CompetitionFreezeNoticePayload,
+  type FeeRuleChangeFanoutPayload,
+  type FeeRuleChangeNoticePayload,
   type InstitutionTickNoticePayload,
   type OrganizerActivityPayload,
   type PaymentOutcomePayload,
@@ -696,6 +698,34 @@ export const enqueueRegistrantReminder = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.registrantReminder,
     idempotencyKey: digest,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the rule, so one saved rule queues its notices once. Fire-and-forget from the route;
+// callers must catch errors.
+export const enqueueFeeRuleChangeFanout = async (
+  input: FeeRuleChangeFanoutPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.feeRuleChangeFanout>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.feeRuleChangeFanout,
+    idempotencyKey: `fee-rule-change-fanout__${input.feeRuleId}`,
+    payload: { ...input },
+  });
+};
+
+// Keyed by the kind and a digest of the rule and the institution, so each institution is told once
+// of each change of a rule. Two UUIDs and a kind exceed the job id length limit of
+// sanitizeIdempotencyKey, so the digest keeps both ids in the key. The cancel route catches and logs
+// a failure to enqueue. The fanout job lets it throw so BullMQ retries the fanout, which the
+// per-institution key keeps from notifying anyone twice.
+export const enqueueFeeRuleChangeNotice = async (
+  input: FeeRuleChangeNoticePayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.feeRuleChangeNotice>> => {
+  const digest = buildRequestRecipientDigest(input.feeRuleId, input.institutionId);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.feeRuleChangeNotice,
+    idempotencyKey: `${input.kind}__${digest}`,
     payload: { ...input },
   });
 };

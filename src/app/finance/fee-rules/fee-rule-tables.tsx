@@ -14,6 +14,8 @@ import { PageSection } from "@/components/ui/card";
 import { LocalDate } from "@/components/ui/local-date";
 import { Table, type TableColumn, type TableRowData } from "@/components/ui/table";
 import { fieldsMatchQuery } from "@/lib/text/search-match";
+import type { FeeRuleStatus } from "./active-fee-rules";
+import { CancelFeeRuleButton } from "./cancel-fee-rule-button";
 import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
 import { NewFeeRuleButton } from "./new-fee-rule-button";
 
@@ -33,6 +35,11 @@ export type FeeRuleRow = {
   currency: string;
   effectiveFrom: string;
   effectiveTo: string | null;
+  // The state of a rule that has not started or was cancelled, null for one that has started.
+  status: FeeRuleStatus | null;
+  // For a scheduled rule that asks: the institutions it asks and how many of them consented.
+  consentCount: { consented: number; asked: number } | null;
+  canCancel: boolean;
 };
 
 type RuleSort = "newest" | "oldest" | "rateHigh" | "rateLow";
@@ -67,6 +74,7 @@ const RULE_COLUMNS: readonly TableColumn[] = [
   { key: "maximum", header: "Maksimum", kind: "number" },
   { key: "from", header: "Mulai", kind: "date" },
   { key: "to", header: "Sampai", kind: "date" },
+  { key: "status", header: "Status", kind: "text" },
 ];
 
 const MISSING_GLOBAL_ROW: TableRowData = {
@@ -79,6 +87,7 @@ const MISSING_GLOBAL_ROW: TableRowData = {
     maximum: null,
     from: null,
     to: null,
+    status: null,
   },
 };
 
@@ -90,6 +99,39 @@ const scopeCellOf = (rule: FeeRuleRow): ReactNode => {
       <span className="ui-table-sub data-text">{rule.scope}</span>
     </>
   );
+};
+
+const statusCellOf = (rule: FeeRuleRow): ReactNode => {
+  if (rule.status === "cancelled") {
+    return (
+      <span className="status-badge" data-status="cancelled">
+        Dibatalkan
+      </span>
+    );
+  }
+  if (rule.status === "replaced") {
+    return (
+      <span className="status-badge" data-status="closed">
+        Digantikan
+      </span>
+    );
+  }
+  if (rule.status === "scheduled") {
+    return (
+      <>
+        <span className="status-badge" data-status="upcoming">
+          Terjadwal
+        </span>
+        {rule.consentCount === null ? null : (
+          <span className="ui-table-sub data-text">
+            {`${rule.consentCount.consented} dari ${rule.consentCount.asked} institusi menyetujui`}
+          </span>
+        )}
+        {rule.canCancel ? <CancelFeeRuleButton ruleId={rule.id} /> : null}
+      </>
+    );
+  }
+  return null;
 };
 
 const toTableRow = (rule: FeeRuleRow): TableRowData => ({
@@ -109,6 +151,7 @@ const toTableRow = (rule: FeeRuleRow): TableRowData => ({
     from: <LocalDate value={rule.effectiveFrom} format="shortDate" />,
     to:
       rule.effectiveTo === null ? null : <LocalDate value={rule.effectiveTo} format="shortDate" />,
+    status: statusCellOf(rule),
   },
 });
 

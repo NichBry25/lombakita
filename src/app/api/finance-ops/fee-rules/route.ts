@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { OperatorActorError } from "@/server/platform-ops/operator-actor";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import { logger } from "@/lib/logger";
+import { isCalendarDate, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+import { enqueueFeeRuleChangeFanout } from "@/server/async/enqueue";
 import { requireSessionRole } from "@/server/auth/session";
+import { toFeeRuleErrorResponse } from "@/server/finance/fee-rule-error-response";
 import {
   createFeeRule,
   FeeRuleError,
@@ -13,24 +15,6 @@ import {
 // challenge to every non-self-service role, so this surface is gated on the same choke point as the
 // other operational surfaces rather than on a check of its own.
 const OPERATIONAL_ROLES = ["finance_ops"] as const;
-
-const toErrorResponse = (error: unknown): NextResponse => {
-  if (error instanceof FeeRuleError) {
-    return NextResponse.json(
-      { error: { code: error.code, message: error.message } },
-      { status: error.status },
-    );
-  }
-
-  if (error instanceof OperatorActorError) {
-    return NextResponse.json(
-      { error: { code: error.code, message: error.message } },
-      { status: error.status },
-    );
-  }
-
-  return toAccessDeniedResponse(error);
-};
 
 // Every amount arrives as a client-declared number and none of them are trusted: each is checked to
 // be a non-negative safe integer here, and the service re-checks the whole set through the fee
@@ -70,14 +54,22 @@ const readDate = (value: unknown, field: string, optional: boolean): Date | null
   return parsed;
 };
 
+// A rule starts at 00:00 WIB of a calendar day, so the start is a date and never a time.
+const readStartDate = (value: unknown): Date => {
+  if (typeof value !== "string" || !isCalendarDate(value)) {
+    throw new FeeRuleError(
+      "fee_rule_effective_window_invalid",
+      "effectiveFrom must be a calendar date written as YYYY-MM-DD",
+    );
+  }
+
+  return wibInstant(value, START_OF_DAY_WIB);
+};
+
 const toCreateInput = (body: unknown): CreateFeeRuleInput => {
   const payload = (body ?? {}) as Record<string, unknown>;
   const rawInstitutionId = payload.institutionId;
-  const effectiveFrom = readDate(payload.effectiveFrom, "effectiveFrom", false);
-
-  if (!effectiveFrom) {
-    throw new FeeRuleError("fee_rule_effective_window_invalid", "effectiveFrom is required");
-  }
+  const effectiveFrom = readStartDate(payload.effectiveFrom);
 
   return {
     institutionId:
@@ -101,12 +93,13 @@ export async function GET(): Promise<Response> {
 
     return NextResponse.json({ rules: await listFeeRules() }, { status: 200 });
   } catch (error) {
-    return toErrorResponse(error);
+    return toFeeRuleErrorResponse(error);
   }
 }
 
 // Record a new fee rule. finance_ops only. Rules are effective-dated, so there is no PATCH. A rate
-// change is a new rule taking over from a date.
+// change is a new rule taking over from a date. The organisers it changes are told after the rule is
+// recorded, and a notice that cannot be queued is logged and never fails the answer.
 export async function POST(request: Request): Promise<Response> {
   try {
     const session = await requireSessionRole(OPERATIONAL_ROLES);
@@ -120,8 +113,17 @@ export async function POST(request: Request): Promise<Response> {
 
     const created = await createFeeRule(session.user.id, toCreateInput(body));
 
+    try {
+      await enqueueFeeRuleChangeFanout({ feeRuleId: created.id });
+    } catch (error) {
+      logger.error("fee_rule.notice_enqueue_failed", {
+        feeRuleId: created.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
     return NextResponse.json({ rule: created }, { status: 201 });
   } catch (error) {
-    return toErrorResponse(error);
+    return toFeeRuleErrorResponse(error);
   }
 }

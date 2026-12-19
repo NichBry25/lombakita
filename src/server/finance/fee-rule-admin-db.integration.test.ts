@@ -32,6 +32,7 @@ import type { Database } from "@/server/db/client";
 
 const DATABASE_URL = TEST_DATABASE_URL;
 const EFFECTIVE_FROM = new Date("2026-09-01T00:00:00.000Z");
+const SAVED_AT = new Date("2026-08-01T00:00:00.000Z");
 
 const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client) : null;
@@ -112,7 +113,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
     await inRollback(async (tx) => {
       const actorUserId = await seedOperator(tx);
 
-      const rule = await createFeeRule(actorUserId, baseInput, tx as unknown as Database);
+      const rule = await createFeeRule(actorUserId, baseInput, tx as unknown as Database, SAVED_AT);
 
       expect(rule.institutionId).toBeNull();
 
@@ -143,6 +144,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
         actorUserId,
         { ...baseInput, institutionId },
         tx as unknown as Database,
+        SAVED_AT,
       );
 
       expect(rule.institutionId).toBe(institutionId);
@@ -166,6 +168,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
         actorUserId,
         { ...baseInput, institutionId },
         tx as unknown as Database,
+        SAVED_AT,
       );
 
       const [stored] = await tx
@@ -187,6 +190,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
           actorUserId,
           { ...baseInput, basisPoints: 10_000 },
           tx as unknown as Database,
+          SAVED_AT,
         ),
       ).rejects.toThrow(/entire payment/i);
 
@@ -216,6 +220,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
           actorUserId,
           { ...baseInput, institutionId: "no-such-institution" },
           tx as unknown as Database,
+          SAVED_AT,
         ),
       ).rejects.toThrow(/not found/i);
 
@@ -232,8 +237,83 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
           actorUserId,
           { ...baseInput, effectiveTo: EFFECTIVE_FROM },
           tx as unknown as Database,
+          SAVED_AT,
         ),
-      ).rejects.toThrow(/after its start/i);
+      ).rejects.toThrow(/no end date/i);
+    });
+  });
+
+  describe("the start and the end of a new rule", () => {
+    const SAVE_MOMENT = new Date("2026-12-19T03:00:00.000Z");
+    const FIRST_ALLOWED_START = new Date("2027-01-02T17:00:00.000Z");
+
+    const countAuditRowsOf = async (tx: Tx, actorUserId: string): Promise<number> =>
+      (
+        await tx
+          .select({ id: platformOpsAuditLogs.id })
+          .from(platformOpsAuditLogs)
+          .where(eq(platformOpsAuditLogs.actorUserId, actorUserId))
+      ).length;
+
+    it("refuses a start before the first allowed date and writes neither rule nor audit", async () => {
+      await inRollback(async (tx) => {
+        const actorUserId = await seedOperator(tx);
+        const rulesBefore = await countFeeRules(tx);
+        const auditsBefore = await countAuditRowsOf(tx, actorUserId);
+
+        await expect(
+          createFeeRule(
+            actorUserId,
+            { ...baseInput, effectiveFrom: new Date("2027-01-01T17:00:00.000Z") },
+            tx as unknown as Database,
+            SAVE_MOMENT,
+          ),
+        ).rejects.toMatchObject({
+          code: "fee_rule_start_too_early",
+          status: 422,
+          message:
+            "Aturan biaya baru berlaku paling cepat 14 hari setelah disimpan, agar penyelenggara sempat menyetujui.",
+        });
+
+        expect(await countFeeRules(tx)).toBe(rulesBefore);
+        expect(await countAuditRowsOf(tx, actorUserId)).toBe(auditsBefore);
+      });
+    });
+
+    it("records a rule that starts at 00:00 WIB on the first allowed date", async () => {
+      await inRollback(async (tx) => {
+        const actorUserId = await seedOperator(tx);
+
+        const rule = await createFeeRule(
+          actorUserId,
+          { ...baseInput, effectiveFrom: FIRST_ALLOWED_START },
+          tx as unknown as Database,
+          SAVE_MOMENT,
+        );
+
+        expect(rule.effectiveFrom).toEqual(FIRST_ALLOWED_START);
+      });
+    });
+
+    it("refuses an end date and writes neither rule nor audit", async () => {
+      await inRollback(async (tx) => {
+        const actorUserId = await seedOperator(tx);
+        const rulesBefore = await countFeeRules(tx);
+        const auditsBefore = await countAuditRowsOf(tx, actorUserId);
+        const endsLater = new Date(FIRST_ALLOWED_START.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+        await expect(
+          createFeeRule(
+            actorUserId,
+            { ...baseInput, effectiveFrom: FIRST_ALLOWED_START, effectiveTo: endsLater },
+            tx as unknown as Database,
+            SAVE_MOMENT,
+          ),
+        ).rejects.toMatchObject({ code: "fee_rule_effective_window_invalid" });
+
+        expect(await countFeeRules(tx)).toBe(rulesBefore);
+        expect(await countAuditRowsOf(tx, actorUserId)).toBe(auditsBefore);
+      });
     });
   });
 
@@ -259,7 +339,12 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
       const institutionId = await seedInstitution(tx);
       const listedBefore = await listFeeRules(tx as unknown as Database);
 
-      const created = await createFeeRule(actorUserId, baseInput, tx as unknown as Database);
+      const created = await createFeeRule(
+        actorUserId,
+        baseInput,
+        tx as unknown as Database,
+        SAVED_AT,
+      );
 
       const resolved = await requireFeeRuleInForce(
         institutionId,
@@ -280,11 +365,17 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
     await inRollback(async (tx) => {
       const actorUserId = await seedOperator(tx);
       const institutionId = await seedInstitution(tx);
-      const global = await createFeeRule(actorUserId, baseInput, tx as unknown as Database);
+      const global = await createFeeRule(
+        actorUserId,
+        baseInput,
+        tx as unknown as Database,
+        SAVED_AT,
+      );
       const scoped = await createFeeRule(
         actorUserId,
         { ...baseInput, institutionId },
         tx as unknown as Database,
+        SAVED_AT,
       );
 
       const listed = await listFeeRules(tx as unknown as Database);
@@ -324,7 +415,12 @@ describe.skipIf(skipWithoutDatabase)("fee-rule institution conflict (real databa
       const rulesBefore = await countFeeRules(tx);
 
       await expect(
-        createFeeRule(actorUserId, { ...baseInput, institutionId }, tx as unknown as Database),
+        createFeeRule(
+          actorUserId,
+          { ...baseInput, institutionId },
+          tx as unknown as Database,
+          SAVED_AT,
+        ),
       ).rejects.toMatchObject({ code: "operator_actor_conflicted", status: 403 });
 
       expect(await countFeeRules(tx)).toBe(rulesBefore);
@@ -338,7 +434,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule institution conflict (real databa
       const rulesBefore = await countFeeRules(tx);
 
       await expect(
-        createFeeRule(actorUserId, baseInput, tx as unknown as Database),
+        createFeeRule(actorUserId, baseInput, tx as unknown as Database, SAVED_AT),
       ).rejects.toMatchObject({ code: "operator_actor_not_platform_ops", status: 403 });
 
       expect(await countFeeRules(tx)).toBe(rulesBefore);
@@ -357,6 +453,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule institution conflict (real databa
         actorUserId,
         { ...baseInput, institutionId: unrelatedInstitutionId },
         tx as unknown as Database,
+        SAVED_AT,
       );
 
       expect(rule.institutionId).toBe(unrelatedInstitutionId);

@@ -22,6 +22,7 @@ import {
 } from "@/server/testing/operator-writer-stubs";
 
 const OPS_ACTOR_ID = "ops_1";
+const SAVED_AT = new Date("2026-08-01T00:00:00Z");
 
 const globalRule: CreateFeeRuleInput = {
   institutionId: null,
@@ -82,7 +83,7 @@ describe("createFeeRule operator integrity", () => {
     "refuses a $label actor before any other read, and writes nothing",
     async ({ row, code }) => {
       const { db, inserted } = makeDb(institutionRule, { actorRow: row });
-      const refusal = await createFeeRule(OPS_ACTOR_ID, institutionRule, db).catch(
+      const refusal = await createFeeRule(OPS_ACTOR_ID, institutionRule, db, SAVED_AT).catch(
         (error: unknown) => error,
       );
       expect(refusal).toBeInstanceOf(OperatorActorError);
@@ -95,7 +96,7 @@ describe("createFeeRule operator integrity", () => {
     "refuses a rule for an institution the operator has a $arm relationship to",
     async ({ reads }) => {
       const { db, inserted } = makeDb(institutionRule, { relationshipReads: reads });
-      const refusal = await createFeeRule(OPS_ACTOR_ID, institutionRule, db).catch(
+      const refusal = await createFeeRule(OPS_ACTOR_ID, institutionRule, db, SAVED_AT).catch(
         (error: unknown) => error,
       );
       expect(refusal).toBeInstanceOf(OperatorActorError);
@@ -110,7 +111,7 @@ describe("createFeeRule operator integrity", () => {
 
   it("404s an institution that does not exist, and writes nothing", async () => {
     const { db, inserted } = makeDb(institutionRule, { institutionRows: [] });
-    await expect(createFeeRule(OPS_ACTOR_ID, institutionRule, db)).rejects.toMatchObject({
+    await expect(createFeeRule(OPS_ACTOR_ID, institutionRule, db, SAVED_AT)).rejects.toMatchObject({
       code: "fee_rule_institution_not_found",
       status: 404,
     });
@@ -120,7 +121,7 @@ describe("createFeeRule operator integrity", () => {
   it("validates the terms before any database work", async () => {
     const { db, tx } = makeDb({ ...globalRule, currency: "XXX" });
     await expect(
-      createFeeRule(OPS_ACTOR_ID, { ...globalRule, currency: "XXX" }, db),
+      createFeeRule(OPS_ACTOR_ID, { ...globalRule, currency: "XXX" }, db, SAVED_AT),
     ).rejects.toMatchObject({ code: "fee_rule_currency_unsupported" });
     expect(db.transaction).not.toHaveBeenCalled();
     expect(tx.select).not.toHaveBeenCalled();
@@ -130,7 +131,7 @@ describe("createFeeRule operator integrity", () => {
     const { db, inserted } = makeDb(globalRule, {
       actorRow: operatorActorRow("database-actor", "finance_ops"),
     });
-    await createFeeRule("claimed-actor", globalRule, db);
+    await createFeeRule("claimed-actor", globalRule, db, SAVED_AT);
 
     const audits = auditRows(inserted);
     expect(audits).toHaveLength(1);
@@ -147,7 +148,7 @@ describe("createFeeRule operator integrity", () => {
     const { db, inserted } = makeDb(institutionRule, {
       actorRow: operatorActorRow("database-actor", "finance_ops"),
     });
-    await createFeeRule("claimed-actor", institutionRule, db);
+    await createFeeRule("claimed-actor", institutionRule, db, SAVED_AT);
 
     const audits = auditRows(inserted);
     expect(audits).toHaveLength(1);

@@ -53,6 +53,8 @@ export const ASYNC_JOB_NAMES = {
   pendingNoticeSweep: "pending.notice.sweep",
   registrantReminderSweep: "registrant.reminder.sweep",
   registrantReminder: "registrant.reminder",
+  feeRuleChangeFanout: "fee.rule.change.fanout",
+  feeRuleChangeNotice: "fee.rule.change.notice",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -489,6 +491,23 @@ export type InstitutionTickNoticePayload = {
   inboxWritten?: true;
 };
 
+// Finds the institutions a saved fee rule asks and queues one notice for each. It carries the rule
+// only, because the institutions are read when the job runs.
+export type FeeRuleChangeFanoutPayload = {
+  feeRuleId: string;
+};
+
+export type FeeRuleChangeNoticeKind = "scheduled" | "cancelled";
+
+// One notice of a fee rule change, to the owners and staff of one institution. inboxWritten is set
+// by the job once its inbox rows are written, so a retry after a failed email writes none again.
+export type FeeRuleChangeNoticePayload = {
+  feeRuleId: string;
+  institutionId: string;
+  kind: FeeRuleChangeNoticeKind;
+  inboxWritten?: true;
+};
+
 export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.probePing]: AsyncProbeJobPayload;
   [ASYNC_JOB_NAMES.competitionSearchSync]: CompetitionSearchSyncPayload;
@@ -531,6 +550,8 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.pendingNoticeSweep]: PendingNoticeSweepPayload;
   [ASYNC_JOB_NAMES.registrantReminderSweep]: RegistrantReminderSweepPayload;
   [ASYNC_JOB_NAMES.registrantReminder]: RegistrantReminderPayload;
+  [ASYNC_JOB_NAMES.feeRuleChangeFanout]: FeeRuleChangeFanoutPayload;
+  [ASYNC_JOB_NAMES.feeRuleChangeNotice]: FeeRuleChangeNoticePayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -591,4 +612,8 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   [ASYNC_JOB_NAMES.pendingNoticeSweep]: ASYNC_QUEUE_NAMES.infrastructure,
   [ASYNC_JOB_NAMES.registrantReminderSweep]: ASYNC_QUEUE_NAMES.infrastructure,
   [ASYNC_JOB_NAMES.registrantReminder]: ASYNC_QUEUE_NAMES.notifications,
+  // Both are fee rule notices to organisers: the fanout only queues the notices, which are
+  // participant-facing, so both sit on the notifications queue.
+  [ASYNC_JOB_NAMES.feeRuleChangeFanout]: ASYNC_QUEUE_NAMES.notifications,
+  [ASYNC_JOB_NAMES.feeRuleChangeNotice]: ASYNC_QUEUE_NAMES.notifications,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;
