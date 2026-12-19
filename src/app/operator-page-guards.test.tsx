@@ -33,6 +33,10 @@ vi.mock("@/components/ui", () => ({
 }));
 vi.mock("@/server/db/client", () => ({ getDb: mocks.getDb }));
 vi.mock("@/server/finance/fee-rule-service", () => ({ listFeeRules: mocks.feeRules }));
+vi.mock("@/server/finance/fee-rule-audience", () => ({
+  countFeeRuleConsents: vi.fn(async () => 0),
+  listInstitutionsAskedByRule: vi.fn(async () => []),
+}));
 vi.mock("@/server/finance/ops-payment-review", () => ({
   loadOpsBlockedCompetitions: mocks.blocked,
   loadOpsBarredProofs: mocks.barred,
