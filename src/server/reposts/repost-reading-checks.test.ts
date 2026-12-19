@@ -252,6 +252,79 @@ describe("applyRepostReadingChecks", () => {
     expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
   });
 
+  it("leaves out a fee that a line names by a label two cabang share, on both cabang", () => {
+    const answer = answerWithFeeLine(
+      [
+        { ...posterCabangWithFee, competition_title: "Lomba Esai", audience: ["sma_smk"] },
+        { ...posterCabangWithFee, competition_title: "Lomba Esai", audience: ["mahasiswa"] },
+      ],
+      "differ | fee | Lomba Esai | poster: 50000 ; document: 45000",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster", "document"], TODAY);
+
+    expect(proposal.categories?.map((category) => category.title)).toEqual([
+      "Lomba Esai",
+      "Lomba Esai",
+    ]);
+    for (const category of proposal.categories ?? []) {
+      expect(category.feeState).toBe("stated");
+      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    }
+    expect(checked.checks).toEqual([
+      {
+        field: "fee",
+        cabangIndex: null,
+        cabangLabel: "Lomba Esai",
+        reason: "sources_differ",
+        candidates: [
+          { source: "poster", value: "50000" },
+          { source: "document", value: "45000" },
+        ],
+        suggestion: null,
+      },
+    ]);
+    expect(checked.proposal.categories).toHaveLength(2);
+    for (const category of checked.proposal.categories ?? []) {
+      expect(category.feeState).toBeNull();
+      expect(category.feeBasis).toBeNull();
+      expect(category.feeWaves).toEqual([]);
+    }
+  });
+
+  it("keeps a line that names one of two different cabang titles on that cabang", () => {
+    const answer = answerWithFeeLine(
+      [
+        { ...posterCabangWithFee, competition_title: "Lomba Esai" },
+        { ...posterCabangWithFee, competition_title: "Lomba Poster" },
+      ],
+      "differ | fee | Lomba Poster | poster: 50000 ; document: 45000",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster", "document"], TODAY);
+
+    expect(checked.checks).toEqual([
+      {
+        field: "fee",
+        cabangIndex: 1,
+        cabangLabel: "Lomba Poster",
+        reason: "sources_differ",
+        candidates: [
+          { source: "poster", value: "50000" },
+          { source: "document", value: "45000" },
+        ],
+        suggestion: null,
+      },
+    ]);
+    expect(checked.proposal.categories?.[0]?.feeState).toBe("stated");
+    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    expect(checked.proposal.categories?.[1]?.feeState).toBeNull();
+    expect(checked.proposal.categories?.[1]?.feeBasis).toBeNull();
+    expect(checked.proposal.categories?.[1]?.feeWaves).toEqual([]);
+  });
+
   const emptyAnswerWith = (readingChecks: string[]) => ({
     competition_name: "",
     organizer_name: "",

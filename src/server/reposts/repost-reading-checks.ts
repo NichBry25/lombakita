@@ -231,14 +231,18 @@ export const readCheckLines = (
 };
 
 /**
- * The index of the first title that is the named cabang. An empty name is a field of every cabang
- * and matches no title, also an empty one. A single cabang is the match for any name.
+ * The index of the cabang a name points at. An empty name is a field of every cabang and matches no
+ * title, also an empty one. A name that matches one title keeps that index and a name that matches
+ * two or more titles is every cabang. A single cabang is the match for any other name.
  */
 export const cabangIndexOf = (cabangTitles: readonly string[], cabang: string): number | null => {
   const wanted = tidyText(cabang);
   if (wanted !== "") {
-    const index = cabangTitles.findIndex((title) => tidyText(title) === wanted);
-    if (index !== -1) return index;
+    const [first, second] = cabangTitles.flatMap((title, index) =>
+      tidyText(title) === wanted ? [index] : [],
+    );
+    if (second !== undefined) return null;
+    if (first !== undefined) return first;
   }
   return cabangTitles.length === 1 ? 0 : null;
 };
