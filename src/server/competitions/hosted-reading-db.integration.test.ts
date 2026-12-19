@@ -132,6 +132,7 @@ import { POST as hostedReadingRoute } from "@/app/api/v1/competitions/[competiti
 import { POST as hostedDocumentGrantRoute } from "@/app/api/v1/competitions/[competitionId]/reading-document-upload-url/route";
 import { POST as imageUploadRoute } from "@/app/api/v1/competitions/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/v1/competitions/[competitionId]/images/route";
+import { READING_INSTRUCTION, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
 import { REPOST_READING_ACCOUNT_HOUR_LIMIT } from "@/server/auth/rate-limit-constants";
 
 const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
@@ -455,6 +456,53 @@ const modelReply = () => ({
   usage: { input_tokens: 1200, output_tokens: 300 },
 });
 
+// Any answer in the reply the SDK double hands back, as modelReply does for the stock answer.
+const replyWithAnswer = (answer: unknown) => ({
+  stop_reason: "end_turn",
+  content: [{ type: "text", text: JSON.stringify(answer) }],
+  usage: { input_tokens: 1200, output_tokens: 300 },
+});
+
+// One of the two stock cabang with fields overridden.
+const stockCabang = (index: 0 | 1, overrides: Record<string, unknown> = {}) => ({
+  ...modelAnswer().cabang[index],
+  ...overrides,
+});
+
+type AnswerOverrides = {
+  lomba?: Record<string, unknown>;
+  // Without this list the answer holds the two stock cabang.
+  cabang?: Array<Record<string, unknown>>;
+  readingChecks?: string[];
+};
+
+const answerWith = ({ lomba = {}, cabang, readingChecks = [] }: AnswerOverrides = {}) => {
+  const stock = modelAnswer();
+  return {
+    ...stock,
+    ...lomba,
+    cabang: cabang ?? stock.cabang,
+    reading_checks: readingChecks,
+  };
+};
+
+type SentRequest = {
+  output_config: { format: { schema: { properties: Record<string, unknown> } } };
+  messages: { content: { type: string; text?: string }[] }[];
+};
+
+const sentRequestOf = (callIndex: number): SentRequest => state.create.mock.calls[callIndex]?.[0];
+
+// The poster is always sent. The document is stored and granted when asked for.
+const draftToRead = async (tx: Database, sources: { document?: boolean } = {}) => {
+  const { institutionId, owner } = await seedHostWorkspace(tx);
+  const competitionId = await plantCompetition(tx, { institutionId });
+  stageAs(owner);
+  await attachPoster(competitionId);
+  const body = sources.document ? { documentKey: await grantAndStoreDocument(competitionId) } : {};
+  return { competitionId, body };
+};
+
 const hourKeyOf = (user: SeededUser): string =>
   `${REPOST_READING_ACCOUNT_HOUR_LIMIT.keyPrefix}${user.id}`;
 
@@ -638,6 +686,265 @@ describeDb("the hosted reading routes (real database)", () => {
 
       expect(failed.status).toBe(504);
       expect(state.deleteAttempts).toEqual([documentKey]);
+    });
+  });
+});
+
+const statedFee = (amount: number) => ({
+  fee_state: "stated",
+  fee_waves: [{ amount_idr: amount, until: NO_DATE }],
+});
+
+const FEE_LINE = "differ | fee | Cabang Olimpiade | poster: 50000 ; document: 45000";
+const OPEN_LINE = "differ | registration_open | | poster: 2026-12-01 ; document: 2026-11-28";
+const CLOSE_LINE =
+  "differ | registration_close | Cabang Olimpiade | poster: 2026-12-20 ; document: 2026-12-13";
+const RESULT_BEFORE_CLOSE_CHECK = {
+  field: "result_date",
+  cabangIndex: 0,
+  cabangLabel: "Cabang Olimpiade",
+  reason: "date_before_close",
+  candidates: [{ source: null, value: "2026-01-05" }],
+  suggestion: "2027-01-05",
+};
+const RESULT_BEFORE_CLOSE_CABANG = stockCabang(0, {
+  registration_close: { day: 20, month: 12, year: 2026 },
+  submission_deadline: NO_DATE,
+  result_date: { day: 5, month: 1, year: 2026 },
+});
+const EARLY_EVENT_START_CABANG = stockCabang(0, {
+  registration_open: { day: 1, month: 12, year: 2026 },
+  event_start: { day: 1, month: 12, year: 2026 },
+  guidebook_link: "bit.ly/panduan-contoh",
+});
+
+describeDb("the checks of a hosted reading (real database)", () => {
+  it("the hosted reading sends the reading schema with reading_checks and the reading instruction", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      state.create.mockResolvedValue(replyWithAnswer(answerWith()));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const sent = sentRequestOf(0);
+      expect(sent.output_config.format.schema).toEqual(READING_SCHEMA);
+      expect(sent.output_config.format.schema.properties).toHaveProperty("reading_checks");
+      const textBlock = sent.messages[0]?.content.find((block) => block.type === "text");
+      expect(textBlock?.text?.endsWith(READING_INSTRUCTION)).toBe(true);
+    });
+  });
+
+  it("leaves out a cabang fee two sent sources state differently and returns the check", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx, { document: true });
+      const cabang = [stockCabang(0, statedFee(50000)), stockCabang(1)];
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerWith({ cabang, readingChecks: [FEE_LINE] })),
+      );
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const first = answer.body.proposal.cabang[0];
+      expect(first.feeState).toBeNull();
+      expect(first.feeWaves).toEqual([]);
+      expect(answer.body.checks).toEqual([
+        {
+          field: "fee",
+          cabangIndex: 0,
+          cabangLabel: "Cabang Olimpiade",
+          reason: "sources_differ",
+          candidates: [
+            { source: "poster", value: "50000" },
+            { source: "document", value: "45000" },
+          ],
+          suggestion: null,
+        },
+      ]);
+      expect(answer.body.imageCutOff).toBe(false);
+    });
+  });
+
+  it("drops a caption value, because a hosted reading sends no caption", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [stockCabang(0, statedFee(50000)), stockCabang(1)];
+      const readingChecks = ["differ | fee | Cabang Olimpiade | caption: 50000 ; poster: 45000"];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, readingChecks })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.checks).toEqual([]);
+      const first = answer.body.proposal.cabang[0];
+      expect(first.feeState).toBe("stated");
+      expect(first.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    });
+  });
+
+  it("marks a cabang result date before its own close and suggests the next year", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [RESULT_BEFORE_CLOSE_CABANG, stockCabang(1)];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal.cabang[0].resultAnnouncement).toBeNull();
+      expect(answer.body.checks).toEqual([RESULT_BEFORE_CLOSE_CHECK]);
+    });
+  });
+
+  it("still marks that result date when the sources also differ on its close", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx, { document: true });
+      const cabang = [RESULT_BEFORE_CLOSE_CABANG, stockCabang(1)];
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerWith({ cabang, readingChecks: [CLOSE_LINE] })),
+      );
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.checks).toEqual([
+        RESULT_BEFORE_CLOSE_CHECK,
+        {
+          field: "registration_close",
+          cabangIndex: 0,
+          cabangLabel: "Cabang Olimpiade",
+          reason: "sources_differ",
+          candidates: [
+            { source: "poster", value: "2026-12-20" },
+            { source: "document", value: "2026-12-13" },
+          ],
+          suggestion: null,
+        },
+      ]);
+      expect(answer.body.proposal.cabang[0].registrationEnd).toBeNull();
+    });
+  });
+
+  it("keeps a cabang result date that is after its own close and before another cabang's close", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [
+        stockCabang(0, {
+          registration_close: { day: 20, month: 12, year: 2026 },
+          submission_deadline: NO_DATE,
+          result_date: { day: 25, month: 12, year: 2026 },
+        }),
+        stockCabang(1, { registration_close: { day: 10, month: 1, year: 2027 } }),
+      ];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.checks).toEqual([]);
+      expect(answer.body.proposal.cabang[0].resultAnnouncement).toEqual({
+        date: "2026-12-25",
+        time: null,
+      });
+    });
+  });
+
+  it("clears the names of the cabang that all carry the competition name, and marks the location stated nowhere", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const unplaced = { competition_title: "Olimpiade Sains Contoh", location_type: "", city: "" };
+      const cabang = [stockCabang(0, unplaced), stockCabang(1, unplaced)];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal.cabang[0].title).toBe("");
+      expect(answer.body.proposal.cabang[1].title).toBe("");
+      expect(answer.body.proposal.competition).not.toHaveProperty("location");
+      expect(answer.body.checks).toEqual([
+        {
+          field: "competition_title",
+          cabangIndex: null,
+          cabangLabel: null,
+          reason: "named_after_event",
+          candidates: [],
+          suggestion: null,
+        },
+        {
+          field: "location",
+          cabangIndex: null,
+          cabangLabel: null,
+          reason: "not_stated",
+          candidates: [],
+          suggestion: null,
+        },
+      ]);
+    });
+  });
+
+  it("proposes no event start equal to the registration open date, and completes a guidebook link without http", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [EARLY_EVENT_START_CABANG, stockCabang(1)];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const { competition } = answer.body.proposal;
+      expect(competition).not.toHaveProperty("eventStartAt");
+      expect(competition.registrationStartAt).toBe("2026-11-30T17:00:00.000Z");
+      expect(competition.guidebookUrl).toBe("https://bit.ly/panduan-contoh");
+    });
+  });
+
+  it("proposes no copied event start when the sources also differ on the open date", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx, { document: true });
+      const cabang = [EARLY_EVENT_START_CABANG, stockCabang(1)];
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerWith({ cabang, readingChecks: [OPEN_LINE] })),
+      );
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const { competition } = answer.body.proposal;
+      expect(competition).not.toHaveProperty("eventStartAt");
+      expect(competition).not.toHaveProperty("registrationStartAt");
+    });
+  });
+
+  it("skips the lines of fields the hosted form does not hold", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const readingChecks = [
+        "qr_only | registration_link | |",
+        "words_only | prize_total | Cabang Olimpiade | poster: jutaan rupiah",
+      ];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ readingChecks })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.checks).toEqual([]);
+    });
+  });
+
+  it("merges hosted cabang that share name, dates and fees", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [stockCabang(0), stockCabang(0), stockCabang(1)];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal.cabang).toHaveLength(2);
+      expect(answer.body.proposal.cabang[0].title).toBe("Cabang Olimpiade");
+      expect(answer.body.proposal.cabang[1].title).toBe("Cabang Esai");
     });
   });
 });

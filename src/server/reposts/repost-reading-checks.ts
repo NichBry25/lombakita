@@ -1,0 +1,443 @@
+import { isBody } from "@/server/reposts/repost-body-readers";
+import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import type { RepostInput } from "@/server/reposts/repost-fields";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import {
+  completeDate,
+  textOf,
+  tidyText,
+  withWebScheme,
+  type CalendarMonth,
+} from "@/server/reposts/repost-reading-proposal";
+import { isCalendarDate } from "@/server/reposts/repost-wib";
+
+export type ReadingSource = "poster" | "caption" | "document" | "website";
+export type ReadingCheckReason =
+  | "sources_differ"
+  | "not_stated"
+  | "qr_only"
+  | "words_only"
+  | "date_before_close"
+  | "named_after_event";
+export type ReadingCheckField =
+  | "competition_title"
+  | "registration_open"
+  | "registration_close"
+  | "submission_deadline"
+  | "event_start"
+  | "event_end"
+  | "result_date"
+  | "location"
+  | "fee"
+  | "prize_total"
+  | "prize_first"
+  | "registration_link"
+  | "guidebook_link";
+export type ReadingCheckCandidate = { source: ReadingSource | null; value: string };
+export type ReadingCheck = {
+  field: ReadingCheckField;
+  // The position in the proposal's cabang list of the cabang the field belongs to, null for a field
+  // of the whole lomba and for a cabang field that holds for every cabang.
+  cabangIndex: number | null;
+  cabangLabel: string | null;
+  reason: ReadingCheckReason;
+  candidates: ReadingCheckCandidate[];
+  suggestion: string | null;
+};
+export type ReadingLine = {
+  kind: "differ" | "qr_only" | "words_only";
+  field: ReadingCheckField;
+  cabang: string;
+  candidates: ReadingCheckCandidate[];
+};
+
+const READING_SOURCES: readonly string[] = ["poster", "caption", "document", "website"];
+const LINE_KINDS: readonly string[] = ["differ", "qr_only", "words_only", "cut_off"];
+const LINE_FIELD_NAMES: readonly string[] = [
+  "competition_title",
+  "registration_open",
+  "registration_close",
+  "submission_deadline",
+  "event_start",
+  "event_end",
+  "result_date",
+  "location_type",
+  "city",
+  "fee",
+  "prize_total",
+  "prize_first",
+  "registration_link",
+  "guidebook_link",
+];
+const DATE_FIELDS: readonly ReadingCheckField[] = [
+  "registration_open",
+  "registration_close",
+  "submission_deadline",
+  "event_start",
+  "event_end",
+  "result_date",
+];
+const MONEY_FIELDS: readonly ReadingCheckField[] = ["fee", "prize_total", "prize_first"];
+const LINK_FIELDS: readonly ReadingCheckField[] = ["registration_link", "guidebook_link"];
+const PRIZE_FIELDS: readonly ReadingCheckField[] = ["prize_total", "prize_first"];
+
+type ParsedLineKind = "differ" | "qr_only" | "words_only" | "cut_off";
+
+export type ParsedReadingCheckLine = {
+  kind: ParsedLineKind;
+  field: string;
+  cabang: string;
+  values: Array<{ source: string; value: string }>;
+};
+
+const valuesOfPairs = (text: string): ParsedReadingCheckLine["values"] =>
+  text.split(";").flatMap((pair) => {
+    const colon = pair.indexOf(":");
+    if (colon === -1) return [];
+    const source = pair.slice(0, colon).trim().toLowerCase();
+    const value = pair.slice(colon + 1).trim();
+    return source === "" || value === "" ? [] : [{ source, value }];
+  });
+
+const isLineKind = (kind: string): kind is ParsedLineKind => LINE_KINDS.includes(kind);
+
+/** One line of the model's reading_checks, or null when it is not one of the four forms. */
+export const parseReadingCheckLine = (line: string): ParsedReadingCheckLine | null => {
+  const parts = line.split("|");
+  if (parts.length < 4) return null;
+  const kind = (parts[0] ?? "").trim().toLowerCase();
+  const field = (parts[1] ?? "").trim().toLowerCase();
+  const cabang = (parts[2] ?? "").trim();
+  if (!isLineKind(kind)) return null;
+  if (kind !== "cut_off" && !LINE_FIELD_NAMES.includes(field)) return null;
+  return { kind, field, cabang, values: valuesOfPairs(parts.slice(3).join("|")) };
+};
+
+const digitRunsOf = (value: string): string => {
+  const withoutThousandsMarks = value.replace(/(?<=\d)[.,](?=\d)/g, "");
+  return (withoutThousandsMarks.match(/\d+/g) ?? []).join(",");
+};
+
+const tidiedValueOf = (field: ReadingCheckField, value: string): string => {
+  if (MONEY_FIELDS.includes(field)) return digitRunsOf(value);
+  if (field === "location") return tidyText(value).replace(/^kota /, "");
+  if (field === "competition_title") return tidyText(value);
+  if (LINK_FIELDS.includes(field)) return repostLinkKey(withWebScheme(value)) ?? tidyText(value);
+  return value;
+};
+
+/** True when every value is the same as the first once tidied the way its field is compared. */
+export const valuesAgreeAfterTidying = (field: ReadingCheckField, values: string[]): boolean => {
+  const tidied = values.map((value) => tidiedValueOf(field, value));
+  return tidied.every((value) => value === tidied[0]);
+};
+
+const lineFieldOf = (name: string): ReadingCheckField =>
+  name === "location_type" || name === "city" ? "location" : (name as ReadingCheckField);
+
+const isSentSource = (source: string, sentSources: readonly ReadingSource[]): boolean =>
+  READING_SOURCES.includes(source) && (sentSources as readonly string[]).includes(source);
+
+const PRINTED_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const dateValueOf = (value: string, today: CalendarMonth): string => {
+  const match = PRINTED_DATE.exec(value);
+  if (match === null) return value;
+  const parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+  return completeDate(parts, today) ?? value;
+};
+
+const candidatesOfLine = (
+  parsed: ParsedReadingCheckLine,
+  field: ReadingCheckField,
+  sentSources: readonly ReadingSource[],
+  today: CalendarMonth,
+): ReadingCheckCandidate[] =>
+  parsed.values
+    .filter((pair) => isSentSource(pair.source, sentSources))
+    .map((pair) => ({
+      source: pair.source as ReadingSource,
+      value: DATE_FIELDS.includes(field) ? dateValueOf(pair.value, today) : pair.value,
+    }));
+
+const lineOf = (
+  parsed: ParsedReadingCheckLine,
+  sentSources: readonly ReadingSource[],
+  today: CalendarMonth,
+): ReadingLine | null => {
+  if (parsed.kind === "cut_off") return null;
+  const field = lineFieldOf(parsed.field);
+  const candidates = candidatesOfLine(parsed, field, sentSources, today);
+  const { kind, cabang } = parsed;
+  if (kind === "differ") {
+    if (candidates.length < 2) return null;
+    const values = candidates.map((candidate) => candidate.value);
+    return valuesAgreeAfterTidying(field, values) ? null : { kind, field, cabang, candidates };
+  }
+  if (kind === "qr_only") {
+    return LINK_FIELDS.includes(field) ? { kind, field, cabang, candidates: [] } : null;
+  }
+  const isPrizeWithWords = PRIZE_FIELDS.includes(field) && candidates.length > 0;
+  return isPrizeWithWords ? { kind, field, cabang, candidates } : null;
+};
+
+const checkLinesOf = (answer: unknown): string[] => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return [];
+  return answer.reading_checks.filter((item): item is string => typeof item === "string");
+};
+
+/**
+ * The lines the model wrote in reading_checks that are worth a check, in the model's order. A value
+ * stated by a source that was not sent is dropped before a line is judged.
+ */
+export const readCheckLines = (
+  answer: unknown,
+  sentSources: readonly ReadingSource[],
+  today: CalendarMonth,
+): { lines: ReadingLine[]; imageCutOff: boolean } => {
+  const lines: ReadingLine[] = [];
+  let imageCutOff = false;
+  for (const text of checkLinesOf(answer)) {
+    const parsed = parseReadingCheckLine(text);
+    if (parsed === null) continue;
+    if (parsed.kind === "cut_off") imageCutOff = true;
+    const line = lineOf(parsed, sentSources, today);
+    if (line !== null) lines.push(line);
+  }
+  return { lines, imageCutOff };
+};
+
+/** The index of the first title that is the named cabang. A single cabang is the match for any name. */
+export const cabangIndexOf = (cabangTitles: readonly string[], cabang: string): number | null => {
+  const wanted = tidyText(cabang);
+  const index = cabangTitles.findIndex((title) => tidyText(title) === wanted);
+  if (index !== -1) return index;
+  return cabangTitles.length === 1 ? 0 : null;
+};
+
+const targetOf = (check: ReadingCheck): string => `${check.field}:${check.cabangIndex ?? "all"}`;
+
+/** One check per field and cabang. A sources_differ check outranks a check of another reason. */
+export const keepOneCheckPerTarget = (checks: ReadingCheck[]): ReadingCheck[] => {
+  const kept: ReadingCheck[] = [];
+  for (const check of checks) {
+    const index = kept.findIndex((earlier) => targetOf(earlier) === targetOf(check));
+    const earlier = kept[index];
+    if (earlier === undefined) {
+      kept.push(check);
+    } else if (check.reason === "sources_differ" && earlier.reason !== "sources_differ") {
+      kept[index] = check;
+    } else if (check.reason === "sources_differ" && check.field === "location") {
+      kept[index] = { ...earlier, candidates: [...earlier.candidates, ...check.candidates] };
+    }
+  }
+  return kept;
+};
+
+/** The same day and month one year later as YYYY-MM-DD, or null when that is not a real date. */
+export const nextYearOf = (date: string): string | null => {
+  const match = PRINTED_DATE.exec(date);
+  if (match === null) return null;
+  const nextYear = `${String(Number(match[1]) + 1).padStart(4, "0")}-${match[2]}-${match[3]}`;
+  return isCalendarDate(nextYear) ? nextYear : null;
+};
+
+export const resultDateBeforeCloseCheck = (
+  resultDate: string,
+  cabangIndex: number | null,
+  cabangLabel: string | null,
+): ReadingCheck => ({
+  field: "result_date",
+  cabangIndex,
+  cabangLabel,
+  reason: "date_before_close",
+  candidates: [{ source: null, value: resultDate }],
+  suggestion: nextYearOf(resultDate),
+});
+
+/** What a form holds, so that the checks of a reading skip what it cannot show and read what it has. */
+export type ReadingForm = {
+  lombaFields: readonly ReadingCheckField[];
+  cabangFields: readonly ReadingCheckField[];
+  cabangTitles: readonly string[];
+  holdsLocation: boolean;
+  holdsValue: (field: ReadingCheckField, cabangIndex: number | null) => boolean;
+};
+
+const checkWithoutLine = (field: ReadingCheckField, reason: ReadingCheckReason): ReadingCheck => ({
+  field,
+  cabangIndex: null,
+  cabangLabel: null,
+  reason,
+  candidates: [],
+  suggestion: null,
+});
+
+const everyCabangIsNamedAfterEvent = (
+  answer: unknown,
+  cabangTitles: readonly string[],
+): boolean => {
+  const competitionName = tidyText(textOf(isBody(answer) ? answer.competition_name : undefined));
+  if (competitionName === "" || cabangTitles.length < 2) return false;
+  return cabangTitles.every((title) => tidyText(title) === competitionName);
+};
+
+const codeChecksOf = (answer: unknown, form: ReadingForm): ReadingCheck[] => {
+  const checks: ReadingCheck[] = [];
+  if (everyCabangIsNamedAfterEvent(answer, form.cabangTitles)) {
+    checks.push(checkWithoutLine("competition_title", "named_after_event"));
+  }
+  if (!form.holdsLocation) checks.push(checkWithoutLine("location", "not_stated"));
+  return checks;
+};
+
+const REASON_OF_LINE_KIND: Record<ReadingLine["kind"], ReadingCheckReason> = {
+  differ: "sources_differ",
+  qr_only: "qr_only",
+  words_only: "words_only",
+};
+
+const checkOfLine = (line: ReadingLine, form: ReadingForm): ReadingCheck | null => {
+  const isLomba = form.lombaFields.includes(line.field);
+  if (!isLomba && !form.cabangFields.includes(line.field)) return null;
+  const cabangIndex = isLomba ? null : cabangIndexOf(form.cabangTitles, line.cabang);
+  if (line.kind !== "differ" && form.holdsValue(line.field, cabangIndex)) return null;
+  return {
+    field: line.field,
+    cabangIndex,
+    cabangLabel: isLomba || line.cabang === "" ? null : line.cabang,
+    reason: REASON_OF_LINE_KIND[line.kind],
+    candidates: line.candidates,
+    suggestion: null,
+  };
+};
+
+/**
+ * The checks of one reading for a form: the code checks, the result-date checks the form passes in,
+ * then the lines of the model that the form can hold, one per field and cabang.
+ */
+export const collectReadingChecks = (
+  answer: unknown,
+  sentSources: readonly ReadingSource[],
+  today: CalendarMonth,
+  form: ReadingForm,
+  resultDateChecks: ReadingCheck[],
+): { checks: ReadingCheck[]; imageCutOff: boolean } => {
+  const { lines, imageCutOff } = readCheckLines(answer, sentSources, today);
+  const lineChecks = lines.map((line) => checkOfLine(line, form)).filter((check) => check !== null);
+  const codeChecks = [...codeChecksOf(answer, form), ...resultDateChecks];
+  return { checks: keepOneCheckPerTarget([...codeChecks, ...lineChecks]), imageCutOff };
+};
+
+const REPOST_LOMBA_FIELDS: readonly ReadingCheckField[] = [
+  "registration_open",
+  "event_start",
+  "event_end",
+  "result_date",
+  "location",
+  "registration_link",
+  "guidebook_link",
+];
+const REPOST_CABANG_FIELDS: readonly ReadingCheckField[] = [
+  "competition_title",
+  "registration_close",
+  "submission_deadline",
+  "fee",
+  "prize_total",
+  "prize_first",
+];
+
+const REPOST_KEYS_LEFT_OUT: Partial<Record<ReadingCheckField, readonly (keyof RepostInput)[]>> = {
+  registration_open: ["registrationStartDate"],
+  event_start: ["eventStartDate"],
+  event_end: ["eventEndDate"],
+  result_date: ["resultAnnouncementDate"],
+  location: ["location", "locationCity"],
+  registration_link: ["registrationUrl"],
+  guidebook_link: ["guidebookUrl"],
+};
+
+const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCategoryInput>>> = {
+  competition_title: { title: "" },
+  registration_close: { registrationEnd: null },
+  submission_deadline: { submissionDeadline: null },
+  fee: { feeState: null, feeBasis: null, feeWaves: [] },
+  prize_total: { prizeTotalAmount: null },
+  prize_first: { prizeFirstAmount: null },
+};
+
+const repostHoldsValue =
+  (proposal: RepostInput) =>
+  (field: ReadingCheckField, cabangIndex: number | null): boolean => {
+    if (field === "registration_link") return Boolean(proposal.registrationUrl);
+    if (field === "guidebook_link") return Boolean(proposal.guidebookUrl);
+    const categories = proposal.categories ?? [];
+    const concerned =
+      cabangIndex === null ? categories : categories.slice(cabangIndex, cabangIndex + 1);
+    if (field === "prize_total") return concerned.some((one) => one.prizeTotalAmount !== null);
+    if (field === "prize_first") return concerned.some((one) => one.prizeFirstAmount !== null);
+    return false;
+  };
+
+const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] => {
+  const resultDate = proposal.resultAnnouncementDate;
+  const closes = (proposal.categories ?? []).flatMap((one) =>
+    one.registrationEnd === null ? [] : [one.registrationEnd.date],
+  );
+  const latestClose = closes.sort().at(-1);
+  if (!resultDate || latestClose === undefined || resultDate >= latestClose) return [];
+  return [resultDateBeforeCloseCheck(resultDate, null, null)];
+};
+
+const leftOutOfCategory = (
+  category: RepostCategoryInput,
+  index: number,
+  checks: ReadingCheck[],
+): RepostCategoryInput =>
+  checks.reduce((current, check) => {
+    const leftOut = REPOST_CABANG_LEFT_OUT[check.field];
+    if (leftOut === undefined || check.reason === "not_stated") return current;
+    if (check.cabangIndex !== null && check.cabangIndex !== index) return current;
+    return { ...current, ...leftOut };
+  }, category);
+
+const withCheckedValuesLeftOut = (proposal: RepostInput, checks: ReadingCheck[]): RepostInput => {
+  const copy: RepostInput = { ...proposal };
+  for (const check of checks) {
+    if (check.reason === "not_stated") continue;
+    for (const key of REPOST_KEYS_LEFT_OUT[check.field] ?? []) delete copy[key];
+  }
+  if (copy.categories !== undefined) {
+    copy.categories = copy.categories.map((category, index) =>
+      leftOutOfCategory(category, index, checks),
+    );
+  }
+  return copy;
+};
+
+/**
+ * The checks of one repost reading, and a copy of the proposal with every checked value left out.
+ * The proposal it is given is never changed.
+ */
+export const applyRepostReadingChecks = (
+  answer: unknown,
+  proposal: RepostInput,
+  sentSources: readonly ReadingSource[],
+  today: CalendarMonth,
+): { proposal: RepostInput; checks: ReadingCheck[]; imageCutOff: boolean } => {
+  const form: ReadingForm = {
+    lombaFields: REPOST_LOMBA_FIELDS,
+    cabangFields: REPOST_CABANG_FIELDS,
+    cabangTitles: (proposal.categories ?? []).map((category) => category.title),
+    holdsLocation: Boolean(proposal.location),
+    holdsValue: repostHoldsValue(proposal),
+  };
+  const { checks, imageCutOff } = collectReadingChecks(
+    answer,
+    sentSources,
+    today,
+    form,
+    repostResultDateChecks(proposal),
+  );
+  return { proposal: withCheckedValuesLeftOut(proposal, checks), checks, imageCutOff };
+};

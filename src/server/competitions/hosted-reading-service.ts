@@ -4,6 +4,7 @@ assertServerOnly("server/competitions/hosted-reading-service");
 
 import type { AppRole } from "@/lib/access/roles";
 import { assertHostMayEditHostedCompetition } from "@/server/competitions/competition-access";
+import { applyHostedReadingChecks } from "@/server/competitions/hosted-reading-checks";
 import {
   buildHostedProposal,
   type HostedProposal,
@@ -21,11 +22,13 @@ import { readingUnavailableError } from "@/server/reposts/repost-reading-error";
 import type { ReadingProgress, ReadingUsage } from "@/server/reposts/repost-reading-log";
 import { isRepostReadingConfigured } from "@/server/reposts/repost-reading-model";
 import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { ReadingBody } from "@/server/reposts/repost-reading-request";
 import {
   askReader,
   gatherReadingMaterial,
   runAndLogReading,
+  sentSourcesOf,
 } from "@/server/reposts/repost-reading-service";
 import { STAFF_EDITOR_ROLE } from "@/server/reposts/repost-staff-mutation";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
@@ -37,6 +40,8 @@ export type HostedReadingBody = Pick<ReadingBody, "documentKey" | "websiteUrl">;
 
 export type HostedReadingResult = {
   proposal: HostedProposal;
+  checks: ReadingCheck[];
+  imageCutOff: boolean;
   imagesSent: number;
   // Stored positions of the images that were not sent.
   leftOutImagePositions: number[];
@@ -108,9 +113,13 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
     progress,
   );
   const answer = await askReader("", material, usage);
-  const proposal = buildHostedProposal(answer, calendarMonthInWib(now), currentDescription);
+  const today = calendarMonthInWib(now);
+  const built = buildHostedProposal(answer, today, currentDescription);
+  const checked = applyHostedReadingChecks(answer, built, sentSourcesOf("", material), today);
   return {
-    proposal,
+    proposal: checked.proposal,
+    checks: checked.checks,
+    imageCutOff: checked.imageCutOff,
     imagesSent: material.images.blocks.length,
     leftOutImagePositions: material.images.leftOutPositions,
     documentRead: material.documentText !== "",

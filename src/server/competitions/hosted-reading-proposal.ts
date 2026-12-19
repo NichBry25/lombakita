@@ -15,12 +15,14 @@ import { readingFailedError } from "@/server/reposts/repost-reading-error";
 import {
   cabangBody,
   collectContacts,
-  completeDate,
+  dateAndTimeBodyOf,
   datesOf,
   firstText,
   keepCabangFieldsThatPass,
   objectsOf,
   putIfPresent,
+  withoutDuplicateCabang,
+  withWebScheme,
   type CalendarMonth,
   type ContactBody,
   type JsonObject,
@@ -68,13 +70,13 @@ const competitionBody = (
   }
   putIfPresent(body, "location", firstText(cabangs, "location_type"));
   putIfPresent(body, "locationCity", firstText(cabangs, "city"));
-  putIfPresent(body, "guidebookUrl", firstText(cabangs, "guidebook_link"));
-  putIfPresent(
-    body,
-    "registrationStartAt",
-    startOfDayIso(datesOf(cabangs, "registration_open", today).at(0)),
-  );
-  putIfPresent(body, "eventStartAt", startOfDayIso(datesOf(cabangs, "event_start", today).at(0)));
+  putIfPresent(body, "guidebookUrl", withWebScheme(firstText(cabangs, "guidebook_link")));
+  const registrationStartDate = datesOf(cabangs, "registration_open", today).at(0);
+  const eventStartDate = datesOf(cabangs, "event_start", today).at(0);
+  putIfPresent(body, "registrationStartAt", startOfDayIso(registrationStartDate));
+  if (eventStartDate !== registrationStartDate) {
+    putIfPresent(body, "eventStartAt", startOfDayIso(eventStartDate));
+  }
   putIfPresent(body, "eventEndAt", endOfDayIso(datesOf(cabangs, "event_end", today).at(-1)));
   return body;
 };
@@ -122,19 +124,13 @@ const keepAcceptedHostedContacts = (contacts: ContactBody[]): CompetitionContact
     }
   });
 
-const dateAndTimeBodyOf = (parts: unknown, today: CalendarMonth): JsonObject | null => {
-  const date = completeDate(parts, today);
-  return date === null ? null : { date, time: null };
-};
-
-// Prizes and the fee basis are not proposed for a hosted cabang, and the two dates are the ones the
+// Prizes and the fee basis are not proposed for a hosted cabang, and the result date is the one the
 // hosted editor holds per cabang.
 const hostedCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
   const body = cabangBody(cabang, today);
   delete body.prizeTotalAmount;
   delete body.prizeFirstAmount;
   delete body.feeBasis;
-  putIfPresent(body, "submissionDeadline", dateAndTimeBodyOf(cabang.submission_deadline, today));
   putIfPresent(body, "resultAnnouncement", dateAndTimeBodyOf(cabang.result_date, today));
   return body;
 };
@@ -160,9 +156,9 @@ export const buildHostedProposal = (
     competitionBody(answer, cabangs, today, currentDescription),
   );
   const contacts = keepAcceptedHostedContacts(collectContacts(cabangs));
-  const cabang = cabangs
+  const acceptedCabang = cabangs
     .slice(0, MAX_REPOST_CATEGORIES)
     .map((one) => keepCabangFieldsThatPass(hostedCabangBody(one, today), readOneHostedCabang))
     .filter((accepted) => accepted !== null);
-  return { competition, contacts, cabang };
+  return { competition, contacts, cabang: withoutDuplicateCabang(acceptedCabang) };
 };
