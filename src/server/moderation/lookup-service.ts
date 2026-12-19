@@ -100,7 +100,10 @@ export const suggestUsersByPrefix = async (
     .from(users)
     .where(
       and(
-        or(sql`lower(${users.email}) LIKE ${pattern}`, sql`lower(${users.username}) LIKE ${pattern}`),
+        or(
+          sql`lower(${users.email}) LIKE ${pattern}`,
+          sql`lower(${users.username}) LIKE ${pattern}`,
+        ),
         ne(users.status, "deactivated"),
       ),
     )

@@ -57,7 +57,9 @@ describe("useFetchedSuggestions", () => {
 
   it("waits the given time and needs the given letters", async () => {
     vi.useFakeTimers();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ names: [] }), { status: 200 }));
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ names: [] }), { status: 200 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const options = { minLetters: 3, waitMs: 250 };
     const { rerender } = renderHook(
