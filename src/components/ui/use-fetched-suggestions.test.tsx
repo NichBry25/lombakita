@@ -55,6 +55,66 @@ describe("useFetchedSuggestions", () => {
     });
   });
 
+  it("waits the given time and needs the given letters", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn<(url: string) => Promise<Response>>(
+      async () => new Response(JSON.stringify({ names: [] }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const options = { minLetters: 3, waitMs: 250 };
+    const { rerender } = renderHook(
+      ({ typed }) => useFetchedSuggestions(typed, urlFor, suggestionsOf, options),
+      { initialProps: { typed: "bu" } },
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    const requestsWithTwoLetters = fetchMock.mock.calls.length;
+    rerender({ typed: "bud" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(249);
+    });
+    const requestsBeforeTheWait = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect({
+      requestsWithTwoLetters,
+      requestsBeforeTheWait,
+      reads: fetchMock.mock.calls.map(([url]) => url),
+    }).toEqual({
+      requestsWithTwoLetters: 0,
+      requestsBeforeTheWait: 0,
+      reads: ["/cari?q=bud"],
+    });
+  });
+
+  it("drops its suggestions when the text falls under the letters", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ names: ["Budi"] }), { status: 200 })),
+    );
+    const options = { minLetters: 3, waitMs: 250 };
+    const { result, rerender } = renderHook(
+      ({ typed }) => useFetchedSuggestions(typed, urlFor, suggestionsOf, options),
+      { initialProps: { typed: "bud" } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    const answered = result.current.suggestions.length;
+
+    rerender({ typed: "bu" });
+
+    expect({ answered, after: result.current }).toEqual({
+      answered: 1,
+      after: { isLoading: false, suggestions: [] },
+    });
+  });
+
   it("stops loading and keeps the last suggestions when a read fails", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(

@@ -18,7 +18,10 @@ import {
   FormTextareaWithLimit,
   Icon,
   IconButton,
+  SearchSuggest,
   Tabs,
+  useFetchedSuggestions,
+  type SearchSuggestion,
 } from "@/components/ui";
 import {
   useModal,
@@ -716,7 +719,11 @@ type SearchState<Result> = {
   clear: () => void;
 };
 
-function useUserLookup(email: string): SearchState<UserResult> {
+type UserSearchState = Omit<SearchState<UserResult>, "lookup"> & {
+  lookup: (email: string) => Promise<void>;
+};
+
+function useUserLookup(): UserSearchState {
   const { addToast } = useToast();
   const [result, setResult] = useState<UserResult | null>(null);
   const [searching, setSearching] = useState(false);
@@ -731,7 +738,7 @@ function useUserLookup(email: string): SearchState<UserResult> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
 
-  const lookup = async () => {
+  const lookup = async (email: string) => {
     setResult(null);
     setSearching(true);
     try {
@@ -842,6 +849,23 @@ function SearchForm({ onSearch, children }: { onSearch: () => void; children: Re
   );
 }
 
+const USER_SUGGESTION_MIN_LETTERS = 3;
+const USER_SUGGESTION_MAX_COUNT = 10;
+const USER_SUGGESTION_OPTIONS = { minLetters: USER_SUGGESTION_MIN_LETTERS, waitMs: 250 };
+
+const userSuggestionsUrlFor = (query: string): string =>
+  `/api/platform-ops/users/suggestions?${new URLSearchParams({ q: query })}`;
+
+const userSuggestionsOf = (body: unknown): SearchSuggestion[] =>
+  (
+    body as { suggestions: { email: string; name: string | null; username: string }[] }
+  ).suggestions.map(({ email, name, username }) => ({
+    id: email,
+    kind: "Akun",
+    label: email,
+    detail: name ? `${name} · ${username}` : username,
+  }));
+
 function UserSearchForm({
   email,
   onEmailChange,
@@ -849,23 +873,33 @@ function UserSearchForm({
 }: {
   email: string;
   onEmailChange: (email: string) => void;
-  search: SearchState<UserResult>;
+  search: UserSearchState;
 }) {
+  const { suggestions, isLoading } = useFetchedSuggestions(
+    email,
+    userSuggestionsUrlFor,
+    userSuggestionsOf,
+    USER_SUGGESTION_OPTIONS,
+  );
+
   return (
-    <SearchForm onSearch={() => void search.lookup()}>
-      <FormLabel htmlFor="user-lookup-email" required>
-        Email
-      </FormLabel>
-      <div className="moderation-search-row">
-        <SearchInput
-          id="user-lookup-email"
-          value={email}
-          onChange={(e) => onEmailChange(e.target.value)}
-          placeholder="user@example.com"
-        />
-        <SearchButton searching={search.searching} />
-      </div>
-    </SearchForm>
+    <SearchSuggest
+      label="Email atau username"
+      placeholder="nama@email.com atau username"
+      value={email}
+      onValueChange={onEmailChange}
+      suggestions={suggestions}
+      suggestionsLoading={isLoading}
+      minLetters={USER_SUGGESTION_MIN_LETTERS}
+      maxSuggestions={USER_SUGGESTION_MAX_COUNT}
+      searching={search.searching}
+      onSearch={(text) => void search.lookup(text)}
+      onPick={(suggestion) => {
+        onEmailChange(suggestion.id);
+        void search.lookup(suggestion.id);
+      }}
+      onClear={() => onEmailChange("")}
+    />
   );
 }
 
@@ -1187,14 +1221,14 @@ export function ModerationConsole({
   const [institutionSlug, setInstitutionSlug] = useState("");
   const [competitionSlug, setCompetitionSlug] = useState("");
 
-  const userSearch = useUserLookup(email);
+  const userSearch = useUserLookup();
   const institutionSearch = useInstitutionLookup(institutionQuery);
   const competitionSearch = useCompetitionLookup(institutionSlug, competitionSlug);
 
   // `?email=` is the deep-link the design gallery's moderation-user entry uses; it is
   // the only way that entry can render the looked-up panel.
   useEffect(() => {
-    if (initialEmail) void userSearch.lookup();
+    if (initialEmail) void userSearch.lookup(initialEmail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1236,6 +1270,8 @@ export function ModerationConsole({
     },
   ];
 
+  const shownUser = userSearch.result;
+
   return (
     <div className="moderation-console">
       <Card className="moderation-search-card">
@@ -1247,10 +1283,10 @@ export function ModerationConsole({
           onSelect={(id) => setTabId(moderationTabIdOf(id))}
         />
       </Card>
-      {tabId === "pengguna" && userSearch.result ? (
+      {tabId === "pengguna" && shownUser ? (
         <UserResultCard
-          account={userSearch.result}
-          onLookupAgain={userSearch.lookup}
+          account={shownUser}
+          onLookupAgain={() => userSearch.lookup(shownUser.email)}
           onDeleted={userSearch.clear}
         />
       ) : null}

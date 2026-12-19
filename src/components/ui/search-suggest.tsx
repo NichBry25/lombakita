@@ -13,9 +13,10 @@ export type SearchSuggestion = {
   detail?: string;
 };
 
-// Suggestions open after two typed letters and show at most eight (ruled with the feature notes).
-const MIN_LETTERS = 2;
-const MAX_SUGGESTIONS = 8;
+// By default suggestions open after two typed letters and show at most eight (ruled with the
+// feature notes).
+const DEFAULT_MIN_LETTERS = 2;
+const DEFAULT_MAX_SUGGESTIONS = 8;
 
 /**
  * A search field that suggests matches while typing. Enter or Cari searches the typed text, and
@@ -33,6 +34,8 @@ export function SearchSuggest({
   onClear,
   searching = false,
   suggestionsLoading = false,
+  minLetters = DEFAULT_MIN_LETTERS,
+  maxSuggestions = DEFAULT_MAX_SUGGESTIONS,
 }: {
   label: string;
   placeholder?: string;
@@ -45,6 +48,9 @@ export function SearchSuggest({
   searching?: boolean;
   // True while the suggestions for the latest typed words are still being read.
   suggestionsLoading?: boolean;
+  // The typed letters it takes to open the list, and the most suggestions it shows.
+  minLetters?: number;
+  maxSuggestions?: number;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -52,8 +58,8 @@ export function SearchSuggest({
   const rootRef = useRef<HTMLFormElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const hasEnoughLetters = value.trim().length >= MIN_LETTERS;
-  const shown = hasEnoughLetters ? suggestions.slice(0, MAX_SUGGESTIONS) : [];
+  const hasEnoughLetters = value.trim().length >= minLetters;
+  const shown = hasEnoughLetters ? suggestions.slice(0, maxSuggestions) : [];
   const isListShown = isOpen && hasEnoughLetters;
   const activeSuggestion = isListShown ? shown[activeIndex] : undefined;
 
