@@ -4989,6 +4989,16 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   white-space: nowrap;
 }
 
+/* The bottom-left row of the cover: the topic label and the cabang pill, over a poster or not. */
+.competition-cover-foot {
+  position: relative;
+  z-index: var(--z-content);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: auto;
+}
+
 .competition-card-body {
   display: flex;
   flex: 1;

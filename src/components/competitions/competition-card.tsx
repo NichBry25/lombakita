@@ -152,6 +152,10 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
       ? competition.coverImageUrl
       : null;
   const categoryCount = competition.categoryCount ?? 0;
+  const cabangPill =
+    categoryCount >= 2 ? (
+      <span className="competition-cover-label">{`Cabang: ${categoryCount}`}</span>
+    ) : null;
 
   return (
     <article className="competition-card">
@@ -162,11 +166,14 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
         aria-label={`Buka ${competition.title}`}
       >
         {coverImageUrl ? (
-          <CoverImage
-            coverImageUrl={coverImageUrl}
-            title={competition.title}
-            onFailed={() => setFailedCoverUrl(coverImageUrl)}
-          />
+          <>
+            <CoverImage
+              coverImageUrl={coverImageUrl}
+              title={competition.title}
+              onFailed={() => setFailedCoverUrl(coverImageUrl)}
+            />
+            {cabangPill ? <span className="competition-cover-foot">{cabangPill}</span> : null}
+          </>
         ) : (
           <>
             {/* The competition detail route has no `loading.tsx` — it cannot have one without
@@ -179,10 +186,13 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
                 leadingIcon={<CoverBadgeGlyph logoUrl={competition.institutionLogoUrl} />}
               />
             </span>
-            <span className="competition-cover-label">
-              {competition.primaryTopic
-                ? getCompetitionTopicLabel(competition.primaryTopic)
-                : "Lomba"}
+            <span className="competition-cover-foot">
+              <span className="competition-cover-label">
+                {competition.primaryTopic
+                  ? getCompetitionTopicLabel(competition.primaryTopic)
+                  : "Lomba"}
+              </span>
+              {cabangPill}
             </span>
           </>
         )}
@@ -195,9 +205,6 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
           ) : null}
           {locationLabel ? <span className="status-badge">{locationLabel}</span> : null}
           {isRepost ? <span className="status-badge">Repost</span> : null}
-          {categoryCount >= 2 ? (
-            <span className="status-badge">{`${categoryCount} cabang lomba`}</span>
-          ) : null}
         </div>
 
         <div className="stack-xs">

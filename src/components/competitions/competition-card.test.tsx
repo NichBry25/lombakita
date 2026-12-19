@@ -50,7 +50,7 @@ describe("the card of a hosted competition", () => {
     const html = render(HOSTED_ITEM);
 
     expect(html).not.toContain('class="status-badge">Repost<');
-    expect(html).not.toContain("cabang lomba");
+    expect(html).not.toContain("Cabang: ");
     expect(html).not.toContain("competition-cover-image");
     expect(html).toContain("Olimpiade");
   });
@@ -65,19 +65,41 @@ describe("the card of a repost", () => {
     });
 
     expect(html).toContain('class="status-badge">Repost<');
-    expect(html).toContain("3 cabang lomba");
+    expect(html).toContain("Cabang: 3");
     expect(html).toMatch(
       /<img [^>]*alt="Poster Lomba Desain Poster"[^>]*class="competition-cover-image"|<img [^>]*class="competition-cover-image"[^>]*alt="Poster Lomba Desain Poster"/,
     );
-    expect(html).not.toContain("competition-cover-label");
     expect(html).not.toContain("Olimpiade");
+  });
+
+  it("puts the cabang pill at the bottom of the cover, not in the white panel", () => {
+    const html = render({
+      ...REPOST_ITEM,
+      categoryCount: 3,
+      coverImageUrl: "https://files.test/poster.png",
+    });
+
+    const cover = html.slice(html.indexOf('class="competition-cover"'), html.indexOf("</a>"));
+    const foot = /<span class="competition-cover-foot">([\s\S]*?)<\/span><\/span>/.exec(cover);
+    expect(foot?.[1]).toContain("Cabang: 3");
+    const badges = html.slice(html.indexOf('class="competition-card-badges"'));
+    expect(badges.slice(0, badges.indexOf("</div>"))).not.toContain("Cabang");
+  });
+
+  it("keeps the topic label and the cabang pill together on a card without a poster", () => {
+    const html = render({ ...REPOST_ITEM, categoryCount: 2, coverImageUrl: null });
+
+    const foot = /<span class="competition-cover-foot">([\s\S]*?)<\/span><\/span>/.exec(html);
+    const footHtml = foot?.[1] ?? "";
+    expect(footHtml).toContain("Olimpiade");
+    expect(footHtml.indexOf("Cabang: 2")).toBeGreaterThan(footHtml.indexOf("Olimpiade"));
   });
 
   it("shows no cabang count for one cabang and the topic label when it has no image", () => {
     const html = render({ ...REPOST_ITEM, categoryCount: 1, coverImageUrl: null });
 
     expect(html).toContain('class="status-badge">Repost<');
-    expect(html).not.toContain("cabang lomba");
+    expect(html).not.toContain("Cabang: ");
     expect(html).toContain("competition-cover-label");
     expect(html).toContain("Olimpiade");
   });
@@ -136,7 +158,7 @@ describe("the fee on a hosted card", () => {
       repostStatedPricesAllEqual: false,
     });
 
-    expect(html).toContain("2 cabang lomba");
+    expect(html).toContain("Cabang: 2");
     expect(html).toContain(`<p class="competition-fee">Mulai ${formatRupiah(50000, "IDR")}</p>`);
     expect(html).not.toContain('class="status-badge">Repost<');
   });
@@ -150,7 +172,7 @@ describe("the fee on a hosted card", () => {
       repostStatedPricesAllEqual: true,
     });
 
-    expect(html).not.toContain("cabang lomba");
+    expect(html).not.toContain("Cabang: ");
     expect(html).toContain('<p class="competition-fee">Gratis</p>');
   });
 
