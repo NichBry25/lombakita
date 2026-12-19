@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -437,6 +437,7 @@ describe("the Perlu dicek rows of the hosted reading pop-up", () => {
     const feeCheckbox = () =>
       screen.queryByRole("checkbox", { name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState) });
     expect(feeCheckbox()).toBeNull();
+    expect(within(feeRow as HTMLElement).queryByRole("checkbox")).toBeNull();
     while (screen.queryByRole("button", { name: "Berikutnya" }) !== null) {
       pressNext();
       expect(feeCheckbox()).toBeNull();

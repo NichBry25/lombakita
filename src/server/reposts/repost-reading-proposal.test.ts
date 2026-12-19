@@ -265,3 +265,65 @@ describe("the form's parse over a proposal", () => {
     expect(() => buildProposal("text", TODAY)).toThrow();
   });
 });
+
+describe("the cabang of a proposal", () => {
+  const baseCabang = (overrides: CabangOverrides = {}) =>
+    cabang({
+      competition_title: "Lomba Esai",
+      registration_close: parts(20, 12, 2026),
+      fee_state: "stated",
+      fee_waves: [{ amount_idr: 50000, until: NO_DATE }],
+      fee_basis: "per_person",
+      ...overrides,
+    });
+
+  const pairsThatDiffer: Array<[string, CabangOverrides, CabangOverrides]> = [
+    ["audience", { audience: ["sma_smk"] }, { audience: ["mahasiswa"] }],
+    ["mode", { mode: "individual" }, { mode: "team", team_min: 2, team_max: 5 }],
+    [
+      "team size",
+      { mode: "team", team_min: 2, team_max: 3 },
+      { mode: "team", team_min: 2, team_max: 5 },
+    ],
+    ["prize total", { prize_total_idr: 3_000_000 }, { prize_total_idr: 5_000_000 }],
+    ["prize first", { prize_first_idr: 1_000_000 }, { prize_first_idr: 2_000_000 }],
+    ["topics", { topics: ["essay"] }, { topics: ["olympiad"] }],
+    [
+      "description",
+      { description: "Esai untuk siswa SMA." },
+      { description: "Esai untuk mahasiswa." },
+    ],
+  ];
+
+  it.each(pairsThatDiffer)(
+    "keeps two cabang under one printed label apart when %s differs",
+    (_field, firstOverrides, secondOverrides) => {
+      const proposal = buildProposal(
+        answer({}, [baseCabang(firstOverrides), baseCabang(secondOverrides)]),
+        TODAY,
+      );
+
+      expect(proposal.categories).toHaveLength(2);
+    },
+  );
+
+  it("keeps two levels under one printed label as two cabang, each with its own audience", () => {
+    const proposal = buildProposal(
+      answer({}, [baseCabang({ audience: ["sma_smk"] }), baseCabang({ audience: ["mahasiswa"] })]),
+      TODAY,
+    );
+
+    expect(proposal.categories?.[0]?.audience).toEqual(["sma_smk"]);
+    expect(proposal.categories?.[1]?.audience).toEqual(["mahasiswa"]);
+  });
+
+  it("merges cabang that repeat every field, the name compared after tidying", () => {
+    const proposal = buildProposal(
+      answer({}, [baseCabang(), baseCabang({ competition_title: "  lomba   ESAI " })]),
+      TODAY,
+    );
+
+    expect(proposal.categories).toHaveLength(1);
+    expect(proposal.categories?.[0]?.title).toBe("Lomba Esai");
+  });
+});

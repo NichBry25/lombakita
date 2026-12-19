@@ -111,6 +111,32 @@ describe("buildHostedProposal", () => {
     expect(proposal.cabang[1]?.resultAnnouncement).toBeNull();
   });
 
+  it("keeps hosted cabang under one label apart when audience or result date differs, and merges an exact repeat", () => {
+    const first = cabang({
+      competition_title: "Lomba Esai",
+      audience: ["sma_smk"],
+      result_date: parts(10, 1, 2027),
+    });
+    const second = { ...first, audience: ["mahasiswa"] };
+    const exactRepeatOfSecond = { ...second };
+    const otherResultDate = { ...second, result_date: parts(17, 1, 2027) };
+
+    const proposal = buildHostedProposal(
+      answer([first, second, exactRepeatOfSecond, otherResultDate]),
+      TODAY,
+      NO_SAVED_DESCRIPTION,
+    );
+
+    expect(proposal.cabang).toHaveLength(3);
+    expect(proposal.cabang.map((one) => one.audience)).toEqual([
+      ["sma_smk"],
+      ["mahasiswa"],
+      ["mahasiswa"],
+    ]);
+    expect(proposal.cabang[1]?.resultAnnouncement).toEqual({ date: "2027-01-10", time: null });
+    expect(proposal.cabang[2]?.resultAnnouncement).toEqual({ date: "2027-01-17", time: null });
+  });
+
   it("a hosted proposal does not propose prizes", () => {
     const proposal = buildHostedProposal(
       answer([cabang({ prize_total_idr: 5_000_000, prize_first_idr: 2_000_000 })]),
