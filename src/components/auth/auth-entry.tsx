@@ -50,6 +50,8 @@ type AuthEntryProps = {
   verificationEnabled: boolean;
   callbackUrl?: string;
   reasonLine?: string;
+  // True inside an in-app browser where Google refuses sign-in: shows the note under the heading.
+  inAppBrowserNotice?: boolean;
   initialEmail?: string;
   // True when arriving from the email-verification success redirect (?verified=1). Opens the
   // credentials method directly with a confirmation message.
@@ -128,6 +130,7 @@ export const AuthEntry = ({
   verificationEnabled,
   callbackUrl,
   reasonLine,
+  inAppBrowserNotice,
   initialEmail,
   verifiedNotice,
   passwordChangedNotice,
@@ -586,6 +589,12 @@ export const AuthEntry = ({
       <header className="auth-entry-header" data-align="center">
         <h1>Masuk atau daftar</h1>
         {reasonLine ? <p>{reasonLine}</p> : null}
+        {inAppBrowserNotice ? (
+          <p>
+            Masuk dengan Google tidak bisa dipakai di dalam aplikasi ini. Masuk dengan email dan
+            password, atau buka halaman ini di browser lewat menu aplikasi.
+          </p>
+        ) : null}
       </header>
 
       {method === "choose" ? (
