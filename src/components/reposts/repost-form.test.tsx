@@ -2682,17 +2682,56 @@ describe("Perlu dicek from a reading", () => {
     const answer = modelAnswerWith({
       lomba: { competition_name: "" },
       cabang: [],
+      readingChecks: ["qr_only | registration_link | |"],
     });
     answerReadingsWith([readingResultFromAnswer(answer, ["caption"])]);
     renderSavedStaffForm();
 
     const panel = await readAndOpenPanel();
 
-    expect(within(panel).getByText(REPOST_FIELD_LABELS.location)).toBeTruthy();
+    expect(within(panel).getByText(REPOST_FIELD_LABELS.registrationUrl)).toBeTruthy();
+    expect(
+      within(panel).getByText("Hanya ada kode QR. Pindai kodenya lalu isi tautannya."),
+    ).toBeTruthy();
+    expect(within(panel).queryByText(REPOST_FIELD_LABELS.location)).toBeNull();
     expect(within(panel).queryByRole("button", { name: "Pakai" })).toBeNull();
     expect(within(panel).getByRole("button", { name: "Abaikan" })).toBeTruthy();
     expect(screen.queryByText("Centang setidaknya satu isian untuk memakainya.")).toBeNull();
     expect(screen.queryByText(NOTHING_FOUND_MESSAGE)).toBeNull();
+  });
+
+  it("shows the nothing-found notice and no panel when the reading found nothing", async () => {
+    const answer = modelAnswerWith({ lomba: { competition_name: "" }, cabang: [] });
+    answerReadingsWith([readingResultFromAnswer(answer, ["caption"])]);
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText(
+        "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+  });
+
+  it("links the fee note to the fee choices", async () => {
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const note = within(categoriesSection()).getByText(SOURCES_DIFFER_NOTE);
+    expect(note.id).not.toBe("");
+    const feeChoices = within(categoriesSection()).getByRole("radiogroup", {
+      name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState),
+    });
+    expect((feeChoices.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
+    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
+    expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
+    const idsAfter = (feeChoices.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(idsAfter.some((id) => id.endsWith("-check"))).toBe(false);
   });
 
   it("a second Pakai replaces the notes of the first", async () => {

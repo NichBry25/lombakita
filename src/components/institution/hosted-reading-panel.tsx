@@ -77,7 +77,8 @@ import {
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { HostedCategoryInput } from "@/server/competitions/hosted-cabang-fields";
-import type { ReadingCheck, ReadingCheckField } from "@/server/reposts/repost-reading-checks";
+import { HOSTED_CABANG_CHECK_FIELDS } from "@/server/competitions/hosted-reading-check-fields";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type {
   HostedCompetitionProposal,
   HostedProposal,
@@ -293,17 +294,9 @@ const cabangPatchOf = (
 };
 
 // A published competition's pop-up offers no cabang, so the checks of a cabang field have no row.
-const CABANG_CHECK_FIELDS_OF_PUBLISHED: readonly ReadingCheckField[] = [
-  "competition_title",
-  "registration_close",
-  "submission_deadline",
-  "result_date",
-  "fee",
-];
-
 const visibleChecksOf = (checks: ReadingCheck[], isPublished: boolean): ReadingCheck[] =>
   isPublished
-    ? checks.filter((check) => !CABANG_CHECK_FIELDS_OF_PUBLISHED.includes(check.field))
+    ? checks.filter((check) => !HOSTED_CABANG_CHECK_FIELDS.includes(check.field))
     : checks;
 
 const refusalCodeOf = async (response: Response): Promise<string | null> => {

@@ -1390,6 +1390,21 @@ const RESULT_BEFORE_CLOSE_CHECK = {
 };
 
 describeDb("the checks of a reading (real database)", () => {
+  it("returns no check when the reading found nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const lomba = { competition_name: "", organizer_name: "", source_account: "" };
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ lomba, cabang: [] })));
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal).toEqual({});
+      expect(answer.body.checks).toEqual([]);
+      expect(answer.body.imageCutOff).toBe(false);
+    });
+  });
+
   it("leaves out a fee two sent sources state differently and returns each value with its source", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx, { poster: true, document: true });

@@ -404,6 +404,7 @@ export function CabangFeeFields({
   labelId,
   choices,
   paidDetails,
+  checkNoteId,
 }: {
   cabang: RepostCategoryValues;
   position: number;
@@ -413,6 +414,7 @@ export function CabangFeeFields({
   labelId: string;
   choices: ReadonlyArray<{ value: string; label: string }>;
   paidDetails?: ReactNode;
+  checkNoteId?: string;
 }) {
   const feeKey = keyOf(position, "feeState");
   const lockId = feeLockIdOf(position);
@@ -428,10 +430,11 @@ export function CabangFeeFields({
       <div
         role="radiogroup"
         aria-labelledby={labelId}
-        aria-describedby={
-          [describedByOf(feeKey, errors), locked ? lockId : undefined].filter(Boolean).join(" ") ||
-          undefined
-        }
+        aria-describedby={joinIds(
+          checkNoteId,
+          describedByOf(feeKey, errors),
+          locked ? lockId : undefined,
+        )}
         className="segmented-choice"
       >
         {choices.map((choice) => {

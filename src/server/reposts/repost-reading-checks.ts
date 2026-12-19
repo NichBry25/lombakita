@@ -200,7 +200,7 @@ export const readCheckLines = (
   for (const text of checkLinesOf(answer)) {
     const parsed = parseReadingCheckLine(text);
     if (parsed === null) continue;
-    if (parsed.kind === "cut_off") imageCutOff = true;
+    if (parsed.kind === "cut_off" && sentSources.includes("poster")) imageCutOff = true;
     const line = lineOf(parsed, sentSources, today);
     if (line !== null) lines.push(line);
   }
@@ -261,6 +261,8 @@ export type ReadingForm = {
   cabangFields: readonly ReadingCheckField[];
   cabangTitles: readonly string[];
   holdsLocation: boolean;
+  // False for a reading that found nothing: it then gets no location check, so the form can say that nothing was found.
+  holdsAnyValue: boolean;
   holdsValue: (field: ReadingCheckField, cabangIndex: number | null) => boolean;
 };
 
@@ -287,7 +289,9 @@ const codeChecksOf = (answer: unknown, form: ReadingForm): ReadingCheck[] => {
   if (everyCabangIsNamedAfterEvent(answer, form.cabangTitles)) {
     checks.push(checkWithoutLine("competition_title", "named_after_event"));
   }
-  if (!form.holdsLocation) checks.push(checkWithoutLine("location", "not_stated"));
+  if (!form.holdsLocation && form.holdsAnyValue) {
+    checks.push(checkWithoutLine("location", "not_stated"));
+  }
   return checks;
 };
 
@@ -430,6 +434,7 @@ export const applyRepostReadingChecks = (
     cabangFields: REPOST_CABANG_FIELDS,
     cabangTitles: (proposal.categories ?? []).map((category) => category.title),
     holdsLocation: Boolean(proposal.location),
+    holdsAnyValue: Object.keys(proposal).length > 0,
     holdsValue: repostHoldsValue(proposal),
   };
   const { checks, imageCutOff } = collectReadingChecks(

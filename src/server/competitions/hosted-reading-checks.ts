@@ -1,3 +1,4 @@
+import { HOSTED_CABANG_CHECK_FIELDS } from "@/server/competitions/hosted-reading-check-fields";
 import type {
   HostedCompetitionProposal,
   HostedProposal,
@@ -19,13 +20,6 @@ const HOSTED_LOMBA_FIELDS: readonly ReadingCheckField[] = [
   "event_end",
   "location",
   "guidebook_link",
-];
-const HOSTED_CABANG_FIELDS: readonly ReadingCheckField[] = [
-  "competition_title",
-  "registration_close",
-  "submission_deadline",
-  "result_date",
-  "fee",
 ];
 
 const HOSTED_KEYS_LEFT_OUT: Partial<
@@ -93,9 +87,13 @@ export const applyHostedReadingChecks = (
 ): { proposal: HostedProposal; checks: ReadingCheck[]; imageCutOff: boolean } => {
   const form: ReadingForm = {
     lombaFields: HOSTED_LOMBA_FIELDS,
-    cabangFields: HOSTED_CABANG_FIELDS,
+    cabangFields: HOSTED_CABANG_CHECK_FIELDS,
     cabangTitles: proposal.cabang.map((cabang) => cabang.title),
     holdsLocation: Boolean(proposal.competition.location),
+    holdsAnyValue:
+      Object.keys(proposal.competition).length > 0 ||
+      proposal.contacts.length > 0 ||
+      proposal.cabang.length > 0,
     holdsValue: (field) => field === "guidebook_link" && Boolean(proposal.competition.guidebookUrl),
   };
   const { checks, imageCutOff } = collectReadingChecks(

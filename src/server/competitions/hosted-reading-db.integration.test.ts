@@ -719,6 +719,21 @@ const EARLY_EVENT_START_CABANG = stockCabang(0, {
 });
 
 describeDb("the checks of a hosted reading (real database)", () => {
+  it("returns no check when the hosted reading found nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const lomba = { competition_name: "" };
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ lomba, cabang: [] })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal).toEqual({ competition: {}, contacts: [], cabang: [] });
+      expect(answer.body.checks).toEqual([]);
+      expect(answer.body.imageCutOff).toBe(false);
+    });
+  });
+
   it("the hosted reading sends the reading schema with reading_checks and the reading instruction", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx);

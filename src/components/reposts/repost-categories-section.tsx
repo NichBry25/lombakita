@@ -182,6 +182,7 @@ function RepostCabangFields({
   const topicKey = keyOf(position, "topics");
   const topicLabelId = `${fieldIdOf(topicKey)}-label`;
   const feeLabelId = `${fieldIdOf(keyOf(position, "feeState"))}-label`;
+  const feeNoteId = checkNoteIdOf(keyOf(position, "feeState"));
   const descriptionKey = keyOf(position, "description");
   return (
     <div className="stack-md">
@@ -236,6 +237,7 @@ function RepostCabangFields({
             onChange={onChange}
             labelId={feeLabelId}
             choices={REPOST_FEE_STATE_OPTIONS}
+            checkNoteId={feeNote ? feeNoteId : undefined}
             paidDetails={
               <RepostChoiceField
                 errorKey={keyOf(position, "feeBasis")}
@@ -247,7 +249,11 @@ function RepostCabangFields({
               />
             }
           />
-          {feeNote ? <p className="form-help">{feeNote}</p> : null}
+          {feeNote ? (
+            <p className="form-help" id={feeNoteId}>
+              {feeNote}
+            </p>
+          ) : null}
         </CabangRow>
         <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
           <TopicFieldHead pickedCount={category.topics.length} />

@@ -445,19 +445,38 @@ describe("the Perlu dicek rows of the hosted reading pop-up", () => {
 
   it("opens with only Abaikan when the reading holds only checks", async () => {
     const emptyProposal = { competition: {}, contacts: [], cabang: [] };
-    stubReadingBody(readingWithChecks([], ["poster"], emptyProposal));
+    stubReadingBody(readingWithChecks(["qr_only | guidebook_link | |"], ["poster"], emptyProposal));
     mountPanel();
 
     fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
 
-    expect(await screen.findByText(NOT_STATED_NOTE)).toBeTruthy();
-    expect(screen.getByText(REPOST_FIELD_LABELS.location)).toBeTruthy();
+    expect(
+      await screen.findByText("Hanya ada kode QR. Pindai kodenya lalu isi tautannya."),
+    ).toBeTruthy();
+    expect(screen.getByText(REPOST_FIELD_LABELS.guidebookUrl)).toBeTruthy();
+    expect(screen.queryByText(NOT_STATED_NOTE)).toBeNull();
     expect(screen.getByRole("button", { name: "Abaikan" })).toBeTruthy();
     for (const name of ["Simpan yang dipilih", "Berikutnya", "Batal"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryByText(/^Halaman/)).toBeNull();
     expect(screen.queryByText(NOTHING_FOUND_MESSAGE)).toBeNull();
+  });
+
+  it("shows the nothing-found notice and no pop-up when the reading found nothing", async () => {
+    const emptyProposal = { competition: {}, contacts: [], cabang: [] };
+    stubReadingBody(readingWithChecks([], ["poster"], emptyProposal));
+    mountPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
+
+    expect(
+      await screen.findByText(
+        "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abaikan" })).toBeNull();
+    expect(screen.queryByText(/^Halaman/)).toBeNull();
   });
 
   it("says the poster looks cut off on the last page", async () => {

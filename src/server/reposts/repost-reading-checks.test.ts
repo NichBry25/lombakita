@@ -154,6 +154,67 @@ describe("applyRepostReadingChecks", () => {
     expect(proposal).toEqual(before);
     expect(checked.proposal.categories?.[0]?.feeState).toBeNull();
   });
+
+  const emptyAnswerWith = (readingChecks: string[]) => ({
+    competition_name: "",
+    organizer_name: "",
+    source_account: "",
+    organizer_website: "",
+    cabang: [],
+    reading_checks: readingChecks,
+  });
+
+  it("makes no check and no cut-off for an answer that read nothing", () => {
+    const answer = emptyAnswerWith([]);
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["caption"], TODAY);
+
+    expect(proposal).toEqual({});
+    expect(checked.checks).toEqual([]);
+    expect(checked.imageCutOff).toBe(false);
+  });
+
+  it("keeps a QR-only link check for an answer that read nothing else", () => {
+    const answer = emptyAnswerWith(["qr_only | registration_link | |"]);
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["caption"], TODAY);
+
+    expect(checked.checks).toEqual([
+      {
+        field: "registration_link",
+        cabangIndex: null,
+        cabangLabel: null,
+        reason: "qr_only",
+        candidates: [],
+        suggestion: null,
+      },
+    ]);
+  });
+
+  it("says a poster looks cut off only when a poster was sent", () => {
+    const answer = {
+      competition_name: "Lomba Contoh Nasional",
+      organizer_name: "",
+      source_account: "",
+      organizer_website: "",
+      cabang: [posterCabangWithFee],
+      reading_checks: ["cut_off | | |"],
+    };
+    const proposal = buildProposal(answer, TODAY);
+
+    const withoutPoster = applyRepostReadingChecks(
+      answer,
+      proposal,
+      ["caption", "document"],
+      TODAY,
+    );
+    const withPoster = applyRepostReadingChecks(answer, proposal, ["poster", "caption"], TODAY);
+
+    expect(withoutPoster.imageCutOff).toBe(false);
+    expect(withPoster.imageCutOff).toBe(true);
+  });
 });
 
 describe("withWebScheme", () => {
