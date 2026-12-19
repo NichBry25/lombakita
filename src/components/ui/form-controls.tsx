@@ -1,9 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import type {
+  ChangeEvent,
   ComponentProps,
   CSSProperties,
+  InputEvent,
   InputHTMLAttributes,
   LabelHTMLAttributes,
   ReactNode,
@@ -89,8 +91,109 @@ export function FormLabelText({
   );
 }
 
+const CLEAR_BUTTON_LABELS = {
+  date: "Kosongkan tanggal",
+  time: "Kosongkan jam",
+  "datetime-local": "Kosongkan tanggal dan jam",
+} as const;
+
+type ClearableInputType = keyof typeof CLEAR_BUTTON_LABELS;
+
+function isClearableInputType(type: string | undefined): type is ClearableInputType {
+  return type === "date" || type === "time" || type === "datetime-local";
+}
+
+// The native setter, not `input.value =`, so React's value tracker sees the change and calls the
+// caller's onChange with an empty value.
+function emptyInputAndNotifyReact(input: HTMLInputElement) {
+  const nativeValueSetter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set;
+  nativeValueSetter?.call(input, "");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// A partly typed date has an empty value but still shows text, so the validity state is read too.
+type TypedContent = { isFilled: boolean; hasBadInput: boolean };
+
+const NO_TYPED_CONTENT: TypedContent = { isFilled: false, hasBadInput: false };
+
+function readTypedContent(input: HTMLInputElement): TypedContent {
+  return { isFilled: input.value !== "", hasBadInput: input.validity.badInput };
+}
+
+type ClearableDateInputProps = ComponentProps<"input"> & { type: ClearableInputType };
+
+// A browser date or time field cannot always be blanked from the keyboard, and a partly cleared
+// one looks filled while its value is empty, so the field carries its own clear button.
+function ClearableDateInput({
+  type,
+  className,
+  value,
+  onInput,
+  onChange,
+  ...inputProps
+}: ClearableDateInputProps) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [typedContent, setTypedContent] = useState<TypedContent>(NO_TYPED_CONTENT);
+
+  const attachInput = useCallback((input: HTMLInputElement | null) => {
+    inputRef.current = input;
+    if (input) setTypedContent(readTypedContent(input));
+  }, []);
+
+  function handleInput(event: InputEvent<HTMLInputElement>) {
+    setTypedContent(readTypedContent(event.currentTarget));
+    onInput?.(event);
+  }
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    setTypedContent(readTypedContent(event.currentTarget));
+    onChange?.(event);
+  }
+
+  const isControlled = value !== undefined;
+  const isFilled = isControlled ? value !== "" : typedContent.isFilled;
+  const showsAnything = isFilled || typedContent.hasBadInput;
+
+  function clearInput() {
+    const input = inputRef.current;
+    if (!input) return;
+    emptyInputAndNotifyReact(input);
+    input.focus();
+  }
+
+  return (
+    <span className="form-input-clear-wrap">
+      <input
+        {...inputProps}
+        ref={attachInput}
+        type={type}
+        value={value}
+        onInput={handleInput}
+        onChange={handleChange}
+        className={joinClassNames("form-input", "form-input-clear-input", className)}
+      />
+      {showsAnything ? (
+        <IconButton
+          variant="plain"
+          icon="close"
+          label={CLEAR_BUTTON_LABELS[type]}
+          className="form-input-clear"
+          onClick={clearInput}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 // A locked value is read-only: it is selectable, copyable and submitted, and the lock says so.
 export function FormInput({ className, readOnly, ...inputProps }: ComponentProps<"input">) {
+  const { type, disabled } = inputProps;
+  if (isClearableInputType(type) && !readOnly && !disabled) {
+    return <ClearableDateInput {...inputProps} type={type} className={className} />;
+  }
   const input = (
     <input
       {...inputProps}

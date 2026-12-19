@@ -2459,3 +2459,23 @@ describe("the Dokumen lomba box", () => {
     expect(screen.getAllByText("0 dari 10 gambar")).toHaveLength(1);
   });
 });
+
+describe("clearing a date", () => {
+  it("empties the optional Acara mulai with its clear button and saves it empty", async () => {
+    fetchMock.mockResolvedValue(okResponse());
+    renderForm({ title: "Lomba Desain Poster Nasional" });
+    const eventStartInput = screen.getByLabelText(
+      labelWithMarker("Acara mulai", "opsional"),
+    ) as HTMLInputElement;
+    fireEvent.change(eventStartInput, { target: { value: "2027-03-01" } });
+    expect(eventStartInput.value).toBe("2027-03-01");
+    const eventStartField = eventStartInput.parentElement as HTMLElement;
+
+    fireEvent.click(within(eventStartField).getByRole("button", { name: "Kosongkan tanggal" }));
+
+    expect(eventStartInput.value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect([null, undefined, ""]).toContain(bodyOf(0).eventStartDate);
+  });
+});

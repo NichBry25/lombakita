@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { useState } from "react";
+import type { ChangeEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ChoiceCard, FormTextareaWithLimit } from "./form-controls";
+import { ChoiceCard, FormInput, FormTextareaWithLimit } from "./form-controls";
 
 const MAX = 100;
 
@@ -87,5 +88,111 @@ describe("ChoiceCard", () => {
     const radio = screen.getByRole("radio", { name: "Penipuan" });
     expect(radio.getAttribute("aria-checked")).toBe("false");
     expect(radio.querySelector(".choice-card-text span")).toBeNull();
+  });
+});
+
+type ControlledDateFieldProps = {
+  initialValue: string;
+  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  label?: string;
+};
+
+function ControlledDateField({
+  initialValue,
+  onChange,
+  label = "Tanggal acara",
+}: ControlledDateFieldProps) {
+  const [value, setValue] = useState(initialValue);
+  return (
+    <FormInput
+      type="date"
+      aria-label={label}
+      value={value}
+      onChange={(event) => {
+        onChange?.(event);
+        setValue(event.target.value);
+      }}
+    />
+  );
+}
+
+const clearButtonNamed = (name: string) => screen.queryAllByRole("button", { name });
+
+describe("the clear button of a date or time field", () => {
+  it("shows no clear button on an empty date field and one after a date is typed", () => {
+    render(<ControlledDateField initialValue="" />);
+
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("Tanggal acara"), { target: { value: "2027-01-05" } });
+
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(1);
+  });
+
+  it("empties a controlled date field and gives the caller an empty value", () => {
+    const onChange = vi.fn();
+    render(<ControlledDateField initialValue="2027-01-05" onChange={onChange} />);
+    const input = screen.getByLabelText("Tanggal acara") as HTMLInputElement;
+
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan tanggal" }));
+
+    expect(input.value).toBe("");
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const event = onChange.mock.calls[0]![0] as ChangeEvent<HTMLInputElement>;
+    expect(event.target.value).toBe("");
+    expect(clearButtonNamed("Kosongkan tanggal")).toHaveLength(0);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("empties an uncontrolled date field with a default value", () => {
+    render(<FormInput type="date" aria-label="Tanggal acara" defaultValue="2027-01-05" />);
+    const input = screen.getByLabelText("Tanggal acara") as HTMLInputElement;
+
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan tanggal" }));
+
+    expect(input.value).toBe("");
+  });
+
+  it("names the button by the field type", () => {
+    render(
+      <>
+        <FormInput type="time" aria-label="Jam acara" defaultValue="09:30" />
+        <FormInput type="datetime-local" aria-label="Waktu acara" defaultValue="2027-01-05T09:30" />
+      </>,
+    );
+
+    expect(clearButtonNamed("Kosongkan jam")).toHaveLength(1);
+    expect(clearButtonNamed("Kosongkan tanggal dan jam")).toHaveLength(1);
+  });
+
+  it("shows no clear button on a read-only, a disabled or a text field", () => {
+    render(
+      <>
+        <FormInput type="date" aria-label="Terkunci" defaultValue="2027-01-05" readOnly />
+        <FormInput type="date" aria-label="Nonaktif" defaultValue="2027-01-05" disabled />
+        <FormInput type="text" aria-label="Teks" defaultValue="halo" />
+      </>,
+    );
+
+    expect(screen.queryAllByRole("button", { name: /^Kosongkan/ })).toHaveLength(0);
+    const lockedInput = screen.getByLabelText("Terkunci");
+    expect(lockedInput.parentElement?.querySelector(".form-input-lock")).not.toBeNull();
+  });
+
+  it("clears only its own field", () => {
+    render(
+      <>
+        <FormInput type="date" aria-label="Mulai" defaultValue="2027-01-05" />
+        <FormInput type="date" aria-label="Selesai" defaultValue="2027-02-09" />
+      </>,
+    );
+    const firstInput = screen.getByLabelText("Mulai") as HTMLInputElement;
+    const secondInput = screen.getByLabelText("Selesai") as HTMLInputElement;
+
+    const [firstClearButton] = screen.getAllByRole("button", { name: "Kosongkan tanggal" });
+    fireEvent.click(firstClearButton!);
+
+    expect(firstInput.value).toBe("");
+    expect(secondInput.value).toBe("2027-02-09");
   });
 });

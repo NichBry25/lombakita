@@ -127,7 +127,7 @@ svg {
   height: var(--icon-xl);
 }
 
-/* Invisible until the first Tab, then it appears over the wordmark on the column edge. */
+/* Invisible until focused, so an overscroll never shows it, then it slides in over the wordmark. */
 .skip-link {
   position: fixed;
   inset-block-start: var(--header-skip-link-top);
@@ -143,8 +143,11 @@ svg {
   font-size: var(--text-body);
   font-weight: 600;
   text-decoration: none;
+  opacity: 0;
   transform: translateY(calc(-100% - var(--space-4)));
-  transition: transform var(--duration-fast) var(--ease-primary);
+  transition:
+    transform var(--duration-fast) var(--ease-primary),
+    opacity var(--duration-fast) var(--ease-primary);
 }
 
 [data-theme="dark"] .skip-link {
@@ -153,6 +156,7 @@ svg {
 }
 
 .skip-link:focus {
+  opacity: 1;
   transform: translateY(var(--space-0));
 }
 
@@ -1326,6 +1330,23 @@ svg {
 }
 
 .form-password-wrap .form-password-toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-1);
+  margin-block: auto;
+}
+
+.form-input-clear-wrap {
+  position: relative;
+  display: block;
+}
+
+.form-input-clear-wrap .form-input-clear-input {
+  padding-inline-end: calc(var(--touch-target) + var(--space-2));
+}
+
+.form-input-clear-wrap .form-input-clear {
+  --icon-button-glyph: var(--icon-sm);
   position: absolute;
   inset-block: 0;
   inset-inline-end: var(--space-1);
