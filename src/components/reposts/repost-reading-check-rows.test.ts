@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkRowsOf,
+  longDateOf,
+  READING_SOURCE_LABELS,
+} from "@/components/reposts/repost-reading-check-rows";
+import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { formatRupiah } from "@/lib/finance/payment-display";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
+import type {
+  ReadingCheck,
+  ReadingCheckCandidate,
+  ReadingCheckField,
+  ReadingCheckReason,
+} from "@/server/reposts/repost-reading-checks";
+
+const checkOf = (
+  field: ReadingCheckField,
+  reason: ReadingCheckReason,
+  candidates: ReadingCheckCandidate[] = [],
+  suggestion: string | null = null,
+): ReadingCheck => ({
+  field,
+  cabangIndex: null,
+  cabangLabel: null,
+  reason,
+  candidates,
+  suggestion,
+});
+
+describe("the rows of the checks of a reading", () => {
+  it("labels each field as the forms do", () => {
+    const labelOfField: Record<ReadingCheckField, string> = {
+      competition_title: REPOST_CATEGORY_FIELD_LABELS.title,
+      registration_open: REPOST_FIELD_LABELS.registrationStartDate,
+      registration_close: REPOST_CATEGORY_FIELD_LABELS.registrationEnd,
+      submission_deadline: REPOST_CATEGORY_FIELD_LABELS.submissionDeadline,
+      event_start: REPOST_FIELD_LABELS.eventStartDate,
+      event_end: REPOST_FIELD_LABELS.eventEndDate,
+      result_date: REPOST_FIELD_LABELS.resultAnnouncementDate,
+      location: REPOST_FIELD_LABELS.location,
+      fee: REPOST_CATEGORY_FIELD_LABELS.feeState,
+      prize_total: REPOST_CATEGORY_FIELD_LABELS.prizeTotalAmount,
+      prize_first: REPOST_CATEGORY_FIELD_LABELS.prizeFirstAmount,
+      registration_link: REPOST_FIELD_LABELS.registrationUrl,
+      guidebook_link: REPOST_FIELD_LABELS.guidebookUrl,
+    };
+
+    for (const [field, label] of Object.entries(labelOfField)) {
+      const [row] = checkRowsOf([checkOf(field as ReadingCheckField, "not_stated")]);
+
+      expect(row?.label).toBe(label);
+    }
+  });
+
+  it("names each source as the developer chose", () => {
+    expect(READING_SOURCE_LABELS).toEqual({
+      poster: "Poster",
+      caption: "Keterangan",
+      document: "Dokumen",
+      website: "Situs",
+    });
+  });
+
+  it("formats a fee with several prices and its basis", () => {
+    const check = checkOf("fee", "sources_differ", [
+      { source: "document", value: "150000, 175000 per tim" },
+    ]);
+
+    const [row] = checkRowsOf([check]);
+
+    expect(row?.lines).toEqual([
+      `Dokumen: ${formatRupiah(150000, "IDR")}, ${formatRupiah(175000, "IDR")} per tim`,
+    ]);
+  });
+
+  it("shows a location value by its label", () => {
+    const check = checkOf("location", "sources_differ", [{ source: "poster", value: "offline" }]);
+
+    const [row] = checkRowsOf([check]);
+
+    expect(row?.lines).toEqual([`Poster: ${getCompetitionLocationLabel("offline")}`]);
+  });
+
+  it("ends the date line after ditutup when there is no suggestion", () => {
+    const check = checkOf("result_date", "date_before_close", [
+      { source: null, value: "2028-02-29" },
+    ]);
+
+    const [row] = checkRowsOf([check]);
+
+    expect(row?.lines).toEqual([
+      `Terbaca ${longDateOf("2028-02-29")}, sebelum pendaftaran ditutup.`,
+    ]);
+  });
+});

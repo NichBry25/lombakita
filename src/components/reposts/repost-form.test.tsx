@@ -16,8 +16,20 @@ import {
   emptyCategory,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
+import { REPOST_FEE_STATE_OPTIONS } from "@/components/reposts/repost-form-options";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { formatRupiah } from "@/lib/finance/payment-display";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import {
+  applyRepostReadingChecks,
+  type ReadingSource,
+} from "@/server/reposts/repost-reading-checks";
+import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
@@ -756,6 +768,8 @@ const UPLOAD_URL = "https://storage.example/reading-document";
 
 const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   proposal: { title: "Lomba Esai Nasional", organizerDisplayName: "Himpunan Mahasiswa" },
+  checks: [],
+  imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
@@ -763,6 +777,71 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   websiteSkipReason: null,
   ...patch,
 });
+
+const DATE_NOT_PRINTED = { day: 0, month: 0, year: 0 };
+
+const stockCabang = {
+  competition_title: "Cabang Contoh",
+  registration_link: "",
+  guidebook_link: "",
+  contacts: [],
+  location_type: "online",
+  city: "",
+  registration_open: DATE_NOT_PRINTED,
+  registration_close: DATE_NOT_PRINTED,
+  registration_close_time: "",
+  event_start: DATE_NOT_PRINTED,
+  event_end: DATE_NOT_PRINTED,
+  result_date: DATE_NOT_PRINTED,
+  audience: [],
+  mode: "",
+  team_min: null,
+  team_max: null,
+  fee_state: "",
+  fee_waves: [],
+  fee_basis: "",
+  prize_total_idr: null,
+  prize_first_idr: null,
+  topics: [],
+  description: "",
+};
+
+// A model answer: the stock lomba with the overrides, and each given cabang laid over the stock cabang.
+const modelAnswerWith = ({
+  lomba = {},
+  cabang = [{}],
+  readingChecks = [],
+}: {
+  lomba?: Record<string, unknown>;
+  cabang?: Array<Record<string, unknown>>;
+  readingChecks?: string[];
+} = {}) => ({
+  competition_name: "Lomba Contoh Nasional",
+  organizer_name: "",
+  source_account: "",
+  organizer_website: "",
+  ...lomba,
+  cabang: cabang.map((overrides) => ({ ...stockCabang, ...overrides })),
+  reading_checks: readingChecks,
+});
+
+// What the reading route answers for a recorded model answer, built by the production proposal and
+// check code, so the form is shown what a real reading hands it.
+const readingResultFromAnswer = (answer: unknown, sentSources: ReadingSource[]) => {
+  const today = calendarMonthInWib(new Date());
+  const built = buildProposal(answer, today);
+  const checked = applyRepostReadingChecks(answer, built, sentSources, today);
+  return {
+    proposal: checked.proposal,
+    checks: checked.checks,
+    imageCutOff: checked.imageCutOff,
+    imagesSent: 0,
+    leftOutImagePositions: [],
+    documentRead: false,
+    websiteRead: false,
+    websiteSkipReason: null,
+  };
+};
 
 const jsonResponse = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -2477,5 +2556,197 @@ describe("clearing a date", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect([null, undefined, ""]).toContain(bodyOf(0).eventStartDate);
+  });
+});
+
+const SOURCES_DIFFER_NOTE = "Perlu dicek: sumber berbeda";
+const NOT_STATED_NOTE = "Perlu dicek: tidak disebut di sumber";
+const plain = (text: string): string => text.replace(/\s+/g, " ");
+
+const feeDiffersAnswer = () =>
+  modelAnswerWith({
+    cabang: [
+      {
+        competition_title: "Cabang Poster",
+        fee_state: "stated",
+        fee_basis: "per_person",
+        fee_waves: [{ amount_idr: 50000, until: DATE_NOT_PRINTED }],
+      },
+    ],
+    readingChecks: ["differ | fee | Cabang Poster | poster: 50000 ; document: 45000"],
+  });
+const FEE_DIFFERS_SOURCES: ReadingSource[] = ["poster", "caption", "document"];
+
+const startDateDiffersAnswer = () =>
+  modelAnswerWith({
+    cabang: [{ registration_open: { day: 1, month: 12, year: 2026 } }],
+    readingChecks: ["differ | registration_open | | poster: 2026-12-01 ; caption: 2026-11-28"],
+  });
+
+const registrationStartInput = () =>
+  screen.getByLabelText(
+    labelWithMarker(REPOST_FIELD_LABELS.registrationStartDate, "opsional"),
+  ) as HTMLInputElement;
+
+const categoriesSection = () =>
+  document.querySelector('[aria-labelledby="repost-categories-heading"]') as HTMLElement;
+
+const answerReadingsWith = (results: unknown[]) => {
+  const queue = [...results];
+  answerByUrl({ [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, queue.shift()) });
+};
+
+const readAndOpenPanel = async () => {
+  fireEvent.click(readButton());
+  return readingPanel();
+};
+
+const readAndUse = async () => {
+  const panel = await readAndOpenPanel();
+  fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+};
+
+describe("Perlu dicek from a reading", () => {
+  it("shows a fee the sources state differently as a Perlu dicek row with each value and no checkbox", async () => {
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm();
+
+    const panel = await readAndOpenPanel();
+
+    expect(
+      within(panel).getByText(`${REPOST_CATEGORY_FIELD_LABELS.feeState} · Cabang Poster`),
+    ).toBeTruthy();
+    const badge = panel.querySelector('.status-badge[data-status="closing"]');
+    expect(badge?.textContent).toBe("Perlu dicek");
+    expect(within(panel).getByText(plain(`Poster: ${formatRupiah(50000, "IDR")}`))).toBeTruthy();
+    expect(within(panel).getByText(plain(`Dokumen: ${formatRupiah(45000, "IDR")}`))).toBeTruthy();
+    expect(
+      within(panel).queryByRole("checkbox", {
+        name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState),
+      }),
+    ).toBeNull();
+  });
+
+  it("after Pakai, the empty fee of that cabang shows Perlu dicek: sumber berbeda until a fee is chosen", async () => {
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    expect(within(categoriesSection()).getAllByText(SOURCES_DIFFER_NOTE)).toHaveLength(1);
+    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
+    expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
+  });
+
+  it("after Pakai, an empty lomba date shows its note linked to the input, hides it once filled and shows it again when emptied", async () => {
+    answerReadingsWith([readingResultFromAnswer(startDateDiffersAnswer(), ["poster", "caption"])]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const note = screen.getByText(SOURCES_DIFFER_NOTE);
+    expect(registrationStartInput().getAttribute("aria-describedby")).toContain(note.id);
+    fireEvent.change(registrationStartInput(), { target: { value: "2026-12-01" } });
+    expect(screen.queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
+    fireEvent.change(registrationStartInput(), { target: { value: "" } });
+    expect(screen.getByText(SOURCES_DIFFER_NOTE)).toBeTruthy();
+  });
+
+  it("shows no cabang note when the cabang row was not used", async () => {
+    const typedCabang = { ...emptyCategory("Cabang Tersimpan"), titleEdited: true };
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm({ categories: [typedCabang] });
+
+    await readAndUse();
+
+    expect(screen.queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
+  });
+
+  it("marks the location in the panel and under Lokasi when no source states it", async () => {
+    const answer = modelAnswerWith({ cabang: [{ location_type: "" }] });
+    answerReadingsWith([readingResultFromAnswer(answer, ["caption"])]);
+    renderSavedStaffForm();
+
+    const panel = await readAndOpenPanel();
+    expect(within(panel).getByText(REPOST_FIELD_LABELS.location)).toBeTruthy();
+    expect(within(panel).getByText(NOT_STATED_NOTE)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    const note = await screen.findByText(NOT_STATED_NOTE);
+    const select = screen.getByRole("combobox", { name: /^Lokasi/ });
+    expect(select.getAttribute("aria-describedby")).toContain(note.id);
+  });
+
+  it("opens the panel with only Perlu dicek rows and Abaikan when nothing else was read", async () => {
+    const answer = modelAnswerWith({
+      lomba: { competition_name: "" },
+      cabang: [],
+      readingChecks: ["qr_only | registration_link | |"],
+    });
+    answerReadingsWith([readingResultFromAnswer(answer, ["caption"])]);
+    renderSavedStaffForm();
+
+    const panel = await readAndOpenPanel();
+
+    expect(within(panel).getByText(REPOST_FIELD_LABELS.registrationUrl)).toBeTruthy();
+    expect(
+      within(panel).getByText("Hanya ada kode QR. Pindai kodenya lalu isi tautannya."),
+    ).toBeTruthy();
+    expect(within(panel).queryByText(REPOST_FIELD_LABELS.location)).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Pakai" })).toBeNull();
+    expect(within(panel).getByRole("button", { name: "Abaikan" })).toBeTruthy();
+    expect(screen.queryByText("Centang setidaknya satu isian untuk memakainya.")).toBeNull();
+    expect(screen.queryByText(NOTHING_FOUND_MESSAGE)).toBeNull();
+  });
+
+  it("shows the nothing-found notice and no panel when the reading found nothing", async () => {
+    const answer = modelAnswerWith({ lomba: { competition_name: "" }, cabang: [] });
+    answerReadingsWith([readingResultFromAnswer(answer, ["caption"])]);
+    renderSavedStaffForm();
+
+    fireEvent.click(readButton());
+
+    expect(
+      await screen.findByText(
+        "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+  });
+
+  it("links the fee note to the fee choices", async () => {
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const note = within(categoriesSection()).getByText(SOURCES_DIFFER_NOTE);
+    expect(note.id).not.toBe("");
+    const feeChoices = within(categoriesSection()).getByRole("radiogroup", {
+      name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState),
+    });
+    expect((feeChoices.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
+    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
+    expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
+    const idsAfter = (feeChoices.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(idsAfter.some((id) => id.endsWith("-check"))).toBe(false);
+  });
+
+  it("a second Pakai replaces the notes of the first", async () => {
+    const secondAnswer = modelAnswerWith({ lomba: { organizer_name: "Himpunan Contoh" } });
+    answerReadingsWith([
+      readingResultFromAnswer(startDateDiffersAnswer(), ["poster", "caption"]),
+      readingResultFromAnswer(secondAnswer, ["caption"]),
+    ]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+    expect(screen.getByText(SOURCES_DIFFER_NOTE)).toBeTruthy();
+    await readAndUse();
+
+    expect(screen.queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
+    expect(registrationStartInput().value).toBe("");
   });
 });

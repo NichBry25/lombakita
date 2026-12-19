@@ -32,6 +32,10 @@ import {
   type RepostCategoryValues,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import {
+  EMPTY_CHECK_NOTES,
+  type RepostCheckNotes,
+} from "@/components/reposts/repost-reading-check-rows";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
 import {
   CompetitionImageSection,
@@ -252,6 +256,8 @@ export function RepostForm({
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
+  // What the last Pakai left to check, shown under a field only while it is empty. Never saved.
+  const [checkNotes, setCheckNotes] = useState<RepostCheckNotes>(EMPTY_CHECK_NOTES);
   const [formRefusal, setFormRefusal] = useState<Refusal | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // The title follows the last save that named the repost, so a new form reads as its draft once
@@ -318,12 +324,13 @@ export function RepostForm({
     setErrors(withoutCategoryErrors);
   };
 
-  const applyReadingValues = (chosen: Partial<RepostFormValues>) => {
+  const applyReadingValues = (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => {
     const { categories, ...otherValues } = chosen;
     for (const key of Object.keys(otherValues) as (keyof typeof otherValues)[]) {
       changeValue(key, otherValues[key] as RepostFormValues[typeof key]);
     }
     if (categories) changeCategoryStructure(categories);
+    setCheckNotes(notes);
     addToast({ type: "success", message: "Isian dari postingan dipakai. Periksa lalu simpan." });
   };
 
@@ -626,6 +633,7 @@ export function RepostForm({
             values={values}
             errors={errors}
             onChange={changeValue}
+            checkNotes={checkNotes.lomba}
             caption={caption}
             onCaptionChange={setCaption}
             posterPart={
@@ -660,6 +668,7 @@ export function RepostForm({
           <RepostCategoriesSection
             categories={values.categories}
             errors={errors}
+            checkNotes={checkNotes.cabang}
             today={today}
             onStructureChange={changeCategoryStructure}
             onCategoryChange={changeCategory}

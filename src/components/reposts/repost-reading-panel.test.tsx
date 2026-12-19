@@ -3,13 +3,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { EMPTY_CHECK_NOTES, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import {
   EMPTY_REPOST_FORM_VALUES,
   emptyCategory,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import {
+  applyRepostReadingChecks,
+  type ReadingCheck,
+  type ReadingSource,
+} from "@/server/reposts/repost-reading-checks";
+import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
 afterEach(cleanup);
@@ -25,11 +36,15 @@ const renderPanel = ({
   current = currentValuesOf(),
   leftOutImagePositions = [],
   websiteSkipReason = null,
+  checks = [],
+  imageCutOff = false,
 }: {
   proposal: RepostInput;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
   websiteSkipReason?: WebsiteSkipReason | null;
+  checks?: ReadingCheck[];
+  imageCutOff?: boolean;
 }) => {
   const onUse = vi.fn();
   const onDismiss = vi.fn();
@@ -39,12 +54,84 @@ const renderPanel = ({
       currentValues={current}
       leftOutImagePositions={leftOutImagePositions}
       websiteSkipReason={websiteSkipReason}
+      checks={checks}
+      imageCutOff={imageCutOff}
       onUse={onUse}
       onDismiss={onDismiss}
     />,
   );
   return { onUse, onDismiss };
 };
+
+const DATE_NOT_PRINTED = { day: 0, month: 0, year: 0 };
+const EVENT_NAME = "Lomba Contoh Nasional";
+
+const stockCabang = {
+  competition_title: "Cabang Contoh",
+  registration_link: "",
+  guidebook_link: "",
+  contacts: [],
+  location_type: "online",
+  city: "",
+  registration_open: DATE_NOT_PRINTED,
+  registration_close: DATE_NOT_PRINTED,
+  registration_close_time: "",
+  event_start: DATE_NOT_PRINTED,
+  event_end: DATE_NOT_PRINTED,
+  result_date: DATE_NOT_PRINTED,
+  audience: [],
+  mode: "",
+  team_min: null,
+  team_max: null,
+  fee_state: "",
+  fee_waves: [],
+  fee_basis: "",
+  prize_total_idr: null,
+  prize_first_idr: null,
+  topics: [],
+  description: "",
+};
+
+// A model answer with the stock lomba and the given cabang laid over the stock cabang.
+const answerOf = (
+  cabang: Array<Record<string, unknown>>,
+  readingChecks: string[] = [],
+  lomba: Record<string, unknown> = {},
+) => ({
+  competition_name: EVENT_NAME,
+  organizer_name: "",
+  source_account: "",
+  organizer_website: "",
+  ...lomba,
+  cabang: cabang.map((overrides) => ({ ...stockCabang, ...overrides })),
+  reading_checks: readingChecks,
+});
+
+// What the server hands the panel for a recorded answer: its proposal, its checks and the cut-off flag.
+const readingOf = (answer: unknown, sentSources: ReadingSource[]) => {
+  const today = calendarMonthInWib(new Date());
+  const built = buildProposal(answer, today);
+  const checked = applyRepostReadingChecks(answer, built, sentSources, today);
+  return { proposal: checked.proposal, checks: checked.checks, imageCutOff: checked.imageCutOff };
+};
+
+const renderPanelForAnswer = (answer: unknown, sentSources: ReadingSource[]) =>
+  renderPanel(readingOf(answer, sentSources));
+
+const FEE_DIFFERS_ANSWER = () =>
+  answerOf(
+    [
+      {
+        competition_title: "Cabang Poster",
+        fee_state: "stated",
+        fee_basis: "per_person",
+        fee_waves: [{ amount_idr: 50000, until: DATE_NOT_PRINTED }],
+      },
+    ],
+    ["differ | fee | Cabang Poster | poster: 50000 ; document: 45000"],
+  );
+const FEE_DIFFERS_SOURCES: ReadingSource[] = ["poster", "caption", "document"];
+const SOURCES_DIFFER_NOTE = "Perlu dicek: sumber berbeda";
 
 const rowCheckbox = (name: string | RegExp) => screen.getByRole("checkbox", { name });
 
@@ -164,7 +251,7 @@ describe("the reading panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
 
     expect(onUse).toHaveBeenCalledTimes(1);
-    expect(onUse).toHaveBeenCalledWith({ title: "Lomba Esai Nasional" });
+    expect(onUse).toHaveBeenCalledWith({ title: "Lomba Esai Nasional" }, EMPTY_CHECK_NOTES);
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
@@ -177,7 +264,7 @@ describe("the reading panel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
 
-    expect(onUse).toHaveBeenCalledWith({ title: "Lomba Esai Nasional" });
+    expect(onUse).toHaveBeenCalledWith({ title: "Lomba Esai Nasional" }, EMPTY_CHECK_NOTES);
   });
 
   it("closes without applying anything when Abaikan is pressed", () => {
@@ -320,6 +407,8 @@ describe("the reading panel", () => {
         currentValues={currentValuesOf()}
         leftOutImagePositions={[]}
         websiteSkipReason={null}
+        checks={[]}
+        imageCutOff={false}
         onUse={vi.fn()}
         onDismiss={vi.fn()}
       />,
@@ -332,6 +421,8 @@ describe("the reading panel", () => {
         currentValues={currentValuesOf({ title: "Diketik" })}
         leftOutImagePositions={[]}
         websiteSkipReason={null}
+        checks={[]}
+        imageCutOff={false}
         onUse={vi.fn()}
         onDismiss={vi.fn()}
       />,
@@ -360,5 +451,108 @@ describe("the reading panel", () => {
     renderPanel({ proposal: { title: "Lomba Esai Nasional" } });
 
     expect(screen.queryByText(/tidak dibaca karena ukurannya/)).toBeNull();
+  });
+});
+
+describe("the Perlu dicek rows of the reading panel", () => {
+  it("shows the line of each code check and line check under its label", () => {
+    const sameTitle = { competition_title: EVENT_NAME };
+    renderPanelForAnswer(
+      answerOf([
+        { ...sameTitle, registration_close: { day: 20, month: 12, year: 2026 } },
+        { ...sameTitle, registration_close: { day: 21, month: 12, year: 2026 } },
+        { ...sameTitle, registration_close: { day: 22, month: 12, year: 2026 } },
+      ]),
+      ["poster"],
+    );
+    expect(screen.getByText(REPOST_CATEGORY_FIELD_LABELS.title)).toBeTruthy();
+    expect(screen.getByText("Perlu dicek: sama dengan judul lomba")).toBeTruthy();
+    cleanup();
+
+    renderPanelForAnswer(
+      answerOf([
+        {
+          registration_close: { day: 20, month: 12, year: 2026 },
+          result_date: { day: 5, month: 1, year: 2026 },
+        },
+      ]),
+      ["poster"],
+    );
+    expect(screen.getByText(REPOST_FIELD_LABELS.resultAnnouncementDate)).toBeTruthy();
+    expect(
+      screen.getByText(
+        `Terbaca ${longDateOf("2026-01-05")}, sebelum pendaftaran ditutup. Mungkin maksudnya ${longDateOf("2027-01-05")}.`,
+      ),
+    ).toBeTruthy();
+    cleanup();
+
+    renderPanelForAnswer(answerOf([{}], ["qr_only | registration_link | |"]), ["poster"]);
+    expect(screen.getByText(REPOST_FIELD_LABELS.registrationUrl)).toBeTruthy();
+    expect(screen.getByText("Hanya ada kode QR. Pindai kodenya lalu isi tautannya.")).toBeTruthy();
+    cleanup();
+
+    renderPanelForAnswer(
+      answerOf(
+        [{ competition_title: "Cabang Olimpiade" }],
+        ["words_only | prize_total | Cabang Olimpiade | poster: jutaan rupiah"],
+      ),
+      ["poster"],
+    );
+    expect(
+      screen.getByText(`${REPOST_CATEGORY_FIELD_LABELS.prizeTotalAmount} · Cabang Olimpiade`),
+    ).toBeTruthy();
+    expect(screen.getByText("Poster: jutaan rupiah")).toBeTruthy();
+  });
+
+  it("puts the Perlu dicek rows before the rows to tick", () => {
+    renderPanelForAnswer(FEE_DIFFERS_ANSWER(), FEE_DIFFERS_SOURCES);
+
+    const checkRow = screen.getByText(`${REPOST_CATEGORY_FIELD_LABELS.feeState} · Cabang Poster`);
+    const firstCheckbox = screen.getAllByRole("checkbox")[0]!;
+
+    expect(checkRow.compareDocumentPosition(firstCheckbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("says the poster looks cut off when the reading says so", () => {
+    const cutOffLine =
+      "Gambar tampak terpotong. Periksa apakah ada bagian poster di unggahan lain.";
+
+    renderPanelForAnswer(answerOf([{}], ["cut_off | | |"]), ["poster"]);
+    expect(screen.getByText(cutOffLine)).toBeTruthy();
+    cleanup();
+
+    renderPanelForAnswer(answerOf([{}]), ["poster"]);
+    expect(screen.queryByText(cutOffLine)).toBeNull();
+  });
+
+  it("hands Pakai the notes of the used cabang by its key, and no cabang note when that row is unticked", () => {
+    const answer = FEE_DIFFERS_ANSWER();
+
+    const first = renderPanelForAnswer(answer, FEE_DIFFERS_SOURCES);
+    fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
+    const picked = first.onUse.mock.calls[0]?.[0] as Partial<RepostFormValues>;
+    const notes = first.onUse.mock.calls[0]?.[1];
+    expect(notes.cabang).toEqual({ [picked.categories![0]!.key]: { fee: SOURCES_DIFFER_NOTE } });
+    cleanup();
+
+    const second = renderPanelForAnswer(answer, FEE_DIFFERS_SOURCES);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Detail lomba" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
+    expect(second.onUse.mock.calls[0]?.[1].cabang).toEqual({});
+  });
+
+  it("shows a date value as a long date and a value it cannot read as written", () => {
+    renderPanelForAnswer(
+      answerOf(
+        [{ registration_open: { day: 1, month: 12, year: 2026 } }],
+        ["differ | registration_open | | poster: 2026-12-01 ; caption: akhir November"],
+      ),
+      ["poster", "caption"],
+    );
+
+    expect(screen.getByText(`Poster: ${longDateOf("2026-12-01")}`)).toBeTruthy();
+    expect(screen.getByText("Keterangan: akhir November")).toBeTruthy();
   });
 });

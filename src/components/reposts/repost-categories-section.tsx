@@ -12,9 +12,11 @@ import {
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
 import { AudiencePicker } from "@/components/reposts/repost-cabang-controls";
 import {
+  checkNoteIdOf,
   describedByOf,
   FieldError,
   fieldIdOf,
+  joinIds,
   RepostChoiceField,
   RepostTextField,
   type RepostFieldErrors,
@@ -28,6 +30,7 @@ import {
   modeHasTeamSize,
   type RepostCategoryValues,
 } from "@/components/reposts/repost-form-values";
+import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
 import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
@@ -53,16 +56,20 @@ type CabangFieldsProps = {
   onChange: (patch: Partial<RepostCategoryValues>) => void;
 };
 
+type CabangCheckNotes = RepostCheckNotes["cabang"][string];
+
 function NumberField({
   position,
   errors,
   field,
   value,
   onChange,
+  checkNote,
 }: Pick<CabangFieldsProps, "position" | "errors"> & {
   field: CategoryField;
   value: string;
   onChange: (value: string) => void;
+  checkNote?: string;
 }) {
   return (
     <RepostTextField
@@ -73,6 +80,7 @@ function NumberField({
       onChange={onChange}
       type="number"
       inputMode="numeric"
+      checkNote={checkNote}
     />
   );
 }
@@ -114,7 +122,13 @@ function ParticipantFields({ category, position, errors, onChange }: CabangField
   );
 }
 
-function PrizeFields({ category, position, errors, onChange }: CabangFieldsProps) {
+function PrizeFields({
+  category,
+  position,
+  errors,
+  onChange,
+  notes,
+}: CabangFieldsProps & { notes: CabangCheckNotes }) {
   return (
     <div className="form-grid">
       <NumberField
@@ -123,6 +137,7 @@ function PrizeFields({ category, position, errors, onChange }: CabangFieldsProps
         field="prizeTotalAmount"
         value={category.prizeTotalAmount}
         onChange={(prizeTotalAmount) => onChange({ prizeTotalAmount })}
+        checkNote={category.prizeTotalAmount === "" ? notes.prizeTotalAmount : undefined}
       />
       <NumberField
         position={position}
@@ -130,6 +145,7 @@ function PrizeFields({ category, position, errors, onChange }: CabangFieldsProps
         field="prizeFirstAmount"
         value={category.prizeFirstAmount}
         onChange={(prizeFirstAmount) => onChange({ prizeFirstAmount })}
+        checkNote={category.prizeFirstAmount === "" ? notes.prizeFirstAmount : undefined}
       />
     </div>
   );
@@ -146,16 +162,27 @@ function RepostCabangFields({
   onChange,
   today,
   showsName,
+  notes,
 }: CabangFieldsProps & {
   // Today as a WIB calendar date, for the warning on a close that has passed.
   today: string;
   showsName: boolean;
+  notes: CabangCheckNotes;
 }) {
   const fieldProps = { category, position, errors, onChange };
   const titleKey = keyOf(position, "title");
+  const titleNote = category.title === "" ? notes.title : undefined;
+  const feeNote = category.feeState === "" ? notes.fee : undefined;
+  const scheduleNotes = {
+    [keyOf(position, "registrationEnd")]:
+      category.registrationEndDate === "" ? notes.registrationEnd : undefined,
+    [keyOf(position, "submissionDeadline")]:
+      category.submissionDate === "" ? notes.submissionDeadline : undefined,
+  };
   const topicKey = keyOf(position, "topics");
   const topicLabelId = `${fieldIdOf(topicKey)}-label`;
   const feeLabelId = `${fieldIdOf(keyOf(position, "feeState"))}-label`;
+  const feeNoteId = checkNoteIdOf(keyOf(position, "feeState"));
   const descriptionKey = keyOf(position, "description");
   return (
     <div className="stack-md">
@@ -176,8 +203,16 @@ function RepostCabangFields({
               value={category.title}
               onChange={(event) => onChange({ title: event.target.value, titleEdited: true })}
               aria-invalid={errors[titleKey] ? true : undefined}
-              aria-describedby={describedByOf(titleKey, errors)}
+              aria-describedby={joinIds(
+                titleNote ? checkNoteIdOf(titleKey) : undefined,
+                describedByOf(titleKey, errors),
+              )}
             />
+            {titleNote ? (
+              <p className="form-help" id={checkNoteIdOf(titleKey)}>
+                {titleNote}
+              </p>
+            ) : null}
             <FieldError errorKey={titleKey} errors={errors} />
           </CabangRow>
         ) : null}
@@ -187,6 +222,7 @@ function RepostCabangFields({
             position={position}
             errors={errors}
             onChange={onChange}
+            notes={scheduleNotes}
           />
         </CabangRow>
         <CabangRow label="Peserta">
@@ -201,6 +237,7 @@ function RepostCabangFields({
             onChange={onChange}
             labelId={feeLabelId}
             choices={REPOST_FEE_STATE_OPTIONS}
+            checkNoteId={feeNote ? feeNoteId : undefined}
             paidDetails={
               <RepostChoiceField
                 errorKey={keyOf(position, "feeBasis")}
@@ -212,6 +249,11 @@ function RepostCabangFields({
               />
             }
           />
+          {feeNote ? (
+            <p className="form-help" id={feeNoteId}>
+              {feeNote}
+            </p>
+          ) : null}
         </CabangRow>
         <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
           <TopicFieldHead pickedCount={category.topics.length} />
@@ -238,7 +280,7 @@ function RepostCabangFields({
           />
         </CabangRow>
         <CabangRow label="Hadiah">
-          <PrizeFields {...fieldProps} />
+          <PrizeFields {...fieldProps} notes={notes} />
         </CabangRow>
       </div>
     </div>
@@ -279,6 +321,7 @@ function MoveButtons({
 export function RepostCategoriesSection({
   categories,
   errors,
+  checkNotes,
   today,
   onStructureChange,
   onCategoryChange,
@@ -286,6 +329,7 @@ export function RepostCategoriesSection({
 }: {
   categories: RepostCategoryValues[];
   errors: RepostFieldErrors;
+  checkNotes: RepostCheckNotes["cabang"];
   today: string;
   // A cabang of a published repost is on the public page, which its removal note says.
   isPublished: boolean;
@@ -344,6 +388,7 @@ export function RepostCategoriesSection({
           onChange={(patch) => onCategoryChange(position, patch)}
           today={today}
           showsName={showsName}
+          notes={checkNotes[category.key] ?? {}}
         />
       )}
     />

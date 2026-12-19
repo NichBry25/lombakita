@@ -10,6 +10,7 @@ import {
   MAX_READING_WEBSITE_URL_CHARACTERS,
   parseReadingBody,
 } from "@/server/reposts/repost-reading-request";
+import { READING_INSTRUCTION, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
 
 const message = (
   stopReason: Anthropic.Message["stop_reason"],
@@ -288,5 +289,38 @@ describe("readAnswerJson", () => {
     expect(readAnswerJson(message("end_turn", [textBlock('{"cabang":[]}')]))).toEqual({
       cabang: [],
     });
+  });
+});
+
+describe("the reading request and its instruction", () => {
+  it("the request sends the reading schema and ends with the reading instruction", () => {
+    const params = buildReadingParams({
+      caption: "Isi caption",
+      documentText: "",
+      websiteText: "",
+      imageBlocks: [],
+    });
+
+    expect(params.output_config).toEqual({
+      format: { type: "json_schema", schema: READING_SCHEMA },
+    });
+    expect(textOfFirstBlock(params).endsWith(`\n\n${READING_INSTRUCTION}`)).toBe(true);
+  });
+
+  it("the reading instruction asks for each reading rule the requests named", () => {
+    const sentences = [
+      "Give each cabang the label the post prints for that lomba, for example Lomba Esai or Lomba Poster, and use competition_name as a cabang title only when the post prints no label of its own.",
+      "Give one cabang for each separately named competition or level, and one cabang for each category that has its own price.",
+      "Copy every link the post prints into registration_link or guidebook_link by the words printed next to it, exactly as printed, also a short link or a link without http.",
+      "Give each cabang the audience the post states in its own words, for example SMA/SMK, mahasiswa or umum, also when the post states it once for the whole competition.",
+      "Give event_start only when the post states the date the event itself starts, never the date registration opens.",
+      "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number.",
+      "Write in description only what the lomba is, never a fee, a prize or a date, and quote a theme only when the post labels it as the theme.",
+      "Also list every field where the sources state different values, naming each source and its value.",
+    ];
+
+    for (const sentence of sentences) {
+      expect(READING_INSTRUCTION).toContain(sentence);
+    }
   });
 });

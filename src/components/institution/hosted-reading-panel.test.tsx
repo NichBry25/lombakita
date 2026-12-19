@@ -3,7 +3,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
+import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { formatRupiah } from "@/lib/finance/payment-display";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
+import { applyHostedReadingChecks } from "@/server/competitions/hosted-reading-checks";
+import type { HostedProposal } from "@/server/competitions/hosted-reading-proposal";
+import type { ReadingSource } from "@/server/reposts/repost-reading-checks";
+import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 
 const COMPETITION_ID = "comp_1";
 const BASE = `/api/v1/competitions/${COMPETITION_ID}`;
@@ -46,6 +56,8 @@ const proposal = {
 
 const reading = {
   proposal,
+  checks: [],
+  imageCutOff: false,
   imagesSent: 1,
   leftOutImagePositions: [],
   documentRead: false,
@@ -84,7 +96,7 @@ const jsonResponse = (status: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
-type StubOptions = { readingBody?: typeof reading; savedContacts?: (typeof savedContact)[] };
+type StubOptions = { readingBody?: unknown; savedContacts?: (typeof savedContact)[] };
 
 const stubFetch = (refusals: Record<string, Response> = {}, options: StubOptions = {}) => {
   const readingBody = options.readingBody ?? reading;
@@ -125,14 +137,19 @@ const CURRENT_VALUES = {
 const onSaved = vi.fn();
 
 const mountPanel = (
-  props: { startsOpen?: boolean; isReadOnly?: boolean; currentValues?: typeof CURRENT_VALUES } = {},
+  props: {
+    startsOpen?: boolean;
+    isReadOnly?: boolean;
+    isPublished?: boolean;
+    currentValues?: typeof CURRENT_VALUES;
+  } = {},
 ) =>
   render(
     <UIPrimitivesProvider>
       <HostedReadingPanel
         competitionId={COMPETITION_ID}
         expectedUserId="user_host"
-        isPublished={false}
+        isPublished={props.isPublished ?? false}
         startsOpen={props.startsOpen ?? true}
         isReadOnly={props.isReadOnly ?? false}
         currentValues={props.currentValues ?? CURRENT_VALUES}
@@ -366,5 +383,128 @@ describe("the hosted reading panel", () => {
     expect(onSaved).not.toHaveBeenCalled();
     // The refusal stays in the pop-up, which stays open on its last page.
     expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+  });
+});
+
+const NOT_STATED_NOTE = "Perlu dicek: tidak disebut di sumber";
+const plain = (text: string): string => text.replace(/\s+/g, " ");
+
+// What the hosted reading route answers for a recorded model answer: the proposal and checks come
+// from the production check code, with the proposal's checked values left out.
+const readingWithChecks = (
+  readingChecks: string[],
+  sentSources: ReadingSource[],
+  baseProposal: unknown = proposal,
+) => {
+  const answer = { competition_name: "Olimpiade Sains Contoh", reading_checks: readingChecks };
+  const today = calendarMonthInWib(new Date());
+  const checked = applyHostedReadingChecks(
+    answer,
+    baseProposal as HostedProposal,
+    sentSources,
+    today,
+  );
+  return {
+    ...reading,
+    proposal: checked.proposal,
+    checks: checked.checks,
+    imageCutOff: checked.imageCutOff,
+  };
+};
+
+const FEE_DIFFERS_LINE = "differ | fee | Cabang Esai | poster: 50000 ; document: 45000";
+const FEE_LABEL = `${REPOST_CATEGORY_FIELD_LABELS.feeState} · Cabang Esai`;
+
+const stubReadingBody = (readingBody: unknown) => {
+  vi.unstubAllGlobals();
+  stubFetch({}, { readingBody });
+};
+
+describe("the Perlu dicek rows of the hosted reading pop-up", () => {
+  it("shows a check row on the first page with the badge and each value, with no checkbox", async () => {
+    stubReadingBody(readingWithChecks([FEE_DIFFERS_LINE], ["poster", "document"]));
+    mountPanel();
+
+    await readFiles();
+
+    expect(screen.getByText(FEE_LABEL)).toBeTruthy();
+    const feeRow = screen.getByText(FEE_LABEL).closest(".repost-reading-row");
+    expect(feeRow?.querySelector('.status-badge[data-status="closing"]')?.textContent).toBe(
+      "Perlu dicek",
+    );
+    expect(screen.getByText(plain(`Poster: ${formatRupiah(50000, "IDR")}`))).toBeTruthy();
+    expect(screen.getByText(plain(`Dokumen: ${formatRupiah(45000, "IDR")}`))).toBeTruthy();
+    const feeCheckbox = () =>
+      screen.queryByRole("checkbox", { name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState) });
+    expect(feeCheckbox()).toBeNull();
+    while (screen.queryByRole("button", { name: "Berikutnya" }) !== null) {
+      pressNext();
+      expect(feeCheckbox()).toBeNull();
+    }
+  });
+
+  it("opens with only Abaikan when the reading holds only checks", async () => {
+    const emptyProposal = { competition: {}, contacts: [], cabang: [] };
+    stubReadingBody(readingWithChecks(["qr_only | guidebook_link | |"], ["poster"], emptyProposal));
+    mountPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
+
+    expect(
+      await screen.findByText("Hanya ada kode QR. Pindai kodenya lalu isi tautannya."),
+    ).toBeTruthy();
+    expect(screen.getByText(REPOST_FIELD_LABELS.guidebookUrl)).toBeTruthy();
+    expect(screen.queryByText(NOT_STATED_NOTE)).toBeNull();
+    expect(screen.getByRole("button", { name: "Abaikan" })).toBeTruthy();
+    for (const name of ["Simpan yang dipilih", "Berikutnya", "Batal"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByText(/^Halaman/)).toBeNull();
+    expect(screen.queryByText(NOTHING_FOUND_MESSAGE)).toBeNull();
+  });
+
+  it("shows the nothing-found notice and no pop-up when the reading found nothing", async () => {
+    const emptyProposal = { competition: {}, contacts: [], cabang: [] };
+    stubReadingBody(readingWithChecks([], ["poster"], emptyProposal));
+    mountPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
+
+    expect(
+      await screen.findByText(
+        "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Abaikan" })).toBeNull();
+    expect(screen.queryByText(/^Halaman/)).toBeNull();
+  });
+
+  it("says the poster looks cut off on the last page", async () => {
+    stubReadingBody(readingWithChecks(["cut_off | | |"], ["poster"]));
+    mountPanel();
+    await readFiles();
+    const cutOffLine =
+      "Gambar tampak terpotong. Periksa apakah ada bagian poster di unggahan lain.";
+
+    while (screen.queryByRole("button", { name: "Berikutnya" }) !== null) pressNext();
+
+    expect(screen.getByText(cutOffLine)).toBeTruthy();
+  });
+
+  it("shows no cabang check row for a published competition", async () => {
+    const lines = [
+      FEE_DIFFERS_LINE,
+      "differ | guidebook_link | | poster: bit.ly/a ; document: bit.ly/b",
+    ];
+    stubReadingBody(readingWithChecks(lines, ["poster", "document"]));
+    mountPanel({ isPublished: true });
+
+    await readFiles();
+
+    const guidebookRow = screen
+      .getByText(REPOST_FIELD_LABELS.guidebookUrl)
+      .closest(".repost-reading-row");
+    expect(guidebookRow?.querySelector(".status-badge")?.textContent).toBe("Perlu dicek");
+    expect(screen.queryByText(FEE_LABEL)).toBeNull();
   });
 });

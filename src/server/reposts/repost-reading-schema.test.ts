@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
+import { READING_CHECKS_DESCRIPTION, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
 
 // The structured outputs page of the Claude platform documentation, section Schema complexity limits.
 const STRUCTURED_OUTPUT_MAX_UNION_FIELDS = 16;
@@ -55,5 +55,24 @@ describe("the reading schema against the structured output limits", () => {
 
   it("the reading schema has no optional fields today", () => {
     expect(countOptionalFields(READING_SCHEMA)).toBe(0);
+  });
+
+  it("the reading schema ends with one more required property, reading_checks, an array of text lines", () => {
+    const names = [
+      "competition_name",
+      "organizer_name",
+      "source_account",
+      "organizer_website",
+      "cabang",
+      "reading_checks",
+    ];
+
+    expect(Object.keys(READING_SCHEMA.properties)).toEqual(names);
+    expect(READING_SCHEMA.required).toEqual(names);
+    expect(READING_SCHEMA.properties.reading_checks).toEqual({
+      type: "array",
+      description: READING_CHECKS_DESCRIPTION,
+      items: { type: "string" },
+    });
   });
 });

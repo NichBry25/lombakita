@@ -31,7 +31,16 @@ import {
   sendReadingRequest,
   toReadingFailure,
 } from "@/server/reposts/repost-reading-model";
-import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import {
+  applyRepostReadingChecks,
+  type ReadingCheck,
+  type ReadingSource,
+} from "@/server/reposts/repost-reading-checks";
+import {
+  buildProposal,
+  calendarMonthInWib,
+  withGivenSiteAsRegistrationLink,
+} from "@/server/reposts/repost-reading-proposal";
 import { buildReadingParams, type ReadingBody } from "@/server/reposts/repost-reading-request";
 import {
   readWebsitePage,
@@ -50,6 +59,8 @@ import { isR2Available } from "@/server/storage/r2.client";
 
 export type RepostReadingResult = {
   proposal: RepostInput;
+  checks: ReadingCheck[];
+  imageCutOff: boolean;
   imagesSent: number;
   // Stored positions of the images that were not sent.
   leftOutImagePositions: number[];
@@ -98,6 +109,16 @@ export const gatherReadingMaterial = async (
     throw nothingToReadError();
   }
   return { documentText, website, images };
+};
+
+/** The sources one reading hands to the model, in the order the model names them. */
+export const sentSourcesOf = (caption: string, material: ReadingMaterial): ReadingSource[] => {
+  const sources: ReadingSource[] = [];
+  if (material.images.blocks.length > 0) sources.push("poster");
+  if (caption !== "") sources.push("caption");
+  if (material.documentText !== "") sources.push("document");
+  if (material.website.text !== "") sources.push("website");
+  return sources;
 };
 
 /** Sends the one model request and returns the model's answer as parsed JSON. */
@@ -201,9 +222,19 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   }
 
   const answer = await askReader(caption, material, usage);
-  const proposal = buildProposal(answer, calendarMonthInWib(now));
+  const today = calendarMonthInWib(now);
+  const built = buildProposal(answer, today);
+  const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
+  const checked = applyRepostReadingChecks(
+    answer,
+    withSite,
+    sentSourcesOf(caption, material),
+    today,
+  );
   return {
-    proposal,
+    proposal: checked.proposal,
+    checks: checked.checks,
+    imageCutOff: checked.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
     documentRead: documentsSent === 1,
