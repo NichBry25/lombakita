@@ -62,4 +62,45 @@ describe("the skip link and the clear button styles", () => {
 
     expect(tokens).toContain("--edit-time-width: 10rem;");
   });
+
+  it("stacks the date and the time of a schedule line on a phone", () => {
+    const stylesheet = readStylesheet();
+
+    const phoneRuleStart = stylesheet.indexOf("\n  .cabang-schedule-line {");
+    const phoneMediaStart = stylesheet.lastIndexOf("@media (max-width: 640px) {", phoneRuleStart);
+    const fromPhoneMedia = stylesheet.slice(phoneMediaStart);
+    const phoneMediaEnd = fromPhoneMedia.indexOf("\n}\n");
+    const phoneMedia = fromPhoneMedia.slice(0, phoneMediaEnd);
+    const lineBody = findRuleBody(phoneMedia, "  .cabang-schedule-line");
+
+    expect(phoneRuleStart, "globals.css has no indented .cabang-schedule-line rule").not.toBe(-1);
+    expect(phoneMediaStart, "the phone rule sits in no phone media block").not.toBe(-1);
+    expect(lineBody, "the phone media block has no rule for .cabang-schedule-line").not.toBeNull();
+    expect(lineBody).toContain("grid-template-columns: minmax(0, 1fr);");
+    expect(lineBody).not.toContain("var(--edit-time-width)");
+  });
+
+  it("ends the tooltip of the clear button at the field edge", () => {
+    const stylesheet = readStylesheet();
+
+    const restingBody = findRuleBody(
+      stylesheet,
+      ".form-input-clear-wrap .ui-icon-button[data-tooltip]::after",
+    );
+    const hoverBody = findRuleBody(
+      stylesheet,
+      ".form-input-clear-wrap .ui-icon-button[data-tooltip]:focus-visible::after",
+    );
+    const headerHoverBody = findRuleBody(
+      stylesheet,
+      ".site-header .ui-icon-button[data-tooltip]:focus-visible::after",
+    );
+
+    expect(restingBody, "globals.css has no tooltip rule for the clear button").not.toBeNull();
+    expect(restingBody).toContain("inset-inline-end: 0;");
+    expect(hoverBody, "globals.css has no hover rule for the clear button tooltip").not.toBeNull();
+    expect(headerHoverBody, "globals.css has no hover rule for the header tooltip").not.toBeNull();
+    expect(hoverBody?.trim()).toBe(headerHoverBody?.trim());
+    expect(hoverBody).toContain("transform: translateX(0) scale(1);");
+  });
 });
