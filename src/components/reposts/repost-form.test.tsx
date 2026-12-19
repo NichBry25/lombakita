@@ -2625,6 +2625,10 @@ describe("Perlu dicek from a reading", () => {
         name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState),
       }),
     ).toBeNull();
+    const checkRow = within(panel)
+      .getByText(`${REPOST_CATEGORY_FIELD_LABELS.feeState} · Cabang Poster`)
+      .closest(".repost-reading-row") as HTMLElement;
+    expect(within(checkRow).queryByRole("checkbox")).toBeNull();
   });
 
   it("after Pakai, the empty fee of that cabang shows Perlu dicek: sumber berbeda until a fee is chosen", async () => {
@@ -2698,6 +2702,42 @@ describe("Perlu dicek from a reading", () => {
     expect(within(panel).getByRole("button", { name: "Abaikan" })).toBeTruthy();
     expect(screen.queryByText("Centang setidaknya satu isian untuk memakainya.")).toBeNull();
     expect(screen.queryByText(NOTHING_FOUND_MESSAGE)).toBeNull();
+  });
+
+  it("shows no tick hint in a panel with nothing to tick", async () => {
+    const answer = modelAnswerWith({
+      lomba: { competition_name: "" },
+      cabang: [],
+      readingChecks: ["qr_only | registration_link | |"],
+    });
+    answerReadingsWith([readingResultFromAnswer(answer, ["caption"])]);
+    renderSavedStaffForm();
+
+    const panel = await readAndOpenPanel();
+
+    expect(
+      within(panel).getByText("Hanya ada kode QR. Pindai kodenya lalu isi tautannya."),
+    ).toBeTruthy();
+    expect(
+      within(panel).queryByText(
+        "Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.",
+      ),
+    ).toBeNull();
+    expect(within(panel).getByRole("button", { name: "Abaikan" })).toBeTruthy();
+  });
+
+  it("shows the tick hint in a panel with a row to tick", async () => {
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm();
+
+    const panel = await readAndOpenPanel();
+
+    expect(
+      within(panel).getByText(
+        "Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.",
+      ),
+    ).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Pakai" })).toBeTruthy();
   });
 
   it("shows the nothing-found notice and no panel when the reading found nothing", async () => {

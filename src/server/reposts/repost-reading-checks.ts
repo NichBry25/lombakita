@@ -113,8 +113,13 @@ export const parseReadingCheckLine = (line: string): ParsedReadingCheckLine | nu
   return { kind, field, cabang, values: valuesOfPairs(parts.slice(3).join("|")) };
 };
 
+// A price printed with a decimal part of zeros, such as Rp 75.000,00, is the same whole rupiah.
+const ZERO_DECIMALS = /(?<=\d)[.,]00(?!\d)/g;
+const FEE_BASIS_WORDS = /\bper\s+(orang|tim)\b/gi;
+
 const digitRunsOf = (value: string): string => {
-  const withoutThousandsMarks = value.replace(/(?<=\d)[.,](?=\d)/g, "");
+  const withoutZeroDecimals = value.replace(ZERO_DECIMALS, "");
+  const withoutThousandsMarks = withoutZeroDecimals.replace(/(?<=\d)[.,](?=\d)/g, "");
   return (withoutThousandsMarks.match(/\d+/g) ?? []).join(",");
 };
 
@@ -126,10 +131,28 @@ const tidiedValueOf = (field: ReadingCheckField, value: string): string => {
   return value;
 };
 
-/** True when every value is the same as the first once tidied the way its field is compared. */
+/** The fee bases a value names, orang or tim, sorted and joined, or "" when it names none. */
+const feeBasesOf = (value: string): string => {
+  const matches = [...value.matchAll(FEE_BASIS_WORDS)];
+  const words = matches.map((match) => (match[1] ?? "").toLowerCase());
+  return [...new Set(words)].sort().join(",");
+};
+
+// A source that prints no basis is silent on it, which is no disagreement.
+const statedFeeBasesAgree = (values: string[]): boolean => {
+  const stated = values.map(feeBasesOf).filter((bases) => bases !== "");
+  return stated.every((bases) => bases === stated[0]);
+};
+
+/**
+ * True when every value is the same as the first once tidied the way its field is compared, and,
+ * for a fee, when the values that name a basis name the same one.
+ */
 export const valuesAgreeAfterTidying = (field: ReadingCheckField, values: string[]): boolean => {
   const tidied = values.map((value) => tidiedValueOf(field, value));
-  return tidied.every((value) => value === tidied[0]);
+  const tidiedAgree = tidied.every((value) => value === tidied[0]);
+  if (field !== "fee") return tidiedAgree;
+  return tidiedAgree && statedFeeBasesAgree(values);
 };
 
 const lineFieldOf = (name: string): ReadingCheckField =>
@@ -207,11 +230,16 @@ export const readCheckLines = (
   return { lines, imageCutOff };
 };
 
-/** The index of the first title that is the named cabang. A single cabang is the match for any name. */
+/**
+ * The index of the first title that is the named cabang. An empty name is a field of every cabang
+ * and matches no title, also an empty one. A single cabang is the match for any name.
+ */
 export const cabangIndexOf = (cabangTitles: readonly string[], cabang: string): number | null => {
   const wanted = tidyText(cabang);
-  const index = cabangTitles.findIndex((title) => tidyText(title) === wanted);
-  if (index !== -1) return index;
+  if (wanted !== "") {
+    const index = cabangTitles.findIndex((title) => tidyText(title) === wanted);
+    if (index !== -1) return index;
+  }
   return cabangTitles.length === 1 ? 0 : null;
 };
 

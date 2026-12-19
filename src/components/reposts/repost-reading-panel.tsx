@@ -267,9 +267,11 @@ export function RepostReadingPanel({
       <h4 id={headingId} ref={headingRef} tabIndex={-1}>
         Hasil baca postingan
       </h4>
-      <p className="form-help">
-        Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.
-      </p>
+      {hasRowsToTick ? (
+        <p className="form-help">
+          Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.
+        </p>
+      ) : null}
       {checkRows.map((row) => (
         <ReadingCheckRowView key={row.key} row={row} />
       ))}

@@ -52,6 +52,72 @@ describe("applyHostedReadingChecks", () => {
   });
 
   const today = { year: 2026, month: 12 };
+
+  it("leaves out a fee of the whole competition on every hosted cabang, also one with no name", () => {
+    const NOT_PRINTED = { day: 0, month: 0, year: 0 };
+    const modelCabang = (title: string) => ({
+      competition_title: title,
+      registration_link: "",
+      guidebook_link: "",
+      contacts: [],
+      location_type: "online",
+      city: "",
+      registration_open: NOT_PRINTED,
+      registration_close: NOT_PRINTED,
+      registration_close_time: "",
+      event_start: NOT_PRINTED,
+      event_end: NOT_PRINTED,
+      submission_deadline: NOT_PRINTED,
+      result_date: NOT_PRINTED,
+      audience: [],
+      mode: "",
+      team_min: null,
+      team_max: null,
+      fee_state: "stated",
+      fee_waves: [{ amount_idr: 50000, until: NOT_PRINTED }],
+      fee_basis: "",
+      prize_total_idr: null,
+      prize_first_idr: null,
+      topics: [],
+      description: "",
+    });
+    const answer = {
+      competition_name: "Olimpiade Sains Contoh",
+      organizer_name: "",
+      source_account: "",
+      organizer_website: "",
+      cabang: [modelCabang(""), modelCabang("Lomba Poster")],
+      reading_checks: ["differ | fee | | poster: 50000 ; document: 45000"],
+    };
+    const proposal = buildHostedProposal(answer, today, "");
+
+    const checked = applyHostedReadingChecks(answer, proposal, ["poster", "document"], today);
+
+    expect(proposal.cabang.map((one) => one.title)).toEqual(["", "Lomba Poster"]);
+    for (const one of proposal.cabang) {
+      expect(one.feeState).toBe("stated");
+      expect(one.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    }
+    expect(checked.checks).toEqual([
+      {
+        field: "fee",
+        cabangIndex: null,
+        cabangLabel: null,
+        reason: "sources_differ",
+        candidates: [
+          { source: "poster", value: "50000" },
+          { source: "document", value: "45000" },
+        ],
+        suggestion: null,
+      },
+    ]);
+    expect(checked.proposal.cabang).toHaveLength(2);
+    for (const one of checked.proposal.cabang) {
+      expect(one.feeState).toBeNull();
+      expect(one.feeWaves).toEqual([]);
+    }
+  });
+
   const emptyAnswerWith = (readingChecks: string[]) => ({
     competition_name: "",
     organizer_name: "",

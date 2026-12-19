@@ -268,17 +268,11 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
   return accepted;
 };
 
+// Every field counts, so two levels or priced categories under one label stay two cabang.
 const sameCabangKeyOf = (category: RepostCategoryInput): string =>
-  JSON.stringify([
-    tidyText(category.title),
-    category.registrationEnd,
-    category.submissionDeadline,
-    category.feeState,
-    category.feeBasis,
-    category.feeWaves,
-  ]);
+  JSON.stringify({ ...category, title: tidyText(category.title) });
 
-/** The cabang list without a cabang that repeats the name, close, deadline and fee of an earlier one. */
+/** The cabang list without a cabang that repeats every field of an earlier one, the name tidied. */
 export const withoutDuplicateCabang = <Category extends RepostCategoryInput>(
   categories: Category[],
 ): Category[] => {

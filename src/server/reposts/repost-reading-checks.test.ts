@@ -110,6 +110,14 @@ describe("valuesAgreeAfterTidying", () => {
       false,
     );
   });
+
+  it("tells fee values apart by the basis both name, and reads a zero decimal part as whole rupiah", () => {
+    expect(valuesAgreeAfterTidying("fee", ["50000 per orang", "50000 per tim"])).toBe(false);
+    expect(valuesAgreeAfterTidying("fee", ["50000 per orang", "50000"])).toBe(true);
+    expect(valuesAgreeAfterTidying("fee", ["Rp 75.000,00", "75000"])).toBe(true);
+    expect(valuesAgreeAfterTidying("fee", ["Rp 75.000,00", "Rp 7.500.000"])).toBe(false);
+    expect(valuesAgreeAfterTidying("prize_total", ["Rp 5.000.000,00", "5000000"])).toBe(true);
+  });
 });
 
 describe("readCheckLines", () => {
@@ -153,6 +161,95 @@ describe("applyRepostReadingChecks", () => {
 
     expect(proposal).toEqual(before);
     expect(checked.proposal.categories?.[0]?.feeState).toBeNull();
+  });
+
+  const answerWithFeeLine = (cabang: unknown[], line: string) => ({
+    competition_name: "Lomba Contoh Nasional",
+    organizer_name: "",
+    source_account: "",
+    organizer_website: "",
+    cabang,
+    reading_checks: [line],
+  });
+
+  const feeCheckOfWholeLomba = {
+    field: "fee",
+    cabangIndex: null,
+    cabangLabel: null,
+    reason: "sources_differ",
+    candidates: [
+      { source: "poster", value: "50000" },
+      { source: "document", value: "45000" },
+    ],
+    suggestion: null,
+  };
+
+  it("leaves out a fee of the whole lomba on every cabang, also one with no name", () => {
+    const answer = answerWithFeeLine(
+      [
+        { ...posterCabangWithFee, competition_title: "" },
+        { ...posterCabangWithFee, competition_title: "Lomba Poster" },
+      ],
+      "differ | fee | | poster: 50000 ; document: 45000",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster", "document"], TODAY);
+
+    expect(proposal.categories?.map((category) => category.title)).toEqual(["", "Lomba Poster"]);
+    for (const category of proposal.categories ?? []) {
+      expect(category.feeState).toBe("stated");
+      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    }
+    expect(checked.checks).toEqual([feeCheckOfWholeLomba]);
+    expect(checked.proposal.categories).toHaveLength(2);
+    for (const category of checked.proposal.categories ?? []) {
+      expect(category.feeState).toBeNull();
+      expect(category.feeBasis).toBeNull();
+      expect(category.feeWaves).toEqual([]);
+    }
+  });
+
+  it("leaves out a fee whose sources name different bases for one amount", () => {
+    const answer = answerWithFeeLine(
+      [posterCabangWithFee],
+      "differ | fee | Cabang Poster | poster: 50000 per orang ; document: 50000 per tim",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster", "document"], TODAY);
+
+    expect(checked.checks).toEqual([
+      {
+        field: "fee",
+        cabangIndex: 0,
+        cabangLabel: "Cabang Poster",
+        reason: "sources_differ",
+        candidates: [
+          { source: "poster", value: "50000 per orang" },
+          { source: "document", value: "50000 per tim" },
+        ],
+        suggestion: null,
+      },
+    ]);
+    expect(checked.proposal.categories?.[0]?.feeState).toBeNull();
+    expect(checked.proposal.categories?.[0]?.feeBasis).toBeNull();
+    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([]);
+  });
+
+  it("keeps a fee whose sources differ only by a zero decimal part", () => {
+    const answer = answerWithFeeLine(
+      [posterCabangWithFee],
+      "differ | fee | Cabang Poster | poster: Rp 50.000,00 ; document: 50000",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster", "document"], TODAY);
+
+    expect(checked.checks).toEqual([]);
+    expect(checked.proposal.categories?.[0]?.feeState).toBe("stated");
+    expect(checked.proposal.categories?.[0]?.feeBasis).toBe("per_person");
+    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
   });
 
   const emptyAnswerWith = (readingChecks: string[]) => ({
