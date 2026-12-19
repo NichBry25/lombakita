@@ -15058,7 +15058,7 @@ input.form-input[type="file"]::file-selector-button {
  * stops its tick so nothing animates off-screen.
  */
 @media (max-width: 1199px) {
-  .home-memphis {
+  .home-memphis:not(.detail-poster-art) {
     display: none;
   }
 }
