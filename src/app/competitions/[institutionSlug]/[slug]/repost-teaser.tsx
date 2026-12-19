@@ -102,7 +102,7 @@ function TeaserSideStack({
       <aside className="detail-side" aria-label="Ringkasan pendaftaran">
         <div className="detail-side-body">
           <SideCardDate
-            date={signedOutSideDateOf(competition, now)}
+            date={signedOutSideDateOf(competition, teaser, now)}
             now={now}
             isLate={competition.phase === "results_overdue"}
           />

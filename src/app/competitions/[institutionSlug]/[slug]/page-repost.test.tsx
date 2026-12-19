@@ -935,6 +935,37 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
     expectInOrder(html, ["Pendaftaran dibuka", "Batas pendaftaran", "Batas karya", "Mulai lomba"]);
   });
 
+  it("prints no clock time for a repost start and a date-only close", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      registrationStartAt: new Date("2099-11-30T17:00:00.000Z"),
+    });
+
+    const html = await renderPage();
+
+    // The machine-readable dateTime attributes end in ":00.000Z", which a reader never sees.
+    const shownText = html.replace(/dateTime="[^"]*"/g, "");
+    expect(shownText).toContain("Pendaftaran dibuka");
+    expect(shownText).not.toContain("pukul 00.00");
+    expect(shownText).not.toContain("00.00");
+    expect(shownText).not.toContain("23.59");
+  });
+
+  it("keeps a clock time the organiser gave for the close", async () => {
+    const closeAt = new Date("2099-12-01T16:00:00.000Z");
+    mocks.competition.mockResolvedValue({ ...COMPETITION, registrationEndAt: closeAt });
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      categories: [{ ...CATEGORY, registrationEndAt: closeAt, registrationEndHasTime: true }],
+    });
+
+    const html = await renderPage();
+
+    const sideDate = html.match(/class="detail-side-date">([\s\S]*?)<\/div>/)?.[1] ?? "";
+    expect(sideDate).toContain("23.00");
+    expect(html).not.toContain("23.59");
+  });
+
   it("shows three cabang as tabs, each with its own close, fee and topics, and no result row", async () => {
     mocks.repostDetail.mockResolvedValue({
       ...REPOST,
@@ -1258,6 +1289,27 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
       expect(linksRow).toContain(text);
       expect(html.slice(asideStart, asideEnd)).not.toContain(text);
     }
+  });
+
+  it("prints no clock time on the signed-out page for a date-only repost", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      registrationStartAt: new Date("2099-11-30T17:00:00.000Z"),
+    });
+
+    const html = await renderPage(null);
+
+    expect(html).toContain("Pendaftaran dibuka");
+    expect(html).not.toContain("pukul 00.00");
+    expect(html).not.toContain("23.59");
+  });
+
+  it("shows no reviews and no verified mark on the signed-out page", async () => {
+    const html = await renderPage(null);
+
+    expect(html).not.toContain('id="reviews-heading"');
+    expect(html).not.toContain("detail-organizer-verified");
+    expect(html).not.toContain("detail-organizer-unverified");
   });
 });
 

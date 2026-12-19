@@ -104,6 +104,14 @@ describe("the card of a repost", () => {
     expect(html).toContain("Olimpiade");
   });
 
+  it("names the cabang count in the cover link", () => {
+    const withCount = render({ ...REPOST_ITEM, categoryCount: 2 });
+    const withOne = render({ ...REPOST_ITEM, categoryCount: 1 });
+
+    expect(withCount).toContain('aria-label="Buka Lomba Desain Poster, Cabang: 2"');
+    expect(withOne).toContain('aria-label="Buka Lomba Desain Poster"');
+  });
+
   it("labels a repost with the pill Repost and no longer with the old words", () => {
     const html = render(REPOST_ITEM);
 

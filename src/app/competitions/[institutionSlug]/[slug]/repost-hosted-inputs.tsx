@@ -23,7 +23,7 @@ import {
   singleCabangKetentuanRows,
   type FactCell,
 } from "./detail-hosted-parts";
-import { fixedDateLinimasaNodes, type LinimasaNode } from "./linimasa-nodes";
+import { LINIMASA_LABELS, fixedDateLinimasaNodes, type LinimasaNode } from "./linimasa-nodes";
 import {
   DateOrNotStated,
   FEE_BASIS_TEXT,
@@ -41,6 +41,13 @@ import { formatTeamSizeText } from "./team-size-utils";
 type Row = { label: string; value: ReactNode };
 type Detail = PublicCompetitionDetail;
 type PosterSet = { posters: HeroPoster[]; tintSourcePath: string | null };
+type SideDate = ReturnType<typeof sideDateOf>;
+type CabangCloses = readonly Pick<
+  RepostTeaserCategoryView,
+  "registrationEndAt" | "registrationEndHasTime"
+>[];
+
+const CLOSE_LABELS = [LINIMASA_LABELS.registrationClose, "Cabang terdekat ditutup"];
 
 const GRATIS_TEXT = "Gratis";
 const HEADLINES_WITHOUT_PAYMENT = [GRATIS_TEXT, NOT_STATED_TEXT, "Biaya tidak disebut"];
@@ -137,6 +144,25 @@ const factCellsOf = (parts: FactParts): { main: FactCell[]; more: FactCell[] } =
 
 const placeholderRow = (label: string): Row => ({ label, value: <SignInPlaceholder /> });
 
+// A repost stores its start and a date-only close as a date at a fixed hour, so the hosted parts
+// would print an hour the organiser never gave. Only a close with a stated time keeps its hour.
+const nodesWithStatedClockTimesOnly = (
+  nodes: LinimasaNode[],
+  categories: CabangCloses,
+): LinimasaNode[] =>
+  nodes.map((node) => {
+    if (node.key === "registration-start") return { ...node, hasTime: false };
+    if (node.key !== "registration-close" || node.at === null) return node;
+    return { ...node, hasTime: lombaCloseHasTime(new Date(node.at), categories) };
+  });
+
+const sideDateWithStatedClockTimeOnly = (date: SideDate, categories: CabangCloses): SideDate => {
+  if (date.label === LINIMASA_LABELS.registrationStart) return { ...date, hasTime: false };
+  const isClose = CLOSE_LABELS.includes(date.label);
+  if (!isClose || date.at === null) return date;
+  return { ...date, hasTime: lombaCloseHasTime(date.at, categories) };
+};
+
 const shareImagePathOf = (competitionId: string, imageId: string): string =>
   `/api/v1/competitions/${competitionId}/share-image/${imageId}`;
 
@@ -173,13 +199,17 @@ export const signedInLinimasaNodesOf = (
   competition: Detail,
   repost: PublicRepostDetail,
   now: Date,
-): LinimasaNode[] => detailLinimasaNodes({ ...competition, cabang: repost.categories }, now);
+): LinimasaNode[] => {
+  const nodes = detailLinimasaNodes({ ...competition, cabang: repost.categories }, now);
+  return nodesWithStatedClockTimesOnly(nodes, repost.categories);
+};
 
 export const signedInSideDateOf = (competition: Detail, repost: PublicRepostDetail, now: Date) => {
   const withCabang = { ...competition, cabang: repost.categories };
   const phaseDate = getCompetitionPhaseDate(competition.phase, withCabang, now);
   const hasSeveralCloses = holdsCabangWithDifferentCloses(repost.categories);
-  return sideDateOf(withCabang, competition.phase, phaseDate, hasSeveralCloses);
+  const sideDate = sideDateOf(withCabang, competition.phase, phaseDate, hasSeveralCloses);
+  return sideDateWithStatedClockTimeOnly(sideDate, repost.categories);
 };
 
 const sourceLineOf = (repost: PublicRepostDetail): string => {
@@ -284,15 +314,14 @@ export const signedOutLinimasaNodesOf = (
     },
     now.toISOString(),
   );
-  const closeAt = competition.registrationEndAt;
-  if (closeAt === null) return nodes;
-  const closeHasTime = lombaCloseHasTime(closeAt, teaser.categories);
-  return nodes.map((node) =>
-    node.key === "registration-close" ? { ...node, hasTime: closeHasTime } : node,
-  );
+  return nodesWithStatedClockTimesOnly(nodes, teaser.categories);
 };
 
-export const signedOutSideDateOf = (competition: RepostTeaserCompetition, now: Date) => {
+export const signedOutSideDateOf = (
+  competition: RepostTeaserCompetition,
+  teaser: PublicRepostTeaser,
+  now: Date,
+) => {
   const datesOnly = {
     registrationStartAt: competition.registrationStartAt,
     registrationEndAt: competition.registrationEndAt,
@@ -303,7 +332,8 @@ export const signedOutSideDateOf = (competition: RepostTeaserCompetition, now: D
     cabang: [],
   };
   const phaseDate = getCompetitionPhaseDate(competition.phase, datesOnly, now);
-  return sideDateOf(datesOnly, competition.phase, phaseDate, false);
+  const sideDate = sideDateOf(datesOnly, competition.phase, phaseDate, false);
+  return sideDateWithStatedClockTimeOnly(sideDate, teaser.categories);
 };
 
 export const signedOutKetentuanRowsOf = (teaser: PublicRepostTeaser): Row[] => {

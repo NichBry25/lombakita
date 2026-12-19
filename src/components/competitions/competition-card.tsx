@@ -152,10 +152,13 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
       ? competition.coverImageUrl
       : null;
   const categoryCount = competition.categoryCount ?? 0;
-  const cabangPill =
-    categoryCount >= 2 ? (
-      <span className="competition-cover-label">{`Cabang: ${categoryCount}`}</span>
-    ) : null;
+  const cabangLabel = categoryCount >= 2 ? `Cabang: ${categoryCount}` : null;
+  const cabangPill = cabangLabel ? (
+    <span className="competition-cover-label">{cabangLabel}</span>
+  ) : null;
+  const coverLinkName = cabangLabel
+    ? `Buka ${competition.title}, ${cabangLabel}`
+    : `Buka ${competition.title}`;
 
   return (
     <article className="competition-card">
@@ -163,7 +166,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
         href={detailPath}
         className="competition-cover"
         data-topic={competition.primaryTopic ?? "other"}
-        aria-label={`Buka ${competition.title}`}
+        aria-label={coverLinkName}
       >
         {coverImageUrl ? (
           <>
