@@ -72,7 +72,10 @@ const dayOf = (n: number): Date => new Date(T.getTime() + n * DAY_MS);
 
 const asDatabase = (tx: Tx): Database => tx as unknown as Database;
 
-const seedUser = async (tx: Tx, role: "candidate" | "finance_ops" = "candidate"): Promise<string> => {
+const seedUser = async (
+  tx: Tx,
+  role: "candidate" | "finance_ops" = "candidate",
+): Promise<string> => {
   const id = uniqueSuffix();
   const [user] = await tx
     .insert(users)
@@ -334,12 +337,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
       });
       const repostId = await seedRepostWithPaidWave(tx, institutionId);
 
-      for (const competitionId of [
-        draft.id,
-        freeWaveOnly.id,
-        closesBeforeStart.id,
-        repostId,
-      ]) {
+      for (const competitionId of [draft.id, freeWaveOnly.id, closesBeforeStart.id, repostId]) {
         expect(await loadFeeConsentBanner(competitionId, dayOf(1), asDatabase(tx))).toBeNull();
       }
     });

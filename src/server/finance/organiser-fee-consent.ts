@@ -26,7 +26,8 @@ import { FeeRuleError, resolveFeeRule } from "@/server/finance/fee-rule-service"
 // the institution, so it is keyed on the institution and the rule and not on the lomba it was
 // pressed from.
 
-const STALE_CONSENT_MESSAGE = "Biaya layanan baru saja berubah. Muat ulang halaman lalu periksa lagi.";
+const STALE_CONSENT_MESSAGE =
+  "Biaya layanan baru saja berubah. Muat ulang halaman lalu periksa lagi.";
 
 type PendingFeeRule = {
   rule: FinanceFeeRuleRecord;

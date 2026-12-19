@@ -94,7 +94,11 @@ const readFeeRule = async (competitionId: string): Promise<FeeLoadOutcome> => {
       feeRule: FeeRule | null;
       scheduledFeeRule?: ScheduledFeeRule | null;
     };
-    return { failed: false, feeRule: data.feeRule, scheduledFeeRule: data.scheduledFeeRule ?? null };
+    return {
+      failed: false,
+      feeRule: data.feeRule,
+      scheduledFeeRule: data.scheduledFeeRule ?? null,
+    };
   } catch {
     return { failed: true };
   }
