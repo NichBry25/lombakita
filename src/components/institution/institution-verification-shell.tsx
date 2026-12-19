@@ -932,7 +932,7 @@ export const InstitutionVerificationShell = ({
           />
         )}
         {!loadingHistory && historyRows.length > 0 && (
-          <Table label="Riwayat verifikasi" columns={HISTORY_COLUMNS} rows={historyRows} />
+          <Table label="Riwayat verifikasi" columns={HISTORY_COLUMNS} rows={historyRows} stacked />
         )}
       </section>
     </main>

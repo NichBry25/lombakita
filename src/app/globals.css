@@ -14313,6 +14313,44 @@ input.form-input[type="file"]::file-selector-button {
   text-decoration: none;
 }
 
+/* The phone view of the same deadlines: one item per day. It replaces the strip below 640px. */
+.deadline-timeline-days {
+  display: none;
+  margin: var(--space-0);
+  padding: var(--space-4);
+  border-radius: var(--radius-feature);
+  color: var(--brand-paper);
+  list-style: none;
+  gap: var(--space-4);
+}
+
+.deadline-timeline-day-heading {
+  margin: var(--space-0) var(--space-0) var(--space-2);
+  color: var(--brand-mist);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.deadline-timeline-day-list {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.deadline-timeline-day-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-body-sm);
+}
+
+.deadline-timeline-day-list li[data-kind="event_starts"] .deadline-timeline-countdown {
+  color: var(--brand-peach);
+}
+
 /* Pendaftaranmu */
 .registration-table {
   display: grid;
@@ -15129,6 +15167,26 @@ input.form-input[type="file"]::file-selector-button {
     width: calc(100% - (var(--page-padding-mobile) * 2));
   }
 
+  /* The staff menu is one row that scrolls sideways. The faded end edge shows that more links wait. */
+  .admin-nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
+  }
+
+  .admin-nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .admin-nav-links a {
+    flex: none;
+    min-height: var(--touch-target);
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+
   .page-shell {
     padding: var(--space-8) var(--page-padding-mobile) var(--space-12);
   }
@@ -15316,7 +15374,11 @@ input.form-input[type="file"]::file-selector-button {
   }
 
   .deadline-timeline-scroll {
-    overflow-x: auto;
+    display: none;
+  }
+
+  .deadline-timeline-days {
+    display: grid;
   }
 
   /* A registration card on a phone: the name on its own line, the facts, then the two links. */

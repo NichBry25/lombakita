@@ -81,7 +81,9 @@ function FeeBreakdownTable({ cabang, terms }: { cabang: PaidCabang; terms: FeeRu
       },
     };
   });
-  return <Table label="Rincian per pendaftaran" columns={FEE_BREAKDOWN_COLUMNS} rows={rows} />;
+  return (
+    <Table label="Rincian per pendaftaran" columns={FEE_BREAKDOWN_COLUMNS} rows={rows} stacked />
+  );
 }
 
 const readFeeRule = async (competitionId: string): Promise<FeeLoadOutcome> => {

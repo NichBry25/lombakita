@@ -523,6 +523,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             label="Peserta"
             columns={cabangIsPaid ? PAID_CABANG_COLUMNS : PARTICIPANT_COLUMNS}
             rows={participantRows}
+            stacked
           />
         )}
 

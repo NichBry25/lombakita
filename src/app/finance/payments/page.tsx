@@ -97,7 +97,7 @@ export default async function FinanceDisputePaymentsPage() {
           description="Bukti transfer akan muncul di sini setelah peserta mengunggahnya."
         />
       ) : (
-        <Table label="Bukti transfer" columns={PAYMENT_COLUMNS} rows={paymentRows} />
+        <Table label="Bukti transfer" columns={PAYMENT_COLUMNS} rows={paymentRows} stacked />
       )}
     </main>
   );

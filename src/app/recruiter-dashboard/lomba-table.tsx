@@ -105,7 +105,7 @@ const tableRowOf = (row: DashboardLombaRow, now: Date): TableRowData => ({
     ),
     date: <DateCell row={row} now={now} />,
     participants: <span className="data-text">{row.participantCount.toLocaleString("id-ID")}</span>,
-    activity: <ActivityCell row={row} />,
+    activity: row.activity === null ? null : <ActivityCell row={row} />,
     manage: (
       <ButtonLink href={row.manageHref} variant="link" size="sm" aria-label={`Kelola ${row.title}`}>
         Kelola

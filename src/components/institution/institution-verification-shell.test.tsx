@@ -683,3 +683,16 @@ describe("the suspended workspace notice", () => {
     expect(screen.queryByText("Institusi ditangguhkan")).toBeNull();
   });
 });
+
+describe("the verification history on a phone", () => {
+  it("shows the verification history as cards on a phone", async () => {
+    stubHistory([PENDING_SUBMISSION]);
+
+    mount({ isVerified: false });
+
+    await screen.findByRole("heading", { name: "Riwayat verifikasi" });
+    await waitFor(() => {
+      expect(document.querySelector(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
+    });
+  });
+});

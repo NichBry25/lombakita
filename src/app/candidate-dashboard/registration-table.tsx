@@ -171,7 +171,7 @@ const tableRowOf = (row: DashboardRegistrationRow, now: Date): TableRowData => (
     competition: <CompetitionCell row={row} />,
     kind: <KindCell row={row} />,
     date: <DateCell row={row} now={now} />,
-    activity: <ActivityCell row={row} />,
+    activity: row.activity === null ? null : <ActivityCell row={row} />,
     submission: <SubmissionLink row={row} />,
     open: (
       <IconButtonLink
