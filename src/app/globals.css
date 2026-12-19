@@ -1569,12 +1569,18 @@ svg {
   font-weight: 600;
 }
 
+/* A link longer than the notice wraps inside it instead of running past the screen edge. */
 .feedback .ui-button[data-variant="link"] {
+  max-inline-size: 100%;
   min-height: var(--touch-target);
+  padding-block: var(--space-2);
   padding-inline: var(--space-0);
   color: inherit;
   font-size: var(--text-body);
   font-weight: 600;
+  line-height: var(--notice-line);
+  text-align: start;
+  white-space: normal;
 }
 
 /* A notice keeps its own fill in both themes, so text inside it takes the notice ink rather than the page's link and muted colours. */
@@ -3141,6 +3147,17 @@ button.header-sheet-row {
 .column-filter .ui-icon-button {
   --icon-button-box: var(--space-8);
   --icon-button-glyph: var(--space-4);
+}
+
+/* Drawn at 32 px, pressed over 44 px. ::after is the tooltip, so the band is ::before. */
+.column-filter .ui-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 .column-filter-panel {
@@ -9347,6 +9364,9 @@ input.form-input[type="file"]::file-selector-button {
 
 /* The same underline as a link-style button. */
 .contact-card-rows a {
+  display: inline-flex;
+  min-block-size: var(--touch-target);
+  align-items: center;
   color: var(--color-ink);
   overflow-wrap: anywhere;
   text-decoration: underline;
@@ -12662,6 +12682,14 @@ input.form-input[type="file"]::file-selector-button {
     display: none;
   }
 
+  /* The 28 px number stays as drawn, and the link around it grows to 44 px. */
+  .competition-edit-nav[data-kind="steps"] .competition-edit-nav-step {
+    min-block-size: var(--touch-target);
+    min-inline-size: var(--touch-target);
+    align-items: center;
+    justify-content: center;
+  }
+
   .competition-edit-nav > :is(ol, ul) > li:not([data-state="current"]) .competition-edit-nav-label {
     position: absolute;
     width: 1px;
@@ -12701,6 +12729,11 @@ input.form-input[type="file"]::file-selector-button {
 @media (max-width: 640px) {
   .tile-header-row {
     align-items: flex-start;
+  }
+
+  /* Wrapped chips sit one 44 px press area apart, so two remove buttons never overlap. */
+  .topic-picker-entry {
+    row-gap: calc(var(--touch-target) - var(--pill-height));
   }
 
   .competition-form-page[data-layout="steps"] .competition-edit-content .content-section,
@@ -14605,6 +14638,32 @@ input.form-input[type="file"]::file-selector-button {
   min-width: 0;
   justify-items: start;
   gap: var(--space-1);
+}
+
+/* The title link covers the whole card, and any other control in the card sits above that layer. */
+.saved-card {
+  position: relative;
+}
+
+.saved-card .record-row-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.saved-card .record-row-title:focus-visible {
+  outline: none;
+}
+
+.saved-card:has(.record-row-title:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.saved-card :is(a, button):not(.record-row-title) {
+  position: relative;
+  z-index: var(--z-content);
 }
 
 .saved-card-title {
