@@ -608,6 +608,7 @@ describe("the session match header", () => {
 
     renderPosterForm({ status: "draft" });
     fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+    expect(screen.getByRole("alertdialog", { name: "Hapus Draf" })).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus Draf" }),
     );
@@ -2425,6 +2426,17 @@ describe("the Dokumen lomba box", () => {
     expect(isBefore(posterInput, websiteInput!)).toBe(true);
     expect(isBefore(websiteInput!, readButton)).toBe(true);
     expect(within(box).getByText(POSTER_HELP_TEXT)).toBeTruthy();
+  });
+
+  it("keeps the privacy line in the box before Isian AI, and the box last in Postingan asli", () => {
+    renderForm();
+    const box = dokumenBox();
+
+    const privacyLine = within(box).getByText(/Baca kebijakan privasi/);
+    const readButton = within(box).getByRole("button", { name: "Isian AI" });
+
+    expect(isBefore(privacyLine, readButton)).toBe(true);
+    expect(screen.getByRole("region", { name: "Postingan asli" }).lastElementChild).toBe(box);
   });
 
   it("puts the hosted help bubble beside Dokumen lomba", () => {

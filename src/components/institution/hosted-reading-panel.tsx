@@ -46,6 +46,11 @@ import {
   toHostedCategoriesRequestBody,
   type HostedCabangValues,
 } from "@/components/institution/competition-cabang-values";
+import {
+  DOKUMEN_LOMBA_HEADING,
+  DOKUMEN_LOMBA_HELP_LINE,
+  READER_PART_HEADING,
+} from "@/components/institution/dokumen-lomba-texts";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import {
   formatContactPhone,
@@ -76,16 +81,7 @@ import type { HostedReadingResult } from "@/server/competitions/hosted-reading-s
 export const GUIDEBOOK_LINK_HINT =
   "Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.";
 
-// The poster part of Dokumen lomba, on the start screen of Buat lomba and on Langkah 1.
-export const HOSTED_POSTER_HEADING = "Poster lomba";
-export const HOSTED_POSTER_HELP_TEXT =
-  "Sebanyak-banyaknya 10 gambar JPEG, PNG, atau WebP, masing-masing sampai 8 MB. Gambar pertama menjadi sampul kartu dan gambar pratinjau tautan.";
-
-export const DOKUMEN_LOMBA_HEADING = "Dokumen lomba";
 const HEADING_ID = "hosted-reading-heading";
-export const READER_PART_HEADING = "Buku panduan dan situs lomba";
-export const DOKUMEN_LOMBA_HELP_LINE =
-  "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
 const READ_BUTTON_LABEL = "Isian AI";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
 const NEXT_PAGE_LABEL = "Berikutnya";

@@ -30,7 +30,7 @@ import {
 import {
   DOKUMEN_LOMBA_HEADING,
   DOKUMEN_LOMBA_HELP_LINE,
-} from "@/components/institution/hosted-reading-panel";
+} from "@/components/institution/dokumen-lomba-texts";
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";

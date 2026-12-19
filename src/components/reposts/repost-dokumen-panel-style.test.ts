@@ -23,4 +23,18 @@ describe("the Dokumen lomba box style", () => {
     expect(ruleBody).not.toMatch(/background/);
     expect(ruleBody).not.toMatch(/box-shadow/);
   });
+
+  it("draws the box title one step below the card title", () => {
+    const stylesheet = fs.readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+    const selector = `.competition-form-page[data-layout="steps"]
+  .competition-edit-content
+  .repost-dokumen-panel
+  > .form-label-row
+  > .section-title`;
+
+    const ruleBody = findRuleBody(stylesheet, selector);
+
+    expect(ruleBody, "globals.css has no rule for the Dokumen lomba box title").not.toBeNull();
+    expect(ruleBody).toMatch(/font-size:\s*var\(--text-card-title\);/);
+  });
 });

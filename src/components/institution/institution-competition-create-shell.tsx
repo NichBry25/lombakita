@@ -26,10 +26,10 @@ import { CompetitionImageSection } from "@/components/competitions/competition-i
 import {
   DOKUMEN_LOMBA_HEADING,
   DOKUMEN_LOMBA_HELP_LINE,
-  GUIDEBOOK_LINK_HINT,
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
-} from "@/components/institution/hosted-reading-panel";
+} from "@/components/institution/dokumen-lomba-texts";
+import { GUIDEBOOK_LINK_HINT } from "@/components/institution/hosted-reading-panel";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import { getCompetitionStepHref } from "@/components/institution/competition-steps";

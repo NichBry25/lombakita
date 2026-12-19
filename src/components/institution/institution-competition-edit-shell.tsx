@@ -43,9 +43,11 @@ import {
 } from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import {
-  GUIDEBOOK_LINK_HINT,
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
+} from "@/components/institution/dokumen-lomba-texts";
+import {
+  GUIDEBOOK_LINK_HINT,
   HostedReadingPanel,
 } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";

@@ -64,7 +64,7 @@ export function CompetitionImageSection({
   initialImages,
   expectedUserId,
   embedded = false,
-  embeddedHeadingLevel,
+  embeddedHeadingLevel = "h3",
   onImagesAdded,
 }: CompetitionImageSectionProps) {
   const { openModal } = useModal();
@@ -205,7 +205,7 @@ export function CompetitionImageSection({
   };
 
   const Wrapper = embedded ? "div" : "section";
-  const Heading = embedded ? (embeddedHeadingLevel ?? "h3") : "h2";
+  const Heading = embedded ? embeddedHeadingLevel : "h2";
   return (
     <Wrapper
       className={embedded ? "stack-md" : "content-section stack-md"}

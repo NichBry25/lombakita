@@ -6674,6 +6674,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-width: 0;
 }
 
+/* The box title sits one step below the card title it lives in. */
+.competition-form-page[data-layout="steps"]
+  .competition-edit-content
+  .repost-dokumen-panel
+  > .form-label-row
+  > .section-title {
+  font-size: var(--text-card-title);
+}
+
 /* The + of a list that has no heading of its own sits alone at the list's top right. */
 .list-editor-add {
   display: flex;

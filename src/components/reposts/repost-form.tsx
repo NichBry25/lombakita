@@ -40,7 +40,7 @@ import {
 import {
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
-} from "@/components/institution/hosted-reading-panel";
+} from "@/components/institution/dokumen-lomba-texts";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
