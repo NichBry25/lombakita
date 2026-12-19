@@ -2071,7 +2071,9 @@ export const InstitutionCompetitionEditShell = ({
 
   // Steps 1 to 3 hold required fields. A published competition says what a save does, and a frozen
   // one has its notice instead.
-  const activeStepHasMissingField = activeStep !== null && stepsWithMissingFields.has(activeStep);
+  const activeStepHasMissingField = stepLinks.some(
+    (link) => link.step === activeStep && link.isMissing,
+  );
   const headerSubLine = isDraftStep ? (
     <DraftStepSubLine
       step={activeStep}

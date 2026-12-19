@@ -459,7 +459,7 @@ const validationErrorEntries = [
   validationErrorEntry(
     "/institution/seed-academy/competitions/seed-draft/edit?langkah=1",
     "recElev",
-    clearLabelledFieldsThenPressActionBar(["Judul", "Deskripsi"], "Lanjut"),
+    clearLabelledFieldsThenPressActionBar(["Judul"], "Lanjut"),
   ),
   validationErrorEntry(
     "/institution/seed-academy/settings",

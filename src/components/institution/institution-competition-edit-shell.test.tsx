@@ -1343,6 +1343,21 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(headerLine()).not.toContain(MISSING_SENTENCE);
     });
 
+    it("names it in the header of step 1 when only the contact person is missing", async () => {
+      const contactMissing = {
+        canPublish: false,
+        blockers: ["competition_organizer_contact_missing" as const],
+      };
+      stubFetchSequence([
+        () => okJson({ competition: COMPETITION, publishReadiness: contactMissing }),
+      ]);
+
+      render(shellAt(1));
+
+      await screen.findByRole("button", { name: "Lanjut" });
+      expect(headerLine()).toContain(MISSING_SENTENCE);
+    });
+
     it("names it in the header of a published lomba whose location is empty", async () => {
       const competition = { ...COMPETITION, status: "published", location: null };
       stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
