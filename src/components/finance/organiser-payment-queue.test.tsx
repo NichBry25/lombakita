@@ -72,6 +72,22 @@ describe("the Terlambat marker", () => {
   });
 });
 
+describe("the tone of a proof status", () => {
+  it("draws a rejected proof with the cancelled tone and a waiting one with closing", () => {
+    renderQueue([
+      proof({ proofId: "proof_waiting", status: "pending_review" }),
+      proof({
+        proofId: "proof_rejected",
+        status: "rejected",
+        rejectionReason: "Nominal tidak sesuai",
+      }),
+    ]);
+
+    expect(screen.getByText("Ditolak").getAttribute("data-status")).toBe("cancelled");
+    expect(screen.getByText("Perlu ditinjau").getAttribute("data-status")).toBe("closing");
+  });
+});
+
 describe("OrganiserPaymentQueue", () => {
   it("offers both verdicts on a proof awaiting review", () => {
     // The positive. Every absent-assertion below is worthless without it, since they would all pass
