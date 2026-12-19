@@ -194,7 +194,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             <span className="status-badge">{getCompetitionModeLabel(competition.mode)}</span>
           ) : null}
           {locationLabel ? <span className="status-badge">{locationLabel}</span> : null}
-          {isRepost ? <span className="status-badge">Dikelola di luar Lombakita</span> : null}
+          {isRepost ? <span className="status-badge">Repost</span> : null}
           {categoryCount >= 2 ? (
             <span className="status-badge">{`${categoryCount} cabang lomba`}</span>
           ) : null}

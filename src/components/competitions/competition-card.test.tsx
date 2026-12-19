@@ -49,7 +49,7 @@ describe("the card of a hosted competition", () => {
   it("shows no repost label, no cabang count and no cover image", () => {
     const html = render(HOSTED_ITEM);
 
-    expect(html).not.toContain("Dikelola di luar Lombakita");
+    expect(html).not.toContain('class="status-badge">Repost<');
     expect(html).not.toContain("cabang lomba");
     expect(html).not.toContain("competition-cover-image");
     expect(html).toContain("Olimpiade");
@@ -64,7 +64,7 @@ describe("the card of a repost", () => {
       coverImageUrl: "https://files.test/poster.png",
     });
 
-    expect(html).toContain("Dikelola di luar Lombakita");
+    expect(html).toContain('class="status-badge">Repost<');
     expect(html).toContain("3 cabang lomba");
     expect(html).toMatch(
       /<img [^>]*alt="Poster Lomba Desain Poster"[^>]*class="competition-cover-image"|<img [^>]*class="competition-cover-image"[^>]*alt="Poster Lomba Desain Poster"/,
@@ -76,10 +76,17 @@ describe("the card of a repost", () => {
   it("shows no cabang count for one cabang and the topic label when it has no image", () => {
     const html = render({ ...REPOST_ITEM, categoryCount: 1, coverImageUrl: null });
 
-    expect(html).toContain("Dikelola di luar Lombakita");
+    expect(html).toContain('class="status-badge">Repost<');
     expect(html).not.toContain("cabang lomba");
     expect(html).toContain("competition-cover-label");
     expect(html).toContain("Olimpiade");
+  });
+
+  it("labels a repost with the pill Repost and no longer with the old words", () => {
+    const html = render(REPOST_ITEM);
+
+    expect(html).toContain('class="status-badge">Repost<');
+    expect(html).not.toContain("Dikelola di luar Lombakita");
   });
 
   it("names the organiser line it was given", () => {
@@ -131,7 +138,7 @@ describe("the fee on a hosted card", () => {
 
     expect(html).toContain("2 cabang lomba");
     expect(html).toContain(`<p class="competition-fee">Mulai ${formatRupiah(50000, "IDR")}</p>`);
-    expect(html).not.toContain("Dikelola di luar Lombakita");
+    expect(html).not.toContain('class="status-badge">Repost<');
   });
 
   it("shows no cabang badge for one cabang", () => {

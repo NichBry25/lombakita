@@ -6666,6 +6666,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-weight: 600;
 }
 
+/* The Dokumen lomba box of the repost form, drawn as a bordered part of its card. */
+.repost-dokumen-panel {
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-panel);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
 /* The + of a list that has no heading of its own sits alone at the list's top right. */
 .list-editor-add {
   display: flex;

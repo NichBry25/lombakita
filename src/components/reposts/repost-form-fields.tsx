@@ -27,6 +27,10 @@ import {
   originalPostLinkIsOptional,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import {
+  DOKUMEN_LOMBA_HEADING,
+  DOKUMEN_LOMBA_HELP_LINE,
+} from "@/components/institution/hosted-reading-panel";
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
@@ -185,12 +189,14 @@ const CAPTION_HINT =
 function SourceGroup({
   caption,
   onCaptionChange,
+  posterPart,
   readingControl,
   areSourceFieldsLocked,
   ...sectionProps
 }: RepostSectionProps & {
   caption: string;
   onCaptionChange: (caption: string) => void;
+  posterPart: ReactNode;
   readingControl: ReactNode;
   areSourceFieldsLocked: boolean;
 }) {
@@ -242,7 +248,16 @@ function SourceGroup({
           aria-describedby={helpIdOf("caption")}
         />
       </FormField>
-      {readingControl}
+      <section className="repost-dokumen-panel stack-md" aria-labelledby="repost-dokumen-heading">
+        <span className="form-label-row">
+          <h3 className="section-title" id="repost-dokumen-heading">
+            {DOKUMEN_LOMBA_HEADING}
+          </h3>
+          <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+        </span>
+        {posterPart}
+        {readingControl}
+      </section>
     </FormCard>
   );
 }
@@ -407,6 +422,7 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
 export function RepostLombaSection({
   caption,
   onCaptionChange,
+  posterPart,
   readingControl,
   postAs = null,
   isOrganizerNameLocked = false,
@@ -415,6 +431,7 @@ export function RepostLombaSection({
 }: RepostSectionProps & {
   caption: string;
   onCaptionChange: (caption: string) => void;
+  posterPart: ReactNode;
   readingControl: ReactNode;
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
@@ -429,6 +446,7 @@ export function RepostLombaSection({
         {...sectionProps}
         caption={caption}
         onCaptionChange={onCaptionChange}
+        posterPart={posterPart}
         readingControl={readingControl}
         areSourceFieldsLocked={areSourceFieldsLocked}
       />

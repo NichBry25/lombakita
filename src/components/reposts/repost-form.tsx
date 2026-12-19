@@ -37,6 +37,10 @@ import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
+import {
+  HOSTED_POSTER_HEADING,
+  HOSTED_POSTER_HELP_TEXT,
+} from "@/components/institution/hosted-reading-panel";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
@@ -529,12 +533,12 @@ export function RepostForm({
 
   const openDelete = () => {
     openModal({
-      title: "Hapus draf",
+      title: "Hapus Draf",
       body: "Draf ini dihapus dan tautannya bebas dipakai lagi.",
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus draf", variant: "primary", onClick: sendDelete },
+        { label: "Hapus Draf", variant: "primary", onClick: sendDelete },
       ],
     });
   };
@@ -624,6 +628,19 @@ export function RepostForm({
             onChange={changeValue}
             caption={caption}
             onCaptionChange={setCaption}
+            posterPart={
+              <CompetitionImageSection
+                competitionId={repostId}
+                createCompetitionId={ensureRepostId}
+                apiBasePath={apiBasePath}
+                heading={HOSTED_POSTER_HEADING}
+                helpText={HOSTED_POSTER_HELP_TEXT}
+                initialImages={initialImages}
+                expectedUserId={expectedUserId}
+                embedded
+                embeddedHeadingLevel="h4"
+              />
+            }
             readingControl={
               <RepostReadingControl
                 apiBasePath={apiBasePath}
@@ -648,15 +665,6 @@ export function RepostForm({
             onCategoryChange={changeCategory}
             isPublished={isPublished}
           />
-          <CompetitionImageSection
-            competitionId={repostId}
-            createCompetitionId={ensureRepostId}
-            apiBasePath={apiBasePath}
-            heading="Gambar"
-            helpText="Post yang disertai gambarnya lebih enak dibaca. Gambar pertama dipakai sebagai gambar kartu."
-            initialImages={initialImages}
-            expectedUserId={expectedUserId}
-          />
         </div>
         {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
         <FormActionBar>
@@ -674,7 +682,7 @@ export function RepostForm({
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (
               <Button variant="outline" onClick={openDelete} disabled={isSaving}>
-                Hapus draf
+                Hapus Draf
               </Button>
             ) : null}
             {isPublished ? (

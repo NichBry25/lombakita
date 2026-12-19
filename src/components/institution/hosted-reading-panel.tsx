@@ -83,7 +83,7 @@ export const HOSTED_POSTER_HELP_TEXT =
 
 export const DOKUMEN_LOMBA_HEADING = "Dokumen lomba";
 const HEADING_ID = "hosted-reading-heading";
-const READER_PART_HEADING = "Buku panduan dan situs lomba";
+export const READER_PART_HEADING = "Buku panduan dan situs lomba";
 export const DOKUMEN_LOMBA_HELP_LINE =
   "Unggah poster, lalu tambahkan buku panduan atau tautan situs lomba bila ada. Hasil bacaan hanya usulan dan baru tersimpan setelah Anda memilih dan menyimpannya.";
 const READ_BUTTON_LABEL = "Isian AI";

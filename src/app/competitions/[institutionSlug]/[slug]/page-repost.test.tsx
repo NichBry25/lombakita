@@ -516,7 +516,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(html).toMatch(/Lokasi<\/dt><dd>Online<\/dd>/);
     expect(html).toMatch(/Biaya<\/dt><dd>Gratis<\/dd>/);
     expect(html).toMatch(/Total hadiah<\/dt><dd>Tidak disebut<\/dd>/);
-    expect(html).toContain("Dikelola di luar Lombakita");
+    expect(html).toContain('class="status-badge">Repost<');
     expect(html).toContain(NOTICE_WITHOUT_LINK_REMINDER);
     expect(html).not.toContain(LINK_REMINDER);
   });

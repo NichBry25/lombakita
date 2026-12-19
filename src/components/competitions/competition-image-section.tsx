@@ -26,6 +26,8 @@ type CompetitionImageSectionProps = LombaOfImages & {
   expectedUserId: string | null;
   // Drawn as one part of a larger section, under a small heading, instead of a card of its own.
   embedded?: boolean;
+  // A box with its own h3 title gives its parts h4.
+  embeddedHeadingLevel?: "h3" | "h4";
   // Told the lomba once a press of Unggah has added its images, for a form that moves on then.
   onImagesAdded?: (lombaId: string) => void;
 };
@@ -62,6 +64,7 @@ export function CompetitionImageSection({
   initialImages,
   expectedUserId,
   embedded = false,
+  embeddedHeadingLevel,
   onImagesAdded,
 }: CompetitionImageSectionProps) {
   const { openModal } = useModal();
@@ -202,7 +205,7 @@ export function CompetitionImageSection({
   };
 
   const Wrapper = embedded ? "div" : "section";
-  const Heading = embedded ? "h3" : "h2";
+  const Heading = embedded ? (embeddedHeadingLevel ?? "h3") : "h2";
   return (
     <Wrapper
       className={embedded ? "stack-md" : "content-section stack-md"}
