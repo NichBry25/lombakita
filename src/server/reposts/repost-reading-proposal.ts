@@ -15,6 +15,16 @@ export type CalendarMonth = { year: number; month: number };
 
 export const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
+export const tidyText = (text: string): string => text.toLowerCase().replace(/\s+/g, " ").trim();
+
+const STARTS_WITH_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/** A printed link as an address: text that starts with no scheme gets https:// in front. */
+export const withWebScheme = (text: string): string => {
+  if (text === "" || STARTS_WITH_SCHEME.test(text)) return text;
+  return `https://${text}`;
+};
+
 const integerOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) ? value : null;
 
@@ -79,6 +89,11 @@ const feeWaveBody = (raw: JsonObject, today: CalendarMonth): JsonObject | null =
   return { amount, endsOn: completeDate(raw.until, today) };
 };
 
+export const dateAndTimeBodyOf = (parts: unknown, today: CalendarMonth): JsonObject | null => {
+  const date = completeDate(parts, today);
+  return date === null ? null : { date, time: null };
+};
+
 const registrationEndBody = (cabang: JsonObject, today: CalendarMonth): JsonObject | null => {
   const date = completeDate(cabang.registration_close, today);
   if (date === null) return null;
@@ -96,6 +111,7 @@ export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject
   const feeState = textOf(cabang.fee_state);
   putIfPresent(body, "title", textOf(cabang.competition_title));
   putIfPresent(body, "registrationEnd", registrationEndBody(cabang, today));
+  putIfPresent(body, "submissionDeadline", dateAndTimeBodyOf(cabang.submission_deadline, today));
   putIfPresent(body, "audience", textsOf(cabang.audience));
   putIfPresent(body, "mode", textOf(cabang.mode));
   putIfPresent(body, "minTeamSize", positiveIntegerOf(cabang.team_min));
@@ -179,10 +195,11 @@ const contactBody = (raw: JsonObject): ContactBody | null => {
   if (name === "") return null;
   const phoneText = textOf(raw.phone);
   const role = textOf(raw.role);
+  const roleRepeatsName = tidyText(role) === tidyText(name);
   return {
     name,
     phone: phoneText === "" ? null : toDialDigits(phoneText),
-    roleLabel: role === "" ? null : role,
+    roleLabel: role === "" || roleRepeatsName ? null : role,
   };
 };
 
@@ -225,13 +242,17 @@ const lombaBody = (lomba: JsonObject, cabangs: JsonObject[], today: CalendarMont
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
   putIfPresent(body, "organizerWebsiteUrl", textOf(lomba.organizer_website));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
-  putIfPresent(body, "registrationUrl", firstText(cabangs, "registration_link"));
-  putIfPresent(body, "guidebookUrl", firstText(cabangs, "guidebook_link"));
+  putIfPresent(body, "registrationUrl", withWebScheme(firstText(cabangs, "registration_link")));
+  putIfPresent(body, "guidebookUrl", withWebScheme(firstText(cabangs, "guidebook_link")));
   putIfPresent(body, "location", firstText(cabangs, "location_type"));
   putIfPresent(body, "locationCity", firstText(cabangs, "city"));
-  putIfPresent(body, "registrationStartDate", datesOf(cabangs, "registration_open", today).at(0));
-  putIfPresent(body, "eventStartDate", datesOf(cabangs, "event_start", today).at(0));
+  const registrationStartDate = datesOf(cabangs, "registration_open", today).at(0);
+  const eventStartDate = datesOf(cabangs, "event_start", today).at(0);
+  putIfPresent(body, "registrationStartDate", registrationStartDate);
+  if (eventStartDate !== registrationStartDate)
+    putIfPresent(body, "eventStartDate", eventStartDate);
   putIfPresent(body, "eventEndDate", datesOf(cabangs, "event_end", today).at(-1));
+  putIfPresent(body, "resultAnnouncementDate", datesOf(cabangs, "result_date", today).at(-1));
   return body;
 };
 
@@ -245,6 +266,72 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
     }
   }
   return accepted;
+};
+
+const sameCabangKeyOf = (category: RepostCategoryInput): string =>
+  JSON.stringify([
+    tidyText(category.title),
+    category.registrationEnd,
+    category.submissionDeadline,
+    category.feeState,
+    category.feeBasis,
+    category.feeWaves,
+  ]);
+
+/** The cabang list without a cabang that repeats the name, close, deadline and fee of an earlier one. */
+export const withoutDuplicateCabang = <Category extends RepostCategoryInput>(
+  categories: Category[],
+): Category[] => {
+  const seen = new Set<string>();
+  return categories.filter((category) => {
+    const key = sameCabangKeyOf(category);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const siteHostOf = (address: string): string | null => {
+  try {
+    return new URL(address).host.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+};
+
+const isBareSiteAddress = (address: string): boolean => {
+  try {
+    const url = new URL(address);
+    return (url.pathname === "/" || url.pathname === "") && url.search === "" && url.hash === "";
+  } catch {
+    return false;
+  }
+};
+
+const isAcceptedRegistrationUrl = (address: string): boolean => {
+  try {
+    parseRepostInput({ registrationUrl: address });
+    return true;
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return false;
+  }
+};
+
+/**
+ * The proposal with the given organiser site as its registration link when the proposal holds only
+ * that site's bare address. Returns a new proposal and never changes the one it is given.
+ */
+export const withGivenSiteAsRegistrationLink = (
+  proposal: RepostInput,
+  websiteUrl: string | null,
+): RepostInput => {
+  const proposed = proposal.registrationUrl;
+  if (websiteUrl === null || !proposed) return proposal;
+  if (!isBareSiteAddress(proposed)) return proposal;
+  if (siteHostOf(proposed) !== siteHostOf(websiteUrl)) return proposal;
+  if (!isAcceptedRegistrationUrl(websiteUrl)) return proposal;
+  return { ...proposal, registrationUrl: websiteUrl };
 };
 
 /**
@@ -265,6 +352,7 @@ export const buildProposal = (answer: unknown, today: CalendarMonth): RepostInpu
     .slice(0, MAX_REPOST_CATEGORIES)
     .map((cabang) => keepAcceptedCabangFields(cabangBody(cabang, today)))
     .filter((category) => category !== null);
-  if (categories.length > 0) proposal.categories = categories;
+  const distinctCategories = withoutDuplicateCabang(categories);
+  if (distinctCategories.length > 0) proposal.categories = distinctCategories;
   return proposal;
 };

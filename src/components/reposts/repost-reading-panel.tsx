@@ -11,15 +11,27 @@ import type {
   RepostFeeWaveValues,
   RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import {
+  CHECK_BADGE_LABEL,
+  checkNotesOf,
+  checkRowsOf,
+  IMAGE_CUT_OFF_LINE,
+  joinParts,
+  longDateOf,
+  type CheckRow,
+  type RepostCheckNotes,
+} from "@/components/reposts/repost-reading-check-rows";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
-import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
+
+export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
 type FieldKey = keyof RepostFormValues;
 
@@ -49,11 +61,6 @@ const DATE_FIELDS: readonly FieldKey[] = [
 ];
 
 const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];
-
-export const joinParts = (...parts: Array<string | null>): string =>
-  parts.filter((part): part is string => Boolean(part)).join(" · ");
-
-export const longDateOf = (date: string): string => formatWib(`${date}T00:00:00+07:00`, "longDate");
 
 const domainOf = (link: string): string | null => {
   try {
@@ -218,7 +225,9 @@ type RepostReadingPanelProps = {
   // Stored positions, counted from 0, of the poster images the reading left out.
   leftOutImagePositions: number[];
   websiteSkipReason: WebsiteSkipReason | null;
-  onUse: (chosen: Partial<RepostFormValues>) => void;
+  checks: ReadingCheck[];
+  imageCutOff: boolean;
+  onUse: (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => void;
   onDismiss: () => void;
 };
 
@@ -229,16 +238,25 @@ export function RepostReadingPanel({
   currentValues,
   leftOutImagePositions,
   websiteSkipReason,
+  checks,
+  imageCutOff,
   onUse,
   onDismiss,
 }: RepostReadingPanelProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rows = readingRowsOf(proposed, currentValues);
+  const checkRows = checkRowsOf(checks);
+  const hasRowsToTick = rows.length > 0;
   const websiteSkipLine = websiteSkipLineOf(websiteSkipReason);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const checked = checkedRowsOf(rows, toggled);
   const nothingChecked = rows.every((row) => !checked[row.key]);
+
+  const handOverCheckedRows = () => {
+    const picked = pickCheckedValues(proposed, rows, checked);
+    onUse(picked, checkNotesOf(checks, picked.categories));
+  };
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -252,6 +270,9 @@ export function RepostReadingPanel({
       <p className="form-help">
         Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.
       </p>
+      {checkRows.map((row) => (
+        <ReadingCheckRowView key={row.key} row={row} />
+      ))}
       {rows.map((row) => (
         <ReadingRowView
           key={row.key}
@@ -266,26 +287,49 @@ export function RepostReadingPanel({
         </p>
       ))}
       {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
+      {imageCutOff ? <p className="form-help">{IMAGE_CUT_OFF_LINE}</p> : null}
       <div className="pf-editor-form-actions">
-        <Button
-          type="button"
-          size="sm"
-          disabled={nothingChecked}
-          onClick={() => onUse(pickCheckedValues(proposed, rows, checked))}
-          aria-describedby={nothingChecked ? `${headingId}-hint` : undefined}
-        >
-          Pakai
-        </Button>
+        {hasRowsToTick ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={nothingChecked}
+            onClick={handOverCheckedRows}
+            aria-describedby={nothingChecked ? `${headingId}-hint` : undefined}
+          >
+            Pakai
+          </Button>
+        ) : null}
         <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
           Abaikan
         </Button>
       </div>
-      {nothingChecked ? (
+      {hasRowsToTick && nothingChecked ? (
         <p className="form-help" id={`${headingId}-hint`}>
           Centang setidaknya satu isian untuk memakainya.
         </p>
       ) : null}
     </Panel>
+  );
+}
+
+// A check of the reading: what the sources disagree on or leave unstated. It has no checkbox,
+// because the reading proposes nothing for it.
+export function ReadingCheckRowView({ row }: { row: CheckRow }) {
+  return (
+    <div className="repost-reading-row">
+      <div className="repost-reading-detail">
+        <p className="repost-reading-note">{row.label}</p>
+        <span className="status-badge" data-status="closing">
+          {CHECK_BADGE_LABEL}
+        </span>
+        <ul className="repost-reading-list">
+          {row.lines.map((line, index) => (
+            <li key={`${index}-${line}`}>{line}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 
