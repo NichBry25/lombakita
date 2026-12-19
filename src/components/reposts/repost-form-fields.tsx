@@ -27,6 +27,7 @@ import {
   originalPostLinkIsOptional,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
+import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import {
   DOKUMEN_LOMBA_HEADING,
   DOKUMEN_LOMBA_HELP_LINE,
@@ -67,7 +68,10 @@ type LombaTextFieldProps = RepostSectionProps & {
   help?: string;
   inputMode?: "url";
   isLocked?: boolean;
+  checkNote?: string;
 };
+
+type LombaCheckNotes = RepostCheckNotes["lomba"];
 
 // The one read-only rendering of a field, for the organiser name and the source facts alike.
 function LockedField({
@@ -101,6 +105,7 @@ function LombaTextField({
   help,
   inputMode,
   isLocked = false,
+  checkNote,
 }: LombaTextFieldProps) {
   if (isLocked) {
     return (
@@ -122,6 +127,7 @@ function LombaTextField({
       required={required}
       type={type}
       help={help}
+      checkNote={values[field] === "" ? checkNote : undefined}
       inputMode={inputMode}
     />
   );
@@ -272,6 +278,7 @@ type AboutGroupProps = RepostSectionProps & {
   postAs: RepostPostAsControl | null;
   isOrganizerNameLocked: boolean;
   areSourceFieldsLocked: boolean;
+  checkNotes: LombaCheckNotes;
 };
 
 function OrganizerNameField({
@@ -292,6 +299,7 @@ function AboutGroup({
   postAs,
   isOrganizerNameLocked,
   areSourceFieldsLocked,
+  checkNotes,
   ...sectionProps
 }: AboutGroupProps) {
   const { values, errors, onChange } = sectionProps;
@@ -339,6 +347,7 @@ function AboutGroup({
           value={values.location}
           onChange={(value) => onChange("location", value)}
           options={COMPETITION_LOCATION_OPTIONS}
+          checkNote={values.location === "" ? checkNotes.location : undefined}
         />
         {isOnline || values.location === "" ? null : (
           <LombaTextField {...sectionProps} field="locationCity" />
@@ -351,7 +360,10 @@ function AboutGroup({
 const CABANG_CLOSING_HINT =
   "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.";
 
-function ScheduleGroup(sectionProps: RepostSectionProps) {
+function ScheduleGroup({
+  checkNotes,
+  ...sectionProps
+}: RepostSectionProps & { checkNotes: LombaCheckNotes }) {
   const hasSeveralCabang = sectionProps.values.categories.length >= 2;
   return (
     <FormCard
@@ -365,13 +377,40 @@ function ScheduleGroup(sectionProps: RepostSectionProps) {
         type="url"
         inputMode="url"
         required
+        checkNote={checkNotes.registrationUrl}
       />
-      <LombaTextField {...sectionProps} field="guidebookUrl" type="url" inputMode="url" />
+      <LombaTextField
+        {...sectionProps}
+        field="guidebookUrl"
+        type="url"
+        inputMode="url"
+        checkNote={checkNotes.guidebookUrl}
+      />
       <div className="form-grid">
-        <LombaTextField {...sectionProps} field="registrationStartDate" type="date" />
-        <LombaTextField {...sectionProps} field="eventStartDate" type="date" />
-        <LombaTextField {...sectionProps} field="eventEndDate" type="date" />
-        <LombaTextField {...sectionProps} field="resultAnnouncementDate" type="date" />
+        <LombaTextField
+          {...sectionProps}
+          field="registrationStartDate"
+          type="date"
+          checkNote={checkNotes.registrationStartDate}
+        />
+        <LombaTextField
+          {...sectionProps}
+          field="eventStartDate"
+          type="date"
+          checkNote={checkNotes.eventStartDate}
+        />
+        <LombaTextField
+          {...sectionProps}
+          field="eventEndDate"
+          type="date"
+          checkNote={checkNotes.eventEndDate}
+        />
+        <LombaTextField
+          {...sectionProps}
+          field="resultAnnouncementDate"
+          type="date"
+          checkNote={checkNotes.resultAnnouncementDate}
+        />
       </div>
     </FormCard>
   );
@@ -427,6 +466,7 @@ export function RepostLombaSection({
   postAs = null,
   isOrganizerNameLocked = false,
   areSourceFieldsLocked = false,
+  checkNotes,
   ...sectionProps
 }: RepostSectionProps & {
   caption: string;
@@ -436,6 +476,7 @@ export function RepostLombaSection({
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
   areSourceFieldsLocked?: boolean;
+  checkNotes: LombaCheckNotes;
 }) {
   return (
     <>
@@ -455,8 +496,9 @@ export function RepostLombaSection({
         postAs={postAs}
         isOrganizerNameLocked={isOrganizerNameLocked}
         areSourceFieldsLocked={areSourceFieldsLocked}
+        checkNotes={checkNotes}
       />
-      <ScheduleGroup {...sectionProps} />
+      <ScheduleGroup {...sectionProps} checkNotes={checkNotes} />
       <ContactsGroup {...sectionProps} />
     </>
   );

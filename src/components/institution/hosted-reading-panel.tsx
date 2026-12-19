@@ -32,10 +32,16 @@ import {
   type ReadingRoute,
 } from "@/components/reposts/repost-reading-control";
 import {
+  checkRowsOf,
+  IMAGE_CUT_OFF_LINE,
+  type CheckRow,
+} from "@/components/reposts/repost-reading-check-rows";
+import {
   feeOf,
   joinParts,
   leftOutImageLineOf,
   longDateOf,
+  ReadingCheckRowView,
   ReadingRowView,
   websiteSkipLineOf,
   type ReadingRowDisplay,
@@ -71,6 +77,7 @@ import {
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { HostedCategoryInput } from "@/server/competitions/hosted-cabang-fields";
+import type { ReadingCheck, ReadingCheckField } from "@/server/reposts/repost-reading-checks";
 import type {
   HostedCompetitionProposal,
   HostedProposal,
@@ -86,6 +93,7 @@ const READ_BUTTON_LABEL = "Isian AI";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";
 const NEXT_PAGE_LABEL = "Berikutnya";
 const PREVIOUS_PAGE_LABEL = "Sebelumnya";
+const DISMISS_LABEL = "Abaikan";
 const RESULT_TITLE = "Hasil baca";
 const RESULT_FORM_ID = "hosted-reading-result";
 const COMPETITION_GROUP = "Data lomba";
@@ -283,6 +291,20 @@ const cabangPatchOf = (
   if (fields.has("description")) patch.description = values.description;
   return patch;
 };
+
+// A published competition's pop-up offers no cabang, so the checks of a cabang field have no row.
+const CABANG_CHECK_FIELDS_OF_PUBLISHED: readonly ReadingCheckField[] = [
+  "competition_title",
+  "registration_close",
+  "submission_deadline",
+  "result_date",
+  "fee",
+];
+
+const visibleChecksOf = (checks: ReadingCheck[], isPublished: boolean): ReadingCheck[] =>
+  isPublished
+    ? checks.filter((check) => !CABANG_CHECK_FIELDS_OF_PUBLISHED.includes(check.field))
+    : checks;
 
 const refusalCodeOf = async (response: Response): Promise<string | null> => {
   try {
@@ -549,12 +571,15 @@ export function HostedReadingPanel({
   };
 
   const showResult = async (result: HostedReadingResult) => {
-    const { proposal } = result;
+    const { proposal, imageCutOff } = result;
+    const checkRows = checkRowsOf(visibleChecksOf(result.checks, isPublished));
     const offersCabang = !isPublished && proposal.cabang.length > 0;
     const isEmpty =
       Object.keys(proposal.competition).length === 0 &&
       proposal.contacts.length === 0 &&
-      !offersCabang;
+      !offersCabang &&
+      checkRows.length === 0 &&
+      !imageCutOff;
     if (isEmpty) {
       addToast({ type: "info", message: NOTHING_FOUND_MESSAGE });
       return;
@@ -573,16 +598,24 @@ export function HostedReadingPanel({
           key={readingNumber.current}
           reading={reading}
           pages={pages}
+          checkRows={checkRows}
+          imageCutOff={imageCutOff}
           initiallyUnticked={initiallyUntickedRowsOf(proposal.competition, currentValues)}
           initialCabangChoice={storedCabangCount === 1 && startsOpen ? "existing" : "new"}
           websiteSkipLine={websiteSkipLineOf(result.websiteSkipReason ?? null)}
           onSave={(unticked, cabangChoice) => saveTicked(reading, unticked, cabangChoice)}
         />
       ),
-      actions: [
-        { label: "Batal" },
-        { label: pages.length > 1 ? NEXT_PAGE_LABEL : SAVE_BUTTON_LABEL, variant: "primary" },
-      ],
+      actions:
+        pages.length === 0
+          ? [{ label: DISMISS_LABEL }]
+          : [
+              { label: "Batal" },
+              {
+                label: pages.length > 1 ? NEXT_PAGE_LABEL : SAVE_BUTTON_LABEL,
+                variant: "primary",
+              },
+            ],
     });
   };
 
@@ -731,11 +764,36 @@ function CabangChoice({
   );
 }
 
+function ReadingClosingLines({
+  leftOutImagePositions,
+  websiteSkipLine,
+  imageCutOff,
+}: {
+  leftOutImagePositions: number[];
+  websiteSkipLine: string | null;
+  imageCutOff: boolean;
+}) {
+  return (
+    <>
+      {leftOutImagePositions.map((position) => (
+        <p className="form-help" key={position}>
+          {leftOutImageLineOf(position)}
+        </p>
+      ))}
+      {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
+      {imageCutOff ? <p className="form-help">{IMAGE_CUT_OFF_LINE}</p> : null}
+    </>
+  );
+}
+
 // The pop-up body: one page of read values at a time, each with its checkbox. The main button
-// reads Berikutnya until the last page, where it saves what is ticked on every page.
+// reads Berikutnya until the last page, where it saves what is ticked on every page. A reading
+// with no page holds only checks, which the body shows with no main action.
 function HostedReadingDialog({
   reading,
   pages,
+  checkRows,
+  imageCutOff,
   initiallyUnticked,
   initialCabangChoice,
   websiteSkipLine,
@@ -743,6 +801,8 @@ function HostedReadingDialog({
 }: {
   reading: ReadingOpen;
   pages: ResultPage[];
+  checkRows: CheckRow[];
+  imageCutOff: boolean;
   initiallyUnticked: Record<string, boolean>;
   initialCabangChoice: "new" | "existing";
   websiteSkipLine: string | null;
@@ -758,13 +818,17 @@ function HostedReadingDialog({
   const [unticked, setUnticked] = useState(initiallyUnticked);
   const [cabangChoice, setCabangChoice] = useState(initialCabangChoice);
   const page = pages[pageIndex];
+  const hasPage = page !== undefined;
   const isLastPage = pageIndex === pages.length - 1;
   const nothingTicked = pages.every((each) => each.rows.every((row) => unticked[row.key]));
+  const showsCheckRows = !hasPage || pageIndex === 0;
+  const showsClosingLines = !hasPage || isLastPage;
 
   useEffect(() => {
+    if (!hasPage) return;
     setMainActionLabel(isLastPage ? SAVE_BUTTON_LABEL : NEXT_PAGE_LABEL);
     setMainActionDisabled(isLastPage && nothingTicked);
-  }, [isLastPage, nothingTicked, setMainActionLabel, setMainActionDisabled]);
+  }, [hasPage, isLastPage, nothingTicked, setMainActionLabel, setMainActionDisabled]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -775,39 +839,42 @@ function HostedReadingDialog({
     void runTask(() => onSave(unticked, cabangChoice));
   };
 
-  if (page === undefined) return null;
-  const headingId = `hosted-reading-page-${page.key}`;
+  const headingId = `hosted-reading-page-${page?.key ?? ""}`;
 
   return (
     <form id={RESULT_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p className="muted-copy">{`Halaman ${pageIndex + 1} dari ${pages.length}`}</p>
-      <section className="stack-sm" aria-labelledby={headingId}>
-        <h3 id={headingId} className="section-title">
-          {page.heading}
-        </h3>
-        {page.rows.map((row) => (
-          <ReadingRowView
-            key={row.key}
-            row={row.display}
-            checked={!unticked[row.key]}
-            onChange={(isChecked) =>
-              setUnticked((previous) => ({ ...previous, [row.key]: !isChecked }))
-            }
-          />
-        ))}
-        {page.offersExistingCabang ? (
-          <CabangChoice headingId={headingId} choice={cabangChoice} onChoose={setCabangChoice} />
-        ) : null}
-      </section>
-      {isLastPage
-        ? reading.result.leftOutImagePositions.map((position) => (
-            <p className="form-help" key={position}>
-              {leftOutImageLineOf(position)}
-            </p>
-          ))
+      {hasPage ? (
+        <p className="muted-copy">{`Halaman ${pageIndex + 1} dari ${pages.length}`}</p>
+      ) : null}
+      {showsCheckRows
+        ? checkRows.map((row) => <ReadingCheckRowView key={row.key} row={row} />)
         : null}
-      {isLastPage && websiteSkipLine !== null ? (
-        <p className="form-help">{websiteSkipLine}</p>
+      {page === undefined ? null : (
+        <section className="stack-sm" aria-labelledby={headingId}>
+          <h3 id={headingId} className="section-title">
+            {page.heading}
+          </h3>
+          {page.rows.map((row) => (
+            <ReadingRowView
+              key={row.key}
+              row={row.display}
+              checked={!unticked[row.key]}
+              onChange={(isChecked) =>
+                setUnticked((previous) => ({ ...previous, [row.key]: !isChecked }))
+              }
+            />
+          ))}
+          {page.offersExistingCabang ? (
+            <CabangChoice headingId={headingId} choice={cabangChoice} onChoose={setCabangChoice} />
+          ) : null}
+        </section>
+      )}
+      {showsClosingLines ? (
+        <ReadingClosingLines
+          leftOutImagePositions={reading.result.leftOutImagePositions}
+          websiteSkipLine={websiteSkipLine}
+          imageCutOff={imageCutOff}
+        />
       ) : null}
       {pageIndex > 0 ? (
         <div>

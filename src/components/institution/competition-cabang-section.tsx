@@ -14,9 +14,11 @@ import type { HostedCabangValues } from "@/components/institution/competition-ca
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
 import { AudiencePicker, FeeWaveList } from "@/components/reposts/repost-cabang-controls";
 import {
+  checkNoteIdOf,
   describedByOf,
   FieldError,
   fieldIdOf,
+  joinIds,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import {
@@ -187,11 +189,14 @@ export function CabangScheduleTable<T>({
   position,
   errors,
   onChange,
+  notes,
 }: {
   lines: CabangScheduleLine<T>[];
   position: number;
   errors: RepostFieldErrors;
   onChange: (patch: Partial<T>) => void;
+  // A note under a line's date, keyed like the line's errors.
+  notes?: Partial<Record<string, string>>;
 }) {
   return (
     <div className="cabang-schedule">
@@ -207,6 +212,7 @@ export function CabangScheduleTable<T>({
         const dateKey = keyOf(position, line.field);
         const timeKey = `${dateKey}-time`;
         const label = line.label;
+        const note = notes?.[dateKey];
         return (
           <div key={line.field} className="cabang-schedule-line">
             <label className="cabang-schedule-label" htmlFor={fieldIdOf(dateKey)}>
@@ -226,7 +232,10 @@ export function CabangScheduleTable<T>({
               value={line.date}
               onChange={(event) => onChange(line.patchOf(event.target.value, line.time))}
               aria-invalid={errors[dateKey] ? true : undefined}
-              aria-describedby={describedByOf(dateKey, errors)}
+              aria-describedby={joinIds(
+                describedByOf(dateKey, errors),
+                note ? checkNoteIdOf(dateKey) : undefined,
+              )}
             />
             <FormInput
               id={fieldIdOf(timeKey)}
@@ -240,6 +249,11 @@ export function CabangScheduleTable<T>({
             <div className="cabang-schedule-errors">
               <FieldError errorKey={dateKey} errors={errors} />
               <FieldError errorKey={timeKey} errors={errors} />
+              {note ? (
+                <p className="form-help" id={checkNoteIdOf(dateKey)}>
+                  {note}
+                </p>
+              ) : null}
             </div>
           </div>
         );

@@ -24,7 +24,9 @@ export const describedByOf = (key: string, errors: RepostFieldErrors): string | 
 
 export const helpIdOf = (key: string): string => `${fieldIdOf(key)}-help`;
 
-const joinIds = (...ids: Array<string | undefined>): string | undefined =>
+export const checkNoteIdOf = (key: string): string => `${fieldIdOf(key)}-check`;
+
+export const joinIds = (...ids: Array<string | undefined>): string | undefined =>
   ids.filter(Boolean).join(" ") || undefined;
 
 export function FieldError({ errorKey, errors }: { errorKey: string; errors: RepostFieldErrors }) {
@@ -42,11 +44,21 @@ type RepostTextFieldProps = {
   required?: boolean;
   type?: "text" | "url" | "date" | "time" | "number";
   help?: string;
+  checkNote?: string;
   inputMode?: "numeric" | "url";
   disabled?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   inputData?: Record<`data-${string}`, string>;
 };
+
+function CheckNote({ errorKey, note }: { errorKey: string; note: string | undefined }) {
+  if (!note) return null;
+  return (
+    <p className="form-help" id={checkNoteIdOf(errorKey)}>
+      {note}
+    </p>
+  );
+}
 
 export function RepostTextField({
   errorKey,
@@ -57,6 +69,7 @@ export function RepostTextField({
   required = false,
   type = "text",
   help,
+  checkNote,
   inputMode,
   disabled,
   onKeyDown,
@@ -81,10 +94,12 @@ export function RepostTextField({
         aria-invalid={errors[errorKey] ? true : undefined}
         aria-describedby={joinIds(
           help ? helpIdOf(errorKey) : undefined,
+          checkNote ? checkNoteIdOf(errorKey) : undefined,
           describedByOf(errorKey, errors),
         )}
         {...inputData}
       />
+      <CheckNote errorKey={errorKey} note={checkNote} />
       <FieldError errorKey={errorKey} errors={errors} />
     </FormField>
   );
@@ -99,6 +114,7 @@ type RepostChoiceFieldProps = {
   options: ReadonlyArray<{ value: string; label: string }>;
   required?: boolean;
   disabled?: boolean;
+  checkNote?: string;
 };
 
 export function RepostChoiceField({
@@ -110,6 +126,7 @@ export function RepostChoiceField({
   options,
   required = false,
   disabled,
+  checkNote,
 }: RepostChoiceFieldProps) {
   return (
     <FormField>
@@ -127,8 +144,12 @@ export function RepostChoiceField({
         onChange={onChange}
         disabled={disabled}
         aria-invalid={errors[errorKey] ? true : undefined}
-        aria-describedby={describedByOf(errorKey, errors)}
+        aria-describedby={joinIds(
+          checkNote ? checkNoteIdOf(errorKey) : undefined,
+          describedByOf(errorKey, errors),
+        )}
       />
+      <CheckNote errorKey={errorKey} note={checkNote} />
       <FieldError errorKey={errorKey} errors={errors} />
     </FormField>
   );

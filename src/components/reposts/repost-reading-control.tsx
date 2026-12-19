@@ -17,6 +17,7 @@ import {
 } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
+import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
 import { READER_PART_HEADING } from "@/components/institution/dokumen-lomba-texts";
@@ -209,6 +210,8 @@ type OpenReading = {
   proposed: Partial<RepostFormValues>;
   leftOutImagePositions: number[];
   websiteSkipReason: RepostReadingResult["websiteSkipReason"];
+  checks: RepostReadingResult["checks"];
+  imageCutOff: boolean;
 };
 
 type RepostReadingControlProps = {
@@ -221,7 +224,7 @@ type RepostReadingControlProps = {
   currentValues: RepostFormValues;
   isOrganizerNameLocked: boolean;
   areSourceFieldsLocked?: boolean;
-  onUseValues: (chosen: Partial<RepostFormValues>) => void;
+  onUseValues: (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => void;
 };
 
 // Reads the caption typed in the form, the stored poster images and an optional document, and
@@ -270,7 +273,9 @@ export function RepostReadingControl({
   const showResult = (result: RepostReadingResult) => {
     const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
-    if (Object.keys(proposed).length === 0) {
+    const holdsNothingToShow =
+      Object.keys(proposed).length === 0 && result.checks.length === 0 && !result.imageCutOff;
+    if (holdsNothingToShow) {
       const skipLine = websiteSkipLineOf(result.websiteSkipReason);
       addToast({
         type: "info",
@@ -283,6 +288,8 @@ export function RepostReadingControl({
       proposed,
       leftOutImagePositions: result.leftOutImagePositions,
       websiteSkipReason: result.websiteSkipReason,
+      checks: result.checks,
+      imageCutOff: result.imageCutOff,
     });
   };
 
@@ -334,8 +341,8 @@ export function RepostReadingControl({
     document.getElementById(READ_BUTTON_ID)?.focus();
   };
 
-  const useChosenValues = (chosen: Partial<RepostFormValues>) => {
-    onUseValues(chosen);
+  const useChosenValues = (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => {
+    onUseValues(chosen, notes);
     closePanel();
   };
 
@@ -387,6 +394,8 @@ export function RepostReadingControl({
           currentValues={currentValues}
           leftOutImagePositions={openReading.leftOutImagePositions}
           websiteSkipReason={openReading.websiteSkipReason}
+          checks={openReading.checks}
+          imageCutOff={openReading.imageCutOff}
           onUse={useChosenValues}
           onDismiss={closePanel}
         />
