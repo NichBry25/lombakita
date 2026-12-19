@@ -1617,6 +1617,16 @@ svg {
   padding-inline: var(--space-2);
 }
 
+/* A status pill that is a link keeps the pill's own ink and shows no underline until it is hovered. */
+a.status-badge {
+  text-decoration: none;
+}
+
+a.status-badge:hover {
+  color: var(--pill-ink, var(--tone-label-ink));
+  text-decoration: underline;
+}
+
 /* Table kit (Tabel). The frame is a Kartu surface with no shadow. A row is 48 px, or 64 px when it
    holds a 44 px control, with a 1 px line above every row but the first. There is no hover tint,
    because a row as a whole is not a link. */

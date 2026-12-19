@@ -1,5 +1,5 @@
+import Link from "next/link";
 import {
-  ButtonLink,
   EmptyState,
   PageHeader,
   Table,
@@ -21,6 +21,14 @@ const REPOST_COLUMNS: readonly TableColumn[] = [
   { key: "close", header: "Pendaftaran ditutup", kind: "text" },
   { key: "updated", header: "Terakhir diubah", kind: "text" },
 ];
+
+function QueuePill({ href, label, count }: { href: string; label: string; count: number }) {
+  return (
+    <Link href={href} className="status-badge" data-status={count > 0 ? "closing" : "closed"}>
+      {`${label} (${count})`}
+    </Link>
+  );
+}
 
 export default async function AdminRepostsPage() {
   await requireRolePage("platform_ops", { callbackPath: "/admin/reposts" });
@@ -62,6 +70,20 @@ export default async function AdminRepostsPage() {
         description="Lomba dari postingan di platform lain yang Anda tayangkan atas nama Info Lomba."
         backHref="/admin"
         backName="Panel Platform Operations"
+        titleMark={
+          <>
+            <QueuePill
+              href="/admin/host-checks/penurunan/permintaan"
+              label="Permintaan penurunan"
+              count={openTakedownRequestCount}
+            />
+            <QueuePill
+              href="/admin/host-checks/klaim/menunggu"
+              label="Klaim menunggu"
+              count={pendingClaimCount}
+            />
+          </>
+        }
         action={{
           kind: "text",
           href: "/repost/baru?dari=daftar",
@@ -69,15 +91,6 @@ export default async function AdminRepostsPage() {
           icon: "plus",
         }}
       />
-
-      <nav className="cluster" aria-label="Antrean repost">
-        <ButtonLink href="/admin/host-checks/penurunan/permintaan" variant="outline" size="sm">
-          Permintaan penurunan <span className="data-text">({openTakedownRequestCount})</span>
-        </ButtonLink>
-        <ButtonLink href="/admin/host-checks/klaim/menunggu" variant="outline" size="sm">
-          Klaim menunggu <span className="data-text">({pendingClaimCount})</span>
-        </ButtonLink>
-      </nav>
 
       {reposts.length === 0 ? (
         <EmptyState

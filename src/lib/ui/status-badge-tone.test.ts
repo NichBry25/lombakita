@@ -140,3 +140,39 @@ describe("the .form-field rule", () => {
     expect(body).toMatch(/align-content:\s*start\s*;/);
   });
 });
+
+const findRuleBody = (selector: string): string | null => {
+  const ruleStart = CSS.indexOf(`\n${selector} {`);
+  if (ruleStart === -1) return null;
+  const bodyStart = CSS.indexOf("{", ruleStart);
+  const bodyEnd = CSS.indexOf("}", bodyStart);
+  return CSS.slice(bodyStart + 1, bodyEnd);
+};
+
+describe("a status pill that is a link", () => {
+  it("has no underline at rest", () => {
+    const body = findRuleBody("a.status-badge");
+
+    expect(body, "globals.css has no rule for a.status-badge").not.toBeNull();
+    expect(body).toMatch(/text-decoration:\s*none\s*;/);
+  });
+
+  it("keeps its own ink and underlines on hover", () => {
+    const body = findRuleBody("a.status-badge:hover");
+
+    expect(body, "globals.css has no rule for a.status-badge:hover").not.toBeNull();
+    expect(body).toMatch(/color:\s*var\(--pill-ink, var\(--tone-label-ink\)\)\s*;/);
+    expect(body).toMatch(/text-decoration:\s*underline\s*;/);
+  });
+
+  it("removes no focus ring", () => {
+    const linkPillRules = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((rule) =>
+      rule[1]!.includes("a.status-badge"),
+    );
+
+    expect(linkPillRules.length).toBeGreaterThan(0);
+    for (const rule of linkPillRules) {
+      expect(rule[2]).not.toMatch(/(^|[\s;])outline[\w-]*\s*:/);
+    }
+  });
+});

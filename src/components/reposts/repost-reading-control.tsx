@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Button, FormError, Icon, IconButton, Spinner } from "@/components/ui";
+import { Button, FormError, Icon, IconButton, InfoHint, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import {
@@ -37,6 +37,7 @@ const READING_FALLBACK = "Pembacaan postingan gagal. Coba lagi atau isi kolomnya
 export const NOTHING_FOUND_MESSAGE =
   "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
 
+const READ_BUTTON_HINT = "Dokumen yang Anda unggah dibaca dengan AI.";
 const READ_BUTTON_ID = "repost-reading-button";
 const DOCUMENT_INPUT_ID = "repost-reading-document";
 const PRIVACY_PAGE_SECTION = "/kebijakan-privasi#info-lomba-pihak-lain";
@@ -193,10 +194,14 @@ export function ReadingSourceFields({
   );
 }
 
-// The button that starts a reading sits alone at the bottom right of its panel, as the panel's
-// closing action.
+// Both readers close their panel with this row so that the hint sits beside the button the same way.
 export function ReadingStartRow({ children }: { children: ReactNode }) {
-  return <div className="record-actions record-actions-end">{children}</div>;
+  return (
+    <div className="record-actions record-actions-end">
+      <InfoHint text={READ_BUTTON_HINT} />
+      {children}
+    </div>
+  );
 }
 
 type OpenReading = {
@@ -334,33 +339,35 @@ export function RepostReadingControl({
   };
 
   return (
-    <div className="repost-reading-control stack-sm">
-      <ReadingSourceFields
-        documentInputId={DOCUMENT_INPUT_ID}
-        documentInputRef={documentInputRef}
-        documentFile={documentFile}
-        websiteUrl={websiteUrl}
-        fieldErrors={fieldErrors}
-        isReading={isReading}
-        onChooseDocument={chooseDocument}
-        onReleaseDocument={() => setDocumentFile(null)}
-        onChangeWebsiteUrl={changeWebsiteUrl}
-        onReadOnEnter={readOnEnter}
-      />
-      <p className="form-help">
-        Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca.
-        Keterangan, dokumen, dan teks situs tidak disimpan.{" "}
-        <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
-          Baca kebijakan privasi
-        </a>
-      </p>
-      {isReading ? (
-        <p className="repost-reading-pending" role="status">
-          <Spinner size="sm" />
-          Membaca postingan. Ini bisa sampai satu menit.
+    <div className="repost-reading-control stack-md">
+      <div className="stack-md">
+        <ReadingSourceFields
+          documentInputId={DOCUMENT_INPUT_ID}
+          documentInputRef={documentInputRef}
+          documentFile={documentFile}
+          websiteUrl={websiteUrl}
+          fieldErrors={fieldErrors}
+          isReading={isReading}
+          onChooseDocument={chooseDocument}
+          onReleaseDocument={() => setDocumentFile(null)}
+          onChangeWebsiteUrl={changeWebsiteUrl}
+          onReadOnEnter={readOnEnter}
+        />
+        <p className="form-help">
+          Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca.
+          Keterangan, dokumen, dan teks situs tidak disimpan.{" "}
+          <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
+            Baca kebijakan privasi
+          </a>
         </p>
-      ) : null}
-      {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
+        {isReading ? (
+          <p className="repost-reading-pending" role="status">
+            <Spinner size="sm" />
+            Membaca postingan. Ini bisa sampai satu menit.
+          </p>
+        ) : null}
+        {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
+      </div>
       <ReadingStartRow>
         <Button
           id={READ_BUTTON_ID}

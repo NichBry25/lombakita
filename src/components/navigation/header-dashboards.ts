@@ -33,7 +33,7 @@ export const HEADER_DASHBOARD_ROWS: readonly HeaderDashboardRow[] = [
   {
     key: "reposts",
     href: "/repost",
-    menuLabel: "Repost saya",
+    menuLabel: "Repost Saya",
     sheetLabel: "Repost saya",
     activation: null,
   },
