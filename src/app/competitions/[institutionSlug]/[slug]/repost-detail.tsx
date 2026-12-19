@@ -1,24 +1,31 @@
-import type { ReactNode } from "react";
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
-import { ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
-import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { ButtonLink, Feedback, Icon } from "@/components/ui";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostDetail } from "@/server/reposts/repost-public-read";
-import { ImagesSection } from "./competition-images-section";
-import { CategoriesPart, NOT_STATED_TEXT, formatCalendarDate } from "./repost-category-section";
+import { DetailHeroBand } from "./detail-hero-band";
+import { DetailHeroPoster } from "./detail-hero-poster";
+import { DetailLinimasa } from "./detail-linimasa";
 import {
-  ClaimLink,
-  EventDatesValue,
-  LombaCloseValue,
-  OrganizerValue,
-  REPOST_LABEL,
-  RegistrationUnavailable,
-  RepostPageFrame,
-} from "./repost-page-parts";
+  CabangLombaTabs,
+  DetailFacts,
+  KetentuanSection,
+  PrizesSection,
+  SideCardDate,
+} from "./detail-hosted-parts";
+import { RegisterStickyBar } from "./register-sticky-bar";
+import {
+  bandLogoUrlOf,
+  bandTagsOf,
+  bandTopicOf,
+  signedInFactCellsOf,
+  signedInHeroPostersOf,
+  signedInKetentuanRowsOf,
+  signedInLinimasaNodesOf,
+  signedInSideDateOf,
+} from "./repost-hosted-inputs";
+import { ClaimLink, OrganizerValue, RegistrationUnavailable } from "./repost-page-parts";
 import { SaveButton } from "./save-button";
 
 export type RepostDetailViewer = {
@@ -28,95 +35,6 @@ export type RepostDetailViewer = {
   viewerHasReported: boolean;
   isHost: boolean;
 };
-
-export function ExternalLink({ href, children }: { href: string | null; children: string }) {
-  if (!href) return <>{NOT_STATED_TEXT}</>;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  );
-}
-
-const sourceLineOf = (repost: PublicRepostDetail): string => {
-  const platformOption = REPOST_SOURCE_PLATFORM_OPTIONS.find(
-    (option) => option.value === repost.sourcePlatform,
-  );
-  const platformLabel =
-    repost.sourcePlatform === "other" ? repost.sourcePlatformOther : platformOption?.label;
-  if (!platformLabel || !repost.sourceAccount || !repost.sourceTakenOn) return NOT_STATED_TEXT;
-  return `Info dari ${platformLabel} ${repost.sourceAccount}, diambil ${formatCalendarDate(repost.sourceTakenOn)}`;
-};
-
-function ContactsValue({ contacts }: { contacts: PublicRepostDetail["contacts"] }) {
-  if (contacts.length === 0) return <>{NOT_STATED_TEXT}</>;
-  return (
-    <ul className="stack-xs">
-      {contacts.map((contact, index) => (
-        <li key={index}>
-          <strong>{contact.name}</strong>
-          {contact.roleLabel ? ` · ${contact.roleLabel}` : null}
-          {contact.phone ? ` · ${contact.phone}` : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function LombaRows({
-  competition,
-  repost,
-}: {
-  competition: PublicCompetitionDetail;
-  repost: PublicRepostDetail;
-}) {
-  const showsCity = competition.location === "offline" || competition.location === "hybrid";
-  const rows: { label: string; value: ReactNode }[] = [
-    {
-      label: "Penyelenggara",
-      value: (
-        <OrganizerValue organizerLine={repost.organizerLine} organizer={competition.organizer} />
-      ),
-    },
-    {
-      label: "Situs penyelenggara",
-      value: (
-        <ExternalLink href={repost.organizerWebsiteUrl}>Buka situs penyelenggara</ExternalLink>
-      ),
-    },
-    { label: "Sumber info", value: sourceLineOf(repost) },
-    {
-      label: "Tautan unggahan asli",
-      value: <ExternalLink href={repost.originalPostUrl}>Buka unggahan asli</ExternalLink>,
-    },
-    {
-      label: "Pendaftaran dibuka",
-      value: competition.registrationStartAt ? (
-        <LocalDate value={competition.registrationStartAt} format="longDate" />
-      ) : (
-        NOT_STATED_TEXT
-      ),
-    },
-    {
-      label: "Pelaksanaan",
-      value: <EventDatesValue startAt={competition.eventStartAt} endAt={competition.eventEndAt} />,
-    },
-    {
-      label: "Lokasi",
-      value: getCompetitionLocationLabel(competition.location) || NOT_STATED_TEXT,
-    },
-  ];
-  if (showsCity) rows.push({ label: "Kota", value: repost.locationCity || NOT_STATED_TEXT });
-  rows.push(
-    {
-      label: "Buku panduan",
-      value: <ExternalLink href={repost.guidebookUrl}>Buka buku panduan</ExternalLink>,
-    },
-    { label: "Deskripsi", value: competition.description || NOT_STATED_TEXT },
-    { label: "Kontak", value: <ContactsValue contacts={repost.contacts} /> },
-  );
-  return <DetailList rows={rows} />;
-}
 
 function RegistrationAction({
   registrationUrl,
@@ -164,9 +82,63 @@ function ReportAction({
 const contactsOfRequestFormOf = (contacts: PublicRepostDetail["contacts"]) =>
   contacts.map(({ id, name, roleLabel }) => ({ id, name, roleLabel }));
 
+function RepostSideStack({
+  competition,
+  repost,
+  viewer,
+  now,
+  isLombaClosed,
+}: {
+  competition: PublicCompetitionDetail;
+  repost: PublicRepostDetail;
+  viewer: RepostDetailViewer;
+  now: Date;
+  isLombaClosed: boolean;
+}) {
+  return (
+    <div className="detail-side-stack">
+      <aside className="detail-side" aria-label="Ringkasan pendaftaran">
+        <div className="detail-side-body">
+          <SideCardDate
+            date={signedInSideDateOf(competition, repost, now)}
+            now={now}
+            isLate={competition.phase === "results_overdue"}
+          />
+          <div className="detail-primary-actions" id="register-actions">
+            <RegistrationAction
+              registrationUrl={repost.registrationUrl}
+              isLombaClosed={isLombaClosed}
+            />
+            {viewer.canSave ? (
+              <SaveButton
+                competitionId={competition.id}
+                initialSaved={viewer.initialSaved}
+                expectedUserId={viewer.userId}
+              />
+            ) : null}
+          </div>
+        </div>
+      </aside>
+      <div className="detail-side-links">
+        <ReportAction competitionId={competition.id} viewer={viewer} />
+        <RepostTakedownRequestButton
+          competitionId={competition.id}
+          contacts={contactsOfRequestFormOf(repost.contacts)}
+        />
+        <ClaimLink
+          competitionId={competition.id}
+          organizer={competition.organizer}
+          claimedAt={repost.claimedAt}
+        />
+      </div>
+    </div>
+  );
+}
+
 /**
- * The body of the page of a published repost for a signed-in viewer: the Lomba, each cabang lomba,
- * the notice that Lombakita does not run it, and the one way to register, which leaves for the
+ * The body of the page of a published repost for a signed-in viewer, laid out as a hosted
+ * competition: the band, the facts, the Linimasa, the prizes, the cabang lomba and Ketentuan, then
+ * the notice that Lombakita does not run it and the one way to register, which leaves for the
  * organiser. It never shows the account that posted it.
  */
 export function RepostDetail({
@@ -182,59 +154,76 @@ export function RepostDetail({
 }) {
   const closeAt = competition.registrationEndAt;
   const isLombaClosed = closeAt !== null && closeAt.getTime() < now.getTime();
+  const hasSeveralCabang = repost.categories.length > 1;
+  const singleCabang = repost.categories.length === 1 ? repost.categories[0] : undefined;
+  const facts = signedInFactCellsOf(competition, repost);
+  const linimasaNodes = signedInLinimasaNodesOf(competition, repost, now);
+  const { posters, tintSourcePath } = signedInHeroPostersOf(competition, repost);
+  const showsStickyBar = !isLombaClosed && repost.registrationUrl !== null;
+
   return (
-    <RepostPageFrame
-      title={competition.title}
-      firstTopic={repost.categories[0]?.topics[0]}
-      deadline={<LombaCloseValue closeAt={closeAt} categories={repost.categories} />}
-      primaryActions={
-        <>
-          <RegistrationAction
-            registrationUrl={repost.registrationUrl}
-            isLombaClosed={isLombaClosed}
+    <>
+      <DetailHeroBand
+        topicForColour={bandTopicOf(repost.categories)}
+        phase={competition.phase}
+        underReview={competition.underReview}
+        title={competition.title}
+        description={competition.description || null}
+        tags={bandTagsOf(repost.categories)}
+        organizerLogoUrl={bandLogoUrlOf(competition.organizer)}
+        organizerName={
+          <OrganizerValue organizerLine={repost.organizerLine} organizer={competition.organizer} />
+        }
+        organizerMark={null}
+        poster={
+          <DetailHeroPoster
+            title={competition.title}
+            posters={posters}
+            tintSourcePath={tintSourcePath}
           />
-          {viewer.canSave ? (
-            <SaveButton
-              competitionId={competition.id}
-              initialSaved={viewer.initialSaved}
-              expectedUserId={viewer.userId}
+        }
+      />
+
+      <div className="page-shell detail-layout detail-layout-hosted">
+        <article className="detail-main detail-main-hosted">
+          <DetailFacts main={facts.main} more={facts.more} />
+          {linimasaNodes.length > 0 ? (
+            <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
+          ) : null}
+          {singleCabang && singleCabang.prizes.length > 0 ? (
+            <PrizesSection prizes={singleCabang.prizes} />
+          ) : null}
+          {hasSeveralCabang ? (
+            <CabangLombaTabs
+              cabang={repost.categories}
+              isLombaClosed={isLombaClosed}
+              now={now}
+              winnerLinesByCategoryId={{}}
+              kind="repost"
             />
           ) : null}
-        </>
-      }
-      railNote={null}
-      secondaryActions={
-        <>
-          <ReportAction competitionId={competition.id} viewer={viewer} />
-          <RepostTakedownRequestButton
-            competitionId={competition.id}
-            contacts={contactsOfRequestFormOf(repost.contacts)}
-          />
-          <ClaimLink
-            competitionId={competition.id}
-            organizer={competition.organizer}
-            claimedAt={repost.claimedAt}
-          />
-        </>
-      }
-    >
-      <ImagesSection
-        images={repost.images}
-        title={competition.title}
-        whenNoneShown={<p className="muted-copy">{`Gambar: ${NOT_STATED_TEXT}`}</p>}
-      />
-      <div className="cluster">
-        <span className="status-badge">{REPOST_LABEL}</span>
+          <KetentuanSection rows={signedInKetentuanRowsOf(repost)} />
+          <Feedback tone="info">
+            <p>{REPOST_PUBLIC_NOTICE}</p>
+          </Feedback>
+        </article>
+
+        <RepostSideStack
+          competition={competition}
+          repost={repost}
+          viewer={viewer}
+          now={now}
+          isLombaClosed={isLombaClosed}
+        />
+        {showsStickyBar ? (
+          <RegisterStickyBar targetId="register-actions">
+            <RegistrationAction
+              registrationUrl={repost.registrationUrl}
+              isLombaClosed={isLombaClosed}
+            />
+          </RegisterStickyBar>
+        ) : null}
       </div>
-      <section className="stack-md">
-        <LombaRows competition={competition} repost={repost} />
-      </section>
-      <CategoriesPart categories={repost.categories} isLombaClosed={isLombaClosed} now={now} />
-      <section className="stack-md">
-        <Feedback tone="info">
-          <p>{REPOST_PUBLIC_NOTICE}</p>
-        </Feedback>
-      </section>
-    </RepostPageFrame>
+    </>
   );
 }

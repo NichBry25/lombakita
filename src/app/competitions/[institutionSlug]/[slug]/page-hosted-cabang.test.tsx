@@ -5,6 +5,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
@@ -727,5 +730,45 @@ describe("the winners of a hosted competition's page", () => {
     const html = await renderPage(hostedWith([cabangOf({ id: "cat_x" })]));
 
     expect(html).not.toContain("application/ld+json");
+  });
+});
+
+describe("the hero band of a hosted competition's page", () => {
+  it("draws the hosted band with its phase pill, description, tags, organiser line, verification mark and poster", async () => {
+    mocks.verificationSummary.mockResolvedValue({ verificationStatus: "verified" });
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      topics: ["olympiad"],
+      mode: "individual",
+      organizer: { ...COMPETITION.organizer, logoUrl: "https://files.test/logo.png" },
+      images: [{ id: "image-9", position: 0, previewUrl: "https://files.test/hosted.png" }],
+    });
+    mocks.session.mockResolvedValueOnce(null);
+    const element = await CompetitionDetailPage({
+      params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-uji" }),
+    });
+    const html = renderToStaticMarkup(<UIPrimitivesProvider>{element}</UIPrimitivesProvider>);
+
+    const inOrder = [
+      'data-topic="olympiad"',
+      'data-layout="poster"',
+      'class="status-badge detail-hero-phase"',
+      "<h1>Lomba Uji Cabang</h1>",
+      '<p class="detail-hero-description">Deskripsi lomba uji.</p>',
+      'class="cluster detail-hero-tags"',
+      getCompetitionTopicLabel("olympiad"),
+      getCompetitionModeLabel("individual"),
+      '<img src="https://files.test/logo.png" alt=""/>',
+      "Diselenggarakan oleh",
+      'href="/institution/acme"',
+      "Terverifikasi",
+      'src="https://files.test/hosted.png"',
+    ];
+    let previousIndex = -1;
+    for (const fragment of inOrder) {
+      const index = html.indexOf(fragment, previousIndex + 1);
+      expect(index, `${fragment} after index ${previousIndex}`).toBeGreaterThan(previousIndex);
+      previousIndex = index;
+    }
   });
 });

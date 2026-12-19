@@ -169,19 +169,23 @@ function OpenPosterViewerButton({ title, posters }: { title: string; posters: He
  * The poster of the detail hero: the first poster, a button that opens every poster full size,
  * and the blob behind it in the poster's main colour. `tintSourcePath` is an address of this site
  * serving the first poster, read in the browser for that colour. Without it, or while it is read,
- * the blob keeps the colour of the competition's topic.
+ * the blob keeps the colour of the competition's topic. `blurredPosterAlt` marks the poster as the
+ * blurred copy: the card then carries that alt and no full-size viewer or count.
  */
 export function DetailHeroPoster({
   title,
   posters,
   tintSourcePath,
+  blurredPosterAlt,
 }: {
   title: string;
   posters: HeroPoster[];
   tintSourcePath: string | null;
+  blurredPosterAlt?: string;
 }) {
   const tint = usePosterTint(tintSourcePath);
   const [first] = posters;
+  const isBlurred = blurredPosterAlt !== undefined;
   const tintStyle = tint ? ({ "--poster-tint": tint } as CSSProperties) : undefined;
 
   return (
@@ -190,11 +194,15 @@ export function DetailHeroPoster({
       {first ? (
         <figure className="detail-poster-card">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={first.url} alt={`Poster ${title} ${first.number}`} />
-          {posters.length > 1 ? (
-            <span className="detail-poster-count data-text">{`${posters.length} poster`}</span>
-          ) : null}
-          <OpenPosterViewerButton title={title} posters={posters} />
+          <img src={first.url} alt={blurredPosterAlt ?? `Poster ${title} ${first.number}`} />
+          {isBlurred ? null : (
+            <>
+              {posters.length > 1 ? (
+                <span className="detail-poster-count data-text">{`${posters.length} poster`}</span>
+              ) : null}
+              <OpenPosterViewerButton title={title} posters={posters} />
+            </>
+          )}
         </figure>
       ) : (
         <EmptyPosterCard title={title} />

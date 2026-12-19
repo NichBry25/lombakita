@@ -24,12 +24,6 @@ import {
   COMPETITION_UNDER_REVIEW_TITLE,
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
-import {
-  getCompetitionPhaseBadgeStatus,
-  getCompetitionPhaseLabel,
-  resolveResultAnnouncement,
-  type CompetitionPhase,
-} from "@/lib/competitions/competition-phase";
 import { getCurrentSession } from "@/server/auth/session";
 import {
   getPublicCompetitionDetail,
@@ -59,21 +53,24 @@ import { competitionCardFeeText } from "@/components/competitions/competition-ca
 import { FeeValue, NOT_STATED_TEXT, WinnerList } from "./repost-category-section";
 import { DetailHeroPoster, type HeroPoster } from "./detail-hero-poster";
 import { DetailLinimasa } from "./detail-linimasa";
-import { DetailPrizeCards } from "./detail-prize-cards";
+import { DetailHeroBand } from "./detail-hero-band";
 import { DetailReviews, reviewsPagePathOf } from "./detail-reviews";
 import {
   CabangLombaTabs,
   DetailFacts,
   earliestCloseAhead,
+  getCompetitionPhaseDate,
   holdsCabangWithDifferentCloses,
   KetentuanSection,
   linimasaNodesOf,
+  PrizesSection,
   SideCardDate,
   sideDateOf,
   singleCabangKetentuanRows,
   type FactCell,
 } from "./detail-hosted-parts";
-import { ExternalLink, RepostDetail } from "./repost-detail";
+import { ExternalLink } from "./repost-page-parts";
+import { RepostDetail } from "./repost-detail";
 import { RepostTeaser, type RepostTeaserCompetition } from "./repost-teaser";
 import { RepostRemoved } from "./repost-removed";
 import { RegisterStickyBar } from "./register-sticky-bar";
@@ -81,7 +78,6 @@ import { shouldShowRegisterBar } from "./register-bar-rule";
 import { isCalendarTheMainAction, RegistrationButton } from "./registration-button";
 import { candidateRoleOfferPath } from "./candidate-role-offer-path";
 import { SaveButton } from "./save-button";
-import { BackToListingLink } from "./back-to-listing-link";
 import { DetailActions } from "./detail-actions";
 import { CompetitionReviewForm } from "./competition-review-form";
 import { formatTeamSizeText } from "./team-size-utils";
@@ -160,54 +156,6 @@ function CabangFeeDisplay({
   );
 }
 
-const isRegistrationOpenPhase = (phase: CompetitionPhase): boolean =>
-  phase === "registration_open" || phase === "registration_closing";
-
-function getCompetitionPhaseDate(
-  phase: CompetitionPhase,
-  competition: Pick<
-    PublicCompetitionDetail,
-    | "registrationStartAt"
-    | "registrationEndAt"
-    | "eventStartAt"
-    | "eventEndAt"
-    | "resultAnnouncementAt"
-    | "cancelledAt"
-    | "cabang"
-  >,
-  now: Date,
-) {
-  if (phase === "cancelled") return competition.cancelledAt;
-  if (phase === "upcoming") return competition.registrationStartAt;
-  if (isRegistrationOpenPhase(phase)) {
-    return earliestCloseAhead(competition.cabang, now) ?? competition.registrationEndAt;
-  }
-  if (phase === "registration_closed") return competition.registrationEndAt;
-  if (phase === "in_progress") return competition.eventStartAt;
-  if (phase === "awaiting_results" || phase === "results_overdue") {
-    return resolveResultAnnouncement(competition).at;
-  }
-  return competition.resultAnnouncementAt ?? competition.eventEndAt;
-}
-
-function HeroPhasePill({ phase, underReview }: { phase: CompetitionPhase; underReview: boolean }) {
-  if (underReview) {
-    return (
-      <span className="status-badge detail-hero-phase" data-status="overdue">
-        {COMPETITION_UNDER_REVIEW_TITLE}
-      </span>
-    );
-  }
-  return (
-    <span
-      className="status-badge detail-hero-phase"
-      data-status={getCompetitionPhaseBadgeStatus(phase)}
-    >
-      {getCompetitionPhaseLabel(phase)}
-    </span>
-  );
-}
-
 function OrganizerVerificationMark({ isVerified }: { isVerified: boolean }) {
   if (!isVerified) {
     return <span className="detail-organizer-unverified">· Belum terverifikasi</span>;
@@ -257,6 +205,12 @@ function ReviewNotice({
   }
   return null;
 }
+
+const heroTagsOf = (competition: PublicCompetitionDetail): string[] => {
+  const topicTags = competition.topics.map((topic) => getCompetitionTopicLabel(topic));
+  if (!competition.mode) return topicTags;
+  return [...topicTags, getCompetitionModeLabel(competition.mode)];
+};
 
 // The posters that can be shown, the first on the hero card. One whose address could not be
 // signed is left out.
@@ -596,9 +550,13 @@ const teaserCompetitionOf = (competition: PublicCompetitionDetail): RepostTeaser
   eventStartAt: competition.eventStartAt,
   eventEndAt: competition.eventEndAt,
   location: competition.location,
+  phase: competition.phase,
+  underReview: competition.underReview,
+  cabangFeeFacts: competition.cabangFeeFacts,
   organizer: {
     slug: competition.organizer.slug,
     isHouseWorkspace: competition.organizer.isHouseWorkspace,
+    logoUrl: competition.organizer.logoUrl,
   },
 });
 
@@ -807,59 +765,31 @@ export default async function CompetitionDetailPage({
         </div>
       ) : null}
 
-      <section
-        className="brand-band competition-detail-hero"
-        data-topic={firstTopic ?? "other"}
-        data-layout="poster"
-      >
-        <div className="content-shell detail-hero-grid">
-          <div className="detail-hero-text">
-            <BackToListingLink />
-            <HeroPhasePill phase={competition.phase} underReview={competition.underReview} />
-            <h1>{competition.title}</h1>
-            {competition.description ? (
-              <p className="detail-hero-description">{competition.description}</p>
-            ) : null}
-
-            <div className="cluster detail-hero-tags">
-              {competition.topics.map((topic) => (
-                <span className="status-badge" key={topic}>
-                  {getCompetitionTopicLabel(topic)}
-                </span>
-              ))}
-              {competition.mode ? (
-                <span className="status-badge">{getCompetitionModeLabel(competition.mode)}</span>
-              ) : null}
-            </div>
-
-            <div className="detail-organizer-line">
-              {competition.organizer.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={competition.organizer.logoUrl} alt="" />
-              ) : (
-                <span className="detail-organizer-mark" aria-hidden="true">
-                  <Icon name="trophy" size="sm" />
-                </span>
-              )}
-              <span>
-                Diselenggarakan oleh{" "}
-                <Link
-                  href={`/institution/${competition.organizer.slug}`}
-                  className="detail-organizer-link"
-                >
-                  {competition.organizer.name}
-                </Link>
-              </span>
-              <OrganizerVerificationMark isVerified={organizerIsVerified} />
-            </div>
-          </div>
+      <DetailHeroBand
+        topicForColour={firstTopic}
+        phase={competition.phase}
+        underReview={competition.underReview}
+        title={competition.title}
+        description={competition.description || null}
+        tags={heroTagsOf(competition)}
+        organizerLogoUrl={competition.organizer.logoUrl}
+        organizerName={
+          <Link
+            href={`/institution/${competition.organizer.slug}`}
+            className="detail-organizer-link"
+          >
+            {competition.organizer.name}
+          </Link>
+        }
+        organizerMark={<OrganizerVerificationMark isVerified={organizerIsVerified} />}
+        poster={
           <DetailHeroPoster
             title={competition.title}
             posters={heroPosters}
             tintSourcePath={tintSourcePath}
           />
-        </div>
-      </section>
+        }
+      />
 
       <div className="page-shell detail-layout detail-layout-hosted">
         <article className="detail-main detail-main-hosted">
@@ -893,14 +823,7 @@ export default async function CompetitionDetailPage({
             <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
           ) : null}
 
-          {prizes.length > 0 ? (
-            <section className="stack-md" aria-labelledby="prizes-heading">
-              <h2 id="prizes-heading" className="section-title">
-                Hadiah
-              </h2>
-              <DetailPrizeCards prizes={prizes} />
-            </section>
-          ) : null}
+          {prizes.length > 0 ? <PrizesSection prizes={prizes} /> : null}
 
           {onlyCabangWinners.length > 0 ? (
             <section className="stack-md" aria-labelledby="winners-heading">

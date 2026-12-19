@@ -1,34 +1,32 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
 import { ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
-import { formatAudienceLabels } from "@/lib/competitions/audiences";
-import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
-import { getCompetitionModeLabel } from "@/lib/competitions/modes";
-import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
-import { formatRupiah } from "@/lib/finance/payment-display";
 import { REPOST_NOTICE_WITHOUT_LINK_REMINDER } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
-import type {
-  PublicRepostTeaser,
-  RepostTeaserCategoryView,
-} from "@/server/reposts/repost-public-read";
+import type { PublicRepostTeaser } from "@/server/reposts/repost-public-read";
+import { DetailHeroBand } from "./detail-hero-band";
+import { DetailHeroPoster } from "./detail-hero-poster";
+import { DetailLinimasa } from "./detail-linimasa";
 import {
-  DateOrNotStated,
-  FEE_BASIS_TEXT,
-  NOT_STATED_TEXT,
-  cabangCloseBadgeOf,
-  moneyOrNotStated,
-} from "./repost-category-section";
+  CabangTabsSection,
+  DetailFacts,
+  KetentuanSection,
+  SideCardDate,
+} from "./detail-hosted-parts";
+import { cabangCloseBadgeOf } from "./repost-category-section";
 import {
-  ClaimLink,
-  EventDatesValue,
-  LombaCloseValue,
-  REPOST_LABEL,
-  RegistrationUnavailable,
-  RepostPageFrame,
-} from "./repost-page-parts";
+  bandLogoUrlOf,
+  bandTagsOf,
+  bandTopicOf,
+  signedOutCabangTabRowsOf,
+  signedOutFactCellsOf,
+  signedOutHeroPostersOf,
+  signedOutKetentuanRowsOf,
+  signedOutLinimasaNodesOf,
+  signedOutSideDateOf,
+} from "./repost-hosted-inputs";
+import { ClaimLink, RegistrationUnavailable } from "./repost-page-parts";
+import { SignInPlaceholder } from "./sign-in-placeholder";
 
 // The competition values a visitor who is not signed in may see. The description, the guidebook and
 // the organiser's own links are left out of the type, so this body cannot show them.
@@ -41,127 +39,12 @@ export type RepostTeaserCompetition = Pick<
   | "eventStartAt"
   | "eventEndAt"
   | "location"
-> & { organizer: Pick<PublicCompetitionDetail["organizer"], "slug" | "isHouseWorkspace"> };
-
-const blurredPosterPathOf = (competitionId: string, posterId: string): string =>
-  `/api/v1/competitions/${competitionId}/blurred-poster/${posterId}`;
-
-function BlurredPoster({
-  competitionId,
-  posterId,
-  title,
-}: {
-  competitionId: string;
-  posterId: string | null;
-  title: string;
-}) {
-  if (posterId === null) return <p className="muted-copy">{`Gambar: ${NOT_STATED_TEXT}`}</p>;
-  return (
-    <section className="stack-md">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={blurredPosterPathOf(competitionId, posterId)}
-        alt={`Poster ${title}, disamarkan sampai Anda masuk`}
-      />
-    </section>
-  );
-}
-
-function TeaserLombaRows({
-  competition,
-  teaser,
-}: {
-  competition: RepostTeaserCompetition;
-  teaser: PublicRepostTeaser;
-}) {
-  const showsCity = competition.location === "offline" || competition.location === "hybrid";
-  const rows: { label: string; value: ReactNode }[] = [
-    {
-      label: "Penyelenggara",
-      // Plain text: the institution page lists the organiser's website, email and social links.
-      value: teaser.organizerLine,
-    },
-    {
-      label: "Pendaftaran dibuka",
-      value: competition.registrationStartAt ? (
-        <LocalDate value={competition.registrationStartAt} format="longDate" />
-      ) : (
-        NOT_STATED_TEXT
-      ),
-    },
-    {
-      label: "Pelaksanaan",
-      value: <EventDatesValue startAt={competition.eventStartAt} endAt={competition.eventEndAt} />,
-    },
-    {
-      label: "Lokasi",
-      value: getCompetitionLocationLabel(competition.location) || NOT_STATED_TEXT,
-    },
-  ];
-  if (showsCity) rows.push({ label: "Kota", value: teaser.locationCity || NOT_STATED_TEXT });
-  return <DetailList rows={rows} />;
-}
-
-const todayFeeText = (category: RepostTeaserCategoryView): string => {
-  if (category.feeState === "free") return "Gratis";
-  if (category.feeState !== "stated" || category.todayPrice === null) return NOT_STATED_TEXT;
-  const priceText = formatRupiah(category.todayPrice, "IDR");
-  return category.feeBasis ? `${priceText} ${FEE_BASIS_TEXT[category.feeBasis]}` : priceText;
+  | "phase"
+  | "underReview"
+  | "cabangFeeFacts"
+> & {
+  organizer: Pick<PublicCompetitionDetail["organizer"], "slug" | "isHouseWorkspace" | "logoUrl">;
 };
-
-const teaserCategoryRowsOf = (
-  category: RepostTeaserCategoryView,
-  closeBadge: ReactNode,
-): { label: string; value: ReactNode }[] => {
-  const topicText = category.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
-  return [
-    {
-      label: "Pendaftaran ditutup",
-      value: (
-        <>
-          <DateOrNotStated
-            at={category.registrationEndAt}
-            hasTime={category.registrationEndHasTime}
-          />
-          {closeBadge}
-        </>
-      ),
-    },
-    { label: "Peserta", value: formatAudienceLabels(category.audience) || NOT_STATED_TEXT },
-    {
-      label: "Jenis",
-      value: category.mode ? getCompetitionModeLabel(category.mode) : NOT_STATED_TEXT,
-    },
-    { label: "Biaya", value: todayFeeText(category) },
-    { label: "Total hadiah", value: moneyOrNotStated(category.prizeTotalAmount) },
-    { label: "Topik", value: topicText || NOT_STATED_TEXT },
-  ];
-};
-
-function TeaserCategoriesPart({
-  categories,
-  isLombaClosed,
-  now,
-}: {
-  categories: RepostTeaserCategoryView[];
-  isLombaClosed: boolean;
-  now: Date;
-}) {
-  const hasOneCabang = categories.length === 1;
-  return (
-    <section className="stack-md">
-      <h2 className="section-title">{hasOneCabang ? "Detail lomba" : "Cabang lomba"}</h2>
-      {categories.map((category) => (
-        <div key={category.id} className="stack-md">
-          {hasOneCabang ? null : <h3 className="section-title">{category.title}</h3>}
-          <DetailList
-            rows={teaserCategoryRowsOf(category, cabangCloseBadgeOf(category, isLombaClosed, now))}
-          />
-        </div>
-      ))}
-    </section>
-  );
-}
 
 function SignInAction({
   signInPath,
@@ -185,13 +68,82 @@ function SignInAction({
 // does not promise one.
 const signInNoticeOf = (isRegistrationOpen: boolean): string =>
   isRegistrationOpen
-    ? "untuk melihat tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini."
-    : "untuk melihat kontak, buku panduan, dan detail lengkap lomba ini.";
+    ? "tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini."
+    : "kontak, buku panduan, dan detail lengkap lomba ini.";
+
+function PrizesPlaceholderSection() {
+  return (
+    <section className="stack-md" aria-labelledby="prizes-heading">
+      <h2 id="prizes-heading" className="section-title">
+        Hadiah
+      </h2>
+      <SignInPlaceholder />
+    </section>
+  );
+}
+
+function TeaserSideStack({
+  competition,
+  teaser,
+  signInPath,
+  now,
+  isLombaClosed,
+  isRegistrationOpen,
+}: {
+  competition: RepostTeaserCompetition;
+  teaser: PublicRepostTeaser;
+  signInPath: string;
+  now: Date;
+  isLombaClosed: boolean;
+  isRegistrationOpen: boolean;
+}) {
+  return (
+    <div className="detail-side-stack">
+      <aside className="detail-side" aria-label="Ringkasan pendaftaran">
+        <div className="detail-side-body">
+          <SideCardDate
+            date={signedOutSideDateOf(competition, teaser, now)}
+            now={now}
+            isLate={competition.phase === "results_overdue"}
+          />
+          <div className="detail-primary-actions" id="register-actions">
+            <SignInAction
+              signInPath={signInPath}
+              isLombaClosed={isLombaClosed}
+              isRegistrationOpen={isRegistrationOpen}
+            />
+          </div>
+          <p className="detail-rail-note">
+            <Link href={signInPath}>Masuk</Link> untuk menyimpan lomba ini.
+          </p>
+        </div>
+      </aside>
+      <div className="detail-side-links">
+        <ButtonLink
+          href={signInPath}
+          variant="link"
+          size="sm"
+          leadingIcon={<Icon name="alert-triangle" size="sm" />}
+        >
+          Laporkan
+        </ButtonLink>
+        <RepostTakedownRequestButton
+          competitionId={competition.id}
+          contacts={teaser.takedownContacts}
+        />
+        <ClaimLink
+          competitionId={competition.id}
+          organizer={competition.organizer}
+          claimedAt={teaser.claimedAt}
+        />
+      </div>
+    </div>
+  );
+}
 
 /**
- * The body of the page of a published repost for a visitor who is not signed in: the first poster
- * blurred, the organiser, the dates, the place and the opening facts of each cabang lomba. Every
- * link that leaves for the organiser, every contact and every description waits behind sign in.
+ * The body of the page of a published repost for a visitor who is not signed in. It has the layout
+ * of the signed-in page, and every place DEC-0348 keeps from this visitor is a blurred placeholder.
  */
 export function RepostTeaser({
   competition,
@@ -207,71 +159,79 @@ export function RepostTeaser({
   const closeAt = competition.registrationEndAt;
   const isLombaClosed = closeAt !== null && closeAt.getTime() < now.getTime();
   const isRegistrationOpen = !isLombaClosed && teaser.hasRegistrationLink;
+  const hasSeveralCabang = teaser.categories.length > 1;
+  const singleCabang = teaser.categories.length === 1 ? teaser.categories[0] : undefined;
+  const facts = signedOutFactCellsOf(competition, teaser);
+  const linimasaNodes = signedOutLinimasaNodesOf(competition, teaser, now);
+  const { posters, tintSourcePath } = signedOutHeroPostersOf(competition, teaser);
+  const cabangTabs = teaser.categories.map((category) => ({
+    id: category.id,
+    label: category.title,
+    panel: (
+      <div className="stack-md">
+        <DetailList
+          rows={signedOutCabangTabRowsOf(
+            category,
+            cabangCloseBadgeOf(category, isLombaClosed, now),
+          )}
+        />
+      </div>
+    ),
+  }));
+
   return (
-    <RepostPageFrame
-      title={competition.title}
-      firstTopic={teaser.categories[0]?.topics[0]}
-      deadline={<LombaCloseValue closeAt={closeAt} categories={teaser.categories} />}
-      primaryActions={
-        <SignInAction
+    <>
+      <DetailHeroBand
+        topicForColour={bandTopicOf(teaser.categories)}
+        phase={competition.phase}
+        underReview={competition.underReview}
+        title={competition.title}
+        description={<SignInPlaceholder />}
+        tags={bandTagsOf(teaser.categories)}
+        organizerLogoUrl={bandLogoUrlOf(competition.organizer)}
+        organizerName={teaser.organizerLine}
+        organizerMark={null}
+        poster={
+          <DetailHeroPoster
+            title={competition.title}
+            posters={posters}
+            tintSourcePath={tintSourcePath}
+            blurredPosterAlt={`Poster ${competition.title}, disamarkan sampai Anda masuk`}
+          />
+        }
+      />
+
+      <div className="page-shell detail-layout detail-layout-hosted">
+        <article className="detail-main detail-main-hosted">
+          <Feedback tone="info">
+            <p>
+              <Link href={signInPath}>Masuk untuk melihat</Link>{" "}
+              {signInNoticeOf(isRegistrationOpen)}
+            </p>
+          </Feedback>
+          <DetailFacts main={facts.main} more={facts.more} />
+          {linimasaNodes.length > 0 ? (
+            <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
+          ) : null}
+          {singleCabang && singleCabang.prizeTotalAmount !== null ? (
+            <PrizesPlaceholderSection />
+          ) : null}
+          {hasSeveralCabang ? <CabangTabsSection tabs={cabangTabs} /> : null}
+          <KetentuanSection rows={signedOutKetentuanRowsOf(teaser)} />
+          <Feedback tone="info">
+            <p>{REPOST_NOTICE_WITHOUT_LINK_REMINDER}</p>
+          </Feedback>
+        </article>
+
+        <TeaserSideStack
+          competition={competition}
+          teaser={teaser}
           signInPath={signInPath}
+          now={now}
           isLombaClosed={isLombaClosed}
           isRegistrationOpen={isRegistrationOpen}
         />
-      }
-      railNote={
-        <p className="detail-rail-note">
-          <Link href={signInPath}>Masuk</Link> untuk menyimpan lomba ini.
-        </p>
-      }
-      secondaryActions={
-        <>
-          <ButtonLink
-            href={signInPath}
-            variant="link"
-            size="sm"
-            leadingIcon={<Icon name="alert-triangle" size="sm" />}
-          >
-            Laporkan
-          </ButtonLink>
-          <RepostTakedownRequestButton
-            competitionId={competition.id}
-            contacts={teaser.takedownContacts}
-          />
-          <ClaimLink
-            competitionId={competition.id}
-            organizer={competition.organizer}
-            claimedAt={teaser.claimedAt}
-          />
-        </>
-      }
-    >
-      <BlurredPoster
-        competitionId={competition.id}
-        posterId={teaser.firstPosterId}
-        title={competition.title}
-      />
-      <div className="cluster">
-        <span className="status-badge">{REPOST_LABEL}</span>
       </div>
-      <section className="stack-md">
-        <TeaserLombaRows competition={competition} teaser={teaser} />
-        <Feedback tone="info">
-          <p>
-            <Link href={signInPath}>Masuk</Link> {signInNoticeOf(isRegistrationOpen)}
-          </p>
-        </Feedback>
-      </section>
-      <TeaserCategoriesPart
-        categories={teaser.categories}
-        isLombaClosed={isLombaClosed}
-        now={now}
-      />
-      <section className="stack-md">
-        <Feedback tone="info">
-          <p>{REPOST_NOTICE_WITHOUT_LINK_REMINDER}</p>
-        </Feedback>
-      </section>
-    </RepostPageFrame>
+    </>
   );
 }
