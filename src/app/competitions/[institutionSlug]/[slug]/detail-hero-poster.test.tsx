@@ -42,3 +42,43 @@ describe("the detail poster without a poster", () => {
     expect(second).toEqual(first);
   });
 });
+
+describe("the detail poster with posters", () => {
+  const TITLE = "Lomba Esai Nasional";
+  const BLURRED_ALT = `Poster ${TITLE}, disamarkan sampai Anda masuk`;
+
+  it("shows a blurred first poster with its own alt text and no full-size viewer", () => {
+    render(
+      <UIPrimitivesProvider>
+        <DetailHeroPoster
+          title={TITLE}
+          posters={[{ id: "p1", url: "/api/v1/competitions/c1/blurred-poster/p1", number: 1 }]}
+          tintSourcePath={null}
+          blurredPosterAlt={BLURRED_ALT}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    expect(screen.getByRole("img").getAttribute("alt")).toBe(BLURRED_ALT);
+    expect(screen.queryByRole("button", { name: "Lihat poster" })).toBeNull();
+  });
+
+  it("keeps the viewer button, the count and the numbered alt without a blurred alt", () => {
+    render(
+      <UIPrimitivesProvider>
+        <DetailHeroPoster
+          title={TITLE}
+          posters={[
+            { id: "p1", url: "https://files.test/p1.png", number: 1 },
+            { id: "p2", url: "https://files.test/p2.png", number: 2 },
+          ]}
+          tintSourcePath={null}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    expect(screen.getByRole("img").getAttribute("alt")).toBe(`Poster ${TITLE} 1`);
+    expect(screen.getByRole("button", { name: "Lihat poster" })).toBeTruthy();
+    expect(screen.getByText("2 poster")).toBeTruthy();
+  });
+});

@@ -58,6 +58,9 @@ vi.mock("next/navigation", () => ({
   permanentRedirect: () => {
     throw new Error("NEXT_REDIRECT");
   },
+  useRouter: () => ({ replace: () => undefined }),
+  usePathname: () => "/competitions/lombakita/lomba-uji",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // Everything handed to a client control is sent to the browser, shown or not. The two the page of

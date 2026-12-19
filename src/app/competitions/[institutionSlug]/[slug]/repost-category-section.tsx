@@ -18,9 +18,9 @@ import { WinnerTeamMembers } from "./winner-team-members";
 
 export const NOT_STATED_TEXT = "Tidak disebut";
 
-type CategoryKind = "repost" | "hosted";
+export type CategoryKind = "repost" | "hosted";
 
-const PAYMENT_OUTSIDE_NOTE = "Pembayaran dilakukan di luar Lombakita.";
+export const PAYMENT_OUTSIDE_NOTE = "Pembayaran dilakukan di luar Lombakita.";
 
 export const FEE_BASIS_TEXT = { per_person: "per orang", per_team: "per tim" } as const;
 

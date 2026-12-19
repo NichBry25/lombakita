@@ -5246,30 +5246,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     var(--brand-palm);
 }
 
-.competition-detail-hero-inner {
-  display: grid;
-  min-height: var(--cover-detail-height);
-  align-content: space-between;
-  gap: var(--space-8);
-  padding-block: var(--space-6) var(--space-9);
-}
-
-.detail-hero-content {
-  max-width: var(--content-search);
-}
-
-.detail-hero-content h1 {
-  color: var(--color-brand-ink);
-  font-size: var(--text-detail-hero);
-  line-height: var(--leading-tight);
-  text-wrap: balance;
-}
-
-.detail-hero-content .status-badge {
-  --pill-fill: var(--tone-label-band-fill);
-  --pill-ink: var(--tone-label-band-ink);
-}
-
 .detail-organizer-line {
   display: flex;
   align-items: center;
@@ -5425,68 +5401,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   line-height: var(--leading-heading);
 }
 
-.detail-cta-rail {
-  position: sticky;
-  inset-block-start: calc(var(--header-height) + var(--space-5));
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-6);
-  border-radius: var(--radius-feature);
-}
-
-.detail-phase-summary {
-  margin-block-start: calc(var(--space-6) * -1);
-  margin-inline: calc(var(--space-6) * -1);
-  padding: var(--space-5) var(--space-6);
-  border-radius: calc(var(--radius-feature) - var(--border-thin))
-    calc(var(--radius-feature) - var(--border-thin)) var(--space-0) var(--space-0);
-  background: var(--color-brand-surface);
-  color: var(--color-brand-ink);
-}
-
-.detail-phase-title {
-  margin: var(--space-0);
-  color: inherit;
-  font-family: var(--font-display);
-  font-size: var(--text-card-title);
-  line-height: var(--leading-tight);
-  text-wrap: balance;
-}
-
-.detail-phase-summary:is(
-  [data-status="upcoming"],
-  [data-status="closing"],
-  [data-status="overdue"]
-) {
-  background: var(--color-action);
-  color: var(--color-action-ink);
-}
-
-/*
- * The explicit track changes nothing today, and is here so it goes on changing nothing.
- *
- * `.detail-phase-summary` measures 24px past this element's content box on both edges at every
- * width — but that is its own `margin-inline: calc(var(--space-6) * -1)`, which pulls it out to
- * `.detail-cta-rail`'s padding edge so the banner bleeds to the card's rounded corners. Measured
- * with and without `minmax(0, 1fr)` at 360px: the track was already 274px, the summary 43→317 and
- * the banner 19→341 in both readings, against a rail border box of 18→342. Byte-identical, because
- * a negative margin is not track sizing. The declaration stays anyway: it makes the track DEFINITE,
- * so a future child with a wide min-content cannot start dragging its siblings out the way an
- * over-long button label did on the auth form.
- */
-.detail-rail-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-.detail-deadline {
-  margin: var(--space-0);
-  color: var(--color-ink);
-  font-size: var(--text-body);
-  font-weight: 500;
-}
-
 .detail-fee-free,
 .detail-fee-amount {
   margin: var(--space-0);
@@ -5499,16 +5413,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .detail-fee-amount {
   color: var(--color-ink);
   font-variant-numeric: tabular-nums;
-}
-
-.detail-rail-divider {
-  height: var(--border-thin);
-  background: var(--color-line);
-}
-
-.detail-rail-actions {
-  display: grid;
-  gap: var(--space-2);
 }
 
 .detail-primary-actions {
@@ -6316,6 +6220,43 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   border-inline-start: var(--border-thin) solid var(--color-line);
 }
 
+/* The side card and the small action row under it scroll as one sticky block. */
+.detail-side-stack {
+  position: sticky;
+  inset-block-start: calc(var(--header-height) + var(--space-5));
+  display: grid;
+  gap: var(--space-2);
+  align-self: start;
+}
+
+/* The stack is the sticky element, so the card inside it stays in the flow. */
+.detail-side-stack > .detail-side {
+  position: static;
+}
+
+/* Three small buttons fit one row under the card in the rail's width. */
+.detail-side-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.detail-side-links .ui-button {
+  padding-inline: var(--space-1);
+  font-size: var(--text-meta);
+}
+
+/* A place the visitor cannot see yet is filler text, blurred. */
+.sign-in-placeholder {
+  display: inline-block;
+}
+
+.sign-in-placeholder-filler {
+  filter: blur(calc(var(--glass-blur-focus) / 4));
+  user-select: none;
+}
+
 @media (max-width: 940px) {
   .detail-hero-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -6332,6 +6273,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 
   .detail-side {
+    position: static;
+    grid-row: 1;
+  }
+
+  .detail-side-stack {
     position: static;
     grid-row: 1;
   }
@@ -14755,11 +14701,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .detail-layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .detail-cta-rail {
-    position: static;
-    grid-row: 1;
   }
 
   .competition-grid,

@@ -1,0 +1,379 @@
+import type { ReactNode } from "react";
+import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
+import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
+import { formatAudienceLabels } from "@/lib/competitions/audiences";
+import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
+import { formatRupiah } from "@/lib/finance/payment-display";
+import { isPhysicalLocation } from "@/server/competitions/edit-classification";
+import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import type {
+  PublicRepostDetail,
+  PublicRepostTeaser,
+  RepostCategoryView,
+  RepostTeaserCategoryView,
+} from "@/server/reposts/repost-public-read";
+import type { HeroPoster } from "./detail-hero-poster";
+import {
+  detailLinimasaNodes,
+  getCompetitionPhaseDate,
+  holdsCabangWithDifferentCloses,
+  sideDateOf,
+  singleCabangKetentuanRows,
+  type FactCell,
+} from "./detail-hosted-parts";
+import { fixedDateLinimasaNodes, type LinimasaNode } from "./linimasa-nodes";
+import {
+  DateOrNotStated,
+  FEE_BASIS_TEXT,
+  FeeValue,
+  NOT_STATED_TEXT,
+  PAYMENT_OUTSIDE_NOTE,
+  formatCalendarDate,
+  moneyOrNotStated,
+} from "./repost-category-section";
+import { ExternalLink, REPOST_LABEL, lombaCloseHasTime } from "./repost-page-parts";
+import type { RepostTeaserCompetition } from "./repost-teaser";
+import { SignInPlaceholder } from "./sign-in-placeholder";
+import { formatTeamSizeText } from "./team-size-utils";
+
+type Row = { label: string; value: ReactNode };
+type Detail = PublicCompetitionDetail;
+type PosterSet = { posters: HeroPoster[]; tintSourcePath: string | null };
+
+const GRATIS_TEXT = "Gratis";
+const HEADLINES_WITHOUT_PAYMENT = [GRATIS_TEXT, NOT_STATED_TEXT, "Biaya tidak disebut"];
+
+const onlyCabangOf = <Category,>(categories: readonly Category[]): Category | null =>
+  categories.length === 1 ? (categories[0] ?? null) : null;
+
+const isTeamMode = (category: { mode: RepostTeaserCategoryView["mode"] }): boolean =>
+  category.mode === "team" || category.mode === "both";
+
+// ------------------------------------------------------------------------------------ Shared
+
+const sharedModeOf = (categories: readonly Pick<RepostTeaserCategoryView, "mode">[]) => {
+  const modes = new Set(categories.flatMap((category) => (category.mode ? [category.mode] : [])));
+  if (modes.size !== 1) return null;
+  return Array.from(modes)[0] ?? null;
+};
+
+/** The topic that colours the band: the first topic of the first cabang that has one. */
+export const bandTopicOf = (
+  categories: readonly Pick<RepostTeaserCategoryView, "topics">[],
+): RepostTeaserCategoryView["topics"][number] | undefined =>
+  categories.flatMap((category) => category.topics)[0];
+
+/** The band tags of a repost: Repost, each topic of its cabang once, and the mode they all share. */
+export const bandTagsOf = (
+  categories: readonly Pick<RepostTeaserCategoryView, "topics" | "mode">[],
+): string[] => {
+  const topics = Array.from(new Set(categories.flatMap((category) => category.topics)));
+  const topicTags = topics.map((topic) => getCompetitionTopicLabel(topic));
+  const sharedMode = sharedModeOf(categories);
+  const modeTags = sharedMode ? [getCompetitionModeLabel(sharedMode)] : [];
+  return [REPOST_LABEL, ...topicTags, ...modeTags];
+};
+
+/** The organiser logo for the band, none for the house workspace, which names no organiser. */
+export const bandLogoUrlOf = (
+  organizer: Pick<Detail["organizer"], "isHouseWorkspace" | "logoUrl">,
+) => (organizer.isHouseWorkspace ? null : organizer.logoUrl);
+
+const prizeTotalOf = (
+  categories: readonly Pick<RepostTeaserCategoryView, "prizeTotalAmount">[],
+): number | null => {
+  const stated = categories.flatMap((category) =>
+    category.prizeTotalAmount === null ? [] : [category.prizeTotalAmount],
+  );
+  if (stated.length === 0) return null;
+  return stated.reduce((sum, amount) => sum + amount, 0);
+};
+
+const feeHeadlineOf = (
+  facts: Detail["cabangFeeFacts"],
+  onlyCabang: Pick<RepostTeaserCategoryView, "feeBasis"> | null,
+): string => {
+  if (facts === null) return NOT_STATED_TEXT;
+  const headline = competitionCardFeeText({ kind: "cabang", ...facts });
+  if (!onlyCabang?.feeBasis) return headline;
+  return `${headline} ${FEE_BASIS_TEXT[onlyCabang.feeBasis]}`;
+};
+
+function FeeCell({ headline, waves }: { headline: string; waves: ReactNode }) {
+  const className = headline === GRATIS_TEXT ? "detail-fee-free" : "detail-fee-amount";
+  const isPaid = !HEADLINES_WITHOUT_PAYMENT.includes(headline);
+  return (
+    <div className="stack-xs">
+      <p className={className}>{headline}</p>
+      {waves}
+      {isPaid ? <p className="detail-rail-note">{PAYMENT_OUTSIDE_NOTE}</p> : null}
+    </div>
+  );
+}
+
+type FactParts = {
+  feeCell: ReactNode;
+  prizeTotal: number | null;
+  location: Detail["location"];
+  locationCity: string | null;
+  teamSizeValue: ReactNode | null;
+};
+
+const factCellsOf = (parts: FactParts): { main: FactCell[]; more: FactCell[] } => {
+  const main: FactCell[] = [
+    { label: "Biaya pendaftaran", value: parts.feeCell },
+    { label: "Total hadiah", value: moneyOrNotStated(parts.prizeTotal) },
+    { label: "Lokasi", value: getCompetitionLocationLabel(parts.location) || NOT_STATED_TEXT },
+  ];
+  const more: FactCell[] = [];
+  if (parts.teamSizeValue !== null) more.push({ label: "Ukuran tim", value: parts.teamSizeValue });
+  if (isPhysicalLocation(parts.location)) {
+    more.push({ label: "Kota", value: parts.locationCity || NOT_STATED_TEXT });
+  }
+  return { main, more };
+};
+
+const placeholderRow = (label: string): Row => ({ label, value: <SignInPlaceholder /> });
+
+const shareImagePathOf = (competitionId: string, imageId: string): string =>
+  `/api/v1/competitions/${competitionId}/share-image/${imageId}`;
+
+const blurredPosterPathOf = (competitionId: string, posterId: string): string =>
+  `/api/v1/competitions/${competitionId}/blurred-poster/${posterId}`;
+
+// ------------------------------------------------------------------------------ Signed in
+
+// A cabang with several price waves, or a price per person or per team, lists its waves under the
+// price so none of them is lost.
+const showsFeeWaves = (cabang: RepostCategoryView): boolean =>
+  cabang.feeState === "stated" && (cabang.feeWaves.length > 1 || Boolean(cabang.feeBasis));
+
+export const signedInFactCellsOf = (competition: Detail, repost: PublicRepostDetail) => {
+  const onlyCabang = onlyCabangOf(repost.categories);
+  const headline = feeHeadlineOf(competition.cabangFeeFacts, onlyCabang);
+  const waves =
+    onlyCabang && showsFeeWaves(onlyCabang) ? (
+      <FeeValue category={onlyCabang} kind="hosted" />
+    ) : null;
+  const teamSizeText = onlyCabang
+    ? formatTeamSizeText(onlyCabang.minTeamSize, onlyCabang.maxTeamSize)
+    : "";
+  return factCellsOf({
+    feeCell: <FeeCell headline={headline} waves={waves} />,
+    prizeTotal: prizeTotalOf(repost.categories),
+    location: competition.location,
+    locationCity: repost.locationCity,
+    teamSizeValue: onlyCabang && isTeamMode(onlyCabang) ? teamSizeText || NOT_STATED_TEXT : null,
+  });
+};
+
+export const signedInLinimasaNodesOf = (
+  competition: Detail,
+  repost: PublicRepostDetail,
+  now: Date,
+): LinimasaNode[] => detailLinimasaNodes({ ...competition, cabang: repost.categories }, now);
+
+export const signedInSideDateOf = (competition: Detail, repost: PublicRepostDetail, now: Date) => {
+  const withCabang = { ...competition, cabang: repost.categories };
+  const phaseDate = getCompetitionPhaseDate(competition.phase, withCabang, now);
+  const hasSeveralCloses = holdsCabangWithDifferentCloses(repost.categories);
+  return sideDateOf(withCabang, competition.phase, phaseDate, hasSeveralCloses);
+};
+
+const sourceLineOf = (repost: PublicRepostDetail): string => {
+  const platformOption = REPOST_SOURCE_PLATFORM_OPTIONS.find(
+    (option) => option.value === repost.sourcePlatform,
+  );
+  const platformLabel =
+    repost.sourcePlatform === "other" ? repost.sourcePlatformOther : platformOption?.label;
+  if (!platformLabel || !repost.sourceAccount || !repost.sourceTakenOn) return NOT_STATED_TEXT;
+  return `Info dari ${platformLabel} ${repost.sourceAccount}, diambil ${formatCalendarDate(repost.sourceTakenOn)}`;
+};
+
+function ContactsValue({ contacts }: { contacts: PublicRepostDetail["contacts"] }) {
+  if (contacts.length === 0) return <>{NOT_STATED_TEXT}</>;
+  return (
+    <ul className="stack-xs">
+      {contacts.map((contact, index) => (
+        <li key={index}>
+          <strong>{contact.name}</strong>
+          {contact.roleLabel ? ` · ${contact.roleLabel}` : null}
+          {contact.phone ? ` · ${contact.phone}` : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export const signedInKetentuanRowsOf = (repost: PublicRepostDetail): Row[] => {
+  const onlyCabang = onlyCabangOf(repost.categories);
+  const rows: Row[] = [];
+  if (onlyCabang) {
+    rows.push(...singleCabangKetentuanRows(onlyCabang));
+    if (onlyCabang.description) {
+      rows.push({ label: "Deskripsi cabang", value: onlyCabang.description });
+    }
+  }
+  rows.push(
+    {
+      label: "Situs penyelenggara",
+      value: (
+        <ExternalLink href={repost.organizerWebsiteUrl}>Buka situs penyelenggara</ExternalLink>
+      ),
+    },
+    { label: "Sumber info", value: sourceLineOf(repost) },
+    {
+      label: "Tautan unggahan asli",
+      value: <ExternalLink href={repost.originalPostUrl}>Buka unggahan asli</ExternalLink>,
+    },
+    {
+      label: "Buku panduan",
+      value: <ExternalLink href={repost.guidebookUrl}>Buka buku panduan</ExternalLink>,
+    },
+    { label: "Kontak", value: <ContactsValue contacts={repost.contacts} /> },
+  );
+  return rows;
+};
+
+export const signedInHeroPostersOf = (
+  competition: Detail,
+  repost: PublicRepostDetail,
+): PosterSet => {
+  const posters = repost.images.flatMap((image) =>
+    image.previewUrl ? [{ id: image.id, url: image.previewUrl, number: image.position + 1 }] : [],
+  );
+  const [first] = posters;
+  const tintSourcePath = first ? shareImagePathOf(competition.id, first.id) : null;
+  return { posters, tintSourcePath };
+};
+
+// ----------------------------------------------------------------------------- Signed out
+
+export const signedOutFactCellsOf = (
+  competition: RepostTeaserCompetition,
+  teaser: PublicRepostTeaser,
+) => {
+  const onlyCabang = onlyCabangOf(teaser.categories);
+  const headline = feeHeadlineOf(competition.cabangFeeFacts, onlyCabang);
+  const waves = onlyCabang?.feeState === "stated" ? <SignInPlaceholder /> : null;
+  return factCellsOf({
+    feeCell: <FeeCell headline={headline} waves={waves} />,
+    prizeTotal: prizeTotalOf(teaser.categories),
+    location: competition.location,
+    locationCity: teaser.locationCity,
+    teamSizeValue: onlyCabang && isTeamMode(onlyCabang) ? <SignInPlaceholder /> : null,
+  });
+};
+
+const isoOf = (date: Date | null): string | null => (date ? date.toISOString() : null);
+
+export const signedOutLinimasaNodesOf = (
+  competition: RepostTeaserCompetition,
+  teaser: PublicRepostTeaser,
+  now: Date,
+): LinimasaNode[] => {
+  const nodes = fixedDateLinimasaNodes(
+    {
+      registrationStartAt: isoOf(competition.registrationStartAt),
+      registrationEndAt: isoOf(competition.registrationEndAt),
+      eventStartAt: isoOf(competition.eventStartAt),
+      eventEndAt: isoOf(competition.eventEndAt),
+      resultAnnouncementAt: null,
+    },
+    now.toISOString(),
+  );
+  const closeAt = competition.registrationEndAt;
+  if (closeAt === null) return nodes;
+  const closeHasTime = lombaCloseHasTime(closeAt, teaser.categories);
+  return nodes.map((node) =>
+    node.key === "registration-close" ? { ...node, hasTime: closeHasTime } : node,
+  );
+};
+
+export const signedOutSideDateOf = (competition: RepostTeaserCompetition, now: Date) => {
+  const datesOnly = {
+    registrationStartAt: competition.registrationStartAt,
+    registrationEndAt: competition.registrationEndAt,
+    eventStartAt: competition.eventStartAt,
+    eventEndAt: competition.eventEndAt,
+    resultAnnouncementAt: null,
+    cancelledAt: null,
+    cabang: [],
+  };
+  const phaseDate = getCompetitionPhaseDate(competition.phase, datesOnly, now);
+  return sideDateOf(datesOnly, competition.phase, phaseDate, false);
+};
+
+export const signedOutKetentuanRowsOf = (teaser: PublicRepostTeaser): Row[] => {
+  const onlyCabang = onlyCabangOf(teaser.categories);
+  const rows: Row[] = [];
+  if (onlyCabang) {
+    rows.push(
+      { label: "Peserta", value: formatAudienceLabels(onlyCabang.audience) || NOT_STATED_TEXT },
+      placeholderRow("Batas pengumpulan karya"),
+    );
+  }
+  rows.push(
+    placeholderRow("Situs penyelenggara"),
+    placeholderRow("Sumber info"),
+    placeholderRow("Tautan unggahan asli"),
+    placeholderRow("Buku panduan"),
+    placeholderRow("Kontak"),
+  );
+  return rows;
+};
+
+const todayFeeText = (category: RepostTeaserCategoryView): string => {
+  if (category.feeState === "free") return GRATIS_TEXT;
+  if (category.feeState !== "stated" || category.todayPrice === null) return NOT_STATED_TEXT;
+  const priceText = formatRupiah(category.todayPrice, "IDR");
+  return category.feeBasis ? `${priceText} ${FEE_BASIS_TEXT[category.feeBasis]}` : priceText;
+};
+
+/** The rows of one cabang tab for a visitor who is not signed in, as the repost rows with places blurred. */
+export const signedOutCabangTabRowsOf = (
+  category: RepostTeaserCategoryView,
+  closeBadge: ReactNode,
+): Row[] => {
+  const topicText = category.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
+  const rows: Row[] = [
+    {
+      label: "Pendaftaran ditutup",
+      value: (
+        <>
+          <DateOrNotStated
+            at={category.registrationEndAt}
+            hasTime={category.registrationEndHasTime}
+          />
+          {closeBadge}
+        </>
+      ),
+    },
+    placeholderRow("Batas pengumpulan karya"),
+    { label: "Peserta", value: formatAudienceLabels(category.audience) || NOT_STATED_TEXT },
+    {
+      label: "Jenis",
+      value: category.mode ? getCompetitionModeLabel(category.mode) : NOT_STATED_TEXT,
+    },
+  ];
+  if (isTeamMode(category)) rows.push(placeholderRow("Ukuran tim"));
+  rows.push(
+    { label: "Biaya", value: todayFeeText(category) },
+    { label: "Total hadiah", value: moneyOrNotStated(category.prizeTotalAmount) },
+    placeholderRow("Hadiah juara 1"),
+    { label: "Topik", value: topicText || NOT_STATED_TEXT },
+    placeholderRow("Deskripsi"),
+  );
+  return rows;
+};
+
+export const signedOutHeroPostersOf = (
+  competition: RepostTeaserCompetition,
+  teaser: PublicRepostTeaser,
+): PosterSet => {
+  if (teaser.firstPosterId === null) return { posters: [], tintSourcePath: null };
+  const url = blurredPosterPathOf(competition.id, teaser.firstPosterId);
+  return { posters: [{ id: teaser.firstPosterId, url, number: 1 }], tintSourcePath: url };
+};

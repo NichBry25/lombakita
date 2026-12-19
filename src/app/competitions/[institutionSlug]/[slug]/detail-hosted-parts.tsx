@@ -10,7 +10,7 @@ import {
 } from "@/lib/competitions/competition-phase";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
-import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
+import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { DetailPrizeCards } from "./detail-prize-cards";
 import { LINIMASA_LABELS, type LinimasaNode } from "./linimasa-nodes";
 import {
@@ -19,6 +19,7 @@ import {
   CancelledBadge,
   NOT_STATED_TEXT,
   WinnerList,
+  type CategoryKind,
 } from "./repost-category-section";
 
 type Detail = PublicCompetitionDetail;
@@ -139,6 +140,36 @@ export const earliestCloseAhead = (cabang: CabangCloses, now: Date): Date | null
 export const holdsCabangWithDifferentCloses = (cabang: CabangCloses): boolean =>
   new Set(closesOfOpenCabang(cabang).map((close) => close.getTime())).size >= 2;
 
+const isRegistrationOpenPhase = (phase: CompetitionPhase): boolean =>
+  phase === "registration_open" || phase === "registration_closing";
+
+export function getCompetitionPhaseDate(
+  phase: CompetitionPhase,
+  competition: Pick<
+    PublicCompetitionDetail,
+    | "registrationStartAt"
+    | "registrationEndAt"
+    | "eventStartAt"
+    | "eventEndAt"
+    | "resultAnnouncementAt"
+    | "cancelledAt"
+    | "cabang"
+  >,
+  now: Date,
+) {
+  if (phase === "cancelled") return competition.cancelledAt;
+  if (phase === "upcoming") return competition.registrationStartAt;
+  if (isRegistrationOpenPhase(phase)) {
+    return earliestCloseAhead(competition.cabang, now) ?? competition.registrationEndAt;
+  }
+  if (phase === "registration_closed") return competition.registrationEndAt;
+  if (phase === "in_progress") return competition.eventStartAt;
+  if (phase === "awaiting_results" || phase === "results_overdue") {
+    return resolveResultAnnouncement(competition).at;
+  }
+  return competition.resultAnnouncementAt ?? competition.eventEndAt;
+}
+
 /** The Linimasa of a competition as its public page shows it, the nearest close included. */
 export const detailLinimasaNodes = (competition: Detail, now: Date): LinimasaNode[] => {
   const nearestClose = holdsCabangWithDifferentCloses(competition.cabang)
@@ -214,17 +245,19 @@ function CabangPanel({
   isLombaClosed,
   now,
   winners,
+  kind,
 }: {
   cabang: RepostCategoryView;
   isLombaClosed: boolean;
   now: Date;
   winners: PublicWinnerLine[];
+  kind: CategoryKind;
 }) {
   const closeBadge = cabangCloseBadgeOf(cabang, isLombaClosed, now);
   return (
     <div className="stack-md">
       {cabang.cancelledAt !== null ? <CancelledBadge /> : null}
-      <DetailList rows={buildCategoryRows(cabang, closeBadge, "hosted")} />
+      <DetailList rows={buildCategoryRows(cabang, closeBadge, kind)} />
       {cabang.prizes.length > 0 ? (
         <div className="stack-sm">
           <h3 className="detail-subheading">Hadiah</h3>
@@ -241,19 +274,11 @@ function CabangPanel({
   );
 }
 
-/** Cabang lomba of a competition with several: one tab per cabang, so they do not stack up. */
-export function CabangLombaTabs({
-  cabang,
-  isLombaClosed,
-  now,
-  winnerLinesByCategoryId,
-}: {
-  cabang: RepostCategoryView[];
-  isLombaClosed: boolean;
-  now: Date;
-  winnerLinesByCategoryId: Record<string, PublicWinnerLine[]>;
-}) {
-  const [first] = cabang;
+type CabangTab = { id: string; label: string; panel: ReactNode };
+
+/** The Cabang lomba heading over one tab per cabang, so several cabang do not stack up. */
+export function CabangTabsSection({ tabs }: { tabs: CabangTab[] }) {
+  const [first] = tabs;
   if (!first) return null;
   return (
     <section className="stack-md" aria-labelledby="cabang-heading">
@@ -265,19 +290,52 @@ export function CabangLombaTabs({
         queryKey="cabang"
         selectedId={first.id}
         keepsHiddenPanels
-        tabs={cabang.map((entry) => ({
-          id: entry.id,
-          label: entry.title,
-          panel: (
-            <CabangPanel
-              cabang={entry}
-              isLombaClosed={isLombaClosed}
-              now={now}
-              winners={winnerLinesByCategoryId[entry.id] ?? []}
-            />
-          ),
-        }))}
+        tabs={tabs}
       />
+    </section>
+  );
+}
+
+/** Cabang lomba of a competition with several: one tab per cabang, so they do not stack up. */
+export function CabangLombaTabs({
+  cabang,
+  isLombaClosed,
+  now,
+  winnerLinesByCategoryId,
+  kind = "hosted",
+}: {
+  cabang: RepostCategoryView[];
+  isLombaClosed: boolean;
+  now: Date;
+  winnerLinesByCategoryId: Record<string, PublicWinnerLine[]>;
+  kind?: CategoryKind;
+}) {
+  const tabs = cabang.map((entry) => ({
+    id: entry.id,
+    label: entry.title,
+    panel: (
+      <CabangPanel
+        cabang={entry}
+        isLombaClosed={isLombaClosed}
+        now={now}
+        winners={winnerLinesByCategoryId[entry.id] ?? []}
+        kind={kind}
+      />
+    ),
+  }));
+  return <CabangTabsSection tabs={tabs} />;
+}
+
+// -------------------------------------------------------------------------------- Prize section
+
+/** The Hadiah heading over the prize cards. */
+export function PrizesSection({ prizes }: { prizes: PublicPrizeView[] }) {
+  return (
+    <section className="stack-md" aria-labelledby="prizes-heading">
+      <h2 id="prizes-heading" className="section-title">
+        Hadiah
+      </h2>
+      <DetailPrizeCards prizes={prizes} />
     </section>
   );
 }
@@ -286,7 +344,9 @@ export function CabangLombaTabs({
 
 type SideDate = { label: string; at: Date | null; hasTime: boolean };
 
-const resultSideDateOf = (competition: Detail): SideDate => {
+type SideDateSource = Pick<Detail, "resultAnnouncementAt" | "eventEndAt">;
+
+const resultSideDateOf = (competition: SideDateSource): SideDate => {
   const announcement = resolveResultAnnouncement(competition);
   // A date the organizer typed is a commitment; one inferred from the event end is an estimate.
   const label = announcement.source === "declared" ? "Pengumuman hasil" : "Perkiraan hasil";
@@ -298,7 +358,7 @@ const closeLabelOf = (hasSeveralCloses: boolean): string =>
 
 /** The one date the side card leads with, by where the competition is in its lifecycle. */
 export function sideDateOf(
-  competition: Detail,
+  competition: SideDateSource,
   phase: CompetitionPhase,
   phaseDate: Date | string | null,
   hasSeveralCloses: boolean,
