@@ -1531,17 +1531,13 @@ const main = async (): Promise<void> => {
     };
 
     // The group links candidate A's running competition sends its confirmed participants: one
-    // address alone and one with a description. A second run finds the links already there and
-    // writes them again.
-    await sql`
-      DELETE FROM competition_category_group_links
-      WHERE category_id = ${cabangOf("seed-comp-inprogress")}
-    `;
+    // address alone and one with a description. A second run writes the same two links again.
     await sql`
       INSERT INTO competition_category_group_links (category_id, position, url, description)
       VALUES
         (${cabangOf("seed-comp-inprogress")}, 0, 'https://chat.whatsapp.com/SeedGrupPesertaUji', NULL),
         (${cabangOf("seed-comp-inprogress")}, 1, 'https://t.me/SeedPengumumanUji', 'Kanal pengumuman')
+      ON CONFLICT (category_id, position) DO UPDATE SET url = excluded.url, description = excluded.description
     `;
 
     // Flagship extras: prizes and rounds.
