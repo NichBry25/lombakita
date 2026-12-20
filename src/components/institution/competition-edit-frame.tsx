@@ -321,7 +321,7 @@ export function EditBarLeaveControl({
     return (
       <Link href={href} className="edit-bar-leave">
         {mark}
-        {label}
+        <span className="edit-bar-leave-label">{label}</span>
       </Link>
     );
   }
@@ -334,7 +334,7 @@ export function EditBarLeaveControl({
       aria-busy={loading ? true : undefined}
     >
       {mark}
-      {label}
+      <span className="edit-bar-leave-label">{label}</span>
     </button>
   );
 }

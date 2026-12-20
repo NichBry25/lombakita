@@ -1179,6 +1179,16 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(barControls).toEqual([door, "Kembali", "Lanjut"]);
   });
 
+  it("keeps the leave control's words as its accessible name inside the label span", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(2));
+
+    const leave = await screen.findByRole("button", { name: "Simpan dan keluar" });
+    const label = leave.querySelector(".edit-bar-leave-label");
+    expect(label?.textContent).toBe("Simpan dan keluar");
+  });
+
   it("keeps the bar to the door and Lanjut when a date is out of order, and focuses the field", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
