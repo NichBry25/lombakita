@@ -825,6 +825,7 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
         { id: biologiId, ...newCabang("Biologi Baru"), ...OUTDATED_EDITOR_CABANG_FIELDS },
       ]);
 
+      expect(answer.status).toBe(400);
       const [stored] = await tx
         .select({ title: competitionCategories.title })
         .from(competitionCategories)
