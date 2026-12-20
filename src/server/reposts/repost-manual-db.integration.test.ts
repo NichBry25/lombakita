@@ -29,6 +29,8 @@ const routeState = vi.hoisted(() => ({
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   deletedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
+  viewerSession: null as unknown,
+  presignGet: vi.fn(async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -44,7 +46,10 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
-  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  generatePresignedGetUrl: routeState.presignGet,
+  // Every stored object here is a PNG by its first bytes.
+  readObjectHead: async () =>
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]),
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   deleteObject: async (fileKey: string) => {
     routeState.deletedKeys.push(fileKey);
@@ -64,6 +69,7 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 
 vi.mock("@/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  getCurrentSession: async () => routeState.viewerSession,
   requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
     if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
     const session = {
@@ -110,11 +116,13 @@ import { POST as attachImageRoute } from "@/app/api/v1/reposts/[competitionId]/i
 import { PUT as reorderImagesRoute } from "@/app/api/v1/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/[imageId]/route";
 import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
+import { GET as posterRoute } from "@/app/api/v1/competitions/[competitionId]/poster/[imageId]/route";
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
+import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { getPublicRepostDetail } from "@/server/reposts/repost-public-read";
 import {
@@ -162,6 +170,7 @@ beforeEach(() => {
   routeState.storedObjects.clear();
   routeState.deletedKeys.length = 0;
   routeState.windowCounts.clear();
+  routeState.viewerSession = null;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -1518,6 +1527,60 @@ describeDb("the address of a draft (real database)", () => {
       expect(refused.status).toBe(400);
       expect(refused.body.error.details.fields).toEqual(["title"]);
       expect(await slugOf(tx, draftId)).toBe(before);
+    });
+  });
+});
+
+const getPoster = async (competitionId: string, imageId: string): Promise<Response> => {
+  routeState.presignGet.mockClear();
+  return posterRoute(
+    new Request(`http://localhost/api/v1/competitions/${competitionId}/poster/${imageId}`),
+    { params: Promise.resolve({ competitionId, imageId }) },
+  );
+};
+
+const expectPosterRefused = async (response: Response): Promise<void> => {
+  expect(response.status).toBe(404);
+  expect(await response.text()).toBe("Poster tidak ditemukan.");
+  expect(routeState.presignGet).not.toHaveBeenCalled();
+};
+
+describeDb("the poster route of a manual repost (real database)", () => {
+  it("opens a manual repost poster only for a signed-in viewer who is not suspended", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId, imageIds } = await createPublishedBase();
+      const imageId = imageIds[1]!;
+      const [row] = await tx
+        .select({ r2Key: schema.competitionImages.r2Key })
+        .from(schema.competitionImages)
+        .where(eq(schema.competitionImages.id, imageId));
+      const r2Key = row!.r2Key;
+
+      routeState.viewerSession = null;
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+
+      routeState.viewerSession = {
+        user: { id: randomUUID(), role: "candidate", suspendedAt: "2026-12-10T00:00:00.000Z" },
+      };
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+
+      routeState.viewerSession = { user: { id: randomUUID(), role: "candidate" } };
+      const opened = await getPoster(competitionId, imageId);
+
+      expect(opened.status).toBe(302);
+      expect(opened.headers.get("Location")).toBe(`https://r2.test/get/${r2Key}?signed=1`);
+      expect(opened.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(routeState.presignGet.mock.calls).toEqual([
+        [
+          r2Key,
+          300,
+          {
+            responseContentType: "image/png",
+            responseContentDisposition: buildContentDisposition("inline", "poster-2.png"),
+          },
+        ],
+      ]);
     });
   });
 });

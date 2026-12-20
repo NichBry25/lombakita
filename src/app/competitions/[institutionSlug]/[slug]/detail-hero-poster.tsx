@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Icon, IconButton } from "@/components/ui";
-import { useModal } from "@/components/ui/primitives";
+import type { CSSProperties } from "react";
+import { Icon, IconButtonLink, MenuButton } from "@/components/ui";
 import {
   buildTileLayout,
   isFillMotif,
@@ -11,62 +10,7 @@ import {
 } from "@/components/home/memphis-hero-art";
 import { usePosterTint } from "./poster-tint";
 
-export type HeroPoster = { id: string; url: string; number: number };
-
-function PosterViewer({
-  title,
-  posters,
-  startIndex,
-  onClose,
-}: {
-  title: string;
-  posters: HeroPoster[];
-  startIndex: number;
-  onClose: () => void;
-}) {
-  const [index, setIndex] = useState(startIndex);
-  const poster = posters[index] ?? posters[0]!;
-  const hasSeveral = posters.length > 1;
-  const showPrevious = () => setIndex((current) => (current - 1 + posters.length) % posters.length);
-  const showNext = () => setIndex((current) => (current + 1) % posters.length);
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!hasSeveral) return;
-    if (event.key === "ArrowLeft") showPrevious();
-    if (event.key === "ArrowRight") showNext();
-  };
-
-  return (
-    <div className="poster-viewer" onKeyDown={handleKeyDown}>
-      <div className="poster-viewer-header">
-        <p className="poster-viewer-title">
-          {hasSeveral ? `Poster ${index + 1} dari ${posters.length}` : "Poster"}
-        </p>
-        <IconButton icon="close" variant="plain" label="Tutup" onClick={onClose} />
-      </div>
-      <div className="poster-viewer-stage">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={poster.url} alt={`Poster ${title} ${poster.number}`} />
-      </div>
-      {hasSeveral ? (
-        <div className="poster-viewer-nav">
-          <IconButton
-            icon="arrow-left"
-            variant="outline"
-            label="Poster sebelumnya"
-            onClick={showPrevious}
-          />
-          <IconButton
-            icon="arrow-right"
-            variant="outline"
-            label="Poster berikutnya"
-            onClick={showNext}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
-}
+export type HeroPoster = { id: string; url: string; number: number; viewPath: string | null };
 
 // The poster card is 4:5, so its art is four tiles across and five down.
 const POSTER_ART_SHAPE = { columns: 4, rows: 5 };
@@ -143,34 +87,56 @@ function EmptyPosterCard({ title }: { title: string }) {
   );
 }
 
-// The button on the poster that opens every poster full size in the shared pop-up.
-function OpenPosterViewerButton({ title, posters }: { title: string; posters: HeroPoster[] }) {
-  const { openModal, closeModal } = useModal();
-  const openViewer = () => {
-    openModal({
-      title: `Poster ${title}`,
-      fullHeight: true,
-      actions: [],
-      body: <PosterViewer title={title} posters={posters} startIndex={0} onClose={closeModal} />,
-    });
-  };
+type ViewablePoster = { number: number; viewPath: string };
+
+const viewablePostersOf = (posters: HeroPoster[]): ViewablePoster[] =>
+  posters.flatMap((poster) =>
+    poster.viewPath === null ? [] : [{ number: poster.number, viewPath: poster.viewPath }],
+  );
+
+// Called inside the click, because a browser may block a tab opened later.
+const openPosterInNewTab = (viewPath: string): void => {
+  window.open(viewPath, "_blank", "noopener,noreferrer");
+};
+
+// Opens a poster whole in the browser's own viewer in a new tab: one poster through a link,
+// several through a menu with one item each. The link is never prefetched, because a prefetch
+// would sign a storage address on every page view.
+function OpenPosterControl({ posters }: { posters: ViewablePoster[] }) {
+  const [only] = posters;
+  if (posters.length === 1 && only) {
+    return (
+      <IconButtonLink
+        href={only.viewPath}
+        target="_blank"
+        rel="noopener noreferrer"
+        prefetch={false}
+        icon="expand"
+        variant="fill"
+        className="detail-poster-expand"
+        label="Lihat poster"
+      />
+    );
+  }
+  const items = posters.map((poster) => ({
+    key: `poster-${poster.number}`,
+    label: `Poster ${poster.number}`,
+    onSelect: () => openPosterInNewTab(poster.viewPath),
+  }));
   return (
-    <IconButton
-      icon="expand"
-      variant="fill"
-      className="detail-poster-expand"
-      label="Lihat poster"
-      onClick={openViewer}
-    />
+    <span className="detail-poster-expand">
+      <MenuButton label="Lihat poster" icon="expand" iconVariant="fill" items={items} />
+    </span>
   );
 }
 
 /**
- * The poster of the detail hero: the first poster, a button that opens every poster full size,
- * and the blob behind it in the poster's main colour. `tintSourcePath` is an address of this site
- * serving the first poster, read in the browser for that colour. Without it, or while it is read,
- * the blob keeps the colour of the competition's topic. `blurredPosterAlt` marks the poster as the
- * blurred copy: the card then carries that alt and no full-size viewer or count.
+ * The poster of the detail hero: the first poster, a control that opens each poster whole in a
+ * new tab, and the blob behind it in the poster's main colour. `tintSourcePath` is an address of
+ * this site serving the first poster, read in the browser for that colour. Without it, or while
+ * it is read, the blob keeps the colour of the competition's topic. `blurredPosterAlt` marks the
+ * poster as the blurred copy: the card then carries that alt and no control or count. A poster
+ * with no `viewPath` also leaves the control out.
  */
 export function DetailHeroPoster({
   title,
@@ -186,6 +152,7 @@ export function DetailHeroPoster({
   const tint = usePosterTint(tintSourcePath);
   const [first] = posters;
   const isBlurred = blurredPosterAlt !== undefined;
+  const viewablePosters = viewablePostersOf(posters);
   const tintStyle = tint ? ({ "--poster-tint": tint } as CSSProperties) : undefined;
 
   return (
@@ -200,7 +167,9 @@ export function DetailHeroPoster({
               {posters.length > 1 ? (
                 <span className="detail-poster-count data-text">{`${posters.length} poster`}</span>
               ) : null}
-              <OpenPosterViewerButton title={title} posters={posters} />
+              {viewablePosters.length === posters.length ? (
+                <OpenPosterControl posters={viewablePosters} />
+              ) : null}
             </>
           )}
         </figure>

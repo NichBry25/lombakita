@@ -6,6 +6,10 @@
 // planted directly are the accounts, the workspace and the published hosted competition, which no
 // create path here reaches. Storage is replaced at its own module and holds real images built with
 // sharp. Every test runs in a transaction that is rolled back.
+//
+// The poster route is tested here too, on the same rows. Its tests also plant what no route in
+// this file reaches (a hosted status, deletion or freeze, and a workspace suspension), each where
+// it is planted.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, asc, eq } from "drizzle-orm";
@@ -17,6 +21,7 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
+import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 
 const routeState = vi.hoisted(() => ({
@@ -24,6 +29,10 @@ const routeState = vi.hoisted(() => ({
   actorUserId: null as string | null,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   objectBytes: new Map<string, Uint8Array>(),
+  viewerSession: null as unknown,
+  sessionReads: 0,
+  r2Available: true,
+  presignGet: vi.fn(async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -37,9 +46,9 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 });
 
 vi.mock("@/server/storage/r2.client", () => ({
-  isR2Available: () => true,
+  isR2Available: () => routeState.r2Available,
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
-  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  generatePresignedGetUrl: routeState.presignGet,
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   readObjectHead: async (fileKey: string) =>
     routeState.objectBytes.get(fileKey) ?? new Uint8Array(0),
@@ -53,6 +62,10 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 
 vi.mock("@/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  getCurrentSession: async () => {
+    routeState.sessionReads += 1;
+    return routeState.viewerSession;
+  },
   requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
     if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
     const session = {
@@ -78,6 +91,7 @@ import { POST as hostedAttachImageRoute } from "@/app/api/v1/competitions/[compe
 import { DELETE as hostedRemoveImageRoute } from "@/app/api/v1/competitions/[competitionId]/images/[imageId]/route";
 import { GET as shareImageRoute } from "@/app/api/v1/competitions/[competitionId]/share-image/[imageId]/route";
 import { GET as blurredPosterRoute } from "@/app/api/v1/competitions/[competitionId]/blurred-poster/[imageId]/route";
+import { GET as posterRoute } from "@/app/api/v1/competitions/[competitionId]/poster/[imageId]/route";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -110,6 +124,9 @@ beforeEach(() => {
   routeState.actorUserId = null;
   routeState.storedObjects.clear();
   routeState.objectBytes.clear();
+  routeState.viewerSession = null;
+  routeState.sessionReads = 0;
+  routeState.r2Available = true;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -352,6 +369,92 @@ const expectNotFoundWithNoBody = async (response: Response): Promise<void> => {
   expect(response.status).toBe(404);
   expect((await response.arrayBuffer()).byteLength).toBe(0);
 };
+
+// ── The poster route ─────────────────────────────────────────────────────────────────────────
+
+// The attach and publish routes sign preview addresses too, so the counts start at the request.
+const getPoster = async (competitionId: string, imageId: string): Promise<Response> => {
+  routeState.presignGet.mockClear();
+  routeState.sessionReads = 0;
+  return posterRoute(
+    new Request(`http://localhost/api/v1/competitions/${competitionId}/poster/${imageId}`),
+    { params: Promise.resolve({ competitionId, imageId }) },
+  );
+};
+
+const r2KeyOf = async (imageId: string): Promise<string> => {
+  const [row] = await routeState
+    .transaction!.select({ r2Key: schema.competitionImages.r2Key })
+    .from(schema.competitionImages)
+    .where(eq(schema.competitionImages.id, imageId));
+  if (!row) throw new Error("No image row");
+  return row.r2Key;
+};
+
+// A signed-in viewer. Whether the account is suspended is all a repost poster reads.
+const stageViewer = (options: { suspended: boolean }): void => {
+  routeState.viewerSession = {
+    user: {
+      id: randomUUID(),
+      role: "candidate",
+      ...(options.suspended ? { suspendedAt: "2026-12-10T00:00:00.000Z" } : {}),
+    },
+  };
+};
+
+const expectPosterOpened = async (
+  response: Response,
+  imageId: string,
+  expected: { contentType: string; fileName: string },
+): Promise<void> => {
+  const r2Key = await r2KeyOf(imageId);
+  expect(response.status).toBe(302);
+  expect(response.headers.get("Location")).toBe(`https://r2.test/get/${r2Key}?signed=1`);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(routeState.presignGet.mock.calls).toEqual([
+    [
+      r2Key,
+      300,
+      {
+        responseContentType: expected.contentType,
+        responseContentDisposition: buildContentDisposition("inline", expected.fileName),
+      },
+    ],
+  ]);
+};
+
+const expectPosterRefused = async (response: Response): Promise<void> => {
+  expect(response.status).toBe(404);
+  expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await response.text()).toBe("Poster tidak ditemukan.");
+  expect(routeState.presignGet).not.toHaveBeenCalled();
+};
+
+const coloredJpeg = async (width: number, height: number): Promise<Uint8Array> => {
+  const jpeg = await sharp({
+    create: { width, height, channels: 3, background: { r: 200, g: 80, b: 40 } },
+  })
+    .jpeg()
+    .toBuffer();
+  return new Uint8Array(jpeg);
+};
+
+// The PDF signature, then zeros.
+const PDF_BYTES = new Uint8Array([
+  0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0, 0, 0, 0, 0, 0, 0,
+]);
+
+// Planted directly: no route in this file sets a hosted competition back, deletes or freezes it.
+const setHostedRow = async (
+  tx: Database,
+  competitionId: string,
+  values: Partial<typeof schema.competitions.$inferInsert>,
+): Promise<void> => {
+  await tx.update(schema.competitions).set(values).where(eq(schema.competitions.id, competitionId));
+};
+
+const PNG_OPENED = { contentType: "image/png", fileName: "poster-1.png" };
 
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
@@ -724,6 +827,216 @@ describeDb("the share image of a hosted competition", () => {
       expect(removed.status).toBe(200);
 
       await expectNotFoundWithNoBody(await getShareImage(competitionId, firstId));
+    });
+  });
+});
+
+describeDb("the poster route of a hosted competition (real database)", () => {
+  it("opens each poster signed out with the type its bytes show, and reads no session", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const firstId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      // Stored under a PNG upload grant, so its type can only come from its bytes.
+      const secondId = await attachHostedPoster(competitionId, await coloredJpeg(1200, 1500));
+
+      const first = await getPoster(competitionId, firstId);
+      await expectPosterOpened(first, firstId, PNG_OPENED);
+      expect(routeState.sessionReads).toBe(0);
+
+      const second = await getPoster(competitionId, secondId);
+      await expectPosterOpened(second, secondId, {
+        contentType: "image/jpeg",
+        fileName: "poster-2.jpg",
+      });
+      expect(routeState.sessionReads).toBe(0);
+    });
+  });
+
+  it.each([{ status: "draft" as const }, { status: "archived" as const }])(
+    "refuses a hosted competition set to $status, whose poster opened while published",
+    async ({ status }) => {
+      await inRollback(async (tx) => {
+        const competitionId = await stageHostedCompetition(tx);
+        const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+        await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+        await setHostedRow(tx, competitionId, { status });
+
+        await expectPosterRefused(await getPoster(competitionId, imageId));
+      });
+    },
+  );
+
+  it("refuses a deleted hosted competition, whose poster opened before", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      await setHostedRow(tx, competitionId, { deletedAt: new Date() });
+
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+    });
+  });
+
+  it("opens the poster of a frozen hosted competition, whose page stays reachable", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+
+      await setHostedRow(tx, competitionId, {
+        frozenAt: new Date(),
+        frozenReason: "Uji pembekuan.",
+      });
+
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+    });
+  });
+
+  it("refuses another institution's poster under this competition's id, and opens it under its own", async () => {
+    await inRollback(async (tx) => {
+      const ownId = await stageHostedCompetition(tx);
+      const otherId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(otherId, await coloredPng(1200, 1500));
+
+      await expectPosterRefused(await getPoster(ownId, imageId));
+      await expectPosterOpened(await getPoster(otherId, imageId), imageId, PNG_OPENED);
+    });
+  });
+
+  it("refuses a poster whose stored object is missing, and opens it while stored", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      const r2Key = await r2KeyOf(imageId);
+      routeState.storedObjects.delete(r2Key);
+      routeState.objectBytes.delete(r2Key);
+
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+    });
+  });
+
+  it("refuses every poster while storage is off, and opens it while on", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      routeState.r2Available = false;
+
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+    });
+  });
+});
+
+describeDb("the poster route of a staff repost (real database)", () => {
+  it("opens a poster only for a signed-in viewer who is not suspended", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(1400, 900));
+      const secondId = await attachThrough(
+        STAFF_ROUTES,
+        competitionId,
+        await coloredPng(900, 1400),
+      );
+      await publishRepost(competitionId);
+
+      await expectPosterRefused(await getPoster(competitionId, secondId));
+      expect(routeState.sessionReads).toBe(1);
+
+      stageViewer({ suspended: true });
+      await expectPosterRefused(await getPoster(competitionId, secondId));
+
+      stageViewer({ suspended: false });
+      await expectPosterOpened(await getPoster(competitionId, secondId), secondId, {
+        contentType: "image/png",
+        fileName: "poster-2.png",
+      });
+    });
+  });
+
+  it("refuses a taken-down repost, whose poster opened before", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(1400, 900));
+      await publishRepost(competitionId);
+      const imageId = await firstImageIdOf(competitionId);
+      stageViewer({ suspended: false });
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      const taken = await replyOf(
+        await takedownRoute(
+          jsonRequest("POST", { reason: "Lomba dibatalkan." }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(taken.status).toBe(200);
+
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+    });
+  });
+
+  it("refuses the repost of a suspended workspace, whose poster opened before", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(1400, 900));
+      await publishRepost(competitionId);
+      const imageId = await firstImageIdOf(competitionId);
+      stageViewer({ suspended: false });
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+      // Planted directly: no route in this file suspends a workspace.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, await houseWorkspaceIdOf(tx)));
+
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+    });
+  });
+
+  it("refuses a draft and a deleted draft, and opens the poster once published", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      stageViewer({ suspended: false });
+      const draftId = await createDraft();
+      await attachPoster(draftId, await coloredPng(1400, 900));
+      const draftImageId = await firstImageIdOf(draftId);
+
+      const deletedId = await createDraft();
+      await attachPoster(deletedId, await coloredPng(1400, 900));
+      const deletedImageId = await firstImageIdOf(deletedId);
+      const deleted = await replyOf(await deleteRoute(jsonRequest("DELETE"), paramsOf(deletedId)));
+      expect(deleted.status).toBe(200);
+
+      await expectPosterRefused(await getPoster(draftId, draftImageId));
+      await expectPosterRefused(await getPoster(deletedId, deletedImageId));
+
+      await publishRepost(draftId);
+
+      await expectPosterOpened(await getPoster(draftId, draftImageId), draftImageId, PNG_OPENED);
+    });
+  });
+
+  it("refuses stored bytes that are not a JPEG, PNG or WebP, and opens the PNG beside them", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, PDF_BYTES);
+      const pngId = await attachThrough(STAFF_ROUTES, competitionId, await coloredPng(1200, 1500));
+      await publishRepost(competitionId);
+      stageViewer({ suspended: false });
+      const pdfId = await firstImageIdOf(competitionId);
+
+      await expectPosterRefused(await getPoster(competitionId, pdfId));
+      await expectPosterOpened(await getPoster(competitionId, pngId), pngId, {
+        contentType: "image/png",
+        fileName: "poster-2.png",
+      });
     });
   });
 });

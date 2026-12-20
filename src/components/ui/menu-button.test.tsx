@@ -34,6 +34,24 @@ describe("MenuButton", () => {
     ]);
   });
 
+  it("draws the round trigger in the given icon variant, outline by default", () => {
+    renderMenu();
+    expect(getTrigger().getAttribute("data-variant")).toBe("outline");
+
+    render(
+      <MenuButton
+        label="Lihat poster"
+        icon="expand"
+        iconVariant="fill"
+        items={buildItems(vi.fn())}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Lihat poster" }).getAttribute("data-variant")).toBe(
+      "fill",
+    );
+  });
+
   it("places the panel with position fixed, right edges aligned and 8 px below the trigger", () => {
     renderMenu();
     const trigger = getTrigger();

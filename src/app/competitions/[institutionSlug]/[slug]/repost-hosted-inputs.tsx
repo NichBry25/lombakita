@@ -16,6 +16,7 @@ import type {
   RepostTeaserCategoryView,
 } from "@/server/reposts/repost-public-read";
 import type { HeroPoster } from "./detail-hero-poster";
+import { posterViewPathOf } from "./poster-view-path";
 import {
   detailLinimasaNodes,
   getCompetitionPhaseDate,
@@ -311,9 +312,11 @@ export const signedInHeroPostersOf = (
   competition: Detail,
   repost: PublicRepostDetail,
 ): PosterSet => {
-  const posters = repost.images.flatMap((image) =>
-    image.previewUrl ? [{ id: image.id, url: image.previewUrl, number: image.position + 1 }] : [],
-  );
+  const posters = repost.images.flatMap((image) => {
+    if (!image.previewUrl) return [];
+    const viewPath = posterViewPathOf(competition.id, image.id);
+    return [{ id: image.id, url: image.previewUrl, number: image.position + 1, viewPath }];
+  });
   const [first] = posters;
   const tintSourcePath = first ? shareImagePathOf(competition.id, first.id) : null;
   return { posters, tintSourcePath };
@@ -446,5 +449,6 @@ export const signedOutHeroPostersOf = (
 ): PosterSet => {
   if (teaser.firstPosterId === null) return { posters: [], tintSourcePath: null };
   const url = blurredPosterPathOf(competition.id, teaser.firstPosterId);
-  return { posters: [{ id: teaser.firstPosterId, url, number: 1 }], tintSourcePath: url };
+  const posters = [{ id: teaser.firstPosterId, url, number: 1, viewPath: null }];
+  return { posters, tintSourcePath: url };
 };

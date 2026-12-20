@@ -49,9 +49,11 @@ import {
   isTakenDownRepostAt,
   type RepostTeaserCategoryView,
 } from "@/server/reposts/repost-public-read";
+import { fullRepostViewerOf } from "@/server/reposts/repost-viewer";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
 import { FeeValue, NOT_STATED_TEXT, WinnerList } from "./repost-category-section";
 import { DetailHeroPoster, type HeroPoster } from "./detail-hero-poster";
+import { posterViewPathOf } from "./poster-view-path";
 import { DetailLinimasa } from "./detail-linimasa";
 import { DetailHeroBand } from "./detail-hero-band";
 import { DetailReviews, reviewsPagePathOf } from "./detail-reviews";
@@ -215,9 +217,11 @@ const heroTagsOf = (competition: PublicCompetitionDetail): string[] => {
 // The posters that can be shown, the first on the hero card. One whose address could not be
 // signed is left out.
 const heroPostersOf = (competition: PublicCompetitionDetail): HeroPoster[] =>
-  competition.images.flatMap((image) =>
-    image.previewUrl ? [{ id: image.id, url: image.previewUrl, number: image.position + 1 }] : [],
-  );
+  competition.images.flatMap((image) => {
+    if (!image.previewUrl) return [];
+    const viewPath = posterViewPathOf(competition.id, image.id);
+    return [{ id: image.id, url: image.previewUrl, number: image.position + 1, viewPath }];
+  });
 
 type CabangView = PublicCompetitionDetail["cabang"][number];
 
@@ -589,13 +593,6 @@ async function renderRepostTeaserPage(
     </main>
   );
 }
-
-// The viewer who gets the full repost: one with a session whose account is not suspended. The
-// session carries the suspension as the database holds it at this request.
-const fullRepostViewerOf = (session: CurrentSession) => {
-  const user = session?.user;
-  return user && !user.suspendedAt ? user : null;
-};
 
 // The page of a repost. It reads and renders none of what only a hosted competition has: reviews,
 // the review form, the organizer verification, the register bar or a registration button. Everyone
