@@ -112,6 +112,7 @@ describe("phone foundation styles", () => {
       phoneBodyRule,
       "no --text-body of 1.0625rem inside a max-width: 640px block",
     ).toBeDefined();
+    expect(phoneBodyRule?.selector).toBe("body");
 
     const paddingDeclaration = tokenRules
       .map((rule) => rule.body.match(/--page-padding-mobile:\s*([^;]+);/)?.[1])
@@ -119,6 +120,26 @@ describe("phone foundation styles", () => {
     expect(paddingDeclaration).toBe(
       "max(1rem, env(safe-area-inset-left), env(safe-area-inset-right))",
     );
+  });
+
+  it("keeps every root token block outside at-rules", () => {
+    const rootTokenSelectors = [":root", '[data-theme="light"]', '[data-theme="dark"]'];
+    const isRootTokenSelector = (selector: string): boolean =>
+      selector
+        .split(",")
+        .map((part) => part.trim())
+        .every((part) => rootTokenSelectors.includes(part));
+
+    const rules = [
+      ...readRules("src/styles/brand-tokens.css"),
+      ...readRules("src/app/globals.css"),
+    ];
+    const rootRulesInsideAtRules = rules
+      .filter((rule) => isRootTokenSelector(rule.selector))
+      .filter((rule) => rule.enclosingAtRules.length > 0)
+      .map((rule) => `${rule.selector} inside ${rule.enclosingAtRules.join(" > ")}`);
+
+    expect(rootRulesInsideAtRules).toEqual([]);
   });
 
   it("draws no blur on a phone or for a visitor who asks for less transparency", () => {

@@ -722,7 +722,8 @@
 }
 
 @media (max-width: 640px) {
-  :root {
+  /* On body, not :root, so the root token keeps one value at every width. */
+  body {
     --text-body: 1.0625rem;
   }
 }
