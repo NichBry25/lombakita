@@ -66,7 +66,9 @@ const statesOf = (nodes: LinimasaNode[], now: number): NodeState[] => {
 function TodayMarker({ now }: { now: Date }) {
   return (
     <li className="detail-linimasa-today" aria-hidden="true">
-      <span>{`Hari ini · ${dayMonth.format(now)}`}</span>
+      <span>
+        Hari ini · <time dateTime={now.toISOString()}>{dayMonth.format(now)}</time>
+      </span>
     </li>
   );
 }
@@ -76,9 +78,13 @@ function NodeItem({ node, state }: { node: LinimasaNode; state: NodeState }) {
     <li className="detail-linimasa-node" data-state={state}>
       <span className="detail-linimasa-dot" aria-hidden="true" />
       <span className="detail-linimasa-label">{node.label}</span>
-      <strong className="detail-linimasa-date data-text">{dateTextOf(node)}</strong>
+      <strong className="detail-linimasa-date data-text">
+        {node.at === null ? dateTextOf(node) : <time dateTime={node.at}>{dateTextOf(node)}</time>}
+      </strong>
       {node.hasTime && node.at !== null ? (
-        <span className="detail-linimasa-meta data-text">{`pukul ${clock.format(new Date(node.at))}`}</span>
+        <span className="detail-linimasa-meta data-text">
+          pukul <time dateTime={node.at}>{clock.format(new Date(node.at))}</time>
+        </span>
       ) : null}
       {node.badge ? <span className="status-badge">{node.badge}</span> : null}
       {node.note ? <span className="detail-linimasa-meta">{node.note}</span> : null}

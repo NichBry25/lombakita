@@ -134,6 +134,10 @@ const statusCellOf = (rule: FeeRuleRow): ReactNode => {
   return null;
 };
 
+const feeRuleStartCellOf = (start: string): ReactNode => (
+  <time dateTime={start}>{formatFeeRuleStartShort(start)}</time>
+);
+
 const toTableRow = (rule: FeeRuleRow): TableRowData => ({
   key: rule.id,
   cells: {
@@ -148,8 +152,8 @@ const toTableRow = (rule: FeeRuleRow): TableRowData => ({
       rule.maximumFeeAmount === null
         ? null
         : formatMinorUnits(rule.maximumFeeAmount, rule.currency),
-    from: formatFeeRuleStartShort(rule.effectiveFrom),
-    to: rule.effectiveTo === null ? null : formatFeeRuleStartShort(rule.effectiveTo),
+    from: feeRuleStartCellOf(rule.effectiveFrom),
+    to: rule.effectiveTo === null ? null : feeRuleStartCellOf(rule.effectiveTo),
     status: statusCellOf(rule),
   },
 });

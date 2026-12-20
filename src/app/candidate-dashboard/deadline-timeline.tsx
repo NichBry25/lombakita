@@ -75,7 +75,8 @@ function DeadlineDayList({
       {daysWithDeadlines.map((day) => (
         <li key={day}>
           <h3 className="deadline-timeline-day-heading">
-            {day === todayDay ? `Hari ini · ${dayLabelOf(day)}` : dayLabelOf(day)}
+            {day === todayDay ? "Hari ini · " : null}
+            <time dateTime={momentOfDay(day).toISOString()}>{dayLabelOf(day)}</time>
           </h3>
           <ul className="deadline-timeline-day-list">
             {deadlines
@@ -176,7 +177,12 @@ export function DeadlineTimeline({
         <h2 id="deadlines-heading">Tenggat mendatang</h2>
         <div className="deadline-timeline-nav">
           <p className="record-meta">
-            Menampilkan <strong>{rangeLabelOf(firstDay, lastDay)}</strong>
+            Menampilkan{" "}
+            <strong>
+              <time dateTime={momentOfDay(firstDay).toISOString()}>
+                {rangeLabelOf(firstDay, lastDay)}
+              </time>
+            </strong>
           </p>
           <IconButton
             icon="arrow-left"
@@ -204,7 +210,12 @@ export function DeadlineTimeline({
               style={{ ["--day-index" as string]: todayIndex }}
               aria-hidden="true"
             >
-              <span>{`Hari ini · ${wibWeekdayName(todayDay).slice(0, 3)} ${dayMonthFormat.format(now)}`}</span>
+              <span>
+                Hari ini ·{" "}
+                <time dateTime={now.toISOString()}>
+                  {`${wibWeekdayName(todayDay).slice(0, 3)} ${dayMonthFormat.format(now)}`}
+                </time>
+              </span>
             </div>
           ) : null}
           {LANES.map((lane, laneIndex) => {
@@ -240,7 +251,11 @@ export function DeadlineTimeline({
               const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
               return (
                 <li key={day} data-weekend={isWeekend || undefined}>
-                  <span className="data-text">{dayFormat.format(momentOfDay(day))}</span>
+                  <span className="data-text">
+                    <time dateTime={momentOfDay(day).toISOString()}>
+                      {dayFormat.format(momentOfDay(day))}
+                    </time>
+                  </span>
                   <abbr title={weekday}>{weekday.charAt(0)}</abbr>
                 </li>
               );

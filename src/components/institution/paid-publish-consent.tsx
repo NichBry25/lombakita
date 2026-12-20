@@ -221,7 +221,12 @@ export function PaidPublishConsent({
       </p>
       {scheduledFeeRule === null ? null : (
         <Feedback tone="info">
-          {`Biaya layanan Lombakita berubah mulai ${formatFeeRuleStart(scheduledFeeRule.effectiveFrom)} menjadi ${describeFeeTerms(scheduledFeeRule)}. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.`}
+          Biaya layanan Lombakita berubah mulai{" "}
+          <time dateTime={scheduledFeeRule.effectiveFrom}>
+            {formatFeeRuleStart(scheduledFeeRule.effectiveFrom)}
+          </time>{" "}
+          menjadi {describeFeeTerms(scheduledFeeRule)}. Setelah lomba terbit, setujui biaya baru di
+          halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.
         </Feedback>
       )}
       <CheckboxField

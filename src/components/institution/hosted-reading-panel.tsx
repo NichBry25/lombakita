@@ -154,13 +154,21 @@ type CabangField =
 
 type DateAndTimeValue = { date: string; time: string | null } | null;
 
-const dateAndTimeLineOf = (value: NonNullable<DateAndTimeValue>): string =>
-  value.time === null ? longDateOf(value.date) : `${longDateOf(value.date)} pukul ${value.time}`;
+// The shown dates are strings, so no-break spaces keep a date and "pukul" with its time on one line.
+// A break may still fall between a date and its "pukul".
+const withNoBreakSpaces = (text: string): string => text.replaceAll(" ", "\u00a0");
+
+const dateAndTimeLineOf = (value: NonNullable<DateAndTimeValue>): string => {
+  const date = withNoBreakSpaces(longDateOf(value.date));
+  if (value.time === null) return date;
+  return `${date} pukul\u00a0${value.time}`;
+};
 
 type ProposedRow = { key: string; display: ReadingRowDisplay };
 
 const competitionLinesOf = (field: CompetitionField, value: string): string[] => {
-  if (COMPETITION_DATE_FIELDS.includes(field)) return [formatWib(value, "longDate")];
+  if (COMPETITION_DATE_FIELDS.includes(field))
+    return [withNoBreakSpaces(formatWib(value, "longDate"))];
   if (field === "location") return [getCompetitionLocationLabel(value) || value];
   return [value];
 };

@@ -301,7 +301,10 @@ export function FeeRuleForm() {
             onChange={(event) => setEffectiveFrom(event.target.value)}
             required
           />
-          <FormHelp>{`Paling cepat ${formatFeeRuleStart(earliestStart)}.`}</FormHelp>
+          <FormHelp>
+            Paling cepat{" "}
+            <time dateTime={earliestStart.toISOString()}>{formatFeeRuleStart(earliestStart)}</time>.
+          </FormHelp>
         </FormField>
       </div>
 

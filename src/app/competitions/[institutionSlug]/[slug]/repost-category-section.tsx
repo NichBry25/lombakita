@@ -47,12 +47,19 @@ function FeeWaveLine({
   isLast: boolean;
   basisText: string | null;
 }) {
-  const untilText =
-    isLast || wave.endsOn === null ? "" : ` sampai ${formatCalendarDate(wave.endsOn)}`;
-  const line = `${formatRupiah(wave.amount, "IDR")}${untilText}${basisText ? ` ${basisText}` : ""}`;
+  const untilDate = isLast ? null : wave.endsOn;
   return (
     <li className="cluster">
-      <span className="data-text">{line}</span>
+      <span className="data-text">
+        {formatRupiah(wave.amount, "IDR")}
+        {untilDate === null ? null : (
+          <>
+            {" sampai "}
+            <time dateTime={untilDate}>{formatCalendarDate(untilDate)}</time>
+          </>
+        )}
+        {basisText ? ` ${basisText}` : ""}
+      </span>
       {wave.isCurrent ? <span className="status-badge">Harga saat ini</span> : null}
     </li>
   );

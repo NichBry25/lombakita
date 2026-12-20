@@ -59,8 +59,14 @@ describe("the new fee rule form", () => {
     expect(startField.min).toBe("2027-01-03T15:01");
     expect(startField.step).toBe("60");
     expect(startField.required).toBe(true);
-    expect(screen.getByText("Paling cepat 3 Januari 2027 pukul 15.01 WIB.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_, element) => element?.textContent === "Paling cepat 3 Januari 2027 pukul 15.01 WIB.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByLabelText(/Berlaku sampai/)).toBeNull();
+    const earliestStart = screen.getByText("3 Januari 2027 pukul 15.01 WIB");
+    expect(earliestStart.tagName).toBe("TIME");
   });
 
   it("sends the WIB wall clock as typed and shows the server's words on a refusal", async () => {

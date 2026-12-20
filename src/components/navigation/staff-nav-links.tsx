@@ -1,0 +1,66 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
+import { LinkPendingSlot } from "@/components/ui";
+
+export type StaffNavLink = { href: string; label: string };
+
+function findCurrentHref(links: StaffNavLink[], pathname: string): string | null {
+  const matching = links.filter(
+    (link) => pathname === link.href || pathname.startsWith(`${link.href}/`),
+  );
+  if (matching.length === 0) {
+    return null;
+  }
+  const longest = matching.reduce((best, link) =>
+    link.href.length > best.href.length ? link : best,
+  );
+  return longest.href;
+}
+
+// Moves only the row's own scroll position, because scrollIntoView can scroll the page too.
+function scrollRowToShowLink(row: HTMLElement, link: HTMLElement) {
+  const linkStart = link.offsetLeft;
+  const linkEnd = linkStart + link.offsetWidth;
+  const visibleStart = row.scrollLeft;
+  const visibleEnd = visibleStart + row.clientWidth;
+  if (linkStart < visibleStart) {
+    row.scrollLeft = linkStart;
+    return;
+  }
+  if (linkEnd > visibleEnd) {
+    row.scrollLeft = linkEnd - row.clientWidth;
+  }
+}
+
+export function StaffNavLinks({ links }: { links: StaffNavLink[] }) {
+  const pathname = usePathname() ?? "";
+  const currentHref = findCurrentHref(links, pathname);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const currentLink = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !currentLink) {
+      return;
+    }
+    scrollRowToShowLink(row, currentLink);
+  }, [currentHref]);
+
+  return (
+    <div className="admin-nav-links" ref={rowRef}>
+      {links.map((link) => (
+        <Link
+          key={link.href}
+          href={link.href}
+          aria-current={link.href === currentHref ? "page" : undefined}
+        >
+          {link.label}
+          <LinkPendingSlot />
+        </Link>
+      ))}
+    </div>
+  );
+}

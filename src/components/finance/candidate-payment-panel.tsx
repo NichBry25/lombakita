@@ -362,7 +362,9 @@ export function CandidatePaymentPanel({
               <dt>Harga berikutnya</dt>
               <dd>
                 Naik jadi {formatRupiah(payment.priceNow.rise.amount, payment.currency)} pada{" "}
-                {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric")}
+                <time dateTime={payment.priceNow.rise.on}>
+                  {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric")}
+                </time>
               </dd>
             </div>
           ) : null}

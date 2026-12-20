@@ -29,17 +29,23 @@ const MONTH_YEAR = new Intl.DateTimeFormat("id-ID", {
 });
 
 // Formats a stored "YYYY-MM-DD" string as "Mmm YYYY" (month granularity in the UI).
-function formatMonthYear(value: string | null): string | null {
+function formatMonthYear(value: string | null): React.ReactNode {
   if (!value) return null;
   const date = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return null;
-  return MONTH_YEAR.format(date);
+  return <time dateTime={date.toISOString()}>{MONTH_YEAR.format(date)}</time>;
 }
 
-function experienceRange(entry: ExperienceEntry): string | null {
+function experienceRange(entry: ExperienceEntry): React.ReactNode {
   const start = formatMonthYear(entry.startDate);
   const end = entry.isCurrent ? "Sekarang" : formatMonthYear(entry.endDate);
-  if (start && end) return `${start} – ${end}`;
+  if (start && end) {
+    return (
+      <>
+        {start} – {end}
+      </>
+    );
+  }
   return start ?? end ?? null;
 }
 
@@ -50,12 +56,18 @@ function educationRange(entry: EducationEntry): string | null {
   return null;
 }
 
-function certificationDates(entry: CertificationEntry): string | null {
+function certificationDates(entry: CertificationEntry): React.ReactNode {
   const issued = formatMonthYear(entry.issueDate);
   const expires = formatMonthYear(entry.expiryDate);
-  if (issued && expires) return `Terbit ${issued} · Berlaku s/d ${expires}`;
-  if (issued) return `Terbit ${issued}`;
-  if (expires) return `Berlaku s/d ${expires}`;
+  if (issued && expires) {
+    return (
+      <>
+        Terbit {issued} · Berlaku s/d {expires}
+      </>
+    );
+  }
+  if (issued) return <>Terbit {issued}</>;
+  if (expires) return <>Berlaku s/d {expires}</>;
   return null;
 }
 
@@ -92,7 +104,7 @@ function EntryRow({
 }: {
   icon: IconName;
   title: string;
-  date: string | null;
+  date: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (

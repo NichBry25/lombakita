@@ -59,8 +59,18 @@ export default async function MyRepostsPage() {
           </span>
         ),
         reason: reasonCellOf(repost),
-        close: repost.registrationEndAt ? formatWib(repost.registrationEndAt, "longDate") : "",
-        updated: formatWib(repost.updatedAt, "shortDateTime"),
+        close: repost.registrationEndAt ? (
+          <time dateTime={repost.registrationEndAt.toISOString()}>
+            {formatWib(repost.registrationEndAt, "longDate")}
+          </time>
+        ) : (
+          ""
+        ),
+        updated: (
+          <time dateTime={repost.updatedAt.toISOString()}>
+            {formatWib(repost.updatedAt, "shortDateTime")}
+          </time>
+        ),
       },
     };
   });
