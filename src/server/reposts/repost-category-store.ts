@@ -12,6 +12,7 @@ import {
 } from "@/server/db/schema";
 import {
   closeInstantOf,
+  type RepostCabangInput,
   type RepostCategoryInput,
   type RepostFeeWaveInput,
 } from "@/server/reposts/repost-category-fields";
@@ -49,11 +50,11 @@ export const toCategoryInput = (
   description: row.description,
 });
 
-/** The cabang of one repost in form order, in the shape a request carries them. */
+/** The cabang of one repost in form order, in the shape a request carries them, the two not-stated flags last as the request reader puts them. */
 export const loadRepostCategories = async (
   db: CategoryDb,
   competitionId: string,
-): Promise<RepostCategoryInput[]> => {
+): Promise<RepostCabangInput[]> => {
   const rows = await db
     .select()
     .from(competitionCategories)
@@ -73,15 +74,17 @@ export const loadRepostCategories = async (
     .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
     .orderBy(asc(competitionCategoryFeeWaves.position));
 
-  return rows.map((row) =>
-    toCategoryInput(
+  return rows.map((row) => ({
+    ...toCategoryInput(
       row,
       topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
       waveRows
         .filter((wave) => wave.categoryId === row.id)
         .map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn })),
     ),
-  );
+    audienceNotStated: row.audienceNotStated,
+    topicsNotStated: row.topicsNotStated,
+  }));
 };
 
 export const toCategoryValues = (
@@ -110,6 +113,17 @@ export const toCategoryValues = (
     description: category.description,
   };
 };
+
+/** The row of a repost cabang: the columns a hosted cabang shares, then the two not-stated flags. */
+const repostCabangRowValues = (
+  competitionId: string,
+  category: RepostCabangInput,
+  position: number,
+) => ({
+  ...toCategoryValues(competitionId, category, position),
+  audienceNotStated: category.audienceNotStated,
+  topicsNotStated: category.topicsNotStated,
+});
 
 export const insertCategoryChildren = async (
   tx: CategoryDb,
@@ -141,7 +155,7 @@ export const insertCategoryChildren = async (
 export const replaceRepostCategories = async (
   tx: CategoryDb,
   competitionId: string,
-  categories: readonly RepostCategoryInput[],
+  categories: readonly RepostCabangInput[],
 ): Promise<void> => {
   await tx
     .delete(competitionCategories)
@@ -149,7 +163,7 @@ export const replaceRepostCategories = async (
   for (const [position, category] of categories.entries()) {
     const [row] = await tx
       .insert(competitionCategories)
-      .values(toCategoryValues(competitionId, category, position))
+      .values(repostCabangRowValues(competitionId, category, position))
       .returning({ id: competitionCategories.id });
     if (!row) throw new Error("Failed to insert a cabang");
     await insertCategoryChildren(tx, row.id, category);

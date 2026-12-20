@@ -11,6 +11,8 @@
 // the one change under test. COMMIT is where the database refuses, so the refusal is read from the
 // commit and the repost is read again afterwards.
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { SQL, sql } from "drizzle-orm";
@@ -627,6 +629,140 @@ describe.skipIf(skipWithoutDatabase)("repost cabang publish check across a commi
 
       await database().transaction((tx) => publish(tx, planted.id));
       expect((await readRepost(planted.id)).status).toBe("published");
+    });
+  });
+});
+
+const textBetweenFirstAndLast = (text: string, marker: string): string =>
+  text.slice(text.indexOf(marker) + marker.length, text.lastIndexOf(marker));
+
+const replaceOnce = (text: string, from: string, to: string): string => {
+  const replaced = text.replace(from, to);
+  expect(replaced, from).not.toBe(text);
+  return replaced;
+};
+
+const OLD_TOPIC_COUNT_LINES = [
+  "        OR (",
+  '          SELECT count(*) FROM "competition_category_topics" t WHERE t."category_id" = c."id"',
+  "        ) NOT BETWEEN 1 AND 5",
+].join("\n");
+
+const NEW_TOPIC_LINES = [
+  "        OR (",
+  '          NOT c."topics_not_stated"',
+  "          AND (",
+  '            SELECT count(*) FROM "competition_category_topics" t WHERE t."category_id" = c."id"',
+  "          ) NOT BETWEEN 1 AND 5",
+  "        )",
+  "        OR (",
+  '          c."topics_not_stated"',
+  "          AND EXISTS (",
+  '            SELECT 1 FROM "competition_category_topics" t WHERE t."category_id" = c."id"',
+  "          )",
+  "        )",
+].join("\n");
+
+const publishCommits = async (
+  planted: PlantedRepost,
+  change: (tx: Tx, cabangId: string) => Promise<void>,
+): Promise<void> => {
+  await database().transaction(async (tx) => {
+    await change(tx, planted.cabangIds[0]!);
+    await publish(tx, planted.id);
+  });
+  expect((await readRepost(planted.id)).status).toBe("published");
+};
+
+const publishIsRefused = async (
+  planted: PlantedRepost,
+  change: (tx: Tx, cabangId: string) => Promise<void>,
+): Promise<void> => {
+  const refusal = await commitRefusal(async (tx) => {
+    await change(tx, planted.cabangIds[0]!);
+    await publish(tx, planted.id);
+  });
+  expect(refusal.code).toBe(CHECK_VIOLATION);
+  expect(refusal.message).toBe("repost_categories_invalid");
+  expect((await readRepost(planted.id)).status).toBe("draft");
+};
+
+const clearAudience = async (tx: Tx, cabangId: string): Promise<void> => {
+  await tx.execute(sql`update competition_categories set audience = null where id = ${cabangId}`);
+};
+
+const markAudienceNotStated = async (tx: Tx, cabangId: string): Promise<void> => {
+  await tx.execute(
+    sql`update competition_categories set audience = null, audience_not_stated = true where id = ${cabangId}`,
+  );
+};
+
+const deleteTopics = async (tx: Tx, cabangId: string): Promise<void> => {
+  await tx.execute(sql`delete from competition_category_topics where category_id = ${cabangId}`);
+};
+
+const markTopicsNotStated = async (tx: Tx, cabangId: string): Promise<void> => {
+  await tx.execute(
+    sql`update competition_categories set topics_not_stated = true where id = ${cabangId}`,
+  );
+};
+
+describe.skipIf(skipWithoutDatabase)("the not-stated flags at commit", () => {
+  it("the function body is the 0098 body with the two conditions of 0120", async () => {
+    const stored = await rowsOf(
+      database(),
+      sql`select pg_get_functiondef('repost_categories_require_complete(text)'::regprocedure) as definition`,
+    );
+    const storedBody = textBetweenFirstAndLast(String(stored[0]!.definition), "$function$");
+    const file = readFileSync(
+      resolve(process.cwd(), "drizzle/0098_repost_cabang_check_function.sql"),
+      "utf8",
+    );
+    const body0098 = textBetweenFirstAndLast(file, "$$");
+
+    const withAudienceCondition = replaceOnce(
+      body0098,
+      'OR c."audience" IS NULL',
+      'OR (c."audience" IS NULL AND NOT c."audience_not_stated")',
+    );
+    const expectedBody = replaceOnce(withAudienceCondition, OLD_TOPIC_COUNT_LINES, NEW_TOPIC_LINES);
+
+    expect(storedBody).toBe(expectedBody);
+  });
+
+  it("a cabang marked audience-not-stated commits with no audience, and the same cabang unmarked is refused", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const marked = await plantDraftRepostWithCabang(institutionId, [10]);
+      const unmarked = await plantDraftRepostWithCabang(institutionId, [10]);
+
+      await publishCommits(marked, markAudienceNotStated);
+      await publishIsRefused(unmarked, clearAudience);
+    });
+  });
+
+  it("a cabang marked topic-not-stated commits with no topic, and the same cabang unmarked is refused", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const marked = await plantDraftRepostWithCabang(institutionId, [10]);
+      const unmarked = await plantDraftRepostWithCabang(institutionId, [10]);
+
+      await publishCommits(marked, async (tx, cabangId) => {
+        await deleteTopics(tx, cabangId);
+        await markTopicsNotStated(tx, cabangId);
+      });
+      await publishIsRefused(unmarked, deleteTopics);
+    });
+  });
+
+  it("a cabang marked topic-not-stated that still holds a topic is refused, and its twin without the topic commits", async () => {
+    await withCommittedInstitution(async (institutionId) => {
+      const holdsTopic = await plantDraftRepostWithCabang(institutionId, [10]);
+      const holdsNone = await plantDraftRepostWithCabang(institutionId, [10]);
+
+      await publishIsRefused(holdsTopic, markTopicsNotStated);
+      await publishCommits(holdsNone, async (tx, cabangId) => {
+        await markTopicsNotStated(tx, cabangId);
+        await deleteTopics(tx, cabangId);
+      });
     });
   });
 });

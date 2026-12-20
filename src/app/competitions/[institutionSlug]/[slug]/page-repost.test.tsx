@@ -219,6 +219,7 @@ const REPOST: PublicRepostDetail = {
   location: "online",
   locationCity: null,
   claimedAt: null,
+  awardingAt: null,
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
   contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [CATEGORY],

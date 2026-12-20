@@ -326,4 +326,11 @@ describe("the cabang of a proposal", () => {
     expect(proposal.categories).toHaveLength(1);
     expect(proposal.categories?.[0]?.title).toBe("Lomba Esai");
   });
+
+  it("a proposal never marks a cabang not stated", () => {
+    const proposal = buildProposal(answer({}, [baseCabang({ audience: [], topics: [] })]), TODAY);
+
+    expect(proposal.categories?.[0]?.audienceNotStated).toBe(false);
+    expect(proposal.categories?.[0]?.topicsNotStated).toBe(false);
+  });
 });

@@ -786,3 +786,120 @@ describeDb("what the public reads return for a published repost", () => {
     });
   });
 });
+
+const NOT_STATED: Body = {
+  audience: [],
+  topics: [],
+  audienceNotStated: true,
+  topicsNotStated: true,
+};
+
+const wibMidnightOf = (date: string): Date => new Date(`${date}T00:00:00+07:00`);
+
+const searchDocumentOf = async (tx: Database, competitionId: string) => {
+  const [indexRow] = await tx
+    .select(COMPETITION_INDEX_COLUMNS)
+    .from(schema.competitions)
+    .innerJoin(schema.institutions, eq(schema.institutions.id, schema.competitions.institutionId))
+    .where(and(eq(schema.competitions.id, competitionId), publishedCompetitionsFilter()));
+  if (!indexRow) throw new Error("No index row");
+  return toCompetitionIndexDocument(indexRow);
+};
+
+const listedThroughTopics = async (
+  tx: Database,
+  filters: Partial<PublicListingFilters>,
+): Promise<{ engine: string; ids: string[] }> => {
+  const house = await houseWorkspaceOf(tx);
+  const result = await listPublicCompetitions(
+    { institutionSlug: house.slug, limit: 50, status: "all", ...filters },
+    tx,
+  );
+  return { engine: result.meta.searchEngine, ids: result.data.map((item) => item.id) };
+};
+
+describeDb("a repost cabang that does not state its audience or topic", () => {
+  it("a lomba whose only cabang is not stated is found with no audience or topic filter and not through one", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: [cabangA(NOT_STATED)] });
+
+      expect(await listedIds(tx, {})).toContain(competitionId);
+      expect(await listedIds(tx, { audience: "umum" })).toContain(competitionId);
+      expect(await listedIds(tx, { audience: "mahasiswa" })).not.toContain(competitionId);
+      const withTopic = await listedThroughTopics(tx, { topics: ["olympiad"] });
+      const withoutTopic = await listedThroughTopics(tx, {});
+      expect(withTopic.engine).toBe("db");
+      expect(withTopic.ids).not.toContain(competitionId);
+      expect(withoutTopic.ids).toContain(competitionId);
+    });
+  });
+
+  it("a lomba is found through its stated cabang when another cabang is not stated", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({
+        categories: [cabangA(NOT_STATED), cabangB(THREE_CABANG_B_TITLE)],
+      });
+
+      expect(await listedIds(tx, { audience: "mahasiswa" })).toContain(competitionId);
+      const withTopic = await listedThroughTopics(tx, { topics: ["business"] });
+      expect(withTopic.engine).toBe("db");
+      expect(withTopic.ids).toContain(competitionId);
+    });
+  });
+
+  it("search document of a repost whose only cabang states no topic", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: [cabangA(NOT_STATED)] });
+
+      const document = await searchDocumentOf(tx, competitionId);
+
+      expect(document.topics).toEqual([]);
+      expect(JSON.stringify(document)).not.toContain("Tidak disebut");
+    });
+  });
+
+  it("the public reads of a not-stated cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({
+        categories: [cabangA(NOT_STATED), cabangB(THREE_CABANG_B_TITLE)],
+      });
+      const house = await houseWorkspaceOf(tx);
+
+      const detail = await getPublicRepostDetail(competitionId, tx);
+      const teaser = await getPublicRepostTeaser(competitionId, tx);
+      const listed = await listPublicCompetitions(
+        { institutionSlug: house.slug, limit: 50, status: "all" },
+        tx,
+      );
+
+      expect(detail?.categories[0]?.audience).toBeNull();
+      expect(detail?.categories[0]?.topics).toEqual([]);
+      expect(teaser?.categories[0]?.audience).toBeNull();
+      expect(teaser?.categories[0]?.topics).toEqual([]);
+      const item = listed.data.find((entry) => entry.id === competitionId);
+      expect(item?.primaryTopic).toBeNull();
+    });
+  });
+
+  it("the signed-in read carries the awards date and the teaser does not", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({
+        resultAnnouncementDate: futureDate(40),
+        awardingDate: futureDate(41),
+      });
+
+      const detail = await getPublicRepostDetail(competitionId, tx);
+      const teaser = await getPublicRepostTeaser(competitionId, tx);
+
+      const awardingAt = wibMidnightOf(futureDate(41));
+      expect(detail?.awardingAt).toEqual(awardingAt);
+      expect(Object.keys(teaser ?? {})).not.toContain("awardingAt");
+      expect(JSON.stringify(teaser)).not.toContain(awardingAt.toISOString());
+    });
+  });
+});

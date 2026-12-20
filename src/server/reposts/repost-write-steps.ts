@@ -4,6 +4,7 @@ assertServerOnly("server/reposts/repost-write-steps");
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
@@ -18,6 +19,7 @@ import { competitions, competitionContacts } from "@/server/db/schema";
 import {
   findMissingCategoryFields,
   latestCategoryClose,
+  type RepostCabangInput,
   type RepostCategoryInput,
 } from "@/server/reposts/repost-category-fields";
 import {
@@ -303,6 +305,42 @@ const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): v
   throw invalidRepostValue("title", "Judul wajib diisi.");
 };
 
+// Compared as WIB calendar dates: the awards date is stored at the start of its day and the event
+// end at its last minute, so instants would refuse an awards date on the day the event ends.
+const isDayBefore = (awardingAt: Date, other: Date | null): boolean =>
+  other !== null && formatWibDateStamp(awardingAt) < formatWibDateStamp(other);
+
+/** Refuses an awards date before the result announcement, the event end or the lomba close. */
+const assertAwardingDateInOrder = (merged: RepostRow, lombaClose: Date | null): void => {
+  const awardingAt = merged.awardingAt;
+  if (awardingAt === null) return;
+  if (isDayBefore(awardingAt, merged.resultAnnouncementAt)) {
+    throw invalidRepostValue(
+      "awardingDate",
+      "Penganugerahan harus pada atau setelah pengumuman hasil.",
+    );
+  }
+  if (isDayBefore(awardingAt, merged.eventEndAt)) {
+    throw invalidRepostValue(
+      "awardingDate",
+      "Penganugerahan harus pada atau setelah acara selesai.",
+    );
+  }
+  if (isDayBefore(awardingAt, lombaClose)) {
+    throw invalidRepostValue(
+      "awardingDate",
+      "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
+    );
+  }
+};
+
+// The close this save leaves behind: the latest cabang close of the list it sends, which
+// writeLombaCloseFrom writes, or the stored close when it sends no list.
+const lombaCloseAfterSave = (repost: RepostRow, input: RepostInput): Date | null => {
+  if (input.categories === undefined) return repost.registrationEndAt;
+  return latestCategoryClose(input.categories)?.at ?? null;
+};
+
 export const writeRepostInput = async (
   tx: TransactionClient,
   repost: RepostRow,
@@ -311,6 +349,8 @@ export const writeRepostInput = async (
   const patch = buildRepostPatch(repost, input);
   assertNamedRepostKeepsItsName(repost, patch);
   assertPublishedRepostStaysComplete(repost, patch, input);
+  const lombaClose = lombaCloseAfterSave(repost, input);
+  assertAwardingDateInOrder({ ...repost, ...patch } as RepostRow, lombaClose);
   await assertWrittenLinksFree(tx, repost.id, patch);
 
   const changedFields = changedLombaFields(repost, patch);
@@ -398,7 +438,7 @@ export const publishRepostDraft = async (
 
 export type RepostEditDetail = {
   repost: RepostRow;
-  categories: RepostCategoryInput[];
+  categories: RepostCabangInput[];
   contacts: RepostContactInput[];
   images: CompetitionImageView[];
 };

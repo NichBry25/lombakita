@@ -20,14 +20,17 @@ const TOPIC_COLUMN: ReadonlyArray<readonly [string, string]> = [
   ["marketing", "Pemasaran"],
   ["digital_art", "Seni digital"],
   ["infographics", "Infografis"],
+  ["poster", "Poster"],
   ["performing_arts", "Seni pertunjukan"],
   ["esports", "Olahraga & e-sports"],
   ["quiz", "Cerdas cermat & kuis"],
   ["product_management", "Manajemen produk"],
   ["entrepreneurship", "Kewirausahaan"],
   ["research", "Riset"],
+  ["health", "Kesehatan"],
   ["photography", "Fotografi"],
   ["film", "Film"],
+  ["video", "Video"],
   ["presentation", "Presentasi"],
   ["religious", "Keagamaan"],
   ["language_speech", "Bahasa & pidato"],
@@ -37,9 +40,9 @@ const TOPIC_COLUMN: ReadonlyArray<readonly [string, string]> = [
 ];
 
 describe("competition topics", () => {
-  it("lists the 29 topics in the developer's order", () => {
+  it("lists the 32 topics in the developer's order, with Poster, Kesehatan and Video placed by the controller", () => {
     expect(COMPETITION_TOPIC_VALUES).toEqual(TOPIC_COLUMN.map(([token]) => token));
-    expect(COMPETITION_TOPIC_VALUES).toHaveLength(29);
+    expect(COMPETITION_TOPIC_VALUES).toHaveLength(32);
 
     for (const [token, label] of TOPIC_COLUMN) {
       expect(COMPETITION_TOPIC_LABELS[token as keyof typeof COMPETITION_TOPIC_LABELS]).toBe(label);

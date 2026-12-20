@@ -200,6 +200,8 @@ describe("the reading panel", () => {
           prizeFirstAmount: null,
           topics: [],
           description: null,
+          audienceNotStated: false,
+          topicsNotStated: false,
         },
       ],
     };
@@ -230,6 +232,8 @@ describe("the reading panel", () => {
       prizeFirstAmount: null,
       topics: [],
       description: null,
+      audienceNotStated: false,
+      topicsNotStated: false,
     };
 
     renderPanel({ proposal: { categories: [cabang] } });
@@ -338,6 +342,8 @@ describe("the reading panel", () => {
             prizeFirstAmount: null,
             topics: [],
             description: null,
+            audienceNotStated: false,
+            topicsNotStated: false,
           },
         ],
       },
@@ -369,6 +375,8 @@ describe("the reading panel", () => {
             prizeFirstAmount: 2000000,
             topics: [],
             description: null,
+            audienceNotStated: false,
+            topicsNotStated: false,
           },
           {
             title: "Esai individu",
@@ -385,6 +393,8 @@ describe("the reading panel", () => {
             prizeFirstAmount: null,
             topics: [],
             description: null,
+            audienceNotStated: false,
+            topicsNotStated: false,
           },
         ],
       },

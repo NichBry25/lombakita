@@ -60,6 +60,13 @@ export type RepostCategoryInput = {
   description: string | null;
 };
 
+// A repost cabang may say that its post states no audience or no topic. The hosted reader and
+// writer share RepostCategoryInput and never see these two flags.
+export type RepostCabangInput = RepostCategoryInput & {
+  audienceNotStated: boolean;
+  topicsNotStated: boolean;
+};
+
 type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
 
 const fieldRef = (position: number, field: CategoryField): FieldRef => ({
@@ -273,19 +280,56 @@ export const readCategory = (raw: unknown, position: number): RepostCategoryInpu
   };
 };
 
+type NotStatedKey = "audienceNotStated" | "topicsNotStated";
+
+// A request from a form that predates the flags carries no key, which reads as false.
+const readNotStated = (
+  source: Body,
+  key: NotStatedKey,
+  ref: FieldRef,
+  message: string,
+): boolean => {
+  const raw = source[key];
+  if (raw === undefined) return false;
+  if (typeof raw !== "boolean") throw invalidRepostValue(ref.key, message);
+  return raw;
+};
+
+/** One repost cabang of a request: the shared fields, then the two not-stated flags. */
+export const readRepostCategory = (raw: unknown, position: number): RepostCabangInput => {
+  const category = readCategory(raw, position);
+  const source = raw as Body;
+  const audienceRef = fieldRef(position, "audience");
+  const topicsRef = fieldRef(position, "topics");
+  const audienceNotStated = readNotStated(
+    source,
+    "audienceNotStated",
+    audienceRef,
+    "Audiens tidak valid.",
+  );
+  const topicsNotStated = readNotStated(source, "topicsNotStated", topicsRef, "Topik tidak valid.");
+  if (audienceNotStated && category.audience.length > 0) {
+    throw invalidRepostValue(audienceRef.key, "Pilih audiens atau Tidak disebut, bukan keduanya.");
+  }
+  if (topicsNotStated && category.topics.length > 0) {
+    throw invalidRepostValue(topicsRef.key, "Pilih topik atau Tidak disebut, bukan keduanya.");
+  }
+  return { ...category, audienceNotStated, topicsNotStated };
+};
+
 /** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
-export const readCategories = (raw: unknown): RepostCategoryInput[] => {
+export const readCategories = (raw: unknown): RepostCabangInput[] => {
   if (!Array.isArray(raw)) {
     throw invalidRepostValue("categories", "Daftar lomba tidak valid.");
   }
   if (raw.length > MAX_REPOST_CATEGORIES) {
     throw invalidRepostValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`);
   }
-  return raw.map(readCategory);
+  return raw.map(readRepostCategory);
 };
 
 /** The request keys a published repost still lacks in its cabang list. */
-export const findMissingCategoryFields = (categories: readonly RepostCategoryInput[]): string[] => {
+export const findMissingCategoryFields = (categories: readonly RepostCabangInput[]): string[] => {
   if (categories.length === 0 || categories.length > MAX_REPOST_CATEGORIES) return ["categories"];
   const missing: string[] = [];
   categories.forEach((category, position) => {
@@ -293,12 +337,16 @@ export const findMissingCategoryFields = (categories: readonly RepostCategoryInp
     if (category.registrationEnd === null) {
       missing.push(categoryFieldKey(position, "registrationEnd"));
     }
-    if (category.audience.length === 0) missing.push(categoryFieldKey(position, "audience"));
+    if (category.audience.length === 0 && !category.audienceNotStated) {
+      missing.push(categoryFieldKey(position, "audience"));
+    }
     if (category.feeState === null) missing.push(categoryFieldKey(position, "feeState"));
     if (category.feeState === "stated" && category.feeWaves.length === 0) {
       missing.push(categoryFieldKey(position, "feeWaves"));
     }
-    if (category.topics.length < 1 || category.topics.length > MAX_COMPETITION_TOPICS) {
+    const topicCountIsOutside =
+      category.topics.length < 1 || category.topics.length > MAX_COMPETITION_TOPICS;
+    if (topicCountIsOutside && !category.topicsNotStated) {
       missing.push(categoryFieldKey(position, "topics"));
     }
   });

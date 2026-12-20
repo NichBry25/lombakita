@@ -54,7 +54,7 @@ import {
   takedownRepostAsStaff,
   updateRepost,
 } from "@/server/reposts/repost-staff-service";
-import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import { saveCompetition } from "@/server/saved-competitions/saved-competition-service";
 import { runSavedListingReminderSweep } from "@/server/saved-competitions/saved-listing-reminder-service";
 
@@ -124,7 +124,7 @@ const cabang = (
   title: string,
   registrationEnd: DateAndTime,
   submissionDeadline: DateAndTime | null = null,
-): RepostCategoryInput => ({
+): RepostCabangInput => ({
   title,
   registrationEnd,
   submissionDeadline,
@@ -139,9 +139,11 @@ const cabang = (
   prizeFirstAmount: null,
   topics: ["design"],
   description: null,
+  audienceNotStated: false,
+  topicsNotStated: false,
 });
 
-const repostInput = (title: string, categories: RepostCategoryInput[]) => {
+const repostInput = (title: string, categories: RepostCabangInput[]) => {
   const suffix = freshPart();
   return {
     title,
@@ -161,7 +163,7 @@ const publishRepost = async (
   tx: Database,
   staffId: string,
   title: string,
-  categories: RepostCategoryInput[],
+  categories: RepostCabangInput[],
 ): Promise<string> => {
   const draft = await createStaffRepostDraft(staffId, repostInput(title, categories), tx);
   await publishStaffRepost(staffId, draft.id, tx);

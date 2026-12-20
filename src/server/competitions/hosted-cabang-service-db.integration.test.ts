@@ -1072,6 +1072,23 @@ describe.skipIf(skipWithoutDatabase)("saving the cabang list of a draft", () => 
       });
     });
   });
+
+  it("a hosted save stores neither not-stated flag a request sends", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const [x] = await cabangOf(tx, host, competitionId);
+
+      await saveOk(tx, host, competitionId, [
+        { ...x!, audience: [], topics: [], audienceNotStated: true, topicsNotStated: true },
+      ]);
+
+      const [row] = await categoryRowsOf(tx, competitionId);
+      expect(row!.audience).toBeNull();
+      expect(row!.audienceNotStated).toBe(false);
+      expect(row!.topicsNotStated).toBe(false);
+    });
+  });
 });
 
 describe.skipIf(skipWithoutDatabase)("a published competition's cabang list", () => {
