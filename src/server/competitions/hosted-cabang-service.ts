@@ -12,6 +12,7 @@ import {
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
 import { isMinimumLowered, isMinimumOpenToLowering } from "@/lib/competitions/cabang-minimum-rule";
+import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
@@ -40,6 +41,7 @@ import { acquireCompetitionParticipationLock } from "@/server/competitions/compe
 import {
   loadCompetitionPricing,
   loadEditClassificationSnapshot,
+  queueFeeRuleNoticesAfterLombaChange,
   toClassifiable,
   type CompetitionPricing,
 } from "@/server/competitions/competition-service";
@@ -723,10 +725,15 @@ const moveOpenTeamInvitationsOfMovedCabang = async (
   }
 };
 
+const movesACabangClose = (plan: SavePlan): boolean =>
+  plan.kept.some(
+    (entry) => !sameInstant(entry.stored.registrationEnd, entry.requested.registrationEnd),
+  );
+
 const saveInTransaction = async (
   context: SaveContext,
   requested: readonly HostedCategoryInput[],
-): Promise<void> => {
+): Promise<SavePlan> => {
   const { tx, competition } = context;
   const isDraft = competition.status === "draft";
   const stored = await loadHostedCategories(tx, competition.id);
@@ -766,6 +773,8 @@ const saveInTransaction = async (
       context.now,
     );
   }
+
+  return plan;
 };
 
 const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
@@ -782,7 +791,8 @@ const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
  * Saves the whole cabang list of a hosted competition. Each cabang is updated in place by its id.
  * A draft adds and drops cabang, a published competition keeps its list and its price lists and
  * edits each cabang by today's competition rules. The competition's close and result date follow the
- * latest cabang, written in the same transaction.
+ * latest cabang, written in the same transaction. A published save that moves a cabang close of a
+ * paid competition queues the scheduled notices of the coming fee rules after it commits.
  */
 export const setHostedCategoriesForEditor = async (
   actorUserId: string,
@@ -810,7 +820,7 @@ export const setHostedCategoriesForEditor = async (
     );
   }
 
-  const judgedStatus = await db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
     await assertNoPendingHostCheck(tx, competition.id);
     await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
@@ -822,11 +832,15 @@ export const setHostedCategoriesForEditor = async (
       competition: heldCompetition,
       now,
     };
-    await saveInTransaction(context, requested);
-    return heldCompetition.status;
+    const plan = await saveInTransaction(context, requested);
+    return { status: heldCompetition.status, movedAClose: movesACabangClose(plan) };
   });
 
-  if (judgedStatus === "published") requestSearchSyncOfEditedCabang(competition.id);
+  if (saved.status === "published") requestSearchSyncOfEditedCabang(competition.id);
+
+  if (saved.status === "published" && saved.movedAClose && hasPaidCabang(requested)) {
+    await queueFeeRuleNoticesAfterLombaChange(competition.institutionId, competition.id, now, db);
+  }
 
   return getHostedCategoriesForEditor(actorUserId, competition.id, db);
 };

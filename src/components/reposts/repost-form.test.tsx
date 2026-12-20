@@ -2774,6 +2774,76 @@ describe("Perlu dicek from a reading", () => {
     expect(idsAfter.some((id) => id.endsWith("-check"))).toBe(false);
   });
 
+  it("shows the note of an empty lomba date in the attention colour, and ordinary help as it was", async () => {
+    answerReadingsWith([readingResultFromAnswer(startDateDiffersAnswer(), ["poster", "caption"])]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const note = screen.getByText(SOURCES_DIFFER_NOTE);
+    expect(note.className).toBe("form-help");
+    expect(note.getAttribute("data-tone")).toBe("attention");
+    const ordinaryHelp = screen.getByText("Dokumen opsional. PDF atau DOCX, maksimal 10 MB.");
+    expect(ordinaryHelp.className).toBe("form-help");
+    expect(ordinaryHelp.hasAttribute("data-tone")).toBe(false);
+  });
+
+  it("shows the note of an empty cabang fee in the attention colour", async () => {
+    answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const note = within(categoriesSection()).getByText(SOURCES_DIFFER_NOTE);
+    expect(note.className).toBe("form-help");
+    expect(note.getAttribute("data-tone")).toBe("attention");
+  });
+
+  it("shows the note of an empty cabang close date in the attention colour", async () => {
+    const closeDiffersAnswer = modelAnswerWith({
+      cabang: [{ competition_title: "Cabang Poster" }],
+      readingChecks: [
+        "differ | registration_close | Cabang Poster | poster: 2026-12-10 ; caption: 2026-12-12",
+      ],
+    });
+    answerReadingsWith([readingResultFromAnswer(closeDiffersAnswer, ["poster", "caption"])]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const note = within(categoriesSection()).getByText(SOURCES_DIFFER_NOTE);
+    expect(note.className).toBe("form-help");
+    expect(note.getAttribute("data-tone")).toBe("attention");
+  });
+
+  it("shows the note of an empty cabang name in the attention colour", async () => {
+    const nameDiffersAnswer = modelAnswerWith({
+      cabang: [{ competition_title: "Cabang Poster" }, { competition_title: "Cabang Esai" }],
+      readingChecks: [
+        "differ | competition_title | Cabang Poster | poster: Cabang Poster ; caption: Lomba Poster",
+      ],
+    });
+    answerReadingsWith([readingResultFromAnswer(nameDiffersAnswer, ["poster", "caption"])]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const [firstName, secondName] = within(categoriesSection()).getAllByLabelText(
+      labelWithMarker("Nama cabang", "wajib"),
+    );
+    const noteIdsOf = (field: HTMLElement | undefined): string[] =>
+      (field?.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .filter((id) => id.endsWith("-check"));
+    const [firstNoteId] = noteIdsOf(firstName);
+    const firstNote = document.getElementById(firstNoteId ?? "");
+    expect(firstNote?.textContent).toBe(SOURCES_DIFFER_NOTE);
+    expect(firstNote?.className).toBe("form-help");
+    expect(firstNote?.getAttribute("data-tone")).toBe("attention");
+    expect(noteIdsOf(secondName)).toEqual([]);
+    expect(within(categoriesSection()).getAllByText(SOURCES_DIFFER_NOTE)).toHaveLength(1);
+  });
+
   it("a second Pakai replaces the notes of the first", async () => {
     const secondAnswer = modelAnswerWith({ lomba: { organizer_name: "Himpunan Contoh" } });
     answerReadingsWith([

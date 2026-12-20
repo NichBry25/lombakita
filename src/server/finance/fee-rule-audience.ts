@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/fee-rule-audience");
 
-import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -92,9 +92,14 @@ const hasConsentRow = async (
 };
 
 // Read after the cancellation is written, so resolving the rules inside it no longer sees the
-// cancelled rule. A rule that asks, starts later than `now`, and names the institution or no
-// institution takes over from the cancelled one when it is the rule in force for the institution at
-// its own start, starts no earlier than the cancelled rule, and the institution has not consented.
+// cancelled rule. A global rule takes over from a cancelled institution rule when it asks, starts
+// later than `now` and no earlier than the cancelled rule, is the rule in force for the institution
+// at its own start, and the institution has not consented. A rule of the same institution takes over
+// on the same terms only when it starts at the same instant and loses the tie to the cancelled rule
+// in the order of resolveFeeRule (saved earlier, or saved at the same instant with a smaller id): the
+// cancelled rule was the one in force at that start. A same-start rule that wins the tie, and a later
+// rule of the same institution, are in force at their own start whether the cancelled rule exists or
+// not, so the cancel exposes nothing of them.
 export const findRulesExposedByCancel = async (
   cancelled: FinanceFeeRuleRecord,
   now: Date,
@@ -110,7 +115,20 @@ export const findRulesExposedByCancel = async (
       and(
         eq(financeFeeRules.asksConsent, true),
         gt(financeFeeRules.effectiveFrom, now),
-        or(eq(financeFeeRules.institutionId, institutionId), isNull(financeFeeRules.institutionId)),
+        or(
+          isNull(financeFeeRules.institutionId),
+          and(
+            eq(financeFeeRules.institutionId, institutionId),
+            eq(financeFeeRules.effectiveFrom, cancelled.effectiveFrom),
+            or(
+              lt(financeFeeRules.createdAt, cancelled.createdAt),
+              and(
+                eq(financeFeeRules.createdAt, cancelled.createdAt),
+                lt(financeFeeRules.id, cancelled.id),
+              ),
+            ),
+          ),
+        ),
       ),
     )
     .orderBy(asc(financeFeeRules.effectiveFrom), asc(financeFeeRules.createdAt));

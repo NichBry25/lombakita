@@ -23,7 +23,9 @@ import {
   enqueueCompetitionCancelled,
   enqueueCompetitionEventStartMoved,
   enqueueCompetitionSearchSync,
+  enqueueFeeRuleNoticeAfterLombaChange,
 } from "@/server/async/enqueue";
+import { listScheduledRulesAwaitingConsent } from "@/server/finance/organiser-fee-consent";
 import { recordCompetitionWideEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
   CompetitionError,
@@ -1437,6 +1439,35 @@ const assertContactPersonsHeldForPublish = async (
   );
 };
 
+/**
+ * A paid publish, or a published save that moves a cabang close, can make the institution one
+ * that a scheduled fee rule asks, after the rule's own notices went out. The notice job checks
+ * again whether the institution is asked and tells it only once, so a notice queued here for an
+ * institution that was told sends nothing. A failure is logged and never fails the publish or
+ * the save, which has committed.
+ */
+export const queueFeeRuleNoticesAfterLombaChange = async (
+  institutionId: string,
+  competitionId: string,
+  now: Date,
+  db: Database,
+): Promise<void> => {
+  try {
+    const rules = await listScheduledRulesAwaitingConsent(institutionId, now, db);
+    for (const rule of rules) {
+      await enqueueFeeRuleNoticeAfterLombaChange(
+        { feeRuleId: rule.id, institutionId, kind: "scheduled" },
+        { competitionId, changedAt: now },
+      );
+    }
+  } catch (error) {
+    logger.error("fee_rule.notice_enqueue_failed", {
+      institutionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 export const transitionCompetitionStatus = async (
   actorUserId: string,
   competitionId: string,
@@ -1577,6 +1608,10 @@ export const transitionCompetitionStatus = async (
     from: competition.status,
     to: targetStatus,
   });
+
+  if (targetStatus === "published" && hasPaidCabang(categoriesBeforeWrite)) {
+    await queueFeeRuleNoticesAfterLombaChange(competition.institutionId, competitionId, now, db);
+  }
 
   // Enqueue search index sync. publish → upsert; anything else → remove.
   // The enqueue is fire-and-forget: a failure to enqueue (e.g. Redis unavailable) must not

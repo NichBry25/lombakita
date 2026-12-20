@@ -784,6 +784,19 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "finance_fee_rule_consents.currency",
     reason: "a currency code from the fixed ISO set",
   },
+  // finance_fee_rule_notices
+  {
+    column: "finance_fee_rule_notices.fee_rule_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_notices.institution_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "finance_fee_rule_notices.kind",
+    reason: "the notice kind token, one of two values pinned by finance_fee_rule_notices_kind_chk",
+  },
   // finance_fee_rules
   { column: "finance_fee_rules.id", reason: "an app-minted id; nothing a person typed reaches it" },
   {
@@ -2324,6 +2337,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "the institution's agreed rate. Holds no personal column — an id, an institution id and a " +
       "currency code — so it survives carrying nothing, and `carriesOf` says so from its columns " +
       "rather than from this sentence",
+  },
+  {
+    store: "finance_fee_rule_notices",
+    survival: "detached",
+    reason:
+      "records that the owners and staff of an institution were told of a fee rule change. It " +
+      "names no user and holds no personal column, only two ids and a kind token, so it " +
+      "survives carrying nothing",
   },
   {
     store: "finance_payment_instruction_snapshots",

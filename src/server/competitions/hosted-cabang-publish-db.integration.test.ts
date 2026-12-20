@@ -9,11 +9,11 @@
 //
 // Two tests call transitionCompetitionStatus directly with a wrapped database, because they need a
 // write to land after the publish's gates and before its status write, which no route call can do.
-// Rows planted directly are the institution states and the fee rule's end, which no production path
-// writes in the middle of a test.
+// Rows planted directly are the institution states, the date check mark of a published competition
+// and the fee rule's end, which no production path writes in the middle of a test.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, asc, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -23,14 +23,18 @@ import {
   competitionCategoryFeeWaves,
   competitions,
   financeFeeDisclosureAcknowledgements,
+  financeFeeRuleConsents,
+  financeFeeRuleNotices,
   financeFeeRules,
   institutionMemberships,
   institutionPaymentInstructions,
   institutions,
+  notifications,
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
+import type { FeeRuleChangeNoticePayload } from "@/server/async/contracts";
 import { COMPETITION_CHANGED_DURING_EDIT_REASON } from "@/lib/competitions/publish-locks";
 
 const DATABASE_URL = TEST_DATABASE_URL;
@@ -65,12 +69,21 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionEdited: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
+  enqueueFeeRuleChangeNotice: vi.fn(),
+  enqueueFeeRuleNoticeAfterLombaChange: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
   return { ...actual, ...enqueueSpies };
 });
+
+const emailSpies = vi.hoisted(() => ({ sendFeeRuleChangeEmail: vi.fn() }));
+
+vi.mock("@/server/notifications/notification-email", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/notifications/notification-email")>()),
+  ...emailSpies,
+}));
 
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
@@ -107,6 +120,15 @@ import {
 } from "@/server/competitions/competition-service";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { setCompetitionTopicsForEditor } from "@/server/competitions/competition-topics-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
+import {
+  processFeeRuleChangeFanoutJob,
+  type FeeRuleChangeFanoutJob,
+} from "@/server/async/jobs/fee-rule-change-fanout";
+import {
+  processFeeRuleChangeNoticeJob,
+  type FeeRuleChangeNoticeJob,
+} from "@/server/async/jobs/fee-rule-change-notice";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
@@ -119,7 +141,22 @@ beforeEach(() => {
     spy.mockReset();
     spy.mockResolvedValue({});
   }
+  emailSpies.sendFeeRuleChangeEmail.mockReset();
+  emailSpies.sendFeeRuleChangeEmail.mockResolvedValue(undefined);
 });
+
+type RecordingJob = FeeRuleChangeNoticeJob & { data: FeeRuleChangeNoticePayload };
+
+const makeNoticeJob = (data: FeeRuleChangeNoticePayload): RecordingJob => {
+  const job = {
+    id: "job-fee-notice",
+    data,
+    updateData: async (next: FeeRuleChangeNoticePayload) => {
+      job.data = next;
+    },
+  };
+  return job as unknown as RecordingJob;
+};
 
 let seq = 0;
 const uniqueSuffix = (): string => `${Date.now().toString(36)}${seq++}`;
@@ -826,6 +863,245 @@ describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", ()
         ],
         free: { status: 200, stored: "published" },
       });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the fee rule notice of a paid publish", () => {
+  const plantComingRule = async (
+    tx: Database,
+    host: Host,
+    overrides: Partial<typeof financeFeeRules.$inferInsert> = {},
+  ) => {
+    const [rule] = await tx
+      .insert(financeFeeRules)
+      .values({
+        institutionId: host.institutionId,
+        currency: "IDR",
+        basisPoints: 500,
+        flatAmount: 0,
+        asksConsent: true,
+        effectiveFrom: new Date(Date.now() + 20 * DAY_MS),
+        ...overrides,
+      })
+      .returning({ id: financeFeeRules.id });
+    return rule!;
+  };
+
+  const plantConsentToRule = async (tx: Database, host: Host, feeRuleId: string) => {
+    await tx.insert(financeFeeRuleConsents).values({
+      institutionId: host.institutionId,
+      feeRuleId,
+      consentedByUserId: host.ownerId,
+      consentedByRole: "institution_owner",
+      feeBasisPoints: 500,
+      feeFlatAmount: 0,
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+      currency: "IDR",
+    });
+  };
+
+  const noticeInboxRowsOf = (tx: Database, userId: string) =>
+    tx
+      .select()
+      .from(notifications)
+      .where(
+        and(eq(notifications.userId, userId), eq(notifications.type, "fee_rule_change_notice")),
+      );
+
+  const displayNameOf = async (tx: Database, institutionId: string): Promise<string> => {
+    const [institution] = await tx
+      .select({ displayName: institutions.displayName })
+      .from(institutions)
+      .where(eq(institutions.id, institutionId));
+    return institution!.displayName;
+  };
+
+  const publishPaidDraftAsOwner = async (tx: Database, host: Host) => {
+    const paidId = await createPaidDraft(tx, host);
+    const body = await ownerAcknowledges(tx, host, paidId);
+    return publishAs(tx, host, host.ownerId, paidId, body);
+  };
+
+  it("a paid publish queues the notice of a coming rule the institution has not consented to", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const comingRule = await plantComingRule(tx, host);
+      const paidId = await createPaidDraft(tx, host);
+      const body = await ownerAcknowledges(tx, host, paidId);
+
+      const answer = await publishAs(tx, host, host.ownerId, paidId, body);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).toHaveBeenCalledWith(
+        {
+          feeRuleId: comingRule.id,
+          institutionId: host.institutionId,
+          kind: "scheduled",
+        },
+        { competitionId: paidId, changedAt: expect.any(Date) },
+      );
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a paid publish queues nothing for a rule the institution consented to or a rule that does not ask", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const consentedRule = await plantComingRule(tx, host);
+      await plantConsentToRule(tx, host, consentedRule.id);
+
+      const answer = await publishPaidDraftAsOwner(tx, host);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).not.toHaveBeenCalled();
+    });
+
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await plantComingRule(tx, host, { asksConsent: false });
+
+      const answer = await publishPaidDraftAsOwner(tx, host);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a free publish queues no fee rule notice", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await plantComingRule(tx, host);
+      const freeId = await createFreeDraft(tx, host);
+
+      const answer = await publishAs(tx, host, host.ownerId, freeId);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a publish whose notice cannot be queued still publishes", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await plantComingRule(tx, host);
+      enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange.mockRejectedValue(
+        new Error("redis is down"),
+      );
+      const paidId = await createPaidDraft(tx, host);
+      const body = await ownerAcknowledges(tx, host, paidId);
+
+      const answer = await publishAs(tx, host, host.ownerId, paidId, body);
+
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, paidId)).toBe("published");
+    });
+  });
+
+  it("a published save that moves a cabang close queues the notice of a coming rule under its own key, and a save that moves none queues nothing", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const comingRule = await plantComingRule(tx, host, {
+        effectiveFrom: wibInstantOf(4, "10:00"),
+      });
+      const paidId = await createPaidDraft(tx, host);
+      const body = await ownerAcknowledges(tx, host, paidId);
+      const published = await publishAs(tx, host, host.ownerId, paidId, body);
+      expect(published.status).toBe(200);
+      await tx
+        .update(competitions)
+        .set({ dateCheckRequiredAt: new Date() })
+        .where(eq(competitions.id, paidId));
+      enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange.mockClear();
+      enqueueSpies.enqueueFeeRuleChangeNotice.mockClear();
+      const [stored] = await loadHostedCategories(tx, paidId);
+      const closeMovedByADay = { ...stored!, registrationEnd: { date: dateAfter(4), time: null } };
+
+      const moved = await putCategories(tx, host.ownerId, paidId, [closeMovedByADay]);
+
+      expect(moved.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).toHaveBeenCalledWith(
+        {
+          feeRuleId: comingRule.id,
+          institutionId: host.institutionId,
+          kind: "scheduled",
+        },
+        { competitionId: paidId, changedAt: expect.any(Date) },
+      );
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).not.toHaveBeenCalled();
+
+      const unmoved = await putCategories(tx, host.ownerId, paidId, [closeMovedByADay]);
+
+      expect(unmoved.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("a paid publish and the fanout tell each institution of a shared owner once", async () => {
+    await inRollback(async (tx) => {
+      const hostX = await seedHost(tx);
+      const hostY = await seedHost(tx);
+      await tx.insert(institutionMemberships).values({
+        institutionId: hostY.institutionId,
+        userId: hostX.ownerId,
+        membershipRole: "institution_owner",
+        status: "active",
+      });
+      const startInstant = new Date(Date.now() + 20 * DAY_MS);
+      const ruleX = await plantComingRule(tx, hostX, { effectiveFrom: startInstant });
+      const ruleY = await plantComingRule(tx, hostY, { effectiveFrom: startInstant });
+      const publishedX = await publishPaidDraftAsOwner(tx, hostX);
+      const publishedY = await publishPaidDraftAsOwner(tx, hostY);
+      expect(publishedX.status).toBe(200);
+      expect(publishedY.status).toBe(200);
+
+      const lombaChangeNotices = enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange.mock.calls.map(
+        ([input]) => input as FeeRuleChangeNoticePayload,
+      );
+      for (const input of lombaChangeNotices) {
+        await processFeeRuleChangeNoticeJob(makeNoticeJob(input));
+      }
+      for (const rule of [ruleX, ruleY]) {
+        const fanoutJob = { id: "job-fanout", data: { feeRuleId: rule.id } };
+        await processFeeRuleChangeFanoutJob(fanoutJob as unknown as FeeRuleChangeFanoutJob);
+      }
+      const fanoutNotices = enqueueSpies.enqueueFeeRuleChangeNotice.mock.calls.map(
+        ([input]) => input as FeeRuleChangeNoticePayload,
+      );
+      for (const input of fanoutNotices) {
+        await processFeeRuleChangeNoticeJob(makeNoticeJob(input));
+      }
+
+      const noticeRows = await tx
+        .select({
+          feeRuleId: financeFeeRuleNotices.feeRuleId,
+          institutionId: financeFeeRuleNotices.institutionId,
+          kind: financeFeeRuleNotices.kind,
+        })
+        .from(financeFeeRuleNotices)
+        .where(inArray(financeFeeRuleNotices.feeRuleId, [ruleX.id, ruleY.id]));
+      expect(
+        noticeRows.map((row) => `${row.feeRuleId}:${row.institutionId}:${row.kind}`).sort(),
+      ).toEqual(
+        [
+          `${ruleX.id}:${hostX.institutionId}:scheduled`,
+          `${ruleY.id}:${hostY.institutionId}:scheduled`,
+        ].sort(),
+      );
+      const ownerRows = await noticeInboxRowsOf(tx, hostX.ownerId);
+      expect(ownerRows).toHaveLength(2);
+      for (const host of [hostX, hostY]) {
+        const name = await displayNameOf(tx, host.institutionId);
+        const sentence = `Persetujuan berlaku untuk semua lomba ${name}.`;
+        expect(ownerRows.filter((row) => row.body.includes(sentence))).toHaveLength(1);
+      }
+      expect(await noticeInboxRowsOf(tx, hostX.staffId)).toHaveLength(1);
+      expect(await noticeInboxRowsOf(tx, hostY.ownerId)).toHaveLength(1);
+      expect(await noticeInboxRowsOf(tx, hostY.staffId)).toHaveLength(1);
+      expect(emailSpies.sendFeeRuleChangeEmail).toHaveBeenCalledTimes(5);
     });
   });
 });

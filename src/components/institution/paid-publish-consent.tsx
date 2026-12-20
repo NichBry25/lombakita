@@ -12,9 +12,9 @@ import {
 } from "@/components/ui";
 import { describePartLoadFailure } from "@/components/institution/competition-editor-parts";
 import { longDateOf } from "@/components/reposts/repost-reading-panel";
-import { formatWib } from "@/lib/dates/date-format";
 import { computePlatformFee, type FeeRuleTerms } from "@/lib/finance/fee";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
+import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
 type FeeRule = {
@@ -221,7 +221,7 @@ export function PaidPublishConsent({
       </p>
       {scheduledFeeRule === null ? null : (
         <Feedback tone="info">
-          {`Biaya layanan Lombakita berubah mulai ${formatWib(scheduledFeeRule.effectiveFrom, "longDate")} menjadi ${describeFeeTerms(scheduledFeeRule)}. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah tanggal itu.`}
+          {`Biaya layanan Lombakita berubah mulai ${formatFeeRuleStart(scheduledFeeRule.effectiveFrom)} menjadi ${describeFeeTerms(scheduledFeeRule)}. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.`}
         </Feedback>
       )}
       <CheckboxField

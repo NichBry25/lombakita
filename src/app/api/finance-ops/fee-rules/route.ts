@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
-import { isCalendarDate, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+import { isCalendarDate, isClockTime, wibInstant } from "@/server/reposts/repost-wib";
 import { enqueueFeeRuleChangeFanout } from "@/server/async/enqueue";
 import { requireSessionRole } from "@/server/auth/session";
 import { toFeeRuleErrorResponse } from "@/server/finance/fee-rule-error-response";
@@ -54,22 +54,28 @@ const readDate = (value: unknown, field: string, optional: boolean): Date | null
   return parsed;
 };
 
-// A rule starts at 00:00 WIB of a calendar day, so the start is a date and never a time.
-const readStartDate = (value: unknown): Date => {
-  if (typeof value !== "string" || !isCalendarDate(value)) {
+/**
+ * The form sends the WIB wall clock of its date-time field as typed, YYYY-MM-DDTHH:mm. It is built
+ * into an instant as WIB here and never read by new Date, which uses the zone of the server.
+ */
+const readStartWallClock = (value: unknown): Date => {
+  const parts = typeof value === "string" ? value.split("T") : [];
+  const [date = "", time = ""] = parts;
+
+  if (parts.length !== 2 || !isCalendarDate(date) || !isClockTime(time)) {
     throw new FeeRuleError(
       "fee_rule_effective_window_invalid",
-      "effectiveFrom must be a calendar date written as YYYY-MM-DD",
+      "effectiveFrom must be a WIB date and time written as YYYY-MM-DDTHH:mm",
     );
   }
 
-  return wibInstant(value, START_OF_DAY_WIB);
+  return wibInstant(date, time);
 };
 
 const toCreateInput = (body: unknown): CreateFeeRuleInput => {
   const payload = (body ?? {}) as Record<string, unknown>;
   const rawInstitutionId = payload.institutionId;
-  const effectiveFrom = readStartDate(payload.effectiveFrom);
+  const effectiveFrom = readStartWallClock(payload.effectiveFrom);
 
   return {
     institutionId:
@@ -98,7 +104,7 @@ export async function GET(): Promise<Response> {
 }
 
 // Record a new fee rule. finance_ops only. Rules are effective-dated, so there is no PATCH. A rate
-// change is a new rule taking over from a date. The organisers it changes are told after the rule is
+// change is a new rule taking over from its start. The organisers it changes are told after the rule is
 // recorded, and a notice that cannot be queued is logged and never fails the answer.
 export async function POST(request: Request): Promise<Response> {
   try {

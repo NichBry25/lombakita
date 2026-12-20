@@ -244,8 +244,8 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
   });
 
   describe("the start and the end of a new rule", () => {
-    const SAVE_MOMENT = new Date("2026-12-19T03:00:00.000Z");
-    const FIRST_ALLOWED_START = new Date("2027-01-02T17:00:00.000Z");
+    const SAVE_MOMENT = new Date("2026-12-20T08:00:00.000Z");
+    const FIRST_ALLOWED_START = new Date("2027-01-03T08:00:00.000Z");
 
     const countAuditRowsOf = async (tx: Tx, actorUserId: string): Promise<number> =>
       (
@@ -255,7 +255,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
           .where(eq(platformOpsAuditLogs.actorUserId, actorUserId))
       ).length;
 
-    it("refuses a start before the first allowed date and writes neither rule nor audit", async () => {
+    it("refuses a start one minute short of 14 times 24 hours and writes neither rule nor audit", async () => {
       await inRollback(async (tx) => {
         const actorUserId = await seedOperator(tx);
         const rulesBefore = await countFeeRules(tx);
@@ -264,7 +264,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
         await expect(
           createFeeRule(
             actorUserId,
-            { ...baseInput, effectiveFrom: new Date("2027-01-01T17:00:00.000Z") },
+            { ...baseInput, effectiveFrom: new Date("2027-01-03T07:59:00.000Z") },
             tx as unknown as Database,
             SAVE_MOMENT,
           ),
@@ -272,7 +272,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
           code: "fee_rule_start_too_early",
           status: 422,
           message:
-            "Aturan biaya baru berlaku paling cepat 14 hari setelah disimpan, agar penyelenggara sempat menyetujui.",
+            "Aturan biaya baru berlaku paling cepat 14 hari setelah disimpan, agar penyelenggara sempat menyetujui. Paling cepat sekarang 3 Januari 2027 pukul 15.00 WIB.",
         });
 
         expect(await countFeeRules(tx)).toBe(rulesBefore);
@@ -280,7 +280,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
       });
     });
 
-    it("records a rule that starts at 00:00 WIB on the first allowed date", async () => {
+    it("records a rule that starts exactly 14 times 24 hours after the save, created at the save instant", async () => {
       await inRollback(async (tx) => {
         const actorUserId = await seedOperator(tx);
 
@@ -292,6 +292,41 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
         );
 
         expect(rule.effectiveFrom).toEqual(FIRST_ALLOWED_START);
+        const [stored] = await tx
+          .select({ createdAt: financeFeeRules.createdAt })
+          .from(financeFeeRules)
+          .where(eq(financeFeeRules.id, rule.id));
+        expect(stored?.createdAt).toEqual(SAVE_MOMENT);
+      });
+    });
+
+    it("refuses the minute a save at 30 seconds past cannot reach, and takes the next one", async () => {
+      await inRollback(async (tx) => {
+        const actorUserId = await seedOperator(tx);
+        const thirtySecondsPast = new Date("2026-12-20T08:00:30.000Z");
+
+        await expect(
+          createFeeRule(
+            actorUserId,
+            { ...baseInput, effectiveFrom: FIRST_ALLOWED_START },
+            tx as unknown as Database,
+            thirtySecondsPast,
+          ),
+        ).rejects.toMatchObject({
+          code: "fee_rule_start_too_early",
+          message: expect.stringMatching(
+            /Paling cepat sekarang 3 Januari 2027 pukul 15\.01 WIB\.$/,
+          ),
+        });
+
+        const nextMinute = new Date("2027-01-03T08:01:00.000Z");
+        const rule = await createFeeRule(
+          actorUserId,
+          { ...baseInput, effectiveFrom: nextMinute },
+          tx as unknown as Database,
+          thirtySecondsPast,
+        );
+        expect(rule.effectiveFrom).toEqual(nextMinute);
       });
     });
 

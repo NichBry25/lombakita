@@ -12,6 +12,7 @@ import {
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
 import { AudiencePicker } from "@/components/reposts/repost-cabang-controls";
 import {
+  CheckNote,
   checkNoteIdOf,
   describedByOf,
   FieldError,
@@ -208,11 +209,7 @@ function RepostCabangFields({
                 describedByOf(titleKey, errors),
               )}
             />
-            {titleNote ? (
-              <p className="form-help" id={checkNoteIdOf(titleKey)}>
-                {titleNote}
-              </p>
-            ) : null}
+            <CheckNote errorKey={titleKey} note={titleNote} />
             <FieldError errorKey={titleKey} errors={errors} />
           </CabangRow>
         ) : null}
@@ -249,11 +246,7 @@ function RepostCabangFields({
               />
             }
           />
-          {feeNote ? (
-            <p className="form-help" id={feeNoteId}>
-              {feeNote}
-            </p>
-          ) : null}
+          <CheckNote errorKey={keyOf(position, "feeState")} note={feeNote} />
         </CabangRow>
         <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
           <TopicFieldHead pickedCount={category.topics.length} />

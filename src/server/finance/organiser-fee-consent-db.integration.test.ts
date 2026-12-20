@@ -24,7 +24,6 @@ import {
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
-import { formatWib } from "@/lib/dates/date-format";
 import { AccessError } from "@/server/auth/access-core";
 import { cancelFeeRule } from "@/server/finance/fee-rule-cancel";
 import {
@@ -280,7 +279,12 @@ const seedRegistration = async (tx: Tx, lomba: SeededLomba): Promise<string> => 
   return registration!.id;
 };
 
-const priceManualPaymentAtDay21 = async (tx: Tx, institutionId: string, lomba: SeededLomba) => {
+const priceManualPaymentAt = async (
+  tx: Tx,
+  institutionId: string,
+  lomba: SeededLomba,
+  pricedAt: Date,
+) => {
   const registrationId = await seedRegistration(tx, lomba);
   const payerUserId = await seedUser(tx);
   return createPayment(
@@ -290,13 +294,26 @@ const priceManualPaymentAtDay21 = async (tx: Tx, institutionId: string, lomba: S
       subject: { type: "competition_registration", competitionRegistrationId: registrationId },
       grossAmount: 150_000,
       currency: "IDR",
-      pricedAt: dayOf(21),
+      pricedAt,
       origin: "manual_transfer",
-      dueAt: dayOf(24),
+      dueAt: new Date(pricedAt.getTime() + 3 * DAY_MS),
     },
     asDatabase(tx),
   );
 };
+
+const priceManualPaymentAtDay21 = (tx: Tx, institutionId: string, lomba: SeededLomba) =>
+  priceManualPaymentAt(tx, institutionId, lomba, dayOf(21));
+
+const MID_DAY_START = new Date("2027-03-11T08:00:00.000Z");
+
+const saveMidDayInstitutionRule = (tx: Tx, financeActorId: string, institutionId: string) =>
+  createFeeRule(
+    financeActorId,
+    { ...askingRuleInput(MID_DAY_START), institutionId, basisPoints: 500 },
+    asDatabase(tx),
+    dayOf(-10),
+  );
 
 describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database)", () => {
   it("shows the coming change on an open paid lomba", async () => {
@@ -308,11 +325,78 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
       expect(banner).toEqual({
         feeRuleId: ruleG.id,
         phase: "scheduled",
-        startDateText: formatWib(ruleG.effectiveFrom, "longDate"),
+        startDateText: "21 Maret 2027 pukul 10.00 WIB",
         currentTermsText: "0%",
         newTermsText: "2,5%",
         institutionName: "Komunitas Pena",
       });
+    });
+  });
+
+  it("prices a payment by the old rule at 14:59 WIB and by the new rule from 15:00 WIB of a mid-day start", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, lombaA, lombaB, ownerId, financeActorId, zeroRuleId } =
+        await seedFixture(tx);
+      const ruleH = await saveMidDayInstitutionRule(tx, financeActorId, institutionId);
+      await tx.insert(financeFeeRuleConsents).values({
+        institutionId,
+        feeRuleId: ruleH.id,
+        consentedByUserId: ownerId,
+        consentedByRole: "institution_owner",
+        feeBasisPoints: 500,
+        feeFlatAmount: 0,
+        minimumFeeAmount: null,
+        maximumFeeAmount: null,
+        currency: "IDR",
+      });
+
+      const beforeStart = await priceManualPaymentAt(
+        tx,
+        institutionId,
+        lombaA,
+        new Date("2027-03-11T07:59:00.000Z"),
+      );
+      const fromStart = await priceManualPaymentAt(tx, institutionId, lombaB, MID_DAY_START);
+
+      expect(beforeStart).toMatchObject({ feeRuleId: zeroRuleId, feeBasisPoints: 0 });
+      expect(fromStart).toMatchObject({ feeRuleId: ruleH.id, feeBasisPoints: 500 });
+    });
+  });
+
+  it("pauses paid registration from 15:00 WIB of a mid-day start, not from 00:00 WIB", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, lombaA, lombaB, financeActorId, zeroRuleId } = await seedFixture(tx);
+      const ruleH = await saveMidDayInstitutionRule(tx, financeActorId, institutionId);
+
+      const atMidnightWib = await priceManualPaymentAt(
+        tx,
+        institutionId,
+        lombaA,
+        new Date("2027-03-10T17:00:00.000Z"),
+      );
+      const justBeforeStart = await priceManualPaymentAt(
+        tx,
+        institutionId,
+        lombaA,
+        new Date("2027-03-11T07:59:00.000Z"),
+      );
+      const atStart = priceManualPaymentAt(tx, institutionId, lombaB, MID_DAY_START);
+
+      expect(atMidnightWib).toMatchObject({ feeRuleId: zeroRuleId });
+      expect(justBeforeStart).toMatchObject({ feeRuleId: zeroRuleId });
+      await expect(atStart).rejects.toMatchObject({ code: "payment_fee_consent_missing" });
+      const bannerBefore = await loadFeeConsentBanner(
+        lombaA.id,
+        new Date("2027-03-11T07:59:00.000Z"),
+        asDatabase(tx),
+      );
+      expect(bannerBefore).toMatchObject({
+        phase: "scheduled",
+        feeRuleId: ruleH.id,
+        startDateText: "11 Maret 2027 pukul 15.00 WIB",
+      });
+      const bannerFromStart = await loadFeeConsentBanner(lombaA.id, MID_DAY_START, asDatabase(tx));
+      expect(bannerFromStart).toMatchObject({ phase: "in_force", feeRuleId: ruleH.id });
     });
   });
 

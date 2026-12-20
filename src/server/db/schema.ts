@@ -3898,6 +3898,28 @@ export const financeFeeRuleCancellations = pgTable("finance_fee_rule_cancellatio
     .notNull(),
 });
 
+// One row per fee rule, institution and kind of notice: the notice job told the institution's
+// owners and staff, and wrote this row in the transaction of their inbox rows (FINANCE-D56). The
+// key lets one job per rule, institution and kind write it, so an institution is told once. Rows
+// are only inserted (DEC-0133).
+export const financeFeeRuleNotices = pgTable(
+  "finance_fee_rule_notices",
+  {
+    feeRuleId: text("fee_rule_id")
+      .notNull()
+      .references(() => financeFeeRules.id),
+    institutionId: text("institution_id")
+      .notNull()
+      .references(() => institutions.id),
+    kind: text("kind").notNull(),
+    sentAt: timestamp("sent_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.feeRuleId, table.institutionId, table.kind] }),
+    check("finance_fee_rule_notices_kind_chk", sql`${table.kind} IN ('scheduled', 'cancelled')`),
+  ],
+);
+
 export type FinanceFeeRuleRecord = typeof financeFeeRules.$inferSelect;
 export type FinanceFeeRuleConsentRecord = typeof financeFeeRuleConsents.$inferSelect;
 export type FinancePaymentRecord = typeof financePayments.$inferSelect;

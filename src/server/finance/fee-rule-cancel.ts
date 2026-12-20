@@ -3,9 +3,12 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/finance/fee-rule-cancel");
 
 import { eq } from "drizzle-orm";
-import { formatWib } from "@/lib/dates/date-format";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
-import { FEE_RULE_NOTICE_DAYS } from "@/lib/finance/fee-rule-start";
+import {
+  earliestFeeRuleStart,
+  FEE_RULE_NOTICE_DAYS,
+  formatFeeRuleStart,
+} from "@/lib/finance/fee-rule-start";
 import { getDb, type Database } from "@/server/db/client";
 import { financeFeeRuleCancellations, financeFeeRules } from "@/server/db/schema";
 import type { FinanceFeeRuleRecord } from "@/server/db/schema";
@@ -29,7 +32,6 @@ import { FeeRuleError } from "@/server/finance/fee-rule-service";
 
 const FEE_RULE_CANCELLED_EVENT = "finance_fee_rule_cancelled";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
 export type FeeRuleCancellation = {
@@ -79,7 +81,7 @@ const assertRuleStartsLaterThanAnHour = (rule: FinanceFeeRuleRecord, now: Date):
 
 const exposedRuleMessageOf = (exposedRule: FinanceFeeRuleRecord): string => {
   const scope = exposedRule.institutionId === null ? "global" : "institusi ini";
-  const start = formatWib(exposedRule.effectiveFrom, "longDate");
+  const start = formatFeeRuleStart(exposedRule.effectiveFrom);
 
   return `Membatalkan aturan ini membuat aturan ${scope} ${describeFeeTerms(exposedRule)} yang mulai ${start} berlaku untuk institusi ini kurang dari ${FEE_RULE_NOTICE_DAYS} hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.`;
 };
@@ -89,7 +91,7 @@ const assertNoTakeoverWithShortNotice = async (
   takeovers: FeeRuleCancellation["takeovers"],
   now: Date,
 ): Promise<void> => {
-  const shortNoticeBefore = now.getTime() + FEE_RULE_NOTICE_DAYS * DAY_MS;
+  const shortNoticeBefore = earliestFeeRuleStart(now).getTime();
 
   for (const takeover of takeovers) {
     const [exposedRule] = await tx

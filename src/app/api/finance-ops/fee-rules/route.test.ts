@@ -1,6 +1,11 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.hoisted(() => {
+  process.env.TZ = "America/New_York";
+});
+
 import { AccessError } from "@/server/auth/access-core";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 
@@ -51,7 +56,7 @@ const validBody = {
   flatAmount: 0,
   minimumFeeAmount: null,
   maximumFeeAmount: null,
-  effectiveFrom: "2026-09-01",
+  effectiveFrom: "2026-09-01T00:00",
   effectiveTo: null,
 };
 
@@ -148,23 +153,42 @@ describe("POST /api/finance-ops/fee-rules", () => {
     expect(createFeeRule).not.toHaveBeenCalled();
   });
 
-  it("reads the start as a WIB calendar date", async () => {
+  it("runs in a zone that is not WIB", () => {
+    expect(new Date("2027-01-03T15:00").toISOString()).toBe("2027-01-03T20:00:00.000Z");
+  });
+
+  it("reads the start as a WIB wall clock whatever the server's zone", async () => {
     createFeeRule.mockResolvedValue({ id: "rule-1" });
 
-    await POST(postBody({ ...validBody, effectiveFrom: "2027-01-03" }));
+    await POST(postBody({ ...validBody, effectiveFrom: "2027-01-03T15:00" }));
 
     expect(createFeeRule).toHaveBeenCalledWith(
       "ops-1",
-      expect.objectContaining({ effectiveFrom: new Date("2027-01-02T17:00:00.000Z") }),
+      expect.objectContaining({ effectiveFrom: new Date("2027-01-03T08:00:00.000Z") }),
     );
   });
 
-  it("refuses a start written with a time before reaching the service", async () => {
-    const response = await POST(
-      postBody({ ...validBody, effectiveFrom: "2027-01-03T00:00:00.000Z" }),
-    );
+  it("refuses a start that is not a WIB date and time to the minute, before reaching the service", async () => {
+    const refusedStarts = [
+      "2027-01-03",
+      "2027-01-03T00:00:00.000Z",
+      "2027-01-03T15:00:00",
+      "2027-01-03T15:00Z",
+      "2027-01-03T15:00+07:00",
+      "2027-02-30T15:00",
+      "2027-01-03T24:00",
+      "2027-01-03 15:00",
+      1798959600000,
+    ];
 
-    expect(response.status).toBe(422);
+    for (const effectiveFrom of refusedStarts) {
+      const response = await POST(postBody({ ...validBody, effectiveFrom }));
+      const data = (await response.json()) as { error: { code: string } };
+
+      expect(response.status).toBe(422);
+      expect(data.error.code).toBe("fee_rule_effective_window_invalid");
+    }
+
     expect(createFeeRule).not.toHaveBeenCalled();
   });
 

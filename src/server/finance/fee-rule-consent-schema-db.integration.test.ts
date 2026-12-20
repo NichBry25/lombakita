@@ -226,4 +226,33 @@ describe.skipIf(skipWithoutDatabase)("the fee rule consent tables (real database
       expect(nobody.code).toBe(NOT_NULL_VIOLATION);
     });
   });
+
+  it("keeps one notice per rule, institution and kind, and refuses another kind", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const feeRuleId = await plantFeeRule(tx, institutionId);
+      const noticeRow = (kind: string): Row => ({
+        fee_rule_id: feeRuleId,
+        institution_id: institutionId,
+        kind,
+      });
+      await insertRow(tx, "finance_fee_rule_notices", noticeRow("scheduled"));
+
+      const duplicate = await refusalOf(tx, (nested) =>
+        insertRow(nested, "finance_fee_rule_notices", noticeRow("scheduled")),
+      );
+      expect(duplicate.code).toBe(UNIQUE_VIOLATION);
+      expect(duplicate.constraint).toBe(
+        "finance_fee_rule_notices_fee_rule_id_institution_id_kind_pk",
+      );
+
+      await insertRow(tx, "finance_fee_rule_notices", noticeRow("cancelled"));
+
+      const otherKind = await refusalOf(tx, (nested) =>
+        insertRow(nested, "finance_fee_rule_notices", noticeRow("reminder")),
+      );
+      expect(otherKind.code).toBe(CHECK_VIOLATION);
+      expect(otherKind.constraint).toBe("finance_fee_rule_notices_kind_chk");
+    });
+  });
 });

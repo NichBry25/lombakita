@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.hoisted(() => {
+  process.env.TZ = "America/New_York";
+});
+
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { FeeRuleTables, type FeeRuleRow } from "./fee-rule-tables";
@@ -92,6 +97,30 @@ const savedTable = () =>
       screen.getAllByRole("region", { name: "Aturan tersimpan" }).at(-1) as HTMLElement,
     ).getByRole("table"),
   );
+
+describe("the zone of this file", () => {
+  it("runs in a zone that is not WIB", () => {
+    expect(new Date("2027-01-03T15:00").toISOString()).toBe("2027-01-03T20:00:00.000Z");
+  });
+});
+
+describe("the start and the end of a saved rule", () => {
+  it("shows the start and the end in WIB with the zone, whatever the device's zone", () => {
+    mountSavedRules([
+      rule({
+        id: "ended",
+        effectiveFrom: "2027-01-03T08:00:00.000Z",
+        effectiveTo: "2027-02-01T03:00:00.000Z",
+      }),
+    ]);
+
+    const [row] = savedTable().getAllByRole("row").slice(1);
+    const cells = within(row as HTMLElement).getAllByRole("cell");
+
+    expect(cells[5]?.textContent).toBe("3 Jan 2027, 15.00 WIB");
+    expect(cells[6]?.textContent).toBe("1 Feb 2027, 10.00 WIB");
+  });
+});
 
 describe("the status of a fee rule that has not started", () => {
   it("shows Terjadwal with its count, Dibatalkan and Digantikan", () => {

@@ -11,8 +11,8 @@ import {
   type SearchSuggestion,
 } from "@/components/ui";
 import { PageSection } from "@/components/ui/card";
-import { LocalDate } from "@/components/ui/local-date";
 import { Table, type TableColumn, type TableRowData } from "@/components/ui/table";
+import { formatFeeRuleStartShort } from "@/lib/finance/fee-rule-start";
 import { fieldsMatchQuery } from "@/lib/text/search-match";
 import type { FeeRuleStatus } from "./active-fee-rules";
 import { CancelFeeRuleButton } from "./cancel-fee-rule-button";
@@ -148,9 +148,8 @@ const toTableRow = (rule: FeeRuleRow): TableRowData => ({
       rule.maximumFeeAmount === null
         ? null
         : formatMinorUnits(rule.maximumFeeAmount, rule.currency),
-    from: <LocalDate value={rule.effectiveFrom} format="shortDate" />,
-    to:
-      rule.effectiveTo === null ? null : <LocalDate value={rule.effectiveTo} format="shortDate" />,
+    from: formatFeeRuleStartShort(rule.effectiveFrom),
+    to: rule.effectiveTo === null ? null : formatFeeRuleStartShort(rule.effectiveTo),
     status: statusCellOf(rule),
   },
 });

@@ -51,10 +51,11 @@ type RepostTextFieldProps = {
   inputData?: Record<`data-${string}`, string>;
 };
 
-function CheckNote({ errorKey, note }: { errorKey: string; note: string | undefined }) {
+/** The note under a field a reading left empty, in the attention colour of the Perlu dicek badge. */
+export function CheckNote({ errorKey, note }: { errorKey: string; note: string | undefined }) {
   if (!note) return null;
   return (
-    <p className="form-help" id={checkNoteIdOf(errorKey)}>
+    <p className="form-help" data-tone="attention" id={checkNoteIdOf(errorKey)}>
       {note}
     </p>
   );
