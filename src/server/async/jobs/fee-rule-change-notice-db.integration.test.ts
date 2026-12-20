@@ -588,6 +588,48 @@ describe.skipIf(skipWithoutDatabase)("the fee rule change notices (real database
     });
   });
 
+  it("a failed inbox write leaves no notice row, and the retry tells", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedAskedInstitution(tx);
+      await seedNonAskingGlobalRule(tx);
+      const rule = await saveRule(tx, fixture.operatorId, null, 250, dayOf(20), dayOf(0));
+      const data: FeeRuleChangeNoticePayload = {
+        feeRuleId: rule.id,
+        institutionId: fixture.institution.id,
+        kind: "scheduled",
+      };
+      const deleteStaffBeforeTransaction = async <Result>(
+        callback: Parameters<typeof tx.transaction>[0],
+      ): Promise<Result> => {
+        await tx.delete(users).where(eq(users.id, fixture.staffId));
+        return tx.transaction(callback) as Promise<Result>;
+      };
+      deliveryState.database = new Proxy(tx, {
+        get: (target, property) =>
+          property === "transaction"
+            ? deleteStaffBeforeTransaction
+            : Reflect.get(target, property, target),
+      });
+      const failedJob = makeNoticeJob(data);
+
+      await expect(processFeeRuleChangeNoticeJob(failedJob)).rejects.toThrow();
+
+      expect(await noticeKeysOfRule(tx, rule.id)).toEqual([]);
+      expect(await noticeRowsOf(tx, [fixture.ownerId])).toHaveLength(0);
+      expect(emailSpies.sendFeeRuleChangeEmail).toHaveBeenCalledTimes(0);
+      expect(failedJob.data.inboxWritten).not.toBe(true);
+
+      deliveryState.database = tx;
+      await expect(processFeeRuleChangeNoticeJob(makeNoticeJob(data))).resolves.toBeUndefined();
+
+      expect(await noticeKeysOfRule(tx, rule.id)).toEqual(
+        noticeKeys([fixture.institution.id, "scheduled"]),
+      );
+      expect(await noticeRowsOf(tx, [fixture.ownerId])).toHaveLength(1);
+      expect(emailSpies.sendFeeRuleChangeEmail).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("tells of the cancel of a rule it told of, once", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedAskedInstitution(tx);

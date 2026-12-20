@@ -479,6 +479,21 @@ describe.skipIf(skipWithoutDatabase)("cancelling a scheduled fee rule (real data
     });
   });
 
+  it("does not count the same-start rule that wins the tie, so the earlier-saved rule is cancelled with no takeover", async () => {
+    await inRollback(async (tx) => {
+      const { actorUserId, ruleI1, ruleI2 } =
+        await seedTwoRulesOfOneInstitutionWithTheSameStart(tx);
+
+      const cancellation = await cancelFeeRule(actorUserId, ruleI2.id, asDatabase(tx), dayOf(8));
+
+      expect(cancellation.takeovers).toEqual([]);
+      expect(cancellation.toldInstitutionIds).toEqual([]);
+      expect(await cancellationsOf(tx, ruleI2.id)).toHaveLength(1);
+      expect(await cancellationsOf(tx, ruleI1.id)).toHaveLength(0);
+      expect(await cancelAuditRowsOf(tx, actorUserId)).toHaveLength(1);
+    });
+  });
+
   it("tells every institution the rule asked, and no other", async () => {
     await inRollback(async (tx) => {
       await silenceExistingInstitutions(tx);
