@@ -1818,8 +1818,8 @@ export const competitionCategoryFeeWaves = pgTable(
   ],
 );
 
-// The 0 to 5 group links of a hosted cabang, in the organiser's order. Only the cabang's
-// registrants who may see them read them, so no public read selects this table.
+// The 0 to 5 group links of a hosted cabang, in the organiser's order. The organiser's editor and
+// the registrants who may see them read them. No public read selects this table.
 export const competitionCategoryGroupLinks = pgTable(
   "competition_category_group_links",
   {

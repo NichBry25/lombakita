@@ -580,6 +580,61 @@ describe("the group links of a hosted cabang", () => {
     );
   });
 
+  it("refuses an http or https address written without its two slashes", () => {
+    const refused = [
+      "https:chat.whatsapp.com/x",
+      "https:\\\\chat.whatsapp.com/x",
+      "https:/chat.whatsapp.com/x",
+    ];
+
+    for (const url of refused) {
+      expect(refusalOfLinks(oneLink({ url }))).toEqual(
+        invalidValue("Tautan grup harus diawali http:// atau https://.", urlKeyOf(0)),
+      );
+    }
+    expect(linksOf(oneLink({ url: "HTTP://t.me/Grup" }))).toEqual([
+      { url: "HTTP://t.me/Grup", description: null },
+    ]);
+  });
+
+  it("refuses a direction mark in an address or a description", () => {
+    const directionMarks = [
+      "\u200E",
+      "\u200F",
+      "\u202A",
+      "\u202B",
+      "\u202C",
+      "\u202D",
+      "\u202E",
+      "\u2066",
+      "\u2067",
+      "\u2068",
+      "\u2069",
+    ];
+
+    for (const mark of directionMarks) {
+      expect(refusalOfLinks(oneLink({ url: `https://chat.whatsapp.com/A${mark}B` }))).toEqual(
+        invalidValue(
+          "Tautan grup memuat karakter tersembunyi. Ketik ulang tautannya.",
+          urlKeyOf(0),
+        ),
+      );
+      expect(
+        refusalOfLinks(oneLink({ url: "https://t.me/A", description: `Grup${mark}WhatsApp` })),
+      ).toEqual(
+        invalidValue(
+          "Keterangan tautan grup memuat karakter tersembunyi. Ketik ulang keterangannya.",
+          descriptionKeyOf(0),
+        ),
+      );
+    }
+
+    const joinedEmoji = "Keluarga \u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(linksOf(oneLink({ url: "https://t.me/A", description: joinedEmoji }))).toEqual([
+      { url: "https://t.me/A", description: joinedEmoji },
+    ]);
+  });
+
   it("keeps an address of 2048 characters and refuses one of 2049", () => {
     const longest = addressOfLength(2048);
 

@@ -152,7 +152,7 @@ describe("buildHostedProposal", () => {
     const proposal = buildHostedProposal(answer(), TODAY, NO_SAVED_DESCRIPTION);
 
     expect(proposal.cabang).toHaveLength(1);
-    expect(proposal.cabang[0]).toHaveProperty("groupLinks", null);
+    expect(proposal.cabang[0]).not.toHaveProperty("groupLinks");
   });
 
   it("a refused contact is dropped", () => {

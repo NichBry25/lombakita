@@ -8,7 +8,7 @@
 // inside a transaction that is always rolled back, so nothing it seeds survives it.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, asc, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -704,6 +704,35 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
     });
   });
 
+  it("a cabang added on a draft save stores its links", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const biologiId = await firstCabangIdOf(tx, competitionId);
+
+      const answer = await putCategories(tx, host, competitionId, [
+        { id: biologiId, ...newCabang("Biologi") },
+        newCabang("Kimia", {
+          groupLinks: [{ url: "https://t.me/KimiaUji", description: "Grup Kimia" }],
+        }),
+      ]);
+
+      expect(answer.status).toBe(200);
+      const [kimia] = await tx
+        .select({ id: competitionCategories.id })
+        .from(competitionCategories)
+        .where(
+          and(
+            eq(competitionCategories.competitionId, competitionId),
+            eq(competitionCategories.title, "Kimia"),
+          ),
+        );
+      expect(await storedGroupLinksOf(tx, kimia!.id)).toEqual([
+        { url: "https://t.me/KimiaUji", description: "Grup Kimia" },
+      ]);
+    });
+  });
+
   it("an address typed with a capital first letter is stored and read back unchanged", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
@@ -781,6 +810,10 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
           { id: biologiId, ...newCabang("Biologi", { groupLinks }) },
         ]);
 
+        expect({ status: answer.status, stored: await storedGroupLinksOf(tx, biologiId) }).toEqual({
+          status: 400,
+          stored: [WHATSAPP_LINK],
+        });
         expect({
           status: answer.status,
           code: errorOf(answer).code,
@@ -792,6 +825,57 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
           fields,
           stored: [WHATSAPP_LINK],
         });
+      }
+    });
+  });
+
+  it("an address without its two slashes or with a direction mark is refused under its key and leaves the stored links as they were", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologiId } = await draftWithBiologiLinks(tx, host, [WHATSAPP_LINK]);
+      const noSlashesMessage = "Tautan grup harus diawali http:// atau https://.";
+      const refused: { groupLinks: unknown; message: string; fields: string[] }[] = [
+        {
+          groupLinks: [{ url: "https:chat.whatsapp.com/x" }],
+          message: noSlashesMessage,
+          fields: ["categories.0.groupLinks.0.url"],
+        },
+        {
+          groupLinks: [{ url: "https:\\\\chat.whatsapp.com/x" }],
+          message: noSlashesMessage,
+          fields: ["categories.0.groupLinks.0.url"],
+        },
+        {
+          groupLinks: [{ url: "https:/chat.whatsapp.com/x" }],
+          message: noSlashesMessage,
+          fields: ["categories.0.groupLinks.0.url"],
+        },
+        {
+          groupLinks: [{ url: "https://chat.whatsapp.com/A\u202EB" }],
+          message: "Tautan grup memuat karakter tersembunyi. Ketik ulang tautannya.",
+          fields: ["categories.0.groupLinks.0.url"],
+        },
+        {
+          groupLinks: [{ url: "https://t.me/A", description: "Grup\u2066WhatsApp" }],
+          message: "Keterangan tautan grup memuat karakter tersembunyi. Ketik ulang keterangannya.",
+          fields: ["categories.0.groupLinks.0.description"],
+        },
+      ];
+
+      for (const { groupLinks, message, fields } of refused) {
+        const answer = await putCategories(tx, host, competitionId, [
+          { id: biologiId, ...newCabang("Biologi", { groupLinks }) },
+        ]);
+
+        expect({ status: answer.status, stored: await storedGroupLinksOf(tx, biologiId) }).toEqual({
+          status: 400,
+          stored: [WHATSAPP_LINK],
+        });
+        expect({
+          code: errorOf(answer).code,
+          message: errorOf(answer).message,
+          fields: errorOf(answer).details?.fields,
+        }).toEqual({ code: "competition_invalid_value", message, fields });
       }
     });
   });
@@ -846,6 +930,7 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
           { ...stored[0]!, groupLinks },
         ]);
 
+        expect(answer.status).toBe(403);
         expect({
           status: answer.status,
           code: errorOf(answer).code,
@@ -862,7 +947,9 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
       const sameList = await putCategories(tx, host, competitionId, [
         { ...stored[0]!, groupLinks: storedLinks },
       ]);
-      const noList = await putCategories(tx, host, competitionId, [{ ...stored[0]! }]);
+      const noList = await putCategories(tx, host, competitionId, [
+        { ...stored[0]!, groupLinks: undefined },
+      ]);
       expect(sameList.status).toBe(200);
       expect(noList.status).toBe(200);
       expect(await storedGroupLinksOf(tx, biologiId)).toEqual(storedLinks);

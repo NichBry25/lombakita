@@ -124,6 +124,13 @@ const readHostedTeamSizes = (
   return { minTeamSize, maxTeamSize };
 };
 
+// The URL parser also reads https:x, https:/x and https: followed by backslashes as https
+// addresses, which the scheme check of the group link table refuses.
+const HTTP_OR_HTTPS_PREFIX = /^https?:\/\//i;
+
+// Direction marks can make an address or a description show other text than it holds.
+const DIRECTION_MARK = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
 const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLink => {
   const urlKey = groupLinkFieldKey(index, linkIndex, "url");
   const descriptionKey = groupLinkFieldKey(index, linkIndex, "description");
@@ -131,6 +138,15 @@ const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLin
 
   const url = readLink(raw, "url", { key: urlKey, label: REPOST_GROUP_LINK_FIELD_LABELS.url });
   if (url === null) throw invalidHostedValue(urlKey, "Isi alamat tautan grup.");
+  if (!HTTP_OR_HTTPS_PREFIX.test(url)) {
+    throw invalidHostedValue(urlKey, "Tautan grup harus diawali http:// atau https://.");
+  }
+  if (DIRECTION_MARK.test(url)) {
+    throw invalidHostedValue(
+      urlKey,
+      "Tautan grup memuat karakter tersembunyi. Ketik ulang tautannya.",
+    );
+  }
 
   const description = readText(
     raw,
@@ -140,6 +156,12 @@ const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLin
   );
   if (description !== null && hasLineBreakOrControlCharacter(description)) {
     throw invalidHostedValue(descriptionKey, "Keterangan tautan grup harus satu baris.");
+  }
+  if (description !== null && DIRECTION_MARK.test(description)) {
+    throw invalidHostedValue(
+      descriptionKey,
+      "Keterangan tautan grup memuat karakter tersembunyi. Ketik ulang keterangannya.",
+    );
   }
   return { url, description };
 };
