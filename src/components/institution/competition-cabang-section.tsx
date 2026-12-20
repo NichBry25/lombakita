@@ -434,6 +434,7 @@ export function CabangFeeFields({
           describedByOf(feeKey, errors),
           locked ? lockId : undefined,
         )}
+        aria-invalid={errors[feeKey] ? true : undefined}
         className="segmented-choice"
       >
         {choices.map((choice) => {

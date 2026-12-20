@@ -1,6 +1,12 @@
 "use client";
 
-import { Feedback, FormInput, FormTextareaWithLimit, IconButton } from "@/components/ui";
+import {
+  Feedback,
+  FormInput,
+  FormTextareaWithLimit,
+  IconButton,
+  TagChoiceChip,
+} from "@/components/ui";
 import { useModal } from "@/components/ui/primitives";
 import {
   CabangCard,
@@ -10,7 +16,10 @@ import {
   closeAndSubmissionLinesOf,
 } from "@/components/institution/competition-cabang-section";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
-import { AudiencePicker } from "@/components/reposts/repost-cabang-controls";
+import {
+  AudiencePicker,
+  NOT_STATED_CHOICE_LABEL,
+} from "@/components/reposts/repost-cabang-controls";
 import {
   CheckNote,
   checkNoteIdOf,
@@ -27,9 +36,9 @@ import {
   REPOST_FEE_STATE_OPTIONS,
 } from "@/components/reposts/repost-form-options";
 import {
-  emptyCategory,
+  emptyRepostCabang,
   modeHasTeamSize,
-  type RepostCategoryValues,
+  type RepostCabangValues,
 } from "@/components/reposts/repost-form-values";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
@@ -50,11 +59,18 @@ type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
 
 const keyOf = (position: number, field: CategoryField): string => categoryFieldKey(position, field);
 
+// Ticking Tidak disebut empties the list beside it, because the save refuses a list with the flag.
+const audienceNotStatedPatch = (checked: boolean): Partial<RepostCabangValues> =>
+  checked ? { audienceNotStated: true, audience: [] } : { audienceNotStated: false };
+
+const topicsNotStatedPatch = (checked: boolean): Partial<RepostCabangValues> =>
+  checked ? { topicsNotStated: true, topics: [] } : { topicsNotStated: false };
+
 type CabangFieldsProps = {
-  category: RepostCategoryValues;
+  category: RepostCabangValues;
   position: number;
   errors: RepostFieldErrors;
-  onChange: (patch: Partial<RepostCategoryValues>) => void;
+  onChange: (patch: Partial<RepostCabangValues>) => void;
 };
 
 type CabangCheckNotes = RepostCheckNotes["cabang"][string];
@@ -90,7 +106,16 @@ function NumberField({
 function ParticipantFields({ category, position, errors, onChange }: CabangFieldsProps) {
   return (
     <div className="stack-md">
-      <AudiencePicker position={position} category={category} errors={errors} onChange={onChange} />
+      <AudiencePicker
+        position={position}
+        category={category}
+        errors={errors}
+        onChange={(patch) => onChange({ ...patch, audienceNotStated: false })}
+        notStated={{
+          checked: category.audienceNotStated,
+          onChange: (checked) => onChange(audienceNotStatedPatch(checked)),
+        }}
+      />
       <div className="form-grid">
         <RepostChoiceField
           errorKey={keyOf(position, "mode")}
@@ -152,7 +177,7 @@ function PrizeFields({
   );
 }
 
-const isCloseInThePast = (category: RepostCategoryValues, today: string): boolean =>
+const isCloseInThePast = (category: RepostCabangValues, today: string): boolean =>
   category.registrationEndDate !== "" && category.registrationEndDate < today;
 
 /** Every field of one repost cabang, as the label-column rows of the competition editor. */
@@ -193,26 +218,24 @@ function RepostCabangFields({
         </Feedback>
       ) : null}
       <div className="cabang-rows">
-        {showsName ? (
-          <CabangRow
-            label={REPOST_CATEGORY_FIELD_LABELS.title}
-            labelFor={fieldIdOf(titleKey)}
-            required
-          >
-            <FormInput
-              id={fieldIdOf(titleKey)}
-              value={category.title}
-              onChange={(event) => onChange({ title: event.target.value, titleEdited: true })}
-              aria-invalid={errors[titleKey] ? true : undefined}
-              aria-describedby={joinIds(
-                titleNote ? checkNoteIdOf(titleKey) : undefined,
-                describedByOf(titleKey, errors),
-              )}
-            />
-            <CheckNote errorKey={titleKey} note={titleNote} />
-            <FieldError errorKey={titleKey} errors={errors} />
-          </CabangRow>
-        ) : null}
+        <CabangRow
+          label={REPOST_CATEGORY_FIELD_LABELS.title}
+          labelFor={fieldIdOf(titleKey)}
+          required
+        >
+          <FormInput
+            id={fieldIdOf(titleKey)}
+            value={category.title}
+            onChange={(event) => onChange({ title: event.target.value, titleEdited: true })}
+            aria-invalid={errors[titleKey] ? true : undefined}
+            aria-describedby={joinIds(
+              titleNote ? checkNoteIdOf(titleKey) : undefined,
+              describedByOf(titleKey, errors),
+            )}
+          />
+          <CheckNote errorKey={titleKey} note={titleNote} />
+          <FieldError errorKey={titleKey} errors={errors} />
+        </CabangRow>
         <CabangRow label={showsName ? "Jadwal cabang" : "Jadwal"}>
           <CabangScheduleTable
             lines={closeAndSubmissionLinesOf(category)}
@@ -252,15 +275,23 @@ function RepostCabangFields({
           <TopicFieldHead pickedCount={category.topics.length} />
           <TopicPicker
             picked={category.topics}
-            onChange={(topics) => onChange({ topics })}
+            onChange={(topics) => onChange({ topics, topicsNotStated: false })}
             labelId={topicLabelId}
             describedBy={describedByOf(topicKey, errors)}
             invalid={Boolean(errors[topicKey])}
           />
+          <div className="tag-choice-list">
+            <TagChoiceChip
+              checked={category.topicsNotStated}
+              onChange={(event) => onChange(topicsNotStatedPatch(event.target.checked))}
+            >
+              {NOT_STATED_CHOICE_LABEL}
+            </TagChoiceChip>
+          </div>
           <FieldError errorKey={topicKey} errors={errors} />
         </CabangRow>
         <CabangRow
-          label={showsName ? REPOST_CATEGORY_FIELD_LABELS.description : "Deskripsi singkat"}
+          label={REPOST_CATEGORY_FIELD_LABELS.description}
           labelFor={fieldIdOf(descriptionKey)}
         >
           <FormTextareaWithLimit
@@ -320,18 +351,18 @@ export function RepostCategoriesSection({
   onCategoryChange,
   isPublished,
 }: {
-  categories: RepostCategoryValues[];
+  categories: RepostCabangValues[];
   errors: RepostFieldErrors;
   checkNotes: RepostCheckNotes["cabang"];
   today: string;
   // A cabang of a published repost is on the public page, which its removal note says.
   isPublished: boolean;
   // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
-  onStructureChange: (categories: RepostCategoryValues[]) => void;
-  onCategoryChange: (position: number, patch: Partial<RepostCategoryValues>) => void;
+  onStructureChange: (categories: RepostCabangValues[]) => void;
+  onCategoryChange: (position: number, patch: Partial<RepostCabangValues>) => void;
 }) {
   const { openModal } = useModal();
-  const addCategory = () => onStructureChange([...categories, emptyCategory()]);
+  const addCategory = () => onStructureChange([...categories, emptyRepostCabang()]);
   const removeCategory = (position: number) =>
     onStructureChange(categories.filter((_, at) => at !== position));
   const confirmRemoval = (position: number) => {

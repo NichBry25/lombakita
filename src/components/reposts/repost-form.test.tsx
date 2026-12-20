@@ -10,10 +10,11 @@ import {
   type RepostPoster,
 } from "@/components/reposts/repost-form";
 import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-categories-section";
+import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
 import { toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
-  emptyCategory,
+  emptyRepostCabang,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
@@ -30,6 +31,9 @@ import {
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
@@ -95,26 +99,13 @@ const categoryCards = () =>
 const ADD_CABANG = "Tambah cabang lomba";
 
 const renderFormWithTwoCabang = (values: Partial<RepostFormValues> = {}) =>
-  renderForm({ categories: [emptyCategory(), emptyCategory()], ...values });
+  renderForm({ categories: [emptyRepostCabang(), emptyRepostCabang()], ...values });
 
 const STALE_ONLY_CABANG_CLOSE_MESSAGE =
   "Tanggal penutupan pendaftaran sudah lewat. Periksa apakah post ini masih berlaku.";
 
 const CABANG_DATE_HELP =
   "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.";
-
-const ownTextOf = (element: Element): string =>
-  Array.from(element.childNodes)
-    .filter((node) => node.nodeType === Node.TEXT_NODE)
-    .map((node) => node.textContent ?? "")
-    .join("");
-
-const wordingWithCabang = (): string[] => {
-  const everyElement = Array.from(document.body.querySelectorAll("*"));
-  const texts = everyElement.map(ownTextOf);
-  const accessibleNames = everyElement.map((element) => element.getAttribute("aria-label") ?? "");
-  return [...texts, ...accessibleNames].filter((text) => /cabang/i.test(text));
-};
 
 describe("the required and optional markers", () => {
   it("marks a Lomba field the publish needs as wajib and one it does not need as opsional", () => {
@@ -352,11 +343,11 @@ describe("a WhatsApp source", () => {
 });
 
 describe("the descriptions", () => {
-  it("holds the Lomba description and the short description to 500 characters", () => {
+  it("holds the Lomba description and the cabang description to 500 characters", () => {
     renderForm();
     const lomba = screen.getByLabelText(/^Deskripsi lomba \(opsional\)/) as HTMLTextAreaElement;
     const cabang = within(categoryCards()[0]!).getByLabelText(
-      /^Deskripsi singkat/,
+      /^Deskripsi cabang/,
     ) as HTMLTextAreaElement;
 
     expect(lomba.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
@@ -383,8 +374,8 @@ describe("the warning on a close that has passed", () => {
   it("shows on the card of a cabang whose close date is before today", () => {
     renderForm({
       categories: [
-        { ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(-3) },
-        emptyCategory("Esai"),
+        { ...emptyRepostCabang("Poster"), registrationEndDate: dateOffsetFromToday(-3) },
+        emptyRepostCabang("Esai"),
       ],
     });
 
@@ -393,7 +384,9 @@ describe("the warning on a close that has passed", () => {
 
   it("words the warning without cabang when the repost has one cabang", () => {
     renderForm({
-      categories: [{ ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(-3) }],
+      categories: [
+        { ...emptyRepostCabang("Poster"), registrationEndDate: dateOffsetFromToday(-3) },
+      ],
     });
 
     expect(screen.getByText(STALE_ONLY_CABANG_CLOSE_MESSAGE)).toBeTruthy();
@@ -403,8 +396,8 @@ describe("the warning on a close that has passed", () => {
   it("does not show for a close today or later, and follows the date typed", () => {
     renderForm({
       categories: [
-        { ...emptyCategory("Poster"), registrationEndDate: dateOffsetFromToday(0) },
-        emptyCategory("Esai"),
+        { ...emptyRepostCabang("Poster"), registrationEndDate: dateOffsetFromToday(0) },
+        emptyRepostCabang("Esai"),
       ],
     });
     expect(screen.queryByText(STALE_CATEGORY_CLOSE_MESSAGE)).toBeNull();
@@ -1525,7 +1518,7 @@ describe("using what the reading found", () => {
       [`${API_PATH}/repost-1/reading`]: () =>
         jsonResponse(200, readingResultOf({ proposal: { title: "Lomba Esai Nasional" } })),
     });
-    renderSavedStaffForm({ categories: [emptyCategory(), emptyCategory()] });
+    renderSavedStaffForm({ categories: [emptyRepostCabang(), emptyRepostCabang()] });
     fireEvent.click(readButton());
     const panel = await readingPanel();
 
@@ -1542,7 +1535,7 @@ describe("using what the reading found", () => {
       [`${API_PATH}/repost-1/reading`]: () =>
         jsonResponse(200, readingResultOf({ proposal: { title: "Lomba Esai Nasional" } })),
     });
-    renderSavedStaffForm({ categories: [emptyCategory(), emptyCategory()] });
+    renderSavedStaffForm({ categories: [emptyRepostCabang(), emptyRepostCabang()] });
     const cabangTitle = () =>
       within(categoryCards()[0]!).getByLabelText(
         labelWithMarker("Nama cabang", "wajib"),
@@ -1780,14 +1773,17 @@ describe("the repost cabang card next to the hosted one", () => {
 });
 
 describe("a repost with one cabang", () => {
-  it("shows no cabang wording", () => {
+  it("shows the Nama cabang field for one cabang, filled with the Judul", () => {
     renderForm({ title: "Lomba Desain Poster" });
 
-    expect(wordingWithCabang()).toEqual([ADD_CABANG]);
     const card = within(categoryCards()[0]!);
     expect(categoryCards()[0]!.getAttribute("aria-label")).toBe("Detail lomba");
-    expect(card.getByLabelText(/^Deskripsi singkat/)).toBeTruthy();
+    const name = card.getByLabelText(labelWithMarker("Nama cabang", "wajib")) as HTMLInputElement;
+    expect(name.value).toBe("Lomba Desain Poster");
+    expect(card.getByLabelText(/^Deskripsi cabang/)).toBeTruthy();
+    expect(screen.queryByText("Jadwal cabang")).toBeNull();
     expect(screen.queryByText(CABANG_DATE_HELP)).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("keeps the cabang headings once there are two", () => {
@@ -1800,7 +1796,7 @@ describe("a repost with one cabang", () => {
     expect(screen.getByText(CABANG_DATE_HELP)).toBeTruthy();
   });
 
-  it("saves its competition title as the cabang title", async () => {
+  it("saves the typed cabang name", async () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ repost: { id: "repost-1" } }), {
         status: 201,
@@ -1824,7 +1820,183 @@ describe("a repost with one cabang", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body.categories).toHaveLength(1);
-    expect(body.categories[0].title).toBe("Lomba Desain Poster Nasional");
+    expect(body.categories[0].title).toBe("Poster remaja");
+  });
+});
+
+const storedRepostWithOneCabang = (cabangTitle: string, repostTitle: string): RepostEditDetail => {
+  const repost = {
+    title: repostTitle,
+    description: "",
+    organizerDisplayName: null,
+    organizerWebsiteUrl: null,
+    originalPostUrl: null,
+    sourcePlatform: null,
+    sourcePlatformOther: null,
+    sourceAccount: null,
+    sourceTakenOn: null,
+    registrationUrl: null,
+    guidebookUrl: null,
+    registrationStartAt: null,
+    eventStartAt: null,
+    eventEndAt: null,
+    resultAnnouncementAt: null,
+    awardingAt: null,
+    location: null,
+    locationCity: null,
+  } as unknown as RepostRow;
+  const cabang: RepostCabangInput = {
+    title: cabangTitle,
+    registrationEnd: null,
+    submissionDeadline: null,
+    audience: [],
+    mode: null,
+    minTeamSize: null,
+    maxTeamSize: null,
+    feeState: null,
+    feeBasis: null,
+    feeWaves: [],
+    prizeTotalAmount: null,
+    prizeFirstAmount: null,
+    topics: [],
+    description: null,
+    audienceNotStated: false,
+    topicsNotStated: false,
+  };
+  return { repost, categories: [cabang], contacts: [], images: [] };
+};
+
+const lombaTitleField = () =>
+  screen.getByLabelText(labelWithMarker("Judul", "wajib")) as HTMLInputElement;
+
+const onlyCabangNameField = () =>
+  within(categoryCards()[0]!).getByLabelText(
+    labelWithMarker("Nama cabang", "wajib"),
+  ) as HTMLInputElement;
+
+const answerEverySaveWithOk = () => {
+  fetchMock.mockImplementation(async () => okResponse());
+};
+
+describe("the name of the only cabang", () => {
+  it("a stored cabang named as its Judul follows a renamed Judul, and a stored cabang with its own name keeps it", async () => {
+    answerEverySaveWithOk();
+    const followingDetail = storedRepostWithOneCabang(
+      " lomba  esai NASIONAL ",
+      "Lomba Esai Nasional",
+    );
+    renderForm(toRepostFormValues(followingDetail));
+
+    fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Internasional" } });
+
+    expect(onlyCabangNameField().value).toBe("Lomba Esai Internasional");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const followingBody = bodyOf(0).categories as Array<{ title: string }>;
+    expect(followingBody[0]!.title).toBe("Lomba Esai Internasional");
+
+    cleanup();
+    fetchMock.mockClear();
+    const ownNameDetail = storedRepostWithOneCabang("Esai Pelajar", "Lomba Esai Nasional");
+    renderForm(toRepostFormValues(ownNameDetail));
+
+    fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Internasional" } });
+
+    expect(onlyCabangNameField().value).toBe("Esai Pelajar");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const ownNameBody = bodyOf(0).categories as Array<{ title: string }>;
+    expect(ownNameBody[0]!.title).toBe("Esai Pelajar");
+  });
+
+  it("a new form's cabang name follows the Judul until it is typed", async () => {
+    answerEverySaveWithOk();
+    renderForm();
+
+    fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Nasional" } });
+    expect(onlyCabangNameField().value).toBe("Lomba Esai Nasional");
+    fireEvent.change(onlyCabangNameField(), { target: { value: "Esai Pelajar" } });
+    fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai" } });
+
+    expect(onlyCabangNameField().value).toBe("Esai Pelajar");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = bodyOf(0).categories as Array<{ title: string }>;
+    expect(body[0]!.title).toBe("Esai Pelajar");
+  });
+});
+
+describe("the Tidak disebut chips of a cabang", () => {
+  const notStatedChips = () => screen.getAllByRole("checkbox", { name: "Tidak disebut" });
+
+  it("ticks Tidak disebut under Audiens and under Topik, which empties each list and is unticked by a pick", async () => {
+    answerEverySaveWithOk();
+    renderForm({ title: "Lomba Desain Poster" });
+    const card = within(categoryCards()[0]!);
+    const [audienceChip, topicChip] = notStatedChips() as HTMLInputElement[];
+    expect(notStatedChips()).toHaveLength(2);
+    const mahasiswa = card.getByRole("checkbox", { name: "Mahasiswa" }) as HTMLInputElement;
+    const debat = () => card.getByRole("option", { name: "Debat", hidden: true });
+
+    fireEvent.click(mahasiswa);
+    fireEvent.click(audienceChip!);
+    expect(mahasiswa.checked).toBe(false);
+    expect(audienceChip!.checked).toBe(true);
+    fireEvent.click(mahasiswa);
+    expect(audienceChip!.checked).toBe(false);
+
+    fireEvent.click(debat());
+    expect(debat().getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(topicChip!);
+    expect(debat().getAttribute("aria-selected")).toBe("false");
+    expect(topicChip!.checked).toBe(true);
+    fireEvent.click(debat());
+    expect(topicChip!.checked).toBe(false);
+
+    fireEvent.click(mahasiswa);
+    fireEvent.click(debat());
+    fireEvent.click(audienceChip!);
+    fireEvent.click(topicChip!);
+    expect(audienceChip!.checked).toBe(true);
+    expect(topicChip!.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [ticked] = bodyOf(0).categories as Array<Record<string, unknown>>;
+    expect(ticked).toMatchObject({
+      audience: [],
+      topics: [],
+      audienceNotStated: true,
+      topicsNotStated: true,
+    });
+
+    cleanup();
+    fetchMock.mockClear();
+    renderForm({ title: "Lomba Desain Poster" });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [fresh] = bodyOf(0).categories as Array<Record<string, unknown>>;
+    expect(fresh).toMatchObject({ audienceNotStated: false, topicsNotStated: false });
+  });
+});
+
+describe("the Penganugerahan date", () => {
+  it("shows the Penganugerahan date after Pengumuman hasil and sends it", async () => {
+    answerEverySaveWithOk();
+    renderForm({ title: "Lomba Desain Poster" });
+    const resultField = screen.getByLabelText(labelWithMarker("Pengumuman hasil", "opsional"));
+    const awardField = screen.getByLabelText(
+      labelWithMarker("Penganugerahan", "opsional"),
+    ) as HTMLInputElement;
+    expect(resultField.compareDocumentPosition(awardField)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).awardingDate).toBeNull();
+
+    fireEvent.change(awardField, { target: { value: "2027-03-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(bodyOf(1).awardingDate).toBe("2027-03-01");
   });
 });
 
@@ -1850,8 +2022,8 @@ describe("a publish the server refuses as incomplete", () => {
       status: "draft",
       values: {
         categories: [
-          { ...emptyCategory(""), titleEdited: true },
-          emptyCategory("Cabang Rencana Bisnis"),
+          { ...emptyRepostCabang(""), titleEdited: true },
+          emptyRepostCabang("Cabang Rencana Bisnis"),
         ],
       },
     });
@@ -1859,7 +2031,11 @@ describe("a publish the server refuses as incomplete", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Lengkapi isian yang wajib diisi.")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Lengkapi isian yang wajib diisi: Akun sumber dan Cabang 1 · Nama cabang.",
+        ),
+      ).toBeTruthy();
       for (const messageId of ["repost-sourceAccount-error", "repost-categories-0-title-error"]) {
         expect(document.getElementById(messageId)?.textContent).toBe("Wajib diisi.");
       }
@@ -1876,6 +2052,118 @@ describe("a publish the server refuses as incomplete", () => {
     const [publishUrl, publishInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(publishUrl).toBe("/api/v1/reposts/repost-1/publish");
     expect(publishInit.method).toBe("POST");
+  });
+
+  const refusePublishNaming = (fields: string[]) => {
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith("/publish")
+        ? new Response(
+            JSON.stringify({
+              error: {
+                code: "repost_publish_incomplete",
+                message: "Lengkapi isian yang wajib diisi.",
+                details: { fields },
+              },
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          )
+        : okResponse(),
+    );
+  };
+
+  const pressTayangkan = () => fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+
+  const lastScrolledElement = (): unknown => {
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "center" });
+    return scrollIntoView.mock.contexts.at(-1);
+  };
+
+  it("names Platform first and focuses it when the server names Platform and Judul", async () => {
+    refusePublishNaming(["sourcePlatform", "title"]);
+    renderPosterForm({ status: "draft" });
+
+    pressTayangkan();
+
+    expect(
+      await screen.findByText("Lengkapi isian yang wajib diisi: Platform dan Judul."),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.getElementById("repost-sourcePlatform")),
+    );
+  });
+
+  it("names Akun sumber first and focuses it when the server names it before the post link", async () => {
+    refusePublishNaming(["sourceAccount", "originalPostUrl"]);
+    renderPosterForm({ status: "draft" });
+
+    pressTayangkan();
+
+    expect(
+      await screen.findByText(
+        "Lengkapi isian yang wajib diisi: Akun sumber dan Tautan postingan asli.",
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.getElementById("repost-sourceAccount")),
+    );
+  });
+
+  it("focuses the first Audiens chip and scrolls to the chips when Audiens is missing first", async () => {
+    refusePublishNaming(["categories.0.audience", "categories.0.topics"]);
+    renderPosterForm({ status: "draft" });
+
+    pressTayangkan();
+
+    expect(
+      await screen.findByText("Lengkapi isian yang wajib diisi: Audiens dan Topik."),
+    ).toBeTruthy();
+    const group = document.querySelector(
+      '[aria-labelledby="repost-categories-0-audience-label"]',
+    ) as HTMLElement;
+    expect(group.getAttribute("aria-invalid")).toBe("true");
+    const firstChip = group.querySelector('input[type="checkbox"]');
+    await waitFor(() => expect(document.activeElement).toBe(firstChip));
+    expect(lastScrolledElement()).toBe(group);
+  });
+
+  it("focuses the fee choice when Biaya pendaftaran is missing", async () => {
+    refusePublishNaming(["categories.0.feeState"]);
+    renderPosterForm({ status: "draft" });
+
+    pressTayangkan();
+
+    expect(
+      await screen.findByText("Lengkapi isian yang wajib diisi: Biaya pendaftaran."),
+    ).toBeTruthy();
+    const group = document.querySelector(
+      '[role="radiogroup"][aria-labelledby="repost-categories-0-feeState-label"]',
+    ) as HTMLElement;
+    expect(group.getAttribute("aria-invalid")).toBe("true");
+    const firstRadio = group.querySelector('[role="radio"]');
+    await waitFor(() => expect(document.activeElement).toBe(firstRadio));
+  });
+
+  it("focuses inside the fee waves when Gelombang biaya is missing", async () => {
+    refusePublishNaming(["categories.0.feeWaves"]);
+    renderPosterForm({
+      status: "draft",
+      values: {
+        categories: [{ ...emptyRepostCabang("Lomba Desain Poster"), feeState: "stated" }],
+      },
+    });
+
+    pressTayangkan();
+
+    expect(
+      await screen.findByText("Lengkapi isian yang wajib diisi: Gelombang biaya."),
+    ).toBeTruthy();
+    const label = document.getElementById("repost-categories-0-feeWaves-label");
+    const wavesGroup = label?.closest("[aria-invalid]");
+    expect(wavesGroup?.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tambah gelombang" })),
+    );
   });
 });
 
@@ -2000,7 +2288,7 @@ describe("a new form creates its draft when it is first needed", () => {
     renderForm({ title: "Lomba Desain Poster Nasional" });
 
     fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
-    expect(await screen.findByText("Lengkapi isian yang wajib diisi.")).toBeTruthy();
+    expect(await screen.findByText("Lengkapi isian yang wajib diisi: Akun sumber.")).toBeTruthy();
     expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
     expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -2394,7 +2682,7 @@ describe("removing a cabang of a published repost", () => {
   const renderPublishedWithTwoCabang = () =>
     renderStaffForm({
       status: "published",
-      values: { title: "Lomba Esai", categories: [emptyCategory(), emptyCategory()] },
+      values: { title: "Lomba Esai", categories: [emptyRepostCabang(), emptyRepostCabang()] },
     });
 
   it("asks first and removes the cabang only after the confirmation", () => {
@@ -2432,7 +2720,7 @@ describe("removing a cabang of a published repost", () => {
   it("asks on a draft too, with what is lost", () => {
     renderStaffForm({
       status: "draft",
-      values: { categories: [emptyCategory(), emptyCategory()] },
+      values: { categories: [emptyRepostCabang(), emptyRepostCabang()] },
     });
     openSecondCabang();
 
@@ -2658,7 +2946,7 @@ describe("Perlu dicek from a reading", () => {
   });
 
   it("shows no cabang note when the cabang row was not used", async () => {
-    const typedCabang = { ...emptyCategory("Cabang Tersimpan"), titleEdited: true };
+    const typedCabang = { ...emptyRepostCabang("Cabang Tersimpan"), titleEdited: true };
     answerReadingsWith([readingResultFromAnswer(feeDiffersAnswer(), FEE_DIFFERS_SOURCES)]);
     renderSavedStaffForm({ categories: [typedCabang] });
 
@@ -2841,6 +3129,32 @@ describe("Perlu dicek from a reading", () => {
     expect(firstNote?.className).toBe("form-help");
     expect(firstNote?.getAttribute("data-tone")).toBe("attention");
     expect(noteIdsOf(secondName)).toEqual([]);
+    expect(within(categoriesSection()).getAllByText(SOURCES_DIFFER_NOTE)).toHaveLength(1);
+  });
+
+  it("shows the note of an empty cabang name for one cabang", async () => {
+    const nameDiffersAnswer = modelAnswerWith({
+      cabang: [{ competition_title: "Cabang Poster" }],
+      readingChecks: [
+        "differ | competition_title | Cabang Poster | poster: Cabang Poster ; caption: Lomba Poster",
+      ],
+    });
+    answerReadingsWith([readingResultFromAnswer(nameDiffersAnswer, ["poster", "caption"])]);
+    renderSavedStaffForm();
+
+    await readAndUse();
+
+    const name = within(categoriesSection()).getByLabelText(
+      labelWithMarker("Nama cabang", "wajib"),
+    );
+    const noteIds = (name.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter((id) => id.endsWith("-check"));
+    const [noteId] = noteIds;
+    const note = document.getElementById(noteId ?? "");
+    expect(note?.textContent).toBe(SOURCES_DIFFER_NOTE);
+    expect(note?.className).toBe("form-help");
+    expect(note?.getAttribute("data-tone")).toBe("attention");
     expect(within(categoriesSection()).getAllByText(SOURCES_DIFFER_NOTE)).toHaveLength(1);
   });
 

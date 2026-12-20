@@ -31,6 +31,13 @@ export type RepostCategoryValues = {
   description: string;
 };
 
+// A repost cabang may say that its post names no audience or no topic. The hosted editor shares
+// RepostCategoryValues and never holds these two flags.
+export type RepostCabangValues = RepostCategoryValues & {
+  audienceNotStated: boolean;
+  topicsNotStated: boolean;
+};
+
 export type RepostFormValues = {
   title: string;
   organizerDisplayName: string;
@@ -46,11 +53,12 @@ export type RepostFormValues = {
   eventStartDate: string;
   eventEndDate: string;
   resultAnnouncementDate: string;
+  awardingDate: string;
   location: string;
   locationCity: string;
   description: string;
   contacts: RepostContactValues[];
-  categories: RepostCategoryValues[];
+  categories: RepostCabangValues[];
 };
 
 let nextCategoryKey = 0;
@@ -87,6 +95,12 @@ export const emptyCategory = (title = ""): RepostCategoryValues => ({
   description: "",
 });
 
+export const emptyRepostCabang = (title = ""): RepostCabangValues => ({
+  ...emptyCategory(title),
+  audienceNotStated: false,
+  topicsNotStated: false,
+});
+
 export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   title: "",
   organizerDisplayName: "",
@@ -102,6 +116,7 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   eventStartDate: "",
   eventEndDate: "",
   resultAnnouncementDate: "",
+  awardingDate: "",
   location: "",
   locationCity: "",
   description: "",
@@ -160,6 +175,13 @@ export const toCategoryRequest = (category: RepostCategoryValues) => ({
   description: textOrNull(category.description),
 });
 
+/** The request of one repost cabang: the fields a hosted cabang shares, then the two flags. */
+export const toRepostCabangRequest = (category: RepostCabangValues) => ({
+  ...toCategoryRequest(category),
+  audienceNotStated: category.audienceNotStated,
+  topicsNotStated: category.topicsNotStated,
+});
+
 /** The request body of a save: every field, so the saved repost mirrors the form. */
 export const toRepostRequestBody = (values: RepostFormValues) => ({
   title: values.title,
@@ -176,6 +198,7 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
   eventStartDate: textOrNull(values.eventStartDate),
   eventEndDate: textOrNull(values.eventEndDate),
   resultAnnouncementDate: textOrNull(values.resultAnnouncementDate),
+  awardingDate: textOrNull(values.awardingDate),
   location: textOrNull(values.location),
   locationCity: values.location === "online" ? null : textOrNull(values.locationCity),
   description: values.description,
@@ -184,5 +207,5 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
     phone: textOrNull(contact.phone),
     roleLabel: textOrNull(contact.roleLabel),
   })),
-  categories: values.categories.map(toCategoryRequest),
+  categories: values.categories.map(toRepostCabangRequest),
 });

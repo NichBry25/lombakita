@@ -330,11 +330,16 @@ describe("the winners of a repost page", () => {
 
 describe("the cabang lomba of a repost page", () => {
   it("shows one cabang across the page with no Cabang lomba heading", async () => {
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      categories: [{ ...CATEGORY, title: COMPETITION.title }],
+    });
+
     const html = await renderPage();
 
     expect(html).toContain('id="ketentuan-heading"');
     expect(html).not.toContain("Cabang lomba");
-    expect(html).not.toContain("Cabang Satu");
+    expect(html).not.toContain("<dt>Cabang</dt>");
   });
 
   it("shows two cabang as two blocks in position order", async () => {
@@ -359,6 +364,73 @@ describe("the cabang lomba of a repost page", () => {
     const html = await renderPage();
 
     expect(html).toMatch(/Batas pengumpulan karya<\/dt><dd>Tidak disebut<\/dd>/);
+  });
+});
+
+const useOnlyCabang = (
+  detailPatch: Partial<RepostCategoryView>,
+  teaserPatch: Partial<PublicRepostTeaser["categories"][number]>,
+): void => {
+  mocks.repostDetail.mockResolvedValue({
+    ...REPOST,
+    categories: [{ ...CATEGORY, ...detailPatch }],
+  });
+  mocks.repostTeaser.mockResolvedValue({
+    ...TEASER,
+    categories: [{ ...TEASER.categories[0]!, ...teaserPatch }],
+  });
+};
+
+describe("the one-cabang rows of a repost page", () => {
+  it("shows Peserta and Topik as Tidak disebut for a cabang that states neither, signed in and signed out", async () => {
+    useOnlyCabang({ audience: null, topics: [] }, { audience: null, topics: [] });
+
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      expect(html).toContain("<dt>Peserta</dt><dd>Tidak disebut</dd>");
+      expect(html).toContain("<dt>Topik</dt><dd>Tidak disebut</dd>");
+    }
+  });
+
+  it("shows the topic labels of the only cabang in their order, signed in and signed out", async () => {
+    useOnlyCabang({ topics: ["olympiad", "essay"] }, { topics: ["olympiad", "essay"] });
+    const topicRow = `<dt>Topik</dt><dd>${getCompetitionTopicLabel("olympiad")}, ${getCompetitionTopicLabel("essay")}</dd>`;
+
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      expect(html).toContain(topicRow);
+    }
+  });
+
+  it("names the only cabang in a first Ketentuan row when its name is not the lomba title, signed in and signed out", async () => {
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      const afterKetentuan = html.slice(html.indexOf('id="ketentuan-heading"'));
+      expectInOrder(afterKetentuan, [
+        "<dt>Cabang</dt><dd>Cabang Satu</dd>",
+        "<dt>Peserta</dt>",
+        "<dt>Topik</dt>",
+      ]);
+      expect(countOf(html, "Cabang Satu")).toBe(1);
+    }
+
+    useOnlyCabang({ title: "  lomba uji  CABANG " }, { title: "  lomba uji  CABANG " });
+
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      expect(html).not.toContain("<dt>Cabang</dt>");
+    }
+  });
+
+  it("shows Penganugerahan after Pengumuman hasil on the same day to a signed-in reader only", async () => {
+    const sameDay = new Date("2099-12-20T17:00:00.000Z");
+    mocks.competition.mockResolvedValue({ ...COMPETITION, resultAnnouncementAt: sameDay });
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, awardingAt: sameDay });
+
+    const signedIn = await renderPage();
+    const signedOut = await renderPage(null);
+
+    expectInOrder(signedIn, ['id="linimasa-heading"', "Pengumuman hasil", "Penganugerahan"]);
+    expect(signedOut).not.toContain("Penganugerahan");
+
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, awardingAt: null });
+    expect(await renderPage()).not.toContain("Penganugerahan");
   });
 });
 

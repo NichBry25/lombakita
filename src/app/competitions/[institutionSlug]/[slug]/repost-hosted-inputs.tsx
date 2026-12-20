@@ -6,6 +6,7 @@ import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
@@ -57,6 +58,40 @@ const onlyCabangOf = <Category,>(categories: readonly Category[]): Category | nu
 
 const isTeamMode = (category: { mode: RepostTeaserCategoryView["mode"] }): boolean =>
   category.mode === "team" || category.mode === "both";
+
+/** The topics of a cabang as one line of labels, or Tidak disebut when it names none. */
+const topicsTextOf = (topics: RepostTeaserCategoryView["topics"]): string =>
+  topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ") || NOT_STATED_TEXT;
+
+// The only cabang is named only when its name says more than the lomba title.
+const cabangNameRowsOf = (cabang: { title: string }, lombaTitle: string): Row[] =>
+  cabangNameMatchesTitle(cabang.title, lombaTitle)
+    ? []
+    : [{ label: "Cabang", value: cabang.title }];
+
+// The order of the shared Linimasa, and a stable sort, so on the day of the result announcement
+// the awards date stands after it.
+const byNodeDate = (first: LinimasaNode, second: LinimasaNode): number => {
+  if (first.at === null || second.at === null) return first.at === null ? 1 : -1;
+  return Date.parse(first.at) - Date.parse(second.at);
+};
+
+const awardingNodesOf = (awardingAt: Date | null): LinimasaNode[] => {
+  if (awardingAt === null) return [];
+  return [
+    {
+      key: "awarding",
+      label: LINIMASA_LABELS.awarding,
+      at: awardingAt.toISOString(),
+      endsAt: null,
+      hasTime: false,
+      badge: null,
+      note: null,
+      isKeyDate: false,
+      isLate: false,
+    },
+  ];
+};
 
 // ------------------------------------------------------------------------------------ Shared
 
@@ -201,7 +236,8 @@ export const signedInLinimasaNodesOf = (
   now: Date,
 ): LinimasaNode[] => {
   const nodes = detailLinimasaNodes({ ...competition, cabang: repost.categories }, now);
-  return nodesWithStatedClockTimesOnly(nodes, repost.categories);
+  const withAwarding = [...nodes, ...awardingNodesOf(repost.awardingAt)].sort(byNodeDate);
+  return nodesWithStatedClockTimesOnly(withAwarding, repost.categories);
 };
 
 export const signedInSideDateOf = (competition: Detail, repost: PublicRepostDetail, now: Date) => {
@@ -237,11 +273,15 @@ function ContactsValue({ contacts }: { contacts: PublicRepostDetail["contacts"] 
   );
 }
 
-export const signedInKetentuanRowsOf = (repost: PublicRepostDetail): Row[] => {
+export const signedInKetentuanRowsOf = (repost: PublicRepostDetail, lombaTitle: string): Row[] => {
   const onlyCabang = onlyCabangOf(repost.categories);
   const rows: Row[] = [];
   if (onlyCabang) {
-    rows.push(...singleCabangKetentuanRows(onlyCabang));
+    rows.push(
+      ...cabangNameRowsOf(onlyCabang, lombaTitle),
+      ...singleCabangKetentuanRows(onlyCabang),
+      { label: "Topik", value: topicsTextOf(onlyCabang.topics) },
+    );
     if (onlyCabang.description) {
       rows.push({ label: "Deskripsi cabang", value: onlyCabang.description });
     }
@@ -336,12 +376,14 @@ export const signedOutSideDateOf = (
   return sideDateWithStatedClockTimeOnly(sideDate, teaser.categories);
 };
 
-export const signedOutKetentuanRowsOf = (teaser: PublicRepostTeaser): Row[] => {
+export const signedOutKetentuanRowsOf = (teaser: PublicRepostTeaser, lombaTitle: string): Row[] => {
   const onlyCabang = onlyCabangOf(teaser.categories);
   const rows: Row[] = [];
   if (onlyCabang) {
     rows.push(
+      ...cabangNameRowsOf(onlyCabang, lombaTitle),
       { label: "Peserta", value: formatAudienceLabels(onlyCabang.audience) || NOT_STATED_TEXT },
+      { label: "Topik", value: topicsTextOf(onlyCabang.topics) },
       placeholderRow("Batas pengumpulan karya"),
     );
   }
@@ -367,7 +409,6 @@ export const signedOutCabangTabRowsOf = (
   category: RepostTeaserCategoryView,
   closeBadge: ReactNode,
 ): Row[] => {
-  const topicText = category.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
   const rows: Row[] = [
     {
       label: "Pendaftaran ditutup",
@@ -393,7 +434,7 @@ export const signedOutCabangTabRowsOf = (
     { label: "Biaya", value: todayFeeText(category) },
     { label: "Total hadiah", value: moneyOrNotStated(category.prizeTotalAmount) },
     placeholderRow("Hadiah juara 1"),
-    { label: "Topik", value: topicText || NOT_STATED_TEXT },
+    { label: "Topik", value: topicsTextOf(category.topics) },
     placeholderRow("Deskripsi"),
   );
   return rows;

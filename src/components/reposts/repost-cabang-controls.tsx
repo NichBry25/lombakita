@@ -35,7 +35,18 @@ type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
 
 const keyOf = (position: number, field: CategoryField): string => categoryFieldKey(position, field);
 
-export function AudiencePicker({ position, category, errors, onChange }: CabangControlProps) {
+export const NOT_STATED_CHOICE_LABEL = "Tidak disebut";
+
+// A repost cabang may say that its post names no audience. The hosted editor passes none.
+type NotStatedChoice = { checked: boolean; onChange: (checked: boolean) => void };
+
+export function AudiencePicker({
+  position,
+  category,
+  errors,
+  onChange,
+  notStated,
+}: CabangControlProps & { notStated?: NotStatedChoice }) {
   const errorKey = keyOf(position, "audience");
   const toggle = (audience: string) => {
     const next = category.audience.includes(audience)
@@ -54,6 +65,7 @@ export function AudiencePicker({ position, category, errors, onChange }: CabangC
         role="group"
         aria-labelledby={`${fieldIdOf(errorKey)}-label`}
         aria-describedby={describedByOf(errorKey, errors)}
+        aria-invalid={errors[errorKey] ? true : undefined}
       >
         {COMPETITION_AUDIENCE_OPTIONS.map((option) => (
           <TagChoiceChip
@@ -64,6 +76,14 @@ export function AudiencePicker({ position, category, errors, onChange }: CabangC
             {option.label}
           </TagChoiceChip>
         ))}
+        {notStated ? (
+          <TagChoiceChip
+            checked={notStated.checked}
+            onChange={(event) => notStated.onChange(event.target.checked)}
+          >
+            {NOT_STATED_CHOICE_LABEL}
+          </TagChoiceChip>
+        ) : null}
       </div>
       <FieldError errorKey={errorKey} errors={errors} />
     </FormField>
@@ -160,7 +180,7 @@ export function FeeWaveList({
   };
 
   return (
-    <div className="stack-md">
+    <div className="stack-md" aria-invalid={errors[wavesKey] ? true : undefined}>
       <div className="fee-wave-head">
         <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} required>
           {REPOST_CATEGORY_FIELD_LABELS.feeWaves}
