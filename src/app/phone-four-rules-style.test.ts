@@ -184,3 +184,28 @@ describe("one-row bottom bars on a phone", () => {
     expect(endBody).toMatch(/flex-wrap:\s*nowrap;/);
   });
 });
+
+describe("round 2 phone fixes", () => {
+  it(".form-label-row:has(> .info-hint) ends 4px lower so the press area clears the field", () => {
+    expectPhoneDeclaration(
+      ".form-label-row:has(> .info-hint)",
+      /margin-block-end:\s*var\(--space-1\);/,
+    );
+  });
+
+  it(".search-suggest-actions keeps 8px between the clear button and Cari", () => {
+    expectPhoneDeclaration(".search-suggest-actions", /gap:\s*var\(--space-2\);/);
+  });
+
+  it(".pf-entry-row .pf-editor-item-main lines the edit button up with the first title line", () => {
+    expectPhoneDeclaration(".pf-entry-row .pf-editor-item-main", /align-items:\s*flex-start;/);
+  });
+
+  it(".ui-page-section-heading lines its controls up with the first heading line", () => {
+    expectPhoneDeclaration(".ui-page-section-heading", /align-items:\s*flex-start;/);
+    expectPhoneDeclaration(
+      ".ui-page-section-heading h2",
+      /padding-block:\s*calc\(\(var\(--touch-target\) - 1\.25em\) \/ 2\);/,
+    );
+  });
+});

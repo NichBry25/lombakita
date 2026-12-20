@@ -16054,6 +16054,32 @@ time {
     align-items: flex-start;
   }
 
+  /* Clear and Cari are two targets inside one field: 8px between them. */
+  .search-suggest-actions {
+    gap: var(--space-2);
+  }
+
+  /* The edit button of an entry lines up with the first line of a wrapped title. */
+  .pf-entry-row .pf-editor-item-main {
+    align-items: flex-start;
+  }
+
+  /* A section heading's first line is centred on the 44px control row, and the controls after it
+     stay on that first line when the heading wraps. */
+  .ui-page-section-heading {
+    align-items: flex-start;
+  }
+
+  .ui-page-section-heading h2 {
+    padding-block: calc((var(--touch-target) - 1.25em) / 2);
+  }
+
+  /* The info button's 44px press area reaches 10px past its mark, so the label row ends 4px lower
+     to keep that area 8px from the field under it. */
+  .form-label-row:has(> .info-hint) {
+    margin-block-end: var(--space-1);
+  }
+
   .edit-bar-leave {
     position: relative;
   }
