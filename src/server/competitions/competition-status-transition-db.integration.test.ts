@@ -135,7 +135,6 @@ const insertFirstCabang = async (tx: Tx, competitionId: string): Promise<void> =
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: competition!.minimumParticipantEntries,
-      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,

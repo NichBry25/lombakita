@@ -38,13 +38,18 @@ export const REPOST_CATEGORY_FIELD_LABELS = {
   topics: "Topik",
   description: "Deskripsi cabang",
   minimumParticipantEntries: "Minimum peserta",
-  groupLink: "Tautan grup",
+  groupLinks: "Tautan grup",
   resultAnnouncement: "Tanggal pengumuman hasil",
 } as const;
 
 export const REPOST_FEE_WAVE_FIELD_LABELS = {
   amount: "Biaya (rupiah)",
   endsOn: "Sampai tanggal",
+} as const;
+
+export const REPOST_GROUP_LINK_FIELD_LABELS = {
+  url: "Tautan grup",
+  description: "Keterangan tautan grup",
 } as const;
 
 /** The request key of a cabang field, for example categories.2.title. */
@@ -54,3 +59,7 @@ export const categoryFieldKey = (position: number, field: string): string =>
 /** The request key of a fee wave field, for example categories.2.feeWaves.0.endsOn. */
 export const feeWaveFieldKey = (position: number, wave: number, field: string): string =>
   `categories.${position}.feeWaves.${wave}.${field}`;
+
+/** The request key of a group link field, for example categories.2.groupLinks.0.url. */
+export const groupLinkFieldKey = (position: number, link: number, field: string): string =>
+  `categories.${position}.groupLinks.${link}.${field}`;

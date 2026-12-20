@@ -1,7 +1,11 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { cleanRepostLink, repostLinkKey } from "@/server/reposts/repost-link-key";
+import {
+  cleanRepostLink,
+  hasLineBreakOrControlCharacter,
+  repostLinkKey,
+} from "@/server/reposts/repost-link-key";
 
 describe("repostLinkKey", () => {
   it("maps one post written two ways to one key", () => {
@@ -81,5 +85,20 @@ describe("cleanRepostLink", () => {
       "https://lomba.example/Daftar",
     );
     expect(cleanRepostLink("https://lomba.example/a%20b")).toBe("https://lomba.example/a%20b");
+  });
+});
+
+describe("hasLineBreakOrControlCharacter", () => {
+  it("finds a line break, a tab, a control character and a line separator, and nothing in plain text", () => {
+    const refused = [
+      "Grup\nWhatsApp",
+      "Grup\tWhatsApp",
+      "Grup\u0007WhatsApp",
+      "Grup\u2028WhatsApp",
+    ];
+    const plain = ["Grup WhatsApp peserta", "Kanal 😀 pengumuman"];
+
+    expect(refused.map(hasLineBreakOrControlCharacter)).toEqual([true, true, true, true]);
+    expect(plain.map(hasLineBreakOrControlCharacter)).toEqual([false, false]);
   });
 });

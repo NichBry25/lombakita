@@ -1674,7 +1674,8 @@ export const competitionCategories = pgTable(
     prizeFirstAmount: bigint("prize_first_amount", { mode: "number" }),
     // A written summary of the cabang, never a caption copy.
     description: text("description"),
-    // Never part of a public view: the public mapper names its fields one by one.
+    // The app neither reads nor writes it: competition_category_group_links holds the links.
+    // LAUNCH-D881 drops it after a check against link 1 of each cabang.
     groupLink: text("group_link"),
     minimumParticipantEntries: integer("minimum_participant_entries"),
     participationConfirmedAt: timestamp("participation_confirmed_at", {
@@ -1815,6 +1816,34 @@ export const competitionCategoryFeeWaves = pgTable(
       .where(sql`${table.endsOn} IS NULL`),
     check("competition_category_fee_waves_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
     check("competition_category_fee_waves_amount_chk", sql`${table.amount} >= 0`),
+  ],
+);
+
+// The 0 to 5 group links of a hosted cabang, in the organiser's order. The organiser's editor and
+// the registrants who may see them read them. No public read selects this table.
+export const competitionCategoryGroupLinks = pgTable(
+  "competition_category_group_links",
+  {
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => competitionCategories.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    url: text("url").notNull(),
+    // A blank description is stored as NULL.
+    description: text("description"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.position] }),
+    check("competition_category_group_links_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
+    check("competition_category_group_links_url_scheme_chk", sql`${table.url} ~* '^https?://'`),
+    check(
+      "competition_category_group_links_url_length_chk",
+      sql`char_length(${table.url}) <= 2048`,
+    ),
+    check(
+      "competition_category_group_links_description_length_chk",
+      sql`${table.description} IS NULL OR char_length(${table.description}) BETWEEN 1 AND 80`,
+    ),
   ],
 );
 

@@ -301,7 +301,6 @@ const seedTwoCabangCompetition = async (): Promise<TwoCabangCompetition> => {
         topics: [],
         description: null,
         minimumParticipantEntries: 2,
-        groupLink: null,
         resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
       },
       position,

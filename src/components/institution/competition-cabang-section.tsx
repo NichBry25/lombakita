@@ -10,6 +10,7 @@ import {
   SelectField,
   Tabs,
 } from "@/components/ui";
+import { GroupLinkList } from "@/components/institution/cabang-group-link-list";
 import type { HostedCabangValues } from "@/components/institution/competition-cabang-values";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
 import { AudiencePicker, FeeWaveList } from "@/components/reposts/repost-cabang-controls";
@@ -44,9 +45,9 @@ const MINIMUM_HINT =
   "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.";
 const PRIZE_HINT = "Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.";
 const SEVERAL_CABANG_GROUP_LINK_HINT =
-  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.";
 const ONLY_CABANG_GROUP_LINK_HINT =
-  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.";
 
 type CabangChange = (patch: Partial<HostedCabangValues>) => void;
 
@@ -487,7 +488,7 @@ function CabangFields({
   prizeLockReason: string | null;
 }) {
   const fieldProps = { cabang, position, errors, locked, minimum, onChange };
-  const groupLinkKey = keyOf(position, "groupLink");
+  const groupLinksLabelId = `${fieldIdOf(keyOf(position, "groupLinks"))}-label`;
   const titleKey = keyOf(position, "title");
   const topicKey = keyOf(position, "topics");
   const topicLabelId = `${fieldIdOf(topicKey)}-label`;
@@ -523,21 +524,17 @@ function CabangFields({
         <ParticipantFields {...fieldProps} />
       </CabangRow>
       <CabangRow
-        label={REPOST_CATEGORY_FIELD_LABELS.groupLink}
-        labelFor={fieldIdOf(groupLinkKey)}
+        label={REPOST_CATEGORY_FIELD_LABELS.groupLinks}
+        labelId={groupLinksLabelId}
         hint={showsName ? SEVERAL_CABANG_GROUP_LINK_HINT : ONLY_CABANG_GROUP_LINK_HINT}
       >
-        <FormInput
-          id={fieldIdOf(groupLinkKey)}
-          type="url"
-          inputMode="url"
-          placeholder="https://"
-          value={cabang.groupLink}
-          onChange={(event) => onChange({ groupLink: event.target.value })}
-          aria-invalid={errors[groupLinkKey] ? true : undefined}
-          aria-describedby={describedByOf(groupLinkKey, errors)}
+        <GroupLinkList
+          position={position}
+          labelId={groupLinksLabelId}
+          links={cabang.groupLinks}
+          errors={errors}
+          onChange={(groupLinks) => onChange({ groupLinks })}
         />
-        <FieldError errorKey={groupLinkKey} errors={errors} />
       </CabangRow>
       <CabangRow
         label={REPOST_CATEGORY_FIELD_LABELS.feeState}

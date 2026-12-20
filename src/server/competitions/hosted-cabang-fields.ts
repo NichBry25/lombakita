@@ -1,9 +1,16 @@
 import { validateCompetitionTimeline } from "@/lib/competitions/competition-timeline";
+import {
+  MAX_GROUP_LINK_DESCRIPTION_LENGTH,
+  MAX_GROUP_LINKS_PER_CABANG,
+  type GroupLink,
+} from "@/lib/competitions/group-links";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
 import {
   categoryFieldKey,
   feeWaveFieldKey,
+  groupLinkFieldKey,
   REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_GROUP_LINK_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import {
@@ -17,8 +24,10 @@ import {
 } from "@/server/competitions/competition-core";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import {
+  isBody,
   readDateAndTime,
   readLink,
+  readText,
   readWholeNumber,
   type Body,
   type DateAndTime,
@@ -30,13 +39,16 @@ import {
   type RepostCategoryInput,
 } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
+import { hasLineBreakOrControlCharacter } from "@/server/reposts/repost-link-key";
 
 export type HostedCategoryInput = RepostCategoryInput & {
   id: string | null;
   minimumParticipantEntries: number | null;
-  groupLink: string | null;
   resultAnnouncement: DateAndTime | null;
 };
+
+// Null when the request leaves the key out: the save then keeps the links the cabang has.
+export type HostedCabangRequest = HostedCategoryInput & { groupLinks: GroupLink[] | null };
 
 export const CATEGORY_NOT_FOUND_MESSAGE = "Cabang tidak ditemukan di lomba ini.";
 
@@ -111,7 +123,75 @@ const readHostedTeamSizes = (
   return { minTeamSize, maxTeamSize };
 };
 
-const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput => {
+// The URL parser also reads https:x, https:/x and https: followed by backslashes as https
+// addresses, which the scheme check of the group link table refuses.
+const HTTP_OR_HTTPS_PREFIX = /^https?:\/\//i;
+
+// Direction marks can make an address or a description show other text than it holds.
+const DIRECTION_MARK = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
+const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLink => {
+  const urlKey = groupLinkFieldKey(index, linkIndex, "url");
+  const descriptionKey = groupLinkFieldKey(index, linkIndex, "description");
+  if (!isBody(raw)) throw invalidHostedValue(urlKey, "Tautan grup tidak valid.");
+
+  const url = readLink(raw, "url", { key: urlKey, label: REPOST_GROUP_LINK_FIELD_LABELS.url });
+  if (url === null) throw invalidHostedValue(urlKey, "Isi alamat tautan grup.");
+  if (!HTTP_OR_HTTPS_PREFIX.test(url)) {
+    throw invalidHostedValue(urlKey, "Tautan grup harus diawali http:// atau https://.");
+  }
+  if (DIRECTION_MARK.test(url)) {
+    throw invalidHostedValue(
+      urlKey,
+      "Tautan grup memuat karakter tersembunyi. Ketik ulang tautannya.",
+    );
+  }
+
+  const description = readText(
+    raw,
+    "description",
+    { key: descriptionKey, label: REPOST_GROUP_LINK_FIELD_LABELS.description },
+    MAX_GROUP_LINK_DESCRIPTION_LENGTH,
+  );
+  if (description !== null && hasLineBreakOrControlCharacter(description)) {
+    throw invalidHostedValue(descriptionKey, "Keterangan tautan grup harus satu baris.");
+  }
+  if (description !== null && DIRECTION_MARK.test(description)) {
+    throw invalidHostedValue(
+      descriptionKey,
+      "Keterangan tautan grup memuat karakter tersembunyi. Ketik ulang keterangannya.",
+    );
+  }
+  return { url, description };
+};
+
+const readGroupLinks = (source: Body, index: number): GroupLink[] | null => {
+  const raw = source.groupLinks;
+  if (raw === undefined) return null;
+
+  const listKey = categoryFieldKey(index, "groupLinks");
+  if (!Array.isArray(raw)) throw invalidHostedValue(listKey, "Tautan grup harus berupa daftar.");
+  if (raw.length > MAX_GROUP_LINKS_PER_CABANG) {
+    throw invalidHostedValue(
+      listKey,
+      `Maksimal ${MAX_GROUP_LINKS_PER_CABANG} tautan grup per cabang.`,
+    );
+  }
+
+  const links = raw.map((item, linkIndex) => readGroupLink(item, index, linkIndex));
+  const repeatedAt = links.findIndex(
+    (link, linkIndex) => links.findIndex((other) => other.url === link.url) < linkIndex,
+  );
+  if (repeatedAt !== -1) {
+    throw invalidHostedValue(
+      groupLinkFieldKey(index, repeatedAt, "url"),
+      "Tautan grup ini sudah ada di cabang ini.",
+    );
+  }
+  return links;
+};
+
+const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest => {
   const shared = readCategory(raw, index);
   const source = raw as Body;
   const id = readCategoryId(source, index);
@@ -127,10 +207,6 @@ const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput =>
   const minimumRef: FieldRef = {
     key: categoryFieldKey(index, "minimumParticipantEntries"),
     label: REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries,
-  };
-  const groupLinkRef: FieldRef = {
-    key: categoryFieldKey(index, "groupLink"),
-    label: REPOST_CATEGORY_FIELD_LABELS.groupLink,
   };
   const resultRef: FieldRef = {
     key: categoryFieldKey(index, "resultAnnouncement"),
@@ -150,13 +226,13 @@ const readHostedCategory = (raw: unknown, index: number): HostedCategoryInput =>
       minimumRef,
       MAX_MINIMUM_PARTICIPANT_ENTRIES,
     ),
-    groupLink: readLink(source, "groupLink", groupLinkRef),
+    groupLinks: readGroupLinks(source, index),
     resultAnnouncement: readDateAndTime(source, "resultAnnouncement", resultRef),
   };
 };
 
 /** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
-export const readHostedCategories = (raw: unknown): HostedCategoryInput[] => {
+export const readHostedCategories = (raw: unknown): HostedCabangRequest[] => {
   if (!Array.isArray(raw)) {
     throw invalidHostedValue("categories", "Cabang lomba harus berupa daftar.");
   }

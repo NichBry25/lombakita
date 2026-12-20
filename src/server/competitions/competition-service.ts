@@ -342,7 +342,6 @@ const buildFirstCabang = (
     topics: input.topics,
     description: null,
     minimumParticipantEntries: input.minimumParticipantEntries ?? null,
-    groupLink: null,
     resultAnnouncement: dateAndTimeOf(resultAnnouncementAt, true),
   };
 };

@@ -214,7 +214,6 @@ const seedCompetitionWithoutContacts = async (
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: competition!.minimumParticipantEntries,
-      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,

@@ -434,10 +434,10 @@ describe("personal institution publish — capability is independent of institut
     });
 
   // Serves exactly the reads the publish path is expected to make: the reads of one complete free
-  // cabang (its row, one topic row, no wave row), before the transaction and again inside it, for the
-  // DEC-0158 charging gate, FREE here. Anything beyond that draws an empty result and fails the
-  // transition, so this mock is the tripwire, not just a stub. A read of the institution's kind would
-  // draw that empty result.
+  // cabang (its row, one topic row, no wave row, no group link row), before the transaction and
+  // again inside it, for the DEC-0158 charging gate, FREE here. Anything beyond that draws an empty
+  // result and fails the transition, so this mock is the tripwire, not just a stub. A read of the
+  // institution's kind would draw that empty result.
   //
   // The cabang holds no wave deliberately, and it is what these tests are ABOUT: publishing is
   // independent of institution verification, so a FREE competition must sail past the charging gate
@@ -470,7 +470,7 @@ describe("personal institution publish — capability is independent of institut
       },
     ];
     const topicRows = [{ categoryId: "cabang_1", topic: "hackathon", position: 0 }];
-    const cabangReads = [cabangRows, topicRows, []];
+    const cabangReads = [cabangRows, topicRows, [], []];
     // The contact read the publish transaction makes sits between the two reads of the cabang.
     const contactRows = [{ id: "contact_1" }];
     const selectResults: unknown[][] = [...cabangReads, contactRows, ...cabangReads];

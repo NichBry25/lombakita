@@ -36,7 +36,7 @@ import {
   getSubmissionViewForRegistration,
   type SubmissionView,
 } from "@/server/submissions/submission-service";
-import { getGroupLinkForRegistration } from "@/server/registrations/group-link-service";
+import { getGroupLinksForRegistration } from "@/server/registrations/group-link-service";
 import { listDocumentRequestsForRegistration } from "@/server/registration-documents/registration-document-service";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
 import { getDb } from "@/server/db/client";
@@ -82,7 +82,7 @@ function RegistrationTabPanel({
   registrationCancelled: boolean;
   // The page says so above its tabs, so the panel does not say it again.
   competitionUnderReview: boolean;
-  // The participant group link, under the registration once it is confirmed.
+  // The participant group links, under the registration once it is confirmed.
   groupCard: ReactNode;
 }) {
   return (
@@ -188,7 +188,7 @@ export default async function RegistrationPage({
     });
   }
 
-  const groupLink = await getGroupLinkForRegistration(registrationId, session.user.id);
+  const groupLinks = await getGroupLinksForRegistration(registrationId, session.user.id);
 
   const documentRequests = await listDocumentRequestsForRegistration(
     session.user.id,
@@ -218,23 +218,31 @@ export default async function RegistrationPage({
   const hasPaymentOrDocuments = payment !== null || documentRequests.length > 0;
 
   const groupCard =
-    groupLink === null ? null : (
-      <StepCard
-        title="Grup peserta"
-        headingId="registration-group-heading"
-        status={
-          <ButtonLink
-            variant="link"
-            size="sm"
-            href={groupLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="step-card-group-link"
-          >
-            {groupLink}
-          </ButtonLink>
-        }
-      />
+    groupLinks.length === 0 ? null : (
+      <StepCard title="Grup peserta" headingId="registration-group-heading">
+        <ul className="step-card-group-links">
+          {groupLinks.map((link) => (
+            <li key={link.url}>
+              {link.description === null ? null : (
+                <span className="step-card-group-description" dir="auto">
+                  {link.description}
+                </span>
+              )}
+              <ButtonLink
+                variant="link"
+                size="sm"
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="step-card-group-link"
+                dir="ltr"
+              >
+                {link.url}
+              </ButtonLink>
+            </li>
+          ))}
+        </ul>
+      </StepCard>
     );
 
   // Every tab shows from the start, so the candidate knows the parts of a registration. An empty

@@ -808,6 +808,28 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
     });
   });
 
+  it("a repost save never writes a group link row", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+
+      const competitionId = await createCompleteDraft(tx, {
+        categories: [
+          completeCabang({
+            groupLinks: [{ url: "https://chat.whatsapp.com/RepostUji", description: "Grup" }],
+          }),
+        ],
+      });
+
+      const categoryIds = (await categoryRowsOf(tx, competitionId)).map((cabang) => cabang.id);
+      const linkRows = await tx
+        .select()
+        .from(schema.competitionCategoryGroupLinks)
+        .where(inArray(schema.competitionCategoryGroupLinks.categoryId, categoryIds));
+      expect(categoryIds).toHaveLength(1);
+      expect(linkRows).toHaveLength(0);
+    });
+  });
+
   it("publishes with 1, 3 and 20 cabang and refuses to publish with none", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

@@ -16,6 +16,7 @@ import {
   FRAUD_CANCELLATION_MONEY_NOTICE,
   fraudCancellationNoticeOpening,
 } from "@/lib/competitions/competition-participation";
+import { groupLinkLine, type GroupLink } from "@/lib/competitions/group-links";
 
 // A deadline carried on a job payload travels as an ISO string. Rendered in Indonesian long form
 // to match the registration-confirmation email, and with the time included because a document
@@ -30,8 +31,10 @@ const resolveNotificationDelivery = (kind: string, toEmail: string): EmailDelive
   return resolveEmailDelivery({ kind, to: toEmail });
 };
 
-const groupLinkLines = (groupLink: string | null | undefined): string[] =>
-  typeof groupLink === "string" ? [`Gabung grup peserta: ${groupLink}`] : [];
+const groupLinkLines = (groupLinks: readonly GroupLink[] | undefined): string[] => {
+  if (groupLinks === undefined || groupLinks.length === 0) return [];
+  return ["Gabung grup peserta:", ...groupLinks.map(groupLinkLine)];
+};
 
 export const sendRegistrationConfirmedEmail = async (options: {
   toEmail: string;
@@ -39,7 +42,7 @@ export const sendRegistrationConfirmedEmail = async (options: {
   competitionTitle: string;
   registrationType: "individual" | "team";
   registeredAt: Date;
-  groupLink?: string | null;
+  groupLinks?: readonly GroupLink[];
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_confirmed", options.toEmail);
 
@@ -61,7 +64,7 @@ export const sendRegistrationConfirmedEmail = async (options: {
       "",
       `Jenis pendaftaran: ${typeLabel}`,
       `Tanggal daftar: ${dateFormatted}`,
-      ...groupLinkLines(options.groupLink),
+      ...groupLinkLines(options.groupLinks),
       "",
       `Pantau perkembangan lomba Anda di ${resolveBaseUrl()}.`,
     ].join("\n"),
@@ -1008,7 +1011,7 @@ export const sendPaymentOutcomeEmail = async (options: {
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
   amount: string;
-  groupLink?: string | null;
+  groupLinks?: readonly GroupLink[];
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_outcome", options.toEmail);
 
@@ -1028,7 +1031,7 @@ export const sendPaymentOutcomeEmail = async (options: {
     subject,
     text: [
       ...body,
-      ...groupLinkLines(options.groupLink),
+      ...groupLinkLines(options.groupLinks),
       "",
       `Buka pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
     ].join("\n"),

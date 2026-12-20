@@ -8,6 +8,7 @@ import {
 import { parseContactRow } from "@/server/competitions/competition-contacts-service";
 import {
   readHostedCategories,
+  type HostedCabangRequest,
   type HostedCategoryInput,
 } from "@/server/competitions/hosted-cabang-fields";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
@@ -135,8 +136,15 @@ const hostedCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject 
   return body;
 };
 
-const readOneHostedCabang = (candidate: JsonObject): HostedCategoryInput | null =>
-  readHostedCategories([candidate])[0] ?? null;
+// A reading proposes no group link. The key is left out, because a save that leaves it out keeps
+// the stored links.
+const readOneHostedCabang = (candidate: JsonObject): HostedCategoryInput | null => {
+  const read = readHostedCategories([candidate])[0];
+  if (read === undefined) return null;
+  const cabang: HostedCategoryInput & Partial<HostedCabangRequest> = { ...read };
+  delete cabang.groupLinks;
+  return cabang;
+};
 
 /**
  * The proposal for a hosted competition from the model's answer. Every value passes the same parse

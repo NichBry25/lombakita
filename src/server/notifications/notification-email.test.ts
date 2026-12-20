@@ -23,6 +23,7 @@ vi.mock("resend", () => ({
   })),
 }));
 
+import type { GroupLink } from "@/lib/competitions/group-links";
 import {
   sendCompetitionCancelledEmail,
   sendCompetitionCategoryCancelledEmail,
@@ -109,7 +110,7 @@ describe("sendRegistrationConfirmedEmail", () => {
     serverEnv.resendApiKey = "re_test_key";
   });
 
-  const sendWith = (extra: { groupLink?: string | null }) =>
+  const sendWith = (extra: { groupLinks?: GroupLink[] }) =>
     sendRegistrationConfirmedEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "user_1",
@@ -119,24 +120,34 @@ describe("sendRegistrationConfirmedEmail", () => {
       ...extra,
     });
 
-  it("the registration confirmation email carries the group link line when given", async () => {
-    await sendWith({ groupLink: "https://chat.whatsapp.com/ABC123" });
+  it("the registration confirmation email lists the group links under one line when given", async () => {
+    await sendWith({
+      groupLinks: [
+        { url: "https://chat.whatsapp.com/ABC123", description: "Grup WhatsApp" },
+        { url: "https://t.me/Pengumuman", description: null },
+      ],
+    });
 
     const call = sendEmailMock.mock.calls[0]![0] as { text: string };
-    expect(call.text.split("\n")).toContain(
-      "Gabung grup peserta: https://chat.whatsapp.com/ABC123",
-    );
+    const lines = call.text.split("\n");
+    const headingAt = lines.indexOf("Gabung grup peserta:");
+    expect(headingAt).toBeGreaterThan(-1);
+    expect(lines.slice(headingAt, headingAt + 3)).toEqual([
+      "Gabung grup peserta:",
+      "Grup WhatsApp: https://chat.whatsapp.com/ABC123",
+      "https://t.me/Pengumuman",
+    ]);
   });
 
-  it("the registration confirmation email has no group line when the link is absent or null", async () => {
+  it("the registration confirmation email has no group line when the list is absent or empty", async () => {
     await sendWith({});
-    await sendWith({ groupLink: null });
+    await sendWith({ groupLinks: [] });
 
-    const [absent, nulled] = sendEmailMock.mock.calls.map(
+    const [absent, emptied] = sendEmailMock.mock.calls.map(
       (call) => (call[0] as Record<string, string>).text,
     );
     expect(absent).not.toContain("Gabung grup peserta");
-    expect(nulled).toBe(absent);
+    expect(emptied).toBe(absent);
   });
 });
 
@@ -339,7 +350,7 @@ describe("sendPaymentOutcomeEmail", () => {
     expect(call.text).not.toContain("ditolak");
   });
 
-  it("the verified payment email carries the group link line when given", async () => {
+  it("the verified payment email lists the group links under one line when given", async () => {
     await sendPaymentOutcomeEmail({
       toEmail: "delivered@resend.dev",
       recipientId: "user_1",
@@ -348,14 +359,20 @@ describe("sendPaymentOutcomeEmail", () => {
       rejectionReason: null,
       resubmissionAllowed: null,
       amount: "Rp 150.000",
-      groupLink: "https://discord.gg/ekonomi1",
+      groupLinks: [{ url: "https://discord.gg/ekonomi1", description: null }],
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as { text: string };
-    expect(call.text.split("\n")).toContain("Gabung grup peserta: https://discord.gg/ekonomi1");
+    const lines = call.text.split("\n");
+    const headingAt = lines.indexOf("Gabung grup peserta:");
+    expect(headingAt).toBeGreaterThan(-1);
+    expect(lines.slice(headingAt, headingAt + 2)).toEqual([
+      "Gabung grup peserta:",
+      "https://discord.gg/ekonomi1",
+    ]);
   });
 
-  it("the verified payment email has no group line when the link is absent or null", async () => {
+  it("the verified payment email has no group line when the list is absent or empty", async () => {
     await send("verified");
     await sendPaymentOutcomeEmail({
       toEmail: "delivered@resend.dev",
@@ -365,14 +382,14 @@ describe("sendPaymentOutcomeEmail", () => {
       rejectionReason: null,
       resubmissionAllowed: null,
       amount: "Rp 150.000",
-      groupLink: null,
+      groupLinks: [],
     });
 
-    const [absent, nulled] = sendEmailMock.mock.calls.map(
+    const [absent, emptied] = sendEmailMock.mock.calls.map(
       (call) => (call[0] as Record<string, string>).text,
     );
     expect(absent).not.toContain("Gabung grup peserta");
-    expect(nulled).toBe(absent);
+    expect(emptied).toBe(absent);
   });
 });
 

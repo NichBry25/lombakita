@@ -12,6 +12,7 @@ import {
   PUBLISH_LOCK_REASONS,
 } from "@/lib/competitions/publish-locks";
 import { isMinimumLowered, isMinimumOpenToLowering } from "@/lib/competitions/cabang-minimum-rule";
+import { GROUP_LINKS_FIELD, type GroupLink } from "@/lib/competitions/group-links";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
@@ -54,6 +55,7 @@ import {
   findMissingHostedCabangFields,
   latestHostedResultAnnouncement,
   readHostedCategories,
+  type HostedCabangRequest,
   type HostedCategoryInput,
 } from "@/server/competitions/hosted-cabang-fields";
 import {
@@ -62,6 +64,7 @@ import {
   isHostedCategoryReferenced,
   listCancelledOrConfirmedCabangIds,
   loadHostedCategories,
+  replaceGroupLinksOfCabang,
   updateHostedCategoryInPlace,
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
@@ -87,7 +90,7 @@ export type HostedCategoryResponse = {
   topics: HostedCategoryInput["topics"];
   description: string | null;
   minimumParticipantEntries: number | null;
-  groupLink: string | null;
+  groupLinks: GroupLink[];
   resultAnnouncement: DateAndTime | null;
 };
 
@@ -97,8 +100,8 @@ export type HostedCategoriesForEditor = {
   minimumLowerableCategoryIds: string[];
 };
 
-type KeptCabang = { index: number; stored: StoredHostedCategory; requested: HostedCategoryInput };
-type AddedCabang = { index: number; requested: HostedCategoryInput };
+type KeptCabang = { index: number; stored: StoredHostedCategory; requested: HostedCabangRequest };
+type AddedCabang = { index: number; requested: HostedCabangRequest };
 // The index of a dropped cabang is its place in the stored list, which is the order a read returns.
 type DroppedCabang = { index: number; stored: StoredHostedCategory };
 type SavePlan = { kept: KeptCabang[]; added: AddedCabang[]; dropped: DroppedCabang[] };
@@ -145,6 +148,9 @@ const sameInstant = (left: DateAndTime | null, right: DateAndTime | null): boole
 const sameList = (left: readonly unknown[], right: readonly unknown[]): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
+const groupLinkValuesOf = (links: readonly GroupLink[]): unknown[] =>
+  links.map((link) => [link.url, link.description]);
+
 const wavesOf = (category: HostedCategoryInput): unknown[] =>
   category.feeWaves.map((wave) => [wave.amount, wave.endsOn]);
 
@@ -166,7 +172,7 @@ const toCategoryResponse = (category: StoredHostedCategory): HostedCategoryRespo
   topics: category.topics,
   description: category.description,
   minimumParticipantEntries: category.minimumParticipantEntries,
-  groupLink: category.groupLink,
+  groupLinks: category.groupLinks,
   resultAnnouncement: category.resultAnnouncement,
 });
 
@@ -223,7 +229,7 @@ const duplicateCabangIdError = (index: number): CompetitionError =>
 
 const buildSavePlan = (
   stored: readonly StoredHostedCategory[],
-  requested: readonly HostedCategoryInput[],
+  requested: readonly HostedCabangRequest[],
 ): SavePlan => {
   const storedById = new Map(stored.map((category) => [category.id, category]));
   const kept: KeptCabang[] = [];
@@ -414,10 +420,11 @@ const assertCabangDatesAndMinimum = (
   }
 };
 
-// The names a removed host is held to on a published save. Only title and description of them also reach the edit notice, so a group link change sends none.
+// The names a removed host is held to on a published save. Of them, title and description reach the
+// edit notice here, and the group links reach it through groupLinkAddressesChanged.
 const changedPublicFieldNames = (
   stored: StoredHostedCategory,
-  requested: HostedCategoryInput,
+  requested: HostedCabangRequest,
 ): string[] => {
   const changed: string[] = [];
   if (stored.title !== requested.title) changed.push("title");
@@ -439,7 +446,12 @@ const changedPublicFieldNames = (
   }
   if (!sameList(stored.topics, requested.topics)) changed.push("topics");
   if (!sameList(stored.audience, requested.audience)) changed.push("audience");
-  if (stored.groupLink !== requested.groupLink) changed.push("groupLink");
+  if (
+    requested.groupLinks !== null &&
+    !sameList(groupLinkValuesOf(stored.groupLinks), groupLinkValuesOf(requested.groupLinks))
+  ) {
+    changed.push(GROUP_LINKS_FIELD);
+  }
   return changed;
 };
 
@@ -605,6 +617,15 @@ const assertMinimumOnlyLoweredBeforeClose = (
 
 type CabangNotice = { categoryId: string; changedFields: string[] };
 
+// The notice follows the set of addresses: a new order or a new description sends nothing.
+const groupLinkAddressesChanged = (entry: KeptCabang): boolean => {
+  if (entry.requested.groupLinks === null) return false;
+  const storedUrls = new Set(entry.stored.groupLinks.map((link) => link.url));
+  const requestedUrls = new Set(entry.requested.groupLinks.map((link) => link.url));
+  if (storedUrls.size !== requestedUrls.size) return true;
+  return [...requestedUrls].some((url) => !storedUrls.has(url));
+};
+
 // A cabang is judged with the competition's own title and description on both sides, so its own
 // title and description edits are added here from the comparison that already names them.
 const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly string[]): string[] => {
@@ -618,6 +639,9 @@ const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly strin
     !names.includes("minimumParticipantEntries")
   ) {
     names.push("minimumParticipantEntries");
+  }
+  if (groupLinkAddressesChanged(entry) && !names.includes(GROUP_LINKS_FIELD)) {
+    names.push(GROUP_LINKS_FIELD);
   }
   return names;
 };
@@ -656,6 +680,16 @@ const lowestFreePosition = (taken: ReadonlySet<number>): number => {
   throw new Error("No free cabang position");
 };
 
+// A cabang sent without its link list keeps the links it has.
+const writeRequestedGroupLinks = async (
+  tx: Database,
+  categoryId: string,
+  requested: HostedCabangRequest,
+): Promise<void> => {
+  if (requested.groupLinks === null) return;
+  await replaceGroupLinksOfCabang(tx, categoryId, requested.groupLinks);
+};
+
 const writeCabangChanges = async (
   tx: Database,
   competitionId: string,
@@ -677,12 +711,14 @@ const writeCabangChanges = async (
       entry.stored.position,
       rewriteWaves,
     );
+    await writeRequestedGroupLinks(tx, entry.stored.id, entry.requested);
   }
   const takenPositions = new Set(plan.kept.map((entry) => entry.stored.position));
   for (const entry of plan.added) {
     const position = lowestFreePosition(takenPositions);
     takenPositions.add(position);
-    await insertHostedCategory(tx, competitionId, entry.requested, position);
+    const categoryId = await insertHostedCategory(tx, competitionId, entry.requested, position);
+    await writeRequestedGroupLinks(tx, categoryId, entry.requested);
   }
 };
 
@@ -732,7 +768,7 @@ const movesACabangClose = (plan: SavePlan): boolean =>
 
 const saveInTransaction = async (
   context: SaveContext,
-  requested: readonly HostedCategoryInput[],
+  requested: readonly HostedCabangRequest[],
 ): Promise<SavePlan> => {
   const { tx, competition } = context;
   const isDraft = competition.status === "draft";
@@ -787,6 +823,22 @@ const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
   });
 };
 
+const OUTDATED_EDITOR_LINK_KEY = "groupLink";
+
+const OUTDATED_EDITOR_MESSAGE =
+  "Halaman editor ini memakai versi lama. Muat ulang halaman, lalu simpan lagi.";
+
+// An editor page loaded before the group links became a list still sends the single link key, and
+// a save from it would drop what the organiser typed there, so it is refused before anything is
+// written.
+const assertNoCabangFromOutdatedEditor = (rawCategories: readonly unknown[]): void => {
+  const index = rawCategories.findIndex((raw) => isRecord(raw) && OUTDATED_EDITOR_LINK_KEY in raw);
+  if (index === -1) return;
+  throw new CompetitionError("competition_invalid_value", 400, OUTDATED_EDITOR_MESSAGE, {
+    fields: [categoryFieldKey(index, "groupLinks")],
+  });
+};
+
 /**
  * Saves the whole cabang list of a hosted competition. Each cabang is updated in place by its id.
  * A draft adds and drops cabang, a published competition keeps its list and its price lists and
@@ -811,6 +863,7 @@ export const setHostedCategoriesForEditor = async (
     );
   }
   const requested = readHostedCategories(payload.categories);
+  assertNoCabangFromOutdatedEditor(payload.categories as unknown[]);
 
   if (competition.status !== "draft" && competition.status !== "published") {
     throw new CompetitionError(

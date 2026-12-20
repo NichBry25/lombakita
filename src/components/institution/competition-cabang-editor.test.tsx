@@ -20,10 +20,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 const SEVERAL_CABANG_GROUP_LINK_HELP =
-  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.";
 
 const ONLY_CABANG_GROUP_LINK_HELP =
-  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan.";
+  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.";
 
 const COMPETITION_ID = "comp_1";
 const CATEGORIES_URL = `/api/v1/competitions/${COMPETITION_ID}/categories`;
@@ -46,7 +46,7 @@ const BIOLOGI: HostedCategoryResponse = {
   topics: ["essay"],
   description: null,
   minimumParticipantEntries: 5,
-  groupLink: null,
+  groupLinks: [],
   resultAnnouncement: { date: "2027-03-27", time: null },
 };
 
@@ -496,67 +496,117 @@ describe("the hosted cabang editor", () => {
     expect(reportedParts.has("cabang")).toBe(true);
   });
 
-  it("shows the group link field with the several-cabang help under each cabang", async () => {
+  it("shows the group link list with the several-cabang help under each cabang", async () => {
     stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    const inputs = screen.getAllByLabelText(/^Tautan grup/) as HTMLInputElement[];
-    expect(inputs.map((input) => input.type)).toEqual(["url", "url"]);
+    const addButtons = screen.getAllByRole("button", { name: "Tambah tautan grup", hidden: true });
+    expect(addButtons).toHaveLength(2);
     expect(screen.getAllByText(SEVERAL_CABANG_GROUP_LINK_HELP)).toHaveLength(2);
+    expect(screen.queryByLabelText(/^Tautan grup 1/)).toBeNull();
   });
 
-  it("shows the stored link in the field", async () => {
-    stubRoutes([{ ...BIOLOGI, groupLink: "https://t.me/stored" }, FISIKA]);
+  it("shows the stored links in their rows", async () => {
+    stubRoutes([
+      { ...BIOLOGI, groupLinks: [{ url: "https://t.me/stored", description: "Grup lama" }] },
+      FISIKA,
+    ]);
     await mountEditor();
 
-    const first = cabangCard(1).getByLabelText(/^Tautan grup/) as HTMLInputElement;
-    const second = cabangCard(2).getByLabelText(/^Tautan grup/) as HTMLInputElement;
-    expect({ first: first.value, second: second.value }).toEqual({
-      first: "https://t.me/stored",
-      second: "",
+    const first = cabangCard(1);
+    const address = first.getByLabelText(/^Tautan grup 1/) as HTMLInputElement;
+    const description = first.getByLabelText(/^Keterangan 1/) as HTMLInputElement;
+    const counter = first.getByText("9/80");
+    const secondHasRow = cabangCard(2).queryByLabelText(/^Tautan grup 1/) !== null;
+    expect({
+      address: address.value,
+      description: description.value,
+      counter: counter.textContent,
+      secondHasRow,
+    }).toEqual({
+      address: "https://t.me/stored",
+      description: "Grup lama",
+      counter: "9/80",
+      secondHasRow: false,
     });
   });
 
-  it("sends the typed link through the categories PUT", async () => {
+  it("adds, fills and removes rows and sends the list through the categories PUT", async () => {
     const calls = stubRoutes(TWO_CABANG);
     await mountEditor();
 
-    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup/), {
+    const first = cabangCard(1);
+    fireEvent.click(first.getByRole("button", { name: "Tambah tautan grup" }));
+    fireEvent.click(first.getByRole("button", { name: "Tambah tautan grup" }));
+    fireEvent.change(first.getByLabelText(/^Tautan grup 1/), {
       target: { value: "https://t.me/abc" },
     });
+    fireEvent.change(first.getByLabelText(/^Keterangan 1/), { target: { value: "Grup A" } });
+    fireEvent.change(first.getByLabelText(/^Tautan grup 2/), {
+      target: { value: "https://t.me/def" },
+    });
+    fireEvent.click(first.getByRole("button", { name: "Hapus tautan grup 1" }));
     const result = await saveCabangPart();
 
     const [put] = putCalls(calls);
     const body = JSON.parse(String(put?.init?.body)) as {
-      categories: Array<{ groupLink: string | null }>;
+      categories: Array<{ groupLinks: Array<{ url: string | null; description: string | null }> }>;
     };
     expect({
       result,
-      first: body.categories[0]?.groupLink,
-      second: body.categories[1]?.groupLink,
-    }).toEqual({ result: { ok: true }, first: "https://t.me/abc", second: null });
+      first: body.categories[0]?.groupLinks,
+      second: body.categories[1]?.groupLinks,
+    }).toEqual({
+      result: { ok: true },
+      first: [{ url: "https://t.me/def", description: null }],
+      second: [],
+    });
   });
 
-  it("keeps the field editable on a published competition", async () => {
+  it("hides the add button at five links", async () => {
+    const fiveLinks = ["a", "b", "c", "d", "e"].map((name) => ({
+      url: `https://t.me/${name}`,
+      description: null,
+    }));
+    stubRoutes([{ ...BIOLOGI, groupLinks: fiveLinks }, FISIKA]);
+    await mountEditor();
+
+    const first = cabangCard(1);
+    const hasAddButtonAtFive = first.queryByRole("button", { name: "Tambah tautan grup" }) !== null;
+    fireEvent.click(first.getByRole("button", { name: "Hapus tautan grup 5" }));
+    const hasAddButtonAtFour = first.queryByRole("button", { name: "Tambah tautan grup" }) !== null;
+    expect({ hasAddButtonAtFive, hasAddButtonAtFour }).toEqual({
+      hasAddButtonAtFive: false,
+      hasAddButtonAtFour: true,
+    });
+  });
+
+  it("keeps the list editable on a published competition", async () => {
     const calls = stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();
 
-    const input = cabangCard(1).getByLabelText(/^Tautan grup/) as HTMLInputElement;
-    const wasDisabled = input.disabled;
-    fireEvent.change(input, { target: { value: "https://t.me/abc" } });
+    const first = cabangCard(1);
+    const addButton = first.getByRole("button", {
+      name: "Tambah tautan grup",
+    }) as HTMLButtonElement;
+    const wasDisabled = addButton.disabled;
+    fireEvent.click(addButton);
+    fireEvent.change(first.getByLabelText(/^Tautan grup 1/), {
+      target: { value: "https://t.me/abc" },
+    });
     await saveCabangPart();
 
     const [put] = putCalls(calls);
     const body = JSON.parse(String(put?.init?.body)) as {
-      categories: Array<{ groupLink: string | null }>;
+      categories: Array<{ groupLinks: Array<{ url: string | null; description: string | null }> }>;
     };
-    expect({ wasDisabled, sent: body.categories[0]?.groupLink }).toEqual({
+    expect({ wasDisabled, sent: body.categories[0]?.groupLinks }).toEqual({
       wasDisabled: false,
-      sent: "https://t.me/abc",
+      sent: [{ url: "https://t.me/abc", description: null }],
     });
   });
 
-  it("marks the group link field with the message of a refusal", async () => {
+  it("marks a link field with the message of a refusal", async () => {
     const message = "Tautan grup harus diawali http:// atau https://.";
     stubRoutes(TWO_CABANG, {
       putAnswer: () =>
@@ -565,7 +615,7 @@ describe("the hosted cabang editor", () => {
             error: {
               code: "competition_invalid_value",
               message,
-              details: { fields: ["categories.0.groupLink"] },
+              details: { fields: ["categories.0.groupLinks.0.url"] },
             },
           },
           400,
@@ -573,15 +623,32 @@ describe("the hosted cabang editor", () => {
     });
     await mountEditor();
 
-    fireEvent.change(cabangCard(1).getByLabelText(/^Tautan grup/), {
+    const first = cabangCard(1);
+    fireEvent.click(first.getByRole("button", { name: "Tambah tautan grup" }));
+    fireEvent.change(first.getByLabelText(/^Tautan grup 1/), {
       target: { value: "chat.example/g" },
     });
     const result = await saveCabangPart();
 
-    const field = cabangCard(1).getByLabelText(/^Tautan grup/);
+    const field = cabangCard(1).getByLabelText(/^Tautan grup 1/);
     expect(result).toEqual({ ok: false, errorMessage: message });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(cabangCard(1).getByText(message)).toBeTruthy();
+  });
+
+  it("counts a description up to 80 characters", async () => {
+    stubRoutes(TWO_CABANG);
+    await mountEditor();
+
+    const first = cabangCard(1);
+    fireEvent.click(first.getByRole("button", { name: "Tambah tautan grup" }));
+    const description = first.getByLabelText(/^Keterangan 1/) as HTMLInputElement;
+    fireEvent.change(description, { target: { value: "Grup WhatsApp" } });
+
+    expect({
+      maxLength: description.maxLength,
+      counter: first.getByText("13/80").textContent,
+    }).toEqual({ maxLength: 80, counter: "13/80" });
   });
 });
 

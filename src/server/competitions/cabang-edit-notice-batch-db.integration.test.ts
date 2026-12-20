@@ -576,18 +576,19 @@ describe.skipIf(skipWithoutDatabase)("the pending edit notices of a published ca
     });
   });
 
-  it("a group link change records nothing", async () => {
+  it("a group link address change records groupLinks", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const { competitionId, biologi, fisika } = await publishedWithTwoCabang(tx, host);
 
       const answer = await putCategories(tx, host.ownerId, competitionId, [
-        withChange(biologi, { groupLink: "https://t.me/grupbaru" }),
+        withChange(biologi, { groupLinks: [{ url: "https://t.me/grupbaru", description: null }] }),
         fisika,
       ]);
 
+      const rows = await pendingEditsOf(tx, competitionId);
       expect(answer.status).toBe(200);
-      expect(await pendingEditsOf(tx, competitionId)).toEqual([]);
+      expect(rows.map((row) => row.changedFields)).toEqual([["groupLinks"]]);
     });
   });
 
