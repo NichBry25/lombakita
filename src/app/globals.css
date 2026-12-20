@@ -680,6 +680,27 @@ svg {
   background: var(--color-link-card-pressed);
 }
 
+/* The other cards that are one press target show the same pressed fill as a link card. */
+.competition-card:has(.competition-cover:active, .competition-title-link:active) {
+  background: var(--color-link-card-pressed);
+}
+
+.hub-card:not(.hub-card--action):active {
+  background: var(--color-link-card-pressed);
+}
+
+a.ui-card:active {
+  background: var(--color-link-card-pressed);
+}
+
+.ui-card:has(.record-row-title:active) {
+  background: var(--color-link-card-pressed);
+}
+
+.saved-card:has(.record-row-title:active) {
+  background: var(--color-link-card-pressed);
+}
+
 .ui-link-card:has(.ui-link-card-title:focus-visible) {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
@@ -7936,23 +7957,17 @@ input.form-input[type="file"]::file-selector-button {
     gap: var(--space-2);
   }
 
-  /* On a phone the register action takes the full width, with Bubarkan tim above it. */
-  .registration-team-bar .form-action-bar-panel {
-    flex-direction: column;
-    align-items: stretch;
+  /* On a phone the bar stays one row: Bubarkan tim at the start, the register action at the end.
+     The selector is longer than the page bar's own wrapping rule so that it wins over it. */
+  .form-action-bar.registration-team-bar[data-variant="page"] .form-action-bar-panel {
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--space-2);
   }
 
-  .registration-team-bar .form-action-bar-end {
-    margin-inline-start: 0;
-  }
-
-  .registration-team-bar .form-action-bar-end > .ui-button {
-    flex: 1;
-  }
-
-  .registration-team-bar .team-disband-link {
-    align-self: flex-start;
+  .form-action-bar.registration-team-bar[data-variant="page"] .form-action-bar-end {
+    flex-wrap: nowrap;
   }
 
   /* The Individu card's Daftar drops under its heading and takes the full width. */
@@ -15985,4 +16000,113 @@ input.form-input[type="file"]::file-selector-button {
 /* Dates and times never break inside themselves (ui-preferences section 16). */
 time {
   white-space: nowrap;
+}
+
+/* Phone: neighbouring targets keep 8px between them, an icon beside a wrapped title lines up with
+   the title's first line, and the bottom bars stay one row (ui-preferences section 16). */
+@media (max-width: 640px) {
+  .header-actions {
+    gap: var(--space-2);
+  }
+
+  .footer-link-grid {
+    row-gap: var(--space-2);
+  }
+
+  .admin-nav-links {
+    gap: var(--space-2);
+  }
+
+  .detail-side-footer {
+    column-gap: var(--space-2);
+  }
+
+  .segmented-filter {
+    gap: var(--space-2);
+  }
+
+  .info-hint-button {
+    margin-inline: var(--space-2);
+  }
+
+  .participant-summary-exports {
+    gap: var(--space-2);
+  }
+
+  .participant-summary-buttons {
+    row-gap: var(--space-2);
+  }
+
+  .profile-link-row {
+    margin-block: var(--space-1);
+  }
+
+  /* The photo no longer overlaps the banner, so the two upload buttons never touch. */
+  .pf-identity-media-row {
+    margin-block-start: var(--space-2);
+  }
+
+  .page-heading-title-row,
+  .home-section-header,
+  .page-card-head,
+  .heading-with-hint,
+  .form-label-row {
+    align-items: flex-start;
+  }
+
+  /* Clear and Cari are two targets inside one field: 8px between them. */
+  .search-suggest-actions {
+    gap: var(--space-2);
+  }
+
+  /* The edit button of an entry lines up with the first line of a wrapped title. */
+  .pf-entry-row .pf-editor-item-main {
+    align-items: flex-start;
+  }
+
+  /* A section heading's first line is centred on the 44px control row, and the controls after it
+     stay on that first line when the heading wraps. */
+  .ui-page-section-heading {
+    align-items: flex-start;
+  }
+
+  .ui-page-section-heading h2 {
+    padding-block: calc((var(--touch-target) - 1.25em) / 2);
+  }
+
+  /* The info button's 44px press area reaches 10px past its mark, so the label row ends 4px lower
+     to keep that area 8px from the field under it. */
+  .form-label-row:has(> .info-hint) {
+    margin-block-end: var(--space-1);
+  }
+
+  .edit-bar-leave {
+    position: relative;
+  }
+
+  .edit-bar-leave-label {
+    position: absolute;
+    width: var(--border-thin);
+    height: var(--border-thin);
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .form-action-bar[data-variant="page"] .bar-note {
+    display: none;
+  }
+}
+
+/* A participant's card is a stacked table row. Its name link shows the pressed fill of a link card. */
+@media (max-width: 760px) {
+  .page-card
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr:not([data-band-row]):has(.ui-table-link:active) {
+    background: var(--color-link-card-pressed);
+  }
 }
