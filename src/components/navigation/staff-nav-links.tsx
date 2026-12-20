@@ -21,18 +21,16 @@ function findCurrentHref(links: StaffNavLink[], pathname: string): string | null
 }
 
 // Moves only the row's own scroll position, because scrollIntoView can scroll the page too.
+// It scrolls to the link's start, a snap point, because the row snaps back from any other offset.
 function scrollRowToShowLink(row: HTMLElement, link: HTMLElement) {
-  const linkStart = link.offsetLeft;
-  const linkEnd = linkStart + link.offsetWidth;
-  const visibleStart = row.scrollLeft;
-  const visibleEnd = visibleStart + row.clientWidth;
-  if (linkStart < visibleStart) {
-    row.scrollLeft = linkStart;
+  const rowBox = row.getBoundingClientRect();
+  const linkBox = link.getBoundingClientRect();
+  const isFullyVisible = linkBox.left >= rowBox.left && linkBox.right <= rowBox.right;
+  if (isFullyVisible) {
     return;
   }
-  if (linkEnd > visibleEnd) {
-    row.scrollLeft = linkEnd - row.clientWidth;
-  }
+  const linkStart = row.scrollLeft + linkBox.left - rowBox.left;
+  row.scrollLeft = linkStart;
 }
 
 export function StaffNavLinks({ links }: { links: StaffNavLink[] }) {

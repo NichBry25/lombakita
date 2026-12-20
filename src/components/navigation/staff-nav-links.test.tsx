@@ -53,4 +53,32 @@ describe("the staff navigation links", () => {
     const links = screen.getAllByRole("link");
     expect(links.some((link) => link.hasAttribute("aria-current"))).toBe(false);
   });
+
+  describe("on a row that scrolls sideways", () => {
+    function renderWithCurrentLinkAt(left: number, right: number) {
+      navigation.pathname = "/admin/moderation";
+      const boxSpy = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+          const isRow = this.classList.contains("admin-nav-links");
+          const box = isRow ? { left: 0, right: 300 } : { left, right };
+          return box as DOMRect;
+        });
+      const widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+      const { container } = render(<StaffNavLinks links={ADMIN_LINKS} />);
+      boxSpy.mockRestore();
+      widthSpy.mockRestore();
+      return container.querySelector<HTMLElement>(".admin-nav-links") as HTMLElement;
+    }
+
+    it("scrolls the row to the start of a current link that sits past its end", () => {
+      const row = renderWithCurrentLinkAt(320, 400);
+      expect(row.scrollLeft).toBe(320);
+    });
+
+    it("leaves the row where it is when the current link is fully visible", () => {
+      const row = renderWithCurrentLinkAt(40, 120);
+      expect(row.scrollLeft).toBe(0);
+    });
+  });
 });
