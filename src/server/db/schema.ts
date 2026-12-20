@@ -1818,6 +1818,34 @@ export const competitionCategoryFeeWaves = pgTable(
   ],
 );
 
+// The 0 to 5 group links of a hosted cabang, in the organiser's order. Only the cabang's
+// registrants who may see them read them, so no public read selects this table.
+export const competitionCategoryGroupLinks = pgTable(
+  "competition_category_group_links",
+  {
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => competitionCategories.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    url: text("url").notNull(),
+    // A blank description is stored as NULL.
+    description: text("description"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.position] }),
+    check("competition_category_group_links_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
+    check("competition_category_group_links_url_scheme_chk", sql`${table.url} ~* '^https?://'`),
+    check(
+      "competition_category_group_links_url_length_chk",
+      sql`char_length(${table.url}) <= 2048`,
+    ),
+    check(
+      "competition_category_group_links_description_length_chk",
+      sql`${table.description} IS NULL OR char_length(${table.description}) BETWEEN 1 AND 80`,
+    ),
+  ],
+);
+
 // The 0 to 10 images of a repost or a hosted competition, position 0 the card image. The key stays
 // inside the competition's own poster folder, as a prefix compare and never LIKE (a key holds no
 // wildcard meaning).

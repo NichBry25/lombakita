@@ -497,3 +497,149 @@ describe("validateHostedPublishChecklist", () => {
     expect(atEventEnd.passed).toBe(true);
   });
 });
+
+describe("the group links of a hosted cabang", () => {
+  const LIST_KEY = ["categories.0.groupLinks"];
+  const urlKeyOf = (link: number) => [`categories.0.groupLinks.${link}.url`];
+  const descriptionKeyOf = (link: number) => [`categories.0.groupLinks.${link}.description`];
+
+  const linksOf = (groupLinks: unknown) =>
+    readHostedCategories([rawCabang({ groupLinks })])[0]!.groupLinks;
+  const refusalOfLinks = (groupLinks: unknown) => refusalOf([rawCabang({ groupLinks })]);
+  const oneLink = (link: Record<string, unknown>) => [link];
+  const addressOfLength = (length: number): string => `https://${"a".repeat(length - 8)}`;
+
+  it("reads no list as null and an empty list as an empty list", () => {
+    expect(readHostedCategories([rawCabang()])[0]!.groupLinks).toBeNull();
+    expect(linksOf([])).toEqual([]);
+  });
+
+  it("reads each link trimmed, a blank description as null, in the order sent", () => {
+    const links = linksOf([
+      { url: "  https://chat.whatsapp.com/A  ", description: "  Grup WhatsApp  " },
+      { url: "https://t.me/B", description: "   " },
+      { url: "https://t.me/C" },
+    ]);
+
+    expect(links).toEqual([
+      { url: "https://chat.whatsapp.com/A", description: "Grup WhatsApp" },
+      { url: "https://t.me/B", description: null },
+      { url: "https://t.me/C", description: null },
+    ]);
+  });
+
+  it("refuses a sixth link under categories.0.groupLinks", () => {
+    const addresses = ["A", "B", "C", "D", "E", "F"].map((name) => ({
+      url: `https://t.me/${name}`,
+    }));
+
+    expect(linksOf(addresses.slice(0, 5))).toHaveLength(5);
+    expect(refusalOfLinks(addresses)).toEqual(
+      invalidValue("Maksimal 5 tautan grup per cabang.", LIST_KEY),
+    );
+  });
+
+  it("refuses a list that is not an array", () => {
+    const message = "Tautan grup harus berupa daftar.";
+
+    expect(refusalOfLinks("https://t.me/A")).toEqual(invalidValue(message, LIST_KEY));
+    expect(refusalOfLinks(null)).toEqual(invalidValue(message, LIST_KEY));
+  });
+
+  it("refuses an item with no address under its url key", () => {
+    const missing = "Isi alamat tautan grup.";
+
+    expect(
+      refusalOfLinks([{ url: "https://t.me/A" }, { description: "Grup tanpa alamat" }]),
+    ).toEqual(invalidValue(missing, urlKeyOf(1)));
+    expect(refusalOfLinks([{ url: "   ", description: null }])).toEqual(
+      invalidValue(missing, urlKeyOf(0)),
+    );
+    expect(refusalOfLinks(["https://t.me/A"])).toEqual(
+      invalidValue("Tautan grup tidak valid.", urlKeyOf(0)),
+    );
+  });
+
+  it("refuses an address that is not http or https, holds a user name or a password, holds whitespace or a control character inside it, or is not text", () => {
+    const refused = [
+      "javascript:alert(1)",
+      "ftp://chat.example/g",
+      "chat.whatsapp.com/ABC123",
+      "https://user:pass@chat.whatsapp.com/ABC123",
+      "https://chat.whatsapp.com/AB C",
+      "https://chat.whatsapp.com/AB\u0007C",
+    ];
+
+    for (const url of refused) {
+      expect(refusalOfLinks(oneLink({ url }))).toEqual(
+        invalidValue("Tautan grup harus diawali http:// atau https://.", urlKeyOf(0)),
+      );
+    }
+    expect(refusalOfLinks(oneLink({ url: 5 }))).toEqual(
+      invalidValue("Tautan grup harus berupa teks.", urlKeyOf(0)),
+    );
+  });
+
+  it("keeps an address of 2048 characters and refuses one of 2049", () => {
+    const longest = addressOfLength(2048);
+
+    expect(linksOf(oneLink({ url: longest }))).toEqual([{ url: longest, description: null }]);
+    expect(refusalOfLinks(oneLink({ url: addressOfLength(2049) }))).toEqual(
+      invalidValue("Tautan grup terlalu panjang. Maksimal 2048 karakter.", urlKeyOf(0)),
+    );
+  });
+
+  it("refuses a description over 80 characters, one with a line break or a control character, and one that is not text", () => {
+    const url = "https://t.me/A";
+    const eighty = "a".repeat(80);
+
+    expect(linksOf(oneLink({ url, description: eighty }))).toEqual([{ url, description: eighty }]);
+    expect(refusalOfLinks(oneLink({ url, description: "a".repeat(81) }))).toEqual(
+      invalidValue(
+        "Keterangan tautan grup terlalu panjang. Maksimal 80 karakter.",
+        descriptionKeyOf(0),
+      ),
+    );
+    for (const description of ["Grup\nWhatsApp", "Grup\tWhatsApp", "Grup\u2028WhatsApp"]) {
+      expect(refusalOfLinks(oneLink({ url, description }))).toEqual(
+        invalidValue("Keterangan tautan grup harus satu baris.", descriptionKeyOf(0)),
+      );
+    }
+    expect(refusalOfLinks(oneLink({ url, description: 5 }))).toEqual(
+      invalidValue("Keterangan tautan grup harus berupa teks.", descriptionKeyOf(0)),
+    );
+  });
+
+  it("counts a description as the editor counter counts", () => {
+    const url = "https://t.me/A";
+    const eightyUnits = "😀".repeat(40);
+
+    expect(linksOf(oneLink({ url, description: eightyUnits }))).toEqual([
+      { url, description: eightyUnits },
+    ]);
+    expect(refusalOfLinks(oneLink({ url, description: "😀".repeat(41) }))).toEqual(
+      invalidValue(
+        "Keterangan tautan grup terlalu panjang. Maksimal 80 karakter.",
+        descriptionKeyOf(0),
+      ),
+    );
+  });
+
+  it("refuses an address repeated within the cabang under the later item", () => {
+    const refusal = refusalOfLinks([
+      { url: "https://t.me/A" },
+      { url: "https://t.me/B" },
+      { url: " https://t.me/A ", description: "Lagi" },
+    ]);
+    const sameAddressInTwoCabang = readHostedCategories([
+      rawCabang({ groupLinks: [{ url: "https://t.me/A" }] }),
+      rawCabang({ groupLinks: [{ url: "https://t.me/A" }] }),
+    ]);
+
+    expect(refusal).toEqual(invalidValue("Tautan grup ini sudah ada di cabang ini.", urlKeyOf(2)));
+    expect(sameAddressInTwoCabang.map((cabang) => cabang.groupLinks)).toEqual([
+      [{ url: "https://t.me/A", description: null }],
+      [{ url: "https://t.me/A", description: null }],
+    ]);
+  });
+});

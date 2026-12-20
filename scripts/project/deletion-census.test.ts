@@ -265,6 +265,7 @@ describe("the rulings cover the derived population", () => {
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
       "competition_categories: description, group_link, title",
+      "competition_category_group_links: description, url",
       "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
       "competition_document_requests: instructions, review_note, title",

@@ -14,27 +14,26 @@ import { loadEntryCabang } from "@/server/competitions/hosted-cabang-store";
 import { canAccessRegistration } from "@/server/submissions/submission-service";
 
 /**
- * The group link of a cabang, for the account that holds its own confirmed registration there.
- * Only the caller's own row decides: the status of a teammate's row is never read. A frozen
- * competition changes nothing.
+ * Whether the account may see the group links of a cabang: the cabang is not cancelled, the
+ * account's own registration there is confirmed, its team membership is active for a team row,
+ * and the payment is verified for a paid cabang. Whether the cabang holds any link is not read.
+ * Only the caller's own row decides, and a frozen competition changes nothing.
  */
-export const getGroupLinkForUserInCabang = async (
+export const maySeeGroupLinksOfCabang = async (
   userId: string,
   categoryId: string,
   db: Database = getDb(),
-): Promise<string | null> => {
+): Promise<boolean> => {
   const [cabang] = await db
     .select({
-      groupLink: competitionCategories.groupLink,
       cancelledAt: competitionCategories.cancelledAt,
       competitionId: competitionCategories.competitionId,
     })
     .from(competitionCategories)
     .where(eq(competitionCategories.id, categoryId))
     .limit(1);
-  if (!cabang) return null;
-  if (cabang.groupLink === null) return null;
-  if (cabang.cancelledAt !== null) return null;
+  if (!cabang) return false;
+  if (cabang.cancelledAt !== null) return false;
 
   const [ownRegistration] = await db
     .select({
@@ -51,10 +50,10 @@ export const getGroupLinkForUserInCabang = async (
       ),
     )
     .limit(1);
-  if (!ownRegistration) return null;
+  if (!ownRegistration) return false;
 
   if (ownRegistration.registrationType === "team") {
-    if (ownRegistration.teamId === null) return null;
+    if (ownRegistration.teamId === null) return false;
     const [membership] = await db
       .select({ id: teamMemberships.id })
       .from(teamMemberships)
@@ -66,16 +65,38 @@ export const getGroupLinkForUserInCabang = async (
         ),
       )
       .limit(1);
-    if (!membership) return null;
+    if (!membership) return false;
   }
 
   const entryCabang = await loadEntryCabang(db, cabang.competitionId, categoryId);
-  if (!entryCabang) return null;
+  if (!entryCabang) return false;
   if (entryCabang.isPaid && !(await isRegistrationConfirmedPaid(ownRegistration.id, db))) {
-    return null;
+    return false;
   }
 
-  return cabang.groupLink;
+  return true;
+};
+
+/**
+ * The group link of a cabang, for the account that holds its own confirmed registration there.
+ * Only the caller's own row decides: the status of a teammate's row is never read. A frozen
+ * competition changes nothing.
+ */
+export const getGroupLinkForUserInCabang = async (
+  userId: string,
+  categoryId: string,
+  db: Database = getDb(),
+): Promise<string | null> => {
+  const [cabang] = await db
+    .select({ groupLink: competitionCategories.groupLink })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.id, categoryId))
+    .limit(1);
+  if (!cabang) return null;
+  if (cabang.groupLink === null) return null;
+
+  const mayOpen = await maySeeGroupLinksOfCabang(userId, categoryId, db);
+  return mayOpen ? cabang.groupLink : null;
 };
 
 /**

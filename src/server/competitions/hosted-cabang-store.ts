@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/hosted-cabang-store");
 
 import { and, asc, eq, inArray, isNotNull, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import type { GroupLink } from "@/lib/competitions/group-links";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   CATEGORY_NOT_FOUND_MESSAGE,
@@ -13,6 +14,7 @@ import type { Database } from "@/server/db/client";
 import {
   competitionCategories,
   competitionCategoryFeeWaves,
+  competitionCategoryGroupLinks,
   competitionCategoryTopics,
   competitionRegistrations,
   financeFeeDisclosureAcknowledgements,
@@ -29,7 +31,11 @@ import {
 
 type HostedDb = Pick<Database, "select" | "insert" | "update" | "delete">;
 
-export type StoredHostedCategory = HostedCategoryInput & { id: string; position: number };
+export type StoredHostedCategory = HostedCategoryInput & {
+  id: string;
+  position: number;
+  groupLinks: GroupLink[];
+};
 
 const toResultAnnouncementAt = (category: HostedCategoryInput): Date | null =>
   category.resultAnnouncement === null ? null : closeInstantOf(category.resultAnnouncement);
@@ -47,7 +53,7 @@ const toHostedCategoryValues = (
 
 /**
  * The cabang of each listed competition in position order, in the shape a save request carries them.
- * The reads are three, whatever the number of competitions. A competition that holds no cabang has
+ * The reads are four, whatever the number of competitions. A competition that holds no cabang has
  * no entry in the map.
  */
 export const loadHostedCategoriesOfCompetitions = async (
@@ -75,6 +81,11 @@ export const loadHostedCategoriesOfCompetitions = async (
     .from(competitionCategoryFeeWaves)
     .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
     .orderBy(asc(competitionCategoryFeeWaves.position));
+  const groupLinkRows = await db
+    .select()
+    .from(competitionCategoryGroupLinks)
+    .where(inArray(competitionCategoryGroupLinks.categoryId, categoryIds))
+    .orderBy(asc(competitionCategoryGroupLinks.position));
 
   for (const row of rows) {
     const category: StoredHostedCategory = {
@@ -89,6 +100,9 @@ export const loadHostedCategoriesOfCompetitions = async (
       position: row.position,
       minimumParticipantEntries: row.minimumParticipantEntries,
       groupLink: row.groupLink,
+      groupLinks: groupLinkRows
+        .filter((link) => link.categoryId === row.id)
+        .map((link) => ({ url: link.url, description: link.description })),
       resultAnnouncement: dateAndTimeOf(
         row.resultAnnouncementAt,
         row.resultAnnouncementAt !== null,
@@ -220,6 +234,26 @@ export const updateHostedCategoryInPlace = async (
     feeWaves: rewriteWaves ? category.feeWaves : [],
   });
   return row.id;
+};
+
+/** Replaces the group links of one cabang with the given list, in list order from position 0. */
+export const replaceGroupLinksOfCabang = async (
+  tx: HostedDb,
+  categoryId: string,
+  links: readonly GroupLink[],
+): Promise<void> => {
+  await tx
+    .delete(competitionCategoryGroupLinks)
+    .where(eq(competitionCategoryGroupLinks.categoryId, categoryId));
+  if (links.length === 0) return;
+  await tx.insert(competitionCategoryGroupLinks).values(
+    links.map((link, position) => ({
+      categoryId,
+      position,
+      url: link.url,
+      description: link.description,
+    })),
+  );
 };
 
 export const deleteHostedCategory = async (

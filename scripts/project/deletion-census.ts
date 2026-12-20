@@ -189,6 +189,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_categories.title",
   "competition_categories.description",
   "competition_categories.group_link",
+  // competition_category_group_links
+  "competition_category_group_links.url",
+  "competition_category_group_links.description",
   // competition_contacts
   "competition_contacts.name",
   "competition_contacts.phone",
@@ -420,6 +423,11 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   // competition_category_fee_waves
   {
     column: "competition_category_fee_waves.category_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_category_group_links
+  {
+    column: "competition_category_group_links.category_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_category_topics
@@ -2205,6 +2213,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competition_categories`, which survives; it holds an amount and a date and no text",
+  },
+  {
+    store: "competition_category_group_links",
+    survival: "detached",
+    reason:
+      "child of `competition_categories`, which survives; nothing reaches it. Its `url` and " +
+      "`description` are what the organiser wrote for the cabang's registrants and stay on the row",
   },
   {
     store: "competition_category_topics",

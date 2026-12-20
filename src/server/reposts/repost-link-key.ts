@@ -54,6 +54,18 @@ const hasWhitespaceOrControlCharacter = (value: string): boolean => {
   return false;
 };
 
+const LINE_SEPARATORS = new Set(["\u2028", "\u2029"]);
+
+/** True when the text holds a control character, a line break or a tab among them, or a Unicode line or paragraph separator. */
+export const hasLineBreakOrControlCharacter = (value: string): boolean => {
+  for (const character of value) {
+    if (isControlCodePoint(character.codePointAt(0)!) || LINE_SEPARATORS.has(character)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * The link as stored: trimmed, and null when it is not an http or https address or still holds
  * whitespace or a control character after the trim.

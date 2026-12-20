@@ -129,6 +129,7 @@ import { appendPaymentEvent } from "@/server/finance/payment-service";
 import {
   getGroupLinkForRegistration,
   getGroupLinkForUserInCabang,
+  maySeeGroupLinksOfCabang,
 } from "@/server/registrations/group-link-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
@@ -661,6 +662,28 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       );
 
       expect(await linkOfRegistration(tx, registrationId, registrant)).toBeNull();
+    });
+  });
+
+  it("a confirmed registrant of a cabang with no link may see its links, and an account with no registration may not see the links of a cabang that holds one", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const candidate = await seedCandidate(tx, "kimia");
+      const noRegistration = await seedCandidate(tx, "outsider");
+      await registerOk(tx, candidate, fixture.competitionId, fixture.kimiaId);
+
+      expect({
+        registrantOfCabangWithNoLink: await maySeeGroupLinksOfCabang(
+          candidate.id,
+          fixture.kimiaId,
+          tx,
+        ),
+        outsiderOfCabangWithLink: await maySeeGroupLinksOfCabang(
+          noRegistration.id,
+          fixture.biologiId,
+          tx,
+        ),
+      }).toEqual({ registrantOfCabangWithNoLink: true, outsiderOfCabangWithLink: false });
     });
   });
 
