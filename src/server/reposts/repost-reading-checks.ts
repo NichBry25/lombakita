@@ -1,5 +1,8 @@
 import { isBody } from "@/server/reposts/repost-body-readers";
-import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import type {
+  RepostCabangInput,
+  RepostCategoryInput,
+} from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
@@ -426,10 +429,10 @@ const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] => {
 };
 
 const leftOutOfCategory = (
-  category: RepostCategoryInput,
+  category: RepostCabangInput,
   index: number,
   checks: ReadingCheck[],
-): RepostCategoryInput =>
+): RepostCabangInput =>
   checks.reduce((current, check) => {
     const leftOut = REPOST_CABANG_LEFT_OUT[check.field];
     if (leftOut === undefined || check.reason === "not_stated") return current;

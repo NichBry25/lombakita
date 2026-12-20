@@ -70,8 +70,11 @@ const domainOf = (link: string): string | null => {
   }
 };
 
-const isFilled = (value: unknown): boolean =>
-  Array.isArray(value) ? value.length > 0 : value !== "";
+// A ticked Tidak disebut is something the poster chose, and an unticked one is no input.
+const isFilled = (value: unknown): boolean => {
+  if (typeof value === "boolean") return value;
+  return Array.isArray(value) ? value.length > 0 : value !== "";
+};
 
 const categoryHoldsInput = (category: RepostCategoryValues): boolean => {
   if (category.titleEdited && category.title !== "") return true;

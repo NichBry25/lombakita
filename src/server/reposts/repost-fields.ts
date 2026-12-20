@@ -19,7 +19,7 @@ import {
 import {
   findMissingCategoryFields,
   readCategories,
-  type RepostCategoryInput,
+  type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -51,11 +51,12 @@ export type RepostInput = {
   eventStartDate?: string | null;
   eventEndDate?: string | null;
   resultAnnouncementDate?: string | null;
+  awardingDate?: string | null;
   location?: RepostRow["location"];
   locationCity?: string | null;
   description?: string;
   contacts?: RepostContactInput[];
-  categories?: RepostCategoryInput[];
+  categories?: RepostCabangInput[];
 };
 
 type LombaField = keyof typeof REPOST_FIELD_LABELS;
@@ -140,6 +141,7 @@ const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
   eventEndDate: (body) => readDate(body, "eventEndDate", refOf("eventEndDate")),
   resultAnnouncementDate: (body) =>
     readDate(body, "resultAnnouncementDate", refOf("resultAnnouncementDate")),
+  awardingDate: (body) => readDate(body, "awardingDate", refOf("awardingDate")),
   location: (body) => readChoice(body, "location", refOf("location"), COMPETITION_LOCATION_VALUES),
   locationCity: (body) =>
     readText(body, "locationCity", refOf("locationCity"), MAX_SHORT_TEXT_LENGTH),
@@ -189,6 +191,9 @@ const timelineColumns = (input: RepostInput): RepostPatch => {
   }
   if (has(input, "resultAnnouncementDate")) {
     patch.resultAnnouncementAt = instantOf(input.resultAnnouncementDate, START_OF_DAY_WIB);
+  }
+  if (has(input, "awardingDate")) {
+    patch.awardingAt = instantOf(input.awardingDate, START_OF_DAY_WIB);
   }
   return patch;
 };
@@ -258,16 +263,19 @@ export const buildRepostPatch = (current: RepostRow, input: RepostInput): Repost
 
 const isBlank = (value: string | null): boolean => value === null || value.trim() === "";
 
-/** The request keys of the Lomba fields a repost still lacks before it may be published. */
+/**
+ * The request keys of the Lomba fields a repost still lacks before it may be published, in the
+ * order the form shows them, so a refusal names first the field the poster meets first.
+ */
 export const findMissingLombaFields = (row: RepostRow): string[] => {
   const missing: string[] = [];
-  if (row.title.trim().length < MIN_TITLE_LENGTH) missing.push("title");
   if (row.sourcePlatform === null) missing.push("sourcePlatform");
+  if (isBlank(row.sourceAccount)) missing.push("sourceAccount");
   if (row.sourcePlatform !== "whatsapp" && row.originalPostUrl === null) {
     missing.push("originalPostUrl");
   }
-  if (isBlank(row.sourceAccount)) missing.push("sourceAccount");
   if (row.sourceTakenOn === null) missing.push("sourceTakenOn");
+  if (row.title.trim().length < MIN_TITLE_LENGTH) missing.push("title");
   if (row.registrationUrl === null) missing.push("registrationUrl");
   return missing;
 };
@@ -275,5 +283,5 @@ export const findMissingLombaFields = (row: RepostRow): string[] => {
 /** Every request key a repost still lacks before it may be published, Lomba fields then each cabang. */
 export const findMissingPublishFields = (
   row: RepostRow,
-  categories: readonly RepostCategoryInput[],
+  categories: readonly RepostCabangInput[],
 ): string[] => [...findMissingLombaFields(row), ...findMissingCategoryFields(categories)];

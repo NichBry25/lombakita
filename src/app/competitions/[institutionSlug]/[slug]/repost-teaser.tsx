@@ -217,7 +217,7 @@ export function RepostTeaser({
             <PrizesPlaceholderSection />
           ) : null}
           {hasSeveralCabang ? <CabangTabsSection tabs={cabangTabs} /> : null}
-          <KetentuanSection rows={signedOutKetentuanRowsOf(teaser)} />
+          <KetentuanSection rows={signedOutKetentuanRowsOf(teaser, competition.title)} />
           <Feedback tone="info">
             <p>{REPOST_NOTICE_WITHOUT_LINK_REMINDER}</p>
           </Feedback>

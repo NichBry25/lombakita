@@ -58,6 +58,7 @@ type LombaTextField = keyof Pick<
   | "eventStartDate"
   | "eventEndDate"
   | "resultAnnouncementDate"
+  | "awardingDate"
   | "locationCity"
 >;
 
@@ -411,6 +412,7 @@ function ScheduleGroup({
           type="date"
           checkNote={checkNotes.resultAnnouncementDate}
         />
+        <LombaTextField {...sectionProps} field="awardingDate" type="date" />
       </div>
     </FormCard>
   );

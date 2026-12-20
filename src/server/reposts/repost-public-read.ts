@@ -98,6 +98,8 @@ export type PublicRepostDetail = {
   locationCity: string | null;
   // Set once an organiser claimed the repost and it moved into their workspace.
   claimedAt: Date | null;
+  // The awarding ceremony, at the start of its WIB day. The teaser never carries it.
+  awardingAt: Date | null;
   images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCategoryView[];
@@ -150,6 +152,7 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
       location: competitions.location,
       locationCity: competitions.locationCity,
       claimedAt: competitions.claimedAt,
+      awardingAt: competitions.awardingAt,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId));

@@ -163,14 +163,17 @@ export const competitionTopicEnum = pgEnum("competition_topic", [
   "marketing",
   "digital_art",
   "infographics",
+  "poster",
   "performing_arts",
   "esports",
   "quiz",
   "product_management",
   "entrepreneurship",
   "research",
+  "health",
   "photography",
   "film",
+  "video",
   "presentation",
   "religious",
   "language_speech",
@@ -1053,6 +1056,9 @@ export const competitions = pgTable(
       mode: "date",
       withTimezone: true,
     }),
+    // A repost's awarding ceremony, at the start of its WIB day. Optional, and never on a hosted
+    // competition (competitions_awarding_repost_only_chk).
+    awardingAt: timestamp("awarding_at", { mode: "date", withTimezone: true }),
     // Optional minimum-entry commitment. Zero means no minimum; a positive value enables the
     // insufficient-participation decision. One individual registration counts as one entry and one
     // submitted team counts as one entry, regardless of team size. The registration close is when
@@ -1224,6 +1230,10 @@ export const competitions = pgTable(
     check(
       "competitions_hosted_no_repost_columns_chk",
       sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL)`,
+    ),
+    check(
+      "competitions_awarding_repost_only_chk",
+      sql`${table.channel} <> 'hosted' OR ${table.awardingAt} IS NULL`,
     ),
     check(
       "competitions_repost_description_length_chk",
@@ -1663,6 +1673,12 @@ export const competitionCategories = pgTable(
     submissionDeadlineHasTime: boolean("submission_deadline_has_time"),
     // Stored in the fixed display order. Empty is NULL.
     audience: competitionAudienceEnum("audience").array(),
+    // A repost cabang whose post does not say who may join: it publishes with no audience. Only the
+    // repost save writes it.
+    audienceNotStated: boolean("audience_not_stated").notNull().default(false),
+    // A repost cabang whose post does not say what kind of lomba it is: it publishes with no topic.
+    // Only the repost save writes it.
+    topicsNotStated: boolean("topics_not_stated").notNull().default(false),
     mode: competitionModeEnum("mode"),
     minTeamSize: integer("min_team_size"),
     maxTeamSize: integer("max_team_size"),
@@ -1738,6 +1754,10 @@ export const competitionCategories = pgTable(
     check(
       "competition_categories_audience_chk",
       sql`${table.audience} IS NULL OR (cardinality(${table.audience}) > 0 AND array_position(${table.audience}, NULL) IS NULL)`,
+    ),
+    check(
+      "competition_categories_audience_not_stated_chk",
+      sql`NOT ${table.audienceNotStated} OR ${table.audience} IS NULL`,
     ),
     check(
       "competition_categories_team_size_mode_chk",

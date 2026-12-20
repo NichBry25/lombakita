@@ -1,11 +1,16 @@
 import {
   newCategoryKey,
+  type RepostCabangValues,
   type RepostCategoryValues,
   type RepostContactValues,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
-import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
+import type {
+  RepostCabangInput,
+  RepostCategoryInput,
+} from "@/server/reposts/repost-category-fields";
 import type { RepostContactInput } from "@/server/reposts/repost-fields";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 
@@ -49,6 +54,26 @@ export const toCategoryValues = (category: RepostCategoryInput): RepostCategoryV
   description: textOrEmpty(category.description),
 });
 
+export const toRepostCabangValues = (category: RepostCabangInput): RepostCabangValues => ({
+  ...toCategoryValues(category),
+  audienceNotStated: category.audienceNotStated,
+  topicsNotStated: category.topicsNotStated,
+});
+
+/**
+ * A list of one cabang whose name is the Judul keeps following the Judul, as a new form's does, so
+ * a name nobody typed never stays behind when the Judul is renamed.
+ */
+export const withOnlyCabangFollowingTitle = (
+  categories: RepostCabangValues[],
+  title: string,
+): RepostCabangValues[] => {
+  const [only] = categories;
+  if (categories.length !== 1 || only === undefined) return categories;
+  if (!cabangNameMatchesTitle(only.title, title)) return categories;
+  return [{ ...only, titleEdited: false }];
+};
+
 /** What the repost form shows for a saved repost. */
 export const toRepostFormValues = ({
   repost,
@@ -69,9 +94,10 @@ export const toRepostFormValues = ({
   eventStartDate: wibDateOrEmpty(repost.eventStartAt),
   eventEndDate: wibDateOrEmpty(repost.eventEndAt),
   resultAnnouncementDate: wibDateOrEmpty(repost.resultAnnouncementAt),
+  awardingDate: wibDateOrEmpty(repost.awardingAt),
   location: textOrEmpty(repost.location),
   locationCity: textOrEmpty(repost.locationCity),
   description: repost.description ?? "",
   contacts: contacts.map(toContactValues),
-  categories: categories.map(toCategoryValues),
+  categories: withOnlyCabangFollowingTitle(categories.map(toRepostCabangValues), repost.title),
 });

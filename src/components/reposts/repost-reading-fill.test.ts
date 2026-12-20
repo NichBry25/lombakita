@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
-import type { RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 
-const TEAM_CABANG: RepostCategoryInput = {
+const TEAM_CABANG: RepostCabangInput = {
   title: "Esai tim",
   registrationEnd: { date: "2027-01-10", time: "23:59" },
   submissionDeadline: { date: "2027-01-20", time: null },
@@ -21,6 +21,8 @@ const TEAM_CABANG: RepostCategoryInput = {
   prizeFirstAmount: null,
   topics: ["essay"],
   description: null,
+  audienceNotStated: false,
+  topicsNotStated: false,
 };
 
 describe("proposalToFormValues", () => {
@@ -123,11 +125,27 @@ describe("proposalToFormValues", () => {
       prizeFirstAmount: "",
       topics: ["essay"],
       description: "",
+      audienceNotStated: false,
+      topicsNotStated: false,
     });
   });
 
+  it("a proposed one-cabang name that is the proposed Judul follows the Judul", () => {
+    const cabangNamedAsJudul = { ...TEAM_CABANG, title: " lomba esai  nasional " };
+
+    const [following] =
+      proposalToFormValues({ title: "Lomba Esai Nasional", categories: [cabangNamedAsJudul] })
+        .categories ?? [];
+    const [keeping] =
+      proposalToFormValues({ title: "Esai tim", categories: [cabangNamedAsJudul] }).categories ??
+      [];
+
+    expect(following?.titleEdited).toBe(false);
+    expect(keeping?.titleEdited).toBe(true);
+  });
+
   it("gives each cabang its own key, in the order the reading found them", () => {
-    const second: RepostCategoryInput = {
+    const second: RepostCabangInput = {
       ...TEAM_CABANG,
       title: "Esai individu",
       mode: "individual",

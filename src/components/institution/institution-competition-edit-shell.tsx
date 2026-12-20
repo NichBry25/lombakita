@@ -112,6 +112,7 @@ import {
 } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
+import { separatorBefore } from "@/lib/text/indonesian-list";
 import {
   describePublishControl,
   getPublishBlockerReason,
@@ -330,13 +331,6 @@ const MISSING_FIELD_SECTION_IDS: Record<string, string> = {
   "Pendaftaran mulai": "tahapan",
   "Acara mulai": "tahapan",
   "Acara berakhir": "tahapan",
-};
-
-// "A", "A dan B", "A, B, dan C".
-const separatorBefore = (index: number, count: number): string => {
-  if (index === 0) return "";
-  if (index < count - 1) return ", ";
-  return count === 2 ? " dan " : ", dan ";
 };
 
 /** "Lengkapi Lokasi, Acara mulai, dan Acara berakhir." with each field a link to its card. */

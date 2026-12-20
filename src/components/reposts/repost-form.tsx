@@ -27,9 +27,9 @@ import {
 import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
-  emptyCategory,
+  emptyRepostCabang,
   toRepostRequestBody,
-  type RepostCategoryValues,
+  type RepostCabangValues,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import {
@@ -99,11 +99,13 @@ const TAKEDOWN_REASON_ID = "repost-takedown-reason";
 const TAKEDOWN_REASON_MAX_LENGTH = 1000;
 
 // A request key names a cabang field, while the card edits it through one or two form values.
-const ERROR_FIELD_OF_CATEGORY_VALUE: Partial<Record<keyof RepostCategoryValues, string>> = {
+const ERROR_FIELD_OF_CATEGORY_VALUE: Partial<Record<keyof RepostCabangValues, string>> = {
   registrationEndDate: "registrationEnd",
   registrationEndTime: "registrationEnd",
   submissionDate: "submissionDeadline",
   submissionTime: "submissionDeadline",
+  audienceNotStated: "audience",
+  topicsNotStated: "topics",
 };
 
 const withoutErrorsOfCategoryField = (
@@ -129,18 +131,11 @@ const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => 
 };
 
 const withAtLeastOneCategory = (values: RepostFormValues): RepostFormValues =>
-  values.categories.length > 0 ? values : { ...values, categories: [emptyCategory(values.title)] };
+  values.categories.length > 0
+    ? values
+    : { ...values, categories: [emptyRepostCabang(values.title)] };
 
-// With one cabang the repost and the cabang are one thing to the poster, so the cabang is saved
-// under the repost's title and its own name is never typed.
-const withCompetitionTitleWhenOnlyCabang = (values: RepostFormValues): RepostFormValues => {
-  if (values.categories.length !== 1) return values;
-  const categories = values.categories.map((category) => ({ ...category, title: values.title }));
-  return { ...values, categories };
-};
-
-const requestBodyOf = (values: RepostFormValues) =>
-  toRepostRequestBody(withCompetitionTitleWhenOnlyCabang(values));
+const requestBodyOf = (values: RepostFormValues) => toRepostRequestBody(values);
 
 // True while the form would send what a form nobody typed in sends. The page fills in the date the
 // source was taken on, so that date alone is not something typed.
@@ -281,7 +276,7 @@ export function RepostForm({
     setErrors((previous) => ({ ...previous, [key]: undefined }));
   };
 
-  const changeCategory = (position: number, patch: Partial<RepostCategoryValues>) => {
+  const changeCategory = (position: number, patch: Partial<RepostCabangValues>) => {
     setValues((previous) => ({
       ...previous,
       categories: previous.categories.map((category, at) =>
@@ -290,7 +285,7 @@ export function RepostForm({
     }));
     setErrors((previous) => {
       let remaining = previous;
-      for (const field of Object.keys(patch) as (keyof RepostCategoryValues)[]) {
+      for (const field of Object.keys(patch) as (keyof RepostCabangValues)[]) {
         const errorField = ERROR_FIELD_OF_CATEGORY_VALUE[field] ?? field;
         remaining = withoutErrorsOfCategoryField(remaining, position, errorField);
       }
@@ -319,7 +314,7 @@ export function RepostForm({
       }
     : null;
 
-  const changeCategoryStructure = (categories: RepostCategoryValues[]) => {
+  const changeCategoryStructure = (categories: RepostCabangValues[]) => {
     setValues((previous) => ({ ...previous, categories }));
     setErrors(withoutCategoryErrors);
   };
@@ -364,7 +359,7 @@ export function RepostForm({
         jsonRequest(isNew ? "POST" : "PATCH", body),
       );
       if (!response.ok) {
-        showRefusal(await toRefusal(response, SAVE_FALLBACK));
+        showRefusal(await toRefusal(response, SAVE_FALLBACK, values.categories.length));
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
@@ -457,7 +452,7 @@ export function RepostForm({
         jsonRequest("POST"),
       );
       if (!response.ok) {
-        showRefusal(await toRefusal(response, PUBLISH_FALLBACK));
+        showRefusal(await toRefusal(response, PUBLISH_FALLBACK, values.categories.length));
         return false;
       }
     } catch {
