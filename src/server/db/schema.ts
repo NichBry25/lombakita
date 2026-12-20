@@ -1674,7 +1674,8 @@ export const competitionCategories = pgTable(
     prizeFirstAmount: bigint("prize_first_amount", { mode: "number" }),
     // A written summary of the cabang, never a caption copy.
     description: text("description"),
-    // Never part of a public view: the public mapper names its fields one by one.
+    // The app neither reads nor writes it: competition_category_group_links holds the links.
+    // LAUNCH-D881 drops it after a check against link 1 of each cabang.
     groupLink: text("group_link"),
     minimumParticipantEntries: integer("minimum_participant_entries"),
     participationConfirmedAt: timestamp("participation_confirmed_at", {

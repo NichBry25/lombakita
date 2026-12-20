@@ -341,6 +341,19 @@ describe("the registration-detail page group row", () => {
     expect(html).toContain(COMPETITION_UNDER_REVIEW_TITLE);
     expect(html).toMatch(new RegExp(`>${LINK}(</span>)*</a>`));
   });
+
+  it("lets a description take the direction of its text and writes an address left to right", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.getGroupLinks.mockResolvedValue([{ url: LINK, description: "Grup WhatsApp" }]);
+
+    const html = await renderPage();
+
+    const descriptionTag = html.match(/<span [^>]*class="step-card-group-description"[^>]*>/)?.[0];
+    const addressTag = html.match(new RegExp(`<a [^>]*href="${LINK}"[^>]*>`))?.[0];
+    expect(descriptionTag).toContain('dir="auto"');
+    expect(addressTag).toContain('dir="ltr"');
+  });
 });
 
 describe("the registration-detail page of a participant the host removed", () => {

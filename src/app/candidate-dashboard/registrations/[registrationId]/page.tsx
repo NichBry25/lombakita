@@ -224,7 +224,9 @@ export default async function RegistrationPage({
           {groupLinks.map((link) => (
             <li key={link.url}>
               {link.description === null ? null : (
-                <span className="step-card-group-description">{link.description}</span>
+                <span className="step-card-group-description" dir="auto">
+                  {link.description}
+                </span>
               )}
               <ButtonLink
                 variant="link"
@@ -233,6 +235,7 @@ export default async function RegistrationPage({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="step-card-group-link"
+                dir="ltr"
               >
                 {link.url}
               </ButtonLink>

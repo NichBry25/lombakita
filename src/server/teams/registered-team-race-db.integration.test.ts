@@ -422,7 +422,6 @@ const seedCompetition = async (
       topics: [],
       description: null,
       minimumParticipantEntries: null,
-      groupLink: null,
       resultAnnouncement: dateAndTimeOf(competition!.resultAnnouncementAt, true),
     },
     0,

@@ -90,7 +90,7 @@ export type HostedCategoryResponse = {
   topics: HostedCategoryInput["topics"];
   description: string | null;
   minimumParticipantEntries: number | null;
-  groupLink: string | null;
+  groupLinks: GroupLink[];
   resultAnnouncement: DateAndTime | null;
 };
 
@@ -172,7 +172,7 @@ const toCategoryResponse = (category: StoredHostedCategory): HostedCategoryRespo
   topics: category.topics,
   description: category.description,
   minimumParticipantEntries: category.minimumParticipantEntries,
-  groupLink: category.groupLink,
+  groupLinks: category.groupLinks,
   resultAnnouncement: category.resultAnnouncement,
 });
 
@@ -446,7 +446,6 @@ const changedPublicFieldNames = (
   }
   if (!sameList(stored.topics, requested.topics)) changed.push("topics");
   if (!sameList(stored.audience, requested.audience)) changed.push("audience");
-  if (stored.groupLink !== requested.groupLink) changed.push("groupLink");
   if (
     requested.groupLinks !== null &&
     !sameList(groupLinkValuesOf(stored.groupLinks), groupLinkValuesOf(requested.groupLinks))
@@ -824,6 +823,22 @@ const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
   });
 };
 
+const OUTDATED_EDITOR_LINK_KEY = "groupLink";
+
+const OUTDATED_EDITOR_MESSAGE =
+  "Halaman editor ini memakai versi lama. Muat ulang halaman, lalu simpan lagi.";
+
+// An editor page loaded before the group links became a list still sends the single link key, and
+// a save from it would drop what the organiser typed there, so it is refused before anything is
+// written.
+const assertNoCabangFromOutdatedEditor = (rawCategories: readonly unknown[]): void => {
+  const index = rawCategories.findIndex((raw) => isRecord(raw) && OUTDATED_EDITOR_LINK_KEY in raw);
+  if (index === -1) return;
+  throw new CompetitionError("competition_invalid_value", 400, OUTDATED_EDITOR_MESSAGE, {
+    fields: [categoryFieldKey(index, "groupLinks")],
+  });
+};
+
 /**
  * Saves the whole cabang list of a hosted competition. Each cabang is updated in place by its id.
  * A draft adds and drops cabang, a published competition keeps its list and its price lists and
@@ -848,6 +863,7 @@ export const setHostedCategoriesForEditor = async (
     );
   }
   const requested = readHostedCategories(payload.categories);
+  assertNoCabangFromOutdatedEditor(payload.categories as unknown[]);
 
   if (competition.status !== "draft" && competition.status !== "published") {
     throw new CompetitionError(

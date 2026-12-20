@@ -80,6 +80,7 @@ const storedCabang = {
   topics: [],
   description: null,
   minimumParticipantEntries: null,
+  groupLinks: [{ url: "https://chat.whatsapp.com/Tersimpan", description: "Grup lama" }],
   resultAnnouncement: null,
 };
 
@@ -317,6 +318,22 @@ describe("the hosted reading panel", () => {
       "Rina Pratama",
     ]);
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("a cabang save sends back the stored group links", async () => {
+    mountPanel();
+    await readFiles();
+
+    pressNext();
+    await saveFromLastPage();
+
+    expect(await screen.findByText("Cabang tersimpan.")).toBeTruthy();
+    const cabangSent = requestBodies[`PUT ${BASE}/categories`] as {
+      categories: { groupLinks: { url: string | null; description: string | null }[] }[];
+    };
+    expect(cabangSent.categories[0]?.groupLinks).toEqual([
+      { url: "https://chat.whatsapp.com/Tersimpan", description: "Grup lama" },
+    ]);
   });
 
   it("starts a row that would replace a saved value unticked and a row that fills an empty one ticked", async () => {

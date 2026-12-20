@@ -24,7 +24,7 @@ const CV1_RESPONSE: HostedCategoryResponse = {
   topics: ["essay"],
   description: null,
   minimumParticipantEntries: 5,
-  groupLink: null,
+  groupLinks: [],
   resultAnnouncement: { date: "2027-03-27", time: null },
 };
 
@@ -81,36 +81,51 @@ describe("the hosted cabang values", () => {
           description: null,
           id: "cat_1",
           minimumParticipantEntries: 5,
-          groupLink: null,
+          groupLinks: [],
           resultAnnouncement: { date: "2027-03-27", time: null },
         },
       ],
     });
   });
 
-  it("reads a missing group link as an empty field and a stored one as itself", () => {
-    const stored = { ...CV1_RESPONSE, groupLink: "https://t.me/abc" };
+  it("reads the stored links as rows, a missing description as an empty field", () => {
+    const stored = {
+      ...CV1_RESPONSE,
+      groupLinks: [
+        { url: "https://t.me/abc", description: null },
+        { url: "https://chat.whatsapp.com/X", description: "Grup WhatsApp" },
+      ],
+    };
 
-    expect(fromHostedCategoryResponse(CV1_RESPONSE).groupLink).toBe("");
-    expect(fromHostedCategoryResponse(stored).groupLink).toBe("https://t.me/abc");
+    expect(fromHostedCategoryResponse(stored).groupLinks).toEqual([
+      { url: "https://t.me/abc", description: "" },
+      { url: "https://chat.whatsapp.com/X", description: "Grup WhatsApp" },
+    ]);
   });
 
-  it("sends the group link typed and null when blank", () => {
+  it("sends every row trimmed with a blank field as null, a blank row included", () => {
     const typed = {
       ...fromHostedCategoryResponse(CV1_RESPONSE),
-      groupLink: "  https://t.me/abc  ",
+      groupLinks: [
+        { url: "  https://t.me/abc  ", description: "  Grup  " },
+        { url: "", description: "" },
+        { url: "", description: "Tanpa alamat" },
+      ],
     };
-    const blank = { ...fromHostedCategoryResponse(CV1_RESPONSE), groupLink: "   " };
 
-    const [typedEntry] = toHostedCategoriesRequestBody([typed]).categories;
-    const [blankEntry] = toHostedCategoriesRequestBody([blank]).categories;
+    const [entry] = toHostedCategoriesRequestBody([typed]).categories;
 
-    expect(typedEntry).toMatchObject({ groupLink: "https://t.me/abc" });
-    expect(blankEntry).toMatchObject({ groupLink: null });
+    expect(entry).toMatchObject({
+      groupLinks: [
+        { url: "https://t.me/abc", description: "Grup" },
+        { url: null, description: null },
+        { url: null, description: "Tanpa alamat" },
+      ],
+    });
   });
 
-  it("an empty new cabang holds an empty group link", () => {
-    expect(emptyHostedCabang().groupLink).toBe("");
+  it("an empty new cabang holds no group link", () => {
+    expect(emptyHostedCabang().groupLinks).toEqual([]);
   });
 
   it("sends a new free cabang with no id, no waves and no minimum", () => {

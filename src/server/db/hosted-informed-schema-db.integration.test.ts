@@ -280,11 +280,12 @@ describe.skipIf(skipWithoutDatabase)("hosted informed schema", () => {
       const registration = await plantRegistration(tx, cabang, userId);
       const membership = await plantTeamMembership(tx, cabang, userId);
       const result = await plantResult(tx, cabang, registration.id);
-      const storedCabang = (
-        await rowsOf(tx, sql`select * from competition_categories where id = ${cabang.categoryId}`)
-      )[0]!;
+      const [storedLinks] = await rowsOf(
+        tx,
+        sql`select count(*)::int as count from competition_category_group_links where category_id = ${cabang.categoryId}`,
+      );
 
-      expect(storedCabang.group_link).toBeNull();
+      expect(storedLinks!.count).toBe(0);
       expect(registration.legal_version).toBeNull();
       expect(membership.legal_version).toBeNull();
       expect(result.is_winner).toBe(false);

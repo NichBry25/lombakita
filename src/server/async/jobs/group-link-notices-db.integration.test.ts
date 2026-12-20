@@ -483,9 +483,9 @@ const changeLinkOfCabang = (
   tx: Database,
   fixture: Fixture,
   categoryId: string,
-  groupLink: string,
+  address: string,
 ): Promise<void> =>
-  saveGroupLinksOfCabang(tx, fixture, categoryId, [{ url: groupLink, description: null }]);
+  saveGroupLinksOfCabang(tx, fixture, categoryId, [{ url: address, description: null }]);
 
 const paymentIdOf = async (tx: Database, registrationId: string): Promise<string> => {
   const [payment] = await tx
@@ -1186,6 +1186,27 @@ describe.skipIf(skipWithoutDatabase)("the edit notice of a group link change", (
         registrant: await editNoticesOf(tx, registrant.id),
         emails: editEmailCategoriesByRecipient(),
       }).toEqual({ registrant: [], emails: {} });
+
+      const kimiaRegistrant = await seedCandidate(tx, "kimia");
+      await registerOk(tx, kimiaRegistrant, fixture.competitionId, fixture.kimiaId);
+      await runCompetitionEditedJob({
+        competitionId: fixture.competitionId,
+        categoryId: fixture.kimiaId,
+        changedFields: ["groupLinks"],
+      });
+
+      expect({
+        kimiaRegistrant: await editNoticesOf(tx, kimiaRegistrant.id),
+        emails: editEmailCategoriesByRecipient(),
+      }).toEqual({
+        kimiaRegistrant: [
+          {
+            title: GROUP_LINKS_NOTICE_TITLE,
+            body: `"${fixture.competitionTitle}" · Kimia diperbarui oleh penyelenggara. Bagian yang berubah: tautan grup.`,
+          },
+        ],
+        emails: { [kimiaRegistrant.id]: ["tautan grup"] },
+      });
     });
   });
 

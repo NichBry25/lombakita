@@ -44,7 +44,6 @@ import { hasLineBreakOrControlCharacter } from "@/server/reposts/repost-link-key
 export type HostedCategoryInput = RepostCategoryInput & {
   id: string | null;
   minimumParticipantEntries: number | null;
-  groupLink: string | null;
   resultAnnouncement: DateAndTime | null;
 };
 
@@ -129,7 +128,7 @@ const readHostedTeamSizes = (
 const HTTP_OR_HTTPS_PREFIX = /^https?:\/\//i;
 
 // Direction marks can make an address or a description show other text than it holds.
-const DIRECTION_MARK = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const DIRECTION_MARK = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
 
 const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLink => {
   const urlKey = groupLinkFieldKey(index, linkIndex, "url");
@@ -209,10 +208,6 @@ const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest =>
     key: categoryFieldKey(index, "minimumParticipantEntries"),
     label: REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries,
   };
-  const groupLinkRef: FieldRef = {
-    key: categoryFieldKey(index, "groupLink"),
-    label: REPOST_CATEGORY_FIELD_LABELS.groupLink,
-  };
   const resultRef: FieldRef = {
     key: categoryFieldKey(index, "resultAnnouncement"),
     label: REPOST_CATEGORY_FIELD_LABELS.resultAnnouncement,
@@ -231,7 +226,6 @@ const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest =>
       minimumRef,
       MAX_MINIMUM_PARTICIPANT_ENTRIES,
     ),
-    groupLink: readLink(source, "groupLink", groupLinkRef),
     groupLinks: readGroupLinks(source, index),
     resultAnnouncement: readDateAndTime(source, "resultAnnouncement", resultRef),
   };

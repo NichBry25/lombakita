@@ -6920,7 +6920,7 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 /* Fee waves: the + beside the Gelombang biaya label, then one compact line per wave with its bin
-   on the fields' line. */
+   on the fields' line. A group link row of the cabang editor is the same line. */
 .fee-wave-head {
   display: flex;
   align-items: center;
@@ -6928,19 +6928,22 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
 }
 
-.fee-wave-row {
+.fee-wave-row,
+.group-link-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-3) var(--space-4);
 }
 
-.fee-wave-row > .form-field {
+.fee-wave-row > .form-field,
+.group-link-row > .form-field {
   flex: 1 1 12rem;
   min-width: 0;
 }
 
-.fee-wave-row > .ui-icon-button {
+.fee-wave-row > .ui-icon-button,
+.group-link-row > .ui-icon-button {
   flex: none;
 }
 
@@ -15787,6 +15790,7 @@ input.form-input[type="file"]::file-selector-button {
 
 .step-card-group-description {
   color: var(--color-ink-soft);
+  font-size: var(--text-body-sm);
 }
 
 .step-card-group-link,
@@ -15796,6 +15800,10 @@ input.form-input[type="file"]::file-selector-button {
   height: auto;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.step-card-group-links .ui-button[data-variant="link"] {
+  padding-inline: var(--space-0);
 }
 
 /* The organizer's "Deskripsi dari peserta": a small label in the body font, not a display heading. */

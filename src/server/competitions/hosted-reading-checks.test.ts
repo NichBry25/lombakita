@@ -30,7 +30,6 @@ describe("applyHostedReadingChecks", () => {
           topics: [],
           description: null,
           minimumParticipantEntries: null,
-          groupLink: null,
           resultAnnouncement: null,
         },
       ],

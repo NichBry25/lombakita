@@ -11,7 +11,8 @@
 //
 // A few states have no production path the test can reach, so a plain UPDATE or INSERT builds them:
 // a registration put back to pending_payment, a registration cancelled while its team stays
-// submitted, and a cabang cancelled outright. Each is marked where it is built.
+// submitted, a cabang cancelled outright, and the links of a cabang inserted out of their order.
+// Each is marked where it is built.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
@@ -21,6 +22,7 @@ import type { AuthenticatedSession } from "@/server/auth/access-core";
 import * as schema from "@/server/db/schema";
 import {
   competitionCategories,
+  competitionCategoryGroupLinks,
   competitionRegistrations,
   competitions,
   financeFeeRules,
@@ -962,6 +964,42 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([
         { url: LINK_BIOLOGI, description: null },
         { url: "https://t.me/biologipengumuman", description: "Kanal pengumuman" },
+      ]);
+    });
+  });
+
+  it("the links of a cabang are read in position order, whatever order they were inserted in", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const registrant = await seedCandidate(tx, "kimia");
+      await registerOk(tx, registrant, fixture.competitionId, fixture.kimiaId);
+
+      // Planted: the save path inserts the links in position order, and this case needs the link at
+      // position 1 stored before the link at position 0.
+      await tx.insert(competitionCategoryGroupLinks).values({
+        categoryId: fixture.kimiaId,
+        position: 1,
+        url: "https://t.me/kimiapengumuman",
+        description: "Kanal pengumuman",
+      });
+      await tx.insert(competitionCategoryGroupLinks).values({
+        categoryId: fixture.kimiaId,
+        position: 0,
+        url: "https://chat.whatsapp.com/KimiaGroup1",
+        description: null,
+      });
+      // Index scans are off, so the read cannot get position order from the primary key alone.
+      await tx.execute(sql`SET LOCAL enable_indexscan = off`);
+      await tx.execute(sql`SET LOCAL enable_indexonlyscan = off`);
+      const storedPositions = await tx
+        .select({ position: competitionCategoryGroupLinks.position })
+        .from(competitionCategoryGroupLinks)
+        .where(eq(competitionCategoryGroupLinks.categoryId, fixture.kimiaId));
+      expect(storedPositions.map((row) => row.position)).toEqual([1, 0]);
+
+      expect(await getGroupLinksForUserInCabang(registrant.id, fixture.kimiaId, tx)).toEqual([
+        { url: "https://chat.whatsapp.com/KimiaGroup1", description: null },
+        { url: "https://t.me/kimiapengumuman", description: "Kanal pengumuman" },
       ]);
     });
   });

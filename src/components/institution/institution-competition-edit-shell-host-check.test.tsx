@@ -102,7 +102,7 @@ const CATEGORIES_FREE = {
       topics: ["hackathon"],
       description: null,
       minimumParticipantEntries: null,
-      groupLink: null,
+      groupLinks: [],
       resultAnnouncement: { date: "2027-03-27", time: null },
     },
   ] satisfies HostedCategoryResponse[],

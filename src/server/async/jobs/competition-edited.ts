@@ -46,7 +46,8 @@ const fieldsShownTo = async (
 };
 
 // Fan-out worker for one cabang's batch of edits. Re-derives every non-cancelled registration
-// of that cabang AT JOB-RUN TIME (never a stale enqueue-site list) and notifies each participant.
+// of that cabang AT JOB-RUN TIME (never a stale enqueue-site list) and notifies each participant
+// of the fields they may see.
 // Dual-channel (DEC-0076): in-app notification row written first (isolated/swallowed), then Resend
 // email. Both delivery paths are isolated: a failure in either never blocks the other and the
 // worker never rethrows. A run that repeats skips every recipient that already holds the notice,

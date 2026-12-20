@@ -26,6 +26,11 @@ import {
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
+import {
+  fromHostedCategoryResponse,
+  toHostedCategoriesRequestBody,
+} from "@/components/institution/competition-cabang-values";
+import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -227,7 +232,7 @@ const stageActor = (tx: Database, actorUserId: string): void => {
 };
 
 type CabangRequest = Record<string, unknown>;
-type StoredCabang = CabangRequest & { id: string; title: string; groupLink: string | null };
+type StoredCabang = CabangRequest & { id: string; title: string };
 
 const putCategories = async (
   tx: Database,
@@ -327,26 +332,16 @@ const firstCabangIdOf = async (tx: Database, competitionId: string): Promise<str
   return first!.id;
 };
 
-const storedLinksOf = async (tx: Database, competitionId: string): Promise<(string | null)[]> => {
-  const rows = await tx
-    .select({ groupLink: competitionCategories.groupLink })
-    .from(competitionCategories)
-    .where(eq(competitionCategories.competitionId, competitionId))
-    .orderBy(competitionCategories.position);
-  return rows.map((row) => row.groupLink);
-};
-
-// A draft whose only cabang is Biologi, holding the given link.
+// A draft whose only cabang is Biologi.
 const draftWithBiologi = async (
   tx: Database,
   host: Host,
-  groupLink: string | null,
   overrides: CabangRequest = {},
 ): Promise<{ competitionId: string; biologiId: string }> => {
   const competitionId = await createDraft(tx, host);
   const biologiId = await firstCabangIdOf(tx, competitionId);
   const answer = await putCategories(tx, host, competitionId, [
-    { id: biologiId, ...newCabang("Biologi", { groupLink, ...overrides }) },
+    { id: biologiId, ...newCabang("Biologi", overrides) },
   ]);
   expect(answer.status).toBe(200);
   return { competitionId, biologiId };
@@ -354,119 +349,16 @@ const draftWithBiologi = async (
 
 const STORED_LINK = "https://chat.whatsapp.com/ABC123";
 
+const OUTDATED_EDITOR_CABANG_FIELDS = { groupLink: STORED_LINK };
+
 const errorOf = (answer: Answer) =>
   answer.body.error as { code?: string; message?: string; details?: { fields?: string[] } };
 
 describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved", () => {
-  it("a draft save stores the link trimmed and the editor read returns it", async () => {
-    await inRollback(async (tx) => {
-      const host = await seedHost(tx);
-      const competitionId = await createDraft(tx, host);
-      const biologiId = await firstCabangIdOf(tx, competitionId);
-
-      const saved = await putCategories(tx, host, competitionId, [
-        { id: biologiId, ...newCabang("Biologi", { groupLink: `  ${STORED_LINK}  ` }) },
-      ]);
-      const read = await getCategories(tx, host, competitionId);
-
-      const linkOfAnswer = (answer: Answer) =>
-        (answer.body.categories as StoredCabang[]).map((cabang) => cabang.groupLink);
-      expect({
-        savedStatus: saved.status,
-        saved: linkOfAnswer(saved),
-        read: linkOfAnswer(read),
-        row: await storedLinksOf(tx, competitionId),
-      }).toEqual({
-        savedStatus: 200,
-        saved: [STORED_LINK],
-        read: [STORED_LINK],
-        row: [STORED_LINK],
-      });
-    });
-  });
-
-  it("a refused link leaves the stored link as it was", async () => {
-    await inRollback(async (tx) => {
-      const host = await seedHost(tx);
-      const { competitionId, biologiId } = await draftWithBiologi(tx, host, STORED_LINK);
-      const tooLong = `https://${"a".repeat(2049 - "https://".length)}`;
-      const httpMessage = "Tautan grup harus diawali http:// atau https://.";
-      const refused: { groupLink: unknown; message: string }[] = [
-        { groupLink: "javascript:alert(1)", message: httpMessage },
-        { groupLink: "ftp://chat.example/g", message: httpMessage },
-        { groupLink: "chat.whatsapp.com/ABC123", message: httpMessage },
-        { groupLink: "https://user:pass@chat.whatsapp.com/ABC123", message: httpMessage },
-        {
-          groupLink: tooLong,
-          message: "Tautan grup terlalu panjang. Maksimal 2048 karakter.",
-        },
-        { groupLink: 5, message: "Tautan grup harus berupa teks." },
-      ];
-
-      for (const { groupLink, message } of refused) {
-        const answer = await putCategories(tx, host, competitionId, [
-          { id: biologiId, ...newCabang("Biologi", { groupLink }) },
-        ]);
-
-        expect(answer.status).toBe(400);
-        expect({
-          status: answer.status,
-          code: errorOf(answer).code,
-          message: errorOf(answer).message,
-          fields: errorOf(answer).details?.fields,
-          row: await storedLinksOf(tx, competitionId),
-        }).toEqual({
-          status: 400,
-          code: "competition_invalid_value",
-          message,
-          fields: ["categories.0.groupLink"],
-          row: [STORED_LINK],
-        });
-      }
-    });
-  });
-
-  it("a link of 2048 characters is stored", async () => {
-    await inRollback(async (tx) => {
-      const host = await seedHost(tx);
-      const competitionId = await createDraft(tx, host);
-      const biologiId = await firstCabangIdOf(tx, competitionId);
-      const longest = `https://${"a".repeat(2048 - "https://".length)}`;
-
-      const answer = await putCategories(tx, host, competitionId, [
-        { id: biologiId, ...newCabang("Biologi", { groupLink: longest }) },
-      ]);
-
-      expect(answer.status).toBe(200);
-      expect(await storedLinksOf(tx, competitionId)).toEqual([longest]);
-    });
-  });
-
-  it("a blank link is stored as null", async () => {
-    await inRollback(async (tx) => {
-      const host = await seedHost(tx);
-      const { competitionId, biologiId } = await draftWithBiologi(tx, host, STORED_LINK);
-
-      const rowsAfter: (string | null)[][] = [];
-      for (const blank of ["", "   ", null]) {
-        await putCategories(tx, host, competitionId, [
-          { id: biologiId, ...newCabang("Biologi", { groupLink: STORED_LINK }) },
-        ]);
-        const answer = await putCategories(tx, host, competitionId, [
-          { id: biologiId, ...newCabang("Biologi", { groupLink: blank }) },
-        ]);
-        expect(answer.status).toBe(200);
-        rowsAfter.push(await storedLinksOf(tx, competitionId));
-      }
-
-      expect(rowsAfter).toEqual([[null], [null], [null]]);
-    });
-  });
-
   it("a published competition saves a changed address and records the tautan grup notice", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
-      const { competitionId, biologiId } = await draftWithBiologi(tx, host, null, {
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, {
         mode: "team",
         minTeamSize: 2,
         maxTeamSize: 3,
@@ -510,96 +402,7 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       expect(secondInput.changedFields).toContain("groupLinks");
     });
   });
-
-  it("a host whose trust was removed cannot change the group link of a published cabang", async () => {
-    await inRollback(async (tx) => {
-      const host = await seedHost(tx);
-      const { competitionId } = await draftWithBiologi(tx, host, STORED_LINK);
-      await publishOk(tx, host, competitionId);
-      const stored = (await getCategories(tx, host, competitionId)).body
-        .categories as StoredCabang[];
-      // Planted: staff remove host trust through a screen this file does not drive.
-      await tx
-        .update(users)
-        .set({ hostTrustRemovedAt: new Date() })
-        .where(eq(users.id, host.ownerId));
-      batchSpies.recordCabangEditNotices.mockClear();
-
-      for (const groupLink of ["https://t.me/grupbaru", null]) {
-        const answer = await putCategories(tx, host, competitionId, [{ ...stored[0]!, groupLink }]);
-
-        expect(answer.status).toBe(403);
-        expect({
-          status: answer.status,
-          code: errorOf(answer).code,
-          message: errorOf(answer).message,
-          fields: errorOf(answer).details?.fields,
-          row: await storedLinksOf(tx, competitionId),
-          editNotices: batchSpies.recordCabangEditNotices.mock.calls.length,
-        }).toEqual({
-          status: 403,
-          code: "competition_public_edit_blocked_trust_removed",
-          message:
-            "A host whose trust staff removed cannot change what the public reads on a published competition",
-          fields: ["groupLink"],
-          row: [STORED_LINK],
-          editNotices: 0,
-        });
-      }
-    });
-  });
-
-  it("a link with whitespace or a control character inside it is refused and the stored link stays", async () => {
-    await inRollback(async (tx) => {
-      const host = await seedHost(tx);
-      const { competitionId, biologiId } = await draftWithBiologi(tx, host, STORED_LINK);
-      const refused = [
-        "https://chat.whatsapp.com/ABC123\nIni teks lain",
-        "https://chat.whatsapp.com/ABC 123",
-        "https://chat.whatsapp.com/ABC\t123",
-        "https://chat.whatsapp.com/ABC\u0000123",
-        "https://chat.whatsapp.com/ABC\u{a0}123",
-      ];
-
-      for (const groupLink of refused) {
-        const answer = await putCategories(tx, host, competitionId, [
-          { id: biologiId, ...newCabang("Biologi", { groupLink }) },
-        ]);
-
-        expect(answer.status).toBe(400);
-        expect({
-          status: answer.status,
-          code: errorOf(answer).code,
-          message: errorOf(answer).message,
-          fields: errorOf(answer).details?.fields,
-          row: await storedLinksOf(tx, competitionId),
-        }).toEqual({
-          status: 400,
-          code: "competition_invalid_value",
-          message: "Tautan grup harus diawali http:// atau https://.",
-          fields: ["categories.0.groupLink"],
-          row: [STORED_LINK],
-        });
-      }
-    });
-  });
 });
-
-const LINK_BIOLOGI = "https://chat.whatsapp.com/BiologiGroup1";
-const LINK_FISIKA = "https://t.me/fisikagroup";
-
-const publishedWithLinks = async (tx: Database): Promise<{ host: Host; competitionId: string }> => {
-  const host = await seedHost(tx);
-  const competitionId = await createDraft(tx, host);
-  const firstId = await firstCabangIdOf(tx, competitionId);
-  const saved = await putCategories(tx, host, competitionId, [
-    { id: firstId, ...newCabang("Biologi", { groupLink: LINK_BIOLOGI }) },
-    newCabang("Fisika", { groupLink: LINK_FISIKA }),
-  ]);
-  expect(saved.status).toBe(200);
-  await publishOk(tx, host, competitionId);
-  return { host, competitionId };
-};
 
 const slugOf = async (tx: Database, competitionId: string): Promise<string> => {
   const [row] = await tx
@@ -608,66 +411,6 @@ const slugOf = async (tx: Database, competitionId: string): Promise<string> => {
     .where(eq(competitions.id, competitionId));
   return row!.slug;
 };
-
-describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is never public", () => {
-  it("the public detail of a published competition holds no group link", async () => {
-    await inRollback(async (tx) => {
-      const { host, competitionId } = await publishedWithLinks(tx);
-      const editorLinks = (
-        (await getCategories(tx, host, competitionId)).body.categories as StoredCabang[]
-      ).map((cabang) => cabang.groupLink);
-
-      const detail = await getPublicCompetitionDetail(
-        host.institutionSlug,
-        await slugOf(tx, competitionId),
-        tx,
-      );
-      const views = await loadPublicCategoryViews(tx, competitionId);
-
-      expect(editorLinks).toEqual([LINK_BIOLOGI, LINK_FISIKA]);
-      expect(detail!.cabang).toHaveLength(2);
-      for (const view of [...detail!.cabang, ...views]) {
-        expect(Object.keys(view)).not.toContain("groupLink");
-      }
-      const serialized = JSON.stringify({ detail, views });
-      expect(serialized).not.toContain(LINK_BIOLOGI);
-      expect(serialized).not.toContain(LINK_FISIKA);
-    });
-  });
-
-  it("the search document of a hosted competition holds no group link", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId } = await publishedWithLinks(tx);
-
-      const [row] = await tx
-        .select(COMPETITION_INDEX_COLUMNS)
-        .from(competitions)
-        .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-        .where(eq(competitions.id, competitionId));
-      const document = toCompetitionIndexDocument(row!);
-
-      expect(Object.keys(document).sort()).toEqual([
-        "categoryTitles",
-        "createdAt",
-        "deadline",
-        "description",
-        "featuredOrder",
-        "id",
-        "institutionName",
-        "institutionSlug",
-        "isFeatured",
-        "mode",
-        "slug",
-        "status",
-        "title",
-        "topics",
-      ]);
-      const serialized = JSON.stringify(document);
-      expect(serialized).not.toContain(LINK_BIOLOGI);
-      expect(serialized).not.toContain(LINK_FISIKA);
-    });
-  });
-});
 
 const storedGroupLinksOf = async (
   tx: Database,
@@ -690,7 +433,7 @@ const draftWithBiologiLinks = (
   host: Host,
   groupLinks: unknown,
 ): Promise<{ competitionId: string; biologiId: string }> =>
-  draftWithBiologi(tx, host, null, { groupLinks });
+  draftWithBiologi(tx, host, { groupLinks });
 
 describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are saved", () => {
   it("a draft save stores the links in the order sent, trimmed, a blank description as null", async () => {
@@ -921,7 +664,7 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
   it("a published competition records no notice for a description-only edit or a new order", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
-      const { competitionId, biologiId } = await draftWithBiologi(tx, host, null, {
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, {
         groupLinks: [
           { url: "https://chat.whatsapp.com/A", description: "Grup lama" },
           { url: "https://t.me/B", description: null },
@@ -951,7 +694,7 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
   it("a published competition records the tautan grup notice when the last link is removed", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
-      const { competitionId, biologiId } = await draftWithBiologi(tx, host, null, {
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, {
         groupLinks: [{ url: "https://chat.whatsapp.com/A", description: null }],
       });
       await publishOk(tx, host, competitionId);
@@ -1051,6 +794,89 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
       const serialized = JSON.stringify({ detail, views, document });
       expect(serialized).not.toContain("chat.whatsapp.com/PublikUji");
       expect(serialized).not.toContain("Grup rahasia uji");
+    });
+  });
+
+  it("the editor read returns the stored links in order", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const storedLinks = [
+        { url: "https://chat.whatsapp.com/A", description: "Grup WhatsApp" },
+        { url: "https://t.me/B", description: null },
+      ];
+      const { competitionId } = await draftWithBiologiLinks(tx, host, storedLinks);
+
+      const read = await getCategories(tx, host, competitionId);
+
+      const [first] = read.body.categories as StoredCabang[];
+      expect(first!.groupLinks).toEqual(storedLinks);
+      expect(Object.keys(first!)).not.toContain(Object.keys(OUTDATED_EDITOR_CABANG_FIELDS)[0]);
+    });
+  });
+
+  it("a save from an editor page loaded before the list is refused and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologiId } = await draftWithBiologiLinks(tx, host, [
+        { url: STORED_LINK, description: null },
+      ]);
+
+      const answer = await putCategories(tx, host, competitionId, [
+        { id: biologiId, ...newCabang("Biologi Baru"), ...OUTDATED_EDITOR_CABANG_FIELDS },
+      ]);
+
+      const [stored] = await tx
+        .select({ title: competitionCategories.title })
+        .from(competitionCategories)
+        .where(eq(competitionCategories.id, biologiId));
+      expect({
+        status: answer.status,
+        code: errorOf(answer).code,
+        message: errorOf(answer).message,
+        fields: errorOf(answer).details?.fields,
+        links: await storedGroupLinksOf(tx, biologiId),
+        title: stored!.title,
+      }).toEqual({
+        status: 400,
+        code: "competition_invalid_value",
+        message: "Halaman editor ini memakai versi lama. Muat ulang halaman, lalu simpan lagi.",
+        fields: ["categories.0.groupLinks"],
+        links: [{ url: STORED_LINK, description: null }],
+        title: "Biologi",
+      });
+    });
+  });
+
+  it("a save built by the editor's values from the editor read keeps the stored links and records no group link notice", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologiId } = await draftWithBiologiLinks(tx, host, [
+        { url: "https://chat.whatsapp.com/A", description: "Grup lama" },
+      ]);
+      await publishOk(tx, host, competitionId);
+      batchSpies.recordCabangEditNotices.mockClear();
+
+      const read = await getCategories(tx, host, competitionId);
+      const editorValues = (read.body.categories as HostedCategoryResponse[]).map(
+        fromHostedCategoryResponse,
+      );
+      editorValues[0]!.description = "Deskripsi baru";
+      const body = toHostedCategoriesRequestBody(editorValues);
+      const answer = await putCategories(
+        tx,
+        host,
+        competitionId,
+        body.categories as CabangRequest[],
+      );
+
+      const changedFieldsOfCalls = batchSpies.recordCabangEditNotices.mock.calls.flatMap(
+        (call) => (call[1] as { changedFields: string[] }).changedFields,
+      );
+      expect(answer.status).toBe(200);
+      expect(await storedGroupLinksOf(tx, biologiId)).toEqual([
+        { url: "https://chat.whatsapp.com/A", description: "Grup lama" },
+      ]);
+      expect(changedFieldsOfCalls).not.toContain("groupLinks");
     });
   });
 });
