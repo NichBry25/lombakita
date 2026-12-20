@@ -3421,6 +3421,11 @@ button.header-sheet-row {
   --focus-color: var(--brand-lime);
 }
 
+/* A white panel inside a band keeps the palm ring, because lime cannot be seen on white. */
+[data-theme="light"] .brand-band .glass-focus > * {
+  --focus-color: var(--brand-palm);
+}
+
 /*
  * Waves are a shallow crest cut by the bottom edge, kept low enough never to
  * reach content. The two full-bleed discovery heroes opt into a taller wave

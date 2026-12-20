@@ -21,10 +21,23 @@ describe("the focus ring on a brand band", () => {
     expect(ruleBody).toMatch(/--focus-color:\s*var\(--brand-lime\);/);
   });
 
-  it("sets the focus colour nowhere else in globals.css, so the dark theme keeps its own", () => {
-    const declarations = readStylesheet().match(/--focus-color:/g) ?? [];
+  it("keeps the palm ring on a white panel inside a band in the light theme", () => {
+    const ruleBody = findRuleBody(
+      readStylesheet(),
+      '[data-theme="light"] .brand-band .glass-focus > *',
+    );
 
-    expect(declarations).toHaveLength(1);
+    expect(
+      ruleBody,
+      "globals.css has no light-theme rule for a panel inside a band",
+    ).not.toBeNull();
+    expect(ruleBody).toMatch(/--focus-color:\s*var\(--brand-palm\);/);
+  });
+
+  it("sets the focus colour in no dark-theme rule, so the dark theme keeps its own", () => {
+    const darkRuleSettingFocus = /\[data-theme="dark"\][^{}]*\{[^}]*--focus-color:/;
+
+    expect(readStylesheet()).not.toMatch(darkRuleSettingFocus);
   });
 });
 
