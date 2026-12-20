@@ -69,6 +69,22 @@ describe("the deadline list for a phone", () => {
     expect(secondDay.textContent).not.toContain("Mulai hari ini");
   });
 
+  it("shows the day of a deadline inside a time element", () => {
+    render(
+      <DeadlineTimeline
+        nowIso={NOW}
+        deadlines={[
+          { kind: "registration_closes", date: "2026-12-10T03:00:00.000Z", title: "Tutup lusa" },
+        ]}
+      />,
+    );
+
+    const [day] = dayItems() as [HTMLElement];
+    const dayDate = day.querySelector("h3 time");
+    expect(dayDate?.getAttribute("datetime")).not.toBeNull();
+    expect(dayDate?.textContent).not.toBe("");
+  });
+
   it("lists nothing for a window without deadlines", () => {
     render(
       <DeadlineTimeline

@@ -155,7 +155,11 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
         maximumFeeAmount: consent.maximumFeeAmount,
         currency: consent.currency,
       }),
-      from: formatFeeRuleStartShort(consent.effectiveFrom),
+      from: (
+        <time dateTime={consent.effectiveFrom.toISOString()}>
+          {formatFeeRuleStartShort(consent.effectiveFrom)}
+        </time>
+      ),
       approvedAt: <LocalDate value={consent.consentedAt} format="shortDateTime" />,
     },
   }));

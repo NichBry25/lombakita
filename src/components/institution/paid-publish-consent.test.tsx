@@ -137,11 +137,12 @@ describe("the fee consent at publish", () => {
 
     const checkbox = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
 
-    expect(
-      screen.getByText(
-        "Biaya layanan Lombakita berubah mulai 3 Januari 2027 pukul 15.00 WIB menjadi 2,5%. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain(
+      "Biaya layanan Lombakita berubah mulai 3 Januari 2027 pukul 15.00 WIB menjadi 2,5%. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.",
+    );
+
+    const startTime = screen.getByText("3 Januari 2027 pukul 15.00 WIB");
+    expect(startTime.tagName).toBe("TIME");
 
     fireEvent.click(checkbox);
 

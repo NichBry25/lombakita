@@ -564,7 +564,7 @@ describe("the registration page of a competition with cabang", () => {
 
 describe("the fee and close summary of the registration page", () => {
   const rowValueOf = (html: string, label: string): string =>
-    html.match(new RegExp(`<dt>${label}</dt><dd>([^<]*)</dd>`))?.[1] ?? "";
+    html.match(new RegExp(`<dt>${label}</dt><dd>(.*?)</dd>`))?.[1]?.replace(/<[^>]*>/g, "") ?? "";
 
   it("shows Gratis and the close time for a free lomba with no cabang", async () => {
     const html = await renderPage({ ...COMPETITION, registrationEndAt: OPEN_CLOSE });

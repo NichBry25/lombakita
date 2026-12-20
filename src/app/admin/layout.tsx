@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LinkPendingSlot } from "@/components/ui";
+import { StaffNavLinks } from "@/components/navigation/staff-nav-links";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 // The return address for every page under /admin/*, because a layout cannot read the pathname of
@@ -10,6 +11,14 @@ import { requireRolePage } from "@/server/auth/page-guard";
 // move onto each page, the shape every other role-scoped surface already uses. That is the real
 // close of this and is deliberately not done here.
 const PAGE_PATH = "/admin";
+
+const STAFF_LINKS = [
+  { href: "/admin/institutions", label: "Institusi" },
+  { href: "/admin/moderation", label: "Moderasi" },
+  { href: "/admin/host-checks", label: "Antrean" },
+  { href: "/admin/featured", label: "Unggulan" },
+  { href: "/admin/reposts", label: "Repost" },
+];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   await requireRolePage("platform_ops", { callbackPath: PAGE_PATH });
@@ -21,28 +30,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           Platform Operations
           <LinkPendingSlot />
         </Link>
-        <div className="admin-nav-links">
-          <Link href="/admin/institutions">
-            Institusi
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/admin/moderation">
-            Moderasi
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/admin/host-checks">
-            Antrean
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/admin/featured">
-            Unggulan
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/admin/reposts">
-            Repost
-            <LinkPendingSlot />
-          </Link>
-        </div>
+        <StaffNavLinks links={STAFF_LINKS} />
       </nav>
       {children}
     </div>

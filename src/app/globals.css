@@ -3955,6 +3955,10 @@ button.header-sheet-row {
   transform: translateX(0) scale(1);
 }
 
+.filter-toolbar-sort .ui-icon-button[data-tooltip][data-tooltip-shown="true"]::after {
+  transform: translateX(0) scale(1);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .filter-toolbar-sort .ui-icon-button[data-tooltip]:hover::after {
     transform: translateX(0) scale(1);
@@ -4705,7 +4709,8 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 /* Tooltip: CSS only, from the control's own data-tooltip. It shows on hover and on keyboard
-   focus after 400 ms, and hides at once when the pointer or focus leaves. */
+   focus after 400 ms, and hides at once when the pointer or focus leaves. A touch tap shows it
+   at once through data-tooltip-shown, which the control sets and clears itself. */
 .ui-icon-button[data-tooltip]::after {
   content: attr(data-tooltip);
   position: absolute;
@@ -4748,6 +4753,14 @@ input.form-input[type="file"]::file-selector-button {
     transform 0s 400ms;
 }
 
+.ui-icon-button[data-tooltip][data-tooltip-shown="true"]::after {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+  transition:
+    opacity var(--duration-fast) var(--ease-primary) 0ms,
+    transform 0s 0ms;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .ui-icon-button[data-tooltip]:hover::after {
     opacity: 1;
@@ -4767,6 +4780,10 @@ input.form-input[type="file"]::file-selector-button {
   transform: translateX(0) scale(1);
 }
 
+.site-header .ui-icon-button[data-tooltip][data-tooltip-shown="true"]::after {
+  transform: translateX(0) scale(1);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .site-header .ui-icon-button[data-tooltip]:hover::after {
     transform: translateX(0) scale(1);
@@ -4774,6 +4791,10 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 .form-input-clear-wrap .ui-icon-button[data-tooltip]:focus-visible::after {
+  transform: translateX(0) scale(1);
+}
+
+.form-input-clear-wrap .ui-icon-button[data-tooltip][data-tooltip-shown="true"]::after {
   transform: translateX(0) scale(1);
 }
 
@@ -4868,6 +4889,10 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 .form-action-bar .ui-icon-button[data-tooltip]:focus-visible::after {
+  transform: translateX(0) scale(1);
+}
+
+.form-action-bar .ui-icon-button[data-tooltip][data-tooltip-shown="true"]::after {
   transform: translateX(0) scale(1);
 }
 
@@ -13668,6 +13693,24 @@ input.form-input[type="file"]::file-selector-button {
   }
 }
 
+/* The current page: the site header's mark, kept inside the pill because the row clips what
+   hangs below it. */
+.admin-nav-links a[aria-current="page"] {
+  position: relative;
+  background: var(--color-inset);
+  color: var(--color-ink);
+}
+
+.admin-nav-links a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline: var(--header-mark-inset);
+  inset-block-end: var(--space-0);
+  block-size: var(--header-mark-height);
+  border-radius: var(--header-mark-height) var(--header-mark-height) 0 0;
+  background: var(--header-mark-color);
+}
+
 .admin-page {
   max-width: var(--content-max);
 }
@@ -15918,4 +15961,9 @@ input.form-input[type="file"]::file-selector-button {
   .step-card-status:has(.step-card-group-link) {
     text-align: start;
   }
+}
+
+/* Dates and times never break inside themselves (ui-preferences section 16). */
+time {
+  white-space: nowrap;
 }

@@ -312,8 +312,9 @@ describe("the cabang lomba of a hosted competition's page", () => {
     );
 
     const fisika = panelOf(html, "Fisika");
+    expect(fisika).toContain(`${formatRupiah(50000, "IDR")} sampai `);
     expect(fisika).toContain(
-      `${formatRupiah(50000, "IDR")} sampai ${formatCalendarDate("2027-02-08")}`,
+      `<time dateTime="2027-02-08">${formatCalendarDate("2027-02-08")}</time>`,
     );
     expect(fisika).toContain("Harga saat ini");
 

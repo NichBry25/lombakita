@@ -38,7 +38,8 @@ import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/repo
 
 const CABANG_HINT = "Satu cabang untuk setiap lomba yang diikuti peserta.";
 const CABANG_DRAFT_HINT = `${CABANG_HINT} Daftar cabang terkunci setelah lomba tayang.`;
-const TIME_HINT = "Kosongkan bila hanya tanggal yang disebutkan. Berlaku pukul 23.59 WIB.";
+const TIME_HINT =
+  "Kosongkan bila hanya tanggal yang disebutkan. Berlaku pukul\u00a023.59\u00a0WIB.";
 const MINIMUM_HINT =
   "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.";
 const PRIZE_HINT = "Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.";

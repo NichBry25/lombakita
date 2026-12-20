@@ -120,6 +120,15 @@ describe("the start and the end of a saved rule", () => {
     expect(cells[5]?.textContent).toBe("3 Jan 2027, 15.00 WIB");
     expect(cells[6]?.textContent).toBe("1 Feb 2027, 10.00 WIB");
   });
+
+  it("shows the start of a saved rule inside a time element", () => {
+    mountSavedRules([rule({ id: "timed", effectiveFrom: "2027-01-03T08:00:00.000Z" })]);
+
+    const [row] = savedTable().getAllByRole("row").slice(1);
+    const startTime = (row as HTMLElement).querySelector("time");
+    expect(startTime?.textContent).toBe("3 Jan 2027, 15.00 WIB");
+    expect(startTime?.getAttribute("datetime")).toBe("2027-01-03T08:00:00.000Z");
+  });
 });
 
 describe("the status of a fee rule that has not started", () => {

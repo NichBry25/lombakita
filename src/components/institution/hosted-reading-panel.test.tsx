@@ -234,6 +234,31 @@ describe("the hosted reading panel", () => {
     );
   });
 
+  it("keeps a read date on one line", async () => {
+    const [firstCabang] = proposal.cabang;
+    const timedProposal = {
+      ...proposal,
+      cabang: [{ ...firstCabang, registrationEnd: { date: "2026-12-20", time: "23.59" } }],
+    };
+    stubFetch({}, { readingBody: { ...reading, proposal: timedProposal } });
+    mountPanel();
+
+    await readFiles();
+    const rawText = { normalizer: (text: string) => text };
+    const competitionDate = screen.getByText(/^\d+\u00a0\S+\u00a0\d{4}$/, rawText);
+    pressNext();
+    pressNext();
+    const registrationEnd = screen.getByText(
+      /^\d+\u00a0\S+\u00a0\d{4} pukul\u00a0\d+\.\d+$/,
+      rawText,
+    );
+
+    const [datePart, timePart] = (registrationEnd.textContent ?? "").split(" pukul");
+    expect(competitionDate.textContent).not.toContain(" ");
+    expect(datePart).not.toContain(" ");
+    expect(timePart).toBe("\u00a023.59");
+  });
+
   it("pages through the three groups after a proposal, each value ticked, and writes nothing yet", async () => {
     mountPanel();
 

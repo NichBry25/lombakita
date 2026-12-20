@@ -284,7 +284,9 @@ function PointButton({
       <span className="linimasa-edit-dot" aria-hidden="true" />
       <span className="linimasa-edit-label">{label}</span>
       {entry.at !== null ? (
-        <span className="linimasa-edit-date data-text">{dateTextOf(entry.at, endAt)}</span>
+        <span className="linimasa-edit-date data-text">
+          <time dateTime={new Date(entry.at).toISOString()}>{dateTextOf(entry.at, endAt)}</time>
+        </span>
       ) : entry.kind === "stage" ? (
         <span className="linimasa-edit-date">Tanpa tanggal</span>
       ) : (
@@ -316,7 +318,10 @@ function GapButton({ suggestion, onAdd }: { suggestion: string | null; onAdd: ()
 function TodayPill({ now }: { now: number }) {
   return (
     <li className="linimasa-edit-today" aria-hidden="true">
-      <span>{`Hari ini · ${dayMonth.format(new Date(now))}`}</span>
+      <span>
+        Hari ini ·{" "}
+        <time dateTime={new Date(now).toISOString()}>{dayMonth.format(new Date(now))}</time>
+      </span>
     </li>
   );
 }
@@ -407,7 +412,11 @@ function CabangPointPanel({
           {dates.map((date) => (
             <div key={date.cabangTitle}>
               <dt>{date.cabangTitle}</dt>
-              <dd className="data-text">{cabangDateText(date)}</dd>
+              <dd className="data-text">
+                <time dateTime={new Date(momentOfCabangDate(date)).toISOString()}>
+                  {cabangDateText(date)}
+                </time>
+              </dd>
             </div>
           ))}
         </dl>

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LinkPendingSlot } from "@/components/ui";
+import { StaffNavLinks } from "@/components/navigation/staff-nav-links";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 // The return address for every page under /finance/*, for the same reason /admin/layout.tsx carries
@@ -11,6 +12,12 @@ import { requireRolePage } from "@/server/auth/page-guard";
 // to this shell, or finance_ops to /admin, would leave each role one forgotten page-level check
 // away from the other's actions. Two shells, two roles, no overlap.
 const PAGE_PATH = "/finance";
+
+const STAFF_LINKS = [
+  { href: "/finance/payments", label: "Sengketa Pembayaran" },
+  { href: "/finance/payments/tertahan", label: "Pembayaran Tertahan" },
+  { href: "/finance/fee-rules", label: "Aturan Biaya" },
+];
 
 export default async function FinanceLayout({ children }: { children: ReactNode }) {
   // finance_ops is not a self-service role, so this call also applies the operational MFA challenge
@@ -24,20 +31,7 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
           Finance Operations
           <LinkPendingSlot />
         </Link>
-        <div className="admin-nav-links">
-          <Link href="/finance/payments">
-            Sengketa Pembayaran
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/finance/payments/tertahan">
-            Pembayaran Tertahan
-            <LinkPendingSlot />
-          </Link>
-          <Link href="/finance/fee-rules">
-            Aturan Biaya
-            <LinkPendingSlot />
-          </Link>
-        </div>
+        <StaffNavLinks links={STAFF_LINKS} />
       </nav>
       {children}
     </div>

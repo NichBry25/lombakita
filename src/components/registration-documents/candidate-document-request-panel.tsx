@@ -384,7 +384,12 @@ function DocumentRequestRows({
           <span className="document-table-date">
             <LocalDate value={request.dueAt} format="shortDate" />
           </span>
-          <span className="record-meta">{`pukul ${timeFormat.format(new Date(request.dueAt))}`}</span>
+          <span className="record-meta">
+            pukul{" "}
+            <time dateTime={new Date(request.dueAt).toISOString()}>
+              {timeFormat.format(new Date(request.dueAt))}
+            </time>
+          </span>
           {request.isLate ? <span className="record-meta">Dikirim setelah batas waktu</span> : null}
         </td>
         <td>

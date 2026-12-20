@@ -255,20 +255,24 @@ const feeTextOf = ({ competition, cabang }: RegistrationCardsState): string => {
   return `${priceText} ${FEE_BASIS_TEXT[cabang.feeBasis]}`;
 };
 
-const registrationCloseTextOf = ({
+const registrationCloseOf = ({
   cabang,
   registrationClosesAt,
-}: RegistrationCardsState): string | null => {
+}: RegistrationCardsState): ReactNode => {
   if (registrationClosesAt === null) return null;
   const hasTime = cabang === null || cabang.registrationEndHasTime === true;
-  return formatWib(registrationClosesAt, hasTime ? "longDateTime" : "longDate");
+  return (
+    <time dateTime={registrationClosesAt.toISOString()}>
+      {formatWib(registrationClosesAt, hasTime ? "longDateTime" : "longDate")}
+    </time>
+  );
 };
 
 /** The fee and the close of the registration, above the cards that start it. */
 export function RegistrationSummary({ state }: { state: RegistrationCardsState }) {
-  const closeText = registrationCloseTextOf(state);
-  const rows = [{ label: "Biaya", value: feeTextOf(state) }];
-  if (closeText !== null) rows.push({ label: "Pendaftaran ditutup", value: closeText });
+  const closeValue = registrationCloseOf(state);
+  const rows: { label: string; value: ReactNode }[] = [{ label: "Biaya", value: feeTextOf(state) }];
+  if (closeValue !== null) rows.push({ label: "Pendaftaran ditutup", value: closeValue });
   return (
     <Panel as="section" aria-label="Ringkasan pendaftaran">
       <DetailList rows={rows} layout="stacked" />

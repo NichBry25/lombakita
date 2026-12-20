@@ -84,6 +84,7 @@ describe("the institution fee statement page", () => {
     expect(html).toContain("Persetujuan biaya layanan");
     expect(html).toContain("2,5%");
     expect(html).toContain("3 Jan 2027, 15.00 WIB");
+    expect(html).toMatch(/<time dateTime="2027-01-03T08:00:00.000Z">3 Jan 2027, 15.00 WIB<\/time>/);
   });
 
   it("says when there is no consent yet", async () => {

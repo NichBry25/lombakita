@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import {
+  useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   type ButtonHTMLAttributes,
   type ComponentProps,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import { joinClassNames } from "./class-names";
@@ -54,6 +57,41 @@ function useWidthLockedWhileLoading(loading: boolean) {
   });
 
   return buttonRef;
+}
+
+const TOUCH_TOOLTIP_VISIBLE_MS = 1500;
+
+// A touch screen has no hover, so a tap shows the tooltip through data-tooltip-shown for
+// TOUCH_TOOLTIP_VISIBLE_MS, or until the next pointerdown anywhere. The attribute is set on the
+// element directly so a tap causes no re-render.
+function useTouchTooltip<Element extends HTMLElement>(
+  callerOnPointerUp?: (event: PointerEvent<Element>) => void,
+) {
+  const stopShowingRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stopShowingRef.current?.(), []);
+
+  return useCallback(
+    (event: PointerEvent<Element>) => {
+      callerOnPointerUp?.(event);
+      if (event.pointerType !== "touch") {
+        return;
+      }
+      const control = event.currentTarget;
+      stopShowingRef.current?.();
+      control.setAttribute("data-tooltip-shown", "true");
+      const stopShowing = () => {
+        window.clearTimeout(timerId);
+        document.removeEventListener("pointerdown", stopShowing);
+        control.removeAttribute("data-tooltip-shown");
+        stopShowingRef.current = null;
+      };
+      const timerId = window.setTimeout(stopShowing, TOUCH_TOOLTIP_VISIBLE_MS);
+      document.addEventListener("pointerdown", stopShowing);
+      stopShowingRef.current = stopShowing;
+    },
+    [callerOnPointerUp],
+  );
 }
 
 /**
@@ -151,11 +189,15 @@ export function IconButtonLink({
   size = "md",
   tooltip,
   className,
+  onPointerUp,
   ...linkProps
 }: IconButtonLinkProps) {
+  const showTooltipOnTouch = useTouchTooltip<HTMLAnchorElement>(onPointerUp);
+
   return (
     <Link
       {...linkProps}
+      onPointerUp={showTooltipOnTouch}
       className={joinClassNames("ui-icon-button", className)}
       data-variant={variant}
       data-size={size}
@@ -192,11 +234,15 @@ export function IconButton({
   className,
   disabled,
   type = "button",
+  onPointerUp,
   ...buttonProps
 }: IconButtonProps) {
+  const showTooltipOnTouch = useTouchTooltip<HTMLButtonElement>(onPointerUp);
+
   return (
     <button
       {...buttonProps}
+      onPointerUp={showTooltipOnTouch}
       type={type}
       className={joinClassNames("ui-icon-button", className)}
       data-variant={variant}
