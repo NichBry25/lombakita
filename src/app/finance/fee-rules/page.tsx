@@ -68,7 +68,7 @@ export default async function FinanceFeeRulesPage() {
     <main className="page-shell app-page admin-page">
       <PageHeader
         title="Aturan biaya platform"
-        description="Tarif komisi platform, berlaku per tanggal. Tarif baru dicatat sebagai aturan baru yang menggantikan aturan lama sejak tanggal berlakunya."
+        description="Tarif komisi platform, berlaku mulai tanggal dan jam yang ditetapkan (WIB). Tarif baru dicatat sebagai aturan baru yang menggantikan aturan lama sejak waktu mulainya."
       />
 
       <FeeRuleTables

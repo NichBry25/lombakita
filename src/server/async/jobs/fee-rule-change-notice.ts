@@ -2,10 +2,10 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/fee-rule-change-notice");
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import type { Job } from "bullmq";
-import { formatWib } from "@/lib/dates/date-format";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
+import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type FeeRuleChangeNoticePayload } from "@/server/async/contracts";
 import { MEMBER_ROLES } from "@/server/competitions/competition-access";
@@ -15,6 +15,7 @@ import {
   financeFeeRules,
   institutionMemberships,
   institutions,
+  notifications,
   users,
   type FinanceFeeRuleRecord,
 } from "@/server/db/schema";
@@ -37,6 +38,7 @@ type SkipReason =
   | "not_asked"
   | "already_consented"
   | "not_cancelled"
+  | "already_told"
   | "no_active_owner_or_staff";
 
 type Recipient = { userId: string; email: string };
@@ -47,6 +49,8 @@ type Prepared =
   | { skip?: undefined; words: NoticeWords; recipients: Recipient[] };
 
 const EVENT = "fee.rule.change.notice";
+
+const MINUTE_MS = 60 * 1000;
 
 const logSkipped = (job: FeeRuleChangeNoticeJob, reason: SkipReason): void => {
   const { feeRuleId, institutionId, kind } = job.data;
@@ -101,7 +105,7 @@ const wordScheduledNotice = async (
   institutionId: string,
   institution: Institution,
 ): Promise<NoticeWords | null> => {
-  const date = formatWib(rule.effectiveFrom, "longDate");
+  const start = formatFeeRuleStart(rule.effectiveFrom);
   const previous = await resolveFeeRule(institutionId, instantBefore(rule.effectiveFrom));
   const lombas = await listOpenPaidLombas(institutionId, rule.effectiveFrom);
   const firstLomba = lombas[0];
@@ -111,7 +115,7 @@ const wordScheduledNotice = async (
   const sentences = [
     ...(previous === null ? [] : [`Biaya saat ini ${describeFeeTerms(previous)}.`]),
     `Biaya baru ${describeFeeTerms(rule)}.`,
-    `Setujui sebelum ${date} agar pendaftaran berbayar tetap dibuka.`,
+    `Setujui sebelum ${start} agar pendaftaran berbayar tetap dibuka.`,
     `Persetujuan berlaku untuk semua lomba ${institution.displayName}.`,
     `Lomba yang terdampak: ${titles}.`,
   ];
@@ -119,7 +123,7 @@ const wordScheduledNotice = async (
   const lombaUrl = `${resolveBaseUrl()}/institution/${institution.slug}/competitions/${firstLomba.slug}`;
 
   return {
-    title: `Biaya layanan Lombakita berubah mulai ${date}`,
+    title: `Biaya layanan Lombakita berubah mulai ${start}`,
     body: sentences.join(" "),
     linkLine: `Buka lomba ${firstLomba.title} untuk menyetujui: ${lombaUrl}`,
   };
@@ -130,15 +134,60 @@ const wordCancelledNotice = async (
   institutionId: string,
   institution: Institution,
 ): Promise<NoticeWords> => {
-  const date = formatWib(rule.effectiveFrom, "longDate");
+  const start = formatFeeRuleStart(rule.effectiveFrom);
   const current = await resolveFeeRule(institutionId, rule.effectiveFrom);
   const stays = current === null ? "" : ` Biaya tetap ${describeFeeTerms(current)}.`;
 
   return {
     title: "Perubahan biaya layanan Lombakita dibatalkan",
-    body: `Biaya baru yang dijadwalkan mulai ${date} tidak jadi berlaku.${stays}`,
+    body: `Biaya baru yang dijadwalkan mulai ${start} tidak jadi berlaku.${stays}`,
     linkLine: `Buka halaman lembaga di ${resolveBaseUrl()}/institution/${institution.slug}.`,
   };
+};
+
+/**
+ * An institution is told of a rule once. It was told when one of its owners or staff holds an inbox
+ * row of this notice with the title the notice would write now. The title names the start to the
+ * minute, so the row counts as this rule's only when no other asking rule of the institution or of
+ * no institution starts in that minute, as when a rule is cancelled and saved again for the same
+ * start.
+ */
+const wasInstitutionToldOfRule = async (
+  rule: FinanceFeeRuleRecord,
+  institutionId: string,
+  recipients: Recipient[],
+  title: string,
+): Promise<boolean> => {
+  const recipientIds = recipients.map((recipient) => recipient.userId);
+  const [heldRow] = await getDb()
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, recipientIds),
+        eq(notifications.type, NOTIFICATION_TYPES.feeRuleChangeNotice),
+        eq(notifications.title, title),
+      ),
+    )
+    .limit(1);
+  if (heldRow === undefined) return false;
+
+  const minuteStart = Math.floor(rule.effectiveFrom.getTime() / MINUTE_MS) * MINUTE_MS;
+  const [ruleOfSameMinute] = await getDb()
+    .select({ id: financeFeeRules.id })
+    .from(financeFeeRules)
+    .where(
+      and(
+        ne(financeFeeRules.id, rule.id),
+        eq(financeFeeRules.asksConsent, true),
+        or(eq(financeFeeRules.institutionId, institutionId), isNull(financeFeeRules.institutionId)),
+        gte(financeFeeRules.effectiveFrom, new Date(minuteStart)),
+        lt(financeFeeRules.effectiveFrom, new Date(minuteStart + MINUTE_MS)),
+      ),
+    )
+    .limit(1);
+
+  return ruleOfSameMinute === undefined;
 };
 
 const prepareScheduledNotice = async (data: FeeRuleChangeNoticePayload): Promise<Prepared> => {
@@ -160,6 +209,12 @@ const prepareScheduledNotice = async (data: FeeRuleChangeNoticePayload): Promise
 
   const words = await wordScheduledNotice(rule, data.institutionId, institution);
   if (words === null) return { skip: "not_asked" };
+
+  // A retry of a job that wrote its rows still sends its emails.
+  if (data.inboxWritten !== true) {
+    const told = await wasInstitutionToldOfRule(rule, data.institutionId, recipients, words.title);
+    if (told) return { skip: "already_told" };
+  }
 
   return { words, recipients };
 };

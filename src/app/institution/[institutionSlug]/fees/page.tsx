@@ -16,6 +16,7 @@ import {
 import { loadInstitutionFeeStatement, type FeeStatementLine } from "@/server/finance/fee-statement";
 import { listFeeRuleConsentsOfInstitution } from "@/server/finance/organiser-fee-consent";
 import { describeFeeTerms, formatBasisPoints } from "@/lib/finance/fee-display";
+import { formatFeeRuleStartShort } from "@/lib/finance/fee-rule-start";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatRupiah } from "@/lib/finance/payment-display";
 
@@ -154,7 +155,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
         maximumFeeAmount: consent.maximumFeeAmount,
         currency: consent.currency,
       }),
-      from: <LocalDate value={consent.effectiveFrom} format="shortDate" />,
+      from: formatFeeRuleStartShort(consent.effectiveFrom),
       approvedAt: <LocalDate value={consent.consentedAt} format="shortDateTime" />,
     },
   }));

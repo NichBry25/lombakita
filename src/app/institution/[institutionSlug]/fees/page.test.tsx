@@ -73,7 +73,7 @@ describe("the institution fee statement page", () => {
         minimumFeeAmount: null,
         maximumFeeAmount: null,
         currency: "IDR",
-        effectiveFrom: new Date("2027-01-02T17:00:00.000Z"),
+        effectiveFrom: new Date("2027-01-03T08:00:00.000Z"),
         consentedAt: new Date("2026-12-28T03:00:00.000Z"),
       },
     ]);
@@ -83,6 +83,7 @@ describe("the institution fee statement page", () => {
     expect(mockListFeeRuleConsentsOfInstitution).toHaveBeenCalledWith("inst-1", DB);
     expect(html).toContain("Persetujuan biaya layanan");
     expect(html).toContain("2,5%");
+    expect(html).toContain("3 Jan 2027, 15.00 WIB");
   });
 
   it("says when there is no consent yet", async () => {

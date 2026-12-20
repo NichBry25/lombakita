@@ -22,7 +22,6 @@ import {
   users,
 } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
-import { formatWib } from "@/lib/dates/date-format";
 import { cancelFeeRule } from "@/server/finance/fee-rule-cancel";
 import {
   createFeeRule,
@@ -307,7 +306,7 @@ describe.skipIf(skipWithoutDatabase)("cancelling a scheduled fee rule (real data
       const institutionA = await seedInstitution(tx);
       await seedPaidLomba(tx, institutionA);
       const ruleX = await saveRule(tx, actorUserId, institutionA, dayOf(20), dayOf(0));
-      const globalG2 = await saveRule(tx, actorUserId, null, dayOf(25), dayOf(5));
+      await saveRule(tx, actorUserId, null, dayOf(25), dayOf(5));
 
       const refusal = await cancelFeeRule(actorUserId, ruleX.id, asDatabase(tx), dayOf(12)).catch(
         (error: unknown) => error as Error,
@@ -315,9 +314,111 @@ describe.skipIf(skipWithoutDatabase)("cancelling a scheduled fee rule (real data
 
       expect(refusal).toMatchObject({ code: "fee_rule_cancel_exposes_rule", status: 409 });
       expect((refusal as Error).message).toContain("global");
-      expect((refusal as Error).message).toContain(formatWib(globalG2.effectiveFrom, "longDate"));
+      expect((refusal as Error).message).toContain(
+        "yang mulai 26 Maret 2027 pukul 10.00 WIB berlaku untuk institusi ini",
+      );
       expect(await cancellationsOf(tx, ruleX.id)).toHaveLength(0);
       expect(await cancelAuditRowsOf(tx, actorUserId)).toHaveLength(0);
+    });
+  });
+
+  it("refuses a cancel at 14:00:01 WIB of a rule that starts at 15:00 WIB, and takes one at 13:59:59 WIB", async () => {
+    await inRollback(async (tx) => {
+      await silenceExistingInstitutions(tx);
+      const actorUserId = await seedOperator(tx);
+      const institutionA = await seedInstitution(tx);
+      await seedPaidLomba(tx, institutionA);
+      const global = await saveRule(
+        tx,
+        actorUserId,
+        null,
+        new Date("2027-03-21T08:00:00.000Z"),
+        dayOf(0),
+      );
+
+      await expect(
+        cancelFeeRule(actorUserId, global.id, asDatabase(tx), new Date("2027-03-21T07:00:01.000Z")),
+      ).rejects.toMatchObject({ code: "fee_rule_cancel_too_late", status: 409 });
+      expect(await cancellationsOf(tx, global.id)).toHaveLength(0);
+      expect(await cancelAuditRowsOf(tx, actorUserId)).toHaveLength(0);
+
+      await cancelFeeRule(
+        actorUserId,
+        global.id,
+        asDatabase(tx),
+        new Date("2027-03-21T06:59:59.000Z"),
+      );
+
+      expect(await cancellationsOf(tx, global.id)).toHaveLength(1);
+    });
+  });
+
+  it("refuses a cancel that leaves an asking global rule one minute short of 14 times 24 hours away", async () => {
+    await inRollback(async (tx) => {
+      await silenceExistingInstitutions(tx);
+      const actorUserId = await seedOperator(tx);
+      const institutionA = await seedInstitution(tx);
+      await seedPaidLomba(tx, institutionA);
+      const ruleX = await saveRule(tx, actorUserId, institutionA, dayOf(20), dayOf(0));
+      await saveRule(tx, actorUserId, null, new Date("2027-03-26T08:00:00.000Z"), dayOf(5));
+
+      const refusal = await cancelFeeRule(
+        actorUserId,
+        ruleX.id,
+        asDatabase(tx),
+        new Date("2027-03-12T08:01:00.000Z"),
+      ).catch((error: unknown) => error as Error);
+
+      expect(refusal).toMatchObject({ code: "fee_rule_cancel_exposes_rule", status: 409 });
+      expect((refusal as Error).message).toContain(
+        "yang mulai 26 Maret 2027 pukul 15.00 WIB berlaku untuk institusi ini",
+      );
+      expect(await cancellationsOf(tx, ruleX.id)).toHaveLength(0);
+    });
+  });
+
+  it("takes a cancel that leaves an asking global rule exactly 14 times 24 hours away", async () => {
+    await inRollback(async (tx) => {
+      await silenceExistingInstitutions(tx);
+      const actorUserId = await seedOperator(tx);
+      const institutionA = await seedInstitution(tx);
+      await seedPaidLomba(tx, institutionA);
+      const ruleX = await saveRule(tx, actorUserId, institutionA, dayOf(20), dayOf(0));
+      const globalG2 = await saveRule(
+        tx,
+        actorUserId,
+        null,
+        new Date("2027-03-26T08:00:00.000Z"),
+        dayOf(5),
+      );
+
+      const cancellation = await cancelFeeRule(
+        actorUserId,
+        ruleX.id,
+        asDatabase(tx),
+        new Date("2027-03-12T08:00:00.000Z"),
+      );
+
+      expect(cancellation.takeovers).toEqual([
+        { feeRuleId: globalG2.id, institutionId: institutionA },
+      ]);
+    });
+  });
+
+  it("cancels an institution rule before the institution's own later rule, and names no takeover", async () => {
+    await inRollback(async (tx) => {
+      await silenceExistingInstitutions(tx);
+      const actorUserId = await seedOperator(tx);
+      const institutionX = await seedInstitution(tx);
+      await seedPaidLomba(tx, institutionX);
+      const ruleI1 = await saveRule(tx, actorUserId, institutionX, dayOf(10), dayOf(-10));
+      await saveRule(tx, actorUserId, institutionX, dayOf(20), dayOf(0));
+
+      const cancellation = await cancelFeeRule(actorUserId, ruleI1.id, asDatabase(tx), dayOf(8));
+
+      expect(cancellation.takeovers).toEqual([]);
+      expect(cancellation.toldInstitutionIds).toEqual([institutionX]);
+      expect(await cancellationsOf(tx, ruleI1.id)).toHaveLength(1);
     });
   });
 

@@ -17,7 +17,7 @@ afterEach(() => {
 const SCHEDULED_VIEW: FeeConsentBannerView = {
   feeRuleId: "rule_g",
   phase: "scheduled",
-  startDateText: "3 Januari 2027",
+  startDateText: "3 Januari 2027 pukul 15.00 WIB",
   currentTermsText: "0%",
   newTermsText: "2,5%",
   institutionName: "Komunitas Pena",
@@ -39,10 +39,12 @@ describe("the fee rule consent banner", () => {
   it("asks before the start with the old and the new fee", () => {
     renderBanner(SCHEDULED_VIEW);
 
-    expect(screen.getByText("Biaya layanan Lombakita berubah mulai 3 Januari 2027")).toBeTruthy();
+    expect(
+      screen.getByText("Biaya layanan Lombakita berubah mulai 3 Januari 2027 pukul 15.00 WIB"),
+    ).toBeTruthy();
     expect(
       screen.getByText(
-        "Biaya saat ini 0%. Biaya baru 2,5%. Setujui sebelum 3 Januari 2027 agar pendaftaran berbayar tetap dibuka. Persetujuan berlaku untuk semua lomba Komunitas Pena.",
+        "Biaya saat ini 0%. Biaya baru 2,5%. Setujui sebelum 3 Januari 2027 pukul 15.00 WIB agar pendaftaran berbayar tetap dibuka. Persetujuan berlaku untuk semua lomba Komunitas Pena.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Setujui biaya baru" })).toBeTruthy();
@@ -53,7 +55,7 @@ describe("the fee rule consent banner", () => {
 
     expect(
       screen.getByText(
-        "Pendaftaran berbayar dijeda sejak 3 Januari 2027 sampai biaya baru disetujui.",
+        "Pendaftaran berbayar dijeda sejak 3 Januari 2027 pukul 15.00 WIB sampai biaya baru disetujui.",
       ),
     ).toBeTruthy();
     expect(

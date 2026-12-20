@@ -24,12 +24,8 @@ import {
   findFeeRuleRejection,
   type FeeRuleTerms,
 } from "@/lib/finance/fee";
-import {
-  earliestFeeRuleStartDate,
-  FEE_RULE_START_TOO_EARLY_MESSAGE,
-} from "@/lib/finance/fee-rule-start";
+import { earliestFeeRuleStart, feeRuleStartTooEarlyMessage } from "@/lib/finance/fee-rule-start";
 import { isSupportedCurrency } from "@/lib/finance/money";
-import { START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 // The audit event a fee-rule write records. A literal rather than a shared enum: the audit table's
 // event_type is free text, and the MFA events are the only ones with a shared constant today.
@@ -229,7 +225,7 @@ const assertStorableTerms = (input: CreateFeeRuleInput): FeeRuleTerms => {
  * The acting account is resolved from the database first, inside the one transaction, and a rule
  * scoped to an institution may not be written by an operator tied to it (LAUNCH-D136).
  *
- * A rule starts at 00:00 WIB at least 15 WIB days after the save and has no end.
+ * A rule starts at least 14 times 24 hours after the save and has no end.
  */
 export const createFeeRule = async (
   actorUserId: string,
@@ -246,9 +242,8 @@ export const createFeeRule = async (
     );
   }
 
-  const earliestStart = wibInstant(earliestFeeRuleStartDate(now), START_OF_DAY_WIB);
-  if (input.effectiveFrom < earliestStart) {
-    throw new FeeRuleError("fee_rule_start_too_early", FEE_RULE_START_TOO_EARLY_MESSAGE);
+  if (input.effectiveFrom < earliestFeeRuleStart(now)) {
+    throw new FeeRuleError("fee_rule_start_too_early", feeRuleStartTooEarlyMessage(now));
   }
 
   return db.transaction(async (tx) => {
@@ -284,6 +279,8 @@ export const createFeeRule = async (
         maximumFeeAmount: input.maximumFeeAmount,
         effectiveFrom: input.effectiveFrom,
         effectiveTo: input.effectiveTo,
+        // The save instant is the instant the start was checked against.
+        createdAt: now,
         asksConsent: true,
       })
       .returning();

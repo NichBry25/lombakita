@@ -1439,6 +1439,12 @@ svg {
   color: var(--color-ink-soft);
 }
 
+/* The note under a field an AI reading left empty, in the ink of the Perlu dicek badge. Ordinary
+   help text keeps the colour above. */
+.form-help[data-tone="attention"] {
+  color: var(--tone-attention-ink);
+}
+
 /* The terms notice shown where an account is created or a payment is about to be sent. Sized like
    help text because that is what it is, with its links underlined so they read as links at a size
    where colour alone is a thin signal. */

@@ -3,8 +3,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/finance/organiser-fee-consent");
 
 import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm";
-import { formatWib } from "@/lib/dates/date-format";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
+import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
 import type { FeeConsentBannerView } from "@/components/institution/fee-rule-consent-banner";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -63,6 +63,24 @@ export const listUpcomingFeeRules = async (
   }
 
   return upcoming;
+};
+
+/**
+ * The rules that ask, start after `now`, will be in force for the institution at their own start,
+ * and that the institution has not consented to. A paid publish queues a scheduled notice for each.
+ */
+export const listScheduledRulesAwaitingConsent = async (
+  institutionId: string,
+  now: Date,
+  db: Database = getDb(),
+): Promise<FinanceFeeRuleRecord[]> => {
+  const upcoming = await listUpcomingFeeRules(institutionId, now, db);
+  const awaiting: FinanceFeeRuleRecord[] = [];
+  for (const rule of upcoming) {
+    const consents = await countFeeRuleConsents(rule.id, [institutionId], db);
+    if (consents === 0) awaiting.push(rule);
+  }
+  return awaiting;
 };
 
 const isAmongOpenPaidLombas = async (
@@ -251,7 +269,7 @@ export const loadFeeConsentBanner = async (
   return {
     feeRuleId: rule.id,
     phase,
-    startDateText: formatWib(rule.effectiveFrom, "longDate"),
+    startDateText: formatFeeRuleStart(rule.effectiveFrom),
     currentTermsText: previous === null ? null : describeFeeTerms(previous),
     newTermsText: describeFeeTerms(rule),
     institutionName,

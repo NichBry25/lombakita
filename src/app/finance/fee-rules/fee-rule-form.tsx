@@ -7,11 +7,12 @@ import { useModalTask, useToast, type ModalOutcome } from "@/components/ui/primi
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { computePlatformFee, findFeeRuleRejection, type FeeRuleTerms } from "@/lib/finance/fee";
 import {
-  earliestFeeRuleStartDate,
+  earliestFeeRuleStartMinute,
   FEE_RULE_START_TOO_EARLY_MESSAGE,
+  formatFeeRuleStart,
+  wibDateTimeInputValue,
 } from "@/lib/finance/fee-rule-start";
 import { SUPPORTED_CURRENCIES } from "@/lib/finance/money";
-import { formatWib } from "@/lib/dates/date-format";
 import type { FeeRuleErrorCode } from "@/server/finance/fee-rule-service";
 import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
 
@@ -39,7 +40,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   fee_rule_terms_invalid:
     "Nilai aturan tidak valid. Setiap nominal harus bilangan bulat dan tidak boleh negatif.",
   fee_rule_effective_window_invalid:
-    "Tanggal mulai wajib diisi, dan aturan baru tidak memiliki tanggal berakhir.",
+    "Tanggal dan jam mulai wajib diisi, dan aturan baru tidak memiliki tanggal berakhir.",
   fee_rule_start_too_early: FEE_RULE_START_TOO_EARLY_MESSAGE,
   fee_rule_currency_unsupported: "Mata uang ini belum didukung.",
   fee_rule_institution_not_found: "Institusi tidak ditemukan. Periksa kembali ID institusi.",
@@ -57,8 +58,23 @@ export const OPERATOR_ERROR_MESSAGES: Partial<Record<string, string>> = {
 
 const SAVE_FALLBACK = "Aturan gagal disimpan. Coba lagi.";
 
+// This refusal comes from the server already worded in Indonesian, with the earliest start it allows now.
+const SERVER_WORDED_CODES = ["fee_rule_start_too_early"];
+
+type SaveErrorBody = { error?: { code?: string; message?: string } };
+
 const messageFor = (code: string | undefined): string =>
   errorMessageFor(code, { ...ERROR_MESSAGES, ...OPERATOR_ERROR_MESSAGES }, SAVE_FALLBACK);
+
+const refusalMessageOf = (body: SaveErrorBody | null): string => {
+  const code = body?.error?.code;
+  const message = body?.error?.message;
+
+  if (code !== undefined && typeof message === "string" && SERVER_WORDED_CODES.includes(code)) {
+    return message;
+  }
+  return messageFor(code);
+};
 
 // A blank optional amount is null, not zero: "no maximum" and "a maximum of nothing" are different
 // rules, and coercing the first into the second would cap every fee at zero.
@@ -88,8 +104,8 @@ export function FeeRuleForm() {
   const [maximumFeeAmount, setMaximumFeeAmount] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("");
 
-  // A hint for the picker only. The server decides the first allowed day when it saves.
-  const earliestStart = earliestFeeRuleStartDate(new Date());
+  // A hint for the field only. The server checks the start against its own clock when it saves.
+  const earliestStart = earliestFeeRuleStartMinute(new Date());
 
   // Recomputed as the operator types, through the SAME pure function the server prices with, so the
   // preview cannot drift from what the rule would actually do.
@@ -140,10 +156,10 @@ export function FeeRuleForm() {
         }),
       });
 
-      const data = (await response.json()) as { error?: { code?: string } };
+      const data = (await response.json()) as SaveErrorBody;
 
       if (!response.ok) {
-        return { ok: false, message: messageFor(data?.error?.code) };
+        return { ok: false, message: refusalMessageOf(data) };
       }
 
       addToast({ type: "success", message: "Aturan biaya tersimpan." });
@@ -276,19 +292,18 @@ export function FeeRuleForm() {
 
         <FormField>
           <FormLabel htmlFor="fee-rule-effective-from" required>
-            Berlaku mulai
+            Berlaku mulai (WIB)
           </FormLabel>
           <FormInput
             id="fee-rule-effective-from"
-            type="date"
-            min={earliestStart}
+            type="datetime-local"
+            step={60}
+            min={wibDateTimeInputValue(earliestStart)}
             value={effectiveFrom}
             onChange={(event) => setEffectiveFrom(event.target.value)}
             required
           />
-          <FormHelp>
-            {`Paling cepat ${formatWib(`${earliestStart}T00:00:00+07:00`, "longDate")}. Aturan berlaku mulai pukul 00.00 WIB.`}
-          </FormHelp>
+          <FormHelp>{`Paling cepat ${formatFeeRuleStart(earliestStart)}.`}</FormHelp>
         </FormField>
       </div>
 

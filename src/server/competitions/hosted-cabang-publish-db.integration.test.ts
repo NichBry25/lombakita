@@ -23,6 +23,7 @@ import {
   competitionCategoryFeeWaves,
   competitions,
   financeFeeDisclosureAcknowledgements,
+  financeFeeRuleConsents,
   financeFeeRules,
   institutionMemberships,
   institutionPaymentInstructions,
@@ -65,6 +66,7 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueueCompetitionEdited: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
+  enqueueFeeRuleChangeNotice: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -826,6 +828,116 @@ describe.skipIf(skipWithoutDatabase)("the paid publish gate reads the waves", ()
         ],
         free: { status: 200, stored: "published" },
       });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the fee rule notice of a paid publish", () => {
+  const plantComingRule = async (
+    tx: Database,
+    host: Host,
+    overrides: Partial<typeof financeFeeRules.$inferInsert> = {},
+  ) => {
+    const [rule] = await tx
+      .insert(financeFeeRules)
+      .values({
+        institutionId: host.institutionId,
+        currency: "IDR",
+        basisPoints: 500,
+        flatAmount: 0,
+        asksConsent: true,
+        effectiveFrom: new Date(Date.now() + 20 * DAY_MS),
+        ...overrides,
+      })
+      .returning({ id: financeFeeRules.id });
+    return rule!;
+  };
+
+  const plantConsentToRule = async (tx: Database, host: Host, feeRuleId: string) => {
+    await tx.insert(financeFeeRuleConsents).values({
+      institutionId: host.institutionId,
+      feeRuleId,
+      consentedByUserId: host.ownerId,
+      consentedByRole: "institution_owner",
+      feeBasisPoints: 500,
+      feeFlatAmount: 0,
+      minimumFeeAmount: null,
+      maximumFeeAmount: null,
+      currency: "IDR",
+    });
+  };
+
+  const publishPaidDraftAsOwner = async (tx: Database, host: Host) => {
+    const paidId = await createPaidDraft(tx, host);
+    const body = await ownerAcknowledges(tx, host, paidId);
+    return publishAs(tx, host, host.ownerId, paidId, body);
+  };
+
+  it("a paid publish queues the notice of a coming rule the institution has not consented to", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const comingRule = await plantComingRule(tx, host);
+
+      const answer = await publishPaidDraftAsOwner(tx, host);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).toHaveBeenCalledWith({
+        feeRuleId: comingRule.id,
+        institutionId: host.institutionId,
+        kind: "scheduled",
+      });
+    });
+  });
+
+  it("a paid publish queues nothing for a rule the institution consented to or a rule that does not ask", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const consentedRule = await plantComingRule(tx, host);
+      await plantConsentToRule(tx, host, consentedRule.id);
+
+      const answer = await publishPaidDraftAsOwner(tx, host);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).not.toHaveBeenCalled();
+    });
+
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await plantComingRule(tx, host, { asksConsent: false });
+
+      const answer = await publishPaidDraftAsOwner(tx, host);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a free publish queues no fee rule notice", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await plantComingRule(tx, host);
+      const freeId = await createFreeDraft(tx, host);
+
+      const answer = await publishAs(tx, host, host.ownerId, freeId);
+
+      expect(answer.status).toBe(200);
+      expect(enqueueSpies.enqueueFeeRuleChangeNotice).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a publish whose notice cannot be queued still publishes", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await plantComingRule(tx, host);
+      enqueueSpies.enqueueFeeRuleChangeNotice.mockRejectedValue(new Error("redis is down"));
+      const paidId = await createPaidDraft(tx, host);
+      const body = await ownerAcknowledges(tx, host, paidId);
+
+      const answer = await publishAs(tx, host, host.ownerId, paidId, body);
+
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, paidId)).toBe("published");
     });
   });
 });

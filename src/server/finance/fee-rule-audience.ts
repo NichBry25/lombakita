@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/fee-rule-audience");
 
-import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -92,9 +92,11 @@ const hasConsentRow = async (
 };
 
 // Read after the cancellation is written, so resolving the rules inside it no longer sees the
-// cancelled rule. A rule that asks, starts later than `now`, and names the institution or no
-// institution takes over from the cancelled one when it is the rule in force for the institution at
-// its own start, starts no earlier than the cancelled rule, and the institution has not consented.
+// cancelled rule. Only a global rule can take over from a cancelled institution rule: a later rule
+// of the same institution is in force at its own start whether the cancelled rule exists or not, so
+// the cancel exposes nothing of it. A global rule takes over when it asks, starts later than `now`
+// and no earlier than the cancelled rule, is the rule in force for the institution at its own
+// start, and the institution has not consented.
 export const findRulesExposedByCancel = async (
   cancelled: FinanceFeeRuleRecord,
   now: Date,
@@ -110,7 +112,7 @@ export const findRulesExposedByCancel = async (
       and(
         eq(financeFeeRules.asksConsent, true),
         gt(financeFeeRules.effectiveFrom, now),
-        or(eq(financeFeeRules.institutionId, institutionId), isNull(financeFeeRules.institutionId)),
+        isNull(financeFeeRules.institutionId),
       ),
     )
     .orderBy(asc(financeFeeRules.effectiveFrom), asc(financeFeeRules.createdAt));

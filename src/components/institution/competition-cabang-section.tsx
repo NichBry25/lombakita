@@ -14,6 +14,7 @@ import type { HostedCabangValues } from "@/components/institution/competition-ca
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
 import { AudiencePicker, FeeWaveList } from "@/components/reposts/repost-cabang-controls";
 import {
+  CheckNote,
   checkNoteIdOf,
   describedByOf,
   FieldError,
@@ -249,11 +250,7 @@ export function CabangScheduleTable<T>({
             <div className="cabang-schedule-errors">
               <FieldError errorKey={dateKey} errors={errors} />
               <FieldError errorKey={timeKey} errors={errors} />
-              {note ? (
-                <p className="form-help" id={checkNoteIdOf(dateKey)}>
-                  {note}
-                </p>
-              ) : null}
+              <CheckNote errorKey={dateKey} note={note} />
             </div>
           </div>
         );

@@ -131,7 +131,7 @@ describe("the fee consent at publish", () => {
       minimumFeeAmount: null,
       maximumFeeAmount: null,
       currency: "IDR",
-      effectiveFrom: "2027-01-02T17:00:00.000Z",
+      effectiveFrom: "2027-01-03T08:00:00.000Z",
     });
     const { onConsentChange } = renderConsent([FISIKA]);
 
@@ -139,7 +139,7 @@ describe("the fee consent at publish", () => {
 
     expect(
       screen.getByText(
-        "Biaya layanan Lombakita berubah mulai 3 Januari 2027 menjadi 2,5%. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah tanggal itu.",
+        "Biaya layanan Lombakita berubah mulai 3 Januari 2027 pukul 15.00 WIB menjadi 2,5%. Setelah lomba terbit, setujui biaya baru di halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.",
       ),
     ).toBeTruthy();
 
