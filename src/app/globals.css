@@ -5893,6 +5893,38 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-meta);
 }
 
+/* Under the card, one link per poster in the page flow, each opening that poster whole in a new
+   tab. Each link is a pill as tall as a touch target, and the row wraps. */
+.detail-poster-links {
+  position: relative;
+  z-index: var(--z-content);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) var(--space-0) var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.detail-poster-links a {
+  display: inline-flex;
+  min-height: var(--touch-target);
+  align-items: center;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .detail-poster-links a:hover {
+    text-decoration: underline;
+  }
+}
+
 /* The page below the hero: every section the same distance apart. */
 .detail-main-hosted {
   display: grid;

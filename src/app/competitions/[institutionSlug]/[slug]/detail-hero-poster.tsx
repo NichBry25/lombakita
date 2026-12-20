@@ -1,7 +1,8 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { Icon, IconButtonLink, MenuButton } from "@/components/ui";
+import Link from "next/link";
+import { Icon, IconButtonLink } from "@/components/ui";
 import {
   buildTileLayout,
   isFillMotif,
@@ -94,49 +95,46 @@ const viewablePostersOf = (posters: HeroPoster[]): ViewablePoster[] =>
     poster.viewPath === null ? [] : [{ number: poster.number, viewPath: poster.viewPath }],
   );
 
-// Called inside the click, because a browser may block a tab opened later.
-const openPosterInNewTab = (viewPath: string): void => {
-  window.open(viewPath, "_blank", "noopener,noreferrer");
-};
-
-// Opens a poster whole in the browser's own viewer in a new tab: one poster through a link,
-// several through a menu with one item each. The link is never prefetched, because a prefetch
-// would sign a storage address on every page view.
-function OpenPosterControl({ posters }: { posters: ViewablePoster[] }) {
-  const [only] = posters;
-  if (posters.length === 1 && only) {
-    return (
-      <IconButtonLink
-        href={only.viewPath}
-        target="_blank"
-        rel="noopener noreferrer"
-        prefetch={false}
-        icon="expand"
-        variant="fill"
-        className="detail-poster-expand"
-        label="Lihat poster"
-      />
-    );
-  }
-  const items = posters.map((poster) => ({
-    key: `poster-${poster.number}`,
-    label: `Poster ${poster.number}`,
-    onSelect: () => openPosterInNewTab(poster.viewPath),
-  }));
+// Each link opens a poster whole in the browser's own viewer in a new tab. None is prefetched,
+// because a prefetch would sign a storage address on every page view.
+function OpenFirstPosterLink({ poster }: { poster: ViewablePoster }) {
   return (
-    <span className="detail-poster-expand">
-      <MenuButton label="Lihat poster" icon="expand" iconVariant="fill" items={items} />
-    </span>
+    <IconButtonLink
+      href={poster.viewPath}
+      target="_blank"
+      rel="noopener noreferrer"
+      prefetch={false}
+      icon="expand"
+      variant="fill"
+      className="detail-poster-expand"
+      label="Lihat poster"
+    />
+  );
+}
+
+// One plain link per poster under the card, in the page flow, so nothing floats over any of them.
+function PosterLinkList({ posters }: { posters: ViewablePoster[] }) {
+  return (
+    <ul className="detail-poster-links" aria-label="Buka poster di tab baru">
+      {posters.map((poster) => (
+        <li key={poster.viewPath}>
+          <Link href={poster.viewPath} target="_blank" rel="noopener noreferrer" prefetch={false}>
+            {`Poster ${poster.number}`}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /**
- * The poster of the detail hero: the first poster, a control that opens each poster whole in a
- * new tab, and the blob behind it in the poster's main colour. `tintSourcePath` is an address of
- * this site serving the first poster, read in the browser for that colour. Without it, or while
- * it is read, the blob keeps the colour of the competition's topic. `blurredPosterAlt` marks the
- * poster as the blurred copy: the card then carries that alt and no control or count. A poster
- * with no `viewPath` also leaves the control out.
+ * The poster of the detail hero: the first poster, a link on the card that opens it whole in a
+ * new tab, with two or more posters one link per poster under the card, and the blob behind it in
+ * the poster's main colour. `tintSourcePath` is an address of this site serving the first
+ * poster, read in the browser for that colour. Without it, or while it is read, the blob keeps
+ * the colour of the competition's topic. `blurredPosterAlt` marks the poster as the blurred copy:
+ * the card then carries that alt and no link or count. A poster with no `viewPath` also leaves
+ * every link out.
  */
 export function DetailHeroPoster({
   title,
@@ -153,6 +151,8 @@ export function DetailHeroPoster({
   const [first] = posters;
   const isBlurred = blurredPosterAlt !== undefined;
   const viewablePosters = viewablePostersOf(posters);
+  const [firstViewable] = viewablePosters;
+  const opensPosters = !isBlurred && viewablePosters.length === posters.length;
   const tintStyle = tint ? ({ "--poster-tint": tint } as CSSProperties) : undefined;
 
   return (
@@ -167,8 +167,8 @@ export function DetailHeroPoster({
               {posters.length > 1 ? (
                 <span className="detail-poster-count data-text">{`${posters.length} poster`}</span>
               ) : null}
-              {viewablePosters.length === posters.length ? (
-                <OpenPosterControl posters={viewablePosters} />
+              {opensPosters && firstViewable ? (
+                <OpenFirstPosterLink poster={firstViewable} />
               ) : null}
             </>
           )}
@@ -176,6 +176,9 @@ export function DetailHeroPoster({
       ) : (
         <EmptyPosterCard title={title} />
       )}
+      {opensPosters && viewablePosters.length > 1 ? (
+        <PosterLinkList posters={viewablePosters} />
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Button, IconButton, type IconButtonVariant } from "./button";
+import { Button, IconButton } from "./button";
 import { Icon, type IconName } from "./icon";
 
 export type MenuButtonItem = {
@@ -28,8 +28,6 @@ type MenuButtonProps = {
   loading?: boolean;
   // Without it the trigger is a round icon button.
   textTrigger?: MenuButtonTextTrigger;
-  // The style of the round icon trigger. A text trigger takes its style from textTrigger.
-  iconVariant?: IconButtonVariant;
 };
 
 type MenuPlacement = { top: string; right: string };
@@ -46,7 +44,6 @@ export function MenuButton({
   disabled = false,
   loading = false,
   textTrigger,
-  iconVariant = "outline",
 }: MenuButtonProps) {
   const [placement, setPlacement] = useState<MenuPlacement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -172,7 +169,7 @@ export function MenuButton({
           icon={icon}
           label={label}
           tooltip={tooltip}
-          variant={iconVariant}
+          variant="outline"
           {...triggerProps}
         />
       )}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { DetailHeroPoster } from "./detail-hero-poster";
 
@@ -100,8 +100,9 @@ describe("the detail poster with posters", () => {
               id: "p1",
               url: "/api/v1/competitions/c1/blurred-poster/p1",
               number: 1,
-              viewPath: null,
+              viewPath: "/api/v1/competitions/c1/poster/p1",
             },
+            TWO_POSTERS[1]!,
           ]}
           tintSourcePath={null}
           blurredPosterAlt={BLURRED_ALT}
@@ -112,11 +113,12 @@ describe("the detail poster with posters", () => {
     expect(screen.getByRole("img").getAttribute("alt")).toBe(BLURRED_ALT);
     expect(container.querySelector('[aria-label="Lihat poster"]')).toBeNull();
     expect(container.innerHTML).not.toContain("/poster/");
+    expect(container.querySelector(".detail-poster-links")).toBeNull();
+    expect(screen.queryByText("2 poster")).toBeNull();
   });
 
-  it("lists every poster in a menu that opens each one in a new tab inside the click", () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    render(
+  it("opens the first poster from the card and lists every poster as a link under the card", () => {
+    const { container } = render(
       <UIPrimitivesProvider>
         <DetailHeroPoster title={TITLE} posters={TWO_POSTERS} tintSourcePath={null} />
       </UIPrimitivesProvider>,
@@ -124,25 +126,30 @@ describe("the detail poster with posters", () => {
 
     expect(screen.getByRole("img").getAttribute("alt")).toBe(`Poster ${TITLE} 1`);
     expect(screen.getByText("2 poster")).toBeTruthy();
-    const trigger = screen.getByRole("button", { name: "Lihat poster" });
-    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
-    expect(trigger.getAttribute("data-variant")).toBe("fill");
-
-    fireEvent.click(trigger);
-    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Poster 1", "Poster 2"]);
-
-    fireEvent.click(screen.getByRole("menuitem", { name: "Poster 2" }));
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(open).toHaveBeenCalledWith(
+    const cardLink = screen.getByRole("link", { name: "Lihat poster" });
+    expect(cardLink.getAttribute("href")).toBe("/api/v1/competitions/c1/poster/p1");
+    expect(container.querySelector("figure .detail-poster-links")).toBeNull();
+    const list = screen.getByRole("list", { name: "Buka poster di tab baru" });
+    const listLinks = [...list.querySelectorAll("a")];
+    expect(listLinks.map((link) => link.textContent)).toEqual(["Poster 1", "Poster 2"]);
+    expect(listLinks.map((link) => link.getAttribute("href"))).toEqual([
+      "/api/v1/competitions/c1/poster/p1",
       "/api/v1/competitions/c1/poster/p2",
-      "_blank",
-      "noopener,noreferrer",
-    );
+    ]);
+    for (const link of listLinks) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+    expect(linkCalls).toContainEqual({
+      href: "/api/v1/competitions/c1/poster/p2",
+      prefetch: false,
+    });
+    expect(linkCalls.every((call) => call.prefetch === false)).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("opens the only poster in a new tab through a link that is not prefetched", () => {
-    render(
+    const { container } = render(
       <UIPrimitivesProvider>
         <DetailHeroPoster title={TITLE} posters={[TWO_POSTERS[0]!]} tintSourcePath={null} />
       </UIPrimitivesProvider>,
@@ -157,6 +164,7 @@ describe("the detail poster with posters", () => {
       prefetch: false,
     });
     expect(screen.queryByText("1 poster")).toBeNull();
+    expect(container.querySelector(".detail-poster-links")).toBeNull();
   });
 
   it("shows no poster control when a poster that is not blurred has no view path", () => {
@@ -171,6 +179,7 @@ describe("the detail poster with posters", () => {
     );
 
     expect(container.querySelector('[aria-label="Lihat poster"]')).toBeNull();
+    expect(container.querySelector(".detail-poster-links")).toBeNull();
     expect(screen.getByText("2 poster")).toBeTruthy();
   });
 });

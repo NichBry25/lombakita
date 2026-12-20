@@ -32,6 +32,8 @@ const routeState = vi.hoisted(() => ({
   viewerSession: null as unknown,
   sessionReads: 0,
   r2Available: true,
+  storageFails: false,
+  headReadLengths: [] as number[],
   presignGet: vi.fn(async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`),
 }));
 
@@ -49,9 +51,14 @@ vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => routeState.r2Available,
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
   generatePresignedGetUrl: routeState.presignGet,
-  headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
-  readObjectHead: async (fileKey: string) =>
-    routeState.objectBytes.get(fileKey) ?? new Uint8Array(0),
+  headObject: async (fileKey: string) => {
+    if (routeState.storageFails) throw new Error("storage unavailable");
+    return routeState.storedObjects.get(fileKey) ?? null;
+  },
+  readObjectHead: async (fileKey: string, maxBytes: number) => {
+    routeState.headReadLengths.push(maxBytes);
+    return routeState.objectBytes.get(fileKey) ?? new Uint8Array(0);
+  },
   deleteObject: async () => undefined,
 }));
 
@@ -127,6 +134,8 @@ beforeEach(() => {
   routeState.viewerSession = null;
   routeState.sessionReads = 0;
   routeState.r2Available = true;
+  routeState.storageFails = false;
+  routeState.headReadLengths.length = 0;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -157,8 +166,8 @@ const houseWorkspaceIdOf = async (tx: Database): Promise<string> => {
 };
 
 // Planted directly: a published hosted competition and the owner who runs its workspace, who is
-// staged as the acting account.
-const stageHostedCompetition = async (tx: Database): Promise<string> => {
+// staged as the acting account. A caller may give the competition's id, as the seed scripts do.
+const stageHostedCompetition = async (tx: Database, competitionId?: string): Promise<string> => {
   const suffix = freshPart();
   const [owner] = await tx
     .insert(schema.users)
@@ -187,6 +196,7 @@ const stageHostedCompetition = async (tx: Database): Promise<string> => {
   const [competition] = await tx
     .insert(schema.competitions)
     .values({
+      ...(competitionId === undefined ? {} : { id: competitionId }),
       institutionId: institution.id,
       slug: `hosted-share-${suffix}`,
       title: "Lomba hosted",
@@ -376,6 +386,7 @@ const expectNotFoundWithNoBody = async (response: Response): Promise<void> => {
 const getPoster = async (competitionId: string, imageId: string): Promise<Response> => {
   routeState.presignGet.mockClear();
   routeState.sessionReads = 0;
+  routeState.headReadLengths.length = 0;
   return posterRoute(
     new Request(`http://localhost/api/v1/competitions/${competitionId}/poster/${imageId}`),
     { params: Promise.resolve({ competitionId, imageId }) },
@@ -411,6 +422,8 @@ const expectPosterOpened = async (
   expect(response.status).toBe(302);
   expect(response.headers.get("Location")).toBe(`https://r2.test/get/${r2Key}?signed=1`);
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  // Only the signature is read, never the whole poster.
+  expect(routeState.headReadLengths).toEqual([16]);
   expect(routeState.presignGet.mock.calls).toEqual([
     [
       r2Key,
@@ -927,6 +940,54 @@ describeDb("the poster route of a hosted competition (real database)", () => {
       routeState.r2Available = false;
 
       await expectPosterRefused(await getPoster(competitionId, imageId));
+    });
+  });
+
+  it("answers 500 with no caching when storage fails, and opens the poster while it works", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      routeState.storageFails = true;
+      const failed = await getPoster(competitionId, imageId);
+
+      expect(failed.status).toBe(500);
+      expect(failed.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(routeState.presignGet).not.toHaveBeenCalled();
+    });
+  });
+
+  it("opens the poster of a hosted competition whose id is not a uuid, as seeded ones are", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx, `seed-comp-poster-${freshPart()}`);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+    });
+  });
+
+  it("refuses an id that is no id and an uppercase copy of a real id, and opens under the real ids", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      await expectPosterRefused(await getPoster(competitionId, "bukan-id"));
+      await expectPosterRefused(await getPoster(competitionId, imageId.toUpperCase()));
+      await expectPosterRefused(await getPoster(competitionId.toUpperCase(), imageId));
+    });
+  });
+
+  // The NUL requests come last: one that reached the database would end the test's transaction.
+  it("refuses an id holding a NUL before any read, and opens the poster under the real ids", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      const imageId = await attachHostedPoster(competitionId, await coloredPng(1200, 1500));
+      await expectPosterOpened(await getPoster(competitionId, imageId), imageId, PNG_OPENED);
+
+      await expectPosterRefused(await getPoster(competitionId, `${imageId}\u0000`));
+      await expectPosterRefused(await getPoster(`${competitionId}\u0000`, imageId));
     });
   });
 });

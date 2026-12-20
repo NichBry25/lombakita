@@ -4,6 +4,7 @@ import {
   findPublicPoster,
   signPosterViewAddress,
 } from "@/server/competitions/competition-poster-view";
+import { hasLineBreakOrControlCharacter } from "@/server/reposts/repost-link-key";
 import { fullRepostViewerOf } from "@/server/reposts/repost-viewer";
 
 type RouteParams = { params: Promise<{ competitionId: string; imageId: string }> };
@@ -24,6 +25,11 @@ const posterNotFound = (): Response =>
 export async function GET(_request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const { competitionId, imageId } = await params;
+    // Postgres text cannot hold a NUL, so such an id would fail the read instead of finding
+    // nothing. A real id holds no control character, uuid or not.
+    if (hasLineBreakOrControlCharacter(competitionId) || hasLineBreakOrControlCharacter(imageId)) {
+      return posterNotFound();
+    }
     const poster = await findPublicPoster(competitionId, imageId);
     if (poster === null) return posterNotFound();
     if (poster.channel !== "hosted") {
@@ -37,6 +43,8 @@ export async function GET(_request: Request, { params }: RouteParams): Promise<R
       headers: { Location: address, "Cache-Control": "private, no-store" },
     });
   } catch (error) {
-    return toAccessDeniedResponse(error);
+    const response = toAccessDeniedResponse(error);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 }
