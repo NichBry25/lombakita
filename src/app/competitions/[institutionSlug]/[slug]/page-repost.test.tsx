@@ -538,7 +538,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     "Kontak",
     "Batas pengumpulan karya",
   ];
-  const ABSENT_LABELS = ["Deskripsi", "Hadiah juara 1", "Daftar di situs penyelenggara"];
+  const ABSENT_LABELS = ["Deskripsi", "Hadiah juara 1", "Daftar di Penyelenggara"];
 
   // The competition read is shared with the full page, so the description and the guidebook link
   // do reach the page function. The other values prove only that the full read is not rendered.
@@ -769,13 +769,14 @@ describe("the way out of a repost page", () => {
   it("leaves for the organiser's registration in a new tab", async () => {
     const html = await renderPage();
 
-    const tags = anchorTagsNamed(html, "Daftar di situs penyelenggara");
+    const tags = anchorTagsNamed(html, "Daftar di Penyelenggara");
     expect(tags).toHaveLength(2);
     for (const tag of tags) {
       expect(tag).toContain(`href="${REGISTRATION_URL}"`);
       expect(tag).toContain('target="_blank"');
       expect(tag).toContain('rel="noopener noreferrer"');
     }
+    expect(html).not.toContain("Daftar di situs penyelenggara");
   });
 
   it("says the register link is not there while a repost with no link is open", async () => {
@@ -783,7 +784,7 @@ describe("the way out of a repost page", () => {
 
     const html = await renderPage();
 
-    expect(anchorTagsNamed(html, "Daftar di situs penyelenggara")).toHaveLength(0);
+    expect(anchorTagsNamed(html, "Daftar di Penyelenggara")).toHaveLength(0);
     expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(false);
     expect(html).toContain(NO_LINK_LINE);
   });
@@ -797,7 +798,7 @@ describe("the way out of a repost page", () => {
 
     const html = await renderPage();
 
-    expect(anchorTagsNamed(html, "Daftar di situs penyelenggara")).toHaveLength(0);
+    expect(anchorTagsNamed(html, "Daftar di Penyelenggara")).toHaveLength(0);
     expect(html).toContain("Pendaftaran ditutup");
   });
 
@@ -876,6 +877,16 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
     expect(html).toContain('alt="Poster Lomba Uji Cabang 1"');
     expect(mocks.tintArguments).toEqual(["/api/v1/competitions/competition-1/share-image/image-1"]);
     expect(html).not.toContain("blurred-poster");
+  });
+
+  it("opens the poster whole in a new tab through the poster route", async () => {
+    const html = await renderPage();
+
+    const tags = html.match(/<a [^>]*aria-label="Lihat poster"[^>]*>/g) ?? [];
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toContain('href="/api/v1/competitions/competition-1/poster/image-1"');
+    expect(tags[0]).toContain('target="_blank"');
+    expect(tags[0]).toContain('rel="noopener noreferrer"');
   });
 
   it("lays out the body and the side card as a hosted lomba", async () => {
@@ -1093,7 +1104,7 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
     const html = await renderPage();
 
     expect(html).toContain("register-sticky-bar");
-    const tags = anchorTagsNamed(html, "Daftar di situs penyelenggara");
+    const tags = anchorTagsNamed(html, "Daftar di Penyelenggara");
     expect(tags).toHaveLength(2);
     for (const tag of tags) {
       expect(tag).toContain(`href="${REGISTRATION_URL}"`);
@@ -1330,6 +1341,7 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
     expect(html).toContain(`src="${BLURRED_POSTER}"`);
     expect(html).toContain('alt="Poster Lomba Uji Cabang, disamarkan sampai Anda masuk"');
     expect(html).not.toContain('aria-label="Lihat poster"');
+    expect(html).not.toContain("/api/v1/competitions/competition-1/poster/");
     expect(mocks.tintArguments).toEqual([BLURRED_POSTER]);
     const registerTags = anchorTagsNamed(html, "Masuk untuk mendaftar");
     expect(registerTags).toHaveLength(1);

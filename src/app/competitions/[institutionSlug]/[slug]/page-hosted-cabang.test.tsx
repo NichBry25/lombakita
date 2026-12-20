@@ -772,4 +772,22 @@ describe("the hero band of a hosted competition's page", () => {
       previousIndex = index;
     }
   });
+
+  it("opens the hosted poster whole in a new tab through the poster route", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      images: [{ id: "image-9", position: 0, previewUrl: "https://files.test/hosted.png" }],
+    });
+    mocks.session.mockResolvedValueOnce(null);
+    const element = await CompetitionDetailPage({
+      params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-uji" }),
+    });
+    const html = renderToStaticMarkup(<UIPrimitivesProvider>{element}</UIPrimitivesProvider>);
+
+    const tags = html.match(/<a [^>]*aria-label="Lihat poster"[^>]*>/g) ?? [];
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toContain('href="/api/v1/competitions/competition-1/poster/image-9"');
+    expect(tags[0]).toContain('target="_blank"');
+    expect(tags[0]).toContain('rel="noopener noreferrer"');
+  });
 });

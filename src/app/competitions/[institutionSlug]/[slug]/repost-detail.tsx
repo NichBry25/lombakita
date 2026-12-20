@@ -55,7 +55,7 @@ function RegistrationAction({
       size="lg"
       fullWidth
     >
-      Daftar di situs penyelenggara
+      Daftar di Penyelenggara
       <Icon name="arrow-right" size="md" />
     </ButtonLink>
   );
