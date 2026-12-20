@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { ButtonLink } from "@/components/ui";
 import { AuthEntry } from "@/components/auth/auth-entry";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
@@ -9,6 +10,7 @@ import { resolveClaimInviteEmailByToken } from "@/server/invitations/invite-reso
 import { getDb } from "@/server/db/client";
 import { sameSiteReturnPathOr } from "@/lib/session/return-path";
 import { SIGN_IN_CHOSEN_PARAM } from "@/lib/auth/signInLinkOf";
+import { isInAppBrowserUserAgent } from "@/lib/auth/in-app-browser";
 import { serverEnv } from "@/config/env.server";
 import { GOOGLE_EMAIL_UNVERIFIED_MESSAGE } from "@/lib/errors/error-copy";
 
@@ -125,11 +127,15 @@ export default async function LoginPage(props: {
   const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/" && !choseToSignIn;
   const reasonLine = sentHereFromAnotherPage ? SIGN_IN_REASON_LINE : undefined;
 
+  const requestHeaders = await headers();
+  const inAppBrowser = isInAppBrowserUserAgent(requestHeaders.get("user-agent"));
+
   return (
     <AuthPageFrame>
       <div className="stack-md">
         <AuthEntry
-          googleEnabled={isGoogleAuthConfigured}
+          googleEnabled={isGoogleAuthConfigured && !inAppBrowser}
+          inAppBrowserNotice={isGoogleAuthConfigured && inAppBrowser}
           verificationEnabled={isEmailAuthConfigured}
           callbackUrl={callbackUrl}
           reasonLine={reasonLine}

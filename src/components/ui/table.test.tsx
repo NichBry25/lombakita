@@ -344,3 +344,23 @@ describe("TableDataList", () => {
     expect(screen.getByText("Tidak ada")).toBeTruthy();
   });
 });
+
+describe("Table empty cells", () => {
+  it("marks a cell empty when its content renders nothing", () => {
+    const activityColumns: readonly TableColumn[] = [
+      { key: "name", header: "Lomba", kind: "name" },
+      { key: "activity", header: "Aktivitas terkini" },
+    ];
+    render(
+      <Table
+        label="Lomba"
+        columns={activityColumns}
+        rows={[{ key: "a", cells: { name: "Lomba Esai", activity: null } }]}
+        stacked
+      />,
+    );
+
+    const cell = document.querySelector('td[data-label="Aktivitas terkini"]');
+    expect(cell?.getAttribute("data-empty")).toBe("true");
+  });
+});

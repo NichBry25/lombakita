@@ -219,3 +219,12 @@ describe("the news of a registration", () => {
     expect(screen.queryByText(/pembaruan/)).toBeNull();
   });
 });
+
+describe("the activity cell of the registrations table", () => {
+  it("carries data-empty when the registration has no activity", () => {
+    renderTable([rowFixture({ activity: null })]);
+
+    const cell = document.querySelector('td[data-label="Aktivitas terkini"]');
+    expect(cell?.getAttribute("data-empty")).toBe("true");
+  });
+});

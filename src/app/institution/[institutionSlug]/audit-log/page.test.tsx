@@ -19,7 +19,12 @@ const {
   mockListAuditLogPage: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/institution/seed-academy/audit-log",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
@@ -60,5 +65,27 @@ describe("the audit log page", () => {
       "Riwayat perubahan penting untuk Seed Academy, diurutkan dari yang terbaru.",
     );
     expect(html).not.toContain("untuk seed-academy");
+  });
+});
+
+describe("the audit log table on a phone", () => {
+  it("shows the audit log as cards on a phone", async () => {
+    mockListAuditLogPage.mockResolvedValue({
+      rows: [
+        {
+          id: "event-1",
+          eventType: "institution.updated",
+          actorName: "Rina",
+          metadata: {},
+          createdAt: new Date("2026-12-10T03:30:00.000Z"),
+          participantRemoval: null,
+        },
+      ],
+      total: 1,
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain('class="ui-table-frame" data-stacked="true"');
   });
 });

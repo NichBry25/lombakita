@@ -52,6 +52,54 @@ const rangeLabelOf = (firstDay: number, lastDay: number): string => {
   return `${dayMonthFormat.format(first)} – ${dayMonthFormat.format(last)} ${monthYearFormat.format(last).split(" ").pop()}`;
 };
 
+const dayLabelOf = (day: number): string =>
+  `${wibWeekdayName(day).slice(0, 3)} ${dayMonthFormat.format(momentOfDay(day))}`;
+
+// The phone view: the days of the window that hold a deadline, each with its deadlines.
+function DeadlineDayList({
+  deadlines,
+  days,
+  todayDay,
+  now,
+}: {
+  deadlines: TimelineDeadline[];
+  days: number[];
+  todayDay: number;
+  now: Date;
+}) {
+  const daysWithDeadlines = days.filter((day) =>
+    deadlines.some((deadline) => wibDayNumber(new Date(deadline.date)) === day),
+  );
+  return (
+    <ol className="brand-band deadline-timeline-days" aria-label="Tenggat per hari">
+      {daysWithDeadlines.map((day) => (
+        <li key={day}>
+          <h3 className="deadline-timeline-day-heading">
+            {day === todayDay ? `Hari ini · ${dayLabelOf(day)}` : dayLabelOf(day)}
+          </h3>
+          <ul className="deadline-timeline-day-list">
+            {deadlines
+              .filter((deadline) => wibDayNumber(new Date(deadline.date)) === day)
+              .map((deadline, index) => (
+                <li key={`${deadline.kind}-${deadline.title}-${index}`} data-kind={deadline.kind}>
+                  <span className="deadline-timeline-title">{deadline.title}</span>
+                  <span
+                    className="deadline-timeline-countdown"
+                    data-near={
+                      isNearDeadline(daysFromToday(new Date(deadline.date), now)) || undefined
+                    }
+                  >
+                    {countdownLabelOf(daysFromToday(new Date(deadline.date), now))}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function TimelinePill({
   deadline,
   row,
@@ -144,7 +192,7 @@ export function DeadlineTimeline({
           />
         </div>
       </div>
-      {/* On a phone the strip keeps its width and scrolls sideways, so every day stays readable. */}
+      {/* Below 640px the strip is hidden and DeadlineDayList shows the same window, so no day needs sideways scrolling. */}
       <div className="deadline-timeline-scroll">
         <div
           className="brand-band deadline-timeline"
@@ -200,6 +248,7 @@ export function DeadlineTimeline({
           </ol>
         </div>
       </div>
+      <DeadlineDayList deadlines={inView} days={days} todayDay={todayDay} now={now} />
     </section>
   );
 }

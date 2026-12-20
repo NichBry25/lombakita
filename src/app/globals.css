@@ -17,11 +17,14 @@ html {
   min-width: var(--viewport-min);
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-height) + var(--space-4));
+  scroll-padding-bottom: calc(
+    var(--control-height-md) + var(--space-4) * 2 + env(safe-area-inset-bottom)
+  );
   background: var(--color-bg);
 }
 
 body {
-  min-height: 100vh;
+  min-height: 100svh;
   margin: var(--space-0);
   background: var(--color-bg);
   color: var(--color-ink);
@@ -67,8 +70,10 @@ a {
   text-underline-offset: var(--space-1);
 }
 
-a:hover {
-  color: var(--color-link-hover);
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    color: var(--color-link-hover);
+  }
 }
 
 h1,
@@ -170,7 +175,7 @@ svg {
 
 .site-layout {
   display: flex;
-  min-height: 100vh;
+  min-height: 100svh;
   flex-direction: column;
 }
 
@@ -344,8 +349,10 @@ svg {
   text-wrap: balance;
 }
 
-.record-row-title:hover {
-  color: var(--color-link);
+@media (hover: hover) and (pointer: fine) {
+  .record-row-title:hover {
+    color: var(--color-link);
+  }
 }
 
 .record-meta,
@@ -383,10 +390,12 @@ svg {
     transform var(--duration-card) var(--ease-primary);
 }
 
-.institution-card:hover {
-  border-color: var(--color-ink-faint);
-  box-shadow: var(--shadow-lg);
-  transform: translateY(var(--motion-lift-card));
+@media (hover: hover) and (pointer: fine) {
+  .institution-card:hover {
+    border-color: var(--color-ink-faint);
+    box-shadow: var(--shadow-lg);
+    transform: translateY(var(--motion-lift-card));
+  }
 }
 
 /* The name's link covers the whole card, so a press anywhere on the card opens the institution. */
@@ -511,11 +520,13 @@ svg {
     transform var(--duration-card) var(--ease-primary);
 }
 
-.hub-card:hover {
-  border-color: var(--color-ink-faint);
-  color: var(--color-ink);
-  box-shadow: var(--shadow-lg);
-  transform: translateY(var(--motion-lift-card));
+@media (hover: hover) and (pointer: fine) {
+  .hub-card:hover {
+    border-color: var(--color-ink-faint);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-lg);
+    transform: translateY(var(--motion-lift-card));
+  }
 }
 
 .hub-card h2,
@@ -540,9 +551,11 @@ svg {
   color: var(--color-action-ink);
 }
 
-.hub-card--action:hover {
-  background: var(--color-action-hover);
-  color: var(--color-action-ink);
+@media (hover: hover) and (pointer: fine) {
+  .hub-card--action:hover {
+    background: var(--color-action-hover);
+    color: var(--color-action-ink);
+  }
 }
 
 .hub-card--action h2,
@@ -657,8 +670,10 @@ svg {
   transition: background-color var(--duration-fast) var(--ease-primary);
 }
 
-.ui-link-card:has(.ui-link-card-title:hover) {
-  box-shadow: 0 0 0 var(--link-card-ring-width) var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .ui-link-card:has(.ui-link-card-title:hover) {
+    box-shadow: 0 0 0 var(--link-card-ring-width) var(--color-ink);
+  }
 }
 
 .ui-link-card:has(.ui-link-card-title:active) {
@@ -945,6 +960,47 @@ svg {
   }
 }
 
+/* ui-preferences section 16: a phone draws no blur. */
+@media (max-width: 640px) {
+  .glass-chrome {
+    background: var(--glass-chrome-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-focus {
+    background: var(--glass-focus-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-overlay {
+    background: var(--glass-overlay-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass-chrome {
+    background: var(--glass-chrome-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-focus {
+    background: var(--glass-focus-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .glass-overlay {
+    background: var(--glass-overlay-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 :where(.glass-chrome, .glass-focus, .glass-overlay)
   :where(.glass-chrome, .glass-focus, .glass-overlay) {
   background: var(--color-raised);
@@ -990,11 +1046,13 @@ svg {
   white-space: nowrap;
 }
 
-.primary-button:hover:not(:disabled),
-.action-chip:hover:not(:disabled) {
-  box-shadow: var(--shadow-md);
-  filter: brightness(1.03);
-  transform: translateY(var(--motion-lift-control));
+@media (hover: hover) and (pointer: fine) {
+  .primary-button:hover:not(:disabled),
+  .action-chip:hover:not(:disabled) {
+    box-shadow: var(--shadow-md);
+    filter: brightness(1.03);
+    transform: translateY(var(--motion-lift-control));
+  }
 }
 
 .primary-button:active:not(:disabled),
@@ -1039,9 +1097,14 @@ svg {
   color: var(--color-action-ink);
 }
 
-.ui-button[data-variant="primary"]:hover:not(:disabled):not([aria-disabled="true"]),
 .ui-button[data-variant="primary"]:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--color-action-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button[data-variant="primary"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-action-hover);
+  }
 }
 
 /*
@@ -1061,9 +1124,14 @@ svg {
   border-width: 1.5px;
 }
 
-.ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]),
 .ui-button[data-variant="outline"]:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--color-hover-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-hover-surface);
+  }
 }
 
 .ui-button[data-variant="link"] {
@@ -1084,8 +1152,10 @@ svg {
   text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
 }
 
-.action-chip:hover:not(:disabled) {
-  background: var(--color-inset);
+@media (hover: hover) and (pointer: fine) {
+  .action-chip:hover:not(:disabled) {
+    background: var(--color-inset);
+  }
 }
 
 /*
@@ -1098,8 +1168,10 @@ svg {
   color: var(--brand-paper);
 }
 
-.brand-band .ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: rgba(251, 246, 235, 0.16);
+@media (hover: hover) and (pointer: fine) {
+  .brand-band .ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: rgba(251, 246, 235, 0.16);
+  }
 }
 
 .brand-band .ui-button[data-variant="link"] {
@@ -1184,9 +1256,11 @@ svg {
     border-color var(--duration-fast) var(--ease-primary);
 }
 
-.sidebar-item-inactive:hover {
-  border-color: var(--color-line);
-  background: var(--color-inset);
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-item-inactive:hover {
+    border-color: var(--color-line);
+    background: var(--color-inset);
+  }
 }
 
 .sidebar-item-active {
@@ -1264,10 +1338,12 @@ svg {
   color: var(--color-ink-faint);
 }
 
-.form-input:hover:not(:disabled):not([readonly]),
-.form-select:hover:not(:disabled),
-.form-textarea:hover:not(:disabled):not([readonly]) {
-  box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .form-input:hover:not(:disabled):not([readonly]),
+  .form-select:hover:not(:disabled),
+  .form-textarea:hover:not(:disabled):not([readonly]) {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .form-input:focus-visible,
@@ -1493,12 +1569,18 @@ svg {
   font-weight: 600;
 }
 
+/* A link longer than the notice wraps inside it instead of running past the screen edge. */
 .feedback .ui-button[data-variant="link"] {
+  max-inline-size: 100%;
   min-height: var(--touch-target);
+  padding-block: var(--space-2);
   padding-inline: var(--space-0);
   color: inherit;
   font-size: var(--text-body);
   font-weight: 600;
+  line-height: var(--notice-line);
+  text-align: start;
+  white-space: normal;
 }
 
 /* A notice keeps its own fill in both themes, so text inside it takes the notice ink rather than the page's link and muted colours. */
@@ -1655,9 +1737,11 @@ a.status-badge::after {
   transform: translateY(-50%);
 }
 
-a.status-badge:hover {
-  color: var(--pill-ink, var(--tone-label-ink));
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  a.status-badge:hover {
+    color: var(--pill-ink, var(--tone-label-ink));
+    text-decoration: underline;
+  }
 }
 
 /* Table kit (Tabel). The frame is a Kartu surface with no shadow. A row is 48 px, or 64 px when it
@@ -2689,8 +2773,10 @@ a.ui-table-link,
   text-decoration: none;
 }
 
-.brand-lockup:hover {
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .brand-lockup:hover {
+    color: var(--color-ink);
+  }
 }
 
 /* The wordmark and the loading spinner share this box, so the swap moves nothing in the header. */
@@ -2751,9 +2837,11 @@ a.ui-table-link,
 }
 
 /* Hover never changes the weight, so the label does not jump. */
-.header-nav-link:hover {
-  background: var(--color-hover-surface);
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .header-nav-link:hover {
+    background: var(--color-hover-surface);
+    color: var(--color-ink);
+  }
 }
 
 .header-nav-link[aria-current="page"] {
@@ -2803,9 +2891,14 @@ button.header-nav-link {
   cursor: pointer;
 }
 
-button.header-nav-link:hover,
 button.header-nav-link[aria-expanded="true"] {
   background: var(--color-hover-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.header-nav-link:hover {
+    background: var(--color-hover-surface);
+  }
 }
 
 /* "Masuk" sits 20 px after the tools. Until the session is known the slot holds its width, and a
@@ -2911,8 +3004,10 @@ button.header-sheet-row {
   cursor: pointer;
 }
 
-.header-sheet-row:hover {
-  background: var(--color-hover-surface);
+@media (hover: hover) and (pointer: fine) {
+  .header-sheet-row:hover {
+    background: var(--color-hover-surface);
+  }
 }
 
 .header-sheet-row:focus-visible {
@@ -2988,8 +3083,10 @@ button.header-sheet-row {
   text-decoration: none;
 }
 
-.header-dashboard-menuitem:hover {
-  background: var(--color-hover-surface);
+@media (hover: hover) and (pointer: fine) {
+  .header-dashboard-menuitem:hover {
+    background: var(--color-hover-surface);
+  }
 }
 
 .header-dashboard-menuitem:focus-visible {
@@ -3052,6 +3149,17 @@ button.header-sheet-row {
   --icon-button-glyph: var(--space-4);
 }
 
+/* Drawn at 32 px, pressed over 44 px. ::after is the tooltip, so the band is ::before. */
+.column-filter .ui-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
 .column-filter-panel {
   position: fixed;
   z-index: var(--z-dropdown);
@@ -3099,9 +3207,14 @@ button.header-sheet-row {
   cursor: pointer;
 }
 
-.column-filter-option:hover,
 .column-filter-option[aria-pressed="true"] {
   background: var(--color-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .column-filter-option:hover {
+    background: var(--color-inset);
+  }
 }
 
 .column-filter-option[aria-pressed="true"] {
@@ -3475,10 +3588,12 @@ button.header-sheet-row {
     transform var(--duration-card) var(--ease-primary);
 }
 
-.home-search-entry:hover {
-  color: var(--color-ink);
-  box-shadow: var(--shadow-lg), var(--shadow-glass);
-  transform: translateY(var(--motion-lift-control));
+@media (hover: hover) and (pointer: fine) {
+  .home-search-entry:hover {
+    color: var(--color-ink);
+    box-shadow: var(--shadow-lg), var(--shadow-glass);
+    transform: translateY(var(--motion-lift-control));
+  }
 }
 
 .home-search-icon {
@@ -3681,9 +3796,11 @@ button.header-sheet-row {
 }
 
 /* A set chip keeps its dark fill on hover, so the paper text stays readable. */
-.action-chip[data-selected="true"]:hover:not(:disabled) {
-  border-color: var(--brand-palm-ink);
-  background: var(--brand-palm-ink);
+@media (hover: hover) and (pointer: fine) {
+  .action-chip[data-selected="true"]:hover:not(:disabled) {
+    border-color: var(--brand-palm-ink);
+    background: var(--brand-palm-ink);
+  }
 }
 
 /* The result count on its own line, and under it the desktop row. */
@@ -3783,9 +3900,11 @@ button.header-sheet-row {
   box-shadow: none;
 }
 
-.filter-toolbar-filters .filter-dropdown-trigger.filter-toolbar-pill:hover {
-  background: var(--color-action-hover);
-  box-shadow: none;
+@media (hover: hover) and (pointer: fine) {
+  .filter-toolbar-filters .filter-dropdown-trigger.filter-toolbar-pill:hover {
+    background: var(--color-action-hover);
+    box-shadow: none;
+  }
 }
 
 .filter-toolbar-filters .filter-dropdown-trigger.filter-toolbar-pill:active {
@@ -3803,10 +3922,15 @@ button.header-sheet-row {
   box-shadow: inset 0 0 0 1.5px var(--color-field-ring);
 }
 
-.filter-toolbar-sort .ui-icon-button:hover:not(:disabled),
 .filter-toolbar-sort .ui-icon-button[aria-expanded="true"],
 .filter-toolbar-sort .ui-icon-button[data-active="true"] {
   box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filter-toolbar-sort .ui-icon-button:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .filter-toolbar-sort .ui-icon-button[data-active="true"] {
@@ -3814,20 +3938,21 @@ button.header-sheet-row {
 }
 
 /* The button sits at the right end of the row, so its tooltip grows leftwards from the button's
-   right edge instead of overhanging the screen, and it steps aside while the menu is open under it. */
+   right edge instead of overhanging the screen. */
 .filter-toolbar-sort .ui-icon-button[data-tooltip]::after {
   inset-inline-start: auto;
   inset-inline-end: 0;
   transform: translateX(0) scale(0);
 }
 
-.filter-toolbar-sort .ui-icon-button[data-tooltip]:hover::after,
 .filter-toolbar-sort .ui-icon-button[data-tooltip]:focus-visible::after {
   transform: translateX(0) scale(1);
 }
 
-.filter-toolbar-sort .ui-icon-button[data-tooltip][aria-expanded="true"]::after {
-  opacity: 0;
+@media (hover: hover) and (pointer: fine) {
+  .filter-toolbar-sort .ui-icon-button[data-tooltip]:hover::after {
+    transform: translateX(0) scale(1);
+  }
 }
 
 .filter-toolbar-filters .filter-dropdown-trigger {
@@ -3886,9 +4011,14 @@ button.header-sheet-row {
     box-shadow var(--duration-fast) ease;
 }
 
-.filter-dropdown-trigger:hover,
 .filter-dropdown-trigger[aria-expanded="true"] {
   box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filter-dropdown-trigger:hover {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .filter-dropdown-trigger[data-active="true"] {
@@ -3940,8 +4070,10 @@ button.header-sheet-row {
   cursor: pointer;
 }
 
-.filter-dropdown-option:hover {
-  background: var(--color-hover-surface);
+@media (hover: hover) and (pointer: fine) {
+  .filter-dropdown-option:hover {
+    background: var(--color-hover-surface);
+  }
 }
 
 .filter-dropdown-option:focus-visible {
@@ -4047,8 +4179,10 @@ button.header-sheet-row {
   color: var(--color-action-ink);
 }
 
-.filter-phone-pill:hover:not(:disabled) {
-  background: var(--color-action-hover);
+@media (hover: hover) and (pointer: fine) {
+  .filter-phone-pill:hover:not(:disabled) {
+    background: var(--color-action-hover);
+  }
 }
 
 .filter-phone-pill .filter-count-badge,
@@ -4087,12 +4221,19 @@ button.header-sheet-row {
   display: none;
 }
 
-.filter-phone-row > .ui-icon-button[data-active="true"],
-.filter-phone-row
-  > .ui-icon-button[data-active="true"]:hover:not(:disabled):not([aria-disabled="true"]) {
+.filter-phone-row > .ui-icon-button[data-active="true"] {
   border-color: var(--brand-palm);
   background: var(--brand-palm);
   color: var(--brand-paper);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .filter-phone-row
+    > .ui-icon-button[data-active="true"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    border-color: var(--brand-palm);
+    background: var(--brand-palm);
+    color: var(--brand-paper);
+  }
 }
 
 /* 832px is the narrowest width at which the desktop row fits on one line. Below it the row gives
@@ -4276,9 +4417,14 @@ button.header-sheet-row {
   transition: box-shadow var(--duration-fast) var(--ease-primary);
 }
 
-.select-field-trigger:hover:not(:disabled),
 .select-field-trigger[aria-expanded="true"] {
   box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .select-field-trigger:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .select-field-trigger:focus-visible {
@@ -4349,8 +4495,10 @@ button.header-sheet-row {
   cursor: pointer;
 }
 
-.select-field-option:hover {
-  background: var(--color-hover-surface);
+@media (hover: hover) and (pointer: fine) {
+  .select-field-option:hover {
+    background: var(--color-hover-surface);
+  }
 }
 
 .select-field-option:focus-visible {
@@ -4434,8 +4582,10 @@ input.form-input[type="file"]::file-selector-button {
   transition: background-color var(--duration-fast) var(--ease-primary);
 }
 
-input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
-  background: var(--color-disabled-surface);
+@media (hover: hover) and (pointer: fine) {
+  input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
+    background: var(--color-disabled-surface);
+  }
 }
 
 /* ---- Icon-only button ---- */
@@ -4479,8 +4629,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   height: var(--icon-button-glyph);
 }
 
-.ui-icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--color-hover-surface);
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-hover-surface);
+  }
 }
 
 .ui-icon-button:active:not(:disabled):not([aria-disabled="true"]) {
@@ -4502,9 +4654,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-action-ink);
 }
 
-.ui-icon-button[data-variant="fill"]:hover:not(:disabled):not([aria-disabled="true"]),
 .ui-icon-button[data-variant="fill"]:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--color-action-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button[data-variant="fill"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-action-hover);
+  }
 }
 
 /* Anchors have no :disabled, and IconButtonLink is the only icon control that can be
@@ -4529,8 +4686,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--brand-paper);
 }
 
-.brand-band .ui-icon-button[data-variant="plain"]:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: rgba(251, 246, 235, 0.16);
+@media (hover: hover) and (pointer: fine) {
+  .brand-band
+    .ui-icon-button[data-variant="plain"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: rgba(251, 246, 235, 0.16);
+  }
 }
 
 .brand-band .ui-icon-button[data-tooltip]::after {
@@ -4574,7 +4734,6 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   transform: translateX(0) scale(0);
 }
 
-.ui-icon-button[data-tooltip]:hover::after,
 .ui-icon-button[data-tooltip]:focus-visible::after {
   opacity: 1;
   transform: translateX(-50%) scale(1);
@@ -4583,14 +4742,39 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     transform 0s 400ms;
 }
 
-.site-header .ui-icon-button[data-tooltip]:hover::after,
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button[data-tooltip]:hover::after {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+    transition:
+      opacity var(--duration-fast) var(--ease-primary) 400ms,
+      transform 0s 400ms;
+  }
+}
+
+/* A control that opens a menu or panel shows no tooltip over it while it is open. */
+.ui-icon-button[data-tooltip][aria-expanded="true"]::after {
+  opacity: 0;
+}
+
 .site-header .ui-icon-button[data-tooltip]:focus-visible::after {
   transform: translateX(0) scale(1);
 }
 
-.form-input-clear-wrap .ui-icon-button[data-tooltip]:hover::after,
+@media (hover: hover) and (pointer: fine) {
+  .site-header .ui-icon-button[data-tooltip]:hover::after {
+    transform: translateX(0) scale(1);
+  }
+}
+
 .form-input-clear-wrap .ui-icon-button[data-tooltip]:focus-visible::after {
   transform: translateX(0) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .form-input-clear-wrap .ui-icon-button[data-tooltip]:hover::after {
+    transform: translateX(0) scale(1);
+  }
 }
 
 /*
@@ -4677,9 +4861,21 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   transform: translateX(0) scale(0);
 }
 
-.form-action-bar .ui-icon-button[data-tooltip]:hover::after,
 .form-action-bar .ui-icon-button[data-tooltip]:focus-visible::after {
   transform: translateX(0) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .form-action-bar .ui-icon-button[data-tooltip]:hover::after {
+    transform: translateX(0) scale(1);
+  }
+}
+
+/* The large size is already taller than this, so it keeps its own height. */
+@media (max-width: 640px) {
+  .form-action-bar .ui-button:not([data-size="lg"]) {
+    min-block-size: var(--control-height-md);
+  }
 }
 
 /* The register bar floats over the page and its footer, so only the sticky bars need the room. */
@@ -4780,10 +4976,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     transform var(--duration-card) var(--ease-primary);
 }
 
-.competition-card:hover {
-  border-color: var(--color-ink-faint);
-  box-shadow: var(--shadow-lg);
-  transform: translateY(var(--motion-lift-card));
+@media (hover: hover) and (pointer: fine) {
+  .competition-card:hover {
+    border-color: var(--color-ink-faint);
+    box-shadow: var(--shadow-lg);
+    transform: translateY(var(--motion-lift-card));
+  }
 }
 
 .competition-cover,
@@ -5055,8 +5253,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   flex: none;
 }
 
-.competition-title-link:hover {
-  color: var(--color-link);
+@media (hover: hover) and (pointer: fine) {
+  .competition-title-link:hover {
+    color: var(--color-link);
+  }
 }
 
 .competition-organizer {
@@ -5280,9 +5480,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-underline-offset: var(--space-1);
 }
 
-.detail-organizer-link:hover {
-  color: var(--color-brand-ink);
-  text-decoration-thickness: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .detail-organizer-link:hover {
+    color: var(--color-brand-ink);
+    text-decoration-thickness: var(--border-strong);
+  }
 }
 
 .detail-organizer-mark {
@@ -6092,8 +6294,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.detail-review-upvote[data-pressable="true"]:hover {
-  border-color: var(--color-ink-soft);
+@media (hover: hover) and (pointer: fine) {
+  .detail-review-upvote[data-pressable="true"]:hover {
+    border-color: var(--color-ink-soft);
+  }
 }
 
 .detail-review-upvote[aria-pressed="true"] {
@@ -6431,7 +6635,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 .auth-page {
   display: grid;
   width: min(100%, var(--content-max));
-  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100svh - var(--header-height));
   grid-template-columns: minmax(0, var(--content-form));
   align-content: center;
   justify-content: center;
@@ -6541,13 +6745,20 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   box-shadow: none;
 }
 
-.auth-method-button:hover:not(:disabled) {
-  background: var(--color-hover-surface);
+@media (hover: hover) and (pointer: fine) {
+  .auth-method-button:hover:not(:disabled) {
+    background: var(--color-hover-surface);
+  }
 }
 
-.choice-card:hover:not(:disabled),
 .choice-card[aria-checked="true"] {
   box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .choice-card:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .choice-card[aria-checked="true"] {
@@ -7208,9 +7419,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 }
 
 /* Theme-aware hover: the shared icon-button hover tint is a fixed light mist. */
-.toast-close:hover:not(:disabled) {
-  background: color-mix(in srgb, currentcolor 12%, transparent);
-  color: inherit;
+@media (hover: hover) and (pointer: fine) {
+  .toast-close:hover:not(:disabled) {
+    background: color-mix(in srgb, currentcolor 12%, transparent);
+    color: inherit;
+  }
 }
 
 /* Candidate actions and identity */
@@ -8028,8 +8241,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.pf-tag-remove:hover {
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .pf-tag-remove:hover {
+    color: var(--color-ink);
+  }
 }
 
 .pf-links {
@@ -8714,8 +8929,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.form-file::file-selector-button:hover {
-  border-color: var(--color-accent);
+@media (hover: hover) and (pointer: fine) {
+  .form-file::file-selector-button:hover {
+    border-color: var(--color-accent);
+  }
 }
 
 .audit-log-page {
@@ -9147,6 +9364,9 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 /* The same underline as a link-style button. */
 .contact-card-rows a {
+  display: inline-flex;
+  min-block-size: var(--touch-target);
+  align-items: center;
   color: var(--color-ink);
   overflow-wrap: anywhere;
   text-decoration: underline;
@@ -10076,9 +10296,12 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     filter var(--duration-fast) var(--ease-primary);
 }
 
-.pf-media-pick:is(:hover, :focus-visible):not(:disabled) > :is(.pf-media-avatar, .pf-media-banner) {
-  box-shadow: 0 0 0 var(--link-card-ring-width) var(--color-ink);
-  filter: brightness(0.92);
+@media (hover: hover) and (pointer: fine) {
+  .pf-media-pick:is(:hover, :focus-visible):not(:disabled)
+    > :is(.pf-media-avatar, .pf-media-banner) {
+    box-shadow: 0 0 0 var(--link-card-ring-width) var(--color-ink);
+    filter: brightness(0.92);
+  }
 }
 
 .pf-media-pick:focus-visible {
@@ -10566,8 +10789,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-decoration: none;
 }
 
-.profile-link-row:hover .pf-entry-title {
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .profile-link-row:hover .pf-entry-title {
+    text-decoration: underline;
+  }
 }
 
 @media (max-width: 56rem) {
@@ -11279,9 +11504,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.topic-picker-option[data-active="true"],
-.topic-picker-option:hover {
+.topic-picker-option[data-active="true"] {
   background: var(--color-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .topic-picker-option:hover {
+    background: var(--color-inset);
+  }
 }
 
 .topic-picker-option[aria-disabled="true"] {
@@ -11408,9 +11638,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.search-suggest-option[data-active="true"],
-.search-suggest-option:hover {
+.search-suggest-option[data-active="true"] {
   background: var(--color-inset);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search-suggest-option:hover {
+    background: var(--color-inset);
+  }
 }
 
 .search-suggest-kind {
@@ -12334,8 +12569,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   background: var(--color-surface);
 }
 
-.edit-bar-leave:hover .edit-bar-leave-mark {
-  border-color: var(--color-ink-faint);
+@media (hover: hover) and (pointer: fine) {
+  .edit-bar-leave:hover .edit-bar-leave-mark {
+    border-color: var(--color-ink-faint);
+  }
 }
 
 /* ⓘ beside a label or heading, its words in a bubble above it. */
@@ -12368,9 +12605,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   inset: calc((var(--space-6) - var(--touch-target)) / 2);
 }
 
-.info-hint-button:hover,
 .info-hint[data-open="true"] .info-hint-button {
   color: var(--color-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .info-hint-button:hover {
+    color: var(--color-ink);
+  }
 }
 
 .info-hint[data-tone="warning"] .info-hint-button {
@@ -12440,6 +12682,14 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     display: none;
   }
 
+  /* The 28 px number stays as drawn, and the link around it grows to 44 px. */
+  .competition-edit-nav[data-kind="steps"] .competition-edit-nav-step {
+    min-block-size: var(--touch-target);
+    min-inline-size: var(--touch-target);
+    align-items: center;
+    justify-content: center;
+  }
+
   .competition-edit-nav > :is(ol, ul) > li:not([data-state="current"]) .competition-edit-nav-label {
     position: absolute;
     width: 1px;
@@ -12479,6 +12729,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 @media (max-width: 640px) {
   .tile-header-row {
     align-items: flex-start;
+  }
+
+  /* Wrapped chips sit one 44 px press area apart, so two remove buttons never overlap. */
+  .topic-picker-entry {
+    row-gap: calc(var(--touch-target) - var(--pill-height));
   }
 
   .competition-form-page[data-layout="steps"] .competition-edit-content .content-section,
@@ -12545,8 +12800,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     box-shadow var(--duration-fast) var(--ease-primary);
 }
 
-.checkbox-field input:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .checkbox-field input:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .checkbox-field input:checked {
@@ -12622,8 +12879,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.tag-choice-chip:hover {
-  box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .tag-choice-chip:hover {
+    box-shadow: inset 0 0 0 var(--border-strong) var(--color-ink);
+  }
 }
 
 .tag-choice-chip:has(input:checked) {
@@ -12728,8 +12987,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   transform: translateX(-50%);
 }
 
-.ui-tab:hover {
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .ui-tab:hover {
+    color: var(--color-ink);
+  }
 }
 
 .ui-tab[aria-selected="true"] {
@@ -13394,9 +13655,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-decoration: none;
 }
 
-.admin-nav-links a:hover {
-  background: var(--color-inset);
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .admin-nav-links a:hover {
+    background: var(--color-inset);
+    color: var(--color-ink);
+  }
 }
 
 .admin-page {
@@ -14083,6 +14346,44 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-decoration: none;
 }
 
+/* The phone view of the same deadlines: one item per day. It replaces the strip below 640px. */
+.deadline-timeline-days {
+  display: none;
+  margin: var(--space-0);
+  padding: var(--space-4);
+  border-radius: var(--radius-feature);
+  color: var(--brand-paper);
+  list-style: none;
+  gap: var(--space-4);
+}
+
+.deadline-timeline-day-heading {
+  margin: var(--space-0) var(--space-0) var(--space-2);
+  color: var(--brand-mist);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.deadline-timeline-day-list {
+  display: grid;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.deadline-timeline-day-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-body-sm);
+}
+
+.deadline-timeline-day-list li[data-kind="event_starts"] .deadline-timeline-countdown {
+  color: var(--brand-peach);
+}
+
 /* Pendaftaranmu */
 .registration-table {
   display: grid;
@@ -14268,8 +14569,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
-.registration-table-page-size .select-field-trigger:hover {
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .registration-table-page-size .select-field-trigger:hover {
+    color: var(--color-ink);
+  }
 }
 
 .registration-table-page-size .select-field-chevron {
@@ -14323,9 +14626,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   text-decoration: none;
 }
 
-.saved-card-link:hover {
-  border-color: var(--color-ink);
-  color: var(--color-ink);
+@media (hover: hover) and (pointer: fine) {
+  .saved-card-link:hover {
+    border-color: var(--color-ink);
+    color: var(--color-ink);
+  }
 }
 
 .saved-card-text {
@@ -14333,6 +14638,32 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   min-width: 0;
   justify-items: start;
   gap: var(--space-1);
+}
+
+/* The title link covers the whole card, and any other control in the card sits above that layer. */
+.saved-card {
+  position: relative;
+}
+
+.saved-card .record-row-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.saved-card .record-row-title:focus-visible {
+  outline: none;
+}
+
+.saved-card:has(.record-row-title:focus-visible) {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+.saved-card :is(a, button):not(.record-row-title) {
+  position: relative;
+  z-index: var(--z-content);
 }
 
 .saved-card-title {
@@ -14524,7 +14855,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
 /* Closing sweep: system, loading, and diagnostic states */
 .system-state-page {
-  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100svh - var(--header-height));
   align-content: center;
 }
 
@@ -14626,8 +14957,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   cursor: pointer;
 }
 
-.mfa-recovery-link:hover {
-  color: var(--color-link-hover);
+@media (hover: hover) and (pointer: fine) {
+  .mfa-recovery-link:hover {
+    color: var(--color-link-hover);
+  }
 }
 
 /* The key and its copy control on one line, so the control belongs to the value it copies rather
@@ -14725,7 +15058,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
  * stops its tick so nothing animates off-screen.
  */
 @media (max-width: 1199px) {
-  .home-memphis {
+  .home-memphis:not(.detail-poster-art) {
     display: none;
   }
 }
@@ -14745,7 +15078,7 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     inset-block-start: 100%;
     inset-inline: var(--space-0);
     display: block;
-    block-size: 100vh;
+    block-size: 100dvh;
     background: var(--overlay-scrim);
   }
 
@@ -14891,6 +15224,26 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
 
   .admin-nav {
     width: calc(100% - (var(--page-padding-mobile) * 2));
+  }
+
+  /* The staff menu is one row that scrolls sideways. The faded end edge shows that more links wait. */
+  .admin-nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
+  }
+
+  .admin-nav-links::-webkit-scrollbar {
+    display: none;
+  }
+
+  .admin-nav-links a {
+    flex: none;
+    min-height: var(--touch-target);
+    scroll-snap-align: start;
+    white-space: nowrap;
   }
 
   .page-shell {
@@ -15080,7 +15433,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   }
 
   .deadline-timeline-scroll {
-    overflow-x: auto;
+    display: none;
+  }
+
+  .deadline-timeline-days {
+    display: grid;
   }
 
   /* A registration card on a phone: the name on its own line, the facts, then the two links. */
@@ -15305,13 +15662,15 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     transform: none;
   }
 
-  .ui-button:hover,
-  .primary-button:hover,
-  .action-chip:hover,
-  .competition-card:hover,
-  .hub-card:hover,
-  .home-search-entry:hover {
-    transform: none;
+  @media (hover: hover) and (pointer: fine) {
+    .ui-button:hover,
+    .primary-button:hover,
+    .action-chip:hover,
+    .competition-card:hover,
+    .hub-card:hover,
+    .home-search-entry:hover {
+      transform: none;
+    }
   }
 }
 
@@ -15444,8 +15803,10 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
     border-color var(--duration-fast) var(--ease-primary);
 }
 
-.add-competition-choice:hover {
-  border-color: var(--color-ink-faint);
+@media (hover: hover) and (pointer: fine) {
+  .add-competition-choice:hover {
+    border-color: var(--color-ink-faint);
+  }
 }
 
 .add-competition-choice:focus-visible {
@@ -15459,9 +15820,11 @@ input.form-input[type="file"]:hover:not(:disabled)::file-selector-button {
   color: var(--color-action-ink);
 }
 
-.add-competition-choice[data-tone="action"]:hover {
-  border-color: var(--color-action-hover);
-  background: var(--color-action-hover);
+@media (hover: hover) and (pointer: fine) {
+  .add-competition-choice[data-tone="action"]:hover {
+    border-color: var(--color-action-hover);
+    background: var(--color-action-hover);
+  }
 }
 
 .add-competition-choice-top {

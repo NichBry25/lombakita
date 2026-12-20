@@ -483,3 +483,23 @@ describe("the reason line of the sign-in page", () => {
     expect(screen.queryByText(REASON_SENTENCE)).toBeNull();
   });
 });
+
+describe("the in-app browser note of the sign-in page", () => {
+  const IN_APP_NOTE =
+    "Masuk dengan Google tidak bisa dipakai di dalam aplikasi ini. Masuk dengan email dan password, atau buka halaman ini di browser lewat menu aplikasi.";
+
+  it("shows the in-app note under the heading when asked", () => {
+    const { container } = render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <AuthEntry googleEnabled={false} verificationEnabled inAppBrowserNotice />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+
+    const header = container.querySelector(".auth-entry-header");
+
+    expect(header?.textContent).toContain(IN_APP_NOTE);
+    expect(screen.queryByRole("button", { name: /Lanjut dengan Google/ })).toBeNull();
+  });
+});

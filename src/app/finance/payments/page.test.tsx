@@ -59,3 +59,13 @@ describe("the finance payments list", () => {
     expect(toneOf("Ditolak")).toBe("cancelled");
   });
 });
+
+describe("the finance payments table on a phone", () => {
+  it("shows the payments table as cards on a phone", async () => {
+    mockLoadDisputePayments.mockResolvedValue([paymentOf({})]);
+
+    const markup = await renderPage();
+
+    expect(markup).toContain('class="ui-table-frame" data-stacked="true"');
+  });
+});

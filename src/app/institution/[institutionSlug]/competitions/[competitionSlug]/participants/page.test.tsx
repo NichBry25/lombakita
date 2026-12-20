@@ -604,3 +604,18 @@ describe("the organizer participants page per cabang", () => {
     expect(html).not.toContain("/payments");
   });
 });
+
+describe("the participants table on a phone", () => {
+  it("shows the participants as cards on a phone", async () => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+    mockListCompetitionParticipants.mockResolvedValue({
+      participants: [participantOf({ registrationId: "reg-1" })],
+      counts: { total: 1, confirmed: 0, cancelled: 1, removed: 0, withSubmissions: 0 },
+      pagination: { page: 1, totalPages: 1, totalCount: 1 },
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain('class="ui-table-frame" data-stacked="true"');
+  });
+});

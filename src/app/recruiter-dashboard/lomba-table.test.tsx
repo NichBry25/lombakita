@@ -138,3 +138,12 @@ describe("the Lomba Anda table", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 });
+
+describe("the activity cell of the Lomba Anda table", () => {
+  it("carries data-empty when the lomba has no activity", () => {
+    renderTable([rowFixture({ title: "Lomba Sepi", activity: null })]);
+
+    const cell = document.querySelector('td[data-label="Aktivitas terkini"]');
+    expect(cell?.getAttribute("data-empty")).toBe("true");
+  });
+});

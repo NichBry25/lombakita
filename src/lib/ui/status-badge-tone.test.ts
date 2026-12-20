@@ -142,7 +142,8 @@ describe("the .form-field rule", () => {
 });
 
 const findRuleBody = (selector: string): string | null => {
-  const ruleStart = CSS.indexOf(`\n${selector} {`);
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const ruleStart = CSS.search(new RegExp(`\\n[ ]*${escapedSelector} \\{`));
   if (ruleStart === -1) return null;
   const bodyStart = CSS.indexOf("{", ruleStart);
   const bodyEnd = CSS.indexOf("}", bodyStart);

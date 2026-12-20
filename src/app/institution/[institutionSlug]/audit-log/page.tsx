@@ -148,6 +148,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
               <AuditTimeFilter path={path} filters={filters} />,
             )}
             rows={auditRows}
+            stacked
           />
         </section>
       )}

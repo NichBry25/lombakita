@@ -8,6 +8,7 @@ const { AuthEntry, resolveClaimInviteEmailByToken } = vi.hoisted(() => ({
   resolveClaimInviteEmailByToken: vi.fn(async () => "invitee@example.com"),
 }));
 
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/components/auth/auth-entry", () => ({ AuthEntry }));
 vi.mock("@/components/auth/oauth-role-picker", () => ({ OAuthRolePicker: () => null }));
 vi.mock("@/server/auth/auth.config", () => ({

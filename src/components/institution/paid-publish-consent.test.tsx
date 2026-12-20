@@ -255,4 +255,13 @@ describe("the fee consent at publish", () => {
     const checkbox = screen.getByRole("checkbox", { name: CONSENT_LABEL }) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
   });
+
+  it("shows the fee breakdown as cards on a phone", async () => {
+    stubFeeRoute(PC2_RULE);
+    renderConsent([FISIKA]);
+
+    await screen.findByRole("checkbox", { name: CONSENT_LABEL });
+
+    expect(document.querySelector(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
+  });
 });
