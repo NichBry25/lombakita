@@ -1,7 +1,8 @@
 import {
   textOrEmpty,
-  toCategoryValues,
   toContactValues,
+  toRepostCabangValues,
+  withOnlyCabangFollowingTitle,
 } from "@/components/reposts/repost-form-initial-values";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
@@ -50,7 +51,8 @@ export const proposalToFormValues = (
     proposed.contacts = proposal.contacts.map(toContactValues);
   }
   if (proposal.categories && proposal.categories.length > 0) {
-    proposed.categories = proposal.categories.map(toCategoryValues);
+    const proposedCabang = proposal.categories.map(toRepostCabangValues);
+    proposed.categories = withOnlyCabangFollowingTitle(proposedCabang, proposal.title ?? "");
   }
   return proposed;
 };

@@ -24,6 +24,7 @@ export const LINIMASA_LABELS = {
   eventStart: "Mulai lomba",
   eventEnd: "Akhir lomba",
   results: "Pengumuman hasil",
+  awarding: "Penganugerahan",
 } as const;
 
 type FixedDates = {

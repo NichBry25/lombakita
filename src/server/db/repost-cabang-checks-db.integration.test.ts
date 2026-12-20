@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { SQL, TransactionRollbackError, sql } from "drizzle-orm";
 import postgres from "postgres";
+import { COMPETITION_TOPIC_VALUES } from "@/lib/competitions/topics";
 import {
   findPostgresDriverError,
   type PostgresDriverError,
@@ -789,6 +790,83 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
 
       expect(audienceRows[0]!.audience).toBe("{sd,tk}");
       expect(topic.topic).toBe("creative_writing");
+    });
+  });
+
+  it("a cabang marked audience-not-stated holds no audience, and both flags start false", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const repost = await insertRow(tx, "competitions", draftRepost(institutionId));
+
+      const unmarked = await insertRow(tx, "competition_categories", categoryRow(repost.id, 0));
+      const markedBesideAudience = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "competition_categories",
+          categoryRow(repost.id, 1, {
+            audience_not_stated: true,
+            audience: audienceOf("umum"),
+          }),
+        ),
+      );
+      const markedWithNoAudience = await insertRow(
+        tx,
+        "competition_categories",
+        categoryRow(repost.id, 2, { audience_not_stated: true, topics_not_stated: true }),
+      );
+
+      expect(unmarked.audience_not_stated).toBe(false);
+      expect(unmarked.topics_not_stated).toBe(false);
+      expect(markedBesideAudience.code).toBe(CHECK_VIOLATION);
+      expect(markedBesideAudience.constraint).toBe(
+        "competition_categories_audience_not_stated_chk",
+      );
+      expect(markedWithNoAudience.audience).toBeNull();
+      expect(markedWithNoAudience.audience_not_stated).toBe(true);
+      expect(markedWithNoAudience.topics_not_stated).toBe(true);
+    });
+  });
+
+  it("only a repost holds an awards date", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const awardingAt = "2027-02-01T17:00:00.000Z";
+
+      const hosted = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "competitions",
+          hostedCompetition(institutionId, { awarding_at: awardingAt }),
+        ),
+      );
+      const repost = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, { awarding_at: awardingAt }),
+      );
+
+      expect(hosted.code).toBe(CHECK_VIOLATION);
+      expect(hosted.constraint).toBe("competitions_awarding_repost_only_chk");
+      expect(new Date(repost.awarding_at as string | Date).toISOString()).toBe(awardingAt);
+    });
+  });
+
+  it("the topic enum of the database holds the 32 values in the order of COMPETITION_TOPIC_VALUES", async () => {
+    await inRollback(async (tx) => {
+      const rows = await rowsOf(
+        tx,
+        sql`select e.enumlabel as label
+            from pg_enum e
+            join pg_type t on t.oid = e.enumtypid
+            where t.typname = 'competition_topic'
+            order by e.enumsortorder`,
+      );
+      const labels = rows.map((row) => String(row.label));
+
+      expect(labels).toEqual([...COMPETITION_TOPIC_VALUES]);
+      expect(labels.indexOf("poster")).toBe(labels.indexOf("performing_arts") - 1);
+      expect(labels.indexOf("health")).toBe(labels.indexOf("photography") - 1);
+      expect(labels.indexOf("video")).toBe(labels.indexOf("presentation") - 1);
     });
   });
 });

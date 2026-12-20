@@ -1,6 +1,11 @@
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
+import { separatorBefore } from "@/lib/text/indonesian-list";
 
 type RefusalPayload = {
   code: string | null;
@@ -16,6 +21,48 @@ export type Refusal = {
 };
 
 const REQUIRED_FIELD_MESSAGE = "Wajib diisi.";
+
+const INCOMPLETE_PUBLISH_CODE = "repost_publish_incomplete";
+
+const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
+
+const MAX_NAMED_FIELDS = 3;
+
+const isLabelKey = <Labels extends object>(
+  labels: Labels,
+  key: string,
+): key is Extract<keyof Labels, string> => Object.hasOwn(labels, key);
+
+/** The words that name one request key in the banner, or null for a key the form has no label for. */
+const fieldNameOf = (key: string, cabangCount: number): string | null => {
+  if (isLabelKey(REPOST_FIELD_LABELS, key)) return REPOST_FIELD_LABELS[key];
+  const match = CABANG_FIELD_KEY.exec(key);
+  const field = match?.[2];
+  if (match === null || field === undefined) return null;
+  if (!isLabelKey(REPOST_CATEGORY_FIELD_LABELS, field)) return null;
+  const label = REPOST_CATEGORY_FIELD_LABELS[field];
+  return cabangCount >= 2 ? `Cabang ${Number(match[1]) + 1} · ${label}` : label;
+};
+
+/** The server's sentence of an incomplete repost, then up to three of the fields it names, in its order. */
+const incompleteBannerOf = (
+  serverMessage: string,
+  fields: readonly string[],
+  cabangCount: number,
+): string => {
+  const names = fields
+    .map((key) => fieldNameOf(key, cabangCount))
+    .filter((name): name is string => name !== null);
+  if (names.length === 0) return serverMessage;
+  const lead = serverMessage.replace(/\.$/, "");
+  const shown = names.slice(0, MAX_NAMED_FIELDS);
+  const restCount = names.length - shown.length;
+  const listed = restCount > 0 ? [...shown, `${restCount} isian lain`] : shown;
+  const list = listed
+    .map((name, index) => `${separatorBefore(index, listed.length)}${name}`)
+    .join("");
+  return `${lead}: ${list}.`;
+};
 
 const REFUSAL_COPY: Partial<Record<string, string>> = {
   forbidden: "Anda tidak punya akses untuk mengubah repost ini.",
@@ -94,7 +141,7 @@ const readRefusalPayload = async (response: Response): Promise<RefusalPayload> =
 };
 
 const toFieldErrors = (payload: RefusalPayload, message: string): RepostFieldErrors => {
-  const isIncomplete = payload.code === "repost_publish_incomplete";
+  const isIncomplete = payload.code === INCOMPLETE_PUBLISH_CODE;
   const fieldMessage = isIncomplete ? REQUIRED_FIELD_MESSAGE : message;
   const errors: RepostFieldErrors = {};
   for (const field of payload.fields) errors[field] = fieldMessage;
@@ -102,14 +149,22 @@ const toFieldErrors = (payload: RefusalPayload, message: string): RepostFieldErr
 };
 
 /** Reads a refused response into the sentence to show and the fields it names. */
-export const toRefusal = async (response: Response, fallback: string): Promise<Refusal> => {
+export const toRefusal = async (
+  response: Response,
+  fallback: string,
+  // How many cabang the form holds, so a refused publish numbers the cabang it names.
+  cabangCount = 1,
+): Promise<Refusal> => {
   const payload = await readRefusalPayload(response);
   const serverMessage = payload.message ?? fallback;
   const message =
     waitMessageOf(payload.code, response) ??
     errorMessageFor(payload.code, REFUSAL_COPY, serverMessage);
   return {
-    message,
+    message:
+      payload.code === INCOMPLETE_PUBLISH_CODE
+        ? incompleteBannerOf(message, payload.fields, cabangCount)
+        : message,
     fieldErrors: toFieldErrors(payload, message),
     listingPath: payload.listingPath,
   };

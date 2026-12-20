@@ -128,6 +128,8 @@ const publishCommittedRepost = async (staffId: string): Promise<string> => {
           prizeFirstAmount: null,
           topics: ["design"],
           description: null,
+          audienceNotStated: false,
+          topicsNotStated: false,
         },
       ],
     },

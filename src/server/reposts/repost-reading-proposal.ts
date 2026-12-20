@@ -3,7 +3,11 @@ import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { isBody } from "@/server/reposts/repost-body-readers";
-import { readCategories, type RepostCategoryInput } from "@/server/reposts/repost-category-fields";
+import {
+  readCategories,
+  type RepostCabangInput,
+  type RepostCategoryInput,
+} from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
@@ -185,7 +189,7 @@ export const keepCabangFieldsThatPass = <Accepted>(
   return null;
 };
 
-export const keepAcceptedCabangFields = (body: JsonObject): RepostCategoryInput | null =>
+export const keepAcceptedCabangFields = (body: JsonObject): RepostCabangInput | null =>
   keepCabangFieldsThatPass(body, (candidate) => readCategories([candidate])[0] ?? null);
 
 export type ContactBody = { name: string; phone: string | null; roleLabel: string | null };

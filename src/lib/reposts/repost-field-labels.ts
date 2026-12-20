@@ -15,6 +15,7 @@ export const REPOST_FIELD_LABELS = {
   eventStartDate: "Acara mulai",
   eventEndDate: "Acara selesai",
   resultAnnouncementDate: "Pengumuman hasil",
+  awardingDate: "Penganugerahan",
   location: "Lokasi",
   locationCity: "Kota",
   description: "Deskripsi lomba",

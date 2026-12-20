@@ -717,6 +717,29 @@ describe("the hosted cabang editor with one cabang", () => {
     }).toEqual({ result: { ok: true }, sentTitle: COMPETITION_TITLE, sentId: "cat_1" });
   });
 
+  it("shows no Tidak disebut chip and sends no not-stated key", async () => {
+    const calls = stubRoutes([BIOLOGI]);
+    await mountEditor("user_owner", "Detail lomba");
+
+    expect(screen.queryByLabelText("Tidak disebut")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Tidak disebut" })).toBeNull();
+    fireEvent.change(
+      within(screen.getByRole("group", { name: "Detail lomba" })).getByLabelText(
+        /^Minimum peserta/,
+      ),
+      { target: { value: "7" } },
+    );
+    await saveCabangPart();
+
+    const [put] = putCalls(calls);
+    const body = JSON.parse(String(put?.init?.body)) as {
+      categories: Array<Record<string, unknown>>;
+    };
+    expect(body.categories[0]).toBeDefined();
+    expect(body.categories[0]).not.toHaveProperty("audienceNotStated");
+    expect(body.categories[0]).not.toHaveProperty("topicsNotStated");
+  });
+
   it("shows both cards with the first named as the competition when a second cabang is added", async () => {
     stubRoutes([BIOLOGI]);
     await mountEditor("user_owner", "Detail lomba");

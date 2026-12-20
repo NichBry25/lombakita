@@ -7,7 +7,7 @@ import { EMPTY_CHECK_NOTES, longDateOf } from "@/components/reposts/repost-readi
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import {
   EMPTY_REPOST_FORM_VALUES,
-  emptyCategory,
+  emptyRepostCabang,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import {
@@ -27,7 +27,7 @@ afterEach(cleanup);
 
 const currentValuesOf = (values: Partial<RepostFormValues> = {}): RepostFormValues => ({
   ...EMPTY_REPOST_FORM_VALUES,
-  categories: [emptyCategory()],
+  categories: [emptyRepostCabang()],
   ...values,
 });
 
@@ -135,6 +135,29 @@ const SOURCES_DIFFER_NOTE = "Perlu dicek: sumber berbeda";
 
 const rowCheckbox = (name: string | RegExp) => screen.getByRole("checkbox", { name });
 
+const proposalOfOneCabang = (): RepostInput => ({
+  categories: [
+    {
+      title: "Esai",
+      registrationEnd: null,
+      submissionDeadline: null,
+      audience: [],
+      mode: null,
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: null,
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+      audienceNotStated: false,
+      topicsNotStated: false,
+    },
+  ],
+});
+
 describe("the website line of the reading panel", () => {
   it("says why the page was not read, in the words of its reason", () => {
     renderPanel({
@@ -200,10 +223,12 @@ describe("the reading panel", () => {
           prizeFirstAmount: null,
           topics: [],
           description: null,
+          audienceNotStated: false,
+          topicsNotStated: false,
         },
       ],
     };
-    const typedCabang = { ...emptyCategory("Judul"), titleEdited: true };
+    const typedCabang = { ...emptyRepostCabang("Judul"), titleEdited: true };
 
     renderPanel({ proposal });
     expect((rowCheckbox("Detail lomba") as HTMLInputElement).checked).toBe(true);
@@ -212,6 +237,39 @@ describe("the reading panel", () => {
     renderPanel({ proposal, current: currentValuesOf({ categories: [typedCabang] }) });
     expect((rowCheckbox("Detail lomba") as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText("Mengganti isian sekarang")).toBeTruthy();
+  });
+
+  it("counts a ticked Tidak disebut as input and an unticked one as none", () => {
+    const proposal = proposalOfOneCabang();
+
+    renderPanel({ proposal, current: currentValuesOf({ categories: [emptyRepostCabang()] }) });
+    expect((rowCheckbox("Detail lomba") as HTMLInputElement).checked).toBe(true);
+    cleanup();
+
+    const withTickedChip = { ...emptyRepostCabang(), audienceNotStated: true };
+    renderPanel({ proposal, current: currentValuesOf({ categories: [withTickedChip] }) });
+    expect((rowCheckbox("Detail lomba") as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText("Mengganti isian sekarang")).toBeTruthy();
+  });
+
+  it("a Pakai gives the proposed cabang no flag the current cabang holds", () => {
+    const holdingFlag = {
+      ...emptyRepostCabang("Judul"),
+      titleEdited: true,
+      audienceNotStated: true,
+    };
+    const { onUse } = renderPanel({
+      proposal: proposalOfOneCabang(),
+      current: currentValuesOf({ categories: [holdingFlag] }),
+    });
+
+    fireEvent.click(rowCheckbox("Detail lomba"));
+    fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
+
+    const picked = onUse.mock.calls[0]?.[0] as Partial<RepostFormValues>;
+    const [pickedCabang] = picked.categories ?? [];
+    expect(pickedCabang?.audienceNotStated).toBe(false);
+    expect(pickedCabang?.topicsNotStated).toBe(false);
   });
 
   it("labels the categories row Detail lomba for one proposed cabang and counts several", () => {
@@ -230,6 +288,8 @@ describe("the reading panel", () => {
       prizeFirstAmount: null,
       topics: [],
       description: null,
+      audienceNotStated: false,
+      topicsNotStated: false,
     };
 
     renderPanel({ proposal: { categories: [cabang] } });
@@ -338,6 +398,8 @@ describe("the reading panel", () => {
             prizeFirstAmount: null,
             topics: [],
             description: null,
+            audienceNotStated: false,
+            topicsNotStated: false,
           },
         ],
       },
@@ -369,6 +431,8 @@ describe("the reading panel", () => {
             prizeFirstAmount: 2000000,
             topics: [],
             description: null,
+            audienceNotStated: false,
+            topicsNotStated: false,
           },
           {
             title: "Esai individu",
@@ -385,6 +449,8 @@ describe("the reading panel", () => {
             prizeFirstAmount: null,
             topics: [],
             description: null,
+            audienceNotStated: false,
+            topicsNotStated: false,
           },
         ],
       },
