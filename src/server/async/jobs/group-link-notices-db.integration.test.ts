@@ -11,7 +11,7 @@
 // marked where it is built.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, and, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -26,6 +26,7 @@ import {
   institutionPaymentInstructions,
   institutions,
   notifications,
+  pendingCabangEditNotices,
   teamMemberships,
   teams,
   users,
@@ -81,6 +82,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 const emailSpies = vi.hoisted(() => ({
   sendRegistrationConfirmedEmail: vi.fn(),
   sendPaymentOutcomeEmail: vi.fn(),
+  sendCompetitionEditedEmail: vi.fn(),
 }));
 
 vi.mock("@/server/notifications/notification-email", async (importOriginal) => ({
@@ -134,6 +136,10 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import {
+  processCompetitionEditedJob,
+  type CompetitionEditedJob,
+} from "@/server/async/jobs/competition-edited";
+import {
   processPaymentOutcomeJob,
   type PaymentOutcomeJob,
 } from "@/server/async/jobs/payment-outcome";
@@ -147,6 +153,9 @@ import {
   verifyManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { GroupLink } from "@/lib/competitions/group-links";
+import { replaceGroupLinksOfCabang } from "@/server/competitions/hosted-cabang-store";
+import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 beforeAll(() => {
@@ -428,10 +437,13 @@ const publishedFixture = async (tx: Database): Promise<Fixture> => {
   const competitionId = await createDraft(tx, host);
   const [first] = await getCategoriesOk(tx, host, competitionId);
   const saved = await putCategoriesOk(tx, host, competitionId, [
-    { id: first!.id, ...newCabang("Biologi", { groupLink: LINK_BIOLOGI }) },
+    {
+      id: first!.id,
+      ...newCabang("Biologi", { groupLinks: [{ url: LINK_BIOLOGI, description: null }] }),
+    },
     newCabang("Kimia"),
     newCabang("Ekonomi", {
-      groupLink: LINK_EKONOMI,
+      groupLinks: [{ url: LINK_EKONOMI, description: null }],
       feeState: "stated",
       feeWaves: [{ amount: 50_000, endsOn: null }],
     }),
@@ -452,20 +464,28 @@ const publishedFixture = async (tx: Database): Promise<Fixture> => {
   };
 };
 
-const changeLinkOfCabang = async (
+const saveGroupLinksOfCabang = async (
   tx: Database,
   fixture: Fixture,
   categoryId: string,
-  groupLink: string,
+  groupLinks: GroupLink[],
 ): Promise<void> => {
   const stored = await getCategoriesOk(tx, fixture.host, fixture.competitionId);
   await putCategoriesOk(
     tx,
     fixture.host,
     fixture.competitionId,
-    stored.map((cabang) => (cabang.id === categoryId ? { ...cabang, groupLink } : cabang)),
+    stored.map((cabang) => (cabang.id === categoryId ? { ...cabang, groupLinks } : cabang)),
   );
 };
+
+const changeLinkOfCabang = (
+  tx: Database,
+  fixture: Fixture,
+  categoryId: string,
+  groupLink: string,
+): Promise<void> =>
+  saveGroupLinksOfCabang(tx, fixture, categoryId, [{ url: groupLink, description: null }]);
 
 const paymentIdOf = async (tx: Database, registrationId: string): Promise<string> => {
   const [payment] = await tx
@@ -527,6 +547,18 @@ const runOutcomeJob = async (payload: PaymentOutcomePayload): Promise<void> => {
   } as unknown as PaymentOutcomeJob);
 };
 
+const runCompetitionEditedJob = async (input: {
+  competitionId: string;
+  categoryId: string;
+  changedFields: string[];
+}): Promise<void> => {
+  const oneMinuteAgo = Date.now() - 60_000;
+  await processCompetitionEditedJob({
+    id: "job-edited",
+    data: { ...input, epoch: oneMinuteAgo },
+  } as unknown as CompetitionEditedJob);
+};
+
 const inboxBodyOf = async (tx: Database, userId: string, type: string): Promise<string> => {
   const rows = await tx
     .select({ body: notifications.body })
@@ -536,16 +568,16 @@ const inboxBodyOf = async (tx: Database, userId: string, type: string): Promise<
   return rows[0]!.body;
 };
 
-const confirmationEmailGroupLink = (): unknown => {
+const confirmationEmailGroupLinks = (): unknown => {
   const [call] = emailSpies.sendRegistrationConfirmedEmail.mock.calls;
-  return (call![0] as { groupLink?: string | null }).groupLink;
+  return (call![0] as { groupLinks?: GroupLink[] }).groupLinks;
 };
 
 const outcomeEmailGroupLinks = (): Record<string, unknown> =>
   Object.fromEntries(
     emailSpies.sendPaymentOutcomeEmail.mock.calls.map(([input]) => [
       (input as { recipientId: string }).recipientId,
-      (input as { groupLink?: string | null }).groupLink,
+      (input as { groupLinks?: GroupLink[] }).groupLinks,
     ]),
   );
 
@@ -571,10 +603,10 @@ describe.skipIf(skipWithoutDatabase)("the registration confirmation and the grou
 
       expect({
         inbox: await inboxBodyOf(tx, registrant.id, "registration_confirmed"),
-        emailGroupLink: confirmationEmailGroupLink(),
+        emailGroupLinks: confirmationEmailGroupLinks(),
       }).toEqual({
         inbox: `${confirmationSentence(fixture.competitionTitle)} Gabung grup peserta: ${LINK_BIOLOGI}`,
-        emailGroupLink: LINK_BIOLOGI,
+        emailGroupLinks: [{ url: LINK_BIOLOGI, description: null }],
       });
     });
   });
@@ -589,10 +621,10 @@ describe.skipIf(skipWithoutDatabase)("the registration confirmation and the grou
 
       expect({
         inbox: await inboxBodyOf(tx, payer.id, "registration_confirmed"),
-        emailGroupLink: confirmationEmailGroupLink(),
+        emailGroupLinks: confirmationEmailGroupLinks(),
       }).toEqual({
         inbox: confirmationSentence(fixture.competitionTitle),
-        emailGroupLink: null,
+        emailGroupLinks: [],
       });
     });
   });
@@ -612,10 +644,10 @@ describe.skipIf(skipWithoutDatabase)("the registration confirmation and the grou
 
       expect({
         inbox: await inboxBodyOf(tx, registrant.id, "registration_confirmed"),
-        emailGroupLink: confirmationEmailGroupLink(),
+        emailGroupLinks: confirmationEmailGroupLinks(),
       }).toEqual({
         inbox: confirmationSentence(fixture.competitionTitle),
-        emailGroupLink: null,
+        emailGroupLinks: [],
       });
     });
   });
@@ -637,10 +669,10 @@ describe.skipIf(skipWithoutDatabase)("the registration confirmation and the grou
 
       expect({
         inbox: await inboxBodyOf(tx, registrant.id, "registration_confirmed"),
-        emailGroupLink: confirmationEmailGroupLink(),
+        emailGroupLinks: confirmationEmailGroupLinks(),
       }).toEqual({
         inbox: `${confirmationSentence(fixture.competitionTitle)} Gabung grup peserta: ${LINK_BIOLOGI_SECOND}`,
-        emailGroupLink: LINK_BIOLOGI_SECOND,
+        emailGroupLinks: [{ url: LINK_BIOLOGI_SECOND, description: null }],
       });
     });
   });
@@ -662,10 +694,10 @@ describe.skipIf(skipWithoutDatabase)("the registration confirmation and the grou
 
       expect({
         inbox: await inboxBodyOf(tx, registrant.id, "registration_confirmed"),
-        emailGroupLink: confirmationEmailGroupLink(),
+        emailGroupLinks: confirmationEmailGroupLinks(),
       }).toEqual({
         inbox: confirmationSentence(fixture.competitionTitle),
-        emailGroupLink: null,
+        emailGroupLinks: [],
       });
     });
   });
@@ -688,7 +720,7 @@ describe.skipIf(skipWithoutDatabase)("the payment verdict notice and the group l
         emailGroupLinks: outcomeEmailGroupLinks(),
       }).toEqual({
         inbox: `${verifiedSentence(payload)} Gabung grup peserta: ${LINK_EKONOMI}`,
-        emailGroupLinks: { [payer.id]: LINK_EKONOMI },
+        emailGroupLinks: { [payer.id]: [{ url: LINK_EKONOMI, description: null }] },
       });
     });
   });
@@ -713,7 +745,7 @@ describe.skipIf(skipWithoutDatabase)("the payment verdict notice and the group l
 
       const inbox = await inboxBodyOf(tx, payer.id, "payment_outcome");
       expect(inbox).not.toContain("Gabung grup peserta");
-      expect(outcomeEmailGroupLinks()).toEqual({ [payer.id]: null });
+      expect(outcomeEmailGroupLinks()).toEqual({ [payer.id]: [] });
     });
   });
 });
@@ -846,11 +878,8 @@ describe.skipIf(skipWithoutDatabase)(
     it("the verified notice of a team gives the link to each recipient who passes at delivery and not to one who no longer does", async () => {
       await inRollback(async (tx) => {
         const seed = await seedPaidTeamOfThree(tx);
-        // Stand-in: the seed above writes the cabang directly, so the link is set after it.
-        await tx
-          .update(competitionCategories)
-          .set({ groupLink: LINK_TIM })
-          .where(eq(competitionCategories.id, seed.cabangId));
+        // Stand-in: the seed above writes the cabang directly, so the links are set after it.
+        await replaceGroupLinksOfCabang(tx, seed.cabangId, [{ url: LINK_TIM, description: null }]);
         const submitted = await submitTeamRegistration(
           seed.captainUserId,
           seed.competitionId,
@@ -910,12 +939,285 @@ describe.skipIf(skipWithoutDatabase)(
           member: `${verifiedSentence(payload)}${linkLine}`,
           third: verifiedSentence(payload),
           emailGroupLinks: {
-            [seed.captainUserId]: LINK_TIM,
-            [seed.memberUserId]: LINK_TIM,
-            [seed.thirdUserId]: null,
+            [seed.captainUserId]: [{ url: LINK_TIM, description: null }],
+            [seed.memberUserId]: [{ url: LINK_TIM, description: null }],
+            [seed.thirdUserId]: [],
           },
         });
       });
     });
   },
 );
+
+// ── The edit notice of a group link change ───────────────────────────────────────────────────
+
+const registerVerifiedPayerOfEkonomi = async (
+  tx: Database,
+  fixture: Fixture,
+): Promise<Candidate> => {
+  const payer = await seedCandidate(tx, "ekonomi");
+  const registrationId = await registerOk(tx, payer, fixture.competitionId, fixture.ekonomiId);
+  const proofId = await sendProof(tx, fixture.competitionId, payer, registrationId);
+  await verifyManualPaymentProof(fixture.host.institutionId, fixture.host.ownerId, proofId, tx);
+  return payer;
+};
+
+const registerPendingPayerOfEkonomi = async (
+  tx: Database,
+  fixture: Fixture,
+): Promise<Candidate> => {
+  const payer = await seedCandidate(tx, "ekonomi");
+  await registerOk(tx, payer, fixture.competitionId, fixture.ekonomiId);
+  return payer;
+};
+
+const editNoticesOf = async (
+  tx: Database,
+  userId: string,
+): Promise<{ title: string; body: string }[]> =>
+  tx
+    .select({ title: notifications.title, body: notifications.body })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.userId, userId),
+        eq(notifications.type, NOTIFICATION_TYPES.competitionEdited),
+      ),
+    );
+
+const pendingFieldsOfCabang = async (tx: Database, categoryId: string): Promise<string[][]> => {
+  const rows = await tx
+    .select({ changedFields: pendingCabangEditNotices.changedFields })
+    .from(pendingCabangEditNotices)
+    .where(eq(pendingCabangEditNotices.categoryId, categoryId));
+  return rows.map((row) => row.changedFields);
+};
+
+// One email per recipient: a second call to the same recipient fails the test.
+const editEmailCategoriesByRecipient = (): Record<string, unknown> => {
+  const entries = emailSpies.sendCompetitionEditedEmail.mock.calls.map(([input]) => [
+    (input as { recipientId: string }).recipientId,
+    (input as { changeCategories?: string[] }).changeCategories,
+  ]);
+  const recipientIds = entries.map(([recipientId]) => recipientId);
+  expect(new Set(recipientIds).size).toBe(recipientIds.length);
+  return Object.fromEntries(entries as [string, unknown][]);
+};
+
+const GROUP_LINKS_NOTICE_TITLE = "Lomba diperbarui";
+
+const ekonomiNoticeBody = (competitionTitle: string, parts: string): string =>
+  `"${competitionTitle}" · Ekonomi diperbarui oleh penyelenggara. Bagian yang berubah: ${parts}.`;
+
+// A team of three in a paid cabang, its payment verified and its third member's membership removed.
+// The links are set with the store, because the seed writes the cabang directly.
+const verifiedPaidTeamWithRemovedThird = async (
+  tx: Database,
+): Promise<{ seed: TeamSeed; competitionTitle: string }> => {
+  const seed = await seedPaidTeamOfThree(tx);
+  await replaceGroupLinksOfCabang(tx, seed.cabangId, [{ url: LINK_TIM, description: null }]);
+  const submitted = await submitTeamRegistration(
+    seed.captainUserId,
+    seed.competitionId,
+    seed.teamId,
+    tx,
+    T0,
+  );
+  const captainRow = submitted.registrations.find((row) => row.studentId === seed.captainUserId);
+  const paymentId = await paymentIdOf(tx, captainRow!.id);
+  const proof = await submitManualPaymentProof(
+    {
+      paymentId,
+      submittedByUserId: seed.captainUserId,
+      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+      originalFileName: "bukti.jpg",
+    },
+    tx,
+  );
+  await verifyManualPaymentProof(
+    seed.institutionId,
+    seed.organiserUserId,
+    proof.id,
+    tx,
+    VERDICT_AT,
+  );
+  await tx
+    .update(teamMemberships)
+    .set({ status: "removed" })
+    .where(eq(teamMemberships.id, seed.thirdMembershipId));
+  const [competition] = await tx
+    .select({ title: competitions.title })
+    .from(competitions)
+    .where(eq(competitions.id, seed.competitionId));
+  return { seed, competitionTitle: competition!.title };
+};
+
+describe.skipIf(skipWithoutDatabase)("the edit notice of a group link change", () => {
+  it("a link change reaches a registrant whose payment is verified and not one still pending payment", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const verifiedPayer = await registerVerifiedPayerOfEkonomi(tx, fixture);
+      const pendingPayer = await registerPendingPayerOfEkonomi(tx, fixture);
+
+      await saveGroupLinksOfCabang(tx, fixture, fixture.ekonomiId, [
+        { url: LINK_EKONOMI, description: null },
+        { url: "https://t.me/ekonomibaru", description: null },
+      ]);
+      const recorded = await pendingFieldsOfCabang(tx, fixture.ekonomiId);
+      await runCompetitionEditedJob({
+        competitionId: fixture.competitionId,
+        categoryId: fixture.ekonomiId,
+        changedFields: recorded[0]!,
+      });
+
+      expect({
+        recorded,
+        verifiedPayer: await editNoticesOf(tx, verifiedPayer.id),
+        pendingPayer: await editNoticesOf(tx, pendingPayer.id),
+        emails: editEmailCategoriesByRecipient(),
+      }).toEqual({
+        recorded: [["groupLinks"]],
+        verifiedPayer: [
+          {
+            title: GROUP_LINKS_NOTICE_TITLE,
+            body: ekonomiNoticeBody(fixture.competitionTitle, "tautan grup"),
+          },
+        ],
+        pendingPayer: [],
+        emails: { [verifiedPayer.id]: ["tautan grup"] },
+      });
+    });
+  });
+
+  it("a recipient who may not see the links gets the batch without the link field", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const verifiedPayer = await registerVerifiedPayerOfEkonomi(tx, fixture);
+      const pendingPayer = await registerPendingPayerOfEkonomi(tx, fixture);
+
+      await runCompetitionEditedJob({
+        competitionId: fixture.competitionId,
+        categoryId: fixture.ekonomiId,
+        changedFields: ["description", "groupLinks"],
+      });
+
+      expect({
+        verifiedPayer: await editNoticesOf(tx, verifiedPayer.id),
+        pendingPayer: await editNoticesOf(tx, pendingPayer.id),
+        emails: editEmailCategoriesByRecipient(),
+      }).toEqual({
+        verifiedPayer: [
+          {
+            title: GROUP_LINKS_NOTICE_TITLE,
+            body: ekonomiNoticeBody(fixture.competitionTitle, "deskripsi, tautan grup"),
+          },
+        ],
+        pendingPayer: [
+          {
+            title: GROUP_LINKS_NOTICE_TITLE,
+            body: ekonomiNoticeBody(fixture.competitionTitle, "deskripsi"),
+          },
+        ],
+        emails: {
+          [verifiedPayer.id]: ["deskripsi", "tautan grup"],
+          [pendingPayer.id]: ["deskripsi"],
+        },
+      });
+    });
+  });
+
+  it("removing the last link still reaches the registrant whose payment is verified and not the one pending payment", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const verifiedPayer = await registerVerifiedPayerOfEkonomi(tx, fixture);
+      const pendingPayer = await registerPendingPayerOfEkonomi(tx, fixture);
+
+      await saveGroupLinksOfCabang(tx, fixture, fixture.ekonomiId, []);
+      const recorded = await pendingFieldsOfCabang(tx, fixture.ekonomiId);
+      await runCompetitionEditedJob({
+        competitionId: fixture.competitionId,
+        categoryId: fixture.ekonomiId,
+        changedFields: recorded[0]!,
+      });
+
+      expect({
+        recorded,
+        verifiedPayer: await editNoticesOf(tx, verifiedPayer.id),
+        pendingPayer: await editNoticesOf(tx, pendingPayer.id),
+        emails: editEmailCategoriesByRecipient(),
+      }).toEqual({
+        recorded: [["groupLinks"]],
+        verifiedPayer: [
+          {
+            title: GROUP_LINKS_NOTICE_TITLE,
+            body: ekonomiNoticeBody(fixture.competitionTitle, "tautan grup"),
+          },
+        ],
+        pendingPayer: [],
+        emails: { [verifiedPayer.id]: ["tautan grup"] },
+      });
+    });
+  });
+
+  it("a link change reaches nobody in a cancelled cabang", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const registrant = await seedCandidate(tx, "biologi");
+      await registerOk(tx, registrant, fixture.competitionId, fixture.biologiId);
+
+      // Planted: the cancel flow also cancels the registrations, and this case needs a confirmed row
+      // in a cancelled cabang. The table's checks want a minimum, a reason and a cancellation at or
+      // after the close.
+      await tx
+        .update(competitionCategories)
+        .set({
+          minimumParticipantEntries: 1,
+          cancelledAt: sql`${competitionCategories.registrationEndAt}`,
+          cancellationReason: "insufficient_participants",
+        })
+        .where(eq(competitionCategories.id, fixture.biologiId));
+      await runCompetitionEditedJob({
+        competitionId: fixture.competitionId,
+        categoryId: fixture.biologiId,
+        changedFields: ["groupLinks"],
+      });
+
+      expect({
+        registrant: await editNoticesOf(tx, registrant.id),
+        emails: editEmailCategoriesByRecipient(),
+      }).toEqual({ registrant: [], emails: {} });
+    });
+  });
+
+  it("a link change reaches a team's active members and not a removed one", async () => {
+    await inRollback(async (tx) => {
+      const { seed, competitionTitle } = await verifiedPaidTeamWithRemovedThird(tx);
+
+      stageActor(tx, seed.organiserUserId);
+      await runCompetitionEditedJob({
+        competitionId: seed.competitionId,
+        categoryId: seed.cabangId,
+        changedFields: ["groupLinks"],
+      });
+
+      const teamNotice = {
+        title: GROUP_LINKS_NOTICE_TITLE,
+        body: `"${competitionTitle}" diperbarui oleh penyelenggara. Bagian yang berubah: tautan grup.`,
+      };
+      expect({
+        captain: await editNoticesOf(tx, seed.captainUserId),
+        member: await editNoticesOf(tx, seed.memberUserId),
+        third: await editNoticesOf(tx, seed.thirdUserId),
+        emails: editEmailCategoriesByRecipient(),
+      }).toEqual({
+        captain: [teamNotice],
+        member: [teamNotice],
+        third: [],
+        emails: {
+          [seed.captainUserId]: ["tautan grup"],
+          [seed.memberUserId]: ["tautan grup"],
+        },
+      });
+    });
+  });
+});

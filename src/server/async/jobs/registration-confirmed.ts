@@ -9,7 +9,8 @@ import { competitions, competitionRegistrations, userProfiles, users } from "@/s
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type RegistrationConfirmedPayload } from "@/server/async/contracts";
 import { sendRegistrationConfirmedEmail } from "@/server/notifications/notification-email";
-import { getGroupLinkForUserInCabang } from "@/server/registrations/group-link-service";
+import { groupLinksInboxText } from "@/lib/competitions/group-links";
+import { getGroupLinksForUserInCabang } from "@/server/registrations/group-link-service";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
@@ -71,10 +72,10 @@ export const processRegistrationConfirmedJob = async (
   const registeredAt = registration?.[0]?.registeredAt ?? new Date();
   const categoryId = registration?.[0]?.categoryId;
 
-  // Read at delivery, so a link changed or withdrawn since the registration is the one that counts.
+  // Read at delivery, so the links as they stand when the job runs are the ones that count.
   // A failed read throws before any row is written and BullMQ retries the job.
-  const groupLink =
-    categoryId === undefined ? null : await getGroupLinkForUserInCabang(studentId, categoryId, db);
+  const groupLinks =
+    categoryId === undefined ? [] : await getGroupLinksForUserInCabang(studentId, categoryId, db);
   const confirmedBody = `Pendaftaran Anda untuk lomba "${competition.title}" telah dikonfirmasi.`;
 
   // Dual-channel (DEC-0076): write the in-app notification row FIRST, in its own isolated
@@ -88,7 +89,9 @@ export const processRegistrationConfirmedJob = async (
       type: NOTIFICATION_TYPES.registrationConfirmed,
       title: "Pendaftaran dikonfirmasi",
       body:
-        groupLink === null ? confirmedBody : `${confirmedBody} Gabung grup peserta: ${groupLink}`,
+        groupLinks.length === 0
+          ? confirmedBody
+          : `${confirmedBody} Gabung grup peserta: ${groupLinksInboxText(groupLinks)}`,
     },
     { event: "registration.confirmed", jobId: job.id ?? undefined },
   );
@@ -100,7 +103,7 @@ export const processRegistrationConfirmedJob = async (
       competitionTitle: competition.title,
       registrationType,
       registeredAt,
-      groupLink,
+      groupLinks,
     });
   } catch (error) {
     logger.error("notification.failed", {

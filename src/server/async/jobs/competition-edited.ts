@@ -4,7 +4,7 @@ assertServerOnly("server/async/jobs/competition-edited");
 
 import { and, eq, ne } from "drizzle-orm";
 import type { Job } from "bullmq";
-import { getDb } from "@/server/db/client";
+import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
   competitionRegistrations,
@@ -12,7 +12,9 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { GROUP_LINKS_FIELD } from "@/lib/competitions/group-links";
 import { ASYNC_JOB_NAMES, type CompetitionEditedPayload } from "@/server/async/contracts";
+import { maySeeGroupLinksOfCabang } from "@/server/registrations/group-link-service";
 import { sendCompetitionEditedEmail } from "@/server/notifications/notification-email";
 import {
   buildCabangEditNoticeBody,
@@ -28,6 +30,20 @@ export type CompetitionEditedJob = Job<
   void,
   typeof ASYNC_JOB_NAMES.competitionEdited
 >;
+
+// The group links field reaches only a recipient who may see the links at delivery, judged by
+// the rule the registration page uses. A recipient left with no field gets nothing.
+const fieldsShownTo = async (
+  changedFields: readonly string[],
+  userId: string,
+  categoryId: string,
+  db: Database,
+): Promise<string[] | null> => {
+  if (!changedFields.includes(GROUP_LINKS_FIELD)) return [...changedFields];
+  if (await maySeeGroupLinksOfCabang(userId, categoryId, db)) return [...changedFields];
+  const shown = changedFields.filter((field) => field !== GROUP_LINKS_FIELD);
+  return shown.length === 0 ? null : shown;
+};
 
 // Fan-out worker for one cabang's batch of edits. Re-derives every non-cancelled registration
 // of that cabang AT JOB-RUN TIME (never a stale enqueue-site list) and notifies each participant.
@@ -95,16 +111,19 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
     return;
   }
 
-  const categories = summarizeChangeCategories(changedFields ?? []);
   const title = "Lomba diperbarui";
-  const body = buildCabangEditNoticeBody({
-    competitionTitle: facts.title,
-    cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,
-    changedFields: changedFields ?? [],
-  });
   const since = new Date(epoch);
 
   for (const recipient of recipients) {
+    const shownFields = await fieldsShownTo(changedFields ?? [], recipient.userId, categoryId, db);
+    if (shownFields === null) continue;
+
+    const categories = summarizeChangeCategories(shownFields);
+    const body = buildCabangEditNoticeBody({
+      competitionTitle: facts.title,
+      cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,
+      changedFields: shownFields,
+    });
     const alreadyNotified = await hasInboxNoticeSince(db, {
       userId: recipient.userId,
       type: NOTIFICATION_TYPES.competitionEdited,

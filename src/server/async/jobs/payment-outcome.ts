@@ -11,7 +11,8 @@ import { ASYNC_JOB_NAMES, type PaymentOutcomePayload } from "@/server/async/cont
 import { resolvePaymentGroupMemberUserIds } from "@/server/finance/paid-registration";
 import { resolveMemberUserIdsCancelledByExpiry } from "@/server/finance/payment-expiry-service";
 import { sendPaymentOutcomeEmail } from "@/server/notifications/notification-email";
-import { getGroupLinkForUserInCabang } from "@/server/registrations/group-link-service";
+import { groupLinksInboxText, type GroupLink } from "@/lib/competitions/group-links";
+import { getGroupLinksForUserInCabang } from "@/server/registrations/group-link-service";
 import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
@@ -97,29 +98,29 @@ const resolveRecipientUserIds = async (
 };
 
 /**
- * The group link each recipient may be given, read at delivery. Only a verified payment carries
- * one, and a recipient who fails the rule at delivery has no entry.
+ * The group links each recipient may be given, read at delivery. Only a verified payment carries
+ * them, and a recipient who fails the rule at delivery, or whose cabang holds none, has no entry.
  */
-const readGroupLinkByRecipient = async (
+const readGroupLinksByRecipient = async (
   payload: PaymentOutcomePayload,
   recipientIds: string[],
   db: Database,
-): Promise<Map<string, string>> => {
-  const linkByRecipient = new Map<string, string>();
-  if (payload.outcome !== "verified") return linkByRecipient;
+): Promise<Map<string, GroupLink[]>> => {
+  const linksByRecipient = new Map<string, GroupLink[]>();
+  if (payload.outcome !== "verified") return linksByRecipient;
 
   const [registration] = await db
     .select({ categoryId: competitionRegistrations.categoryId })
     .from(competitionRegistrations)
     .where(eq(competitionRegistrations.id, payload.registrationId))
     .limit(1);
-  if (!registration) return linkByRecipient;
+  if (!registration) return linksByRecipient;
 
   for (const recipientId of recipientIds) {
-    const link = await getGroupLinkForUserInCabang(recipientId, registration.categoryId, db);
-    if (link !== null) linkByRecipient.set(recipientId, link);
+    const links = await getGroupLinksForUserInCabang(recipientId, registration.categoryId, db);
+    if (links.length > 0) linksByRecipient.set(recipientId, links);
   }
-  return linkByRecipient;
+  return linksByRecipient;
 };
 
 /**
@@ -162,17 +163,20 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
     job.data.resubmissionAllowed,
   );
 
-  const linkByRecipient = await readGroupLinkByRecipient(job.data, recipientIds, db);
+  const linksByRecipient = await readGroupLinksByRecipient(job.data, recipientIds, db);
 
   for (const recipient of recipients) {
-    const groupLink = linkByRecipient.get(recipient.id);
+    const groupLinks = linksByRecipient.get(recipient.id);
     await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.id,
         type: NOTIFICATION_TYPES.paymentOutcome,
         title,
-        body: groupLink === undefined ? body : `${body} Gabung grup peserta: ${groupLink}`,
+        body:
+          groupLinks === undefined
+            ? body
+            : `${body} Gabung grup peserta: ${groupLinksInboxText(groupLinks)}`,
         registrationLink: {
           kind: "same_cabang_as_registration",
           registrationId: job.data.registrationId,
@@ -192,7 +196,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         rejectionReason: job.data.rejectionReason,
         resubmissionAllowed: job.data.resubmissionAllowed,
         amount,
-        groupLink: linkByRecipient.get(recipient.id) ?? null,
+        groupLinks: linksByRecipient.get(recipient.id) ?? [],
       });
     } catch (error) {
       logger.error("notification.failed", {

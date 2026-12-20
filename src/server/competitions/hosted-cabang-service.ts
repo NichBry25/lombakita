@@ -420,7 +420,8 @@ const assertCabangDatesAndMinimum = (
   }
 };
 
-// The names a removed host is held to on a published save. Only title and description of them also reach the edit notice, so a group link change sends none.
+// The names a removed host is held to on a published save. Of them, title and description reach the
+// edit notice here, and the group links reach it through groupLinkAddressesChanged.
 const changedPublicFieldNames = (
   stored: StoredHostedCategory,
   requested: HostedCabangRequest,
@@ -617,6 +618,15 @@ const assertMinimumOnlyLoweredBeforeClose = (
 
 type CabangNotice = { categoryId: string; changedFields: string[] };
 
+// The notice follows the set of addresses: a new order or a new description sends nothing.
+const groupLinkAddressesChanged = (entry: KeptCabang): boolean => {
+  if (entry.requested.groupLinks === null) return false;
+  const storedUrls = new Set(entry.stored.groupLinks.map((link) => link.url));
+  const requestedUrls = new Set(entry.requested.groupLinks.map((link) => link.url));
+  if (storedUrls.size !== requestedUrls.size) return true;
+  return [...requestedUrls].some((url) => !storedUrls.has(url));
+};
+
 // A cabang is judged with the competition's own title and description on both sides, so its own
 // title and description edits are added here from the comparison that already names them.
 const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly string[]): string[] => {
@@ -630,6 +640,9 @@ const noticeFieldsOfCabang = (entry: KeptCabang, classifierNames: readonly strin
     !names.includes("minimumParticipantEntries")
   ) {
     names.push("minimumParticipantEntries");
+  }
+  if (groupLinkAddressesChanged(entry) && !names.includes(GROUP_LINKS_FIELD)) {
+    names.push(GROUP_LINKS_FIELD);
   }
   return names;
 };

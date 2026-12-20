@@ -2,13 +2,15 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/registrations/group-link-service");
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
+  competitionCategoryGroupLinks,
   competitionRegistrations,
   teamMemberships,
 } from "@/server/db/schema";
+import type { GroupLink } from "@/lib/competitions/group-links";
 import { isRegistrationConfirmedPaid } from "@/server/finance/paid-registration";
 import { loadEntryCabang } from "@/server/competitions/hosted-cabang-store";
 import { canAccessRegistration } from "@/server/submissions/submission-service";
@@ -77,37 +79,34 @@ export const maySeeGroupLinksOfCabang = async (
   return true;
 };
 
-/**
- * The group link of a cabang, for the account that holds its own confirmed registration there.
- * Only the caller's own row decides: the status of a teammate's row is never read. A frozen
- * competition changes nothing.
- */
-export const getGroupLinkForUserInCabang = async (
+/** The group links of a cabang in their order, for an account that may see them, and none otherwise. */
+export const getGroupLinksForUserInCabang = async (
   userId: string,
   categoryId: string,
   db: Database = getDb(),
-): Promise<string | null> => {
-  const [cabang] = await db
-    .select({ groupLink: competitionCategories.groupLink })
-    .from(competitionCategories)
-    .where(eq(competitionCategories.id, categoryId))
-    .limit(1);
-  if (!cabang) return null;
-  if (cabang.groupLink === null) return null;
-
+): Promise<GroupLink[]> => {
   const mayOpen = await maySeeGroupLinksOfCabang(userId, categoryId, db);
-  return mayOpen ? cabang.groupLink : null;
+  if (!mayOpen) return [];
+
+  return db
+    .select({
+      url: competitionCategoryGroupLinks.url,
+      description: competitionCategoryGroupLinks.description,
+    })
+    .from(competitionCategoryGroupLinks)
+    .where(eq(competitionCategoryGroupLinks.categoryId, categoryId))
+    .orderBy(asc(competitionCategoryGroupLinks.position));
 };
 
 /**
- * The group link shown on the registration page at this address. The registration in the address
+ * The group links shown on the registration page at this address. The registration in the address
  * only proves the caller may open the page and names the cabang. Its own status decides nothing.
  */
-export const getGroupLinkForRegistration = async (
+export const getGroupLinksForRegistration = async (
   registrationId: string,
   userId: string,
   db: Database = getDb(),
-): Promise<string | null> => {
+): Promise<GroupLink[]> => {
   const [urlRegistration] = await db
     .select({
       id: competitionRegistrations.id,
@@ -121,10 +120,10 @@ export const getGroupLinkForRegistration = async (
     .from(competitionRegistrations)
     .where(eq(competitionRegistrations.id, registrationId))
     .limit(1);
-  if (!urlRegistration) return null;
+  if (!urlRegistration) return [];
 
   const mayOpenRegistration = await canAccessRegistration(urlRegistration, userId, db);
-  if (!mayOpenRegistration) return null;
+  if (!mayOpenRegistration) return [];
 
-  return getGroupLinkForUserInCabang(userId, urlRegistration.categoryId, db);
+  return getGroupLinksForUserInCabang(userId, urlRegistration.categoryId, db);
 };

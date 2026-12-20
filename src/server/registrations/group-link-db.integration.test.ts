@@ -127,10 +127,11 @@ import {
 import { mintPlatformPaymentEventKey } from "@/server/finance/idempotency-key";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
 import {
-  getGroupLinkForRegistration,
-  getGroupLinkForUserInCabang,
+  getGroupLinksForRegistration,
+  getGroupLinksForUserInCabang,
   maySeeGroupLinksOfCabang,
 } from "@/server/registrations/group-link-service";
+import type { GroupLink } from "@/lib/competitions/group-links";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 beforeAll(() => {
@@ -481,15 +482,23 @@ const publishedFixture = async (tx: Database): Promise<Fixture> => {
   const competitionId = await createDraft(tx, host);
   const [first] = await getCategoriesOk(tx, host, competitionId);
   const saved = await putCategoriesOk(tx, host, competitionId, [
-    { id: first!.id, ...newCabang("Biologi", { groupLink: LINK_BIOLOGI }) },
-    newCabang("Fisika", { groupLink: LINK_FISIKA }),
+    {
+      id: first!.id,
+      ...newCabang("Biologi", { groupLinks: [{ url: LINK_BIOLOGI, description: null }] }),
+    },
+    newCabang("Fisika", { groupLinks: [{ url: LINK_FISIKA, description: null }] }),
     newCabang("Kimia"),
     newCabang("Ekonomi", {
-      groupLink: LINK_EKONOMI,
+      groupLinks: [{ url: LINK_EKONOMI, description: null }],
       feeState: "stated",
       feeWaves: [{ amount: 50_000, endsOn: null }],
     }),
-    newCabang("Tim", { groupLink: LINK_TIM, mode: "team", minTeamSize: 2, maxTeamSize: 3 }),
+    newCabang("Tim", {
+      groupLinks: [{ url: LINK_TIM, description: null }],
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 3,
+    }),
   ]);
   await publishOk(tx, host, competitionId);
   const idOf = (title: string): string => saved.find((cabang) => cabang.title === title)!.id;
@@ -583,10 +592,10 @@ const linkOfRegistration = (
   tx: Database,
   registrationId: string,
   user: Candidate,
-): Promise<string | null> => getGroupLinkForRegistration(registrationId, user.id, tx);
+): Promise<GroupLink[]> => getGroupLinksForRegistration(registrationId, user.id, tx);
 
 describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () => {
-  it("a confirmed registrant reads the link of the cabang", async () => {
+  it("a confirmed registrant reads the links of the cabang", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const registrant = await seedCandidate(tx, "biologi");
@@ -597,11 +606,13 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         fixture.biologiId,
       );
 
-      expect(await linkOfRegistration(tx, registrationId, registrant)).toBe(LINK_BIOLOGI);
+      expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([
+        { url: LINK_BIOLOGI, description: null },
+      ]);
     });
   });
 
-  it("a registrant reads only the link of the cabang of its own registration", async () => {
+  it("a registrant reads only the links of the cabang of its own registration", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const biologiRegistrant = await seedCandidate(tx, "biologi");
@@ -624,9 +635,9 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         fisikaThroughBiologi: await linkOfRegistration(tx, biologiRegistration, fisikaRegistrant),
         biologiOwn: await linkOfRegistration(tx, biologiRegistration, biologiRegistrant),
       }).toEqual({
-        fisikaOwn: LINK_FISIKA,
-        fisikaThroughBiologi: null,
-        biologiOwn: LINK_BIOLOGI,
+        fisikaOwn: [{ url: LINK_FISIKA, description: null }],
+        fisikaThroughBiologi: [],
+        biologiOwn: [{ url: LINK_BIOLOGI, description: null }],
       });
     });
   });
@@ -645,12 +656,12 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
 
       expect({
         throughRegistration: await linkOfRegistration(tx, registrationId, outsider),
-        inCabang: await getGroupLinkForUserInCabang(outsider.id, fixture.biologiId, tx),
-      }).toEqual({ throughRegistration: null, inCabang: null });
+        inCabang: await getGroupLinksForUserInCabang(outsider.id, fixture.biologiId, tx),
+      }).toEqual({ throughRegistration: [], inCabang: [] });
     });
   });
 
-  it("a cabang with no link reads null", async () => {
+  it("a cabang with no link reads no link", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const registrant = await seedCandidate(tx, "kimia");
@@ -661,7 +672,7 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         fixture.kimiaId,
       );
 
-      expect(await linkOfRegistration(tx, registrationId, registrant)).toBeNull();
+      expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([]);
     });
   });
 
@@ -687,16 +698,16 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
     });
   });
 
-  it("an unknown registration id reads null", async () => {
+  it("an unknown registration id reads no link", async () => {
     await inRollback(async (tx) => {
       const registrant = await seedCandidate(tx, "nobody");
 
       const unknownId = "00000000-0000-4000-8000-000000000000";
-      expect(await linkOfRegistration(tx, unknownId, registrant)).toBeNull();
+      expect(await linkOfRegistration(tx, unknownId, registrant)).toEqual([]);
     });
   });
 
-  it("a registration cancelled through the cancel route reads null", async () => {
+  it("a registration cancelled through the cancel route reads no link", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const registrant = await seedCandidate(tx, "biologi");
@@ -711,13 +722,13 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       await cancelViaRoute(tx, registrant, fixture.competitionId, registrationId);
 
       expect({ before, after: await linkOfRegistration(tx, registrationId, registrant) }).toEqual({
-        before: LINK_BIOLOGI,
-        after: null,
+        before: [{ url: LINK_BIOLOGI, description: null }],
+        after: [],
       });
     });
   });
 
-  it("a pending_payment registration reads null", async () => {
+  it("a pending_payment registration reads no link", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const registrant = await seedCandidate(tx, "biologi");
@@ -731,11 +742,11 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       // Stand-in: a free cabang never leaves a registration in pending_payment.
       await forceRegistrationStatus(tx, registrationId, "pending_payment");
 
-      expect(await linkOfRegistration(tx, registrationId, registrant)).toBeNull();
+      expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([]);
     });
   });
 
-  it("a registration in a cancelled cabang reads null", async () => {
+  it("a registration in a cancelled cabang reads no link", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const registrant = await seedCandidate(tx, "biologi");
@@ -757,11 +768,11 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         })
         .where(eq(competitionCategories.id, fixture.biologiId));
 
-      expect(await linkOfRegistration(tx, registrationId, registrant)).toBeNull();
+      expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([]);
     });
   });
 
-  it("a paid cabang shows the link only after the proof is verified", async () => {
+  it("a paid cabang shows the links only after the proof is verified", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const payer = await seedCandidate(tx, "ekonomi");
@@ -775,14 +786,14 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       const verified = await linkOfRegistration(tx, registrationId, payer);
 
       expect({ beforeProof, pendingReview, verified }).toEqual({
-        beforeProof: null,
-        pendingReview: null,
-        verified: LINK_EKONOMI,
+        beforeProof: [],
+        pendingReview: [],
+        verified: [{ url: LINK_EKONOMI, description: null }],
       });
     });
   });
 
-  it("a refunded payment reads null", async () => {
+  it("a refunded payment reads no link", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const payer = await seedCandidate(tx, "ekonomi");
@@ -813,11 +824,14 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       expect({
         beforeRefund,
         afterRefund: await linkOfRegistration(tx, registrationId, payer),
-      }).toEqual({ beforeRefund: LINK_EKONOMI, afterRefund: null });
+      }).toEqual({
+        beforeRefund: [{ url: LINK_EKONOMI, description: null }],
+        afterRefund: [],
+      });
     });
   });
 
-  it("a team member reads the link through its own and a teammate's registration id", async () => {
+  it("a team member reads the links through its own and a teammate's registration id", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const team = await submittedTeam(tx, fixture);
@@ -825,7 +839,10 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
       expect({
         throughCaptainRow: await linkOfRegistration(tx, team.captainRegistrationId, team.member),
         throughOwnRow: await linkOfRegistration(tx, team.memberRegistrationId, team.member),
-      }).toEqual({ throughCaptainRow: LINK_TIM, throughOwnRow: LINK_TIM });
+      }).toEqual({
+        throughCaptainRow: [{ url: LINK_TIM, description: null }],
+        throughOwnRow: [{ url: LINK_TIM, description: null }],
+      });
     });
   });
 
@@ -847,9 +864,9 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         memberThroughOwnRow: await linkOfRegistration(tx, team.memberRegistrationId, team.member),
         captainOwn: await linkOfRegistration(tx, team.captainRegistrationId, team.captain),
       }).toEqual({
-        memberThroughCaptainRow: null,
-        memberThroughOwnRow: null,
-        captainOwn: LINK_TIM,
+        memberThroughCaptainRow: [],
+        memberThroughOwnRow: [],
+        captainOwn: [{ url: LINK_TIM, description: null }],
       });
     });
   });
@@ -873,13 +890,13 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         .where(eq(teamMemberships.id, membership!.id));
 
       expect({
-        memberInCabang: await getGroupLinkForUserInCabang(team.member.id, fixture.timId, tx),
+        memberInCabang: await getGroupLinksForUserInCabang(team.member.id, fixture.timId, tx),
         captainOwn: await linkOfRegistration(tx, team.captainRegistrationId, team.captain),
-      }).toEqual({ memberInCabang: null, captainOwn: LINK_TIM });
+      }).toEqual({ memberInCabang: [], captainOwn: [{ url: LINK_TIM, description: null }] });
     });
   });
 
-  it("a frozen competition keeps showing the link", async () => {
+  it("a frozen competition keeps showing the links", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFixture(tx);
       const registrant = await seedCandidate(tx, "biologi");
@@ -912,7 +929,40 @@ describe.skipIf(skipWithoutDatabase)("who reads the group link of a cabang", () 
         .where(eq(competitions.id, fixture.competitionId));
 
       expect(competition!.frozenAt).not.toBeNull();
-      expect(await linkOfRegistration(tx, registrationId, registrant)).toBe(LINK_BIOLOGI);
+      expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([
+        { url: LINK_BIOLOGI, description: null },
+      ]);
+    });
+  });
+
+  it("a confirmed registrant reads every link of the cabang in order with its description", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFixture(tx);
+      const editorRead = await getCategoriesOk(tx, fixture.host, fixture.competitionId);
+      const withTwoLinksInBiologi = editorRead.map((cabang) =>
+        cabang.id === fixture.biologiId
+          ? {
+              ...cabang,
+              groupLinks: [
+                { url: LINK_BIOLOGI, description: null },
+                { url: "https://t.me/biologipengumuman", description: "Kanal pengumuman" },
+              ],
+            }
+          : cabang,
+      );
+      await putCategoriesOk(tx, fixture.host, fixture.competitionId, withTwoLinksInBiologi);
+      const registrant = await seedCandidate(tx, "biologi");
+      const registrationId = await registerOk(
+        tx,
+        registrant,
+        fixture.competitionId,
+        fixture.biologiId,
+      );
+
+      expect(await linkOfRegistration(tx, registrationId, registrant)).toEqual([
+        { url: LINK_BIOLOGI, description: null },
+        { url: "https://t.me/biologipengumuman", description: "Kanal pengumuman" },
+      ]);
     });
   });
 });

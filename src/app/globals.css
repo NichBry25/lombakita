@@ -15763,12 +15763,30 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-2);
 }
 
-/* Grup peserta: the group's link sits at the end of the heading row, written out in full. */
-.step-card-status:has(.step-card-group-link) {
-  align-self: center;
+/* Grup peserta: one link per row in the organiser's order, its description before it and the
+   address written out in full. The card has no step number, so its body starts under the title. */
+.step-card-content:has(> .step-card-group-links) {
+  padding-inline-start: var(--space-0);
+}
+
+.step-card-group-links {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.step-card-group-links > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
-  max-inline-size: 32rem;
-  text-align: end;
+}
+
+.step-card-group-description {
+  color: var(--color-ink-soft);
 }
 
 .step-card-group-link,
@@ -15954,13 +15972,6 @@ input.form-input[type="file"]::file-selector-button {
 /* One participant's Verifikasi dokumen: each field on its own row. */
 .document-request-form[data-layout="single"] {
   grid-template-columns: minmax(0, 1fr);
-}
-
-@media (max-width: 640px) {
-  /* Under the heading on a phone, the group link starts where the title starts. */
-  .step-card-status:has(.step-card-group-link) {
-    text-align: start;
-  }
 }
 
 /* Dates and times never break inside themselves (ui-preferences section 16). */

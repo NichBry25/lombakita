@@ -6,6 +6,8 @@
 // Pure module — no DB or server-only imports — so it is safe to import from the worker and unit
 // test directly.
 
+import { GROUP_LINKS_FIELD } from "@/lib/competitions/group-links";
+
 const CHANGE_CATEGORY_BY_FIELD: Record<string, string> = {
   eventStartAt: "jadwal",
   eventEndAt: "jadwal",
@@ -25,6 +27,7 @@ const CHANGE_CATEGORY_BY_FIELD: Record<string, string> = {
   prizes: "hadiah",
   locationCity: "kota",
   resultAnnouncementAt: "tanggal hasil",
+  [GROUP_LINKS_FIELD]: "tautan grup",
 };
 
 // Returns the de-duplicated list of change categories for the given changed field names, preserving

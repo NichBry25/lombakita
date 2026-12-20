@@ -23,7 +23,11 @@ describe("summarizeChangeCategories", () => {
   });
 
   it("names an unknown field lainnya", () => {
-    expect(summarizeChangeCategories(["groupLink"])).toEqual(["lainnya"]);
+    expect(summarizeChangeCategories(["notAField"])).toEqual(["lainnya"]);
+  });
+
+  it("names a group links change tautan grup", () => {
+    expect(summarizeChangeCategories(["groupLinks"])).toEqual(["tautan grup"]);
   });
 });
 
@@ -48,6 +52,18 @@ describe("buildCabangEditNoticeBody", () => {
         changedFields: ["description"],
       }),
     ).toBe('"Olimpiade Sains" diperbarui oleh penyelenggara. Bagian yang berubah: deskripsi.');
+  });
+
+  it("builds the body of a group links change", () => {
+    expect(
+      buildCabangEditNoticeBody({
+        competitionTitle: "Olimpiade Sains",
+        cabangTitle: "Biologi",
+        changedFields: ["groupLinks"],
+      }),
+    ).toBe(
+      '"Olimpiade Sains" · Biologi diperbarui oleh penyelenggara. Bagian yang berubah: tautan grup.',
+    );
   });
 
   it("falls back to detail when no field is named", () => {

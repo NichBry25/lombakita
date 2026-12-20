@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   listDocumentRequests: vi.fn(),
   loadPayment: vi.fn(),
   findOpenRemovalReason: vi.fn(),
-  getGroupLink: vi.fn(),
+  getGroupLinks: vi.fn(),
   markSeen: vi.fn(),
   notFound: vi.fn(),
   getPublicDetail: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock("@/server/candidate-registrations/registration-seen-service", () => ({
   markOwnRegistrationSeen: mocks.markSeen,
 }));
 vi.mock("@/server/registrations/group-link-service", () => ({
-  getGroupLinkForRegistration: mocks.getGroupLink,
+  getGroupLinksForRegistration: mocks.getGroupLinks,
 }));
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/participants/participant-removal-service", () => ({
@@ -212,8 +212,8 @@ beforeEach(() => {
   mocks.requireRolePage.mockResolvedValue({ user: { id: "user-7" } });
   mocks.listDocumentRequests.mockResolvedValue([]);
   mocks.findOpenRemovalReason.mockResolvedValue(null);
-  mocks.getGroupLink.mockReset();
-  mocks.getGroupLink.mockResolvedValue(null);
+  mocks.getGroupLinks.mockReset();
+  mocks.getGroupLinks.mockResolvedValue([]);
   mocks.markSeen.mockReset();
   mocks.markSeen.mockResolvedValue(undefined);
   mocks.notFound.mockReset();
@@ -283,7 +283,7 @@ describe("the registration-detail page group row", () => {
   it("shows the group row with the link written out", async () => {
     mocks.getView.mockResolvedValue(viewOf(false));
     mocks.loadPayment.mockResolvedValue(null);
-    mocks.getGroupLink.mockResolvedValue(LINK);
+    mocks.getGroupLinks.mockResolvedValue([{ url: LINK, description: null }]);
 
     const html = await renderPage();
 
@@ -292,6 +292,25 @@ describe("the registration-detail page group row", () => {
     expect(html).toContain(`href="${LINK}"`);
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it("lists each link in order with its description before it", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+    mocks.getGroupLinks.mockResolvedValue([
+      { url: "https://chat.whatsapp.com/ABC123", description: "Grup WhatsApp" },
+      { url: "https://t.me/Pengumuman", description: null },
+    ]);
+
+    const html = await renderPage();
+
+    const descriptionAt = html.indexOf("Grup WhatsApp");
+    const firstLinkAt = html.indexOf('href="https://chat.whatsapp.com/ABC123"');
+    const secondLinkAt = html.indexOf('href="https://t.me/Pengumuman"');
+    expect(html).toContain("Grup peserta");
+    expect(descriptionAt).toBeGreaterThan(-1);
+    expect(descriptionAt).toBeLessThan(firstLinkAt);
+    expect(firstLinkAt).toBeLessThan(secondLinkAt);
   });
 
   it("shows no group row when there is no link", async () => {
@@ -309,13 +328,13 @@ describe("the registration-detail page group row", () => {
 
     await renderPage();
 
-    expect(mocks.getGroupLink.mock.calls).toEqual([["reg-1", "user-7"]]);
+    expect(mocks.getGroupLinks.mock.calls).toEqual([["reg-1", "user-7"]]);
   });
 
   it("keeps the group row while the competition is under review", async () => {
     mocks.getView.mockResolvedValue(viewOf(true));
     mocks.loadPayment.mockResolvedValue(null);
-    mocks.getGroupLink.mockResolvedValue(LINK);
+    mocks.getGroupLinks.mockResolvedValue([{ url: LINK, description: null }]);
 
     const html = await renderPage();
 
@@ -431,7 +450,9 @@ describe("the tabs of the registration page", () => {
   it("shows the group link under the registration, and not with the payment", async () => {
     mocks.getView.mockResolvedValue(viewOf(false));
     mocks.loadPayment.mockResolvedValue(paymentViewOf(false));
-    mocks.getGroupLink.mockResolvedValue("https://chat.whatsapp.com/ABC123");
+    mocks.getGroupLinks.mockResolvedValue([
+      { url: "https://chat.whatsapp.com/ABC123", description: null },
+    ]);
 
     const html = await renderPage();
 

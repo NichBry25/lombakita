@@ -463,13 +463,14 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
     });
   });
 
-  it("a published competition saves a changed link and sends no edit notice", async () => {
+  it("a published competition saves a changed address and records the tautan grup notice", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
-      const { competitionId } = await draftWithBiologi(tx, host, STORED_LINK, {
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, null, {
         mode: "team",
         minTeamSize: 2,
         maxTeamSize: 3,
+        groupLinks: [{ url: STORED_LINK, description: null }],
       });
       await publishOk(tx, host, competitionId);
       const stored = (await getCategories(tx, host, competitionId)).body
@@ -477,22 +478,36 @@ describe.skipIf(skipWithoutDatabase)("the group link of a hosted cabang is saved
       batchSpies.recordCabangEditNotices.mockClear();
 
       const relinked = await putCategories(tx, host, competitionId, [
-        { ...stored[0]!, groupLink: "https://t.me/grupbaru" },
+        { ...stored[0]!, groupLinks: [{ url: "https://t.me/grupbaru", description: null }] },
       ]);
 
       expect({
         status: relinked.status,
-        row: await storedLinksOf(tx, competitionId),
-        editNotices: batchSpies.recordCabangEditNotices.mock.calls.length,
-      }).toEqual({ status: 200, row: ["https://t.me/grupbaru"], editNotices: 0 });
+        stored: await storedGroupLinksOf(tx, biologiId),
+        notices: batchSpies.recordCabangEditNotices.mock.calls.map(
+          (call) => (call[1] as { changedFields: string[] }).changedFields,
+        ),
+      }).toEqual({
+        status: 200,
+        stored: [{ url: "https://t.me/grupbaru", description: null }],
+        notices: [["groupLinks"]],
+      });
 
       const relinkedStored = relinked.body.categories as StoredCabang[];
       const withRaisedMaximum = await putCategories(tx, host, competitionId, [
-        { ...relinkedStored[0]!, groupLink: "https://t.me/grupketiga", maxTeamSize: 5 },
+        {
+          ...relinkedStored[0]!,
+          groupLinks: [{ url: "https://t.me/grupketiga", description: null }],
+          maxTeamSize: 5,
+        },
       ]);
 
       expect(withRaisedMaximum.status).toBe(200);
-      expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledTimes(1);
+      expect(batchSpies.recordCabangEditNotices).toHaveBeenCalledTimes(2);
+      const secondInput = batchSpies.recordCabangEditNotices.mock.calls[1]![1] as {
+        changedFields: string[];
+      };
+      expect(secondInput.changedFields).toContain("groupLinks");
     });
   });
 
@@ -900,6 +915,61 @@ describe.skipIf(skipWithoutDatabase)("the group links of a hosted cabang are sav
         WHATSAPP_LINK,
         { url: "https://t.me/B", description: null },
       ]);
+    });
+  });
+
+  it("a published competition records no notice for a description-only edit or a new order", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, null, {
+        groupLinks: [
+          { url: "https://chat.whatsapp.com/A", description: "Grup lama" },
+          { url: "https://t.me/B", description: null },
+        ],
+      });
+      await publishOk(tx, host, competitionId);
+      const stored = (await getCategories(tx, host, competitionId)).body
+        .categories as StoredCabang[];
+      batchSpies.recordCabangEditNotices.mockClear();
+      const reorderedWithNewDescription = [
+        { url: "https://t.me/B", description: null },
+        { url: "https://chat.whatsapp.com/A", description: "Grup baru" },
+      ];
+
+      const answer = await putCategories(tx, host, competitionId, [
+        { ...stored[0]!, groupLinks: reorderedWithNewDescription },
+      ]);
+
+      expect({
+        status: answer.status,
+        stored: await storedGroupLinksOf(tx, biologiId),
+        notices: batchSpies.recordCabangEditNotices.mock.calls.length,
+      }).toEqual({ status: 200, stored: reorderedWithNewDescription, notices: 0 });
+    });
+  });
+
+  it("a published competition records the tautan grup notice when the last link is removed", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const { competitionId, biologiId } = await draftWithBiologi(tx, host, null, {
+        groupLinks: [{ url: "https://chat.whatsapp.com/A", description: null }],
+      });
+      await publishOk(tx, host, competitionId);
+      const stored = (await getCategories(tx, host, competitionId)).body
+        .categories as StoredCabang[];
+      batchSpies.recordCabangEditNotices.mockClear();
+
+      const answer = await putCategories(tx, host, competitionId, [
+        { ...stored[0]!, groupLinks: [] },
+      ]);
+
+      expect({
+        status: answer.status,
+        stored: await storedGroupLinksOf(tx, biologiId),
+        notices: batchSpies.recordCabangEditNotices.mock.calls.map(
+          (call) => (call[1] as { changedFields: string[] }).changedFields,
+        ),
+      }).toEqual({ status: 200, stored: [], notices: [["groupLinks"]] });
     });
   });
 
