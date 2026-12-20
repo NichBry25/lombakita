@@ -827,6 +827,13 @@
       "when": 1797708560776,
       "tag": "0117_fee_rule_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797749656473,
+      "tag": "0118_fee_rule_notices",
+      "breakpoints": true
     }
   ]
 }

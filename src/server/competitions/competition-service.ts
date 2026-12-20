@@ -23,7 +23,7 @@ import {
   enqueueCompetitionCancelled,
   enqueueCompetitionEventStartMoved,
   enqueueCompetitionSearchSync,
-  enqueueFeeRuleChangeNotice,
+  enqueueFeeRuleNoticeAfterLombaChange,
 } from "@/server/async/enqueue";
 import { listScheduledRulesAwaitingConsent } from "@/server/finance/organiser-fee-consent";
 import { recordCompetitionWideEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
@@ -1440,20 +1440,25 @@ const assertContactPersonsHeldForPublish = async (
 };
 
 /**
- * A paid publish can make the institution one that a scheduled fee rule asks, after the rule's
- * own notices went out. The notice job checks again whether the institution is asked and was
- * already told, so a notice queued here for an institution that was told sends nothing. A failure
- * is logged and never fails the publish, which has committed.
+ * A paid publish, or a published save that moves a cabang close, can make the institution one
+ * that a scheduled fee rule asks, after the rule's own notices went out. The notice job checks
+ * again whether the institution is asked and tells it only once, so a notice queued here for an
+ * institution that was told sends nothing. A failure is logged and never fails the publish or
+ * the save, which has committed.
  */
-const queueFeeRuleNoticesAfterPaidPublish = async (
+export const queueFeeRuleNoticesAfterLombaChange = async (
   institutionId: string,
+  competitionId: string,
   now: Date,
   db: Database,
 ): Promise<void> => {
   try {
     const rules = await listScheduledRulesAwaitingConsent(institutionId, now, db);
     for (const rule of rules) {
-      await enqueueFeeRuleChangeNotice({ feeRuleId: rule.id, institutionId, kind: "scheduled" });
+      await enqueueFeeRuleNoticeAfterLombaChange(
+        { feeRuleId: rule.id, institutionId, kind: "scheduled" },
+        { competitionId, changedAt: now },
+      );
     }
   } catch (error) {
     logger.error("fee_rule.notice_enqueue_failed", {
@@ -1605,7 +1610,7 @@ export const transitionCompetitionStatus = async (
   });
 
   if (targetStatus === "published" && hasPaidCabang(categoriesBeforeWrite)) {
-    await queueFeeRuleNoticesAfterPaidPublish(competition.institutionId, now, db);
+    await queueFeeRuleNoticesAfterLombaChange(competition.institutionId, competitionId, now, db);
   }
 
   // Enqueue search index sync. publish → upsert; anything else → remove.

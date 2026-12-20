@@ -13,6 +13,7 @@ import * as schema from "@/server/db/schema";
 import {
   competitions,
   financeFeeRuleConsents,
+  financeFeeRuleNotices,
   financeFeeRules,
   institutionMemberships,
   institutions,
@@ -268,6 +269,20 @@ const noticeRowsOf = async (tx: Tx, userIds: string[]) =>
     .from(notifications)
     .where(and(inArray(notifications.userId, userIds), eq(notifications.type, NOTICE_TYPE)));
 
+const noticeKeysOfRule = async (tx: Tx, feeRuleId: string): Promise<string[]> => {
+  const rows = await tx
+    .select({
+      institutionId: financeFeeRuleNotices.institutionId,
+      kind: financeFeeRuleNotices.kind,
+    })
+    .from(financeFeeRuleNotices)
+    .where(eq(financeFeeRuleNotices.feeRuleId, feeRuleId));
+  return rows.map((row) => `${row.institutionId}:${row.kind}`).sort();
+};
+
+const noticeKeys = (...entries: Array<[institutionId: string, kind: string]>): string[] =>
+  entries.map(([institutionId, kind]) => `${institutionId}:${kind}`).sort();
+
 describe.skipIf(skipWithoutDatabase)("the fee rule change notices (real database)", () => {
   it("tells the owner and the staff of an asked institution, once", async () => {
     await inRollback(async (tx) => {
@@ -492,6 +507,127 @@ describe.skipIf(skipWithoutDatabase)("the fee rule change notices (real database
           "Biaya baru yang dijadwalkan mulai 21 Maret 2027 pukul 10.00 WIB tidak jadi berlaku. Biaya tetap 0%.",
         );
       }
+    });
+  });
+
+  it("tells each institution of a person who runs two, once each", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedAskedInstitution(tx);
+      await seedNonAskingGlobalRule(tx);
+      const otherInstitution = await seedInstitution(tx);
+      const otherStaff = await seedUser(tx, "other_staff");
+      await giveMembership(tx, otherInstitution.id, fixture.ownerId, "institution_owner");
+      await giveMembership(tx, otherInstitution.id, otherStaff.id, "institution_staff");
+      await seedPaidLomba(tx, otherInstitution.id, "Lomba Esai");
+      const rule = await saveRule(tx, fixture.operatorId, null, 250, dayOf(20), dayOf(0));
+
+      await processFeeRuleChangeNoticeJob(
+        makeNoticeJob({
+          feeRuleId: rule.id,
+          institutionId: fixture.institution.id,
+          kind: "scheduled",
+        }),
+      );
+      await processFeeRuleChangeNoticeJob(
+        makeNoticeJob({
+          feeRuleId: rule.id,
+          institutionId: otherInstitution.id,
+          kind: "scheduled",
+        }),
+      );
+
+      expect(await noticeKeysOfRule(tx, rule.id)).toEqual(
+        noticeKeys([fixture.institution.id, "scheduled"], [otherInstitution.id, "scheduled"]),
+      );
+      const ownerRows = await noticeRowsOf(tx, [fixture.ownerId]);
+      expect(ownerRows).toHaveLength(2);
+      const fromFirst = ownerRows.filter((row) =>
+        row.body.includes(`Persetujuan berlaku untuk semua lomba ${fixture.institution.name}.`),
+      );
+      expect(fromFirst).toHaveLength(1);
+      expect(fromFirst[0]?.body).toContain("Lomba yang terdampak: Lomba Puisi.");
+      const fromSecond = ownerRows.filter((row) =>
+        row.body.includes(`Persetujuan berlaku untuk semua lomba ${otherInstitution.name}.`),
+      );
+      expect(fromSecond).toHaveLength(1);
+      expect(fromSecond[0]?.body).toContain("Lomba yang terdampak: Lomba Esai.");
+      expect(await noticeRowsOf(tx, [fixture.staffId])).toHaveLength(1);
+      expect(await noticeRowsOf(tx, [otherStaff.id])).toHaveLength(1);
+      expect(emailSpies.sendFeeRuleChangeEmail).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  it("a job whose email failed after its rows were written tells on its retry", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedAskedInstitution(tx);
+      await seedNonAskingGlobalRule(tx);
+      const rule = await saveRule(tx, fixture.operatorId, null, 250, dayOf(20), dayOf(0));
+      const recipients = [fixture.ownerId, fixture.staffId];
+      emailSpies.sendFeeRuleChangeEmail.mockRejectedValueOnce(new Error("smtp down"));
+      const job = makeNoticeJob({
+        feeRuleId: rule.id,
+        institutionId: fixture.institution.id,
+        kind: "scheduled",
+      });
+
+      await expect(processFeeRuleChangeNoticeJob(job)).rejects.toThrow("smtp down");
+
+      expect(await noticeRowsOf(tx, recipients)).toHaveLength(2);
+      expect(await noticeKeysOfRule(tx, rule.id)).toEqual(
+        noticeKeys([fixture.institution.id, "scheduled"]),
+      );
+      expect(job.data.inboxWritten).toBe(true);
+
+      await expect(processFeeRuleChangeNoticeJob(makeNoticeJob(job.data))).resolves.toBeUndefined();
+
+      expect(await noticeRowsOf(tx, recipients)).toHaveLength(2);
+      expect(await noticeKeysOfRule(tx, rule.id)).toEqual(
+        noticeKeys([fixture.institution.id, "scheduled"]),
+      );
+      expect(emailSpies.sendFeeRuleChangeEmail).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("tells of the cancel of a rule it told of, once", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedAskedInstitution(tx);
+      await seedNonAskingGlobalRule(tx);
+      const rule = await saveRule(tx, fixture.operatorId, null, 250, dayOf(20), dayOf(0));
+      const recipients = [fixture.ownerId, fixture.staffId];
+      await processFeeRuleChangeNoticeJob(
+        makeNoticeJob({
+          feeRuleId: rule.id,
+          institutionId: fixture.institution.id,
+          kind: "scheduled",
+        }),
+      );
+      expect(await noticeRowsOf(tx, recipients)).toHaveLength(2);
+      await cancelFeeRule(fixture.operatorId, rule.id, asDatabase(tx), dayOf(5));
+
+      await processFeeRuleChangeNoticeJob(
+        makeNoticeJob({
+          feeRuleId: rule.id,
+          institutionId: fixture.institution.id,
+          kind: "cancelled",
+        }),
+      );
+      await processFeeRuleChangeNoticeJob(
+        makeNoticeJob({
+          feeRuleId: rule.id,
+          institutionId: fixture.institution.id,
+          kind: "cancelled",
+        }),
+      );
+
+      const rows = await noticeRowsOf(tx, recipients);
+      expect(rows).toHaveLength(4);
+      expect(
+        rows.filter((row) => row.title === "Perubahan biaya layanan Lombakita dibatalkan"),
+      ).toHaveLength(2);
+      expect(emailSpies.sendFeeRuleChangeEmail).toHaveBeenCalledTimes(4);
+      expect(await noticeKeysOfRule(tx, rule.id)).toEqual(
+        noticeKeys([fixture.institution.id, "cancelled"], [fixture.institution.id, "scheduled"]),
+      );
     });
   });
 

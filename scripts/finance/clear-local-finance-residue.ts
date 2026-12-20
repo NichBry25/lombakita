@@ -50,6 +50,7 @@ const FINANCE_TABLES_CHILD_FIRST = [
   "finance_fee_accruals",
   "finance_payment_events",
   "finance_payments",
+  "finance_fee_rule_notices",
   "finance_fee_rule_consents",
   "finance_fee_rule_cancellations",
   "finance_fee_disclosure_acknowledgements",

@@ -28,6 +28,7 @@ import {
   enqueueOrganizerActivity,
   enqueueRegistrantReminder,
   enqueueFeeRuleChangeNotice,
+  enqueueFeeRuleNoticeAfterLombaChange,
 } from "@/server/async/enqueue";
 
 const makeQueue = () => ({
@@ -654,6 +655,67 @@ describe("enqueueFeeRuleChangeNotice", () => {
     // The whole digest survives the 80 character limit of the idempotency key.
     expect(scheduled).toMatch(/^fee\.rule\.change\.notice__scheduled__[0-9a-f]{32}$/);
     expect(cancelled).toMatch(/^fee\.rule\.change\.notice__cancelled__[0-9a-f]{32}$/);
+  });
+
+  const COMPETITION_ID = "5b2e8f14-0c3a-4d71-9e6b-7a1f2c4d8e90";
+  const CHANGED_AT = new Date("2027-01-03T08:00:00.000Z");
+  const NOTICE_INPUT = {
+    feeRuleId: RULE_ID,
+    institutionId: INSTITUTION_ID,
+    kind: "scheduled" as const,
+  };
+
+  const lombaChangeJobIdOf = async (change: {
+    competitionId: string;
+    changedAt: Date;
+  }): Promise<{ getJobId: string; addArguments: unknown[] }> => {
+    const queue = makeQueue();
+    getAsyncQueue.mockReturnValue(queue);
+    await enqueueFeeRuleNoticeAfterLombaChange(NOTICE_INPUT, change);
+    expect(getAsyncQueue).toHaveBeenLastCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    const [getJobId] = queue.getJob.mock.calls.at(-1) as unknown as [string];
+    const addArguments = queue.add.mock.calls.at(-1) as unknown as unknown[];
+    return { getJobId, addArguments };
+  };
+
+  it("keys the notice of a lomba change apart from the fanout's, and apart for each change", async () => {
+    const digest = createHash("sha256")
+      .update([RULE_ID, INSTITUTION_ID, COMPETITION_ID, "1798963200000"].join(":"))
+      .digest("hex")
+      .slice(0, 32);
+    const expectedJobId = `fee.rule.change.notice__lomba-change__${digest}`;
+
+    const first = await lombaChangeJobIdOf({
+      competitionId: COMPETITION_ID,
+      changedAt: CHANGED_AT,
+    });
+
+    expect(first.getJobId).toBe(expectedJobId);
+    expect(first.addArguments).toEqual([
+      ASYNC_JOB_NAMES.feeRuleChangeNotice,
+      { feeRuleId: RULE_ID, institutionId: INSTITUTION_ID, kind: "scheduled" },
+      { jobId: expectedJobId },
+    ]);
+
+    const again = await lombaChangeJobIdOf({
+      competitionId: COMPETITION_ID,
+      changedAt: CHANGED_AT,
+    });
+    expect(again.getJobId).toBe(expectedJobId);
+
+    const laterByOneMillisecond = await lombaChangeJobIdOf({
+      competitionId: COMPETITION_ID,
+      changedAt: new Date(CHANGED_AT.getTime() + 1),
+    });
+    expect(laterByOneMillisecond.getJobId).not.toBe(expectedJobId);
+
+    const otherCompetition = await lombaChangeJobIdOf({
+      competitionId: "c7d41a6e-2f98-4b3c-8a15-6e0b9d3f5a72",
+      changedAt: CHANGED_AT,
+    });
+    expect(otherCompetition.getJobId).not.toBe(expectedJobId);
+
+    expect(await jobIdOf("scheduled")).not.toBe(expectedJobId);
   });
 });
 

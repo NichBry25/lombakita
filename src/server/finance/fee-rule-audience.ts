@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/fee-rule-audience");
 
-import { and, asc, count, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -92,11 +92,12 @@ const hasConsentRow = async (
 };
 
 // Read after the cancellation is written, so resolving the rules inside it no longer sees the
-// cancelled rule. Only a global rule can take over from a cancelled institution rule: a later rule
-// of the same institution is in force at its own start whether the cancelled rule exists or not, so
-// the cancel exposes nothing of it. A global rule takes over when it asks, starts later than `now`
-// and no earlier than the cancelled rule, is the rule in force for the institution at its own
-// start, and the institution has not consented.
+// cancelled rule. A global rule takes over from a cancelled institution rule when it asks, starts
+// later than `now` and no earlier than the cancelled rule, is the rule in force for the institution
+// at its own start, and the institution has not consented. A rule of the same institution takes over
+// on the same terms only when it starts at the same instant, where the rule saved later was the one
+// in force: a later rule of the same institution is in force at its own start whether the cancelled
+// rule exists or not, so the cancel exposes nothing of it.
 export const findRulesExposedByCancel = async (
   cancelled: FinanceFeeRuleRecord,
   now: Date,
@@ -112,7 +113,13 @@ export const findRulesExposedByCancel = async (
       and(
         eq(financeFeeRules.asksConsent, true),
         gt(financeFeeRules.effectiveFrom, now),
-        isNull(financeFeeRules.institutionId),
+        or(
+          isNull(financeFeeRules.institutionId),
+          and(
+            eq(financeFeeRules.institutionId, institutionId),
+            eq(financeFeeRules.effectiveFrom, cancelled.effectiveFrom),
+          ),
+        ),
       ),
     )
     .orderBy(asc(financeFeeRules.effectiveFrom), asc(financeFeeRules.createdAt));

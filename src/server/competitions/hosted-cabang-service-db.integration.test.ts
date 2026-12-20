@@ -83,6 +83,7 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueueRegistrationCancelled: vi.fn(),
   enqueuePaymentProofSubmitted: vi.fn(),
   enqueuePaymentOutcome: vi.fn(),
+  enqueueFeeRuleNoticeAfterLombaChange: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {

@@ -58,9 +58,6 @@ export const OPERATOR_ERROR_MESSAGES: Partial<Record<string, string>> = {
 
 const SAVE_FALLBACK = "Aturan gagal disimpan. Coba lagi.";
 
-// This refusal comes from the server already worded in Indonesian, with the earliest start it allows now.
-const SERVER_WORDED_CODES = ["fee_rule_start_too_early"];
-
 type SaveErrorBody = { error?: { code?: string; message?: string } };
 
 const messageFor = (code: string | undefined): string =>
@@ -70,7 +67,8 @@ const refusalMessageOf = (body: SaveErrorBody | null): string => {
   const code = body?.error?.code;
   const message = body?.error?.message;
 
-  if (code !== undefined && typeof message === "string" && SERVER_WORDED_CODES.includes(code)) {
+  // This refusal comes from the server already worded in Indonesian, with the earliest start it allows now.
+  if (code === "fee_rule_start_too_early" && typeof message === "string") {
     return message;
   }
   return messageFor(code);

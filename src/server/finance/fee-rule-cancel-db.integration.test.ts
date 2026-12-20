@@ -179,6 +179,16 @@ const ruleRowOf = async (tx: Tx, feeRuleId: string) => {
   return row;
 };
 
+const seedTwoRulesOfOneInstitutionWithTheSameStart = async (tx: Tx) => {
+  await silenceExistingInstitutions(tx);
+  const actorUserId = await seedOperator(tx);
+  const institutionX = await seedInstitution(tx);
+  await seedPaidLomba(tx, institutionX);
+  const ruleI2 = await saveRule(tx, actorUserId, institutionX, dayOf(20), dayOf(0));
+  const ruleI1 = await saveRule(tx, actorUserId, institutionX, dayOf(20), dayOf(1));
+  return { actorUserId, institutionX, ruleI1, ruleI2 };
+};
+
 describe.skipIf(skipWithoutDatabase)("cancelling a scheduled fee rule (real database)", () => {
   it("cancels a scheduled rule with one row and one audit row, leaving the rule as it was", async () => {
     await inRollback(async (tx) => {
@@ -437,6 +447,35 @@ describe.skipIf(skipWithoutDatabase)("cancelling a scheduled fee rule (real data
         { feeRuleId: globalG2.id, institutionId: institutionA },
       ]);
       expect(cancellation.toldInstitutionIds).toEqual([institutionA]);
+    });
+  });
+
+  it("counts a rule of the institution with the same start as the rule a cancel exposes", async () => {
+    await inRollback(async (tx) => {
+      const { actorUserId, ruleI1 } = await seedTwoRulesOfOneInstitutionWithTheSameStart(tx);
+
+      const refusal = await cancelFeeRule(actorUserId, ruleI1.id, asDatabase(tx), dayOf(8)).catch(
+        (error: unknown) => error as Error,
+      );
+
+      expect(refusal).toMatchObject({ code: "fee_rule_cancel_exposes_rule", status: 409 });
+      expect((refusal as Error).message).toBe(
+        "Membatalkan aturan ini membuat aturan institusi ini 2,5% yang mulai 21 Maret 2027 pukul 10.00 WIB berlaku untuk institusi ini kurang dari 14 hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.",
+      );
+      expect(await cancellationsOf(tx, ruleI1.id)).toHaveLength(0);
+      expect(await cancelAuditRowsOf(tx, actorUserId)).toHaveLength(0);
+    });
+
+    await inRollback(async (tx) => {
+      const { actorUserId, institutionX, ruleI1, ruleI2 } =
+        await seedTwoRulesOfOneInstitutionWithTheSameStart(tx);
+
+      const cancellation = await cancelFeeRule(actorUserId, ruleI1.id, asDatabase(tx), dayOf(5));
+
+      expect(cancellation.takeovers).toEqual([
+        { feeRuleId: ruleI2.id, institutionId: institutionX },
+      ]);
+      expect(await cancellationsOf(tx, ruleI1.id)).toHaveLength(1);
     });
   });
 

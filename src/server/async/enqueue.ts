@@ -729,3 +729,26 @@ export const enqueueFeeRuleChangeNotice = async (
     payload: { ...input },
   });
 };
+
+// The scheduled notice that a paid publish or a published save moving a cabang close queues. Keyed
+// by a digest of the rule, the institution, the lomba and the instant of the change, so neither the
+// notice job the fanout keeps for the same rule and institution nor an earlier change of the same
+// lomba swallows it. The notice job tells an institution once whoever queued it. The caller
+// catches and logs a failure to enqueue.
+export const enqueueFeeRuleNoticeAfterLombaChange = async (
+  input: FeeRuleChangeNoticePayload,
+  change: { competitionId: string; changedAt: Date },
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.feeRuleChangeNotice>> => {
+  const keyParts = [
+    input.feeRuleId,
+    input.institutionId,
+    change.competitionId,
+    change.changedAt.getTime(),
+  ];
+  const digest = createHash("sha256").update(keyParts.join(":")).digest("hex").slice(0, 32);
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.feeRuleChangeNotice,
+    idempotencyKey: `lomba-change__${digest}`,
+    payload: { ...input },
+  });
+};
