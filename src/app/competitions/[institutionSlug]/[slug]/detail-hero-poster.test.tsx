@@ -139,6 +139,9 @@ describe("the detail poster with posters", () => {
     for (const link of listLinks) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.classList.contains("ui-button")).toBe(true);
+      expect(link.getAttribute("data-variant")).toBe("outline");
+      expect(link.getAttribute("data-size")).toBe("sm");
     }
     expect(linkCalls).toContainEqual({
       href: "/api/v1/competitions/c1/poster/p2",

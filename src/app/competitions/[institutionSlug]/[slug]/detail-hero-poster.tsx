@@ -1,8 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import Link from "next/link";
-import { Icon, IconButtonLink } from "@/components/ui";
+import { ButtonLink, Icon, IconButtonLink } from "@/components/ui";
 import {
   buildTileLayout,
   isFillMotif,
@@ -112,15 +111,22 @@ function OpenFirstPosterLink({ poster }: { poster: ViewablePoster }) {
   );
 }
 
-// One plain link per poster under the card, in the page flow, so nothing floats over any of them.
+// One link per poster under the card, in the page flow, so nothing floats over any of them.
 function PosterLinkList({ posters }: { posters: ViewablePoster[] }) {
   return (
     <ul className="detail-poster-links" aria-label="Buka poster di tab baru">
       {posters.map((poster) => (
         <li key={poster.viewPath}>
-          <Link href={poster.viewPath} target="_blank" rel="noopener noreferrer" prefetch={false}>
+          <ButtonLink
+            href={poster.viewPath}
+            target="_blank"
+            rel="noopener noreferrer"
+            prefetch={false}
+            variant="outline"
+            size="sm"
+          >
             {`Poster ${poster.number}`}
-          </Link>
+          </ButtonLink>
         </li>
       ))}
     </ul>

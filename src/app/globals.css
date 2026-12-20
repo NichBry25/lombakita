@@ -3394,6 +3394,12 @@ button.header-sheet-row {
   color: var(--color-brand-ink);
 }
 
+/* The light theme's focus ring is palm, the colour of the band itself, so on a band it takes the
+   lime that the dark theme's ring already uses. */
+[data-theme="light"] .brand-band {
+  --focus-color: var(--brand-lime);
+}
+
 /*
  * Waves are a shallow crest cut by the bottom edge, kept low enough never to
  * reach content. The two full-bleed discovery heroes opt into a taller wave
@@ -5894,7 +5900,7 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 /* Under the card, one link per poster in the page flow, each opening that poster whole in a new
-   tab. Each link is a pill as tall as a touch target, and the row wraps. */
+   tab. The links are outline buttons, and the row wraps. */
 .detail-poster-links {
   position: relative;
   z-index: var(--z-content);
@@ -5904,25 +5910,6 @@ input.form-input[type="file"]::file-selector-button {
   margin: var(--space-4) var(--space-0) var(--space-0);
   padding: var(--space-0);
   list-style: none;
-}
-
-.detail-poster-links a {
-  display: inline-flex;
-  min-height: var(--touch-target);
-  align-items: center;
-  padding-inline: var(--space-4);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font-size: var(--text-meta);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .detail-poster-links a:hover {
-    text-decoration: underline;
-  }
 }
 
 /* The page below the hero: every section the same distance apart. */
