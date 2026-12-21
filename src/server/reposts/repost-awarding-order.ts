@@ -5,11 +5,12 @@
 export type AwardingOrderDates = {
   resultDate: string | null;
   eventEndDate: string | null;
+  eventStartDate: string | null;
   latestCloseDate: string | null;
 };
 
 /** The date of the schedule an awards date comes before, in the order the save names them. */
-export type AwardingOrderBreak = "result" | "event_end" | "close";
+export type AwardingOrderBreak = "result" | "event_end" | "event_start" | "close";
 
 /** The first date the awards date comes before, or null when it is in order. The same day is. */
 export const awardingOrderBreakOf = (
@@ -18,6 +19,7 @@ export const awardingOrderBreakOf = (
 ): AwardingOrderBreak | null => {
   if (dates.resultDate !== null && awardingDate < dates.resultDate) return "result";
   if (dates.eventEndDate !== null && awardingDate < dates.eventEndDate) return "event_end";
+  if (dates.eventStartDate !== null && awardingDate < dates.eventStartDate) return "event_start";
   if (dates.latestCloseDate !== null && awardingDate < dates.latestCloseDate) return "close";
   return null;
 };

@@ -312,6 +312,7 @@ const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): v
 const AWARDING_ORDER_SENTENCES: Record<AwardingOrderBreak, string> = {
   result: "Penganugerahan harus pada atau setelah pengumuman hasil.",
   event_end: "Penganugerahan harus pada atau setelah acara selesai.",
+  event_start: "Penganugerahan harus pada atau setelah acara mulai.",
   close: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
 };
 
@@ -320,13 +321,17 @@ const AWARDING_ORDER_SENTENCES: Record<AwardingOrderBreak, string> = {
 const wibStampOrNull = (instant: Date | null): string | null =>
   instant === null ? null : formatWibDateStamp(instant);
 
-/** Refuses an awards date before the result announcement, the event end or the lomba close. */
+/**
+ * Refuses an awards date before the result announcement, the event end, the event start or the
+ * lomba close.
+ */
 const assertAwardingDateInOrder = (merged: RepostRow, lombaClose: Date | null): void => {
   const awardingAt = merged.awardingAt;
   if (awardingAt === null) return;
   const orderBreak = awardingOrderBreakOf(formatWibDateStamp(awardingAt), {
     resultDate: wibStampOrNull(merged.resultAnnouncementAt),
     eventEndDate: wibStampOrNull(merged.eventEndAt),
+    eventStartDate: wibStampOrNull(merged.eventStartAt),
     latestCloseDate: wibStampOrNull(lombaClose),
   });
   if (orderBreak === null) return;
