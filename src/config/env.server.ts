@@ -149,8 +149,12 @@ export const buildServerEnv = (env: NodeJS.ProcessEnv) => {
     r2AccessKeyId: read(env.R2_ACCESS_KEY_ID),
     r2SecretAccessKey: read(env.R2_SECRET_ACCESS_KEY),
     resendApiKey: read(env.RESEND_API_KEY),
-    // Web runtime only. Absent, the repost reading routes answer 503 and nothing else changes.
+    // Absent, the repost reading routes answer 503 and a run of the Instagram worker ends as config_missing.
     anthropicApiKey: read(env.ANTHROPIC_API_KEY),
+    // Worker runtime only. Read by the Instagram worker at the start of each run and never at boot,
+    // so a missing or wrong value fails that run alone and every other job keeps running.
+    instagramDiscoveryToken: read(env.INSTAGRAM_DISCOVERY_TOKEN),
+    instagramBusinessAccountId: read(env.INSTAGRAM_BUSINESS_ACCOUNT_ID),
     emailDeliveryEnabled: resolveEmailDeliveryEnabled(env, appEnv),
     xenditSecretKey: read(env.XENDIT_SECRET_KEY),
     // AES-256-GCM key encrypting platform_ops/finance_ops TOTP secrets at rest.

@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { isR2Available } from "@/server/storage/r2.client";
 import { ASYNC_JOB_NAMES, type RetentionPurgePayload } from "@/server/async/contracts";
 import { getDb } from "@/server/db/client";
+import { alertIfInstagramWorkerStale } from "@/server/instagram-worker/instagram-worker-alert";
 import { purgeOrganizationEmailChallengesOlderThanADay } from "@/server/host-trust/organization-email-challenge-purge";
 import { purgeExpiredHostTrustRemovals } from "@/server/host-trust/removed-host-identity";
 import { purgeRegistrantRemindersDueMoreThanSevenDaysAgo } from "@/server/registrant-reminders/registrant-reminder-purge";
@@ -128,6 +129,18 @@ const purgeUnnamedRepostDrafts = async (): Promise<void> => {
   }
 };
 
+// The Instagram worker's stale alert lives in the database alone, so it is checked whether or not storage is available. A failure is logged and never stops the purges.
+const alertStaleInstagramWorker = async (): Promise<void> => {
+  try {
+    const stale = await alertIfInstagramWorkerStale(getDb(), new Date());
+    logger.info("retention.purge.instagram_worker_stale_check_completed", { stale });
+  } catch (error: unknown) {
+    logger.error("retention.purge.instagram_worker_stale_check_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 // The reader's documents live in storage, so this step runs only where storage is available. A
 // failure is logged and never stops the other purges.
 const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
@@ -151,7 +164,8 @@ const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
  * sweep, and before the storage check, it runs five database-only purges: the trust removal records
  * older than 2 years, the organisation email code records older than 24 hours, the email of
  * takedown requests decided more than 30 days ago, the registrant reminders due more than 7 days
- * ago and the unnamed repost drafts left for more than a day. Once storage is confirmed available, it also deletes the reader's documents left in storage
+ * ago and the unnamed repost drafts left for more than a day. It then sends the Instagram worker's
+ * stale alert when the newest run started more than 17 hours ago. Once storage is confirmed available, it also deletes the reader's documents left in storage
  * for more than an hour.
  *
  * Storage being unavailable skips the document sweep, not the run: retrying a purge against
@@ -164,6 +178,7 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
   await eraseDecidedTakedownRequestEmails();
   await purgeStaleRegistrantReminders();
   await purgeUnnamedRepostDrafts();
+  await alertStaleInstagramWorker();
 
   if (!isR2Available()) {
     logger.warn("retention.purge.skipped_storage_unavailable", {

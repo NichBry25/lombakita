@@ -13,6 +13,7 @@ const {
   mockEraseRequesterEmails,
   mockPurgeReadingDocuments,
   mockPurgeUnnamedDrafts,
+  mockAlertInstagramWorkerStale,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -24,6 +25,7 @@ const {
   mockEraseRequesterEmails: vi.fn(),
   mockPurgeReadingDocuments: vi.fn(),
   mockPurgeUnnamedDrafts: vi.fn(),
+  mockAlertInstagramWorkerStale: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -54,6 +56,9 @@ vi.mock("@/server/reposts/repost-reading-document-purge", () => ({
 vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
   purgeAbandonedUnnamedRepostDrafts: mockPurgeUnnamedDrafts,
 }));
+vi.mock("@/server/instagram-worker/instagram-worker-alert", () => ({
+  alertIfInstagramWorkerStale: mockAlertInstagramWorkerStale,
+}));
 
 import { logger } from "@/lib/logger";
 import { processRetentionPurgeJob, type RetentionPurgeJob } from "./retention-purge";
@@ -72,6 +77,7 @@ beforeEach(() => {
   mockEraseRequesterEmails.mockResolvedValue(0);
   mockPurgeReadingDocuments.mockResolvedValue(0);
   mockPurgeUnnamedDrafts.mockResolvedValue(0);
+  mockAlertInstagramWorkerStale.mockResolvedValue(false);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -215,6 +221,40 @@ describe("processRetentionPurgeJob", () => {
     expect(logger.error).toHaveBeenCalledWith("retention.purge.registrant_reminders_failed", {
       error: "reminders_down",
     });
+  });
+
+  it("checks the Instagram worker for a stale run with the job's database and the current time before the storage check", async () => {
+    await processRetentionPurgeJob(job);
+
+    expect(mockAlertInstagramWorkerStale).toHaveBeenCalledExactlyOnceWith(JOB_DB, expect.any(Date));
+    const checkOrder = mockAlertInstagramWorkerStale.mock.invocationCallOrder[0] ?? Infinity;
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? 0;
+    expect(checkOrder).toBeLessThan(storageCheckOrder);
+    expect(logger.info).toHaveBeenCalledWith(
+      "retention.purge.instagram_worker_stale_check_completed",
+      { stale: false },
+    );
+  });
+
+  it("checks the Instagram worker for a stale run when storage is unavailable", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockAlertInstagramWorkerStale).toHaveBeenCalledOnce();
+    expect(mockListDocumentsDue).not.toHaveBeenCalled();
+  });
+
+  it("still runs the other steps when the stale check fails, logs it and does not rethrow", async () => {
+    mockAlertInstagramWorkerStale.mockRejectedValue(new Error("stale_down"));
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith(
+      "retention.purge.instagram_worker_stale_check_failed",
+      { error: "stale_down" },
+    );
   });
 
   it("erases the takedown request emails on the job's database with the current time before the storage check, and logs the count", async () => {
