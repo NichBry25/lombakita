@@ -6,6 +6,7 @@ import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, competitionContacts, users } from "@/server/db/schema";
+import type { WorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
@@ -34,12 +35,22 @@ export { REPOST_AUDIT_EVENTS };
 
 const MAX_TAKEDOWN_REASON_LENGTH = 1000;
 
+// What only a draft of the Instagram worker carries. It is written in the draft's own insert, so no
+// committed draft of the worker is ever without its marker.
+export type WorkerDraftColumns = {
+  repostOrigin: "instagram_worker";
+  possibleDuplicateOfId: string | null;
+  workerReviewNotes: WorkerReviewNotes;
+  organizerInstagramHandle: string | null;
+};
+
 const insertEmptyStaffDraft = async (
   tx: TransactionClient,
   actorUserId: string,
   slug: string,
   title: string,
   now: Date,
+  workerColumns: WorkerDraftColumns | null,
 ): Promise<RepostRow> => {
   const [row] = await tx
     .insert(competitions)
@@ -51,25 +62,37 @@ const insertEmptyStaffDraft = async (
       slug,
       title,
       sourceTakenOn: formatWibDateStamp(now),
+      ...(workerColumns ?? {}),
     })
     .returning();
   if (!row) throw new Error("Failed to create the repost draft");
   return row;
 };
 
-/** Creates a staff repost draft in the house workspace and saves the given fields on it. */
+/**
+ * Creates a staff repost draft in the house workspace and saves the given fields on it.
+ * The Instagram worker passes its own columns, which every other caller leaves out.
+ */
 export const createStaffRepostDraft = async (
   actorUserId: string,
   input: RepostInput,
   db: Database = getDb(),
   now: Date = new Date(),
+  workerColumns: WorkerDraftColumns | null = null,
 ): Promise<RepostRow> => {
   const houseWorkspaceId = await loadHouseWorkspaceId(db);
   return createDraftWithFreeSlug(input.title ?? "", houseWorkspaceId, db, (slug) =>
     withDatabaseRefusalsMapped(() =>
       db.transaction(async (tx) => {
         const actor = await resolvePlatformOpsActor(tx, actorUserId);
-        const empty = await insertEmptyStaffDraft(tx, actorUserId, slug, input.title ?? "", now);
+        const empty = await insertEmptyStaffDraft(
+          tx,
+          actorUserId,
+          slug,
+          input.title ?? "",
+          now,
+          workerColumns,
+        );
         const { saved } = await writeRepostInput(tx, empty, input);
         await writeAuditRow({ tx, actor, repost: saved }, REPOST_AUDIT_EVENTS.created, {
           metadata: { fields: Object.keys(input) },
