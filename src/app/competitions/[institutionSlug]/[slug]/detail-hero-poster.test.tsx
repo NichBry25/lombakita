@@ -42,13 +42,6 @@ const renderPoster = (title: string) =>
     </UIPrimitivesProvider>,
   );
 
-// The text a sighted reader sees in a link, without the part that only a screen reader gets.
-const visibleTextOf = (link: Element): string => {
-  const copy = link.cloneNode(true) as Element;
-  for (const hidden of copy.querySelectorAll(".sr-only")) hidden.remove();
-  return copy.textContent ?? "";
-};
-
 const tileLayoutOf = (container: HTMLElement): string[] =>
   [...container.querySelectorAll<HTMLElement>(".detail-poster-art .home-memphis-tile")].map(
     (tile) => `${tile.style.gridColumn}|${tile.style.gridRow}`,
@@ -140,10 +133,10 @@ describe("the detail poster with posters", () => {
     const list = screen.getByRole("list");
     expect(list.hasAttribute("aria-label")).toBe(false);
     const listLinks = [...list.querySelectorAll("a")];
-    // jsdom joins the two inline spans of a link name with a space, which a browser does not.
-    expect(screen.getByRole("link", { name: /^Poster 1 ?, buka di tab baru$/ })).toBe(listLinks[0]);
-    expect(screen.getByRole("link", { name: /^Poster 2 ?, buka di tab baru$/ })).toBe(listLinks[1]);
-    expect(listLinks.map(visibleTextOf)).toEqual(["Poster 1", "Poster 2"]);
+    expect(screen.getByRole("link", { name: "Poster 1, buka di tab baru" })).toBe(listLinks[0]);
+    expect(screen.getByRole("link", { name: "Poster 2, buka di tab baru" })).toBe(listLinks[1]);
+    expect(listLinks.map((link) => link.textContent)).toEqual(["Poster 1", "Poster 2"]);
+    expect(container.querySelector(".detail-poster-links .sr-only")).toBeNull();
     expect(listLinks.map((link) => link.getAttribute("href"))).toEqual([
       "/api/v1/competitions/c1/poster/p1",
       "/api/v1/competitions/c1/poster/p2",

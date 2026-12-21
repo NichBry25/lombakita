@@ -346,7 +346,9 @@ describe("InstitutionCompetitionCreateShell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     expect(
-      await screen.findByText("Tautan buku panduan harus diawali http:// atau https://."),
+      await screen.findByText(
+        "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+      ),
     ).toBeTruthy();
     expect(requestBodies[0]).toMatchObject({ guidebookUrl: "chat.example" });
     expect(mockReplace).not.toHaveBeenCalled();
@@ -368,7 +370,9 @@ describe("InstitutionCompetitionCreateShell", () => {
 
     expect(await screen.findByText("Periksa judul, slug, dan topik lalu coba lagi.")).toBeTruthy();
     expect(
-      screen.queryByText("Tautan buku panduan harus diawali http:// atau https://."),
+      screen.queryByText(
+        "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+      ),
     ).toBeNull();
   });
 

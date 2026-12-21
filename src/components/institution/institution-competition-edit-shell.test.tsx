@@ -1306,7 +1306,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
     fireEvent.change(guidebook, { target: { value: "chat.example" } });
     fireEvent.blur(guidebook);
 
-    await screen.findByText("Tautan buku panduan harus diawali http:// atau https://.");
+    await screen.findByText(
+      "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+    );
     expect(patchBodies()).toHaveLength(1);
     expect(patchBodies()[0]?.guidebookUrl).toBe("chat.example");
 
@@ -1334,7 +1336,50 @@ describe("InstitutionCompetitionEditShell steps", () => {
     );
     expect(patchBodies()[0]?.guidebookUrl).toBe("https://chat.example");
     expect(
-      screen.queryByText("Tautan buku panduan harus diawali http:// atau https://."),
+      screen.queryByText(
+        "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+      ),
+    ).toBeNull();
+  });
+
+  it("keeps step 1 and shows the server's sentence when Lanjut sends a guidebook link without http://", async () => {
+    const refusal = () =>
+      failedJson({
+        error: { code: "competition_invalid_value", details: { fields: ["guidebookUrl"] } },
+      });
+    stubFetchSequence([() => loadOk(READY), refusal, refusal]);
+
+    render(shellAt(1));
+
+    fireEvent.change(await screen.findByLabelText(/^Tautan buku panduan/), {
+      target: { value: "chat.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    await screen.findByText(
+      "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+    );
+    expect(patchBodies().at(-1)?.guidebookUrl).toBe("chat.example");
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(indicatorLine()).toBe(`Langkah 1 dari 5 · ${STEP_TITLES[1]}`);
+  });
+
+  it("moves on to step 2 when Lanjut sends a guidebook link with https://", async () => {
+    stubFetchSequence([() => loadOk(READY), () => patchOk, () => loadOk(READY)]);
+
+    render(shellAt(1));
+
+    fireEvent.change(await screen.findByLabelText(/^Tautan buku panduan/), {
+      target: { value: "https://chat.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=2`));
+    expect(patchBodies()[0]?.guidebookUrl).toBe("https://chat.example");
+    expect(
+      screen.queryByText(
+        "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+      ),
     ).toBeNull();
   });
 

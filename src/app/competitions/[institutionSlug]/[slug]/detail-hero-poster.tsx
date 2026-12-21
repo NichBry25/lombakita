@@ -125,9 +125,9 @@ function PosterLinkList({ posters }: { posters: ViewablePoster[] }) {
             prefetch={false}
             variant="outline"
             size="sm"
+            aria-label={`Poster ${poster.number}, buka di tab baru`}
           >
             {`Poster ${poster.number}`}
-            <span className="sr-only">, buka di tab baru</span>
           </ButtonLink>
         </li>
       ))}

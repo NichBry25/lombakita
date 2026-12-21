@@ -18,10 +18,10 @@ const posterNotFound = (): Response =>
 
 // GET: one poster of a publicly visible competition, whole, in the browser's own viewer, through
 // a redirect to a short-lived signed address. A hosted poster is public as its page is. Every
-// other channel needs a signed-in viewer who is not suspended, as the repost page does, so a
-// channel added later stays closed. The session is read only for those, so a hosted poster keeps
-// opening while the account read is down. Nothing caches the answer. Next answers HEAD with this
-// handler too.
+// other channel needs the full repost viewer of fullRepostViewerOf (an account that still exists,
+// is active and is not suspended), as the repost page does, so a channel added later stays
+// closed. The session is read only for those, so a hosted poster keeps opening while the account
+// read is down. Nothing caches the answer. Next answers HEAD with this handler too.
 export async function GET(_request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const { competitionId, imageId } = await params;
