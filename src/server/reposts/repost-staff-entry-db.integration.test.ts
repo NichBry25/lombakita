@@ -2241,6 +2241,50 @@ describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database
     });
   });
 
+  it("refuses an awards date before the event start, or an event start moved past it, and saves both on the same day", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createCompleteDraft(tx, {
+        eventStartDate: futureDate(26),
+        awardingDate: futureDate(31),
+      });
+      const created = await rowOf(tx, competitionId);
+
+      const beforeStart = await patchRepost(competitionId, { awardingDate: futureDate(25) });
+      const startPastAwards = await patchRepost(competitionId, { eventStartDate: futureDate(32) });
+
+      expect(beforeStart.status).toBe(400);
+      expect(beforeStart.body.error.code).toBe("repost_invalid_value");
+      expect(beforeStart.body.error.message).toBe(
+        "Penganugerahan harus pada atau setelah acara mulai.",
+      );
+      expect(beforeStart.body.error.details.fields).toEqual(["awardingDate"]);
+      expect(startPastAwards.status).toBe(400);
+      expect(startPastAwards.body.error.message).toBe(
+        "Penganugerahan harus pada atau setelah acara mulai.",
+      );
+      expect(startPastAwards.body.error.details.fields).toEqual(["awardingDate"]);
+      const unchanged = await rowOf(tx, competitionId);
+      expect(unchanged.awardingAt).toEqual(wibMidnightOf(futureDate(31)));
+      expect(unchanged.eventStartAt).toEqual(created.eventStartAt);
+
+      const onStartDay = await patchRepost(competitionId, { awardingDate: futureDate(26) });
+
+      expect(onStartDay.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).awardingAt).toEqual(wibMidnightOf(futureDate(26)));
+
+      const movedTogether = await patchRepost(competitionId, {
+        eventStartDate: futureDate(32),
+        awardingDate: futureDate(32),
+      });
+
+      expect(movedTogether.status).toBe(200);
+      const moved = await rowOf(tx, competitionId);
+      expect(moved.eventStartAt).toEqual(wibMidnightOf(futureDate(32)));
+      expect(moved.awardingAt).toEqual(wibMidnightOf(futureDate(32)));
+    });
+  });
+
   it("refuses a save that moves the only cabang close past the stored awards date and keeps the close", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

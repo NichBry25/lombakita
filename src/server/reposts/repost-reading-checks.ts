@@ -507,9 +507,10 @@ const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
 });
 
 /**
- * The checked reading with an awards date that comes before its own result date, event end or
- * latest close left out, and a check in its place. It reads only the dates the checks kept, so
- * it takes the result of applyRepostReadingChecks. The reading it is given is never changed.
+ * The checked reading with an awards date that comes before its own result date, event end, event
+ * start or latest close left out, and a check in its place. It reads only the dates the checks
+ * kept, so it takes the result of applyRepostReadingChecks. The reading it is given is never
+ * changed.
  */
 export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedRepostReading => {
   const awardingDate = reading.proposal.awardingDate;
@@ -517,6 +518,7 @@ export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedR
   const orderBreak = awardingOrderBreakOf(awardingDate, {
     resultDate: reading.proposal.resultAnnouncementDate ?? null,
     eventEndDate: reading.proposal.eventEndDate ?? null,
+    eventStartDate: reading.proposal.eventStartDate ?? null,
     latestCloseDate: latestCloseDateOf(reading.proposal),
   });
   if (orderBreak === null) return reading;

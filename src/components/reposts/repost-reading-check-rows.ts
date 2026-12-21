@@ -104,7 +104,7 @@ const awardingOutOfOrderLineOf = (check: ReadingCheck): string => {
   const [candidate] = check.candidates;
   if (candidate === undefined) return CHECK_NOTE_BY_REASON.awarding_out_of_order;
   const read = `Terbaca ${longDateOf(candidate.value)}`;
-  return `${read}, sebelum pengumuman hasil, acara selesai atau pendaftaran ditutup.`;
+  return `${read}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`;
 };
 
 const checkLinesOf = (check: ReadingCheck): string[] => {

@@ -479,6 +479,36 @@ describe("withAwardingDateInOrder", () => {
     expect(ordered.checks.some((check) => check.field === "awarding_date")).toBe(false);
   });
 
+  it("leaves out an awards date before the event start with a check in its place, and keeps one on its day", () => {
+    const before = readingOf(awardsOn(5, 2, 2027), { event_start: FEB_6 });
+
+    expect(before.proposal.eventStartDate).toBe("2027-02-06");
+
+    const orderedBefore = withAwardingDateInOrder(before);
+
+    expect(orderedBefore.proposal).not.toHaveProperty("awardingDate");
+    expect(orderedBefore.checks).toContainEqual(awardsCheckOf("2027-02-05"));
+
+    const onDay = readingOf(awardsOn(6, 2, 2027), { event_start: FEB_6 });
+    const orderedOnDay = withAwardingDateInOrder(onDay);
+
+    expect(orderedOnDay.proposal.awardingDate).toBe("2027-02-06");
+    expect(orderedOnDay.checks.some((check) => check.field === "awarding_date")).toBe(false);
+  });
+
+  it("keeps an awards date before an event start that a differ line leaves out", () => {
+    const checked = readingOf(awardsOn(5, 2, 2027), { event_start: FEB_6 }, [
+      "differ | event_start | | poster: 2027-02-06 ; caption: 2027-02-01",
+    ]);
+
+    expect(checked.proposal).not.toHaveProperty("eventStartDate");
+
+    const ordered = withAwardingDateInOrder(checked);
+
+    expect(ordered.proposal.awardingDate).toBe("2027-02-05");
+    expect(ordered.checks.some((check) => check.field === "awarding_date")).toBe(false);
+  });
+
   it("never changes the reading it is given", () => {
     const reading = readingOf(awardsOn(5, 2, 2027), { result_date: FEB_6 });
     const before = structuredClone(reading);
