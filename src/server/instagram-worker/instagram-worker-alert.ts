@@ -16,6 +16,7 @@ import {
   isEmptyRun,
   readNewestFinishedRuns,
   readNewestRunStartedAt,
+  STALE_RUN_AFTER_MS,
 } from "@/server/instagram-worker/instagram-worker-run-store";
 import {
   resolveBaseUrl,
@@ -23,7 +24,6 @@ import {
 } from "@/server/notifications/notification-email";
 import { captureInstagramWorkerProblem } from "@/server/observability/worker-sentry";
 
-export const STALE_RUN_AFTER_MS = 17 * 60 * 60 * 1000;
 export const EMPTY_RUN_STREAK = 3;
 
 type InstagramWorkerAlertCause = (typeof instagramWorkerAlertCauseEnum.enumValues)[number];

@@ -5,8 +5,10 @@ assertServerOnly("server/instagram-worker/instagram-worker-banner");
 import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { instagramWorkerAlert, type instagramWorkerAlertCauseEnum } from "@/server/db/schema";
-import { STALE_RUN_AFTER_MS } from "@/server/instagram-worker/instagram-worker-alert";
-import { readNewestRunStartedAt } from "@/server/instagram-worker/instagram-worker-run-store";
+import {
+  readNewestRunStartedAt,
+  STALE_RUN_AFTER_MS,
+} from "@/server/instagram-worker/instagram-worker-run-store";
 
 export type InstagramWorkerBannerCause = (typeof instagramWorkerAlertCauseEnum.enumValues)[number];
 

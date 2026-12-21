@@ -9,6 +9,7 @@ import { REPOST_IMAGE_EXTENSIONS } from "@/lib/reposts/repost-image-rules";
 import {
   attachCompetitionImage,
   competitionImageKeyPrefix,
+  deleteObjectAfterCommit,
 } from "@/server/competitions/competition-image-service";
 import type { Database } from "@/server/db/client";
 import {
@@ -59,6 +60,7 @@ import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
 import { readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
 import {
   createStaffRepostDraft,
+  replaceWorkerReviewNotes,
   type WorkerDraftColumns,
 } from "@/server/reposts/repost-staff-service";
 import { putObject } from "@/server/storage/r2.client";
@@ -163,10 +165,15 @@ const runStopReasonOf = (error: RepostError): RunStopReason | null => {
   return null;
 };
 
+// A request refused as malformed fails the same way on every run, so it spends one of the post's
+// tries. A refused key, a billing refusal or a missing reader is not the post's fault.
+const spendsAttemptOnStop = (error: RepostError): boolean =>
+  error instanceof ReadingServiceFailure && error.serviceStatus === HTTP_BAD_REQUEST;
+
 const endAfterRefusedReading = async (run: PostRun, error: RepostError): Promise<ReadStep> => {
   const reason = runStopReasonOf(error);
   if (reason !== null) {
-    await markReadingFailed(run, false);
+    await markReadingFailed(run, spendsAttemptOnStop(error));
     return endedWith({ kind: "run_stopped", reason });
   }
   run.modelCallsSent += 1;
@@ -215,6 +222,13 @@ const downloadPromoImage = async (post: InstagramMedia): Promise<DownloadedImage
   return downloadInstagramImage(post.mediaUrl);
 };
 
+// With no caption the image is the whole post, so a failed download is retried on a later run as
+// a failed reading is, up to the post's last try.
+const endAfterMissingImage = async (run: PostRun): Promise<ReadStep> => {
+  await markReadingFailed(run, true);
+  return endedWith({ kind: "recorded", outcome: "reading_failed", draftId: null });
+};
+
 const readWithPromoPoster = async (
   run: PostRun,
   captionReading: PostReading | null,
@@ -222,7 +236,7 @@ const readWithPromoPoster = async (
   const image = await downloadPromoImage(run.post);
   if (image !== null) return readCaptionWithPoster(run, image.bytes);
   if (captionReading !== null) return { kind: "read", value: captionReading };
-  return endedWith(await finishSkipped(run, "no_title"));
+  return endAfterMissingImage(run);
 };
 
 // The caption is read first. The poster is read as well only when the caption lacks what a draft
@@ -317,7 +331,7 @@ const workerColumnsOf = (
 });
 
 type DraftTry =
-  | { kind: "made"; draft: RepostRow }
+  | { kind: "made"; draft: RepostRow; input: RepostInput }
   | { kind: "refused"; error: unknown; input: RepostInput };
 
 const tryInsertDraft = async (
@@ -335,7 +349,7 @@ const tryInsertDraft = async (
       now,
       workerColumns,
     );
-    return { kind: "made", draft };
+    return { kind: "made", draft, input };
   } catch (error) {
     return { kind: "refused", error, input };
   }
@@ -399,11 +413,15 @@ const attachOrganiserPoster = async (
   const extension = REPOST_IMAGE_EXTENSIONS[image.contentType];
   const fileKey = `${competitionImageKeyPrefix(draftId)}${randomUUID()}.${extension}`;
   const actor = { kind: "staff", userId: INSTAGRAM_WORKER_USER_ID } as const;
+  let isStored = false;
   try {
     await putObject(fileKey, image.bytes, image.contentType);
+    isStored = true;
     await attachCompetitionImage(actor, draftId, fileKey, run.context.db);
     return true;
   } catch (error) {
+    // A stored object whose attach failed has no image row, so nothing else would ever delete it.
+    if (isStored) await deleteObjectAfterCommit(draftId, fileKey);
     const errorName = error instanceof Error ? error.name : "unknown";
     logger.warn("instagram.worker.poster-attach-failed", {
       postId: run.post.id,
@@ -422,6 +440,28 @@ const draftOutcomeOf = (
   return hasImage ? "draft_created" : "no_image_draft";
 };
 
+// The notes were written with the draft, before the attach, so a poster that did not attach would
+// leave them naming a poster the draft does not have.
+const notePosterNotAttached = async (
+  run: PostRun,
+  plan: DraftPlan,
+  made: Extract<DraftTry, { kind: "made" }>,
+): Promise<void> => {
+  const notes = buildWorkerReviewNotes(made.input, plan.reading.checks, {
+    kind: "organiser_without_image",
+  });
+  try {
+    await replaceWorkerReviewNotes(INSTAGRAM_WORKER_USER_ID, made.draft.id, notes, run.context.db);
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : "unknown";
+    logger.warn("instagram.worker.review-notes-replace-failed", {
+      postId: run.post.id,
+      draftId: made.draft.id,
+      error: errorName,
+    });
+  }
+};
+
 const makeDraftAndFinish = async (
   run: PostRun,
   keys: PostKeys,
@@ -432,6 +472,7 @@ const makeDraftAndFinish = async (
   const { draft } = attempt;
   const image = plan.source === null ? null : plan.source.image;
   const hasImage = image !== null && (await attachOrganiserPoster(run, draft.id, image));
+  if (image !== null && !hasImage) await notePosterNotAttached(run, plan, attempt);
   return finishPost(run, {
     outcome: draftOutcomeOf(plan.possibleDuplicateOfId, hasImage),
     draftId: draft.id,

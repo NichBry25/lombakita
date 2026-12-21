@@ -97,4 +97,6 @@ export const RESERVED_WORDS: readonly string[] = [
   // reserved too, so no account can present itself as that brand.
   "info_lomba",
   "info-lomba",
+  // The Instagram worker's account holds this username from its migration, so no account may take it first.
+  "pembaca_instagram",
 ];

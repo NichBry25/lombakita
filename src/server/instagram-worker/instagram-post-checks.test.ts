@@ -186,6 +186,34 @@ describe("withPosterValuesAsDefault", () => {
       { date: "2026-12-22", time: null },
     ]);
   });
+
+  it("drops a poster link the repost link check refuses and keeps the reading's own", () => {
+    const caption = "https://lomba.example/daftar";
+    const overlong = `https://lomba.example/${"a".repeat(2048)}`;
+    const cases = [
+      { field: "registration_link", poster: "ms-msdt://lomba.example/x" },
+      { field: "registration_link", poster: "https://lomba.example/da ftar" },
+      { field: "guidebook_link", poster: overlong },
+    ] as const;
+    for (const { field, poster } of cases) {
+      const reading = readingOf({ ...proposalOf([cabang()]), registrationUrl: caption }, [
+        differing(field, poster, caption),
+      ]);
+
+      const result = withPosterValuesAsDefault(reading);
+
+      expect(result.registrationUrl).toBe(caption);
+      expect(result.guidebookUrl).toBeUndefined();
+    }
+
+    const accepted = readingOf({ ...proposalOf([cabang()]), registrationUrl: caption }, [
+      differing("registration_link", "lomba.example/poster", caption),
+    ]);
+
+    expect(withPosterValuesAsDefault(accepted).registrationUrl).toBe(
+      "https://lomba.example/poster",
+    );
+  });
 });
 
 describe("latestCloseOf", () => {

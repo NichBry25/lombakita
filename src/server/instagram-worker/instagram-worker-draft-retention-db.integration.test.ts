@@ -62,6 +62,7 @@ import {
   deleteStaffRepostDraft,
   type WorkerDraftColumns,
 } from "@/server/reposts/repost-staff-service";
+import { loadHouseWorkspaceId } from "@/server/reposts/repost-store";
 import { putObject } from "@/server/storage/r2.client";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -388,6 +389,53 @@ describe.skipIf(skipWithoutDatabase)("the removal of the Instagram worker's dele
       expect(removed).toBe(false);
       expect(await competitionOf(tx, staffDraft.id)).toBeDefined();
       expect(state.storedObjects.has(poster)).toBe(true);
+      expect(state.deleteObject).not.toHaveBeenCalled();
+    });
+  });
+
+  it("never removes a deleted worker row that is published or not a staff repost", async () => {
+    await inRollback(async (tx) => {
+      const published = await makeWorkerDraft(tx, "2027-01-10");
+      const publishedPoster = await attachPoster(tx, published.id);
+      await plantStatusPublished(tx, published.id);
+      // Planted: no path deletes a published listing.
+      await tx
+        .update(schema.competitions)
+        .set({ deletedAt: daysBefore(8) })
+        .where(eq(schema.competitions.id, published.id));
+      // Planted: no path writes the worker mark on another channel, and the channel of a row never
+      // changes, so the row is inserted whole. Its poster is an object under its prefix, because the
+      // purge lists storage by prefix and an image row needs a path that refuses this channel.
+      const [otherChannel] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: await loadHouseWorkspaceId(tx),
+          createdByUserId: WORKER,
+          channel: "manual_repost",
+          status: "draft",
+          slug: `lomba-uji-saluran-${randomUUID()}`,
+          title: freshTitle(),
+          repostOrigin: "instagram_worker",
+          deletedAt: daysBefore(8),
+        })
+        .returning({ id: schema.competitions.id });
+      if (!otherChannel) throw new Error("No other-channel row");
+      const otherChannelPoster = `${competitionImageKeyPrefix(otherChannel.id)}${randomUUID()}.png`;
+      await putObject(otherChannelPoster, PNG_BYTES, "image/png");
+
+      const due = await listDeletedInstagramWorkerDraftsDue(tx, NOW);
+      const removedPublished = await purgeDeletedInstagramWorkerDraft(tx, published.id, NOW);
+      const removedOtherChannel = await purgeDeletedInstagramWorkerDraft(tx, otherChannel.id, NOW);
+
+      expect(due).not.toContain(published.id);
+      expect(due).not.toContain(otherChannel.id);
+      expect(removedPublished).toBe(false);
+      expect(removedOtherChannel).toBe(false);
+      expect(await competitionOf(tx, published.id)).toBeDefined();
+      expect(await competitionOf(tx, otherChannel.id)).toBeDefined();
+      expect(await imageRowsOf(tx, published.id)).toHaveLength(1);
+      expect(state.storedObjects.has(publishedPoster)).toBe(true);
+      expect(state.storedObjects.has(otherChannelPoster)).toBe(true);
       expect(state.deleteObject).not.toHaveBeenCalled();
     });
   });

@@ -4,6 +4,7 @@ assertServerOnly("server/instagram-worker/instagram-worker-alert-text");
 
 import { formatWib } from "@/lib/dates/date-format";
 import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
+import { STALE_RUN_AFTER_HOURS } from "@/server/instagram-worker/instagram-worker-run-store";
 
 export type InstagramWorkerAlertDetails =
   | { cause: "token_refused" | "key_refused" | "readings_failed"; runStartedAt: Date }
@@ -53,7 +54,7 @@ const configMissingEmail = (
 });
 
 const staleRunEmail = (newestRunStartedAt: Date, baseUrl: string) => ({
-  subject: "Pembaca Instagram tidak berjalan lebih dari 17 jam",
+  subject: `Pembaca Instagram tidak berjalan lebih dari ${STALE_RUN_AFTER_HOURS} jam`,
   body: `Putaran terakhir dimulai ${wibTime(newestRunStartedAt)}. Sejak itu tidak ada putaran baru, jadi draf baru tidak masuk. Periksa layanan worker di Railway. ${statusLine(baseUrl)}`,
 });
 

@@ -23,6 +23,9 @@ const state = vi.hoisted(() => ({
   create: vi.fn(),
   fetchRecentMedia: vi.fn(),
   downloadImage: vi.fn(),
+  deleteObject: vi.fn(),
+  refusesStoredObjects: false,
+  failsPut: false,
 }));
 
 vi.mock("@/config/env.server", async (importOriginal) => {
@@ -56,10 +59,12 @@ vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
-  headObject: async (fileKey: string) => state.storedObjects.get(fileKey) ?? null,
+  headObject: async (fileKey: string) =>
+    state.refusesStoredObjects ? null : (state.storedObjects.get(fileKey) ?? null),
   readObjectHead: async (fileKey: string) => state.objectBytes.get(fileKey) ?? new Uint8Array(0),
-  deleteObject: async () => undefined,
+  deleteObject: (fileKey: string) => state.deleteObject(fileKey),
   putObject: async (fileKey: string, bytes: Uint8Array, contentType: string) => {
+    if (state.failsPut) throw new Error("r2_down");
     state.storedObjects.set(fileKey, { sizeBytes: bytes.length, contentType });
     state.objectBytes.set(fileKey, bytes);
   },
@@ -167,6 +172,13 @@ beforeEach(() => {
   state.create.mockReset();
   state.fetchRecentMedia.mockReset();
   state.downloadImage.mockReset();
+  state.deleteObject.mockReset();
+  state.deleteObject.mockImplementation(async (fileKey: string) => {
+    state.storedObjects.delete(fileKey);
+    state.objectBytes.delete(fileKey);
+  });
+  state.refusesStoredObjects = false;
+  state.failsPut = false;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
   (serverEnv as { anthropicApiKey: string | undefined }).anthropicApiKey = FAKE_KEY;
 });
@@ -1289,6 +1301,192 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const created = audit.filter((entry) => entry.eventType === REPOST_AUDIT_EVENTS.created);
       expect(created).toHaveLength(1);
       expect(created[0]?.actorUserId).toBe(WORKER);
+    });
+  });
+
+  it("marks an image-only post whose image cannot be downloaded as failed with an attempt, and retires it after 3 tries with no call", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.downloadImage.mockResolvedValue(null);
+      const post = promoPostOf(suffix, { caption: "" });
+
+      const first = await runPost(tx, post);
+
+      expect(first).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
+      const seen = await seenRowOf(tx, post.id);
+      expect(seen?.outcome).toBe("reading_failed");
+      expect(seen?.attempts).toBe(1);
+      expect(seen?.modelCalls).toBe(0);
+      expect(await callDayOf(tx, "2026-12-03")).toBeUndefined();
+      await runPost(tx, post);
+      await runPost(tx, post);
+      expect((await seenRowOf(tx, post.id))?.attempts).toBe(3);
+      const fourth = await runPost(tx, post);
+      expect(fourth).toEqual({ kind: "already_claimed" });
+      expect(state.create).not.toHaveBeenCalled();
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("reads an image-only post on the next run once its image downloads", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.downloadImage.mockResolvedValueOnce(null);
+      const post = promoPostOf(suffix, { caption: "" });
+
+      const first = await runPost(tx, post);
+
+      expect(first).toMatchObject({ outcome: "reading_failed" });
+      expect((await seenRowOf(tx, post.id))?.attempts).toBe(1);
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const second = await runPost(tx, post);
+
+      recordedDraftIdOf(second);
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("draft_created");
+      expect(state.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("stops the run on a request refused with 400 and spends an attempt, so the post retires after 3 tries", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const refusal = Anthropic.APIError.generate(
+        400,
+        { type: "error", error: { type: "invalid_request_error", message: "x" } },
+        "x",
+        new Headers(),
+      );
+      state.create.mockReset().mockRejectedValue(refusal);
+      const post = promoPostOf(suffix);
+
+      const first = await runPost(tx, post);
+
+      expect(first).toEqual({ kind: "run_stopped", reason: "model_refused" });
+      const seen = await seenRowOf(tx, post.id);
+      expect(seen?.outcome).toBe("reading_failed");
+      expect(seen?.attempts).toBe(1);
+      expect(seen?.modelCalls).toBe(0);
+      const second = await runPost(tx, post);
+      const third = await runPost(tx, post);
+      expect(second).toEqual({ kind: "run_stopped", reason: "model_refused" });
+      expect(third).toEqual({ kind: "run_stopped", reason: "model_refused" });
+      expect((await seenRowOf(tx, post.id))?.attempts).toBe(3);
+      const fourth = await runPost(tx, post);
+      expect(fourth).toEqual({ kind: "already_claimed" });
+      expect(state.create).toHaveBeenCalledTimes(3);
+      expect((await callDayOf(tx, "2026-12-03"))?.calls).toBe(3);
+    });
+  });
+
+  it("notes that the poster could not be fetched and removes its stored object when the organiser's poster cannot be attached after the draft is saved", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const { organiserPost } = stageStockCase(suffix);
+      state.refusesStoredObjects = true;
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      const draftId = recordedDraftIdOf(result);
+      expect(result).toEqual({ kind: "recorded", outcome: "no_image_draft", draftId });
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("no_image_draft");
+      expect(await imageRowsOf(tx, draftId)).toHaveLength(0);
+      expect(state.deleteObject).toHaveBeenCalledTimes(1);
+      const deletedKey = state.deleteObject.mock.calls[0]?.[0] as string;
+      expect(deletedKey.startsWith(competitionImageKeyPrefix(draftId))).toBe(true);
+      expect(state.storedObjects.size).toBe(0);
+      const row = await competitionOf(tx, draftId);
+      expect(notesOf(row).notes).toEqual(["Poster tidak bisa diambil"]);
+      expect(row.sourceAccount).toBe("@himpunanuji");
+      expect(row.originalPostUrl).toBe(organiserPost.permalink);
+      const audit = await operatorAuditRowsOf(tx, draftId);
+      const updated = audit.filter((entry) => entry.eventType === REPOST_AUDIT_EVENTS.updated);
+      expect(updated).toHaveLength(1);
+      expect((updated[0]?.metadata as { fields: string[] }).fields).toEqual(["workerReviewNotes"]);
+      expect(audit.some((entry) => entry.eventType === REPOST_AUDIT_EVENTS.imageAttached)).toBe(
+        false,
+      );
+      expect(loggerSpies.warn).toHaveBeenCalledWith(
+        "instagram.worker.poster-attach-failed",
+        expect.objectContaining({ draftId }),
+      );
+    });
+    state.deleteObject.mockClear();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.failsPut = true;
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const draftId = recordedDraftIdOf(result);
+      expect(result).toMatchObject({ outcome: "no_image_draft" });
+      expect(state.deleteObject).not.toHaveBeenCalled();
+      expect(notesOf(await competitionOf(tx, draftId)).notes).toEqual([
+        "Poster tidak bisa diambil",
+      ]);
+    });
+  });
+
+  it("leaves the registration link out and keeps the poster's other values when the poster's link is not a web link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const differing = answerOf(suffix, {
+        readingChecks: [
+          `differ | registration_link | | poster: ms-msdt://lomba.example/x ; caption: ${linkOf(suffix)}`,
+          "differ | registration_close | | poster: 2026-12-22 ; caption: 2026-12-20",
+        ],
+      });
+      state.create
+        .mockReset()
+        .mockResolvedValueOnce(
+          replyWithAnswer(answerOf(suffix, { cabang: [cabangOf(suffix, noClose)] })),
+        )
+        .mockResolvedValueOnce(replyWithAnswer(differing));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.registrationUrl).toBeNull();
+      expect(row.registrationEndAt?.toISOString()).toBe("2026-12-22T16:59:00.000Z");
+      const { checks } = notesOf(row);
+      const linkCheck = checks.find((check) => check.field === "registration_link");
+      expect(linkCheck).toMatchObject({
+        field: "registration_link",
+        reason: "sources_differ",
+        candidates: [
+          { source: "poster", value: "ms-msdt://lomba.example/x" },
+          { source: "caption", value: linkOf(suffix) },
+        ],
+      });
+    });
+  });
+
+  it("records a link duplicate with no target when the link's holder is not a live listing", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const staffId = await seedStaff(tx);
+      const listing = await makePublishedListing(
+        tx,
+        staffId,
+        listingFieldsOf(suffix, { title: `Lomba Lain ${suffix}`, registrationUrl: linkOf(suffix) }),
+      );
+      // Planted: no application path archives a competition.
+      await tx
+        .update(schema.competitions)
+        .set({ status: "archived" })
+        .where(eq(schema.competitions.id, listing.id));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBeNull();
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
 });

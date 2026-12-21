@@ -104,6 +104,28 @@ export const createStaffRepostDraft = async (
   );
 };
 
+/**
+ * Replaces the review notes of a draft the Instagram worker made. The worker calls it when the
+ * poster its notes name could not be attached after the draft was saved.
+ */
+export const replaceWorkerReviewNotes = (
+  actorUserId: string,
+  competitionId: string,
+  workerReviewNotes: WorkerReviewNotes,
+  db: Database = getDb(),
+): Promise<void> =>
+  runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
+    await context.tx
+      .update(competitions)
+      .set({ workerReviewNotes })
+      .where(
+        and(eq(competitions.id, competitionId), eq(competitions.repostOrigin, "instagram_worker")),
+      );
+    await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, {
+      metadata: { fields: ["workerReviewNotes"] },
+    });
+  });
+
 /** Saves fields of a draft or a published repost, and the whole cabang list when the request has one. */
 export const updateRepost = (
   actorUserId: string,

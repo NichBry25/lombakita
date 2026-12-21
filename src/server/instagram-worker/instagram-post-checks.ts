@@ -8,7 +8,8 @@ import {
   latestCategoryClose,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
-import type { RepostInput } from "@/server/reposts/repost-fields";
+import { RepostError } from "@/server/reposts/repost-error";
+import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { CheckedRepostReading, ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
@@ -88,6 +89,19 @@ const POSTER_LINK_FIELDS = {
   guidebook_link: "guidebookUrl",
 } as const;
 
+type PosterLinkKey = (typeof POSTER_LINK_FIELDS)[keyof typeof POSTER_LINK_FIELDS];
+
+// A poster is a third party's print, so its link passes the check a link typed by staff passes.
+const checkedPosterLinkOf = (key: PosterLinkKey, value: string): string | null => {
+  try {
+    const parsed = parseRepostInput({ [key]: withWebScheme(value) });
+    return parsed[key] ?? null;
+  } catch (error) {
+    if (error instanceof RepostError) return null;
+    throw error;
+  }
+};
+
 const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostInput => {
   const value = posterValueOf(check);
   if (value === null) return proposal;
@@ -102,9 +116,9 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
     return withCabangDate(proposal, check, key, value);
   }
   if (check.field in POSTER_LINK_FIELDS) {
-    const link = withWebScheme(value);
-    if (link === "") return proposal;
     const key = POSTER_LINK_FIELDS[check.field as keyof typeof POSTER_LINK_FIELDS];
+    const link = checkedPosterLinkOf(key, value);
+    if (link === null) return proposal;
     return { ...proposal, [key]: link };
   }
   return proposal;

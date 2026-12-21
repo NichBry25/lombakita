@@ -20,6 +20,7 @@ import {
   type InstagramWorkerBanner,
   type InstagramWorkerBannerCause,
 } from "@/server/instagram-worker/instagram-worker-banner";
+import { STALE_RUN_AFTER_HOURS } from "@/server/instagram-worker/instagram-worker-run-store";
 import { countPendingClaims } from "@/server/reposts/repost-claim-staff-service";
 import { countOpenTakedownRequests } from "@/server/reposts/repost-moderation-service";
 import {
@@ -43,7 +44,7 @@ const BANNER_REASONS: Record<InstagramWorkerBannerCause, string> = {
   key_refused: "kunci Isian AI ditolak",
   empty_runs: "3 putaran tanpa postingan baru",
   config_missing: "pengaturan di Railway belum lengkap",
-  stale_run: "tidak ada putaran baru lebih dari 17 jam",
+  stale_run: `tidak ada putaran baru lebih dari ${STALE_RUN_AFTER_HOURS} jam`,
   readings_failed: "Isian AI menolak permintaan baca",
 };
 

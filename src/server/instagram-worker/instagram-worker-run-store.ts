@@ -11,6 +11,11 @@ export type FinishedInstagramWorkerRunOutcome = Exclude<
   "running"
 >;
 
+const HOUR_MS = 60 * 60 * 1000;
+
+export const STALE_RUN_AFTER_MS = 17 * HOUR_MS;
+export const STALE_RUN_AFTER_HOURS = STALE_RUN_AFTER_MS / HOUR_MS;
+
 export const startInstagramWorkerRun = async (db: Database, startedAt: Date): Promise<string> => {
   const [run] = await db
     .insert(instagramWorkerRuns)

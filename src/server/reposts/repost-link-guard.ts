@@ -131,8 +131,8 @@ export const assertRepostLinksFree = async (
 };
 
 /**
- * The id of the repost that holds any of the given link keys, found as a save of a repost finds
- * it, or null. It takes no lock and writes nothing.
+ * The id of the live listing that holds any of the given link keys, or null. A repost that is not
+ * published is not named, though its link still blocks a save. It takes no lock and writes nothing.
  */
 export const findRepostLinkHolderId = async (
   db: Database,
@@ -140,7 +140,7 @@ export const findRepostLinkHolderId = async (
 ): Promise<string | null> => {
   const keys = sortedUniqueKeys(linkKeys);
   if (keys.length === 0) return null;
-  const holder = await findLinkHolder(db, null, keys, "reserving");
+  const holder = await findLinkHolder(db, null, keys, "listings_only");
   return holder?.id ?? null;
 };
 

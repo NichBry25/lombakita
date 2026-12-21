@@ -42,7 +42,7 @@ describe("RESERVED_WORDS", () => {
     expect(RESERVED_WORDS).toContain("panduan");
   });
 
-  it.each(["info_lomba", "info-lomba"])("refuses %s as a username", (word) => {
+  it.each(["info_lomba", "info-lomba", "pembaca_instagram"])("refuses %s as a username", (word) => {
     expect(RESERVED_WORDS).toContain(word);
     expect(() => parseUsername(word)).toThrowError(
       expect.objectContaining({ code: "profile_username_reserved" }),
