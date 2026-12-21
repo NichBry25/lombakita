@@ -40,8 +40,8 @@ export const probes = [
     mutate: () =>
       substituteOnce(
         PROCEDURE,
-        "`competition_categories`, `competition_contacts`, `competition_images`, `competition_prizes`, `competition_required_documents`",
-        "`competition_categories`, `competition_contacts`, `competition_images`, `competition_required_documents`",
+        "`competition_categories`, `competition_category_group_links`, `competition_contacts`, `competition_images`, `competition_prizes`, `competition_required_documents`",
+        "`competition_categories`, `competition_category_group_links`, `competition_contacts`, `competition_images`, `competition_required_documents`",
       ),
     // Anchored on the assertion's own sentence, not on a bare failing-case marker: the case name
     // alone would also match the group-by-group comparison two assertions below, which is a
