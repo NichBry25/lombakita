@@ -2,15 +2,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-staff-service");
 
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
-import { competitions, competitionContacts, users } from "@/server/db/schema";
+import { competitions, competitionContacts, institutions, users } from "@/server/db/schema";
 import type { WorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   assertRepostNotTakenDown,
@@ -239,8 +240,24 @@ export type StaffRepostListItem = {
   updatedAt: Date;
 };
 
-/** The staff reposts of the house workspace, drafts first and the newest change first. */
-export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostListItem[]> =>
+export type StaffRepostListRow = StaffRepostListItem & {
+  repostOrigin: RepostRow["repostOrigin"];
+};
+
+const staffRepostListConditions = and(
+  eq(competitions.channel, "staff_repost"),
+  isNull(competitions.deletedAt),
+  // An unnamed draft belongs to a form still open, and is no draft staff kept.
+  ne(competitions.title, ""),
+);
+
+const awaitingReviewConditions = and(
+  staffRepostListConditions,
+  eq(competitions.repostOrigin, "instagram_worker"),
+  eq(competitions.status, "draft"),
+);
+
+const selectStaffRepostListRows = (db: Database, conditions: SQL | undefined) =>
   db
     .select({
       id: competitions.id,
@@ -250,23 +267,106 @@ export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostLis
       takenDownAt: competitions.takenDownAt,
       claimedAt: competitions.claimedAt,
       updatedAt: competitions.updatedAt,
+      repostOrigin: competitions.repostOrigin,
     })
     .from(competitions)
-    .where(
-      and(
-        eq(competitions.channel, "staff_repost"),
-        isNull(competitions.deletedAt),
-        // An unnamed draft belongs to a form still open, and is no draft staff kept.
-        ne(competitions.title, ""),
-      ),
-    )
+    .where(conditions)
     .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));
 
-/** One staff repost with the parts the form edits. Another channel reads as not found. */
+/** The staff reposts of the house workspace, drafts first and the newest change first. */
+export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostListRow[]> =>
+  selectStaffRepostListRows(db, staffRepostListConditions);
+
+/** The drafts of the Instagram worker that staff have not published or deleted yet, in the order of the staff list. */
+export const listStaffRepostsAwaitingReview = (
+  db: Database = getDb(),
+): Promise<StaffRepostListRow[]> => selectStaffRepostListRows(db, awaitingReviewConditions);
+
+/** How many drafts listStaffRepostsAwaitingReview lists. */
+export const countStaffRepostsAwaitingReview = async (db: Database = getDb()): Promise<number> => {
+  const [row] = await db
+    .select({ total: count() })
+    .from(competitions)
+    .where(awaitingReviewConditions);
+  return row?.total ?? 0;
+};
+
+export type PossibleDuplicate =
+  | { kind: "staff_draft" | "published"; title: string; href: string }
+  | { kind: "gone" };
+
+export type WorkerDraftReview = {
+  checks: ReadingCheck[];
+  notes: string[];
+  possibleDuplicate: PossibleDuplicate | null;
+};
+
+export type StaffRepostDetail = RepostEditDetail & { workerReview: WorkerDraftReview | null };
+
+// The column is written only by the Instagram worker. Anything else reads as no notes rather than breaking the staff page.
+const storedReviewNotesOf = (stored: unknown): WorkerReviewNotes => {
+  if (typeof stored !== "object" || stored === null) return { checks: [], notes: [] };
+  const { checks, notes } = stored as { checks?: unknown; notes?: unknown };
+  return {
+    checks: Array.isArray(checks) ? (checks as ReadingCheck[]) : [],
+    notes: Array.isArray(notes)
+      ? notes.filter((note): note is string => typeof note === "string")
+      : [],
+  };
+};
+
+/**
+ * Where staff open the listing a worker draft may repeat: the staff page of a staff repost draft,
+ * the public page of a published listing, or gone.
+ */
+const loadPossibleDuplicate = async (
+  db: Database,
+  competitionId: string,
+): Promise<PossibleDuplicate> => {
+  const [row] = await db
+    .select({
+      title: competitions.title,
+      slug: competitions.slug,
+      status: competitions.status,
+      channel: competitions.channel,
+      deletedAt: competitions.deletedAt,
+      institutionSlug: institutions.slug,
+    })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  if (!row || row.deletedAt !== null) return { kind: "gone" };
+  if (row.status === "published") {
+    return {
+      kind: "published",
+      title: row.title,
+      href: `/competitions/${row.institutionSlug}/${row.slug}`,
+    };
+  }
+  if (row.status === "draft" && row.channel === "staff_repost") {
+    return { kind: "staff_draft", title: row.title, href: `/admin/reposts/${competitionId}` };
+  }
+  return { kind: "gone" };
+};
+
+const loadWorkerReview = async (db: Database, repost: RepostRow): Promise<WorkerDraftReview> => {
+  const { checks, notes } = storedReviewNotesOf(repost.workerReviewNotes);
+  const possibleDuplicate =
+    repost.possibleDuplicateOfId === null
+      ? null
+      : await loadPossibleDuplicate(db, repost.possibleDuplicateOfId);
+  return { checks, notes, possibleDuplicate };
+};
+
+/**
+ * One staff repost with the parts the form edits. Another channel reads as not found.
+ * A repost of the Instagram worker also carries what the worker's reading left for staff.
+ */
 export const getStaffRepostDetail = async (
   competitionId: string,
   db: Database = getDb(),
-): Promise<RepostEditDetail> => {
+): Promise<StaffRepostDetail> => {
   const repost = await loadRepost(db, competitionId);
   if (repost.channel !== "staff_repost") {
     throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
@@ -276,5 +376,7 @@ export const getStaffRepostDetail = async (
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
+    workerReview:
+      repost.repostOrigin === "instagram_worker" ? await loadWorkerReview(db, repost) : null,
   };
 };

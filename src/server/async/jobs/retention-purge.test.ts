@@ -14,6 +14,11 @@ const {
   mockPurgeReadingDocuments,
   mockPurgeUnnamedDrafts,
   mockAlertInstagramWorkerStale,
+  mockExpireWorkerDrafts,
+  mockListDeletedWorkerDraftsDue,
+  mockPurgeDeletedWorkerDraft,
+  mockPurgeOldSeenPosts,
+  mockCaptureWorkerProblem,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -26,6 +31,11 @@ const {
   mockPurgeReadingDocuments: vi.fn(),
   mockPurgeUnnamedDrafts: vi.fn(),
   mockAlertInstagramWorkerStale: vi.fn(),
+  mockExpireWorkerDrafts: vi.fn(),
+  mockListDeletedWorkerDraftsDue: vi.fn(),
+  mockPurgeDeletedWorkerDraft: vi.fn(),
+  mockPurgeOldSeenPosts: vi.fn(),
+  mockCaptureWorkerProblem: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -59,6 +69,15 @@ vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
 vi.mock("@/server/instagram-worker/instagram-worker-alert", () => ({
   alertIfInstagramWorkerStale: mockAlertInstagramWorkerStale,
 }));
+vi.mock("@/server/instagram-worker/instagram-worker-draft-retention", () => ({
+  expireUnreviewedInstagramWorkerDrafts: mockExpireWorkerDrafts,
+  listDeletedInstagramWorkerDraftsDue: mockListDeletedWorkerDraftsDue,
+  purgeDeletedInstagramWorkerDraft: mockPurgeDeletedWorkerDraft,
+  purgeOldInstagramSeenPosts: mockPurgeOldSeenPosts,
+}));
+vi.mock("@/server/observability/worker-sentry", () => ({
+  captureInstagramWorkerProblem: mockCaptureWorkerProblem,
+}));
 
 import { logger } from "@/lib/logger";
 import { processRetentionPurgeJob, type RetentionPurgeJob } from "./retention-purge";
@@ -78,6 +97,10 @@ beforeEach(() => {
   mockPurgeReadingDocuments.mockResolvedValue(0);
   mockPurgeUnnamedDrafts.mockResolvedValue(0);
   mockAlertInstagramWorkerStale.mockResolvedValue(false);
+  mockExpireWorkerDrafts.mockResolvedValue(0);
+  mockListDeletedWorkerDraftsDue.mockResolvedValue([]);
+  mockPurgeDeletedWorkerDraft.mockResolvedValue(true);
+  mockPurgeOldSeenPosts.mockResolvedValue(0);
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -332,6 +355,134 @@ describe("processRetentionPurgeJob", () => {
     expect(mockPurgeDocuments).toHaveBeenCalledExactlyOnceWith("comp_6");
     expect(logger.error).toHaveBeenCalledWith("retention.purge.reading_documents_failed", {
       error: "listing_down",
+    });
+  });
+
+  it("deletes the expired worker drafts and the old seen posts on the job's database after the stale check and before the storage check", async () => {
+    mockExpireWorkerDrafts.mockResolvedValue(2);
+    mockPurgeOldSeenPosts.mockResolvedValue(5);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockExpireWorkerDrafts).toHaveBeenCalledExactlyOnceWith(JOB_DB, expect.any(Date));
+    expect(mockPurgeOldSeenPosts).toHaveBeenCalledExactlyOnceWith(JOB_DB, expect.any(Date));
+    const staleOrder = mockAlertInstagramWorkerStale.mock.invocationCallOrder[0] ?? Infinity;
+    const expireOrder = mockExpireWorkerDrafts.mock.invocationCallOrder[0] ?? Infinity;
+    const seenOrder = mockPurgeOldSeenPosts.mock.invocationCallOrder[0] ?? Infinity;
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? 0;
+    expect(staleOrder).toBeLessThan(expireOrder);
+    expect(expireOrder).toBeLessThan(seenOrder);
+    expect(seenOrder).toBeLessThan(storageCheckOrder);
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.instagram_worker_drafts_expired", {
+      draftsDeleted: 2,
+    });
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.instagram_seen_posts_completed", {
+      rowsDeleted: 5,
+    });
+  });
+
+  it("runs the two worker database purges when storage is unavailable, and lists no deleted draft", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockExpireWorkerDrafts).toHaveBeenCalledOnce();
+    expect(mockPurgeOldSeenPosts).toHaveBeenCalledOnce();
+    expect(mockListDeletedWorkerDraftsDue).not.toHaveBeenCalled();
+    expect(mockPurgeDeletedWorkerDraft).not.toHaveBeenCalled();
+  });
+
+  it("purges each deleted worker draft the due-list returns, after the reading documents and before the document sweep", async () => {
+    mockListDeletedWorkerDraftsDue.mockResolvedValue(["d1", "d2"]);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockListDeletedWorkerDraftsDue).toHaveBeenCalledExactlyOnceWith(
+      JOB_DB,
+      expect.any(Date),
+    );
+    const listedAt = mockListDeletedWorkerDraftsDue.mock.calls[0]?.[1];
+    expect(mockPurgeDeletedWorkerDraft).toHaveBeenCalledTimes(2);
+    expect(mockPurgeDeletedWorkerDraft).toHaveBeenCalledWith(JOB_DB, "d1", listedAt);
+    expect(mockPurgeDeletedWorkerDraft).toHaveBeenCalledWith(JOB_DB, "d2", listedAt);
+    const storageCheckOrder = mockIsR2Available.mock.invocationCallOrder[0] ?? Infinity;
+    const readingDocumentsOrder = mockPurgeReadingDocuments.mock.invocationCallOrder[0] ?? Infinity;
+    const listOrder = mockListDeletedWorkerDraftsDue.mock.invocationCallOrder[0] ?? Infinity;
+    const documentListOrder = mockListDocumentsDue.mock.invocationCallOrder[0] ?? 0;
+    expect(storageCheckOrder).toBeLessThan(readingDocumentsOrder);
+    expect(readingDocumentsOrder).toBeLessThan(listOrder);
+    expect(listOrder).toBeLessThan(documentListOrder);
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.instagram_worker_drafts_purged", {
+      competitionsDue: 2,
+      competitionsPurged: 2,
+      competitionsFailed: 0,
+    });
+    expect(mockCaptureWorkerProblem).not.toHaveBeenCalled();
+  });
+
+  it("keeps going past a draft whose purge fails and reports it once", async () => {
+    mockListDeletedWorkerDraftsDue.mockResolvedValue(["d1", "d2"]);
+    mockPurgeDeletedWorkerDraft
+      .mockRejectedValueOnce(new Error("r2_timeout"))
+      .mockResolvedValue(true);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(mockPurgeDeletedWorkerDraft).toHaveBeenCalledWith(JOB_DB, "d2", expect.any(Date));
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.competition_failed", {
+      sweep: "instagram_worker_drafts",
+      competitionId: "d1",
+      error: "r2_timeout",
+    });
+    expect(mockCaptureWorkerProblem).toHaveBeenCalledExactlyOnceWith({
+      kind: "draft_purge_failed",
+      level: "error",
+      runId: null,
+    });
+    expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+  });
+
+  it("logs and reports each failed worker purge and still runs the other steps", async () => {
+    mockExpireWorkerDrafts.mockRejectedValue(new Error("expiry_down"));
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+    expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith(
+      "retention.purge.instagram_worker_draft_expiry_failed",
+      { error: "expiry_down" },
+    );
+    expect(mockCaptureWorkerProblem).toHaveBeenCalledExactlyOnceWith({
+      kind: "draft_expiry_failed",
+      level: "error",
+      runId: null,
+    });
+
+    vi.clearAllMocks();
+    mockExpireWorkerDrafts.mockResolvedValue(0);
+    mockPurgeOldSeenPosts.mockRejectedValue(new Error("seen_down"));
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+    expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.instagram_seen_posts_failed", {
+      error: "seen_down",
+    });
+    expect(mockCaptureWorkerProblem).toHaveBeenCalledExactlyOnceWith({
+      kind: "seen_purge_failed",
+      level: "error",
+      runId: null,
+    });
+
+    vi.clearAllMocks();
+    mockPurgeOldSeenPosts.mockResolvedValue(0);
+    mockListDeletedWorkerDraftsDue.mockRejectedValue(new Error("list_down"));
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+    expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+    expect(logger.error).toHaveBeenCalledWith(
+      "retention.purge.instagram_worker_draft_purge_failed",
+      { error: "list_down" },
+    );
+    expect(mockCaptureWorkerProblem).toHaveBeenCalledExactlyOnceWith({
+      kind: "draft_purge_failed",
+      level: "error",
+      runId: null,
     });
   });
 });

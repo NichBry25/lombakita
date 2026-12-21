@@ -93,7 +93,10 @@ export type InstagramWorkerProblemKind =
   | "call_cap_reached"
   | "stale_run"
   | "empty_runs"
-  | "alert_email_failed";
+  | "alert_email_failed"
+  | "draft_expiry_failed"
+  | "seen_purge_failed"
+  | "draft_purge_failed";
 
 /**
  * Reports a problem of an Instagram worker run that the run handled itself, so no job failure carries

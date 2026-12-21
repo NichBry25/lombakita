@@ -8,6 +8,13 @@ import { isR2Available } from "@/server/storage/r2.client";
 import { ASYNC_JOB_NAMES, type RetentionPurgePayload } from "@/server/async/contracts";
 import { getDb } from "@/server/db/client";
 import { alertIfInstagramWorkerStale } from "@/server/instagram-worker/instagram-worker-alert";
+import {
+  expireUnreviewedInstagramWorkerDrafts,
+  listDeletedInstagramWorkerDraftsDue,
+  purgeDeletedInstagramWorkerDraft,
+  purgeOldInstagramSeenPosts,
+} from "@/server/instagram-worker/instagram-worker-draft-retention";
+import { captureInstagramWorkerProblem } from "@/server/observability/worker-sentry";
 import { purgeOrganizationEmailChallengesOlderThanADay } from "@/server/host-trust/organization-email-challenge-purge";
 import { purgeExpiredHostTrustRemovals } from "@/server/host-trust/removed-host-identity";
 import { purgeRegistrantRemindersDueMoreThanSevenDaysAgo } from "@/server/registrant-reminders/registrant-reminder-purge";
@@ -141,6 +148,32 @@ const alertStaleInstagramWorker = async (): Promise<void> => {
   }
 };
 
+// The Instagram worker's drafts live in the database, so the ones left unpublished are deleted whether or not storage is available. A failure is logged, reported and never stops the other purges.
+const expireInstagramWorkerDrafts = async (): Promise<void> => {
+  try {
+    const draftsDeleted = await expireUnreviewedInstagramWorkerDrafts(getDb(), new Date());
+    logger.info("retention.purge.instagram_worker_drafts_expired", { draftsDeleted });
+  } catch (error: unknown) {
+    logger.error("retention.purge.instagram_worker_draft_expiry_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    captureInstagramWorkerProblem({ kind: "draft_expiry_failed", level: "error", runId: null });
+  }
+};
+
+// The Instagram worker's record of seen posts lives in the database alone, so it is purged whether or not storage is available. A failure is logged, reported and never stops the other purges.
+const purgeInstagramSeenPosts = async (): Promise<void> => {
+  try {
+    const rowsDeleted = await purgeOldInstagramSeenPosts(getDb(), new Date());
+    logger.info("retention.purge.instagram_seen_posts_completed", { rowsDeleted });
+  } catch (error: unknown) {
+    logger.error("retention.purge.instagram_seen_posts_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    captureInstagramWorkerProblem({ kind: "seen_purge_failed", level: "error", runId: null });
+  }
+};
+
 // The reader's documents live in storage, so this step runs only where storage is available. A
 // failure is logged and never stops the other purges.
 const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
@@ -151,6 +184,27 @@ const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
     logger.error("retention.purge.reading_documents_failed", {
       error: error instanceof Error ? error.message : String(error),
     });
+  }
+};
+
+// The Instagram worker's deleted drafts keep posters in storage, so this step runs only where storage is available. A draft whose poster cannot be deleted is kept for the next run, and a failure is reported.
+const purgeDeletedInstagramWorkerDraftsWithPosters = async (): Promise<void> => {
+  try {
+    const db = getDb();
+    const now = new Date();
+    const due = await listDeletedInstagramWorkerDraftsDue(db, now);
+    const drafts = await sweepDueCompetitions("instagram_worker_drafts", due, (competitionId) =>
+      purgeDeletedInstagramWorkerDraft(db, competitionId, now),
+    );
+    logger.info("retention.purge.instagram_worker_drafts_purged", drafts);
+    if (drafts.competitionsFailed > 0) {
+      captureInstagramWorkerProblem({ kind: "draft_purge_failed", level: "error", runId: null });
+    }
+  } catch (error: unknown) {
+    logger.error("retention.purge.instagram_worker_draft_purge_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    captureInstagramWorkerProblem({ kind: "draft_purge_failed", level: "error", runId: null });
   }
 };
 
@@ -165,8 +219,12 @@ const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
  * older than 2 years, the organisation email code records older than 24 hours, the email of
  * takedown requests decided more than 30 days ago, the registrant reminders due more than 7 days
  * ago and the unnamed repost drafts left for more than a day. It then sends the Instagram worker's
- * stale alert when the newest run started more than 17 hours ago. Once storage is confirmed available, it also deletes the reader's documents left in storage
- * for more than an hour.
+ * stale alert when the newest run started more than 17 hours ago. It then deletes the Instagram
+ * worker's drafts still unpublished once every close has passed, or 30 days after they were made
+ * when they state no close, and the worker's record of posts it saw more than 30 days ago. Once
+ * storage is confirmed available, it also deletes the reader's documents left in storage
+ * for more than an hour, and the Instagram worker's drafts deleted more than 7 days ago with their
+ * posters, the posters first.
  *
  * Storage being unavailable skips the document sweep, not the run: retrying a purge against
  * absent storage would spin the queue for no benefit, and retention is not so time-critical that
@@ -179,6 +237,8 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
   await purgeStaleRegistrantReminders();
   await purgeUnnamedRepostDrafts();
   await alertStaleInstagramWorker();
+  await expireInstagramWorkerDrafts();
+  await purgeInstagramSeenPosts();
 
   if (!isR2Available()) {
     logger.warn("retention.purge.skipped_storage_unavailable", {
@@ -188,6 +248,7 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
   }
 
   await purgeStaleReadingDocumentsInStorage();
+  await purgeDeletedInstagramWorkerDraftsWithPosters();
 
   const documentsDue = await listCompetitionsDueForDocumentPurge();
 

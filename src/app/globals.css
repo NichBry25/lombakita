@@ -8821,6 +8821,11 @@ input.form-input[type="file"]::file-selector-button {
   overflow-wrap: anywhere;
 }
 
+/* The rows of the worker's notes have no checkbox before them, so they start at the card's edge. */
+.worker-review-card .repost-reading-detail {
+  padding-inline-start: var(--space-0);
+}
+
 .pf-editor-remove {
   flex: none;
   min-height: var(--touch-target);
