@@ -280,7 +280,12 @@ function RepostCabangFields({
             describedBy={describedByOf(topicKey, errors)}
             invalid={Boolean(errors[topicKey])}
           />
-          <div className="tag-choice-list">
+          <div
+            className="tag-choice-list"
+            role="group"
+            aria-labelledby={topicLabelId}
+            aria-describedby={describedByOf(topicKey, errors)}
+          >
             <TagChoiceChip
               checked={category.topicsNotStated}
               onChange={(event) => onChange(topicsNotStatedPatch(event.target.checked))}

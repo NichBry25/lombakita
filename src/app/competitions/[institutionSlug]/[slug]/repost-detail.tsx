@@ -202,7 +202,7 @@ export function RepostDetail({
               kind="repost"
             />
           ) : null}
-          <KetentuanSection rows={signedInKetentuanRowsOf(repost, competition.title)} />
+          <KetentuanSection rows={signedInKetentuanRowsOf(repost)} />
           <Feedback tone="info">
             <p>{REPOST_PUBLIC_NOTICE}</p>
           </Feedback>

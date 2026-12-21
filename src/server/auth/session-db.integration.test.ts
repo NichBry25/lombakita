@@ -2,7 +2,7 @@
 
 import type { Session } from "next-auth";
 import { NextRequest } from "next/server";
-import { TransactionRollbackError } from "drizzle-orm";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -40,10 +40,22 @@ vi.mock("@/server/redis/rate-limit", () => ({
   recordFailedAttempt: vi.fn(),
   checkFixedWindowLimitFailClosed: async () => ({ decision: "allowed" }),
 }));
+// This file builds no repost and holds no storage, so the poster read and the signer are doubled.
+// The chain from the row through the session callback to the poster route's viewer rule is real.
+vi.mock("@/server/competitions/competition-poster-view", () => ({
+  findPublicPoster: async () => ({
+    r2Key: "poster-test-key",
+    position: 0,
+    channel: "staff_repost",
+  }),
+  signPosterViewAddress: async () => "https://r2.test/signed-poster",
+}));
 
-import { requireAuthenticatedSession, requireSessionRole } from "./session";
+import { getCurrentSession, requireAuthenticatedSession, requireSessionRole } from "./session";
+import { fullRepostViewerOf } from "@/server/reposts/repost-viewer";
 import { withMfaRouteAuth } from "./mfa/mfa-route-guard";
 import { GET } from "@/app/api/v1/competitions/[competitionId]/route";
+import { GET as getPoster } from "@/app/api/v1/competitions/[competitionId]/poster/[imageId]/route";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -121,3 +133,68 @@ describe.skipIf(skipWithoutDatabase)(
     }
   },
 );
+
+describe.skipIf(skipWithoutDatabase)("the full repost viewer from a persisted account", () => {
+  it("is the active account, and no one for its deactivated row or for a token whose row is gone", async () =>
+    inRollback(async (tx) => {
+      const suffix = crypto.randomUUID();
+      const [account] = await tx
+        .insert(schema.users)
+        .values({
+          email: `${suffix}@example.test`,
+          username: `viewer-${suffix}`,
+          role: "candidate",
+          candidateVerifiedAt: new Date(),
+        })
+        .returning({ id: schema.users.id });
+      if (!account) throw new Error("Account fixture was not inserted");
+
+      state.token = { sub: account.id, role: "candidate", verifiedRoles: ["candidate"] };
+      const activeViewer = fullRepostViewerOf(await getCurrentSession());
+      expect(activeViewer?.id).toBe(account.id);
+
+      await tx
+        .update(schema.users)
+        .set({ status: "deactivated" })
+        .where(eq(schema.users.id, account.id));
+      expect(fullRepostViewerOf(await getCurrentSession())).toBeNull();
+
+      state.token = { sub: crypto.randomUUID(), role: "candidate", verifiedRoles: ["candidate"] };
+      expect(fullRepostViewerOf(await getCurrentSession())).toBeNull();
+    }));
+
+  it("answers the poster route with 302 for the active row and 404 for its deactivated row", async () =>
+    inRollback(async (tx) => {
+      const suffix = crypto.randomUUID();
+      const [account] = await tx
+        .insert(schema.users)
+        .values({
+          email: `${suffix}@example.test`,
+          username: `poster-viewer-${suffix}`,
+          role: "candidate",
+          candidateVerifiedAt: new Date(),
+        })
+        .returning({ id: schema.users.id });
+      if (!account) throw new Error("Account fixture was not inserted");
+      state.token = { sub: account.id, role: "candidate", verifiedRoles: ["candidate"] };
+      const posterOf = () =>
+        getPoster(
+          new Request("http://localhost/api/v1/competitions/competition-1/poster/image-1"),
+          {
+            params: Promise.resolve({ competitionId: "competition-1", imageId: "image-1" }),
+          },
+        );
+
+      const activeAnswer = await posterOf();
+      expect(activeAnswer.status).toBe(302);
+      expect(activeAnswer.headers.get("Location")).toBe("https://r2.test/signed-poster");
+
+      await tx
+        .update(schema.users)
+        .set({ status: "deactivated" })
+        .where(eq(schema.users.id, account.id));
+      const deactivatedAnswer = await posterOf();
+      expect(deactivatedAnswer.status).toBe(404);
+      expect(await deactivatedAnswer.text()).toBe("Poster tidak ditemukan.");
+    }));
+});

@@ -1,3 +1,4 @@
+import { awardingOrderBreakOf } from "@/server/reposts/repost-awarding-order";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type {
   RepostCabangInput,
@@ -21,7 +22,8 @@ export type ReadingCheckReason =
   | "qr_only"
   | "words_only"
   | "date_before_close"
-  | "named_after_event";
+  | "named_after_event"
+  | "awarding_out_of_order";
 export type ReadingCheckField =
   | "competition_title"
   | "registration_open"
@@ -35,7 +37,8 @@ export type ReadingCheckField =
   | "prize_total"
   | "prize_first"
   | "registration_link"
-  | "guidebook_link";
+  | "guidebook_link"
+  | "awarding_date";
 export type ReadingCheckCandidate = { source: ReadingSource | null; value: string };
 export type ReadingCheck = {
   field: ReadingCheckField;
@@ -418,13 +421,18 @@ const repostHoldsValue =
     return false;
   };
 
-const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] => {
-  const resultDate = proposal.resultAnnouncementDate;
+// The latest cabang close date of a proposal, or null when no cabang states one.
+const latestCloseDateOf = (proposal: RepostInput): string | null => {
   const closes = (proposal.categories ?? []).flatMap((one) =>
     one.registrationEnd === null ? [] : [one.registrationEnd.date],
   );
-  const latestClose = closes.sort().at(-1);
-  if (!resultDate || latestClose === undefined || resultDate >= latestClose) return [];
+  return closes.sort().at(-1) ?? null;
+};
+
+const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] => {
+  const resultDate = proposal.resultAnnouncementDate;
+  const latestClose = latestCloseDateOf(proposal);
+  if (!resultDate || latestClose === null || resultDate >= latestClose) return [];
   return [resultDateBeforeCloseCheck(resultDate, null, null)];
 };
 
@@ -454,6 +462,13 @@ const withCheckedValuesLeftOut = (proposal: RepostInput, checks: ReadingCheck[])
   return copy;
 };
 
+/** A repost reading after its checks: the proposal with every checked value left out. */
+export type CheckedRepostReading = {
+  proposal: RepostInput;
+  checks: ReadingCheck[];
+  imageCutOff: boolean;
+};
+
 /**
  * The checks of one repost reading, and a copy of the proposal with every checked value left out.
  * The proposal it is given is never changed.
@@ -463,7 +478,7 @@ export const applyRepostReadingChecks = (
   proposal: RepostInput,
   sentSources: readonly ReadingSource[],
   today: CalendarMonth,
-): { proposal: RepostInput; checks: ReadingCheck[]; imageCutOff: boolean } => {
+): CheckedRepostReading => {
   const form: ReadingForm = {
     lombaFields: REPOST_LOMBA_FIELDS,
     cabangFields: REPOST_CABANG_FIELDS,
@@ -480,4 +495,33 @@ export const applyRepostReadingChecks = (
     repostResultDateChecks(proposal),
   );
   return { proposal: withCheckedValuesLeftOut(proposal, checks), checks, imageCutOff };
+};
+
+const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
+  field: "awarding_date",
+  cabangIndex: null,
+  cabangLabel: null,
+  reason: "awarding_out_of_order",
+  candidates: [{ source: null, value: awardingDate }],
+  suggestion: null,
+});
+
+/**
+ * The checked reading with an awards date that comes before its own result date, event end or
+ * latest close left out, and a check in its place. It reads only the dates the checks kept, so
+ * it takes the result of applyRepostReadingChecks. The reading it is given is never changed.
+ */
+export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedRepostReading => {
+  const awardingDate = reading.proposal.awardingDate;
+  if (!awardingDate) return reading;
+  const orderBreak = awardingOrderBreakOf(awardingDate, {
+    resultDate: reading.proposal.resultAnnouncementDate ?? null,
+    eventEndDate: reading.proposal.eventEndDate ?? null,
+    latestCloseDate: latestCloseDateOf(reading.proposal),
+  });
+  if (orderBreak === null) return reading;
+  const proposal: RepostInput = { ...reading.proposal };
+  delete proposal.awardingDate;
+  const checks = [...reading.checks, awardingOutOfOrderCheck(awardingDate)];
+  return { ...reading, proposal, checks };
 };

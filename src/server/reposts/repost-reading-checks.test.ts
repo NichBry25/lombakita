@@ -7,6 +7,7 @@ import {
   parseReadingCheckLine,
   readCheckLines,
   valuesAgreeAfterTidying,
+  withAwardingDateInOrder,
 } from "@/server/reposts/repost-reading-checks";
 import { buildProposal, withWebScheme } from "@/server/reposts/repost-reading-proposal";
 
@@ -401,5 +402,89 @@ describe("nextYearOf", () => {
   it("suggests the same day one year later, and nothing for a 29 February with no match", () => {
     expect(nextYearOf("2026-01-05")).toBe("2027-01-05");
     expect(nextYearOf("2028-02-29")).toBeNull();
+  });
+});
+
+describe("withAwardingDateInOrder", () => {
+  const readingOf = (
+    lomba: Record<string, unknown>,
+    cabang: Record<string, unknown> = {},
+    readingChecks: string[] = [],
+  ) => {
+    const answer = {
+      competition_name: "Olimpiade Sains Contoh",
+      organizer_name: "",
+      source_account: "",
+      organizer_website: "",
+      cabang: [{ ...posterCabangWithFee, ...cabang }],
+      reading_checks: readingChecks,
+      ...lomba,
+    };
+    const proposal = buildProposal(answer, TODAY);
+    return applyRepostReadingChecks(answer, proposal, ["poster", "caption"], TODAY);
+  };
+  const awardsCheckOf = (value: string) => ({
+    field: "awarding_date",
+    cabangIndex: null,
+    cabangLabel: null,
+    reason: "awarding_out_of_order",
+    candidates: [{ source: null, value }],
+    suggestion: null,
+  });
+  const awardsOn = (day: number, month: number, year: number) => ({
+    awarding_date: { day, month, year },
+  });
+  const FEB_6 = { day: 6, month: 2, year: 2027 };
+
+  it("leaves out an awards date before the result date, the event end or the close, with a check in its place", () => {
+    const cases = [
+      { reading: readingOf(awardsOn(5, 2, 2027), { result_date: FEB_6 }), value: "2027-02-05" },
+      { reading: readingOf(awardsOn(5, 2, 2027), { event_end: FEB_6 }), value: "2027-02-05" },
+      { reading: readingOf(awardsOn(19, 12, 2026)), value: "2026-12-19" },
+    ];
+
+    for (const { reading, value } of cases) {
+      const ordered = withAwardingDateInOrder(reading);
+
+      expect(ordered.proposal).not.toHaveProperty("awardingDate");
+      expect(ordered.checks).toContainEqual(awardsCheckOf(value));
+    }
+  });
+
+  it("keeps an awards date on the day of the result date, the event end or the close", () => {
+    const cases = [
+      { reading: readingOf(awardsOn(6, 2, 2027), { result_date: FEB_6 }), value: "2027-02-06" },
+      { reading: readingOf(awardsOn(6, 2, 2027), { event_end: FEB_6 }), value: "2027-02-06" },
+      { reading: readingOf(awardsOn(20, 12, 2026)), value: "2026-12-20" },
+    ];
+
+    for (const { reading, value } of cases) {
+      const ordered = withAwardingDateInOrder(reading);
+
+      expect(ordered.proposal.awardingDate).toBe(value);
+      expect(ordered.checks.some((check) => check.field === "awarding_date")).toBe(false);
+    }
+  });
+
+  it("keeps an awards date before a result date that a differ line leaves out", () => {
+    const checked = readingOf(awardsOn(5, 2, 2027), { result_date: FEB_6 }, [
+      "differ | result_date | | poster: 2027-02-06 ; caption: 2027-02-01",
+    ]);
+
+    expect(checked.proposal).not.toHaveProperty("resultAnnouncementDate");
+
+    const ordered = withAwardingDateInOrder(checked);
+
+    expect(ordered.proposal.awardingDate).toBe("2027-02-05");
+    expect(ordered.checks.some((check) => check.field === "awarding_date")).toBe(false);
+  });
+
+  it("never changes the reading it is given", () => {
+    const reading = readingOf(awardsOn(5, 2, 2027), { result_date: FEB_6 });
+    const before = structuredClone(reading);
+
+    withAwardingDateInOrder(reading);
+
+    expect(reading).toEqual(before);
   });
 });

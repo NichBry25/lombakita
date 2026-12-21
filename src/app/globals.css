@@ -5881,6 +5881,15 @@ input.form-input[type="file"]::file-selector-button {
   inset-inline-end: var(--space-4);
 }
 
+/* The control sits on the poster image, so its ring is lime over a palm halo and shows on a pale
+   poster and on a dark one, in both themes. */
+.detail-poster-expand:focus-visible {
+  outline: var(--focus-width) solid var(--brand-lime);
+  outline-offset: var(--focus-offset);
+  box-shadow: 0 0 0 calc(var(--focus-offset) + var(--focus-width) + var(--focus-width))
+    var(--brand-palm);
+}
+
 .detail-poster-count {
   position: absolute;
   inset-block-end: var(--space-4);

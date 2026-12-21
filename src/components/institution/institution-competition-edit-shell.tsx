@@ -48,6 +48,7 @@ import {
 } from "@/components/institution/dokumen-lomba-texts";
 import {
   GUIDEBOOK_LINK_HINT,
+  GUIDEBOOK_LINK_SCHEME_MESSAGE,
   HostedReadingPanel,
 } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
@@ -248,7 +249,7 @@ const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
 // shared sentence of its code.
 const INVALID_VALUE_COPY_BY_FIELD: Partial<Record<string, string>> = {
   locationCity: "Kota terlalu panjang. Maksimal 200 karakter.",
-  guidebookUrl: "Tautan buku panduan harus diawali http:// atau https://.",
+  guidebookUrl: GUIDEBOOK_LINK_SCHEME_MESSAGE,
 };
 
 const invalidValueCopyOf = (fields: string[] | undefined): string | null => {
@@ -1706,10 +1707,14 @@ export const InstitutionCompetitionEditShell = ({
         </label>
         <InfoHint text={GUIDEBOOK_LINK_HINT} />
       </span>
+      {/* Text and not url, so a link without a scheme reaches the server and its sentence shows. */}
       <FormInput
         id="competition-guidebook"
-        type="url"
+        type="text"
         inputMode="url"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         value={guidebookUrl}
         onChange={(e) => setGuidebookUrl(e.target.value)}
       />

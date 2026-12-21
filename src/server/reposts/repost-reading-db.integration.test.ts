@@ -1655,6 +1655,39 @@ describeDb("the checks of a reading (real database)", () => {
     });
   });
 
+  it("leaves out an awards date before the result date with a check in its place, and proposes one on that day", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [{ result_date: { day: 6, month: 2, year: 2027 } }];
+      const beforeResult = { awarding_date: { day: 5, month: 2, year: 2027 } };
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, lomba: beforeResult })));
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal).not.toHaveProperty("awardingDate");
+      expect(answer.body.proposal.resultAnnouncementDate).toBe("2027-02-06");
+      expect(answer.body.checks).toEqual([
+        {
+          field: "awarding_date",
+          cabangIndex: null,
+          cabangLabel: null,
+          reason: "awarding_out_of_order",
+          candidates: [{ source: null, value: "2027-02-05" }],
+          suggestion: null,
+        },
+      ]);
+
+      const onResultDay = { awarding_date: { day: 6, month: 2, year: 2027 } };
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, lomba: onResultDay })));
+
+      const sameDay = await readManual(competitionId, body);
+
+      expect(sameDay.body.proposal.awardingDate).toBe("2027-02-06");
+      expect(sameDay.body.checks).toEqual([]);
+    });
+  });
+
   it("still marks that result date when the sources also differ on the close it is compared with", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx, { poster: true });

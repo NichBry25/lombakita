@@ -130,18 +130,20 @@ describe("proposalToFormValues", () => {
     });
   });
 
-  it("a proposed one-cabang name that is the proposed Judul follows the Judul", () => {
+  it("proposes every cabang with a name of its own, so Pakai chooses whether it follows the Judul", () => {
     const cabangNamedAsJudul = { ...TEAM_CABANG, title: " lomba esai  nasional " };
 
-    const [following] =
+    const [proposed] =
       proposalToFormValues({ title: "Lomba Esai Nasional", categories: [cabangNamedAsJudul] })
         .categories ?? [];
-    const [keeping] =
-      proposalToFormValues({ title: "Esai tim", categories: [cabangNamedAsJudul] }).categories ??
-      [];
 
-    expect(following?.titleEdited).toBe(false);
-    expect(keeping?.titleEdited).toBe(true);
+    expect(proposed?.titleEdited).toBe(true);
+  });
+
+  it("carries a proposed awards date", () => {
+    expect(proposalToFormValues({ awardingDate: "2027-02-27" })).toEqual({
+      awardingDate: "2027-02-27",
+    });
   });
 
   it("gives each cabang its own key, in the order the reading found them", () => {

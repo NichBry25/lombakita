@@ -596,7 +596,8 @@ async function renderRepostTeaserPage(
 
 // The page of a repost. It reads and renders none of what only a hosted competition has: reviews,
 // the review form, the organizer verification, the register bar or a registration button. Everyone
-// but a signed-in viewer gets the short page.
+// but the full repost viewer of fullRepostViewerOf (an account that still exists, is active and is
+// not suspended) gets the short page.
 async function renderRepostPage(
   competition: PublicCompetitionDetail,
   session: CurrentSession,

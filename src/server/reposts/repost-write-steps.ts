@@ -28,6 +28,10 @@ import {
 } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
+  awardingOrderBreakOf,
+  type AwardingOrderBreak,
+} from "@/server/reposts/repost-awarding-order";
+import {
   buildRepostPatch,
   findMissingLombaFields,
   findMissingPublishFields,
@@ -305,33 +309,28 @@ const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): v
   throw invalidRepostValue("title", "Judul wajib diisi.");
 };
 
+const AWARDING_ORDER_SENTENCES: Record<AwardingOrderBreak, string> = {
+  result: "Penganugerahan harus pada atau setelah pengumuman hasil.",
+  event_end: "Penganugerahan harus pada atau setelah acara selesai.",
+  close: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
+};
+
 // Compared as WIB calendar dates: the awards date is stored at the start of its day and the event
 // end at its last minute, so instants would refuse an awards date on the day the event ends.
-const isDayBefore = (awardingAt: Date, other: Date | null): boolean =>
-  other !== null && formatWibDateStamp(awardingAt) < formatWibDateStamp(other);
+const wibStampOrNull = (instant: Date | null): string | null =>
+  instant === null ? null : formatWibDateStamp(instant);
 
 /** Refuses an awards date before the result announcement, the event end or the lomba close. */
 const assertAwardingDateInOrder = (merged: RepostRow, lombaClose: Date | null): void => {
   const awardingAt = merged.awardingAt;
   if (awardingAt === null) return;
-  if (isDayBefore(awardingAt, merged.resultAnnouncementAt)) {
-    throw invalidRepostValue(
-      "awardingDate",
-      "Penganugerahan harus pada atau setelah pengumuman hasil.",
-    );
-  }
-  if (isDayBefore(awardingAt, merged.eventEndAt)) {
-    throw invalidRepostValue(
-      "awardingDate",
-      "Penganugerahan harus pada atau setelah acara selesai.",
-    );
-  }
-  if (isDayBefore(awardingAt, lombaClose)) {
-    throw invalidRepostValue(
-      "awardingDate",
-      "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-    );
-  }
+  const orderBreak = awardingOrderBreakOf(formatWibDateStamp(awardingAt), {
+    resultDate: wibStampOrNull(merged.resultAnnouncementAt),
+    eventEndDate: wibStampOrNull(merged.eventEndAt),
+    latestCloseDate: wibStampOrNull(lombaClose),
+  });
+  if (orderBreak === null) return;
+  throw invalidRepostValue("awardingDate", AWARDING_ORDER_SENTENCES[orderBreak]);
 };
 
 // The close this save leaves behind: the latest cabang close of the list it sends, which

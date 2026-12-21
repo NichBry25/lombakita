@@ -319,6 +319,63 @@ describe("InstitutionCompetitionCreateShell", () => {
     expect(requestBodies[0]).toMatchObject({ guidebookUrl: "https://lomba.example/panduan.pdf" });
   });
 
+  it("carries the guidebook link as a text field that types an address", () => {
+    mountAndTypeTitle();
+
+    const field = screen.getByLabelText("Tautan buku panduan");
+
+    expect(field.getAttribute("type")).toBe("text");
+    expect(field.getAttribute("inputmode")).toBe("url");
+    expect(field.getAttribute("autocapitalize")).toBe("none");
+    expect(field.getAttribute("autocorrect")).toBe("off");
+    expect(field.getAttribute("spellcheck")).toBe("false");
+  });
+
+  it("sends a guidebook link typed without http:// and shows the server's sentence", async () => {
+    stubCreate(
+      jsonResponse(400, {
+        error: { code: "competition_invalid_value", details: { fields: ["guidebookUrl"] } },
+      }),
+    );
+    mountAndTypeTitle();
+    pick("Hukum");
+    fireEvent.change(screen.getByLabelText("Tautan buku panduan"), {
+      target: { value: "chat.example" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    expect(
+      await screen.findByText(
+        "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+      ),
+    ).toBeTruthy();
+    expect(requestBodies[0]).toMatchObject({ guidebookUrl: "chat.example" });
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the sentence of the code for another refused value", async () => {
+    stubCreate(
+      jsonResponse(400, {
+        error: { code: "competition_invalid_value", details: { fields: ["slug"] } },
+      }),
+    );
+    mountAndTypeTitle();
+    pick("Hukum");
+    fireEvent.change(screen.getByLabelText("Tautan buku panduan"), {
+      target: { value: "https://lomba.example" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+    expect(await screen.findByText("Periksa judul, slug, dan topik lalu coba lagi.")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.",
+      ),
+    ).toBeNull();
+  });
+
   it("refuses a poster file it cannot take before any draft is made", async () => {
     stubCreate();
     mountAndTypeTitle();

@@ -1011,7 +1011,7 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
   },
   {
     what: "live debt ids carrying an anchor that names a step and a block",
-    bound: 872,
+    bound: 890,
     direction: "floor",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
@@ -1228,6 +1228,9 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
   },
 ]);
 
+// The register files outgrew the 1 MiB that execFileSync buffers by default.
+const COMMITTED_REGISTER_MAX_BYTES = 64 * 1024 * 1024;
+
 /**
  * The register as the doc repository last committed it. Gate (a)'s baseline.
  *
@@ -1249,7 +1252,10 @@ export function committedRegister(
       revision: execFileSync("git", ["-C", repoDir, "rev-parse", "--short", "HEAD"], {
         encoding: "utf8",
       }).trim(),
-      text: execFileSync("git", ["-C", repoDir, "show", `HEAD:${path}`], { encoding: "utf8" }),
+      text: execFileSync("git", ["-C", repoDir, "show", `HEAD:${path}`], {
+        encoding: "utf8",
+        maxBuffer: COMMITTED_REGISTER_MAX_BYTES,
+      }),
     };
   } catch {
     throw new RegisterRefusal(path, 0, `the committed revision could not be read from ${repoDir}`);

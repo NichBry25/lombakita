@@ -89,6 +89,11 @@ import type { HostedReadingResult } from "@/server/competitions/hosted-reading-s
 export const GUIDEBOOK_LINK_HINT =
   "Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.";
 
+// The refusal of a guidebook link that is not a whole http or https address without spaces, on
+// the same two screens. The server refuses all of them with one code and one field.
+export const GUIDEBOOK_LINK_SCHEME_MESSAGE =
+  "Tautan buku panduan harus berupa alamat lengkap yang diawali http:// atau https://, tanpa spasi.";
+
 const HEADING_ID = "hosted-reading-heading";
 const READ_BUTTON_LABEL = "Isian AI";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";

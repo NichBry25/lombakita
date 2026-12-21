@@ -1550,6 +1550,54 @@ describe("using what the reading found", () => {
     expect(cabangTitle().value).toBe("Esai remaja");
   });
 
+  it("keeps the name of a proposed only cabang when the Judul row is not used, and follows the Judul when it is", async () => {
+    const cabang = {
+      title: "Lomba Esai Nasional",
+      registrationEnd: { date: "2027-01-10", time: "23:59" },
+      submissionDeadline: null,
+      audience: [],
+      mode: null,
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "free",
+      feeBasis: null,
+      feeWaves: [],
+      prizeTotalAmount: null,
+      prizeFirstAmount: null,
+      topics: [],
+      description: null,
+    };
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () =>
+        jsonResponse(
+          200,
+          readingResultOf({ proposal: { title: "Lomba Esai Nasional", categories: [cabang] } }),
+        ),
+    });
+    renderSavedStaffForm({ title: "Lomba Esai Pelajar" });
+    fireEvent.click(readButton());
+    const keepingPanel = await readingPanel();
+
+    fireEvent.click(within(keepingPanel).getByRole("button", { name: "Pakai" }));
+
+    expect(lombaTitleInput().value).toBe("Lomba Esai Pelajar");
+    expect(onlyCabangNameField().value).toBe("Lomba Esai Nasional");
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Remaja" } });
+    expect(onlyCabangNameField().value).toBe("Lomba Esai Nasional");
+
+    cleanup();
+    renderSavedStaffForm({ title: "Lomba Esai Pelajar" });
+    fireEvent.click(readButton());
+    const followingPanel = await readingPanel();
+    fireEvent.click(within(followingPanel).getByRole("checkbox", { name: "Judul" }));
+
+    fireEvent.click(within(followingPanel).getByRole("button", { name: "Pakai" }));
+
+    expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Remaja" } });
+    expect(onlyCabangNameField().value).toBe("Lomba Esai Remaja");
+  });
+
   it("replaces the cabang with the proposed ones only when that row is checked", async () => {
     const cabang = {
       title: "Esai tim",
@@ -1977,6 +2025,15 @@ describe("the Tidak disebut chips of a cabang", () => {
     const [fresh] = bodyOf(0).categories as Array<Record<string, unknown>>;
     expect(fresh).toMatchObject({ audienceNotStated: false, topicsNotStated: false });
   });
+
+  it("puts the Topik Tidak disebut chip in a group named Topik, with no aria-invalid", () => {
+    renderForm({ title: "Lomba Desain Poster" });
+
+    const group = within(categoryCards()[0]!).getByRole("group", { name: /^Topik/ });
+
+    expect(within(group).getByRole("checkbox", { name: "Tidak disebut" })).toBeTruthy();
+    expect(group.hasAttribute("aria-invalid")).toBe(false);
+  });
 });
 
 describe("the Penganugerahan date", () => {
@@ -2107,6 +2164,31 @@ describe("a publish the server refuses as incomplete", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(document.getElementById("repost-sourceAccount")),
     );
+  });
+
+  it("clears the Nama cabang error when typing the Judul fills it, and keeps the error of a typed name", async () => {
+    refusePublishNaming(["title", "categories.0.title"]);
+    renderPosterForm({ status: "draft" });
+    pressTayangkan();
+    await waitFor(() => expect(onlyCabangNameField().getAttribute("aria-invalid")).toBe("true"));
+
+    fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Nasional" } });
+
+    expect(onlyCabangNameField().value).toBe("Lomba Esai Nasional");
+    expect(onlyCabangNameField().hasAttribute("aria-invalid")).toBe(false);
+    expect(document.getElementById("repost-categories-0-title-error")).toBeNull();
+
+    cleanup();
+    renderPosterForm({
+      status: "draft",
+      values: { categories: [{ ...emptyRepostCabang(""), titleEdited: true }] },
+    });
+    pressTayangkan();
+    await waitFor(() => expect(onlyCabangNameField().getAttribute("aria-invalid")).toBe("true"));
+
+    fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Nasional" } });
+
+    expect(onlyCabangNameField().getAttribute("aria-invalid")).toBe("true");
   });
 
   it("focuses the first Audiens chip and scrolls to the chips when Audiens is missing first", async () => {

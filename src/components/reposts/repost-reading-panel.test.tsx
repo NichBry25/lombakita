@@ -315,6 +315,27 @@ describe("the reading panel", () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
+  it("shows a proposed awards date as a long date after Pengumuman hasil, and Pakai hands it over", () => {
+    const { onUse } = renderPanel({
+      proposal: { resultAnnouncementDate: "2027-02-06", awardingDate: "2027-02-27" },
+    });
+    const awardsRow = rowCheckbox(REPOST_FIELD_LABELS.awardingDate);
+    const resultRow = rowCheckbox(REPOST_FIELD_LABELS.resultAnnouncementDate);
+
+    expect((awardsRow as HTMLInputElement).checked).toBe(true);
+    expect(resultRow.compareDocumentPosition(awardsRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.getByText(longDateOf("2027-02-27"))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
+
+    expect(onUse).toHaveBeenCalledWith(
+      { resultAnnouncementDate: "2027-02-06", awardingDate: "2027-02-27" },
+      EMPTY_CHECK_NOTES,
+    );
+  });
+
   it("applies a row left unchecked at the start once it is checked", () => {
     const { onUse } = renderPanel({
       proposal: { title: "Lomba Esai Nasional" },

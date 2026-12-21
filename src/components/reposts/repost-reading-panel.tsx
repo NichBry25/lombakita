@@ -58,6 +58,7 @@ const DATE_FIELDS: readonly FieldKey[] = [
   "eventStartDate",
   "eventEndDate",
   "resultAnnouncementDate",
+  "awardingDate",
 ];
 
 const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];

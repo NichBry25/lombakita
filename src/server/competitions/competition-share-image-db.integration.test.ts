@@ -1019,6 +1019,30 @@ describeDb("the poster route of a staff repost (real database)", () => {
     });
   });
 
+  it("refuses a poster to a session with no role, and opens it to the same session with a role", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft();
+      await attachPoster(competitionId, await coloredPng(1400, 900));
+      const secondId = await attachThrough(
+        STAFF_ROUTES,
+        competitionId,
+        await coloredPng(900, 1400),
+      );
+      await publishRepost(competitionId);
+
+      const viewerId = randomUUID();
+      routeState.viewerSession = { user: { id: viewerId } };
+      await expectPosterRefused(await getPoster(competitionId, secondId));
+
+      routeState.viewerSession = { user: { id: viewerId, role: "candidate" } };
+      await expectPosterOpened(await getPoster(competitionId, secondId), secondId, {
+        contentType: "image/png",
+        fileName: "poster-2.png",
+      });
+    });
+  });
+
   it("refuses a taken-down repost, whose poster opened before", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

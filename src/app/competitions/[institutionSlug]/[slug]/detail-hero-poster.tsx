@@ -106,7 +106,8 @@ function OpenFirstPosterLink({ poster }: { poster: ViewablePoster }) {
       icon="expand"
       variant="fill"
       className="detail-poster-expand"
-      label="Lihat poster"
+      label="Lihat poster di tab baru"
+      tooltip="Lihat poster"
     />
   );
 }
@@ -114,7 +115,7 @@ function OpenFirstPosterLink({ poster }: { poster: ViewablePoster }) {
 // One link per poster under the card, in the page flow, so nothing floats over any of them.
 function PosterLinkList({ posters }: { posters: ViewablePoster[] }) {
   return (
-    <ul className="detail-poster-links" aria-label="Buka poster di tab baru">
+    <ul className="detail-poster-links">
       {posters.map((poster) => (
         <li key={poster.viewPath}>
           <ButtonLink
@@ -124,6 +125,7 @@ function PosterLinkList({ posters }: { posters: ViewablePoster[] }) {
             prefetch={false}
             variant="outline"
             size="sm"
+            aria-label={`Poster ${poster.number}, buka di tab baru`}
           >
             {`Poster ${poster.number}`}
           </ButtonLink>

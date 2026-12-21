@@ -24,6 +24,7 @@ import {
   RepostLombaSection,
   type RepostPostAsControl,
 } from "@/components/reposts/repost-form-fields";
+import { withOnlyCabangFollowingTitle } from "@/components/reposts/repost-form-initial-values";
 import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -273,7 +274,15 @@ export function RepostForm({
       }
       return next;
     });
-    setErrors((previous) => ({ ...previous, [key]: undefined }));
+    // A Judul typed into a form whose first cabang follows it also fills Nama cabang, so that
+    // name's error goes with the Judul's.
+    const first = values.categories[0];
+    const fillsCabangName = key === "title" && first !== undefined && !first.titleEdited;
+    setErrors((previous) => {
+      const withoutThisField = { ...previous, [key]: undefined };
+      if (!fillsCabangName) return withoutThisField;
+      return withoutErrorsOfCategoryField(withoutThisField, 0, "title");
+    });
   };
 
   const changeCategory = (position: number, patch: Partial<RepostCabangValues>) => {
@@ -324,7 +333,11 @@ export function RepostForm({
     for (const key of Object.keys(otherValues) as (keyof typeof otherValues)[]) {
       changeValue(key, otherValues[key] as RepostFormValues[typeof key]);
     }
-    if (categories) changeCategoryStructure(categories);
+    if (categories) {
+      // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
+      const titleAfterPakai = otherValues.title ?? values.title;
+      changeCategoryStructure(withOnlyCabangFollowingTitle(categories, titleAfterPakai));
+    }
     setCheckNotes(notes);
     addToast({ type: "success", message: "Isian dari postingan dipakai. Periksa lalu simpan." });
   };

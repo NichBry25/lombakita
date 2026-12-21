@@ -784,7 +784,7 @@ describe("the hero band of a hosted competition's page", () => {
     });
     const html = renderToStaticMarkup(<UIPrimitivesProvider>{element}</UIPrimitivesProvider>);
 
-    const tags = html.match(/<a [^>]*aria-label="Lihat poster"[^>]*>/g) ?? [];
+    const tags = html.match(/<a [^>]*aria-label="Lihat poster di tab baru"[^>]*>/g) ?? [];
     expect(tags).toHaveLength(1);
     expect(tags[0]).toContain('href="/api/v1/competitions/competition-1/poster/image-9"');
     expect(tags[0]).toContain('target="_blank"');

@@ -2,7 +2,6 @@ import {
   textOrEmpty,
   toContactValues,
   toRepostCabangValues,
-  withOnlyCabangFollowingTitle,
 } from "@/components/reposts/repost-form-initial-values";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
@@ -23,6 +22,7 @@ const TEXT_FIELDS = [
   "eventStartDate",
   "eventEndDate",
   "resultAnnouncementDate",
+  "awardingDate",
   "location",
   "locationCity",
   "description",
@@ -51,8 +51,7 @@ export const proposalToFormValues = (
     proposed.contacts = proposal.contacts.map(toContactValues);
   }
   if (proposal.categories && proposal.categories.length > 0) {
-    const proposedCabang = proposal.categories.map(toRepostCabangValues);
-    proposed.categories = withOnlyCabangFollowingTitle(proposedCabang, proposal.title ?? "");
+    proposed.categories = proposal.categories.map(toRepostCabangValues);
   }
   return proposed;
 };
