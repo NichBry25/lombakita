@@ -13,8 +13,6 @@ import {
 import { FromInstagramBadge } from "@/components/reposts/instagram-worker-review";
 import { repostListStatusOf } from "@/components/reposts/repost-list-status";
 import { formatWib } from "@/lib/dates/date-format";
-import { requireRolePage } from "@/server/auth/page-guard";
-import { requireSessionRole } from "@/server/auth/session";
 import {
   readInstagramWorkerBanner,
   type InstagramWorkerBanner,
@@ -64,19 +62,15 @@ export type StaffRepostListView = "all" | "awaiting_review";
 /** The staff repost list, whole or only the worker's drafts that wait for review, under the reader's banner and the two views. */
 export const renderStaffRepostListPage = async (
   view: StaffRepostListView,
+  staffUserId: string,
 ): Promise<ReactElement> => {
   const isAwaitingReviewView = view === "awaiting_review";
-  await requireRolePage("platform_ops", {
-    callbackPath: isAwaitingReviewView ? AWAITING_REVIEW_PATH : ALL_REPOSTS_PATH,
-  });
   // The two counts check their reader again in the database, so they are given the staff account.
-  const session = await requireSessionRole(["platform_ops"]);
-
   const [reposts, openTakedownRequestCount, pendingClaimCount, awaitingReviewCount, banner] =
     await Promise.all([
       isAwaitingReviewView ? listStaffRepostsAwaitingReview() : listStaffReposts(),
-      countOpenTakedownRequests(session.user.id),
-      countPendingClaims(session.user.id),
+      countOpenTakedownRequests(staffUserId),
+      countPendingClaims(staffUserId),
       countStaffRepostsAwaitingReview(),
       readInstagramWorkerBanner(),
     ]);

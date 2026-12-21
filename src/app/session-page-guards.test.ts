@@ -8,6 +8,8 @@ import {
 const SESSION_PAGES: Record<string, string> = {
   "src/app/admin/reposts/page.tsx":
     "Staff repost list awaits requireRolePage first, then reads the staff account with requireSessionRole, because its two queue counts check their reader again in the database.",
+  "src/app/admin/reposts/perlu-ditinjau/page.tsx":
+    "Staff repost view Perlu ditinjau awaits requireRolePage first, then reads the staff account with requireSessionRole, because its two queue counts check their reader again in the database.",
   "src/app/[username]/page.tsx": "Public profile reads the viewer session for the owner redirect.",
   "src/app/competitions/[institutionSlug]/[slug]/page.tsx":
     "Public competition detail reads the optional viewer session for candidate affordances.",
