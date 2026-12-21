@@ -119,3 +119,11 @@ export const buildReadingParams = (
   messages: [{ role: "user", content: [...inputs.imageBlocks, textBlockOf(inputs)] }],
   output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
 });
+
+/** The worker's request: the reading request of a person, with thinking disabled. */
+export const buildWorkerReadingParams = (
+  inputs: ReadingInputs,
+): Anthropic.MessageCreateParamsNonStreaming => ({
+  ...buildReadingParams(inputs),
+  thinking: { type: "disabled" },
+});

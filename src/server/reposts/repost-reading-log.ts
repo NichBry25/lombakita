@@ -62,3 +62,31 @@ export const logReading = (entry: ReadingLogEntry): void => {
     outcome: entry.outcome,
   });
 };
+
+export type WorkerReadingLogEntry = ServiceFailure & {
+  postId: string;
+  account: string;
+  usage: ReadingUsage;
+  posterSent: boolean;
+  startedAt: number;
+  outcome: string;
+};
+
+/**
+ * The one line a worker reading leaves, keyed by the Instagram post id. Like logReading it carries
+ * nothing the post said, no address, nothing the model answered and no message of the service.
+ */
+export const logWorkerReading = (entry: WorkerReadingLogEntry): void => {
+  logger.info("instagram.worker.reading", {
+    ...(entry.serviceStatus === undefined ? {} : { serviceStatus: entry.serviceStatus }),
+    ...(entry.serviceErrorType === undefined ? {} : { serviceErrorType: entry.serviceErrorType }),
+    postId: entry.postId,
+    account: entry.account,
+    inputTokens: entry.usage.inputTokens,
+    outputTokens: entry.usage.outputTokens,
+    costDollars: costOfReading(entry.usage),
+    posterSent: entry.posterSent,
+    durationMs: Date.now() - entry.startedAt,
+    outcome: entry.outcome,
+  });
+};

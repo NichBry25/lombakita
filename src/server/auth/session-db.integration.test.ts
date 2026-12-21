@@ -134,6 +134,39 @@ describe.skipIf(skipWithoutDatabase)(
   },
 );
 
+describe.skipIf(skipWithoutDatabase)("the Instagram worker account", () => {
+  const WORKER = "8d3f6a2e-5b1c-4e7a-9f20-6c4b1a7e9d35";
+
+  it("gets no session through the real session callback, while another platform_ops account without MFA does", async () =>
+    inRollback(async (tx) => {
+      state.token = { sub: WORKER, role: "platform_ops", verifiedRoles: ["candidate"] };
+      expect((await getCurrentSession())?.user).toBeUndefined();
+      await expect(requireSessionRole(["platform_ops"])).rejects.toMatchObject({
+        status: 401,
+        code: "unauthenticated",
+      });
+
+      const suffix = crypto.randomUUID();
+      const [account] = await tx
+        .insert(schema.users)
+        .values({
+          email: `${suffix}@example.test`,
+          username: `ops-${suffix}`,
+          role: "platform_ops",
+          candidateVerifiedAt: new Date(),
+        })
+        .returning({ id: schema.users.id });
+      if (!account) throw new Error("Account fixture was not inserted");
+      state.token = { sub: account.id, role: "platform_ops", verifiedRoles: ["candidate"] };
+
+      expect((await getCurrentSession())?.user?.id).toBe(account.id);
+      await expect(requireSessionRole(["platform_ops"])).rejects.toMatchObject({
+        status: 403,
+        code: "mfa_enrolment_required",
+      });
+    }));
+});
+
 describe.skipIf(skipWithoutDatabase)("the full repost viewer from a persisted account", () => {
   it("is the active account, and no one for its deactivated row or for a token whose row is gone", async () =>
     inRollback(async (tx) => {

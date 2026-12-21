@@ -25,7 +25,7 @@ export type ReadingImages = {
 
 // Null when sharp cannot decode the bytes or the image is over the pixel limit. The stored poster
 // is never touched: only this copy is shrunk.
-const shrinkToReadingJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
+export const shrinkToReadingJpeg = async (bytes: Uint8Array): Promise<Buffer | null> => {
   try {
     return await sharp(bytes, { limitInputPixels: MAX_STORED_IMAGE_INPUT_PIXELS })
       .rotate()
@@ -40,7 +40,7 @@ const shrinkToReadingJpeg = async (bytes: Uint8Array): Promise<Buffer | null> =>
   }
 };
 
-const toImageBlock = (jpeg: Buffer): Anthropic.ImageBlockParam => ({
+export const toImageBlock = (jpeg: Buffer): Anthropic.ImageBlockParam => ({
   type: "image",
   source: { type: "base64", media_type: READING_IMAGE_MEDIA_TYPE, data: jpeg.toString("base64") },
 });

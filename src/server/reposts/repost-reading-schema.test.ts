@@ -62,6 +62,7 @@ describe("the reading schema against the structured output limits", () => {
       "competition_name",
       "organizer_name",
       "source_account",
+      "organizer_instagram_handle",
       "organizer_website",
       "cabang",
       "awarding_date",
@@ -75,5 +76,9 @@ describe("the reading schema against the structured output limits", () => {
       description: READING_CHECKS_DESCRIPTION,
       items: { type: "string" },
     });
+  });
+
+  it("the reading schema asks for the organiser's Instagram handle as text, after source_account", () => {
+    expect(READING_SCHEMA.properties.organizer_instagram_handle).toEqual({ type: "string" });
   });
 });
