@@ -404,6 +404,33 @@ describe("what the close gates on", () => {
     expect(() => committedRegister(repo, "absent.md")).toThrow(RegisterRefusal);
   });
 
+  it("reads a committed register larger than one mebibyte", () => {
+    const bigRepo = mkdtempSync(join(tmpdir(), "register-big-"));
+    try {
+      execFileSync("git", ["-C", bigRepo, "init", "-q"]);
+      mkdirSync(join(bigRepo, "project"));
+      writeFileSync(join(bigRepo, "project", "register-big.md"), "a".repeat(2 * 1024 * 1024));
+      execFileSync("git", ["-C", bigRepo, "add", "project/register-big.md"]);
+      execFileSync("git", [
+        "-C",
+        bigRepo,
+        "-c",
+        "user.email=census@example.com",
+        "-c",
+        "user.name=Census",
+        "commit",
+        "-qm",
+        "big",
+      ]);
+
+      const baseline = committedRegister(bigRepo, "project/register-big.md");
+
+      expect(baseline.text).toHaveLength(2097152);
+    } finally {
+      rmSync(bigRepo, { recursive: true, force: true });
+    }
+  });
+
   it("does not ask for a mark on an item with no anchor line", () => {
     const items = itemsOf(
       "noanchor.md",

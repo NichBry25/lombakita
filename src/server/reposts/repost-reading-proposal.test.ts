@@ -104,6 +104,14 @@ describe("completing a date", () => {
     expect(proposal.eventEndDate).toBe("2027-01-10");
     expect(proposal.categories?.[0]?.registrationEnd).toEqual({ date: "2027-01-05", time: null });
   });
+
+  it("reads the awards date the post states, completed against today, and none without a day", () => {
+    const stated = buildProposal(answer({ awarding_date: parts(27, 2, 0) }), TODAY);
+    const notStated = buildProposal(answer({ awarding_date: parts(0, 0, 0) }), TODAY);
+
+    expect(stated.awardingDate).toBe("2027-02-27");
+    expect(notStated).not.toHaveProperty("awardingDate");
+  });
 });
 
 describe("the contacts of a proposal", () => {

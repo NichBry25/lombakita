@@ -2,7 +2,7 @@
 
 import type { Session } from "next-auth";
 import { NextRequest } from "next/server";
-import { TransactionRollbackError } from "drizzle-orm";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -41,7 +41,8 @@ vi.mock("@/server/redis/rate-limit", () => ({
   checkFixedWindowLimitFailClosed: async () => ({ decision: "allowed" }),
 }));
 
-import { requireAuthenticatedSession, requireSessionRole } from "./session";
+import { getCurrentSession, requireAuthenticatedSession, requireSessionRole } from "./session";
+import { fullRepostViewerOf } from "@/server/reposts/repost-viewer";
 import { withMfaRouteAuth } from "./mfa/mfa-route-guard";
 import { GET } from "@/app/api/v1/competitions/[competitionId]/route";
 
@@ -121,3 +122,33 @@ describe.skipIf(skipWithoutDatabase)(
     }
   },
 );
+
+describe.skipIf(skipWithoutDatabase)("the full repost viewer from a persisted account", () => {
+  it("is the active account, and no one for its deactivated row or for a token whose row is gone", async () =>
+    inRollback(async (tx) => {
+      const suffix = crypto.randomUUID();
+      const [account] = await tx
+        .insert(schema.users)
+        .values({
+          email: `${suffix}@example.test`,
+          username: `viewer-${suffix}`,
+          role: "candidate",
+          candidateVerifiedAt: new Date(),
+        })
+        .returning({ id: schema.users.id });
+      if (!account) throw new Error("Account fixture was not inserted");
+
+      state.token = { sub: account.id, role: "candidate", verifiedRoles: ["candidate"] };
+      const activeViewer = fullRepostViewerOf(await getCurrentSession());
+      expect(activeViewer?.id).toBe(account.id);
+
+      await tx
+        .update(schema.users)
+        .set({ status: "deactivated" })
+        .where(eq(schema.users.id, account.id));
+      expect(fullRepostViewerOf(await getCurrentSession())).toBeNull();
+
+      state.token = { sub: crypto.randomUUID(), role: "candidate", verifiedRoles: ["candidate"] };
+      expect(fullRepostViewerOf(await getCurrentSession())).toBeNull();
+    }));
+});

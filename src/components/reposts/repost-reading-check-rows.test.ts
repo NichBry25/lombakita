@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkNotesOf,
   checkRowsOf,
   longDateOf,
   READING_SOURCE_LABELS,
@@ -47,6 +48,7 @@ describe("the rows of the checks of a reading", () => {
       prize_first: REPOST_CATEGORY_FIELD_LABELS.prizeFirstAmount,
       registration_link: REPOST_FIELD_LABELS.registrationUrl,
       guidebook_link: REPOST_FIELD_LABELS.guidebookUrl,
+      awarding_date: REPOST_FIELD_LABELS.awardingDate,
     };
 
     for (const [field, label] of Object.entries(labelOfField)) {
@@ -95,5 +97,24 @@ describe("the rows of the checks of a reading", () => {
     expect(row?.lines).toEqual([
       `Terbaca ${longDateOf("2028-02-29")}, sebelum pendaftaran ditutup.`,
     ]);
+  });
+
+  it("shows an awards date out of order with its line, and notes the Penganugerahan field", () => {
+    const check = checkOf("awarding_date", "awarding_out_of_order", [
+      { source: null, value: "2027-02-05" },
+    ]);
+
+    expect(checkRowsOf([check])).toEqual([
+      {
+        key: "awarding_date:all",
+        label: "Penganugerahan",
+        lines: [
+          `Terbaca ${longDateOf("2027-02-05")}, sebelum pengumuman hasil, acara selesai atau pendaftaran ditutup.`,
+        ],
+      },
+    ]);
+    expect(checkNotesOf([check], undefined).lomba).toEqual({
+      awardingDate: "Perlu dicek: tanggal sebelum jadwal lain",
+    });
   });
 });

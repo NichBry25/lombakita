@@ -52,3 +52,13 @@ describe("the poster links under the card", () => {
     expect(stylesheet).not.toContain(".detail-poster-links a");
   });
 });
+
+describe("the poster control on the card", () => {
+  it("draws a lime ring over a palm halo, so it shows on a pale poster and on a dark one", () => {
+    const ruleBody = findRuleBody(readStylesheet(), ".detail-poster-expand:focus-visible");
+
+    expect(ruleBody, "globals.css has no focus rule for .detail-poster-expand").not.toBeNull();
+    expect(ruleBody).toMatch(/outline:\s*var\(--focus-width\) solid var\(--brand-lime\);/);
+    expect(ruleBody).toMatch(/box-shadow:[^;]*var\(--brand-palm\);/);
+  });
+});

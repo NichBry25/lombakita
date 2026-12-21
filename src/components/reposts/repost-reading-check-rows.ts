@@ -36,6 +36,7 @@ export const CHECK_NOTE_BY_REASON: Record<ReadingCheckReason, string> = {
   words_only: "Perlu dicek: hadiah hanya ditulis dengan kata",
   date_before_close: "Perlu dicek: tanggal sebelum pendaftaran ditutup",
   named_after_event: "Perlu dicek: sama dengan judul lomba",
+  awarding_out_of_order: "Perlu dicek: tanggal sebelum jadwal lain",
 };
 
 export const IMAGE_CUT_OFF_LINE =
@@ -57,6 +58,7 @@ export const CHECK_FIELD_LABELS: Record<ReadingCheckField, string> = {
   prize_first: REPOST_CATEGORY_FIELD_LABELS.prizeFirstAmount,
   registration_link: REPOST_FIELD_LABELS.registrationUrl,
   guidebook_link: REPOST_FIELD_LABELS.guidebookUrl,
+  awarding_date: REPOST_FIELD_LABELS.awardingDate,
 };
 
 const DATE_CHECK_FIELDS: readonly ReadingCheckField[] = [
@@ -98,9 +100,17 @@ const dateBeforeCloseLineOf = (check: ReadingCheck): string => {
   return `${read}. Mungkin maksudnya ${longDateOf(check.suggestion)}.`;
 };
 
+const awardingOutOfOrderLineOf = (check: ReadingCheck): string => {
+  const [candidate] = check.candidates;
+  if (candidate === undefined) return CHECK_NOTE_BY_REASON.awarding_out_of_order;
+  const read = `Terbaca ${longDateOf(candidate.value)}`;
+  return `${read}, sebelum pengumuman hasil, acara selesai atau pendaftaran ditutup.`;
+};
+
 const checkLinesOf = (check: ReadingCheck): string[] => {
   if (check.reason === "qr_only") return [QR_ONLY_LINE];
   if (check.reason === "date_before_close") return [dateBeforeCloseLineOf(check)];
+  if (check.reason === "awarding_out_of_order") return [awardingOutOfOrderLineOf(check)];
   if (check.reason === "sources_differ" || check.reason === "words_only") {
     return check.candidates.map((candidate) => candidateLineOf(check.field, candidate));
   }
@@ -121,6 +131,7 @@ export type RepostLombaNoteField =
   | "eventStartDate"
   | "eventEndDate"
   | "resultAnnouncementDate"
+  | "awardingDate"
   | "location"
   | "registrationUrl"
   | "guidebookUrl";
@@ -147,6 +158,7 @@ const LOMBA_NOTE_FIELD_OF_CHECK: Partial<Record<ReadingCheckField, RepostLombaNo
   event_start: "eventStartDate",
   event_end: "eventEndDate",
   result_date: "resultAnnouncementDate",
+  awarding_date: "awardingDate",
   location: "location",
   registration_link: "registrationUrl",
   guidebook_link: "guidebookUrl",

@@ -5,8 +5,8 @@ import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
@@ -15,6 +15,7 @@ import type {
   RepostCategoryView,
   RepostTeaserCategoryView,
 } from "@/server/reposts/repost-public-read";
+import { END_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 import type { HeroPoster } from "./detail-hero-poster";
 import { posterViewPathOf } from "./poster-view-path";
 import {
@@ -64,24 +65,28 @@ const isTeamMode = (category: { mode: RepostTeaserCategoryView["mode"] }): boole
 const topicsTextOf = (topics: RepostTeaserCategoryView["topics"]): string =>
   topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ") || NOT_STATED_TEXT;
 
-// The only cabang is named only when its name says more than the lomba title.
-const cabangNameRowsOf = (cabang: { title: string }, lombaTitle: string): Row[] =>
-  cabangNameMatchesTitle(cabang.title, lombaTitle)
-    ? []
-    : [{ label: "Cabang", value: cabang.title }];
+const AWARDING_NODE_KEY = "awarding";
 
-// The order of the shared Linimasa, and a stable sort, so on the day of the result announcement
-// the awards date stands after it.
+// The awards date is stored at the start of its WIB day, the event end and the close at its last
+// minute. So the awards point is ordered by the last minute of its WIB day, and the stable sort
+// keeps it after a point of that same minute, because it is appended last.
+const orderInstantOf = (node: LinimasaNode, at: string): number => {
+  if (node.key !== AWARDING_NODE_KEY) return Date.parse(at);
+  const day = formatWibDateStamp(new Date(at));
+  return wibInstant(day, END_OF_DAY_WIB).getTime();
+};
+
+// The order of the shared Linimasa, with a point that has no date last.
 const byNodeDate = (first: LinimasaNode, second: LinimasaNode): number => {
   if (first.at === null || second.at === null) return first.at === null ? 1 : -1;
-  return Date.parse(first.at) - Date.parse(second.at);
+  return orderInstantOf(first, first.at) - orderInstantOf(second, second.at);
 };
 
 const awardingNodesOf = (awardingAt: Date | null): LinimasaNode[] => {
   if (awardingAt === null) return [];
   return [
     {
-      key: "awarding",
+      key: AWARDING_NODE_KEY,
       label: LINIMASA_LABELS.awarding,
       at: awardingAt.toISOString(),
       endsAt: null,
@@ -274,17 +279,16 @@ function ContactsValue({ contacts }: { contacts: PublicRepostDetail["contacts"] 
   );
 }
 
-export const signedInKetentuanRowsOf = (repost: PublicRepostDetail, lombaTitle: string): Row[] => {
+export const signedInKetentuanRowsOf = (repost: PublicRepostDetail): Row[] => {
   const onlyCabang = onlyCabangOf(repost.categories);
   const rows: Row[] = [];
   if (onlyCabang) {
-    rows.push(
-      ...cabangNameRowsOf(onlyCabang, lombaTitle),
-      ...singleCabangKetentuanRows(onlyCabang),
-      { label: "Topik", value: topicsTextOf(onlyCabang.topics) },
-    );
+    rows.push(...singleCabangKetentuanRows(onlyCabang), {
+      label: "Topik",
+      value: topicsTextOf(onlyCabang.topics),
+    });
     if (onlyCabang.description) {
-      rows.push({ label: "Deskripsi cabang", value: onlyCabang.description });
+      rows.push({ label: "Rincian lomba", value: onlyCabang.description });
     }
   }
   rows.push(
@@ -379,12 +383,11 @@ export const signedOutSideDateOf = (
   return sideDateWithStatedClockTimeOnly(sideDate, teaser.categories);
 };
 
-export const signedOutKetentuanRowsOf = (teaser: PublicRepostTeaser, lombaTitle: string): Row[] => {
+export const signedOutKetentuanRowsOf = (teaser: PublicRepostTeaser): Row[] => {
   const onlyCabang = onlyCabangOf(teaser.categories);
   const rows: Row[] = [];
   if (onlyCabang) {
     rows.push(
-      ...cabangNameRowsOf(onlyCabang, lombaTitle),
       { label: "Peserta", value: formatAudienceLabels(onlyCabang.audience) || NOT_STATED_TEXT },
       { label: "Topik", value: topicsTextOf(onlyCabang.topics) },
       placeholderRow("Batas pengumpulan karya"),

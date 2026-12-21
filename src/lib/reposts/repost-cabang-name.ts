@@ -1,5 +1,4 @@
-// Whether the name of a repost's only cabang says more than the lomba title. The form and the
-// public page both ask it.
+// Whether the name of a repost's only cabang says more than the lomba title. The form asks it.
 
 const comparableText = (text: string): string => text.trim().replace(/\s+/g, " ").toLowerCase();
 

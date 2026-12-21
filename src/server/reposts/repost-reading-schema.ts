@@ -121,6 +121,7 @@ export const READING_SCHEMA = {
     source_account: TEXT,
     organizer_website: TEXT,
     cabang: { type: "array", items: CABANG },
+    awarding_date: DATE_PARTS,
     reading_checks: { type: "array", description: READING_CHECKS_DESCRIPTION, items: TEXT },
   },
   required: [
@@ -129,6 +130,7 @@ export const READING_SCHEMA = {
     "source_account",
     "organizer_website",
     "cabang",
+    "awarding_date",
     "reading_checks",
   ],
 };
@@ -161,6 +163,10 @@ export const READING_INSTRUCTION =
   "Give event_start only when the post states the date the event itself starts, never the date " +
   "registration opens. " +
   "Give each cabang's submission deadline and result date when the source states them. " +
+  "Give awarding_date only when the post states the date of an awards ceremony or of an " +
+  "exhibition of the winners, apart from the result announcement, and give the first day of a " +
+  "range; when the post gives one date for both, give it as result_date and leave awarding_date " +
+  "empty. " +
   "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number. " +
   "Write in description only what the lomba is, never a fee, a prize or a date, and quote a " +
   "theme only when the post labels it as the theme. " +

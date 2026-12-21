@@ -257,6 +257,7 @@ const lombaBody = (lomba: JsonObject, cabangs: JsonObject[], today: CalendarMont
     putIfPresent(body, "eventStartDate", eventStartDate);
   putIfPresent(body, "eventEndDate", datesOf(cabangs, "event_end", today).at(-1));
   putIfPresent(body, "resultAnnouncementDate", datesOf(cabangs, "result_date", today).at(-1));
+  putIfPresent(body, "awardingDate", completeDate(lomba.awarding_date, today));
   return body;
 };
 

@@ -33,6 +33,7 @@ import {
 } from "@/server/reposts/repost-reading-model";
 import {
   applyRepostReadingChecks,
+  withAwardingDateInOrder,
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
@@ -231,10 +232,11 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     sentSourcesOf(caption, material),
     today,
   );
+  const ordered = withAwardingDateInOrder(checked);
   return {
-    proposal: checked.proposal,
-    checks: checked.checks,
-    imageCutOff: checked.imageCutOff,
+    proposal: ordered.proposal,
+    checks: ordered.checks,
+    imageCutOff: ordered.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
     documentRead: documentsSent === 1,

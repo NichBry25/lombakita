@@ -21,6 +21,7 @@ import type {
   PublicRepostTeaser,
   RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
+import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 import { formatCalendarDate } from "./repost-category-section";
 import { SIGN_IN_PLACEHOLDER_FILLER } from "./sign-in-placeholder";
 import { formatTeamSizeText } from "./team-size-utils";
@@ -400,22 +401,20 @@ describe("the one-cabang rows of a repost page", () => {
     }
   });
 
-  it("names the only cabang in a first Ketentuan row when its name is not the lomba title, signed in and signed out", async () => {
-    for (const html of [await renderPage(), await renderPage(null)]) {
-      const afterKetentuan = html.slice(html.indexOf('id="ketentuan-heading"'));
-      expectInOrder(afterKetentuan, [
-        "<dt>Cabang</dt><dd>Cabang Satu</dd>",
-        "<dt>Peserta</dt>",
-        "<dt>Topik</dt>",
-      ]);
-      expect(countOf(html, "Cabang Satu")).toBe(1);
-    }
+  it("names no cabang on a one-cabang repost whose cabang name is not the lomba title, signed in and signed out", async () => {
+    useOnlyCabang({ description: "Rincian yang ditulis penyelenggara." }, {});
 
-    useOnlyCabang({ title: "  lomba uji  CABANG " }, { title: "  lomba uji  CABANG " });
+    const signedIn = await renderPage();
+    const signedOut = await renderPage(null);
 
-    for (const html of [await renderPage(), await renderPage(null)]) {
+    for (const html of [signedIn, signedOut]) {
       expect(html).not.toContain("<dt>Cabang</dt>");
+      expect(countOf(html, "Cabang Satu")).toBe(0);
     }
+    expect(signedIn).toContain(
+      "<dt>Rincian lomba</dt><dd>Rincian yang ditulis penyelenggara.</dd>",
+    );
+    expect(signedIn).not.toContain("Deskripsi cabang");
   });
 
   it("shows Penganugerahan after Pengumuman hasil on the same day to a signed-in reader only", async () => {
@@ -431,6 +430,37 @@ describe("the one-cabang rows of a repost page", () => {
 
     mocks.repostDetail.mockResolvedValue({ ...REPOST, awardingAt: null });
     expect(await renderPage()).not.toContain("Penganugerahan");
+  });
+
+  it("shows Penganugerahan after Akhir lomba and after Batas pendaftaran of its own WIB day", async () => {
+    const linimasaOf = (html: string): string => html.slice(html.indexOf('id="linimasa-heading"'));
+
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      eventEndAt: wibInstant("2099-12-20", END_OF_DAY_WIB),
+    });
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      awardingAt: wibInstant("2099-12-20", START_OF_DAY_WIB),
+    });
+    const eventEndDay = linimasaOf(await renderPage());
+
+    expect(eventEndDay.indexOf("Akhir lomba")).toBeGreaterThan(-1);
+    expect(eventEndDay.indexOf("Penganugerahan")).toBeGreaterThan(
+      eventEndDay.indexOf("Akhir lomba"),
+    );
+
+    mocks.competition.mockResolvedValue(COMPETITION);
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      awardingAt: wibInstant("2099-12-01", START_OF_DAY_WIB),
+    });
+    const closeDay = linimasaOf(await renderPage());
+
+    expect(closeDay.indexOf("Batas pendaftaran")).toBeGreaterThan(-1);
+    expect(closeDay.indexOf("Penganugerahan")).toBeGreaterThan(
+      closeDay.indexOf("Batas pendaftaran"),
+    );
   });
 });
 
@@ -538,7 +568,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     "Kontak",
     "Batas pengumpulan karya",
   ];
-  const ABSENT_LABELS = ["Deskripsi", "Hadiah juara 1", "Daftar di Penyelenggara"];
+  const ABSENT_LABELS = ["Deskripsi", "Rincian lomba", "Hadiah juara 1", "Daftar di Penyelenggara"];
 
   // The competition read is shared with the full page, so the description and the guidebook link
   // do reach the page function. The other values prove only that the full read is not rendered.
@@ -570,6 +600,20 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(html).not.toContain("081234567890");
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(1);
     expect(mocks.repostDetail).not.toHaveBeenCalled();
+  });
+
+  it("gives an account with no role, deactivated or gone, the short page, and a role the full one", async () => {
+    const html = await renderPage({ user: { id: "user-42", verifiedRoles: [] } });
+
+    expect(html).not.toContain(REGISTRATION_URL);
+    expect(html).not.toContain("081234567890");
+    expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(1);
+    expect(mocks.repostDetail).not.toHaveBeenCalled();
+
+    const fullPage = await renderPage();
+
+    expect(fullPage).toContain(REGISTRATION_URL);
+    expect(mocks.repostDetail).toHaveBeenCalledTimes(1);
   });
 
   it("shows two cabang under their titles, and the city of a Lomba held in a place", async () => {
@@ -882,7 +926,7 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
   it("opens the poster whole in a new tab through the poster route", async () => {
     const html = await renderPage();
 
-    const tags = html.match(/<a [^>]*aria-label="Lihat poster"[^>]*>/g) ?? [];
+    const tags = html.match(/<a [^>]*aria-label="Lihat poster di tab baru"[^>]*>/g) ?? [];
     expect(tags).toHaveLength(1);
     expect(tags[0]).toContain('href="/api/v1/competitions/competition-1/poster/image-1"');
     expect(tags[0]).toContain('target="_blank"');
@@ -1340,7 +1384,7 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
     expect(html).toContain('class="detail-side-stack"');
     expect(html).toContain(`src="${BLURRED_POSTER}"`);
     expect(html).toContain('alt="Poster Lomba Uji Cabang, disamarkan sampai Anda masuk"');
-    expect(html).not.toContain('aria-label="Lihat poster"');
+    expect(html).not.toContain('aria-label="Lihat poster di tab baru"');
     expect(html).not.toContain("/api/v1/competitions/competition-1/poster/");
     expect(mocks.tintArguments).toEqual([BLURRED_POSTER]);
     const registerTags = anchorTagsNamed(html, "Masuk untuk mendaftar");

@@ -436,8 +436,11 @@ describe("InstitutionCompetitionEditShell city and guidebook link", () => {
     await loadAtStep("online", 1);
 
     const field = screen.getByLabelText(/^Tautan buku panduan/);
-    expect(field.getAttribute("type")).toBe("url");
+    expect(field.getAttribute("type")).toBe("text");
     expect(field.getAttribute("inputmode")).toBe("url");
+    expect(field.getAttribute("autocapitalize")).toBe("none");
+    expect(field.getAttribute("autocorrect")).toBe("off");
+    expect(field.getAttribute("spellcheck")).toBe("false");
     expect(
       screen.getByText("Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya."),
     ).toBeTruthy();
@@ -1287,6 +1290,52 @@ describe("InstitutionCompetitionEditShell steps", () => {
       ]),
     );
     expect(patchBodies()[0]?.title).toBe("Lomba Contoh Baru");
+  });
+
+  it("sends a guidebook link typed without http:// and shows the server's sentence, again on a later save", async () => {
+    const refusal = () =>
+      failedJson({
+        error: { code: "competition_invalid_value", details: { fields: ["guidebookUrl"] } },
+      });
+    stubFetchSequence([() => loadOk(READY), refusal, refusal]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    const guidebook = screen.getByLabelText(/^Tautan buku panduan/);
+    fireEvent.change(guidebook, { target: { value: "chat.example" } });
+    fireEvent.blur(guidebook);
+
+    await screen.findByText("Tautan buku panduan harus diawali http:// atau https://.");
+    expect(patchBodies()).toHaveLength(1);
+    expect(patchBodies()[0]?.guidebookUrl).toBe("chat.example");
+
+    const title = screen.getByLabelText(/^Judul/);
+    fireEvent.change(title, { target: { value: "Lomba Contoh Baru" } });
+    fireEvent.blur(title);
+
+    await waitFor(() => expect(patchBodies()).toHaveLength(2));
+    expect(patchBodies()[1]?.guidebookUrl).toBe("chat.example");
+  });
+
+  it("saves a guidebook link with https:// when the author leaves the field", async () => {
+    stubFetchSequence([() => loadOk(READY), () => patchOk]);
+
+    render(shellAt(1));
+
+    await screen.findByRole("button", { name: "Lanjut" });
+    const guidebook = screen.getByLabelText(/^Tautan buku panduan/);
+    fireEvent.change(guidebook, { target: { value: "https://chat.example" } });
+    fireEvent.blur(guidebook);
+
+    await waitFor(
+      () => expect(document.querySelector(".edit-bar-autosave")?.textContent).toBe("Tersimpan"),
+      { timeout: 4000 },
+    );
+    expect(patchBodies()[0]?.guidebookUrl).toBe("https://chat.example");
+    expect(
+      screen.queryByText("Tautan buku panduan harus diawali http:// atau https://."),
+    ).toBeNull();
   });
 
   it("shows step 5 with its summary and its own bar", async () => {

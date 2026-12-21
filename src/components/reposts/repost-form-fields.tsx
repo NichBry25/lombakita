@@ -412,7 +412,12 @@ function ScheduleGroup({
           type="date"
           checkNote={checkNotes.resultAnnouncementDate}
         />
-        <LombaTextField {...sectionProps} field="awardingDate" type="date" />
+        <LombaTextField
+          {...sectionProps}
+          field="awardingDate"
+          type="date"
+          checkNote={checkNotes.awardingDate}
+        />
       </div>
     </FormCard>
   );

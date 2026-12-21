@@ -89,6 +89,11 @@ import type { HostedReadingResult } from "@/server/competitions/hosted-reading-s
 export const GUIDEBOOK_LINK_HINT =
   "Tautan ke buku panduan lomba. Lombakita tidak menyimpan berkasnya.";
 
+// The refusal of a guidebook link that does not start with http:// or https://, on the same two
+// screens.
+export const GUIDEBOOK_LINK_SCHEME_MESSAGE =
+  "Tautan buku panduan harus diawali http:// atau https://.";
+
 const HEADING_ID = "hosted-reading-heading";
 const READ_BUTTON_LABEL = "Isian AI";
 const SAVE_BUTTON_LABEL = "Simpan yang dipilih";

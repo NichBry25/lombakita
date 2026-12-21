@@ -1583,4 +1583,22 @@ describeDb("the poster route of a manual repost (real database)", () => {
       ]);
     });
   });
+
+  it("refuses a manual repost poster to a session with no role, and opens it to the same session with a role", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId, imageIds } = await createPublishedBase();
+      const imageId = imageIds[1]!;
+
+      const viewerId = randomUUID();
+      routeState.viewerSession = { user: { id: viewerId } };
+      await expectPosterRefused(await getPoster(competitionId, imageId));
+
+      routeState.viewerSession = { user: { id: viewerId, role: "candidate" } };
+      const opened = await getPoster(competitionId, imageId);
+
+      expect(opened.status).toBe(302);
+      expect(opened.headers.get("Cache-Control")).toBe("private, no-store");
+    });
+  });
 });

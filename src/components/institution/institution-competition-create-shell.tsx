@@ -29,7 +29,10 @@ import {
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
 } from "@/components/institution/dokumen-lomba-texts";
-import { GUIDEBOOK_LINK_HINT } from "@/components/institution/hosted-reading-panel";
+import {
+  GUIDEBOOK_LINK_HINT,
+  GUIDEBOOK_LINK_SCHEME_MESSAGE,
+} from "@/components/institution/hosted-reading-panel";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import { getCompetitionStepHref } from "@/components/institution/competition-steps";
@@ -52,10 +55,18 @@ const COMPETITION_CREATE_ERROR_MESSAGES: Record<string, string> = {
   institution_suspended: "Institusi ini sedang ditangguhkan oleh tim Lombakita.",
 };
 
+// A refused guidebook link says what is wrong with it. Any other refusal gets the sentence of
+// its code.
 const extractErrorMessage = async (response: Response): Promise<string> => {
   try {
-    const payload = (await response.json()) as { error?: { code?: string } };
+    const payload = (await response.json()) as {
+      error?: { code?: string; details?: { fields?: string[] } };
+    };
     const code = payload.error?.code;
+    const refusedFields = payload.error?.details?.fields ?? [];
+    const refusesGuidebookLink =
+      code === "competition_invalid_value" && refusedFields.includes("guidebookUrl");
+    if (refusesGuidebookLink) return GUIDEBOOK_LINK_SCHEME_MESSAGE;
     const message = code ? COMPETITION_CREATE_ERROR_MESSAGES[code] : undefined;
     return message ?? "Permintaan gagal diproses.";
   } catch {
@@ -367,10 +378,14 @@ export const InstitutionCompetitionCreateShell = ({
                   </label>
                   <InfoHint text={GUIDEBOOK_LINK_HINT} />
                 </span>
+                {/* Text and not url, so a link without a scheme reaches the server and its sentence shows. */}
                 <FormInput
                   id="competition-guidebook"
-                  type="url"
+                  type="text"
                   inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={guidebookUrl}
                   onChange={(e) => setGuidebookUrl(e.target.value)}
                 />

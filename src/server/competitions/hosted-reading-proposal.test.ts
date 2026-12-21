@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { buildHostedProposal } from "@/server/competitions/hosted-reading-proposal";
+import { buildProposal } from "@/server/reposts/repost-reading-proposal";
 
 // 2026-12-03 in WIB.
 const TODAY = { year: 2026, month: 12 };
@@ -109,6 +110,16 @@ describe("buildHostedProposal", () => {
     expect(proposal.cabang[0]?.resultAnnouncement).toEqual({ date: "2027-01-15", time: null });
     expect(proposal.cabang[1]?.submissionDeadline).toBeNull();
     expect(proposal.cabang[1]?.resultAnnouncement).toBeNull();
+  });
+
+  it("a hosted proposal reads no awards date, which the repost proposal of the same answer reads", () => {
+    const withAwards = answer([cabang()], { awarding_date: parts(27, 2, 2027) });
+
+    const hosted = JSON.stringify(buildHostedProposal(withAwards, TODAY, NO_SAVED_DESCRIPTION));
+
+    expect(hosted).not.toContain("awarding");
+    expect(hosted).not.toContain("2027-02-27");
+    expect(buildProposal(withAwards, TODAY).awardingDate).toBe("2027-02-27");
   });
 
   it("keeps hosted cabang under one label apart when audience or result date differs, and merges an exact repeat", () => {
