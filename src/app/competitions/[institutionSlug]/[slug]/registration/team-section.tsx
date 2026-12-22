@@ -257,22 +257,24 @@ function CreateTeamForm(props: Props) {
           <InfoHint text="Anda akan menjadi kapten setelah membuat tim." />
         </h2>
       </div>
-      <form onSubmit={onSubmit} className="team-inline-form">
-        <FormInput
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Nama tim"
-          aria-labelledby="create-team-heading"
-          required
-        />
-        <IconButton
-          type="submit"
-          icon="arrow-right"
-          variant="fill"
-          label="Buat tim"
-          loading={busy}
-        />
+      <form onSubmit={onSubmit}>
+        <div className="field-with-action">
+          <FormInput
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Nama tim"
+            aria-labelledby="create-team-heading"
+            required
+          />
+          <IconButton
+            type="submit"
+            icon="arrow-right"
+            variant="fill"
+            label="Buat tim"
+            loading={busy}
+          />
+        </div>
       </form>
     </section>
   );

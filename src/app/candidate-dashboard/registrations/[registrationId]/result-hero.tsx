@@ -36,9 +36,6 @@ export function ResultHero({
       {resultNotes ? (
         <div className="result-hero-notes">
           <p className="result-hero-caption">Catatan penyelenggara</p>
-          <span className="result-hero-quote" aria-hidden="true">
-            “
-          </span>
           <p className="result-notes">{resultNotes}</p>
         </div>
       ) : null}

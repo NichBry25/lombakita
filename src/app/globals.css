@@ -6323,6 +6323,24 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-1);
 }
 
+/* The Ulasan page: the average sits above the list, and each review is its own panel. */
+.reviews-page-section {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.reviews-page .detail-review-score {
+  padding-inline-end: var(--space-0);
+  border-inline-end: 0;
+}
+
+.reviews-page .detail-review-item {
+  padding: var(--space-5);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-kartu);
+  background: var(--color-surface);
+}
+
 .detail-review-item p {
   margin: var(--space-0);
   color: var(--color-ink-soft);
@@ -6567,7 +6585,12 @@ input.form-input[type="file"]::file-selector-button {
 /* On a phone the Linimasa stands upright, one date under the other, and needs no arrows. */
 @media (max-width: 640px) {
   .detail-poster {
-    width: min(100%, 16rem);
+    width: 100%;
+    margin-inline: auto;
+  }
+
+  .detail-poster-blob {
+    display: none;
   }
 
   .detail-facts-main {
@@ -7683,13 +7706,6 @@ input.form-input[type="file"]::file-selector-button {
   border-inline-start: var(--border-thin) solid var(--overlay-highlight);
 }
 
-.result-hero-quote {
-  color: var(--brand-peach);
-  font-family: var(--font-display);
-  font-size: var(--text-hero);
-  line-height: 1;
-}
-
 .result-notes {
   margin: var(--space-0);
   color: var(--color-brand-ink);
@@ -7830,7 +7846,6 @@ input.form-input[type="file"]::file-selector-button {
   padding-inline: 0;
 }
 
-.team-inline-form,
 .team-invite-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -14428,42 +14443,10 @@ input.form-input[type="file"]::file-selector-button {
   text-decoration: none;
 }
 
-/* The phone view of the same deadlines: one item per day. It replaces the strip below 640px. */
-.deadline-timeline-days {
+/* The phone strip of the same window. It replaces the wide strip below 640px. */
+.deadline-timeline-phone,
+.deadline-timeline-nav-phone {
   display: none;
-  margin: var(--space-0);
-  padding: var(--space-4);
-  border-radius: var(--radius-feature);
-  color: var(--brand-paper);
-  list-style: none;
-  gap: var(--space-4);
-}
-
-.deadline-timeline-day-heading {
-  margin: var(--space-0) var(--space-0) var(--space-2);
-  color: var(--brand-mist);
-  font-size: var(--text-body-sm);
-  font-weight: 600;
-}
-
-.deadline-timeline-day-list {
-  display: grid;
-  margin: var(--space-0);
-  padding: var(--space-0);
-  gap: var(--space-2);
-  list-style: none;
-}
-
-.deadline-timeline-day-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  font-size: var(--text-body-sm);
-}
-
-.deadline-timeline-day-list li[data-kind="event_starts"] .deadline-timeline-countdown {
-  color: var(--brand-peach);
 }
 
 /* Pendaftaranmu */
@@ -14585,6 +14568,14 @@ input.form-input[type="file"]::file-selector-button {
   font-family: var(--font-display);
   font-size: var(--text-link-card-title);
   font-weight: 400;
+}
+
+.registration-table-fact-label {
+  display: none;
+}
+
+.registration-table-footer .ui-table-link {
+  font-size: var(--text-body-sm);
 }
 
 .registration-table-countdown,
@@ -15458,13 +15449,8 @@ input.form-input[type="file"]::file-selector-button {
   }
 
   .team-primary-actions .ui-button,
-  .team-inline-form .ui-button,
   .page-secondary-actions .ui-button {
     width: 100%;
-  }
-
-  .team-inline-form {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .management-detail-grid {
@@ -15509,8 +15495,130 @@ input.form-input[type="file"]::file-selector-button {
     display: none;
   }
 
-  .deadline-timeline-days {
+  .deadline-timeline-phone {
     display: grid;
+    gap: var(--space-3);
+  }
+
+  .deadline-timeline-nav-wide {
+    display: none;
+  }
+
+  .deadline-timeline-nav-phone {
+    display: inline-grid;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-item {
+    position: static;
+    min-width: 0;
+    transform: none;
+  }
+
+  .deadline-timeline-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: var(--space-0);
+    padding: var(--space-0);
+    color: var(--color-ink);
+    font-size: var(--text-body-sm);
+    list-style: none;
+  }
+
+  .deadline-timeline-rows {
+    --day-column: var(--space-10);
+    --empty-row-height: var(--space-8);
+
+    margin: var(--space-0);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-feature);
+    list-style: none;
+  }
+
+  .deadline-timeline-row {
+    display: grid;
+    min-height: var(--empty-row-height);
+    grid-template-columns: var(--day-column) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    padding-block: var(--space-1);
+    border-block-start: var(--border-thin) dashed var(--overlay-highlight);
+  }
+
+  .deadline-timeline-row:first-child {
+    border-block-start: 0;
+  }
+
+  .deadline-timeline-row-day {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    color: var(--brand-paper);
+    font-size: var(--text-body-sm);
+  }
+
+  .deadline-timeline-row[data-weekend] .deadline-timeline-row-day {
+    color: var(--brand-peach);
+  }
+
+  .deadline-timeline-row-day abbr {
+    color: var(--brand-mist);
+    font-size: var(--text-meta);
+    text-decoration: none;
+  }
+
+  .deadline-timeline-row[data-weekend] .deadline-timeline-row-day abbr {
+    color: inherit;
+  }
+
+  .deadline-timeline-row-items {
+    display: grid;
+    min-width: 0;
+    margin: var(--space-0);
+    padding: var(--space-0);
+    gap: var(--space-1);
+    list-style: none;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-pill {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-countdown {
+    flex: none;
+  }
+
+  /* Today: a lime line across the strip, led by the Hari ini mark, above the day's own row. */
+  .deadline-timeline-row-today {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-end: var(--space-1);
+  }
+
+  .deadline-timeline-row-today::after {
+    height: var(--border-strong);
+    flex: 1 1 auto;
+    background: var(--brand-lime);
+    content: "";
+  }
+
+  .deadline-timeline-row-today span {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--brand-lime);
+    color: var(--brand-palm);
+    font-size: var(--text-meta);
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   /* A registration card on a phone: the name on its own line, the facts, then the two links. */
@@ -15522,17 +15630,205 @@ input.form-input[type="file"]::file-selector-button {
     order: 3;
   }
 
+  /* Jenis and Aktivitas terkini: the facts of a cell run on one line, set apart by a dot. */
+  .registration-table .registration-table-stack:not([data-facts]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-0) var(--space-1);
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) > * + *::before {
+    content: "\00b7";
+    margin-inline-end: var(--space-1);
+  }
+
+  /* Berikutnya: the countdown and the date are two facts, each with its own label. */
+  .registration-table-fact {
+    display: flex;
+    align-items: baseline;
+    column-gap: var(--space-1);
+  }
+
+  .registration-table-fact-label {
+    display: inline;
+    color: var(--color-ink-soft);
+    font-size: var(--text-body-sm);
+  }
+
+  .registration-table-fact-first {
+    order: -1;
+  }
+
+  .registration-table-kind-name {
+    display: none;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:has(.registration-table-stack[data-facts])::before {
+    display: none;
+  }
+
+  /* The whole card opens the registration: the open link covers the card and draws the chevron at
+     its end. The submission link sits above it, inside its own padding. */
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr:has(> td[data-label="Buka"]) {
+    position: relative;
+    padding-inline-end: calc(var(--space-4) + var(--space-5) + var(--space-3));
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"] {
+    position: absolute;
+    inset: 0;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"]
+    .ui-icon-button {
+    display: flex;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline-end: var(--space-4);
+    border-radius: var(--radius-panel);
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"]
+    .ui-icon-button:active:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-link-card-pressed);
+    transform: none;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"]
+    .ui-icon-button[data-tooltip]::after {
+    display: none;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Karya"] {
+    position: relative;
+    z-index: var(--z-content);
+    padding: var(--space-2);
+  }
+
+  /* Count and rows a page share one centred pill. The pages stay outside it, under it. */
+  .registration-table-paging {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2) var(--space-0);
+  }
+
+  .registration-table-paging > .record-meta {
+    order: 1;
+    display: inline-flex;
+    min-block-size: var(--touch-target);
+    align-items: center;
+    padding-inline: var(--space-4) var(--space-3);
+    border-start-start-radius: var(--radius-pill);
+    border-end-start-radius: var(--radius-pill);
+    background: var(--color-inset);
+    font-size: var(--text-body-sm);
+  }
+
+  .registration-table-paging > .registration-table-page-size {
+    order: 2;
+    position: relative;
+    padding-inline-end: var(--space-2);
+    border-start-end-radius: var(--radius-pill);
+    border-end-end-radius: var(--radius-pill);
+    background: var(--color-inset);
+  }
+
+  .registration-table-paging > .registration-table-page-size::before {
+    position: absolute;
+    inset-block: var(--space-3);
+    inset-inline-start: var(--space-0);
+    inline-size: var(--border-thin);
+    background: var(--color-ink-soft);
+    content: "";
+  }
+
+  .registration-table-paging > .pagination {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  /* Dibatalkan and Riwayat share the row under the pill, one at each end. */
+  .registration-table-footer > .registration-table-paging {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .registration-table-footer > div:empty {
+    display: none;
+  }
+
+  /* No registration shown: the words on the page, the controls under them. */
+  .registration-table .registration-table-empty {
+    border: 0;
+    background: transparent;
+  }
+
+  .registration-table-empty .registration-table-none {
+    padding-inline: var(--space-0);
+  }
+
+  .registration-table-empty .ui-table-footer {
+    border-block-start: 0;
+  }
+
   .registration-table-heading {
     flex-wrap: wrap;
   }
 
-  .registration-table-footer {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
+  .registration-card-line {
+    justify-content: center;
   }
 
-  .registration-table-paging {
-    flex-wrap: wrap;
+  .registration-table-footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
   }
 
   .saved-card-grid {
@@ -15582,6 +15878,70 @@ input.form-input[type="file"]::file-selector-button {
   .upload-row-actions {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+
+  /* Grup peserta: a caption sits tight over its link, the groups are apart. The 44 px press area
+     is a band, so it adds no height to the line. */
+  .step-card-content .step-card-group-links {
+    gap: var(--space-5);
+  }
+
+  .step-card-content .step-card-group-links > li {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+  }
+
+  .step-card-content .step-card-group-links .ui-button[data-variant="link"] {
+    position: relative;
+    min-height: var(--space-0);
+    padding-block: var(--space-0);
+  }
+
+  .step-card-content .step-card-group-links .ui-button[data-variant="link"]::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline: var(--space-0);
+    block-size: var(--touch-target);
+    transform: translateY(-50%);
+    content: "";
+  }
+
+  /* Dokumen diminta: no sentence under the title, which sits level with the round number. */
+  .step-card-description:has(> .document-request-description) {
+    display: none;
+  }
+
+  .step-card-header:has(.document-request-description) {
+    align-items: center;
+  }
+
+  .document-table td:nth-child(2) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-2);
+  }
+
+  .document-table td:nth-child(2) > .document-table-late {
+    flex-basis: 100%;
+  }
+
+  /* The link inside a notice's sentence flows with the words. Its 44 px press area is a band. */
+  .feedback .feedback-inline-link.ui-button[data-variant="link"] {
+    position: relative;
+    display: inline;
+    min-height: var(--space-0);
+    padding-block: var(--space-0);
+  }
+
+  .feedback .feedback-inline-link.ui-button[data-variant="link"]::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline: var(--space-0);
+    block-size: var(--touch-target);
+    transform: translateY(-50%);
+    content: "";
   }
 
   .document-table thead {
