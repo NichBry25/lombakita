@@ -206,18 +206,20 @@ describe("the inbox on a phone", () => {
     expect(declarationOf(body, "padding-block-end")).toBe("var(--space-0)");
   });
 
-  it(".inbox-row-unread-dot sits in the card's start padding", () => {
-    const body = lastPhoneRuleBody(".inbox-row-unread-dot");
+  it(".inbox-row-day:has(> .inbox-row-unread-dot) lays the dot and the date on one centred line", () => {
+    const body = lastPhoneRuleBody(".inbox-row-day:has(> .inbox-row-unread-dot)");
 
-    expect(declarationOf(body, "inset-inline-start")).toBe(
-      "calc(-1 * (var(--space-4) + var(--space-2)) / 2)",
-    );
+    expect(declarationOf(body, "display")).toBe("flex");
+    expect(declarationOf(body, "align-items")).toBe("center");
+    expect(declarationOf(body, "gap")).toBe("var(--space-2)");
   });
 
-  it(".inbox-row-unread-dot is centred on the date's first line", () => {
+  it(".inbox-row-unread-dot is drawn in the flow of the date line", () => {
     const body = lastPhoneRuleBody(".inbox-row-unread-dot");
 
-    expect(declarationOf(body, "top")).toBe("calc(var(--space-4) + var(--text-bagian) * 0.6)");
+    expect(declarationOf(body, "position")).toBe("static");
+    expect(declarationOf(body, "transform")).toBe("none");
+    expect(declarationOf(body, "flex")).toBe("none");
   });
 
   it(".inbox-notification-card .inbox-row > .inbox-actions sits at the row's end", () => {
@@ -246,5 +248,13 @@ describe("the social links of the profile on a phone", () => {
       .map((rule) => rule.body);
 
     expect(phoneBodies.some((body) => declarationOf(body, "margin-block") !== null)).toBe(false);
+  });
+});
+
+describe("two social link rows on a phone", () => {
+  it(".profile-entries:has(> li > .profile-link-row) keeps 8px between rows", () => {
+    const body = lastPhoneRuleBody(".profile-entries:has(> li > .profile-link-row)");
+
+    expect(declarationOf(body, "gap")).toBe("var(--space-2)");
   });
 });
