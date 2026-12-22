@@ -2309,17 +2309,43 @@ a.ui-table-link,
     overflow-wrap: anywhere;
   }
 
-  .ui-table-frame[data-stacked="true"] td:not([data-kind="name"], [data-kind="control"]) {
+  /* A value cell is a row: the label, then the value beside it. A long value wraps under itself,
+     beside the label. The selector repeats the chain of the display rule above so it is at least
+     as specific and wins. */
+  .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:not([data-kind="name"], [data-kind="control"]) {
     order: 2;
     flex: 1 1 100%;
-    display: grid;
-    grid-template-columns: calc(var(--space-12) * 2) minmax(0, 1fr);
-    gap: var(--space-3);
+    display: flex;
+    align-items: baseline;
+    column-gap: var(--space-1);
   }
 
-  .ui-table-frame[data-stacked="true"] td:not([data-kind="name"], [data-kind="control"])::before {
-    content: attr(data-label);
+  .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:not([data-kind="name"], [data-kind="control"])::before {
+    content: attr(data-label) ": ";
+    flex: none;
+    font-size: var(--text-body-sm);
     color: var(--color-ink-soft);
+  }
+
+  .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:not([data-kind="name"], [data-kind="control"])
+    > .ui-table-value {
+    flex: 1 1 0;
+    min-inline-size: 0;
   }
 
   .ui-table-frame[data-stacked="true"] td[data-empty="true"]:not([data-kind="name"]) {
@@ -6297,6 +6323,24 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-1);
 }
 
+/* The Ulasan page: the average sits above the list, and each review is its own panel. */
+.reviews-page-section {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.reviews-page .detail-review-score {
+  padding-inline-end: var(--space-0);
+  border-inline-end: 0;
+}
+
+.reviews-page .detail-review-item {
+  padding: var(--space-5);
+  border: var(--border-thin) solid var(--color-line);
+  border-radius: var(--radius-kartu);
+  background: var(--color-surface);
+}
+
 .detail-review-item p {
   margin: var(--space-0);
   color: var(--color-ink-soft);
@@ -6541,7 +6585,12 @@ input.form-input[type="file"]::file-selector-button {
 /* On a phone the Linimasa stands upright, one date under the other, and needs no arrows. */
 @media (max-width: 640px) {
   .detail-poster {
-    width: min(100%, 16rem);
+    width: 100%;
+    margin-inline: auto;
+  }
+
+  .detail-poster-blob {
+    display: none;
   }
 
   .detail-facts-main {
@@ -7657,13 +7706,6 @@ input.form-input[type="file"]::file-selector-button {
   border-inline-start: var(--border-thin) solid var(--overlay-highlight);
 }
 
-.result-hero-quote {
-  color: var(--brand-peach);
-  font-family: var(--font-display);
-  font-size: var(--text-hero);
-  line-height: 1;
-}
-
 .result-notes {
   margin: var(--space-0);
   color: var(--color-brand-ink);
@@ -7804,7 +7846,6 @@ input.form-input[type="file"]::file-selector-button {
   padding-inline: 0;
 }
 
-.team-inline-form,
 .team-invite-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -14402,42 +14443,10 @@ input.form-input[type="file"]::file-selector-button {
   text-decoration: none;
 }
 
-/* The phone view of the same deadlines: one item per day. It replaces the strip below 640px. */
-.deadline-timeline-days {
+/* The phone strip of the same window. It replaces the wide strip below 640px. */
+.deadline-timeline-phone,
+.deadline-timeline-nav-phone {
   display: none;
-  margin: var(--space-0);
-  padding: var(--space-4);
-  border-radius: var(--radius-feature);
-  color: var(--brand-paper);
-  list-style: none;
-  gap: var(--space-4);
-}
-
-.deadline-timeline-day-heading {
-  margin: var(--space-0) var(--space-0) var(--space-2);
-  color: var(--brand-mist);
-  font-size: var(--text-body-sm);
-  font-weight: 600;
-}
-
-.deadline-timeline-day-list {
-  display: grid;
-  margin: var(--space-0);
-  padding: var(--space-0);
-  gap: var(--space-2);
-  list-style: none;
-}
-
-.deadline-timeline-day-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  font-size: var(--text-body-sm);
-}
-
-.deadline-timeline-day-list li[data-kind="event_starts"] .deadline-timeline-countdown {
-  color: var(--brand-peach);
 }
 
 /* Pendaftaranmu */
@@ -14559,6 +14568,14 @@ input.form-input[type="file"]::file-selector-button {
   font-family: var(--font-display);
   font-size: var(--text-link-card-title);
   font-weight: 400;
+}
+
+.registration-table-fact-label {
+  display: none;
+}
+
+.registration-table-footer .ui-table-link {
+  font-size: var(--text-body-sm);
 }
 
 .registration-table-countdown,
@@ -14725,14 +14742,6 @@ input.form-input[type="file"]::file-selector-button {
 .saved-card-title {
   font-family: var(--font-display);
   font-size: var(--text-link-card-title);
-}
-
-.ops-payment-count {
-  --pill-pad-start: var(--space-4);
-
-  height: var(--space-9);
-  padding-inline-end: var(--space-4);
-  font-size: var(--text-body);
 }
 
 /* One blocked competition per group, set apart from the next by a line. */
@@ -15353,10 +15362,10 @@ input.form-input[type="file"]::file-selector-button {
     padding-block: var(--space-10);
   }
 
-  /* On a phone the pop-up sits at the bottom, within reach of the thumb, 16px from each edge plus
-     the safe area. */
+  /* On a phone the pop-up stays centred as on desktop, kept 16px from each edge plus the safe
+     area. The full-height drawer keeps its own zero padding through its data-height rule. */
   .modal-backdrop {
-    align-items: flex-end;
+    align-items: center;
     padding: var(--modal-margin-phone);
     padding-block-start: calc(var(--modal-margin-phone) + env(safe-area-inset-top));
     padding-block-end: calc(var(--modal-margin-phone) + env(safe-area-inset-bottom));
@@ -15429,7 +15438,6 @@ input.form-input[type="file"]::file-selector-button {
 
   .auth-page {
     grid-template-columns: minmax(0, 1fr);
-    align-content: start;
     padding: var(--space-8) var(--page-padding-mobile) var(--space-8);
   }
 
@@ -15441,13 +15449,8 @@ input.form-input[type="file"]::file-selector-button {
   }
 
   .team-primary-actions .ui-button,
-  .team-inline-form .ui-button,
   .page-secondary-actions .ui-button {
     width: 100%;
-  }
-
-  .team-inline-form {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .management-detail-grid {
@@ -15492,8 +15495,139 @@ input.form-input[type="file"]::file-selector-button {
     display: none;
   }
 
-  .deadline-timeline-days {
+  .deadline-timeline-phone {
     display: grid;
+    gap: var(--space-3);
+  }
+
+  .deadline-timeline-nav-wide {
+    display: none;
+  }
+
+  .deadline-timeline-nav-phone {
+    display: inline-grid;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-item {
+    position: static;
+    min-width: 0;
+    transform: none;
+  }
+
+  .deadline-timeline-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: var(--space-0);
+    padding: var(--space-0);
+    color: var(--color-ink);
+    font-size: var(--text-body-sm);
+    list-style: none;
+  }
+
+  .deadline-timeline-rows {
+    --day-column: var(--space-10);
+    --empty-row-height: var(--space-8);
+
+    margin: var(--space-0);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-feature);
+    list-style: none;
+  }
+
+  .deadline-timeline-row {
+    display: grid;
+    min-height: var(--empty-row-height);
+    grid-template-columns: var(--day-column) minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    padding-block: var(--space-1);
+    border-block-start: var(--border-thin) dashed var(--overlay-highlight);
+  }
+
+  .deadline-timeline-row:first-child {
+    border-block-start: 0;
+  }
+
+  .deadline-timeline-row-day {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    color: var(--brand-paper);
+    font-size: var(--text-body-sm);
+  }
+
+  .deadline-timeline-row[data-weekend] .deadline-timeline-row-day {
+    color: var(--brand-peach);
+  }
+
+  .deadline-timeline-row-day abbr {
+    color: var(--brand-mist);
+    font-size: var(--text-meta);
+    text-decoration: none;
+  }
+
+  .deadline-timeline-row[data-weekend] .deadline-timeline-row-day abbr {
+    color: inherit;
+  }
+
+  .deadline-timeline-row-items {
+    display: grid;
+    min-width: 0;
+    margin: var(--space-0);
+    padding: var(--space-0);
+    gap: var(--space-1);
+    list-style: none;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-pill {
+    height: auto;
+    min-height: var(--space-9);
+    min-width: 0;
+    max-width: 100%;
+    align-items: flex-start;
+    padding-block: var(--space-1-5);
+    white-space: normal;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-title {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .deadline-timeline-phone .deadline-timeline-countdown {
+    flex: none;
+    margin-block: auto;
+  }
+
+  /* Today: a lime line across the strip, led by the Hari ini mark, above the day's own row. */
+  .deadline-timeline-row-today {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-end: var(--space-1);
+  }
+
+  .deadline-timeline-row-today::after {
+    height: var(--border-strong);
+    flex: 1 1 auto;
+    background: var(--brand-lime);
+    content: "";
+  }
+
+  .deadline-timeline-row-today span {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--brand-lime);
+    color: var(--brand-palm);
+    font-size: var(--text-meta);
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   /* A registration card on a phone: the name on its own line, the facts, then the two links. */
@@ -15505,17 +15639,214 @@ input.form-input[type="file"]::file-selector-button {
     order: 3;
   }
 
+  /* Jenis and Aktivitas terkini: the facts of a cell run on one line, set apart by a dot. */
+  .registration-table .registration-table-stack:not([data-facts]) {
+    display: block;
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) > * {
+    display: inline;
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) > .registration-table-activity {
+    margin-inline-end: var(--space-1);
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) > :not(:first-child)::before {
+    content: "\00b7";
+    margin-inline: var(--space-1);
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) .registration-table-new {
+    margin-inline-start: var(--space-1);
+  }
+
+  /* Berikutnya: the countdown and the date are two facts, each with its own label. */
+  .registration-table-fact {
+    display: flex;
+    align-items: baseline;
+    column-gap: var(--space-1);
+  }
+
+  .registration-table-fact-label {
+    display: inline;
+    color: var(--color-ink-soft);
+    font-size: var(--text-body-sm);
+  }
+
+  .registration-table-fact-first {
+    order: -1;
+  }
+
+  .registration-table-kind-name {
+    display: none;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:has(.registration-table-stack[data-facts])::before {
+    display: none;
+  }
+
+  /* The whole card opens the registration: the open link covers the card and draws the chevron at
+     its end. The submission link sits above it, inside its own padding. */
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr:has(> td[data-label="Buka"]) {
+    position: relative;
+    padding-inline-end: calc(var(--space-4) + var(--space-5) + var(--space-3));
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"] {
+    position: absolute;
+    inset: 0;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"]
+    .ui-icon-button {
+    display: flex;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline-end: var(--space-4);
+    border-radius: var(--radius-panel);
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"]
+    .ui-icon-button:active:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-link-card-pressed);
+    transform: none;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Buka"]
+    .ui-icon-button[data-tooltip]::after {
+    display: none;
+  }
+
+  .registration-table
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td[data-label="Karya"] {
+    position: relative;
+    z-index: var(--z-content);
+    padding: var(--space-2);
+  }
+
+  /* Count and rows a page share one centred pill. The pages stay outside it, under it. */
+  .registration-table-paging {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2) var(--space-0);
+  }
+
+  .registration-table-paging > .record-meta {
+    order: 1;
+    display: inline-flex;
+    min-block-size: var(--touch-target);
+    align-items: center;
+    padding-inline: var(--space-4) var(--space-3);
+    border-start-start-radius: var(--radius-pill);
+    border-end-start-radius: var(--radius-pill);
+    background: var(--color-inset);
+    font-size: var(--text-body-sm);
+  }
+
+  .registration-table-paging > .registration-table-page-size {
+    order: 2;
+    position: relative;
+    padding-inline-end: var(--space-2);
+    border-start-end-radius: var(--radius-pill);
+    border-end-end-radius: var(--radius-pill);
+    background: var(--color-inset);
+  }
+
+  .registration-table-paging > .registration-table-page-size::before {
+    position: absolute;
+    inset-block: var(--space-3);
+    inset-inline-start: var(--space-0);
+    inline-size: var(--border-thin);
+    background: var(--color-ink-soft);
+    content: "";
+  }
+
+  .registration-table-paging > .pagination {
+    order: 3;
+    flex: 1 0 100%;
+  }
+
+  /* Dibatalkan and Riwayat share the row under the pill, one at each end. */
+  .registration-table-footer > .registration-table-paging {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .registration-table-footer > div:empty {
+    display: none;
+  }
+
+  /* No registration shown: the words on the page, the controls under them. */
+  .registration-table .registration-table-empty {
+    border: 0;
+    background: transparent;
+  }
+
+  .registration-table-empty .registration-table-none {
+    padding-inline: var(--space-0);
+  }
+
+  .registration-table-empty .ui-table-footer {
+    border-block-start: 0;
+  }
+
   .registration-table-heading {
     flex-wrap: wrap;
   }
 
-  .registration-table-footer {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
+  .registration-card-line {
+    justify-content: center;
   }
 
-  .registration-table-paging {
-    flex-wrap: wrap;
+  .registration-table-footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
   }
 
   .saved-card-grid {
@@ -15565,6 +15896,70 @@ input.form-input[type="file"]::file-selector-button {
   .upload-row-actions {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+
+  /* Grup peserta: a caption sits tight over its link, the groups are apart. The 44 px press area
+     is a band, so it adds no height to the line. */
+  .step-card-content .step-card-group-links {
+    gap: var(--space-5);
+  }
+
+  .step-card-content .step-card-group-links > li {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+  }
+
+  .step-card-content .step-card-group-links .ui-button[data-variant="link"] {
+    position: relative;
+    min-height: var(--space-0);
+    padding-block: var(--space-0);
+  }
+
+  .step-card-content .step-card-group-links .ui-button[data-variant="link"]::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline: var(--space-0);
+    block-size: var(--touch-target);
+    transform: translateY(-50%);
+    content: "";
+  }
+
+  /* Dokumen diminta: no sentence under the title, which sits level with the round number. */
+  .step-card-description:has(> .document-request-description) {
+    display: none;
+  }
+
+  .step-card-header:has(.document-request-description) {
+    align-items: center;
+  }
+
+  .document-table td:nth-child(2) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-2);
+  }
+
+  .document-table td:nth-child(2) > .document-table-late {
+    flex-basis: 100%;
+  }
+
+  /* The link inside a notice's sentence flows with the words. Its 44 px press area is a band. */
+  .feedback .feedback-inline-link.ui-button[data-variant="link"] {
+    position: relative;
+    display: inline;
+    min-height: var(--space-0);
+    padding-block: var(--space-0);
+  }
+
+  .feedback .feedback-inline-link.ui-button[data-variant="link"]::after {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline: var(--space-0);
+    block-size: var(--touch-target);
+    transform: translateY(-50%);
+    content: "";
   }
 
   .document-table thead {
@@ -16097,5 +16492,406 @@ time {
     > tbody
     > tr:not([data-band-row]):has(.ui-table-link:active) {
     background: var(--color-link-card-pressed);
+  }
+}
+
+/* Phone: tap labels stay inside the screen, toasts fit their text, info icons sit on the first line
+   of the text beside them, and a heading's action sits on the heading's row (ui-preferences
+   section 16). */
+@media (max-width: 640px) {
+  .ui-icon-button[data-tooltip]::after {
+    inline-size: max-content;
+    max-inline-size: calc(100vw - 2 * var(--page-padding-mobile));
+    white-space: normal;
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-align]::after {
+    transform: translateX(0) scale(0);
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-align="start"]::after {
+    inset-inline-start: var(--space-0);
+    inset-inline-end: auto;
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-align="end"]::after {
+    inset-inline-start: auto;
+    inset-inline-end: var(--space-0);
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-shown="true"][data-tooltip-align]::after {
+    transform: translateX(0) scale(1);
+  }
+
+  .toast-region {
+    align-items: center;
+  }
+
+  .toast-item {
+    max-inline-size: 100%;
+    padding: var(--space-3) var(--notice-close-reserve) var(--space-3) var(--space-3);
+  }
+
+  /* The hint is one line of the text beside it tall, so the icon centred in it lines up with the
+     middle of that line. Each row names the line of its own text, and a row that is itself the
+     heading uses the hint's own line. */
+  .form-label-row {
+    --hint-line: calc(var(--text-body-sm) * var(--leading-heading));
+  }
+
+  .form-label-row:has(> .section-title) {
+    --hint-line: calc(var(--text-section-title) * var(--leading-heading));
+  }
+
+  .section-heading .form-label-row:has(> h2) {
+    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
+  }
+
+  :is(h1, h2, h3).form-label-row,
+  .heading-with-hint {
+    --hint-line: 1lh;
+  }
+
+  .page-card-head {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .page-card-head .form-label-row:has(> h2) {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .form-label-row:has(> .form-help) {
+    --hint-line: calc(var(--text-body-sm) * var(--leading-body));
+  }
+
+  .competition-form-page[data-layout="steps"]
+    .competition-edit-content
+    .content-section
+    .form-label-row:has(> :is(h2, .section-title)) {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .competition-form-page[data-layout="steps"]
+    .competition-edit-content
+    .repost-dokumen-panel
+    > .form-label-row:has(> .section-title) {
+    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
+  }
+
+  .section-heading {
+    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
+  }
+
+  .form-label-row > .info-hint,
+  .heading-with-hint > .info-hint,
+  .page-card-head > .info-hint,
+  .section-heading > .info-hint {
+    align-items: center;
+    block-size: var(--hint-line);
+    margin-block: var(--space-0);
+  }
+
+  /* A heading row that ends in an action keeps it at the end, centred on the heading's first
+     line. */
+  .section-heading:has(> :last-child:is(.ui-icon-button, .status-badge, .cabang-card-actions)) {
+    align-items: flex-start;
+    flex-direction: row;
+    flex-wrap: nowrap;
+  }
+
+  .section-heading:has(> :last-child:is(.ui-icon-button, .status-badge, .cabang-card-actions))
+    > :first-child {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .section-heading > .ui-icon-button:last-child,
+  .section-heading > .cabang-card-actions:last-child {
+    flex: none;
+    margin-block: calc((var(--hint-line) - var(--space-9)) / 2);
+  }
+
+  .section-heading > .status-badge:last-child {
+    flex: none;
+    margin-block: calc((var(--hint-line) - var(--pill-height)) / 2);
+  }
+
+  /* An icon button on a heading row is one size, as in the profile editor: drawn at 36px with a
+     16px glyph, its 44px press area kept as an invisible band. */
+  .section-heading > .ui-icon-button,
+  .page-card-head > .ui-icon-button,
+  .cabang-card-actions > .ui-icon-button,
+  .list-editor-add > .ui-icon-button,
+  .repost-image-tile-actions > .ui-icon-button,
+  .public-link-row .ui-icon-button {
+    --icon-button-box: var(--space-9);
+    --icon-button-glyph: var(--space-4);
+  }
+
+  .section-heading > .ui-icon-button::before,
+  .page-card-head > .ui-icon-button::before,
+  .cabang-card-actions > .ui-icon-button::before,
+  .list-editor-add > .ui-icon-button::before,
+  .repost-image-tile-actions > .ui-icon-button::before,
+  .public-link-row .ui-icon-button::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Platform Operations on a phone. The featured row controls take their own row under the title
+   at every width where the rows are cards. */
+@media (max-width: 760px) {
+  .ui-table-frame[data-stacked="true"] td[data-kind="control"]:has(.featured-row-form) {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .ui-table-frame[data-stacked="true"] .featured-row-form {
+    min-inline-size: 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* The status of a queue card shows once per width: under the meta line on a phone, in the footer
+   on a desktop. */
+@media (min-width: 641px) {
+  .queue-card-status-under-meta,
+  .moderation-status-meta-row,
+  .page-heading-icon-action-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-nav-platform .admin-nav-brand {
+    display: none;
+  }
+
+  .queue-card-status-in-footer,
+  .moderation-status-header-aside,
+  .page-heading-text-action-desktop {
+    display: none;
+  }
+
+  .queue-card-status-under-meta {
+    margin-block-start: var(--space-1);
+  }
+
+  .queue-card-status-first .queue-card-main {
+    padding-block-start: var(--space-5);
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .queue-card-status-first .queue-card-parts {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .queue-card-status-first .queue-card-parts > * + *,
+  .queue-card-status-first .queue-card-parts .stack-xs > ul,
+  .queue-card-status-first .queue-card-parts li + li {
+    padding-block-start: var(--space-5);
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .moderation-meta {
+    display: flex;
+  }
+
+  .moderation-meta > :first-child {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .institution-admin-email {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .institution-row-actions {
+    gap: var(--space-2);
+    justify-content: flex-start;
+  }
+
+  .institution-row-actions .ui-button,
+  .institution-row-actions .ui-table-link {
+    min-block-size: var(--touch-target);
+    padding-inline: var(--space-3);
+    border: var(--border-thin) solid var(--color-ink);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: var(--text-button-sm);
+    font-weight: 600;
+  }
+
+  .institution-row-actions .ui-button > span,
+  .institution-row-actions .ui-table-link > span {
+    text-decoration: none;
+  }
+
+  .institution-row-actions .ui-table-link {
+    margin-inline-start: auto;
+  }
+
+  .institution-row-actions .ui-table-link::after {
+    display: none;
+  }
+}
+
+/* Organiser and finance pages on a phone. */
+@media (min-width: 641px) {
+  .repost-image-move-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The step row: every number and every name on one line. The row scrolls sideways when it is
+     wider than the screen, and the current step is scrolled into view by the nav. */
+  .competition-edit-nav[data-kind="steps"] > ol > li {
+    flex: none;
+  }
+
+  .competition-edit-nav[data-kind="steps"] .competition-edit-nav-label {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    padding-block-start: var(--space-0);
+  }
+
+  /* Dokumen lomba: the order buttons and the bin end the image's control row, as up and down
+     arrows. */
+  .repost-image-move-desktop {
+    display: none;
+  }
+
+  .repost-image-tile-actions {
+    justify-content: flex-end;
+  }
+
+  /* The heading of an edit card is the size of its card title, so the action is centred on that
+     line and not on the default section heading line. */
+  .competition-form-page[data-layout="steps"] .competition-edit-content .section-heading {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  /* Hadiah and Tautan grup: the + ends the label's row, the label is centred on it. */
+  .cabang-row:has(> .cabang-row-fields .list-editor-add) {
+    position: relative;
+  }
+
+  .cabang-row:has(> .cabang-row-fields .list-editor-add) > .cabang-row-label {
+    align-items: center;
+    min-block-size: var(--space-9);
+    padding-inline-end: var(--space-9);
+  }
+
+  .cabang-row:has(> .cabang-row-fields .list-editor-add) .list-editor-add {
+    position: absolute;
+    inset-block-start: var(--space-4);
+    inset-inline-end: var(--space-0);
+  }
+
+  .cabang-row:first-child:has(> .cabang-row-fields .list-editor-add) .list-editor-add {
+    inset-block-start: var(--space-0);
+  }
+
+  /* The cancellation checkbox stays inside its panel, in the size of the panel's field labels. */
+  .competition-policy-fieldset .checkbox-field {
+    margin-block: var(--space-0);
+    font-size: var(--text-body-sm);
+  }
+
+  /* The management page's public link: the address is cut with an ellipsis so the copy button sits
+     beside it, and Lihat halaman sits on the row under. */
+  .public-link-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .public-link-text {
+    flex: none;
+  }
+
+  .public-link-actions {
+    display: contents;
+  }
+
+  .public-link-actions > .ui-button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  /* Linimasa, Peserta and Aksi status: the heading and its action share the top row, and the note
+     sits on the row under the heading. */
+  .competition-management-page .page-card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .competition-management-page .page-card-head > h2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .competition-management-page .page-card-head > .page-card-head-note {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .competition-management-page .page-card-head > .page-card-head-action {
+    grid-column: 2;
+    grid-row: 1;
+    margin-block: calc((var(--hint-line) - var(--space-9)) / 2);
+    margin-inline-start: var(--space-0);
+  }
+
+  .competition-management-page .page-card-head > .page-card-head-action:has(> :nth-child(3)) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-block: var(--space-0);
+    flex-wrap: wrap;
+  }
+
+  /* Kelola is a link on a phone, drawn like the other text actions. */
+  .cabang-manage-link[data-variant="outline"] {
+    min-block-size: var(--touch-target);
+    padding-inline: var(--space-2);
+    border-color: transparent;
+    background: transparent;
+    text-decoration: underline;
+    text-decoration-thickness: var(--footer-link-underline);
+    text-underline-offset: var(--space-1);
+  }
+
+  /* The payment's status pill sits under its heading at the start, as far from it as the facts
+     of an attempt keep a term from its value. */
+  .payment-proof-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .payment-proof-head > .page-card-head-action {
+    margin-inline-start: var(--space-0);
+  }
+
+  /* An institution slug in the fee rule tables is never broken, so its column takes the room the
+     whole slug needs. */
+  .fee-rule-scope-slug {
+    overflow-wrap: normal;
+    white-space: nowrap;
   }
 }

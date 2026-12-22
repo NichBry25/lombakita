@@ -665,16 +665,25 @@ function SettingRow({
   );
 }
 
-function SuspensionStatusPill({ suspendedAt }: { suspendedAt: string | null }) {
+// The pill shows in two places, and the stylesheet hides one per width: beside the header on a
+// desktop, in the meta row under the email or slug on a phone. A screen reader reads it once.
+function SuspensionStatusPill({
+  suspendedAt,
+  place,
+}: {
+  suspendedAt: string | null;
+  place: "header-aside" | "meta-row";
+}) {
+  const placeClassName = `moderation-status-${place}`;
   if (suspendedAt) {
     return (
-      <span className="status-badge" data-status="closed">
+      <span className={`status-badge ${placeClassName}`} data-status="closed">
         Ditangguhkan
       </span>
     );
   }
   return (
-    <span className="status-badge" data-status="open">
+    <span className={`status-badge ${placeClassName}`} data-status="open">
       Aktif
     </span>
   );
@@ -705,9 +714,10 @@ function UserMeta({ account }: { account: UserResult }) {
       {isTrustedHost(account) && account.status !== "deactivated" ? (
         <span className="status-badge" data-status="verified">
           <Icon name="check" size="sm" aria-hidden="true" />
-          Tepercaya
+          <span className="sr-only">Tepercaya</span>
         </span>
       ) : null}
+      <SuspensionStatusPill suspendedAt={account.suspendedAt} place="meta-row" />
     </span>
   );
 }
@@ -1079,7 +1089,7 @@ function UserResultCard({
       as="section"
       title={account.name ?? "(tanpa nama)"}
       meta={<UserMeta account={account} />}
-      headerAside={<SuspensionStatusPill suspendedAt={account.suspendedAt} />}
+      headerAside={<SuspensionStatusPill suspendedAt={account.suspendedAt} place="header-aside" />}
       main={
         <>
           <div className="moderation-columns">
@@ -1149,10 +1159,13 @@ function InstitutionResultCard({
         <span className="moderation-meta">
           <span>{institution.slug}</span>
           <span className="status-badge">{verificationLabelOf(institution)}</span>
+          <SuspensionStatusPill suspendedAt={institution.suspendedAt} place="meta-row" />
         </span>
       }
       titleNote={`Pemilik: ${institution.ownerName ?? "—"} (${institution.ownerEmail ?? "—"})`}
-      headerAside={<SuspensionStatusPill suspendedAt={institution.suspendedAt} />}
+      headerAside={
+        <SuspensionStatusPill suspendedAt={institution.suspendedAt} place="header-aside" />
+      }
       main={
         <div className="moderation-columns">
           <section className="moderation-column" aria-labelledby="institution-status-heading">

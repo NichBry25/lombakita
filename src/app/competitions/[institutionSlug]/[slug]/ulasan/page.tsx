@@ -55,9 +55,9 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
         backHref={detailPath}
         backName={competition.title}
       />
-      <section className="page-card" aria-label="Semua ulasan">
+      <section className="reviews-page-section" aria-label="Semua ulasan">
         {reviews.length > 0 ? (
-          <div className="detail-review-summary">
+          <>
             <ReviewScore summary={summary} />
             <div className="detail-review-list">
               <ul>
@@ -71,9 +71,9 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
                 ))}
               </ul>
             </div>
-          </div>
+          </>
         ) : (
-          <p className="muted-copy">Belum ada ulasan.</p>
+          <p className="page-card muted-copy">Belum ada ulasan.</p>
         )}
         {totalPages > 1 ? (
           <Pagination

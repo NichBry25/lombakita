@@ -315,6 +315,13 @@ const REPOST_GROUP: ReportQueueGroup = {
   claimedAt: null,
 };
 
+// The card draws its status twice, one copy for each width. These tests read the footer copy.
+const inFooter = (matcher: string | RegExp): HTMLElement => {
+  const copy = screen.getAllByText(matcher).find((element) => element.closest("footer") !== null);
+  if (copy === undefined) throw new Error(`No footer copy of ${String(matcher)}`);
+  return copy;
+};
+
 const cardOf = (title: string): HTMLElement => {
   const card = screen.getByRole("heading", { name: title }).closest("li");
   if (card === null) throw new Error(`No card for ${title}`);
@@ -609,7 +616,7 @@ describe("what the queue shows", () => {
     });
 
     expect(document.querySelector('.status-badge[data-status="overdue"]')).not.toBeNull();
-    expect(screen.getByText(NAME_CHECK_PENDING_BADGE).getAttribute("data-status")).toBe("closing");
+    expect(inFooter(NAME_CHECK_PENDING_BADGE).getAttribute("data-status")).toBe("closing");
     expect(screen.getByText(TRANSFER_IN_FLIGHT_LINE)).toBeTruthy();
   });
 
@@ -716,12 +723,8 @@ describe("the cards", () => {
       ],
     });
 
-    expect(
-      within(cardOf("Lomba Lewat")).getByText("Lewat 1 hari").getAttribute("data-status"),
-    ).toBe("overdue");
-    expect(within(cardOf("Lomba Sisa")).getByText("Sisa 5 hari").getAttribute("data-status")).toBe(
-      "awaiting",
-    );
+    expect(inFooter("Lewat 1 hari").getAttribute("data-status")).toBe("overdue");
+    expect(inFooter("Sisa 5 hari").getAttribute("data-status")).toBe("awaiting");
   });
 
   it("shows the staff note as a pair and never as a pill", async () => {

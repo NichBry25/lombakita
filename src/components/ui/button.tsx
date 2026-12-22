@@ -61,8 +61,24 @@ function useWidthLockedWhileLoading(loading: boolean) {
 
 const TOUCH_TOOLTIP_VISIBLE_MS = 1500;
 
+// The label opens from the button's start edge in the left third of the screen and from its end
+// edge in the right third, so it grows towards the middle of the screen. In the middle third it
+// stays centred on the button.
+function tooltipAlignmentFor(control: HTMLElement): "start" | "end" | null {
+  const box = control.getBoundingClientRect();
+  const buttonCentre = box.left + box.width / 2;
+  const screenThird = window.innerWidth / 3;
+  if (buttonCentre < screenThird) {
+    return "start";
+  }
+  if (buttonCentre > screenThird * 2) {
+    return "end";
+  }
+  return null;
+}
+
 // A touch screen has no hover, so a tap shows the tooltip through data-tooltip-shown for
-// TOUCH_TOOLTIP_VISIBLE_MS, or until the next pointerdown anywhere. The attribute is set on the
+// TOUCH_TOOLTIP_VISIBLE_MS, or until the next pointerdown anywhere. The attributes are set on the
 // element directly so a tap causes no re-render.
 function useTouchTooltip<Element extends HTMLElement>(
   callerOnPointerUp?: (event: PointerEvent<Element>) => void,
@@ -79,11 +95,16 @@ function useTouchTooltip<Element extends HTMLElement>(
       }
       const control = event.currentTarget;
       stopShowingRef.current?.();
+      const alignment = tooltipAlignmentFor(control);
+      if (alignment) {
+        control.setAttribute("data-tooltip-align", alignment);
+      }
       control.setAttribute("data-tooltip-shown", "true");
       const stopShowing = () => {
         window.clearTimeout(timerId);
         document.removeEventListener("pointerdown", stopShowing);
         control.removeAttribute("data-tooltip-shown");
+        control.removeAttribute("data-tooltip-align");
         stopShowingRef.current = null;
       };
       const timerId = window.setTimeout(stopShowing, TOUCH_TOOLTIP_VISIBLE_MS);

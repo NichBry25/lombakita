@@ -228,3 +228,82 @@ describe("the activity cell of the registrations table", () => {
     expect(cell?.getAttribute("data-empty")).toBe("true");
   });
 });
+
+describe("the registration card on a phone", () => {
+  const rowOf = (title: string): HTMLElement =>
+    screen.getByText(title).closest("tr") as HTMLElement;
+
+  it("opens the registration from the whole card", () => {
+    renderTable([rowFixture({ id: "a", competitionTitle: "Lomba satu" })]);
+
+    const row = rowOf("Lomba satu");
+    const openLinks = within(row)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("href") === "/candidate-dashboard/registrations/reg");
+    expect(openLinks).toHaveLength(1);
+    const [openLink] = openLinks as [HTMLElement];
+    expect(openLink.getAttribute("aria-label")).toBe("Buka Lomba satu");
+    expect(openLink.closest("td")?.getAttribute("data-label")).toBe("Buka");
+  });
+
+  it("keeps the submission link separate from the card link", () => {
+    renderTable([rowFixture({ id: "a", competitionTitle: "Lomba satu", submissionOpen: true })]);
+
+    const row = rowOf("Lomba satu");
+    const submissionLink = within(row).getByRole("link", { name: "Kirim karya" });
+    const openLink = within(row).getByRole("link", { name: "Buka Lomba satu" });
+    expect(submissionLink.getAttribute("href")).toBe(
+      "/candidate-dashboard/registrations/reg?tab=karya",
+    );
+    expect(submissionLink.closest("td")?.getAttribute("data-label")).toBe("Karya");
+    expect(submissionLink.closest("td")).not.toBe(openLink.closest("td"));
+  });
+
+  it("names the cancelled toggle in full for screen readers", () => {
+    renderTable([
+      rowFixture({ id: "a", competitionTitle: "Aktif" }),
+      rowFixture({ id: "b", competitionTitle: "Batal", cancelled: true }),
+    ]);
+
+    const toggle = screen.getByRole("button", { name: "Tampilkan 1 pendaftaran yang dibatalkan" });
+    expect(toggle.textContent).toBe("Dibatalkan (1)");
+
+    fireEvent.click(toggle);
+
+    const openToggle = screen.getByRole("button", {
+      name: "Sembunyikan 1 pendaftaran yang dibatalkan",
+    });
+    expect(openToggle.textContent).toBe("Dibatalkan (1)");
+    const historyLink = screen.getByRole("link", { name: "Lihat riwayat lomba" });
+    expect(historyLink.textContent).toBe("Riwayat");
+  });
+
+  it("shows each fact of the date cell with its own label", () => {
+    renderTable([
+      rowFixture({
+        id: "a",
+        competitionTitle: "Selesai",
+        nextDate: "2026-12-15T03:00:00.000Z",
+        nextDateKind: "event_ends",
+      }),
+    ]);
+
+    const facts = Array.from(
+      rowOf("Selesai").querySelectorAll<HTMLElement>(
+        'td[data-label="Berikutnya"] .registration-table-fact',
+      ),
+    );
+    expect(facts).toHaveLength(2);
+    const labelsAndValues = facts.map((fact) => [
+      fact.querySelector(".registration-table-fact-label")?.textContent,
+      fact.textContent?.replace(
+        fact.querySelector(".registration-table-fact-label")?.textContent ?? "",
+        "",
+      ),
+    ]);
+    expect(labelsAndValues[0]?.[0]).toBe("Acara berakhir: ");
+    expect(labelsAndValues[0]?.[1]).toContain("2026");
+    expect(labelsAndValues[1]?.[0]).toBe("Berikutnya: ");
+    expect(labelsAndValues[1]?.[1]).toBe("H-7");
+  });
+});

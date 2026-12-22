@@ -844,6 +844,16 @@ describe("removing a host's trust", () => {
     expect(screen.queryByRole("button", { name: "Naikkan ke tingkat penuh" })).toBeNull();
   });
 
+  it("keeps the word Tepercaya for screen readers while showing the tick", async () => {
+    await lookUp(userFixture({ recruiterVerificationTier: "elevated" }));
+
+    const mark = document.querySelector('.moderation-meta [data-status="verified"]');
+    expect(mark?.querySelector("svg")).not.toBeNull();
+    const word = mark?.querySelector(".sr-only");
+    expect(word?.textContent).toBe("Tepercaya");
+    expect(mark?.textContent).toBe("Tepercaya");
+  });
+
   it("offers no trust removal on an account that is not trusted", async () => {
     await lookUp(userFixture({ recruiterVerificationTier: "minimal" }));
 

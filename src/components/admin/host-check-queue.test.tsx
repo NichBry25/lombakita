@@ -124,6 +124,13 @@ const cabangLinesOf = (): string[] =>
     .queryAllByRole("listitem")
     .map((line) => line.textContent ?? "");
 
+// The card draws its status twice, one copy for each width. These tests read the footer copy.
+const inFooter = (matcher: string | RegExp): HTMLElement => {
+  const copy = screen.getAllByText(matcher).find((element) => element.closest("footer") !== null);
+  if (copy === undefined) throw new Error(`No footer copy of ${String(matcher)}`);
+  return copy;
+};
+
 const metaLineOf = (title: string): string | null | undefined =>
   screen.getByRole("heading", { level: 2, name: title }).nextElementSibling?.textContent;
 
@@ -167,7 +174,7 @@ describe("what the queue shows", () => {
     expect(metaLineOf("Lomba Esai Nasional")).toBe(
       "Universitas Contoh · Esai, Hukum · Individu · Gratis",
     );
-    expect(screen.getByText(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
+    expect(inFooter(/^Menunggu /).getAttribute("data-status")).toBe("awaiting");
     expect(factOf("Nama")).toBe("Rina Pratama");
     expect(factOf("Nomor ponsel")).toBe("0812345678");
     expect(factOf("Email akun")).toBe("rina@acme.example");
@@ -196,7 +203,7 @@ describe("what the queue shows", () => {
   it("uses small buttons in the footer", async () => {
     await showQueue([itemFixture()]);
 
-    const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
+    const footer = inFooter(/^Menunggu /).closest("footer") as HTMLElement;
     const buttons = within(footer).getAllByRole("button");
     expect(buttons.map((button) => button.getAttribute("data-size"))).toEqual(["sm", "sm"]);
   });
@@ -212,7 +219,7 @@ describe("what the queue shows", () => {
   it("puts the pill and the sent date in the footer and the buttons in the order Tolak then Setujui dan tayangkan", async () => {
     await showQueue([itemFixture()]);
 
-    const footer = screen.getByText(/^Menunggu /).closest("footer") as HTMLElement;
+    const footer = inFooter(/^Menunggu /).closest("footer") as HTMLElement;
     expect(within(footer).getByText("Dikirim").querySelector("time")).not.toBeNull();
     const buttons = within(footer).getAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual(["Tolak", "Setujui dan tayangkan"]);
@@ -221,7 +228,7 @@ describe("what the queue shows", () => {
   it("marks a check sent more than 7 days ago Terlambat", async () => {
     await showQueue([itemFixture({ overdue: true })]);
 
-    expect(screen.getByText(/^Terlambat /).getAttribute("data-status")).toBe("overdue");
+    expect(inFooter(/^Terlambat /).getAttribute("data-status")).toBe("overdue");
     expect(screen.queryByText(/^Menunggu /)).toBeNull();
   });
 
@@ -510,8 +517,8 @@ describe("what the queue shows", () => {
         }),
       ]);
 
-      expect(screen.getByText("Menunggu 8 hari").getAttribute("data-status")).toBe("awaiting");
-      expect(screen.getByText("Terlambat 11 hari").getAttribute("data-status")).toBe("overdue");
+      expect(inFooter("Menunggu 8 hari").getAttribute("data-status")).toBe("awaiting");
+      expect(inFooter("Terlambat 11 hari").getAttribute("data-status")).toBe("overdue");
     } finally {
       vi.useRealTimers();
     }

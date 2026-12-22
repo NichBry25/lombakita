@@ -25,7 +25,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <div className="admin-shell">
-      <nav className="admin-nav glass-chrome" aria-label="Navigasi Platform Operations">
+      <nav
+        className="admin-nav admin-nav-platform glass-chrome"
+        aria-label="Navigasi Platform Operations"
+      >
         <Link href="/admin" className="admin-nav-brand">
           Platform Operations
           <LinkPendingSlot />

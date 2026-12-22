@@ -126,6 +126,7 @@ function RegistrationTabContent({
         <ButtonLink
           variant="link"
           size="sm"
+          className="feedback-inline-link"
           href={`/candidate-dashboard/registrations/${heldRegistrationId}`}
         >
           Buka pendaftaran aktif

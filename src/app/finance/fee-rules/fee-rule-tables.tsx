@@ -96,7 +96,7 @@ const scopeCellOf = (rule: FeeRuleRow): ReactNode => {
   return (
     <>
       {rule.institutionName}
-      <span className="ui-table-sub data-text">{rule.scope}</span>
+      <span className="ui-table-sub data-text fee-rule-scope-slug">{rule.scope}</span>
     </>
   );
 };

@@ -237,22 +237,30 @@ export function CompetitionImageSection({
                 <span className="muted-copy">Pratinjau tidak tersedia.</span>
               )}
               <div className="repost-image-tile-actions">
-                <IconButton
-                  variant="outline"
-                  icon="arrow-left"
-                  label={`Geser gambar ${index + 1} ke kiri`}
-                  disabled={index === 0 || isBusy}
-                  loading={pendingAction === `move:${image.id}:left`}
-                  onClick={() => void move(index, index - 1)}
-                />
-                <IconButton
-                  variant="outline"
-                  icon="arrow-right"
-                  label={`Geser gambar ${index + 1} ke kanan`}
-                  disabled={index === images.length - 1 || isBusy}
-                  loading={pendingAction === `move:${image.id}:right`}
-                  onClick={() => void move(index, index + 1)}
-                />
+                {(["desktop", "phone"] as const).map((layout) => (
+                  <IconButton
+                    key={`earlier-${layout}`}
+                    className={`repost-image-move-${layout}`}
+                    variant="outline"
+                    icon={layout === "phone" ? "arrow-up" : "arrow-left"}
+                    label={`Pindahkan gambar ${index + 1} lebih awal`}
+                    disabled={index === 0 || isBusy}
+                    loading={pendingAction === `move:${image.id}:left`}
+                    onClick={() => void move(index, index - 1)}
+                  />
+                ))}
+                {(["desktop", "phone"] as const).map((layout) => (
+                  <IconButton
+                    key={`later-${layout}`}
+                    className={`repost-image-move-${layout}`}
+                    variant="outline"
+                    icon={layout === "phone" ? "arrow-down" : "arrow-right"}
+                    label={`Pindahkan gambar ${index + 1} lebih akhir`}
+                    disabled={index === images.length - 1 || isBusy}
+                    loading={pendingAction === `move:${image.id}:right`}
+                    onClick={() => void move(index, index + 1)}
+                  />
+                ))}
                 <IconButton
                   variant="outline"
                   icon="trash"

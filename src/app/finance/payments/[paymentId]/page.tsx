@@ -108,7 +108,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         </Feedback>
       ) : (
         <section className="page-card">
-          <div className="page-card-head">
+          <div className="page-card-head payment-proof-head">
             <h2>Bukti transfer terkini</h2>
             {detail.proofStatus ? (
               <span className="page-card-head-action">

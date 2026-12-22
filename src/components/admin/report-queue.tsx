@@ -710,6 +710,7 @@ function FrozenCompetitionCard({
           ) : null}
         </>
       }
+      statusUnderMetaOnPhone
       actions={
         <FrozenCompetitionActions item={item} onLift={onLift} onFraudCancel={onFraudCancel} />
       }

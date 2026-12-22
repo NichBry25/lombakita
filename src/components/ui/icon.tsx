@@ -6,6 +6,8 @@ export type IconName =
   | "alert-triangle"
   | "arrow-left"
   | "arrow-right"
+  | "arrow-up"
+  | "arrow-down"
   | "arrow-up-down"
   | "arrow-up-right"
   | "award"
@@ -97,6 +99,20 @@ function IconPaths({ name }: { name: IconName }) {
         <>
           <path d="M5 12h14" />
           <path d="m13 6 6 6-6 6" />
+        </>
+      );
+    case "arrow-up":
+      return (
+        <>
+          <path d="M12 19V5" />
+          <path d="m6 11 6-6 6 6" />
+        </>
+      );
+    case "arrow-down":
+      return (
+        <>
+          <path d="M12 5v14" />
+          <path d="m6 13 6 6 6-6" />
         </>
       );
     case "arrow-up-down":

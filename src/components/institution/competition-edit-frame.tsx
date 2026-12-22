@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon, Spinner, TileHeader } from "@/components/ui";
 import {
@@ -166,6 +166,24 @@ function StepMark({ step, state }: { step: CompetitionStep; state: StepState }) 
 }
 
 /**
+ * Where the step row scrolls sideways (a phone), the current step is brought to the middle of the
+ * row so it is never left out of sight.
+ */
+function useCurrentStepCentred(currentStep: CompetitionStep) {
+  const listRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>("[aria-current]");
+    if (!list || !current) return;
+    const listBox = list.getBoundingClientRect();
+    const currentBox = current.getBoundingClientRect();
+    const currentCentre = currentBox.left - listBox.left + list.scrollLeft + currentBox.width / 2;
+    list.scrollLeft = currentCentre - listBox.width / 2;
+  }, [currentStep]);
+  return listRef;
+}
+
+/**
  * The left list of a draft: the five numbered steps, joined by a line. The current step lists its
  * cards under it. A link that leaves the step asks first while something is unsaved.
  */
@@ -180,9 +198,10 @@ export function DraftStepNav({
   sections: EditSectionLink[];
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
+  const listRef = useCurrentStepCentred(currentStep);
   return (
     <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
-      <ol>
+      <ol ref={listRef}>
         {steps.map(({ step, href, isMissing }) => {
           const state = stepStateOf(step, currentStep);
           const isCurrent = state === "current";
@@ -219,9 +238,10 @@ const DRAFT_STEPS: CompetitionStep[] = [1, 2, 3, 4, 5];
  * steps are named without a link, because they open once the draft is saved.
  */
 export function UnsavedDraftStepNav({ sections }: { sections: EditSectionLink[] }) {
+  const listRef = useCurrentStepCentred(1);
   return (
     <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
-      <ol>
+      <ol ref={listRef}>
         {DRAFT_STEPS.map((step) => {
           const state = stepStateOf(step, 1);
           const isCurrent = state === "current";
@@ -259,9 +279,10 @@ export function PublishedSectionNav({
   sections: EditSectionLink[];
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
+  const listRef = useCurrentStepCentred(currentStep);
   return (
     <nav className="competition-edit-nav" data-kind="steps" aria-label="Bagian lomba">
-      <ol>
+      <ol ref={listRef}>
         {steps.map(({ step, href, isMissing }) => {
           const isCurrent = step === currentStep;
           const state: StepState = isCurrent ? "current" : "upcoming";

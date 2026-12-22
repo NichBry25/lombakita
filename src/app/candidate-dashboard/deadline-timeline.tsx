@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { IconButton } from "@/components/ui";
+import { IconButton, type IconName } from "@/components/ui";
 import {
   countdownLabelOf,
   daysFromToday,
@@ -55,8 +55,24 @@ const rangeLabelOf = (firstDay: number, lastDay: number): string => {
 const dayLabelOf = (day: number): string =>
   `${wibWeekdayName(day).slice(0, 3)} ${dayMonthFormat.format(momentOfDay(day))}`;
 
-// The phone view: the days of the window that hold a deadline, each with its deadlines.
-function DeadlineDayList({
+// The pill of one deadline with its dot, as the wide strip and the phone strip both draw it.
+function DeadlineMarker({ deadline, now }: { deadline: TimelineDeadline; now: Date }) {
+  const days = daysFromToday(new Date(deadline.date), now);
+  return (
+    <>
+      <span className="deadline-timeline-dot" aria-hidden="true" />
+      <span className="deadline-timeline-pill">
+        <span className="deadline-timeline-title">{deadline.title}</span>
+        <span className="deadline-timeline-countdown" data-near={isNearDeadline(days) || undefined}>
+          {countdownLabelOf(days)}
+        </span>
+      </span>
+    </>
+  );
+}
+
+// The phone strip: the same window turned on its side, one row per day.
+function DeadlineDayRows({
   deadlines,
   days,
   todayDay,
@@ -67,37 +83,62 @@ function DeadlineDayList({
   todayDay: number;
   now: Date;
 }) {
-  const daysWithDeadlines = days.filter((day) =>
-    deadlines.some((deadline) => wibDayNumber(new Date(deadline.date)) === day),
-  );
   return (
-    <ol className="brand-band deadline-timeline-days" aria-label="Tenggat per hari">
-      {daysWithDeadlines.map((day) => (
-        <li key={day}>
-          <h3 className="deadline-timeline-day-heading">
-            {day === todayDay ? "Hari ini · " : null}
-            <time dateTime={momentOfDay(day).toISOString()}>{dayLabelOf(day)}</time>
-          </h3>
-          <ul className="deadline-timeline-day-list">
-            {deadlines
-              .filter((deadline) => wibDayNumber(new Date(deadline.date)) === day)
-              .map((deadline, index) => (
-                <li key={`${deadline.kind}-${deadline.title}-${index}`} data-kind={deadline.kind}>
-                  <span className="deadline-timeline-title">{deadline.title}</span>
-                  <span
-                    className="deadline-timeline-countdown"
-                    data-near={
-                      isNearDeadline(daysFromToday(new Date(deadline.date), now)) || undefined
-                    }
-                  >
-                    {countdownLabelOf(daysFromToday(new Date(deadline.date), now))}
+    <div className="deadline-timeline-phone">
+      <ul className="deadline-timeline-legend" aria-label="Jenis tenggat">
+        {LANES.map((lane) => (
+          <li key={lane.kind} className="deadline-timeline-item" data-kind={lane.kind}>
+            <span className="deadline-timeline-dot" aria-hidden="true" />
+            {lane.label}
+          </li>
+        ))}
+      </ul>
+      <ol className="brand-band deadline-timeline-rows" aria-label="Tenggat per hari">
+        {days.map((day) => {
+          const weekday = wibWeekdayName(day);
+          const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
+          const isToday = day === todayDay;
+          const dayDeadlines = deadlines.filter(
+            (deadline) => wibDayNumber(new Date(deadline.date)) === day,
+          );
+          return (
+            <li
+              key={day}
+              className="deadline-timeline-row"
+              data-weekend={isWeekend || undefined}
+              data-today={isToday || undefined}
+            >
+              {isToday ? (
+                <span className="deadline-timeline-row-today" aria-hidden="true">
+                  <span>
+                    Hari ini · <time dateTime={now.toISOString()}>{dayLabelOf(todayDay)}</time>
                   </span>
-                </li>
-              ))}
-          </ul>
-        </li>
-      ))}
-    </ol>
+                </span>
+              ) : null}
+              <span className="deadline-timeline-row-day">
+                <span className="data-text">
+                  <time dateTime={momentOfDay(day).toISOString()}>
+                    {dayFormat.format(momentOfDay(day))}
+                  </time>
+                </span>
+                <abbr title={weekday}>{weekday.charAt(0)}</abbr>
+              </span>
+              <ul className="deadline-timeline-row-items">
+                {dayDeadlines.map((deadline, index) => (
+                  <li
+                    key={`${deadline.kind}-${deadline.title}-${index}`}
+                    className="deadline-timeline-item"
+                    data-kind={deadline.kind}
+                  >
+                    <DeadlineMarker deadline={deadline} now={now} />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -115,7 +156,6 @@ function TimelinePill({
 }) {
   const date = new Date(deadline.date);
   const dayIndex = wibDayNumber(date) - firstDay;
-  const days = daysFromToday(date, now);
   // A pill on the right half of the view hangs to the left of its dot so it stays inside.
   const side = dayIndex < WINDOW_DAYS / 2 ? "end" : "start";
   return (
@@ -125,14 +165,41 @@ function TimelinePill({
       data-side={side}
       style={{ ["--day-index" as string]: dayIndex, ["--row" as string]: row }}
     >
-      <span className="deadline-timeline-dot" aria-hidden="true" />
-      <span className="deadline-timeline-pill">
-        <span className="deadline-timeline-title">{deadline.title}</span>
-        <span className="deadline-timeline-countdown" data-near={isNearDeadline(days) || undefined}>
-          {countdownLabelOf(days)}
-        </span>
-      </span>
+      <DeadlineMarker deadline={deadline} now={now} />
     </li>
+  );
+}
+
+// The wide strip moves sideways and the phone strip moves down, so each breakpoint shows its own
+// pair of arrows. Both pairs say earlier and later, never left and right.
+function WindowButtons({
+  earlierIcon,
+  laterIcon,
+  className,
+  onMove,
+}: {
+  earlierIcon: IconName;
+  laterIcon: IconName;
+  className: string;
+  onMove: (direction: -1 | 1) => void;
+}) {
+  return (
+    <>
+      <IconButton
+        icon={earlierIcon}
+        variant="outline"
+        label="Tanggal sebelumnya"
+        className={className}
+        onClick={() => onMove(-1)}
+      />
+      <IconButton
+        icon={laterIcon}
+        variant="outline"
+        label="Tanggal berikutnya"
+        className={className}
+        onClick={() => onMove(1)}
+      />
+    </>
   );
 }
 
@@ -165,6 +232,8 @@ export function DeadlineTimeline({
     const day = wibDayNumber(new Date(deadline.date));
     return day >= firstDay && day <= lastDay;
   });
+  const moveWindow = (direction: -1 | 1) =>
+    setFirstDay((current) => current + direction * WINDOW_DAYS);
   const todayIndex = todayDay - firstDay;
   const showsToday = todayIndex >= 0 && todayIndex < WINDOW_DAYS;
 
@@ -184,21 +253,21 @@ export function DeadlineTimeline({
               </time>
             </strong>
           </p>
-          <IconButton
-            icon="arrow-left"
-            variant="outline"
-            label="Tanggal sebelumnya"
-            onClick={() => setFirstDay((current) => current - WINDOW_DAYS)}
+          <WindowButtons
+            earlierIcon="arrow-left"
+            laterIcon="arrow-right"
+            className="deadline-timeline-nav-wide"
+            onMove={moveWindow}
           />
-          <IconButton
-            icon="arrow-right"
-            variant="outline"
-            label="Tanggal berikutnya"
-            onClick={() => setFirstDay((current) => current + WINDOW_DAYS)}
+          <WindowButtons
+            earlierIcon="arrow-up"
+            laterIcon="arrow-down"
+            className="deadline-timeline-nav-phone"
+            onMove={moveWindow}
           />
         </div>
       </div>
-      {/* Below 640px the strip is hidden and DeadlineDayList shows the same window, so no day needs sideways scrolling. */}
+      {/* Below 640px the wide strip is hidden and DeadlineDayRows shows the same window down the screen. */}
       <div className="deadline-timeline-scroll">
         <div
           className="brand-band deadline-timeline"
@@ -263,7 +332,7 @@ export function DeadlineTimeline({
           </ol>
         </div>
       </div>
-      <DeadlineDayList deadlines={inView} days={days} todayDay={todayDay} now={now} />
+      <DeadlineDayRows deadlines={inView} days={days} todayDay={todayDay} now={now} />
     </section>
   );
 }
