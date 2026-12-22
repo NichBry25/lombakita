@@ -407,26 +407,32 @@ function DocumentRequestRows({
           ) : (
             <ul className="document-table-files">
               {request.files.map((file) => (
-                <li key={file.id}>
-                  <Icon name="file" size="sm" aria-hidden="true" />
-                  <span className="document-table-file-name">{file.originalFileName}</span>
-                  <span className="record-meta">{formatFileSize(file.fileSizeBytes)}</span>
-                  <IconButton
-                    label={`Lihat ${file.originalFileName}`}
-                    icon="eye"
-                    variant="plain"
-                    loading={openingFileId === file.id}
-                    onClick={() => void openFile(file.id)}
-                  />
-                  {removable ? (
-                    <IconButton
-                      label={`Hapus ${file.originalFileName}`}
-                      icon="trash"
-                      variant="plain"
-                      loading={deletingFileId === file.id}
-                      onClick={() => void removeFile(file.id, file.originalFileName)}
-                    />
-                  ) : null}
+                <li key={file.id} className="file-row">
+                  <span className="file-row-tile" aria-hidden="true">
+                    <Icon name="file" />
+                  </span>
+                  <div className="file-row-text">
+                    <p className="file-row-name">{file.originalFileName}</p>
+                    <div className="file-row-actions">
+                      <IconButton
+                        label={`Lihat ${file.originalFileName}`}
+                        icon="eye"
+                        variant="plain"
+                        loading={openingFileId === file.id}
+                        onClick={() => void openFile(file.id)}
+                      />
+                      {removable ? (
+                        <IconButton
+                          label={`Hapus ${file.originalFileName}`}
+                          icon="trash"
+                          variant="plain"
+                          loading={deletingFileId === file.id}
+                          onClick={() => void removeFile(file.id, file.originalFileName)}
+                        />
+                      ) : null}
+                      <span className="record-meta">{formatFileSize(file.fileSizeBytes)}</span>
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>

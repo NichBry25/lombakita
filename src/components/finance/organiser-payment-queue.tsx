@@ -281,8 +281,8 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                 <Icon name="file" />
               </span>
               <div className="file-row-text">
-                <p className="file-row-name">
-                  <span>{proof.originalFileName}</span>
+                <p className="file-row-name">{proof.originalFileName}</p>
+                <div className="file-row-actions">
                   <Button
                     type="button"
                     variant="link"
@@ -293,8 +293,8 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                   >
                     Lihat bukti
                   </Button>
-                </p>
-                <span className="record-meta">{formatFileSize(proof.fileSizeBytes)}</span>
+                  <span className="record-meta">{formatFileSize(proof.fileSizeBytes)}</span>
+                </div>
               </div>
             </div>
 

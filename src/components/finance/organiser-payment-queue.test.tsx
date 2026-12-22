@@ -133,6 +133,18 @@ describe("OrganiserPaymentQueue", () => {
     expect(screen.getByText(/bukti\.jpg/)).toBeTruthy();
   });
 
+  it("puts the file name and the view action in the same file row", () => {
+    renderQueue([proof({ status: "verified" })]);
+
+    const row = screen.getByRole("button", { name: "Lihat bukti" }).closest(".file-row");
+    expect(row?.querySelector(".file-row-name")?.textContent).toBe("bukti.jpg");
+    expect(
+      row
+        ?.querySelector(".file-row-actions")
+        ?.contains(screen.getByRole("button", { name: "Lihat bukti" })),
+    ).toBe(true);
+  });
+
   it("offers verdicts on the pending row only when a settled row sits beside it", () => {
     // The mixed queue, which is what the seeded page actually shows. One pair of controls, not two.
     renderQueue([
