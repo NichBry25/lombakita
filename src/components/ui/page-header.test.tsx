@@ -77,4 +77,25 @@ describe("PageHeader action", () => {
     expect(screen.getByRole("link", { name: "Peserta" }).getAttribute("href")).toBe("/peserta");
     expect(container.querySelector(".page-heading-icon-action")).toBeNull();
   });
+
+  it("adds an icon button on the title line for a phone when the text action asks for one", () => {
+    const { container } = render(
+      <PageHeader
+        title="Repost lomba"
+        action={{
+          kind: "text",
+          href: "/repost/baru",
+          label: "Repost baru",
+          icon: "plus",
+          phoneIcon: true,
+        }}
+      />,
+    );
+
+    const phoneAction = container.querySelector(
+      ".page-heading-title-row .page-heading-icon-action-phone a",
+    );
+    expect(phoneAction?.getAttribute("href")).toBe("/repost/baru");
+    expect(container.querySelector(".page-heading-text-action-desktop")).not.toBeNull();
+  });
 });

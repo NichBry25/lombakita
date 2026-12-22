@@ -507,6 +507,7 @@ function HostCheckCard({
       }
       main={<HostCheckMain item={item} now={now} />}
       status={<HostCheckStatus item={item} now={now} />}
+      statusUnderMetaOnPhone
       actions={<HostCheckActions onApprove={onApprove} onTurnDown={onTurnDown} />}
     />
   );

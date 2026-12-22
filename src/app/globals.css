@@ -16258,3 +16258,106 @@ time {
     transform: translate(-50%, -50%);
   }
 }
+
+/* Platform Operations on a phone. The featured row controls take their own row under the title
+   at every width where the rows are cards. */
+@media (max-width: 760px) {
+  .ui-table-frame[data-stacked="true"] td[data-kind="control"]:has(.featured-row-form) {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .ui-table-frame[data-stacked="true"] .featured-row-form {
+    min-inline-size: 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* The status of a queue card shows once per width: under the meta line on a phone, in the footer
+   on a desktop. */
+@media (min-width: 641px) {
+  .queue-card-status-under-meta,
+  .moderation-status-meta-row,
+  .page-heading-icon-action-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-nav-platform .admin-nav-brand {
+    display: none;
+  }
+
+  .queue-card-status-in-footer,
+  .moderation-status-header-aside,
+  .page-heading-text-action-desktop {
+    display: none;
+  }
+
+  .queue-card-status-under-meta {
+    margin-block-start: var(--space-1);
+  }
+
+  .queue-card-status-first .queue-card-main {
+    padding-block-start: var(--space-5);
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .queue-card-status-first .queue-card-parts {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .queue-card-status-first .queue-card-parts > * + *,
+  .queue-card-status-first .queue-card-parts .stack-xs > ul,
+  .queue-card-status-first .queue-card-parts li + li {
+    padding-block-start: var(--space-5);
+    border-block-start: var(--border-thin) solid var(--color-line);
+  }
+
+  .moderation-meta {
+    display: flex;
+  }
+
+  .moderation-meta > :first-child {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .institution-admin-email {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .institution-row-actions {
+    gap: var(--space-2);
+    justify-content: flex-start;
+  }
+
+  .institution-row-actions .ui-button,
+  .institution-row-actions .ui-table-link {
+    min-block-size: var(--touch-target);
+    padding-inline: var(--space-3);
+    border: var(--border-thin) solid var(--color-ink);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: var(--text-button-sm);
+    font-weight: 600;
+  }
+
+  .institution-row-actions .ui-button > span,
+  .institution-row-actions .ui-table-link > span {
+    text-decoration: none;
+  }
+
+  .institution-row-actions .ui-table-link {
+    margin-inline-start: auto;
+  }
+
+  .institution-row-actions .ui-table-link::after {
+    display: none;
+  }
+}

@@ -95,6 +95,20 @@ describe("the staff repost page", () => {
     }
   });
 
+  it("offers Repost baru as an icon button on a phone", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    const titleRow = html.match(
+      /<div class="page-heading-title-row">([\s\S]*?)<\/h1>([\s\S]*?)<\/header>/,
+    );
+    const phoneAction = titleRow?.[2]?.match(
+      /<div class="page-heading-icon-action page-heading-icon-action-phone">([\s\S]*?)<\/div>/,
+    )?.[1];
+    expect(phoneAction).toContain('href="/repost/baru?dari=daftar"');
+    expect(phoneAction).toContain("Repost baru");
+    expect(html).toMatch(/class="page-heading-text-action page-heading-text-action-desktop"/);
+  });
+
   it("gives a queue with something waiting the attention tone and an empty queue the neutral one", async () => {
     const html = renderToStaticMarkup(await AdminRepostsPage());
 

@@ -41,7 +41,7 @@ export default async function AdminHubPage() {
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
-        title="Panel Platform Operations"
+        title="Platform Operations"
         description="Kelola verifikasi, moderasi, dan lomba unggulan."
       />
       <nav>

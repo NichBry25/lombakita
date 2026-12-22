@@ -4,10 +4,11 @@ import { ButtonLink, IconButtonLink } from "./button";
 import { Icon, type IconName } from "./icon";
 
 // A header holds one action. An icon action sits on the title line. A text action is a link on its
-// own line at the end of the header.
+// own line at the end of the header. With phoneIcon, a phone shows the same link as an icon button
+// on the title line and the text link is hidden there.
 type PageHeaderAction =
   | { kind: "icon"; control: ReactNode }
-  | { kind: "text"; href: string; label: string; icon: IconName };
+  | { kind: "text"; href: string; label: string; icon: IconName; phoneIcon?: boolean };
 
 type PageHeaderProps = {
   title: string;
@@ -76,10 +77,26 @@ export function PageHeader({
         {action?.kind === "icon" ? (
           <div className="page-heading-icon-action">{action.control}</div>
         ) : null}
+        {action?.kind === "text" && action.phoneIcon ? (
+          <div className="page-heading-icon-action page-heading-icon-action-phone">
+            <IconButtonLink
+              href={action.href}
+              icon={action.icon}
+              label={action.label}
+              variant="fill"
+              size="lg"
+            />
+          </div>
+        ) : null}
       </div>
       {description ? <p className="page-heading-description">{description}</p> : null}
       {action?.kind === "text" ? (
-        <div className="page-heading-text-action">
+        <div
+          className={joinClassNames(
+            "page-heading-text-action",
+            action.phoneIcon && "page-heading-text-action-desktop",
+          )}
+        >
           <ButtonLink
             href={action.href}
             variant="link"
