@@ -81,3 +81,40 @@ describe("the one document row shape", () => {
     expect(body).toContain("block-size: var(--touch-target)");
   });
 });
+
+describe("the document row on a phone", () => {
+  const phoneBlock = stylesheet.slice(stylesheet.lastIndexOf("@media (max-width: 640px) {"));
+
+  const phoneRuleBodyOf = (selector: string): string => {
+    const pattern = new RegExp(`${escapeForRegExp(selector)}\\s*\\{([^}]*)\\}`);
+    const match = phoneBlock.match(pattern);
+    expect(match, `no phone rule for ${selector}`).not.toBeNull();
+    return (match?.[1] ?? "").replace(/\s+/g, " ").trim();
+  };
+
+  it(".file-row > .file-row-tile sits at the top so the meta line does not lengthen it", () => {
+    expect(phoneRuleBodyOf(".file-row > .file-row-tile")).toContain("align-self: start");
+  });
+
+  it(".file-row-actions > .record-meta takes its own line under the actions", () => {
+    expect(phoneRuleBodyOf(".file-row-actions > .record-meta")).toContain("flex-basis: 100%");
+  });
+
+  it(".file-row-actions keeps var(--space-1) between the actions line and the meta line", () => {
+    expect(phoneRuleBodyOf(".file-row-actions")).toContain("row-gap: var(--space-1)");
+  });
+
+  it(".pf-resume-row has two columns so the resume actions can take the line below", () => {
+    expect(phoneRuleBodyOf(".pf-resume-row")).toContain(
+      "grid-template-columns: auto minmax(0, 1fr)",
+    );
+  });
+
+  it(".pf-resume-row > .pf-resume-actions sits below the view action's 44px band with var(--space-2) between", () => {
+    const body = phoneRuleBodyOf(".pf-resume-row > .pf-resume-actions");
+    expect(body).toContain("grid-column: 1 / -1");
+    expect(body).toContain(
+      "calc( (var(--touch-target) - var(--file-row-actions-height)) / 2 + var(--space-2) )",
+    );
+  });
+});
