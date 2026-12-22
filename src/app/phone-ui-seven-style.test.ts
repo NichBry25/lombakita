@@ -124,6 +124,50 @@ describe("the profile entry actions and cert footer on a phone (step 1)", () => 
   });
 });
 
+describe("the profile entry grid on a phone (round 3)", () => {
+  const row = ".pf-entry-row:has(.pf-entry-text)";
+
+  it(`${row} is a grid of the tile, the title and the action group`, () => {
+    const body = lastPhoneRuleBody(row);
+
+    expect(declarationOf(body, "display")).toBe("grid");
+    expect(declarationOf(body, "grid-template-columns")).toBe("auto minmax(0, 1fr) auto");
+    expect(declarationOf(body, "gap")).toBe("var(--space-1) var(--space-4)");
+  });
+
+  it(`${row} dissolves the body, main and text wrappers`, () => {
+    const body = lastPhoneRuleBody(`${row} .pf-entry-row-body`);
+
+    expect(declarationOf(body, "display")).toBe("contents");
+    expect(lastPhoneRuleBody(`${row} .pf-editor-item-main`)).toBe(body);
+    expect(lastPhoneRuleBody(`${row} .pf-entry-text`)).toBe(body);
+  });
+
+  it(`${row} > .file-row-tile sits at the start of row 1, top-aligned`, () => {
+    const body = lastPhoneRuleBody(`${row} > .file-row-tile`);
+
+    expect(declarationOf(body, "grid-area")).toBe("1 / 1");
+    expect(declarationOf(body, "align-self")).toBe("start");
+  });
+
+  it(`${row} .pf-entry-title takes row 1 beside the actions`, () => {
+    expect(declarationOf(lastPhoneRuleBody(`${row} .pf-entry-title`), "grid-area")).toBe("1 / 2");
+  });
+
+  it(`${row} > .pf-entry-actions takes the last column of row 1`, () => {
+    expect(declarationOf(lastPhoneRuleBody(`${row} > .pf-entry-actions`), "grid-area")).toBe(
+      "1 / 3",
+    );
+  });
+
+  it(`${row} .pf-entry-sub and .pf-cert-file run to the row's end`, () => {
+    const sub = lastPhoneRuleBody(`${row} .pf-entry-sub`);
+
+    expect(declarationOf(sub, "grid-column")).toBe("2 / -1");
+    expect(lastPhoneRuleBody(`${row} .pf-cert-file`)).toBe(sub);
+  });
+});
+
 describe("the entry title and description (step 2)", () => {
   it(".pf-entry-sub is one step smaller than the title", () => {
     const body = lastBaseRuleBody(".pf-entry-sub");
