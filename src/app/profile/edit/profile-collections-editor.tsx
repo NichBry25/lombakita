@@ -204,20 +204,27 @@ function SectionShell({
 }
 
 // One entry of a repeating section: a hairline row with the section's icon, the entry, and its
-// delete at the far end. The entry's number is kept for screen readers only.
+// edit and delete buttons together in one group at the far end. The edit button is absent while
+// the entry's form is open. The entry's number is kept for screen readers only.
 function EntryPanel({
   heading,
   icon,
   onDelete,
   deleteLabel,
+  onEdit,
+  editLabel,
   children,
 }: {
   heading: string;
   icon: IconName;
   onDelete?: () => void;
   deleteLabel?: string;
+  onEdit?: () => void;
+  editLabel?: string;
   children: React.ReactNode;
 }) {
+  const showEdit = Boolean(onEdit && editLabel);
+  const showDelete = Boolean(onDelete && deleteLabel);
   return (
     <li className="pf-entry-row">
       <span className="sr-only">{heading}</span>
@@ -225,26 +232,29 @@ function EntryPanel({
         <Icon name={icon} />
       </span>
       <div className="pf-entry-row-body">{children}</div>
-      {onDelete && deleteLabel ? (
-        <IconButton icon="trash" label={deleteLabel} variant="outline" onClick={onDelete} />
+      {showEdit || showDelete ? (
+        <div className="pf-entry-actions">
+          {showEdit ? (
+            <IconButton icon="edit" label={editLabel!} variant="outline" onClick={onEdit} />
+          ) : null}
+          {showDelete ? (
+            <IconButton icon="trash" label={deleteLabel!} variant="outline" onClick={onDelete} />
+          ) : null}
+        </div>
       ) : null}
     </li>
   );
 }
 
-// A summary of an entry that is not being edited, with its Edit control. An optional `footer`
-// sits just before that control (used by certifications for their file control).
+// A summary of an entry that is not being edited. An optional `footer` sits under the text
+// (used by certifications for their file control).
 function EntrySummary({
   title,
   subtitle,
-  onEdit,
-  entityLabel,
   footer,
 }: {
   title: string;
   subtitle?: string | null;
-  onEdit: () => void;
-  entityLabel: string;
   footer?: React.ReactNode;
 }) {
   return (
@@ -254,7 +264,6 @@ function EntrySummary({
         {subtitle ? <p className="pf-entry-sub">{subtitle}</p> : null}
       </div>
       {footer}
-      <IconButton icon="edit" label={`Ubah ${entityLabel}`} variant="outline" onClick={onEdit} />
     </div>
   );
 }
@@ -456,6 +465,8 @@ function ExperienceEditor({
             icon="briefcase"
             onDelete={() => c.confirmRemove(entry.id, entry.title, "pengalaman")}
             deleteLabel={`Hapus pengalaman ${entry.title}`}
+            onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
+            editLabel={`Ubah pengalaman ${entry.title}`}
           >
             {c.editingId === entry.id ? (
               <ExperienceForm
@@ -466,12 +477,7 @@ function ExperienceEditor({
                 onCancel={() => c.setEditingId(null)}
               />
             ) : (
-              <EntrySummary
-                title={entry.title}
-                subtitle={entry.organizationName}
-                onEdit={() => c.setEditingId(entry.id)}
-                entityLabel={`pengalaman ${entry.title}`}
-              />
+              <EntrySummary title={entry.title} subtitle={entry.organizationName} />
             )}
           </EntryPanel>
         ))}
@@ -630,6 +636,8 @@ function EducationEditor({
             icon="graduation-cap"
             onDelete={() => c.confirmRemove(entry.id, entry.school, "pendidikan")}
             deleteLabel={`Hapus pendidikan ${entry.school}`}
+            onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
+            editLabel={`Ubah pendidikan ${entry.school}`}
           >
             {c.editingId === entry.id ? (
               <EducationForm
@@ -640,12 +648,7 @@ function EducationEditor({
                 onCancel={() => c.setEditingId(null)}
               />
             ) : (
-              <EntrySummary
-                title={entry.school}
-                subtitle={entry.fieldOfStudy ?? entry.degree}
-                onEdit={() => c.setEditingId(entry.id)}
-                entityLabel={`pendidikan ${entry.school}`}
-              />
+              <EntrySummary title={entry.school} subtitle={entry.fieldOfStudy ?? entry.degree} />
             )}
           </EntryPanel>
         ))}
@@ -1205,6 +1208,8 @@ function CertificationEditor({
             icon="award"
             onDelete={() => c.confirmRemove(entry.id, entry.name, "sertifikasi")}
             deleteLabel={`Hapus sertifikasi ${entry.name}`}
+            onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
+            editLabel={`Ubah sertifikasi ${entry.name}`}
           >
             {c.editingId === entry.id ? (
               <CertificationForm
@@ -1218,8 +1223,6 @@ function CertificationEditor({
               <EntrySummary
                 title={entry.name}
                 subtitle={entry.issuer}
-                onEdit={() => c.setEditingId(entry.id)}
-                entityLabel={`sertifikasi ${entry.name}`}
                 footer={
                   <CertFileControl
                     expectedUserId={expectedUserId}
@@ -1332,6 +1335,8 @@ function SocialLinkEditor({
             icon="link"
             onDelete={() => c.confirmRemove(entry.id, PLATFORM_LABELS[entry.platform], "tautan")}
             deleteLabel={`Hapus tautan ${PLATFORM_LABELS[entry.platform]}`}
+            onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
+            editLabel={`Ubah tautan ${PLATFORM_LABELS[entry.platform]}`}
           >
             {c.editingId === entry.id ? (
               <SocialLinkForm
@@ -1342,12 +1347,7 @@ function SocialLinkEditor({
                 onCancel={() => c.setEditingId(null)}
               />
             ) : (
-              <EntrySummary
-                title={PLATFORM_LABELS[entry.platform]}
-                subtitle={entry.url}
-                onEdit={() => c.setEditingId(entry.id)}
-                entityLabel={`tautan ${PLATFORM_LABELS[entry.platform]}`}
-              />
+              <EntrySummary title={PLATFORM_LABELS[entry.platform]} subtitle={entry.url} />
             )}
           </EntryPanel>
         ))}

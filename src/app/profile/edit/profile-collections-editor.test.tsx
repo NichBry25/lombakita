@@ -279,3 +279,17 @@ describe("ordering and linking skills", () => {
     });
   });
 });
+
+describe("the actions of a saved profile entry", () => {
+  it("keeps the edit and delete buttons of an entry in one action group", () => {
+    renderEditor();
+
+    const edit = screen.getByRole("button", { name: "Ubah pengalaman Magang Analis" });
+    const trash = screen.getByRole("button", { name: "Hapus pengalaman Magang Analis" });
+
+    const group = edit.closest(".pf-entry-actions");
+    expect(group).not.toBeNull();
+    expect(group?.contains(trash)).toBe(true);
+    expect(group?.parentElement?.classList.contains("pf-entry-row")).toBe(true);
+  });
+});

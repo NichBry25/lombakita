@@ -193,8 +193,8 @@ describe("round 2 phone fixes", () => {
     expectPhoneDeclaration(".search-suggest-actions", /gap:\s*var\(--space-2\);/);
   });
 
-  it(".pf-entry-row .pf-editor-item-main lines the edit button up with the first title line", () => {
-    expectPhoneDeclaration(".pf-entry-row .pf-editor-item-main", /align-items:\s*flex-start;/);
+  it(".pf-entry-row .pf-editor-item-main stacks the text and the footer", () => {
+    expectPhoneDeclaration(".pf-entry-row .pf-editor-item-main", /align-items:\s*stretch;/);
   });
 
   it(".ui-page-section-heading lines its controls up with the first heading line", () => {

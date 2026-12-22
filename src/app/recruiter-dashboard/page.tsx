@@ -1,14 +1,6 @@
-import Link from "next/link";
 import { HostStatusCard } from "@/components/host/host-status-card";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
-import {
-  ButtonLink,
-  Card,
-  EmptyState,
-  IconButtonLink,
-  PageHeader,
-  PageSection,
-} from "@/components/ui";
+import { EmptyState, IconButtonLink, LinkCard, PageHeader, PageSection } from "@/components/ui";
 import { daysFromToday } from "@/app/candidate-dashboard/dashboard-dates";
 import {
   DeadlineTimeline,
@@ -60,32 +52,25 @@ function HostSummary({
 }
 
 function InstitutionCard({ institution }: { institution: UserInstitutionMembership }) {
+  const href = institution.isSuspended
+    ? `/institution/${institution.slug}`
+    : `/institution/${institution.slug}/competitions`;
   return (
-    <Card as="li" className="saved-card">
-      <InstitutionLogoTile logoUrl={institution.logoUrl} />
-      <span className="saved-card-text">
-        <Link className="record-row-title" href={`/institution/${institution.slug}`}>
-          {institution.displayName}
-        </Link>
-        <span className="record-meta">
-          {institution.isOwner ? "Pemilik" : "Staf"} · {institution.staffCount} anggota
-        </span>
-        {institution.isSuspended ? (
-          <span className="status-badge" data-status="closed">
-            Ditangguhkan
-          </span>
-        ) : (
-          <ButtonLink
-            href={`/institution/${institution.slug}/competitions`}
-            variant="link"
-            size="sm"
-            aria-label={`Kelola lomba ${institution.displayName}`}
-          >
-            Kelola lomba
-          </ButtonLink>
-        )}
+    <LinkCard
+      as="li"
+      href={href}
+      title={institution.displayName}
+      leading={<InstitutionLogoTile logoUrl={institution.logoUrl} />}
+    >
+      <span className="record-meta">
+        {institution.isOwner ? "Pemilik" : "Staf"} · {institution.staffCount} anggota
       </span>
-    </Card>
+      {institution.isSuspended ? (
+        <span className="status-badge" data-status="closed">
+          Ditangguhkan
+        </span>
+      ) : null}
+    </LinkCard>
   );
 }
 
