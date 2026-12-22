@@ -89,6 +89,17 @@ describe("replacing a stored resume", () => {
   });
 });
 
+describe("the stored resume row", () => {
+  it("puts the file name and the view action in the same file row", () => {
+    renderSection({ ...STORED_RESUME, downloadUrl: "https://r2.example/cv" });
+
+    const viewLink = screen.getByRole("link", { name: "Lihat" });
+    const row = viewLink.closest(".file-row");
+    expect(row?.querySelector(".file-row-name")?.textContent).toBe("cv-lama.pdf");
+    expect(row?.querySelector(".file-row-actions")?.contains(viewLink)).toBe(true);
+  });
+});
+
 describe("the first resume", () => {
   it("uploads at once without a pop-up", async () => {
     mocks.uploadProfileFile.mockResolvedValue({ ok: true });

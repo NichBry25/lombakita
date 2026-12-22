@@ -332,42 +332,48 @@ export function OrganiserDocumentRequestPanel({
                 {request.files.length > 0 ? (
                   <ul className="document-request-files">
                     {request.files.map((file) => (
-                      <li key={file.id}>
-                        <Icon name="file" size="sm" aria-hidden="true" />
-                        <span className="document-request-file-name">{file.originalFileName}</span>
-                        <span className="record-meta">
-                          {formatFileSize(file.fileSizeBytes)}
-                          {file.uploaderName !== null
-                            ? ` · Diunggah oleh ${file.uploaderName}`
-                            : null}
+                      <li key={file.id} className="file-row">
+                        <span className="file-row-tile" aria-hidden="true">
+                          <Icon name="file" />
                         </span>
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          aria-label={`Lihat ${file.originalFileName}`}
-                          leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
-                          onClick={() => void openFile(request.id, file.id, "inline")}
-                        >
-                          Lihat
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          aria-label={`Unduh ${file.originalFileName}`}
-                          leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
-                          onClick={() => void openFile(request.id, file.id, "attachment")}
-                        >
-                          Unduh
-                        </Button>
+                        <div className="file-row-text">
+                          <p className="file-row-name">{file.originalFileName}</p>
+                          <div className="file-row-actions">
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              aria-label={`Lihat ${file.originalFileName}`}
+                              leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                              onClick={() => void openFile(request.id, file.id, "inline")}
+                            >
+                              Lihat
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              aria-label={`Unduh ${file.originalFileName}`}
+                              leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
+                              onClick={() => void openFile(request.id, file.id, "attachment")}
+                            >
+                              Unduh
+                            </Button>
+                            <span className="record-meta">
+                              {formatFileSize(file.fileSizeBytes)}
+                              {file.uploaderName !== null
+                                ? ` · Diunggah oleh ${file.uploaderName}`
+                                : null}
+                            </span>
+                          </div>
+                        </div>
                       </li>
                     ))}
                   </ul>
                 ) : null}
 
                 {isOpen(request.status) ? (
-                  <div className="record-actions">
+                  <div className="record-actions document-request-actions">
                     <Button
                       type="button"
                       loading={pendingRequestId === request.id}

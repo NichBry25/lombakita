@@ -89,4 +89,17 @@ describe("the list of my reposts", () => {
     expect(markup).not.toContain('aria-label="Lihat alasan ');
     expect(markup).toContain("Lomba Diturunkan Alasan Kosong");
   });
+
+  it("offers Repost baru as an icon button on a phone", async () => {
+    mocks.listMyManualReposts.mockResolvedValue([]);
+
+    const html = await renderPage();
+
+    const phoneAction = html.match(
+      /<div class="page-heading-icon-action page-heading-icon-action-phone">([\s\S]*?)<\/div>/,
+    )?.[1];
+    expect(phoneAction).toContain('href="/repost/baru?dari=daftar"');
+    expect(phoneAction).toContain("Repost baru");
+    expect(html).toMatch(/class="page-heading-text-action page-heading-text-action-desktop"/);
+  });
 });

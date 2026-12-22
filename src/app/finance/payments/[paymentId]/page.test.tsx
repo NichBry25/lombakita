@@ -17,7 +17,9 @@ vi.mock("@/server/finance/dispute-view", () => ({
   loadDisputeLedgerState: mocks.loadDisputeLedgerState,
   loadDisputePaymentDetail: mocks.loadDisputePaymentDetail,
 }));
-vi.mock("./dispute-proof-file-button", () => ({ DisputeProofFileButton: () => null }));
+vi.mock("./dispute-proof-file-button", () => ({
+  DisputeProofFileButton: () => <button type="button">Lihat bukti transfer</button>,
+}));
 
 import FinanceDisputePaymentDetailPage from "./page";
 
@@ -97,6 +99,17 @@ describe("the current proof card of the finance payment page", () => {
     const sentTime = renderToStaticMarkup(<ShortDateWithTime value={SENT_AT} />);
     expect(card).toContain("Percobaan ke-3");
     expect(card).toContain(`<dt>Dikirim</dt><dd>${sentTime}</dd>`);
+  });
+
+  it("puts the file name and the view action in the same file row", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({}));
+
+    const card = currentProofCardOf(await renderPage());
+
+    expect(card).toMatch(/class="file-row-name">bukti3\.jpg<\/p>/);
+    expect(card).toMatch(
+      /class="file-row-actions"><button type="button">Lihat bukti transfer<\/button>/,
+    );
   });
 
   it("numbers a first attempt as the first", async () => {

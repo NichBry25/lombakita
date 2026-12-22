@@ -315,20 +315,26 @@ export const SubmissionShell = ({
         <dl className="submission-summary">
           <div>
             <dt>Nama berkas</dt>
-            <dd className="submission-summary-file">
-              <Icon name="file" size="sm" aria-hidden="true" />
-              <span className="submission-summary-file-name">{submission.fileName}</span>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                loading={openingFile}
-                aria-label={`Lihat berkas ${submission.fileName}`}
-                leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
-                onClick={() => void openOwnFile()}
-              >
-                Lihat
-              </Button>
+            <dd className="file-row">
+              <span className="file-row-tile" aria-hidden="true">
+                <Icon name="file" />
+              </span>
+              <div className="file-row-text">
+                <p className="file-row-name">{submission.fileName}</p>
+                <div className="file-row-actions">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    loading={openingFile}
+                    aria-label={`Lihat berkas ${submission.fileName}`}
+                    leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                    onClick={() => void openOwnFile()}
+                  >
+                    Lihat
+                  </Button>
+                </div>
+              </div>
             </dd>
           </div>
           <div>

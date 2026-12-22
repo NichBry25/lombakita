@@ -138,6 +138,9 @@ export function CroppedImageUpload({
           onClick={() => inputRef.current?.click()}
         >
           {preview}
+          <span className="pf-media-pick-badge" aria-hidden="true">
+            <Icon name="edit" size="sm" />
+          </span>
         </button>
         {currentUrl && (
           <div className="pf-media-icon-actions">

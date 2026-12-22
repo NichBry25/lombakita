@@ -235,6 +235,15 @@ describe("the organizer participants page exports", () => {
     expect(mockAssertInstitutionNotSuspended).toHaveBeenCalledExactlyOnceWith("inst-1", DB);
   });
 
+  it("names the export links Ekspor for screen readers", async () => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+
+    const html = await renderPage();
+
+    expect(html).toContain('<nav class="participant-summary-exports" aria-label="Ekspor">');
+    expect(html).not.toContain("<span>Ekspor</span>");
+  });
+
   it("keeps the three exports while the workspace is not suspended", async () => {
     mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
 

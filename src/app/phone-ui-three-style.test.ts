@@ -296,7 +296,7 @@ describe("the paging, footer and empty list styles on a phone (steps 3 to 5)", (
   it(".registration-table-paging > .pagination keeps the page buttons outside the pill", () => {
     const body = lastPhoneRuleBody(".registration-table-paging > .pagination");
 
-    expect(declarationOf(body, "order")).toBe("3");
+    expect(declarationOf(body, "order")).toBe("0");
     expect(declarationOf(body, "flex")).toBe("1 0 100%");
   });
 
