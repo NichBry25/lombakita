@@ -8301,7 +8301,7 @@ input.form-input[type="file"]::file-selector-button {
      wrap at. */
   overflow-wrap: anywhere;
   color: var(--color-ink-soft);
-  font-size: var(--text-body-sm);
+  font-size: var(--text-meta);
 }
 
 .pf-entry-meta {
@@ -10478,6 +10478,10 @@ input.form-input[type="file"]::file-selector-button {
   outline-offset: var(--focus-offset);
 }
 
+.pf-media-pick-badge {
+  display: none;
+}
+
 .pf-media-cover > .pf-media-icon-actions {
   position: absolute;
   inset-block-start: var(--space-4);
@@ -10579,12 +10583,18 @@ input.form-input[type="file"]::file-selector-button {
 .pf-entry-text {
   display: grid;
   flex: 1;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: var(--space-0);
 }
 
 .pf-entry-row .pf-editor-item-main {
   gap: var(--space-4);
+}
+
+.pf-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .pf-entry-new {
@@ -10777,7 +10787,7 @@ input.form-input[type="file"]::file-selector-button {
 .profile-entry-text {
   display: grid;
   flex: 1;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: var(--space-0);
 }
 
@@ -15844,9 +15854,11 @@ input.form-input[type="file"]::file-selector-button {
     content: "";
   }
 
+  /* The page group comes first, centred as one group, and the pill sits under it. */
   .registration-table-paging > .pagination {
-    order: 3;
+    order: 0;
     flex: 1 0 100%;
+    justify-content: center;
   }
 
   /* Dibatalkan and Riwayat share the row under the pill, one at each end. */
@@ -16477,9 +16489,50 @@ time {
     gap: var(--space-2);
   }
 
-  /* The edit button of an entry lines up with the first line of a wrapped title. */
-  .pf-entry-row .pf-editor-item-main {
+  /* A camera-style badge on the photo and the banner says a tap uploads. */
+  .pf-media-pick {
+    position: relative;
+  }
+
+  .pf-media-pick-badge {
+    position: absolute;
+    inset-block-end: var(--space-2);
+    inset-inline-end: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    border: var(--border-thin) solid var(--color-line);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* The edit and delete buttons of an entry sit together at the row's end, centred on the title's
+     first line. The certificate footer drops under the text at the text column's full width. */
+  .pf-entry-row {
     align-items: flex-start;
+  }
+
+  .pf-entry-row .pf-editor-item-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .pf-entry-row .pf-cert-file {
+    justify-items: start;
+  }
+
+  .pf-entry-row .pf-cert-file-actions {
+    justify-content: flex-start;
+  }
+
+  .pf-entry-actions {
+    align-self: flex-start;
+    margin-block-start: calc((1lh - var(--space-9)) / 2);
   }
 
   /* A section heading's first line is centred on the 44px control row, and the controls after it

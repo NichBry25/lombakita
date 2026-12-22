@@ -206,21 +206,30 @@ describe("the organizer dashboard", () => {
   });
 
   describe("Institusi Anda", () => {
-    it("shows each institution with its role, members and a link to its lomba", async () => {
+    it("shows each institution with its role and members, and no separate Kelola lomba button", async () => {
       const html = await renderDashboard();
 
-      expect(linkHolding(html, "Seed Academy")).toContain('href="/institution/seed-academy"');
+      expect(linkHolding(html, "Seed Academy")).toBeDefined();
       expect(textOf(html)).toContain("Pemilik · 3 anggota");
-      const manage = linkHolding(html, "Kelola lomba");
-      expect(manage).toContain('href="/institution/seed-academy/competitions"');
-      expect(manage).toContain('aria-label="Kelola lomba Seed Academy"');
+      expect(textOf(html)).not.toContain("Kelola lomba");
     });
 
-    it("marks a suspended institution and gives it no link to its lomba", async () => {
+    it("opens the institution competitions from the whole Institusi Anda card", async () => {
+      const html = await renderDashboard();
+
+      const card = linkHolding(html, "Seed Academy");
+      expect(card).toContain('href="/institution/seed-academy/competitions"');
+      const toCompetitions = html.match(/href="\/institution\/seed-academy\/competitions"/g) ?? [];
+      expect(toCompetitions).toHaveLength(1);
+      expect(html).toContain("ui-link-card-chevron");
+    });
+
+    it("marks a suspended institution and links its card to the institution page", async () => {
       const html = await renderDashboard({ institutions: [{ ...INSTITUTION, isSuspended: true }] });
 
       expect(html).toContain("Ditangguhkan");
-      expect(linkHolding(html, "Kelola lomba")).toBeUndefined();
+      expect(linkHolding(html, "Seed Academy")).toContain('href="/institution/seed-academy"');
+      expect(html).not.toContain("/institution/seed-academy/competitions");
     });
 
     it("offers Buat institusi once, as an icon button at the heading", async () => {
