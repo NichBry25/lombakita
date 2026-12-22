@@ -82,10 +82,10 @@ export default async function FinanceHeldPaymentsPage({
           proofCount > 0 || allBarred > 0 ? (
             <>
               {proofCount > 0 ? (
-                <span className="status-badge data-text ops-payment-count">{`${proofCount} bukti transfer`}</span>
+                <span className="status-badge data-text">{`${proofCount} bukti transfer`}</span>
               ) : null}
               {allBarred > 0 ? (
-                <span className="status-badge data-text ops-payment-count">{`${allBarred} peserta terhalang`}</span>
+                <span className="status-badge data-text">{`${allBarred} peserta terhalang`}</span>
               ) : null}
             </>
           ) : null

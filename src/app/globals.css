@@ -2309,16 +2309,26 @@ a.ui-table-link,
     overflow-wrap: anywhere;
   }
 
-  .ui-table-frame[data-stacked="true"] td:not([data-kind="name"], [data-kind="control"]) {
+  /* A value cell reads "Label: value" on one line. The selector repeats the chain of the display
+     rule above so it is at least as specific and wins. */
+  .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:not([data-kind="name"], [data-kind="control"]) {
     order: 2;
     flex: 1 1 100%;
-    display: grid;
-    grid-template-columns: calc(var(--space-12) * 2) minmax(0, 1fr);
-    gap: var(--space-3);
+    display: block;
   }
 
-  .ui-table-frame[data-stacked="true"] td:not([data-kind="name"], [data-kind="control"])::before {
-    content: attr(data-label);
+  .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:not([data-kind="name"], [data-kind="control"])::before {
+    content: attr(data-label) ": ";
     color: var(--color-ink-soft);
   }
 
@@ -14727,14 +14737,6 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-link-card-title);
 }
 
-.ops-payment-count {
-  --pill-pad-start: var(--space-4);
-
-  height: var(--space-9);
-  padding-inline-end: var(--space-4);
-  font-size: var(--text-body);
-}
-
 /* One blocked competition per group, set apart from the next by a line. */
 .ops-payment-groups {
   display: grid;
@@ -15353,10 +15355,10 @@ input.form-input[type="file"]::file-selector-button {
     padding-block: var(--space-10);
   }
 
-  /* On a phone the pop-up sits at the bottom, within reach of the thumb, 16px from each edge plus
-     the safe area. */
+  /* On a phone the pop-up stays centred as on desktop, kept 16px from each edge plus the safe
+     area. The full-height drawer keeps its own zero padding through its data-height rule. */
   .modal-backdrop {
-    align-items: flex-end;
+    align-items: center;
     padding: var(--modal-margin-phone);
     padding-block-start: calc(var(--modal-margin-phone) + env(safe-area-inset-top));
     padding-block-end: calc(var(--modal-margin-phone) + env(safe-area-inset-bottom));
@@ -15429,7 +15431,6 @@ input.form-input[type="file"]::file-selector-button {
 
   .auth-page {
     grid-template-columns: minmax(0, 1fr);
-    align-content: start;
     padding: var(--space-8) var(--page-padding-mobile) var(--space-8);
   }
 
@@ -16097,5 +16098,126 @@ time {
     > tbody
     > tr:not([data-band-row]):has(.ui-table-link:active) {
     background: var(--color-link-card-pressed);
+  }
+}
+
+/* Phone: tap labels stay inside the screen, toasts fit their text, info icons sit on the first line
+   of the text beside them, and a heading's action sits on the heading's row (ui-preferences
+   section 16). */
+@media (max-width: 640px) {
+  .ui-icon-button[data-tooltip]::after {
+    inline-size: max-content;
+    max-inline-size: calc(100vw - 2 * var(--page-padding-mobile));
+    white-space: normal;
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-align]::after {
+    transform: translateX(0) scale(0);
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-align="start"]::after {
+    inset-inline-start: var(--space-0);
+    inset-inline-end: auto;
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-align="end"]::after {
+    inset-inline-start: auto;
+    inset-inline-end: var(--space-0);
+  }
+
+  .ui-icon-button[data-tooltip][data-tooltip-shown="true"][data-tooltip-align]::after {
+    transform: translateX(0) scale(1);
+  }
+
+  .toast-region {
+    align-items: center;
+  }
+
+  .toast-item {
+    max-inline-size: 100%;
+    padding: var(--space-3) var(--notice-close-reserve) var(--space-3) var(--space-3);
+  }
+
+  /* The hint is one line of the text beside it tall, so the icon centred in it lines up with the
+     middle of that line. Each row names the line of its own text, and a row that is itself the
+     heading uses the hint's own line. */
+  .form-label-row {
+    --hint-line: calc(var(--text-body-sm) * var(--leading-heading));
+  }
+
+  .form-label-row:has(> .section-title) {
+    --hint-line: calc(var(--text-section-title) * var(--leading-heading));
+  }
+
+  .section-heading .form-label-row:has(> h2) {
+    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
+  }
+
+  :is(h1, h2, h3).form-label-row,
+  .heading-with-hint {
+    --hint-line: 1lh;
+  }
+
+  .page-card-head {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .section-heading {
+    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
+  }
+
+  .form-label-row > .info-hint,
+  .heading-with-hint > .info-hint,
+  .page-card-head > .info-hint,
+  .section-heading > .info-hint {
+    align-items: center;
+    block-size: var(--hint-line);
+    margin-block: var(--space-0);
+  }
+
+  /* A heading row that ends in an action keeps it at the end, centred on the heading's first
+     line. */
+  .section-heading:has(> :last-child:is(.ui-icon-button, .status-badge, .cabang-card-actions)) {
+    align-items: flex-start;
+    flex-direction: row;
+    flex-wrap: nowrap;
+  }
+
+  .section-heading:has(> :last-child:is(.ui-icon-button, .status-badge, .cabang-card-actions))
+    > :first-child {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .section-heading > .ui-icon-button:last-child,
+  .section-heading > .cabang-card-actions:last-child {
+    flex: none;
+    margin-block: calc((var(--hint-line) - var(--space-9)) / 2);
+  }
+
+  .section-heading > .status-badge:last-child {
+    flex: none;
+    margin-block: calc((var(--hint-line) - var(--pill-height)) / 2);
+  }
+
+  /* An icon button on a heading row is one size, as in the profile editor: drawn at 36px with a
+     16px glyph, its 44px press area kept as an invisible band. */
+  .section-heading > .ui-icon-button,
+  .page-card-head > .ui-icon-button,
+  .cabang-card-actions > .ui-icon-button {
+    --icon-button-box: var(--space-9);
+    --icon-button-glyph: var(--space-4);
+  }
+
+  .section-heading > .ui-icon-button::before,
+  .page-card-head > .ui-icon-button::before,
+  .cabang-card-actions > .ui-icon-button::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+    transform: translate(-50%, -50%);
   }
 }

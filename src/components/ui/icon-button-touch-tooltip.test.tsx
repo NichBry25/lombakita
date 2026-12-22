@@ -71,6 +71,28 @@ describe("the icon button tooltip on a touch screen", () => {
     expect(button.hasAttribute(SHOWN)).toBe(false);
   });
 
+  it("opens the tap label towards the left when the button is in the right third of the screen", () => {
+    window.innerWidth = 390;
+    renderIconButton();
+    const button = screen.getByRole("button", { name: "Urutkan" });
+    button.getBoundingClientRect = () => new DOMRect(330, 100, 44, 44);
+
+    pointerUp(button, "touch");
+
+    expect(button.getAttribute("data-tooltip-align")).toBe("end");
+  });
+
+  it("opens the tap label towards the right when the button is in the left third of the screen", () => {
+    window.innerWidth = 390;
+    renderIconButton();
+    const button = screen.getByRole("button", { name: "Urutkan" });
+    button.getBoundingClientRect = () => new DOMRect(16, 100, 44, 44);
+
+    pointerUp(button, "touch");
+
+    expect(button.getAttribute("data-tooltip-align")).toBe("start");
+  });
+
   it("shows the tooltip of an IconButtonLink after a touch tap", () => {
     render(<IconButtonLink label="Urutkan" href="/x" icon="arrow-up-down" variant="plain" />);
     const link = screen.getByRole("link", { name: "Urutkan" });

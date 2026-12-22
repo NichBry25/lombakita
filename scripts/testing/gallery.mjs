@@ -334,25 +334,77 @@ const writeShotFile = (file, png) => {
   writeFileSync(file, png);
 };
 
+const TOAST_SELECTOR = ".toast-region";
+
+const fullPageHeightOf = (page) => page.evaluate(() => document.documentElement.scrollHeight);
+
+// A toast sits 16px above the bottom of the screen on a real phone. In a stretched viewport the
+// bottom is the end of the page, so the region is pinned to the place the first screen shows it.
+const pinToastToFirstScreen = (page, top) =>
+  page.evaluate(
+    ({ selector, pinnedTop }) => {
+      const region = document.querySelector(selector);
+      region.style.setProperty("inset-block-start", `${pinnedTop}px`, "important");
+      region.style.setProperty("inset-block-end", "auto", "important");
+    },
+    { selector: TOAST_SELECTOR, pinnedTop: top },
+  );
+
+const releaseToastPin = (page) =>
+  page.evaluate((selector) => {
+    const region = document.querySelector(selector);
+    region?.style.removeProperty("inset-block-start");
+    region?.style.removeProperty("inset-block-end");
+  }, TOAST_SELECTOR);
+
+// A first-screen picture of the open toast at the real viewport size, taken before the viewport is
+// stretched, and the top of the toast region in that screen. Null when no toast is open.
+const firstScreenToastOf = async (page) => {
+  const region = page.locator(TOAST_SELECTOR);
+  if ((await region.locator(".toast-item").count()) === 0) {
+    return null;
+  }
+  const top = await region.evaluate((element) => element.getBoundingClientRect().top);
+  const png = await page.screenshot({ animations: "disabled" });
+  return { png, top };
+};
+
 // A full-page capture keeps the viewport the page was laid out in, so a sticky bottom bar is drawn
 // where the first screen ended and covers whatever sits there. The viewport is stretched to the
 // whole page for the capture, so the bar lands at the end where a reader who scrolled down sees it.
+// Stretching can reflow a page (a block sized to the screen grows with it), so the height is
+// measured again after the resize and the viewport follows it once. An open toast is pinned to the
+// place the first screen shows it and is also returned as its own first-screen picture.
 const stretchedFullPageShot = async (page, size) => {
-  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  const toast = await firstScreenToastOf(page);
+  const pageHeight = await fullPageHeightOf(page);
   if (pageHeight <= size.height) {
-    return page.screenshot({ fullPage: true, animations: "disabled" });
+    const png = await page.screenshot({ fullPage: true, animations: "disabled" });
+    return { png, toastPng: toast?.png ?? null };
   }
   await page.setViewportSize({ width: size.width, height: pageHeight });
   try {
-    return await page.screenshot({ fullPage: true, animations: "disabled" });
+    const stretchedHeight = await fullPageHeightOf(page);
+    if (stretchedHeight !== pageHeight) {
+      await page.setViewportSize({ width: size.width, height: stretchedHeight });
+    }
+    if (toast) {
+      await pinToastToFirstScreen(page, toast.top);
+    }
+    const png = await page.screenshot({ fullPage: true, animations: "disabled" });
+    return { png, toastPng: toast?.png ?? null };
   } finally {
+    if (toast) {
+      await releaseToastPin(page);
+    }
     await page.setViewportSize({ width: size.width, height: size.height });
   }
 };
 
 const takeShot = async (page, p, theme, size, kinds, kept) => {
-  const png = await stretchedFullPageShot(page, size);
+  const { png, toastPng } = await stretchedFullPageShot(page, size);
   const file = fileOf(p, theme, size);
+  const toastFile = file.replace(/\.png$/, "__toast.png");
   let record = null;
 
   if (kinds.main) {
@@ -370,8 +422,14 @@ const takeShot = async (page, p, theme, size, kinds, kept) => {
       record = { file, size: sizeLabel(size), theme, hash, sameAs: null };
     }
   }
+  if (toastPng && kinds.main) {
+    writeShotFile(`${OUT}/${toastFile}`, toastPng);
+  }
   if (kinds.startHere) {
     writeShotFile(`${OUT}/${START_HERE_DIR}/${file}`, png);
+    if (toastPng) {
+      writeShotFile(`${OUT}/${START_HERE_DIR}/${toastFile}`, toastPng);
+    }
   }
   return { record, startHere: kinds.startHere ? { file, size: sizeLabel(size), theme } : null };
 };
