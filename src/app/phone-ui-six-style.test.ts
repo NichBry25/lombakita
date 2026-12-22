@@ -86,6 +86,8 @@ const declarationOf = (body: string, property: string): string | null => {
 
 const HEAD_WITH_ACTION = ".page-card-head:has(> .page-card-head-action):not(.payment-proof-head)";
 const HEAD_ACTION = ".page-card-head:not(.payment-proof-head) > .page-card-head-action";
+const PILL_HEAD =
+  ".page-card-head:has(> .page-card-head-action > .status-badge:only-child):not(.payment-proof-head)";
 const CENTRED_EMPTY = '.empty-state[data-size="compact"][data-centred="true"]';
 
 describe("the link card chevron on a phone", () => {
@@ -156,6 +158,30 @@ describe("a card heading with an action on a phone", () => {
     expect(declarationOf(body, "margin-block")).toBe(
       "calc((var(--hint-line) - var(--pill-height)) / 2)",
     );
+  });
+
+  it(`${PILL_HEAD} is a wrapping flex row`, () => {
+    const body = lastPhoneRuleBody(PILL_HEAD);
+
+    expect(declarationOf(body, "display")).toBe("flex");
+    expect(declarationOf(body, "flex-wrap")).toBe("wrap");
+  });
+
+  it(`${PILL_HEAD} > h2 never shrinks below its longest word`, () => {
+    expect(declarationOf(lastPhoneRuleBody(`${PILL_HEAD} > h2`), "flex")).toBe("1 1 min-content");
+  });
+
+  it(`${PILL_HEAD} > .page-card-head-action keeps the pill's own width`, () => {
+    const body = lastPhoneRuleBody(`${PILL_HEAD} > .page-card-head-action`);
+
+    expect(declarationOf(body, "flex")).toBe("none");
+  });
+
+  it(`${PILL_HEAD} > .page-card-head-note keeps the row under the heading`, () => {
+    const body = lastPhoneRuleBody(`${PILL_HEAD} > .page-card-head-note`);
+
+    expect(declarationOf(body, "order")).toBe("3");
+    expect(declarationOf(body, "flex")).toBe("0 0 100%");
   });
 
   it(`${HEAD_ACTION} holding three or more actions drops to its own row`, () => {
