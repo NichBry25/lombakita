@@ -26,7 +26,10 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
 
   return (
     <div className="admin-shell">
-      <nav className="admin-nav glass-chrome" aria-label="Navigasi Finance Operations">
+      <nav
+        className="admin-nav admin-nav-picker-only glass-chrome"
+        aria-label="Navigasi Finance Operations"
+      >
         <Link href="/finance" className="admin-nav-brand">
           Finance Operations
           <LinkPendingSlot />

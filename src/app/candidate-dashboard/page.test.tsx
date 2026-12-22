@@ -11,6 +11,8 @@ const {
   mockListTeam,
   mockListSaved,
   mockRedirect,
+  mockGetCandidateProfile,
+  mockReadAccountNameByUserId,
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockGetUnverifiedRoles: vi.fn(),
@@ -18,6 +20,8 @@ const {
   mockListTeam: vi.fn(),
   mockListSaved: vi.fn(),
   mockRedirect: vi.fn(),
+  mockGetCandidateProfile: vi.fn().mockResolvedValue({ fullName: "Bela Rahma" }),
+  mockReadAccountNameByUserId: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
@@ -69,7 +73,10 @@ vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSaved,
 }));
 vi.mock("@/server/candidate/candidate-profile-service", () => ({
-  getCandidateProfile: vi.fn().mockResolvedValue({ fullName: "Bela Rahma" }),
+  getCandidateProfile: mockGetCandidateProfile,
+}));
+vi.mock("@/server/user-profile/profile-service", () => ({
+  readAccountNameByUserId: mockReadAccountNameByUserId,
 }));
 
 import CandidateDashboardPage from "@/app/candidate-dashboard/page";
@@ -201,6 +208,37 @@ describe("Step 9 & 10 — Session guard redirects", () => {
 
     await expect(CandidateDashboardPage()).rejects.toThrow("NEXT_REDIRECT");
     expect(mockRedirect).toHaveBeenCalledWith("/auth/verify-role?as=candidate");
+  });
+});
+
+describe("The greeting name", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("greets with the account name when there is no profile name and no session name", async () => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue([]);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+    mockGetCandidateProfile.mockResolvedValueOnce(null);
+    mockReadAccountNameByUserId.mockResolvedValueOnce("Dewi Lestari");
+
+    const html = renderToStaticMarkup(await CandidateDashboardPage());
+
+    expect(mockReadAccountNameByUserId).toHaveBeenCalledWith("u_candidate");
+    expect(html).toContain("Halo, Dewi.");
+  });
+
+  it("greets with the profile name and does not read the account", async () => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue([]);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+    mockGetCandidateProfile.mockResolvedValueOnce({ fullName: "Bela Rahma" });
+
+    const html = renderToStaticMarkup(await CandidateDashboardPage());
+
+    expect(mockReadAccountNameByUserId).not.toHaveBeenCalled();
+    expect(html).toContain("Halo, Bela.");
   });
 });
 

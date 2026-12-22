@@ -45,6 +45,6 @@ describe("the admin layout", () => {
   it("marks the nav as Platform Operations so a phone can hide the brand words", async () => {
     const html = renderToStaticMarkup(await AdminLayout({ children: null }));
 
-    expect(html).toMatch(/<nav class="admin-nav admin-nav-platform /);
+    expect(html).toMatch(/<nav class="admin-nav admin-nav-picker-only /);
   });
 });

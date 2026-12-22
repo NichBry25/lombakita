@@ -150,6 +150,20 @@ export const getPublicProfile = async (
   return response;
 };
 
+export const readAccountNameByUserId = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<string | null> => {
+  const [row] = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  const name = row?.name?.trim();
+  return name ? name : null;
+};
+
 export const isUsernameOwnedBy = async (
   username: string,
   userId: string,

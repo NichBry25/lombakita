@@ -7,6 +7,7 @@ const {
   mockReadHostStatusForAccount,
   mockReadHostDashboard,
   mockGetCandidateProfile,
+  mockReadAccountNameByUserId,
   mockHostStatusCard,
   mockLombaTable,
   mockHostTaskList,
@@ -15,6 +16,7 @@ const {
   mockReadHostStatusForAccount: vi.fn(),
   mockReadHostDashboard: vi.fn(),
   mockGetCandidateProfile: vi.fn(),
+  mockReadAccountNameByUserId: vi.fn(),
   mockHostStatusCard: vi.fn<(props: unknown) => null>(() => null),
   mockLombaTable: vi.fn<(props: unknown) => null>(() => null),
   mockHostTaskList: vi.fn<(props: unknown) => null>(() => null),
@@ -27,6 +29,9 @@ vi.mock("@/server/auth/page-guard", () => ({
 }));
 vi.mock("@/server/candidate/candidate-profile-service", () => ({
   getCandidateProfile: mockGetCandidateProfile,
+}));
+vi.mock("@/server/user-profile/profile-service", () => ({
+  readAccountNameByUserId: mockReadAccountNameByUserId,
 }));
 vi.mock("@/server/host-trust/host-check-service", () => ({
   readHostStatusForAccount: mockReadHostStatusForAccount,
@@ -42,6 +47,7 @@ vi.mock("@/app/candidate-dashboard/deadline-timeline", () => ({
 }));
 
 import RecruiterDashboardPage from "@/app/recruiter-dashboard/page";
+import { requireRolePage } from "@/server/auth/page-guard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysFromNow = (days: number): Date => new Date(Date.now() + days * DAY_MS);
@@ -140,6 +146,22 @@ describe("the organizer dashboard", () => {
 
     expect(mockGetCandidateProfile).toHaveBeenCalledWith("user_host");
     expect(html).toContain("Halo, Akun.");
+  });
+
+  it("greets with the account name when there is no profile name and no session name", async () => {
+    vi.mocked(requireRolePage).mockResolvedValueOnce({ user: { id: "user_host" } } as never);
+    mockReadAccountNameByUserId.mockResolvedValueOnce("Dewi Lestari");
+
+    const html = await renderDashboard({ profile: null });
+
+    expect(mockReadAccountNameByUserId).toHaveBeenCalledWith("user_host");
+    expect(html).toContain("Halo, Dewi.");
+  });
+
+  it("does not read the account name when the session has one", async () => {
+    await renderDashboard({ profile: null });
+
+    expect(mockReadAccountNameByUserId).not.toHaveBeenCalled();
   });
 
   it("says there is no deadline in two weeks when the nearest one is later", async () => {

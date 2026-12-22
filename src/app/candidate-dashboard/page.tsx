@@ -10,7 +10,7 @@ import {
   PageSection,
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
-import { firstNameOf } from "@/lib/text/first-name";
+import { greetingFirstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import {
@@ -29,6 +29,7 @@ import {
   type SavedCompetitionItem,
 } from "@/server/saved-competitions/saved-competition-service";
 import { isSubmissionWindowOpen } from "@/server/submissions/submission-core";
+import { readAccountNameByUserId } from "@/server/user-profile/profile-service";
 import { countdownLabelOf, daysFromToday, isNearDeadline } from "./dashboard-dates";
 import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
 import { NearestDeadline } from "./nearest-deadline";
@@ -257,7 +258,9 @@ export default async function CandidateDashboardPage() {
     date: deadline.date.toISOString(),
     title: deadlineTitleOf(deadline),
   }));
-  const firstName = firstNameOf(profile?.fullName ?? session.user.name);
+  const firstName = await greetingFirstNameOf(profile?.fullName, session.user.name, () =>
+    readAccountNameByUserId(session.user.id),
+  );
 
   return (
     <main className="page-shell app-page candidate-dashboard">

@@ -556,8 +556,10 @@ describe("the search and the order of the list", () => {
     await waitFor(() =>
       expect(listUrls()).toContain("/api/admin/institutions?page=1&sort=name&slug=komunitas-lama"),
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "1 institusi untuk “Komunitas Lama”Tampilkan semua",
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "1 institusi untuk “Komunitas Lama”Tampilkan semua",
+      ),
     );
   });
 });

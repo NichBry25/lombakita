@@ -7,13 +7,14 @@ import {
   type TimelineDeadline,
 } from "@/app/candidate-dashboard/deadline-timeline";
 import { NearestDeadline } from "@/app/candidate-dashboard/nearest-deadline";
-import { firstNameOf } from "@/lib/text/first-name";
+import { greetingFirstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import type { UpcomingDeadline } from "@/server/candidate-registrations/deadline-utils";
 import { readHostDashboard } from "@/server/host-dashboard/host-dashboard-service";
 import { readHostStatusForAccount } from "@/server/host-trust/host-check-service";
 import type { UserInstitutionMembership } from "@/server/institution-workspace/institution-service";
+import { readAccountNameByUserId } from "@/server/user-profile/profile-service";
 import { hostDeadlinesOf, hostTasksOf, lombaRowsOf } from "./host-dashboard-view";
 import { HostTaskList } from "./host-task-list";
 import { LombaTable } from "./lomba-table";
@@ -94,7 +95,9 @@ export default async function RecruiterDashboardPage() {
     date: deadline.date.toISOString(),
     title: deadline.competitionTitle,
   }));
-  const firstName = firstNameOf(profile?.fullName ?? session.user.name);
+  const firstName = await greetingFirstNameOf(profile?.fullName, session.user.name, () =>
+    readAccountNameByUserId(session.user.id),
+  );
 
   return (
     <main className="page-shell app-page recruiter-dashboard">

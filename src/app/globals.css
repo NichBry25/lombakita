@@ -16817,7 +16817,7 @@ time {
 }
 
 @media (max-width: 640px) {
-  .admin-nav-platform .admin-nav-brand {
+  .admin-nav-picker-only .admin-nav-brand {
     display: none;
   }
 
