@@ -46,4 +46,10 @@ describe("the finance layout", () => {
     expect(heldAt).toBeGreaterThan(disputeAt);
     expect(feeRulesAt).toBeGreaterThan(heldAt);
   });
+
+  it("marks the nav so a phone can hide the brand words", async () => {
+    const html = renderToStaticMarkup(await FinanceLayout({ children: null }));
+
+    expect(html).toMatch(/<nav class="admin-nav admin-nav-picker-only /);
+  });
 });

@@ -92,8 +92,8 @@ describe("the phone styles of phone-ui-two", () => {
     expect(declarationOf(body, "flex-wrap")).toBe("wrap");
   });
 
-  it(".admin-nav-platform .admin-nav-brand is hidden on a phone", () => {
-    const body = lastRuleBodyIn(PHONE_QUERY, ".admin-nav-platform .admin-nav-brand");
+  it(".admin-nav-picker-only .admin-nav-brand is hidden on a phone", () => {
+    const body = lastRuleBodyIn(PHONE_QUERY, ".admin-nav-picker-only .admin-nav-brand");
 
     expect(declarationOf(body, "display")).toBe("none");
   });
