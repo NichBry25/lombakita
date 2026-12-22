@@ -17015,6 +17015,31 @@ time {
     margin-block: calc((var(--hint-line) - var(--pill-height)) / 2);
   }
 
+  /* A long pill wraps under the heading at the start when both do not fit, and the heading never
+     shrinks below its longest word. */
+  /* prettier-ignore */
+  .page-card-head:has(> .page-card-head-action > .status-badge:only-child):not(.payment-proof-head) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .page-card-head:has(> .page-card-head-action > .status-badge:only-child):not(.payment-proof-head)
+    > h2 {
+    flex: 1 1 min-content;
+  }
+
+  .page-card-head:has(> .page-card-head-action > .status-badge:only-child):not(.payment-proof-head)
+    > .page-card-head-action {
+    flex: none;
+  }
+
+  .page-card-head:has(> .page-card-head-action > .status-badge:only-child):not(.payment-proof-head)
+    > .page-card-head-note {
+    order: 3;
+    flex: 0 0 100%;
+  }
+
   .page-card-head:not(.payment-proof-head) > .page-card-head-action:has(> :nth-child(3)) {
     grid-column: 1 / -1;
     grid-row: 2;
