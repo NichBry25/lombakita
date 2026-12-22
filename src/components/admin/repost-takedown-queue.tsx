@@ -565,7 +565,7 @@ function TakenDownCard({
       </div>
       <DetailList rows={rows} />
       {canReleaseLinks || canRestore ? (
-        <div className="record-actions">
+        <div className="record-actions record-actions-end">
           {canReleaseLinks ? (
             <Button type="button" variant="outline" size="sm" onClick={onReleaseLinks}>
               Bebaskan tautan

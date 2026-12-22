@@ -8,8 +8,8 @@ import {
 } from "@/components/dashboard/table-parts";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
-  ButtonLink,
   EmptyState,
+  IconButtonLink,
   Table,
   type TableColumn,
   type TableRowData,
@@ -107,9 +107,12 @@ const tableRowOf = (row: DashboardLombaRow, now: Date): TableRowData => ({
     participants: <span className="data-text">{row.participantCount.toLocaleString("id-ID")}</span>,
     activity: row.activity === null ? null : <ActivityCell row={row} />,
     manage: (
-      <ButtonLink href={row.manageHref} variant="link" size="sm" aria-label={`Kelola ${row.title}`}>
-        Kelola
-      </ButtonLink>
+      <IconButtonLink
+        href={row.manageHref}
+        icon="chevron-right"
+        variant="plain"
+        label={`Kelola ${row.title}`}
+      />
     ),
   },
 });
@@ -155,7 +158,7 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
     },
     { key: "participants", header: "Peserta" },
     { key: "activity", header: "Aktivitas terkini" },
-    { key: "manage", header: "Kelola", kind: "control", hideHeader: true },
+    { key: "manage", header: "Buka", kind: "control", hideHeader: true },
   ];
 
   const footer = (

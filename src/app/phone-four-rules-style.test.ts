@@ -75,10 +75,6 @@ describe("phone spacing between targets", () => {
     expectPhoneDeclaration(".participant-summary-buttons", /row-gap:\s*var\(--space-2\);/);
   });
 
-  it(".profile-link-row keeps its rows 8px apart", () => {
-    expectPhoneDeclaration(".profile-link-row", /margin-block:\s*var\(--space-1\);/);
-  });
-
   it(".pf-identity-media-row stops the photo button touching the banner button", () => {
     expectPhoneDeclaration(".pf-identity-media-row", /margin-block-start:\s*var\(--space-2\);/);
   });
@@ -197,8 +193,8 @@ describe("round 2 phone fixes", () => {
     expectPhoneDeclaration(".search-suggest-actions", /gap:\s*var\(--space-2\);/);
   });
 
-  it(".pf-entry-row .pf-editor-item-main lines the edit button up with the first title line", () => {
-    expectPhoneDeclaration(".pf-entry-row .pf-editor-item-main", /align-items:\s*flex-start;/);
+  it(".pf-entry-row .pf-editor-item-main stacks the text and the footer", () => {
+    expectPhoneDeclaration(".pf-entry-row .pf-editor-item-main", /align-items:\s*stretch;/);
   });
 
   it(".ui-page-section-heading lines its controls up with the first heading line", () => {

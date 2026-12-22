@@ -231,6 +231,7 @@ export const InstitutionCompetitionsShell = ({
             <EmptyState
               kind="no-match"
               size="compact"
+              centred
               title="Belum ada lomba yang cocok"
               description={
                 appliedSearch === "" ? "Coba pilih status lain." : "Coba kata atau status lain."

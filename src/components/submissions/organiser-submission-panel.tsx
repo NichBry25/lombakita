@@ -82,8 +82,8 @@ export function OrganiserSubmissionPanel({
             <Icon name="file" />
           </span>
           <div className="file-row-text">
-            <p className="file-row-name">
-              <span>{submission.fileName}</span>
+            <p className="file-row-name">{submission.fileName}</p>
+            <div className="file-row-actions">
               {submission.canRenderInline ? (
                 <Button
                   type="button"
@@ -97,25 +97,25 @@ export function OrganiserSubmissionPanel({
                   Lihat
                 </Button>
               ) : null}
-            </p>
-            <span className="record-meta">
-              {submission.fileSizeBytes != null
-                ? `${formatFileSize(submission.fileSizeBytes)} · `
-                : ""}
-              Versi {submission.version} · Diunggah{" "}
-              <span className="data-text">
-                <LocalDate value={submission.submittedAt} format="shortDateTime" />
+              <IconButton
+                icon="download"
+                variant="outline"
+                label={`Unduh berkas ${submission.fileName}`}
+                tooltip="Unduh"
+                loading={pending === "attachment"}
+                onClick={() => void openFile("attachment")}
+              />
+              <span className="record-meta">
+                {submission.fileSizeBytes != null
+                  ? `${formatFileSize(submission.fileSizeBytes)} · `
+                  : ""}
+                Versi {submission.version} · Diunggah{" "}
+                <span className="data-text">
+                  <LocalDate value={submission.submittedAt} format="shortDateTime" />
+                </span>
               </span>
-            </span>
+            </div>
           </div>
-          <IconButton
-            icon="download"
-            variant="outline"
-            label={`Unduh berkas ${submission.fileName}`}
-            tooltip="Unduh"
-            loading={pending === "attachment"}
-            onClick={() => void openFile("attachment")}
-          />
         </div>
       )}
       {submission?.description ? (

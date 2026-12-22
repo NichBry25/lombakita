@@ -191,6 +191,18 @@ describe("CompetitionPrizesEditor on a draft", () => {
     expect(lastLockReason()).toBeNull();
   });
 
+  it("puts the add button in the Hadiah label row", async () => {
+    stubPrizesRoute([() => okJson({ prizes: [STORED_PRIZE], locked: false })]);
+
+    await mountEditor();
+
+    const addButton = await screen.findByRole("button", { name: "Tambah hadiah" });
+    const addRow = addButton.closest(".list-editor-add");
+    expect(addRow).not.toBeNull();
+    expect(addRow?.parentElement?.firstElementChild).toBe(addRow);
+    expect(addRow?.querySelectorAll("button")).toHaveLength(1);
+  });
+
   it("reloads the prizes and turns read only after a refusal for a published competition", async () => {
     const fetchMock = stubPrizesRoute(
       [

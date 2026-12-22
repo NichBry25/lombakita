@@ -122,7 +122,7 @@ export const renderStaffRepostListPage = async (
         title="Repost lomba"
         description="Lomba dari postingan di platform lain yang Anda tayangkan atas nama Info Lomba."
         backHref="/admin"
-        backName="Panel Platform Operations"
+        backName="Platform Operations"
         titleMark={
           <>
             <QueuePill
@@ -142,6 +142,7 @@ export const renderStaffRepostListPage = async (
           href: "/repost/baru?dari=daftar",
           label: "Repost baru",
           icon: "plus",
+          phoneIcon: true,
         }}
       />
 

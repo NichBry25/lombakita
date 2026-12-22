@@ -154,7 +154,7 @@ export function CabangParticipationPanel({
   const frozenReasonId = isFrozen ? FROZEN_REASON_ID : undefined;
 
   return (
-    <section className="decision-block">
+    <section className="decision-block participation-decision">
       <div className="decision-block-text">
         <h2>{getCompetitionParticipationStateLabel(summary.state)}</h2>
         <p className="decision-block-count">

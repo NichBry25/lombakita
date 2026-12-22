@@ -102,10 +102,12 @@ function InboxDate({
   value,
   caption,
   captionHint,
+  isUnread = false,
 }: {
   value: Date | string;
   caption?: string;
   captionHint?: string;
+  isUnread?: boolean;
 }) {
   return (
     <div className="inbox-row-date">
@@ -116,6 +118,7 @@ function InboxDate({
         </span>
       ) : null}
       <span className="inbox-row-day">
+        {isUnread ? <span className="inbox-row-unread-dot" aria-hidden="true" /> : null}
         <LocalDate value={value} format="dayMonthShortNumeric" />
       </span>
       <span className="inbox-row-year">
@@ -138,13 +141,21 @@ function NotificationRow({ item, userId }: { item: NotificationItem; userId: str
   );
   return (
     <li className="inbox-row" data-unread={isUnread ? "true" : undefined}>
-      {isUnread ? <span className="inbox-row-unread-dot" aria-hidden="true" /> : null}
-      <InboxDate value={item.createdAt} />
+      <InboxDate value={item.createdAt} isUnread={isUnread} />
       <div className="inbox-row-text">
         {item.linkHref !== null ? <Link href={item.linkHref}>{text}</Link> : text}
       </div>
       <div className="inbox-actions">
-        {isUnread ? <MarkReadButton notificationId={item.id} expectedUserId={userId} /> : null}
+        {isUnread ? (
+          <>
+            <span className="inbox-mark-read-text">
+              <MarkReadButton notificationId={item.id} expectedUserId={userId} shape="text" />
+            </span>
+            <span className="inbox-mark-read-icon">
+              <MarkReadButton notificationId={item.id} expectedUserId={userId} shape="icon" />
+            </span>
+          </>
+        ) : null}
         <DeleteNotificationButton notificationId={item.id} expectedUserId={userId} />
       </div>
     </li>

@@ -193,9 +193,31 @@ describe("the file rows of a document request", () => {
     expect(screen.getByText(/Diunggah oleh Citra Dewi/)).toBeTruthy();
   });
 
+  it("puts the file name and the view action in the same file row", () => {
+    renderWithFile("Citra Dewi");
+
+    const viewButton = screen.getByRole("button", { name: "Lihat surat.pdf" });
+    const row = viewButton.closest(".file-row");
+    expect(row?.querySelector(".file-row-name")?.textContent).toBe("surat.pdf");
+    expect(row?.querySelector(".file-row-actions")?.contains(viewButton)).toBe(true);
+  });
+
   it("a file with no recorded uploader shows no uploader text", () => {
     renderWithFile(null);
     expect(screen.queryByText(/Diunggah oleh/)).toBeNull();
+  });
+});
+
+describe("the action row of an open document request", () => {
+  it("holds Terima, Tolak, Perpanjang and Tarik Permintaan in the document request action row", () => {
+    renderPanel();
+
+    const row = screen.getByRole("button", { name: "Terima" }).closest(".document-request-actions");
+    expect(row).not.toBeNull();
+    for (const name of ["Terima", "Tolak", "Perpanjang", "Tarik Permintaan Kartu pelajar"]) {
+      const button = screen.getByRole("button", { name });
+      expect(row?.contains(button), name).toBe(true);
+    }
   });
 });
 

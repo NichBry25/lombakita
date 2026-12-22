@@ -82,4 +82,35 @@ describe("QueueCard", () => {
     const list = screen.getByRole("list");
     expect(within(list).getAllByRole("listitem")[0]?.querySelector("h2")).not.toBeNull();
   });
+
+  it("shows the status under the meta line on a phone when asked", () => {
+    render(
+      <ul>
+        <QueueCard
+          title="Judul"
+          meta="Meta"
+          headerAside={<p>Sisi kanan</p>}
+          status={<p>Status</p>}
+          statusUnderMetaOnPhone
+          actions={<button type="button">Aksi</button>}
+        />
+      </ul>,
+    );
+    const [phoneCopy, footerCopy, ...others] = screen.getAllByText("Status");
+    expect(others).toHaveLength(0);
+    if (phoneCopy === undefined || footerCopy === undefined) throw new Error("Two copies expected");
+    const underMeta = phoneCopy.closest(".queue-card-status");
+    const inFooter = footerCopy.closest(".queue-card-status");
+    expect(underMeta?.classList.contains("queue-card-status-under-meta")).toBe(true);
+    expect(underMeta?.closest(".queue-card-title-block")).not.toBeNull();
+    expect(inFooter?.classList.contains("queue-card-status-in-footer")).toBe(true);
+    expect(inFooter?.closest("footer")).not.toBeNull();
+    expect(isBefore(screen.getByText("Meta"), phoneCopy)).toBe(true);
+    expect(isBefore(phoneCopy, screen.getByText("Sisi kanan"))).toBe(true);
+  });
+
+  it("draws the status once, in the footer, when not asked", () => {
+    renderCard({ meta: "Meta" });
+    expect(screen.getAllByText("Status")).toHaveLength(1);
+  });
 });

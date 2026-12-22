@@ -130,4 +130,18 @@ describe("InstitutionCompetitionsShell search", () => {
       "",
     );
   });
+
+  it("draws the Tampilkan semua action of an empty search as an outline button", async () => {
+    mountWith([competition("lomba-poster", "draft")]);
+    await screen.findByText("Judul lomba-poster");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
+      target: { value: "tidak ada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+
+    const action = screen.getByRole("button", { name: "Tampilkan semua" });
+    expect(action.getAttribute("data-variant")).toBe("outline");
+    expect(action.getAttribute("data-size")).toBe("sm");
+  });
 });

@@ -125,12 +125,24 @@ function DateCell({ row, now }: { row: DashboardRegistrationRow; now: Date }) {
     return <span className="record-meta">Tanpa tenggat aktif</span>;
   }
   const days = daysFromToday(new Date(row.nextDate), now);
+  const kindName = NEXT_DATE_NAMES[row.nextDateKind];
+  // On a phone each fact is its own "label: value" line: the date under the name of its kind, the
+  // countdown under Berikutnya. The labels show only there, and the kind name under the date hides.
   return (
-    <span className="registration-table-stack">
-      <LocalDate value={row.nextDate} format="shortDate" />
-      <span className="record-meta">{NEXT_DATE_NAMES[row.nextDateKind]}</span>
-      <span className="registration-table-countdown" data-near={isNearDeadline(days) || undefined}>
-        {countdownLabelOf(days)}
+    <span className="registration-table-stack" data-facts="date">
+      <span className="registration-table-fact">
+        <span className="registration-table-fact-label">{`${kindName}: `}</span>
+        <LocalDate value={row.nextDate} format="shortDate" />
+      </span>
+      <span className="record-meta registration-table-kind-name">{kindName}</span>
+      <span className="registration-table-fact registration-table-fact-first">
+        <span className="registration-table-fact-label">Berikutnya: </span>
+        <span
+          className="registration-table-countdown"
+          data-near={isNearDeadline(days) || undefined}
+        >
+          {countdownLabelOf(days)}
+        </span>
       </span>
     </span>
   );
@@ -247,17 +259,18 @@ export function RegistrationTable({
             type="button"
             className="ui-table-link"
             aria-expanded={showsCancelled}
+            aria-label={
+              showsCancelled
+                ? `Sembunyikan ${cancelledCount} pendaftaran yang dibatalkan`
+                : `Tampilkan ${cancelledCount} pendaftaran yang dibatalkan`
+            }
             onClick={() => {
               setShowsCancelled((current) => !current);
               setPage(1);
             }}
           >
             <Icon name={showsCancelled ? "chevron-down" : "chevron-right"} size="sm" />
-            <span>
-              {showsCancelled
-                ? `Sembunyikan ${cancelledCount} pendaftaran yang dibatalkan`
-                : `Tampilkan ${cancelledCount} pendaftaran yang dibatalkan`}
-            </span>
+            <span>{`Dibatalkan (${cancelledCount})`}</span>
           </button>
         ) : null}
       </div>
@@ -275,8 +288,13 @@ export function RegistrationTable({
           setPage(1);
         }}
       />
-      <ButtonLink href="/candidate-dashboard/results" variant="link" size="sm">
-        Lihat riwayat lomba
+      <ButtonLink
+        href="/candidate-dashboard/results"
+        variant="link"
+        size="sm"
+        aria-label="Lihat riwayat lomba"
+      >
+        Riwayat
         <Icon name="chevron-right" size="sm" />
       </ButtonLink>
     </div>
@@ -308,7 +326,7 @@ export function RegistrationTable({
         />
       ) : pageRows.length === 0 ? (
         // Every registration of this filter is cancelled and hidden: the bar still offers them.
-        <div className="ui-table-frame">
+        <div className="ui-table-frame registration-table-empty">
           <p className="registration-table-none">Tidak ada pendaftaran aktif.</p>
           <div className="ui-table-footer">{footer}</div>
         </div>

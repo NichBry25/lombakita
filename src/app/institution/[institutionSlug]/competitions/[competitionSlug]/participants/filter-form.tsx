@@ -105,56 +105,58 @@ export function ParticipantsFilterForm({
           Cari
         </Button>
       </form>
-      <FilterDropdown
-        label="Status"
-        value={status}
-        onChange={(value) => push({ status: value })}
-        options={[
-          { value: "all", label: "Semua" },
-          { value: "confirmed", label: "Dikonfirmasi" },
-          { value: "cancelled", label: "Dibatalkan" },
-        ]}
-      />
-      <FilterDropdown
-        label="Tipe"
-        value={type}
-        onChange={(value) => push({ type: value })}
-        options={[
-          { value: "all", label: "Semua" },
-          { value: "individual", label: "Individu" },
-          { value: "team", label: "Tim" },
-        ]}
-      />
-      {cabangIsPaid ? (
+      <div className="participant-filter-row">
         <FilterDropdown
-          label="Pembayaran"
-          value={payment}
-          onChange={(value) => push({ payment: value })}
+          label="Status"
+          value={status}
+          onChange={(value) => push({ status: value })}
           options={[
             { value: "all", label: "Semua" },
-            { value: "paid", label: "Sudah bayar" },
-            { value: "unpaid", label: "Belum bayar" },
+            { value: "confirmed", label: "Dikonfirmasi" },
+            { value: "cancelled", label: "Dibatalkan" },
           ]}
         />
-      ) : null}
-      <FilterDropdown
-        label="Dokumen"
-        value={documents}
-        onChange={(value) => push({ documents: value })}
-        options={[
-          { value: "all", label: "Semua" },
-          { value: "missing", label: "Dokumen kurang" },
-        ]}
-      />
-      <FilterDropdown
-        label="Status catatan"
-        value={reviewStatus}
-        onChange={(value) => push({ reviewStatus: value })}
-        options={[
-          { value: "all", label: "Semua" },
-          ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
-        ]}
-      />
+        <FilterDropdown
+          label="Tipe"
+          value={type}
+          onChange={(value) => push({ type: value })}
+          options={[
+            { value: "all", label: "Semua" },
+            { value: "individual", label: "Individu" },
+            { value: "team", label: "Tim" },
+          ]}
+        />
+        {cabangIsPaid ? (
+          <FilterDropdown
+            label="Pembayaran"
+            value={payment}
+            onChange={(value) => push({ payment: value })}
+            options={[
+              { value: "all", label: "Semua" },
+              { value: "paid", label: "Sudah bayar" },
+              { value: "unpaid", label: "Belum bayar" },
+            ]}
+          />
+        ) : null}
+        <FilterDropdown
+          label="Dokumen"
+          value={documents}
+          onChange={(value) => push({ documents: value })}
+          options={[
+            { value: "all", label: "Semua" },
+            { value: "missing", label: "Dokumen kurang" },
+          ]}
+        />
+        <FilterDropdown
+          label="Catatan"
+          value={reviewStatus}
+          onChange={(value) => push({ reviewStatus: value })}
+          options={[
+            { value: "all", label: "Semua" },
+            ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
+          ]}
+        />
+      </div>
     </div>
   );
 }

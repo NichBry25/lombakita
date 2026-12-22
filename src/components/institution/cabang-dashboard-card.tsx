@@ -51,7 +51,7 @@ export function CabangDashboardCard({
           {getCompetitionParticipationStateLabel(card.participationState)}
         </p>
         <div className="page-card-head-action">
-          <ButtonLink href={href} variant="outline">
+          <ButtonLink href={href} variant="outline" className="cabang-manage-link">
             {showsTitle ? "Kelola cabang" : "Kelola"}
           </ButtonLink>
         </div>

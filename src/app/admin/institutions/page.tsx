@@ -597,7 +597,10 @@ export default function AdminInstitutionsPage() {
             <span className="ui-table-sub data-text">{row.slug}</span>
           </>
         ),
-        adminEmail: row.adminEmail,
+        adminEmail:
+          row.adminEmail === null ? null : (
+            <span className="institution-admin-email">{row.adminEmail}</span>
+          ),
         status: (
           <>
             <span className="cluster">
@@ -617,7 +620,7 @@ export default function AdminInstitutionsPage() {
         tickPath: row.tickPath === null ? null : TICK_PATH_LABELS[row.tickPath],
         createdAt: <LocalDate value={row.createdAt} format="shortDate" />,
         actions: (
-          <div className="table-actions">
+          <div className="table-actions institution-row-actions">
             {holdsTick ? (
               <Button
                 variant="outline"

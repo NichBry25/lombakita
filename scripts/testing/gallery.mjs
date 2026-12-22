@@ -334,28 +334,194 @@ const writeShotFile = (file, png) => {
   writeFileSync(file, png);
 };
 
+const TOAST_SELECTOR = ".toast-region";
+
+const fullPageHeightOf = (page) => page.evaluate(() => document.documentElement.scrollHeight);
+
+// A toast sits 16px above the bottom of the screen on a real phone. In a stretched viewport the
+// bottom is the end of the page, so the region is pinned to the place the first screen shows it.
+const pinToastToFirstScreen = (page, top) =>
+  page.evaluate(
+    ({ selector, pinnedTop }) => {
+      const region = document.querySelector(selector);
+      region.style.setProperty("inset-block-start", `${pinnedTop}px`, "important");
+      region.style.setProperty("inset-block-end", "auto", "important");
+    },
+    { selector: TOAST_SELECTOR, pinnedTop: top },
+  );
+
+const releaseToastPin = (page) =>
+  page.evaluate((selector) => {
+    const region = document.querySelector(selector);
+    region?.style.removeProperty("inset-block-start");
+    region?.style.removeProperty("inset-block-end");
+  }, TOAST_SELECTOR);
+
+const OPEN_DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+
+// Pop-ups and toasts are fixed to the screen, so a picture of the first screen is where they sit on
+// a phone. It is taken before the viewport is stretched, together with the top of the toast region
+// when a toast is open. Null when neither a toast nor a visible dialog is on the page.
+const firstScreenOverlayOf = async (page) => {
+  const hasToast = (await page.locator(`${TOAST_SELECTOR} .toast-item`).count()) > 0;
+  const hasDialog = await page.evaluate(
+    (selector) =>
+      [...document.querySelectorAll(selector)].some(
+        (element) => element.checkVisibility() && element.getBoundingClientRect().height > 0,
+      ),
+    OPEN_DIALOG_SELECTOR,
+  );
+  if (!hasToast && !hasDialog) {
+    return null;
+  }
+  const toastTop = hasToast
+    ? await page.locator(TOAST_SELECTOR).evaluate((element) => element.getBoundingClientRect().top)
+    : null;
+  const png = await page.screenshot({ animations: "disabled" });
+  return { png, toastTop };
+};
+
+// A block sized from the screen height grows when the viewport is stretched. Every element with a
+// pixel min-height above 0 (such as calc(100svh - header)) and every element whose height equals the
+// real viewport height is set inline to the value it has now, so the stretch leaves it alone. The
+// inline values it replaced are kept on the window for the undo.
+const pinScreenHeightBlocks = (page) =>
+  page.evaluate(() => {
+    const screenHeight = `${window.innerHeight}px`;
+    const isPositivePixelValue = (value) => value.endsWith("px") && parseFloat(value) > 0;
+    const pinned = [];
+    const pin = (element, property, pixels) => {
+      pinned.push({
+        element,
+        property,
+        value: element.style.getPropertyValue(property),
+        priority: element.style.getPropertyPriority(property),
+      });
+      element.style.setProperty(property, pixels, "important");
+    };
+    for (const element of document.querySelectorAll("*")) {
+      const computed = getComputedStyle(element);
+      const minHeight = computed.getPropertyValue("min-height");
+      if (isPositivePixelValue(minHeight)) {
+        pin(element, "min-height", minHeight);
+      }
+      if (computed.getPropertyValue("height") === screenHeight) {
+        pin(element, "height", screenHeight);
+      }
+    }
+    window.__galleryPinnedBlocks = pinned;
+  });
+
+const releaseScreenHeightBlocks = (page) =>
+  page.evaluate(() => {
+    for (const { element, property, value, priority } of window.__galleryPinnedBlocks ?? []) {
+      if (value) {
+        element.style.setProperty(property, value, priority);
+      } else {
+        element.style.removeProperty(property);
+      }
+    }
+    window.__galleryPinnedBlocks = [];
+  });
+
+// Chromium refuses a capture much taller than this, so a taller page is taken in parts.
+const CAPTURE_LIMIT_HEIGHT = 16000;
+const PART_HEIGHT = 8000;
+
+const shotInParts = async (page, size, pageHeight, toastTop) => {
+  if (toastTop != null) {
+    await pinToastToFirstScreen(page, toastTop);
+  }
+  const parts = [];
+  for (let top = 0; top < pageHeight; top += PART_HEIGHT) {
+    const height = Math.min(PART_HEIGHT, pageHeight - top);
+    const clip = { x: 0, y: top, width: size.width, height };
+    parts.push(await page.screenshot({ fullPage: true, animations: "disabled", clip }));
+  }
+  return parts;
+};
+
+const shotStretched = async (page, size, pageHeight, toastTop) => {
+  if (pageHeight > size.height) {
+    await page.setViewportSize({ width: size.width, height: pageHeight });
+  }
+  if (toastTop != null) {
+    await pinToastToFirstScreen(page, toastTop);
+  }
+  return [await page.screenshot({ fullPage: true, animations: "disabled" })];
+};
+
 // A full-page capture keeps the viewport the page was laid out in, so a sticky bottom bar is drawn
 // where the first screen ended and covers whatever sits there. The viewport is stretched to the
 // whole page for the capture, so the bar lands at the end where a reader who scrolled down sees it.
+// Blocks sized from the screen height are pinned first so the stretch does not grow them, then the
+// viewport is resized once to the page's own height. A page over the capture limit is not stretched
+// and is taken in parts instead. An open toast is pinned to the place the first screen shows it. The
+// first-screen picture is returned beside the full page when a toast or a dialog is open.
+// `pngs` holds one picture, or the parts of a tall page in order.
 const stretchedFullPageShot = async (page, size) => {
-  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-  if (pageHeight <= size.height) {
-    return page.screenshot({ fullPage: true, animations: "disabled" });
-  }
-  await page.setViewportSize({ width: size.width, height: pageHeight });
+  const overlay = await firstScreenOverlayOf(page);
+  const screenPng = overlay?.png ?? null;
+  await pinScreenHeightBlocks(page);
   try {
-    return await page.screenshot({ fullPage: true, animations: "disabled" });
+    const pageHeight = await fullPageHeightOf(page);
+    const inParts = pageHeight > CAPTURE_LIMIT_HEIGHT;
+    const pngs = inParts
+      ? await shotInParts(page, size, pageHeight, overlay?.toastTop)
+      : await shotStretched(page, size, pageHeight, overlay?.toastTop);
+    return { pngs, screenPng };
   } finally {
+    if (overlay?.toastTop != null) {
+      await releaseToastPin(page);
+    }
+    await releaseScreenHeightBlocks(page);
     await page.setViewportSize({ width: size.width, height: size.height });
   }
 };
 
-const takeShot = async (page, p, theme, size, kinds, kept) => {
-  const png = await stretchedFullPageShot(page, size);
-  const file = fileOf(p, theme, size);
-  let record = null;
+const partFileOf = (file, number) => file.replace(/\.png$/, `__part${number}.png`);
 
-  if (kinds.main) {
+const partsHashOf = (pngs) => {
+  const hash = createHash("sha256");
+  for (const png of pngs) hash.update(png);
+  return hash.digest("hex");
+};
+
+// A page taken in parts is not compared with other roles: each part is recorded as its own row of
+// the same size and theme, and any single picture an earlier run wrote for it is removed.
+const writePartShots = (pngs, file, theme, size, kinds) => {
+  const hash = partsHashOf(pngs);
+  const records = [];
+  const startHereParts = [];
+  rmSync(`${OUT}/${file}`, { force: true });
+  pngs.forEach((png, index) => {
+    const partFile = partFileOf(file, index + 1);
+    if (kinds.main) {
+      writeShotFile(`${OUT}/${partFile}`, png);
+      records.push({ file: partFile, size: sizeLabel(size), theme, hash, sameAs: null });
+    }
+    if (kinds.startHere) {
+      writeShotFile(`${OUT}/${START_HERE_DIR}/${partFile}`, png);
+      startHereParts.push({ file: partFile, size: sizeLabel(size), theme });
+    }
+  });
+  return { records, startHereParts };
+};
+
+const takeShot = async (page, p, theme, size, kinds, kept) => {
+  const { pngs, screenPng } = await stretchedFullPageShot(page, size);
+  const file = fileOf(p, theme, size);
+  const screenFile = file.replace(/\.png$/, "__screen.png");
+  const inParts = pngs.length > 1;
+  const [png] = pngs;
+  let records = [];
+  let startHereRecords = kinds.startHere ? [{ file, size: sizeLabel(size), theme }] : [];
+
+  if (inParts) {
+    const written = writePartShots(pngs, file, theme, size, kinds);
+    records = written.records;
+    startHereRecords = written.startHereParts;
+  } else if (kinds.main) {
     const key = duplicateKeyOf(p, theme, size);
     const hash = await hashBelowHeader(page);
     const earlier = keptShotOf(kept, key, hash, file);
@@ -363,17 +529,25 @@ const takeShot = async (page, p, theme, size, kinds, kept) => {
       forgetKeptShot(kept, key, file);
       // An earlier run may have written this role's own picture; the index now points elsewhere.
       rmSync(`${OUT}/${file}`, { force: true });
-      record = { file, size: sizeLabel(size), theme, hash, sameAs: earlier.file };
+      records = [{ file, size: sizeLabel(size), theme, hash, sameAs: earlier.file }];
     } else {
       writeShotFile(`${OUT}/${file}`, png);
       rememberKeptShot(kept, key, file, hash);
-      record = { file, size: sizeLabel(size), theme, hash, sameAs: null };
+      records = [{ file, size: sizeLabel(size), theme, hash, sameAs: null }];
     }
   }
-  if (kinds.startHere) {
-    writeShotFile(`${OUT}/${START_HERE_DIR}/${file}`, png);
+  if (screenPng && kinds.main) {
+    writeShotFile(`${OUT}/${screenFile}`, screenPng);
   }
-  return { record, startHere: kinds.startHere ? { file, size: sizeLabel(size), theme } : null };
+  if (kinds.startHere) {
+    if (!inParts) {
+      writeShotFile(`${OUT}/${START_HERE_DIR}/${file}`, png);
+    }
+    if (screenPng) {
+      writeShotFile(`${OUT}/${START_HERE_DIR}/${screenFile}`, screenPng);
+    }
+  }
+  return { records, startHere: startHereRecords };
 };
 
 const sameShot = (a, b) => a.size === b.size && a.theme === b.theme;
@@ -408,8 +582,8 @@ const captureEntryAtSizes = async (browser, contexts, p, run, kept, earlierRow) 
         }
         await setTheme(page, theme);
         const taken = await takeShot(page, p, theme, size, kinds, kept);
-        if (taken.record) shots.push(taken.record);
-        if (taken.startHere) startHere.push(taken.startHere);
+        shots.push(...taken.records);
+        startHere.push(...taken.startHere);
       }
     }
     return {
@@ -423,6 +597,14 @@ const captureEntryAtSizes = async (browser, contexts, p, run, kept, earlierRow) 
   }
 };
 
+const startHereShotExists = (p, theme, size) => {
+  const file = fileOf(p, theme, size);
+  return (
+    existsSync(`${OUT}/${START_HERE_DIR}/${file}`) ||
+    existsSync(`${OUT}/${START_HERE_DIR}/${partFileOf(file, 1)}`)
+  );
+};
+
 const isCapturedAtSizes = (p, row, run) => {
   if (!row || row.error || force) return false;
   return shotPlanOf(p, run).every(({ size, themes }) =>
@@ -434,8 +616,7 @@ const isCapturedAtSizes = (p, row, run) => {
           // A filtered FORCE=1 run can delete the picture a "same as" row names.
           (s) => sameShot(s, wanted) && existsSync(`${OUT}/${s.sameAs ?? s.file}`),
         );
-      const startHere =
-        !kinds.startHere || existsSync(`${OUT}/${START_HERE_DIR}/${fileOf(p, theme, size)}`);
+      const startHere = !kinds.startHere || startHereShotExists(p, theme, size);
       return main && startHere;
     }),
   );

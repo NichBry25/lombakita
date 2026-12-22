@@ -238,6 +238,15 @@ describe("the submission description", () => {
 });
 
 describe("the participant's own file", () => {
+  it("puts the file name and the view action in the same file row", () => {
+    renderShell({ windowOpen: false });
+
+    const viewButton = screen.getByRole("button", { name: "Lihat berkas karya.pdf" });
+    const row = viewButton.closest(".file-row");
+    expect(row?.querySelector(".file-row-name")?.textContent).toBe("karya.pdf");
+    expect(row?.querySelector(".file-row-actions")?.contains(viewButton)).toBe(true);
+  });
+
   it("opens the file the server links in a new tab", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(200, { url: "https://r2.example/karya" }));
     const openMock = vi.fn();

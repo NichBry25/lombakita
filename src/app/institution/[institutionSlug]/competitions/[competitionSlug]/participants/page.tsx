@@ -434,8 +434,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               {SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}
             </p>
           ) : (
-            <nav className="participant-summary-exports" aria-label="Ekspor data lomba">
-              <span>Ekspor</span>
+            <nav className="participant-summary-exports" aria-label="Ekspor">
               <ExportDownloadLink
                 href={`${exportBasePath}/registrants${exportQuery}`}
                 label="Pendaftar"

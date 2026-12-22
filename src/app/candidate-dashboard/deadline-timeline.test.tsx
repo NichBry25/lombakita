@@ -37,67 +37,80 @@ describe("the deadline strip", () => {
   });
 });
 
-describe("the deadline list for a phone", () => {
-  const dayItems = (): HTMLElement[] =>
-    Array.from(document.querySelectorAll<HTMLElement>(".deadline-timeline-days > li"));
-
-  it("lists the window's deadlines by day for a phone", () => {
-    render(
-      <DeadlineTimeline
-        nowIso={NOW}
-        deadlines={[
-          {
-            kind: "registration_closes",
-            date: "2026-12-08T05:00:00.000Z",
-            title: "Tutup hari ini",
-          },
-          { kind: "event_starts", date: "2026-12-08T06:00:00.000Z", title: "Mulai hari ini" },
-          { kind: "registration_closes", date: "2026-12-10T03:00:00.000Z", title: "Tutup lusa" },
-        ]}
-      />,
+describe("the deadline strip for a phone", () => {
+  const dayRows = (): HTMLElement[] =>
+    Array.from(document.querySelectorAll<HTMLElement>(".deadline-timeline-rows > li"));
+  const titlesOf = (row: HTMLElement): string[] =>
+    Array.from(row.querySelectorAll(".deadline-timeline-title")).map(
+      (title) => title.textContent ?? "",
     );
 
-    const items = dayItems();
-    expect(items).toHaveLength(2);
-    const [firstDay, secondDay] = items as [HTMLElement, HTMLElement];
-    expect(firstDay.querySelector("h3")?.textContent).toContain("Hari ini");
-    expect(firstDay.textContent).toContain("Tutup hari ini");
-    expect(firstDay.textContent).toContain("Mulai hari ini");
-    expect(firstDay.textContent).not.toContain("Tutup lusa");
-    expect(secondDay.textContent).toContain("Tutup lusa");
-    expect(secondDay.textContent).not.toContain("Tutup hari ini");
-    expect(secondDay.textContent).not.toContain("Mulai hari ini");
+  const threeDeadlines = [
+    {
+      kind: "registration_closes" as const,
+      date: "2026-12-08T05:00:00.000Z",
+      title: "Tutup hari ini",
+    },
+    { kind: "event_starts" as const, date: "2026-12-08T06:00:00.000Z", title: "Mulai hari ini" },
+    { kind: "registration_closes" as const, date: "2026-12-10T03:00:00.000Z", title: "Tutup lusa" },
+  ];
+
+  it("places each deadline in the row of its day", () => {
+    render(<DeadlineTimeline nowIso={NOW} deadlines={threeDeadlines} />);
+
+    const rows = dayRows();
+    expect(rows).toHaveLength(18);
+    const [todayRow, lusaRow] = [rows[2], rows[4]] as [HTMLElement, HTMLElement];
+    expect(titlesOf(todayRow)).toEqual(["Tutup hari ini", "Mulai hari ini"]);
+    expect(titlesOf(lusaRow)).toEqual(["Tutup lusa"]);
+    const otherRows = rows.filter((row) => row !== todayRow && row !== lusaRow);
+    expect(otherRows.flatMap(titlesOf)).toEqual([]);
   });
 
-  it("shows the day of a deadline inside a time element", () => {
-    render(
-      <DeadlineTimeline
-        nowIso={NOW}
-        deadlines={[
-          { kind: "registration_closes", date: "2026-12-10T03:00:00.000Z", title: "Tutup lusa" },
-        ]}
-      />,
-    );
+  it("marks today's row and gives it the Hari ini mark", () => {
+    render(<DeadlineTimeline nowIso={NOW} deadlines={threeDeadlines} />);
 
-    const [day] = dayItems() as [HTMLElement];
-    const dayDate = day.querySelector("h3 time");
+    const todayRows = dayRows().filter((row) => row.hasAttribute("data-today"));
+    expect(todayRows).toHaveLength(1);
+    const [todayRow] = todayRows as [HTMLElement];
+    expect(todayRow.querySelector(".deadline-timeline-row-today")?.textContent).toContain(
+      "Hari ini",
+    );
+  });
+
+  it("shows the day of a row inside a time element", () => {
+    render(<DeadlineTimeline nowIso={NOW} deadlines={threeDeadlines} />);
+
+    const [firstRow] = dayRows() as [HTMLElement];
+    const dayDate = firstRow.querySelector(".deadline-timeline-row-day time");
     expect(dayDate?.getAttribute("datetime")).not.toBeNull();
-    expect(dayDate?.textContent).not.toBe("");
+    expect(dayDate?.textContent).toBe("6");
   });
 
-  it("lists nothing for a window without deadlines", () => {
-    render(
-      <DeadlineTimeline
-        nowIso={NOW}
-        deadlines={[
-          { kind: "event_starts", date: "2026-12-10T03:00:00.000Z", title: "Mulai lusa" },
-        ]}
-      />,
-    );
-    expect(dayItems()).toHaveLength(1);
+  it("keeps earlier and later as the button names", () => {
+    render(<DeadlineTimeline nowIso={NOW} deadlines={threeDeadlines} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Tanggal berikutnya" }));
+    expect(screen.getAllByRole("button", { name: "Tanggal sebelumnya" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Tanggal berikutnya" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /kiri|kanan|atas|bawah/i })).toBeNull();
+  });
 
-    expect(dayItems()).toHaveLength(0);
+  it("moves the window by 18 days with the phone buttons", () => {
+    render(<DeadlineTimeline nowIso={NOW} deadlines={threeDeadlines} />);
+
+    const phoneLater = screen.getAllByRole("button", {
+      name: "Tanggal berikutnya",
+    })[1] as HTMLElement;
+    fireEvent.click(phoneLater);
+
+    expect(dayRows().flatMap(titlesOf)).toEqual([]);
+    expect(screen.getByText(/^24 Des – 10 Jan 2027$/)).toBeTruthy();
+
+    const phoneEarlier = screen.getAllByRole("button", {
+      name: "Tanggal sebelumnya",
+    })[1] as HTMLElement;
+    fireEvent.click(phoneEarlier);
+
+    expect(dayRows().flatMap(titlesOf)).toHaveLength(3);
   });
 });

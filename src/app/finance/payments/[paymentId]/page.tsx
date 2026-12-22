@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Feedback, TileHeader } from "@/components/ui";
+import { Feedback, Icon, TileHeader } from "@/components/ui";
 import { MotifTile } from "@/components/brand/motif-tile";
 import { ShortDateWithTime } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
@@ -108,7 +108,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         </Feedback>
       ) : (
         <section className="page-card">
-          <div className="page-card-head">
+          <div className="page-card-head payment-proof-head">
             <h2>Bukti transfer terkini</h2>
             {detail.proofStatus ? (
               <span className="page-card-head-action">
@@ -119,13 +119,20 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
             ) : null}
           </div>
           <h3>{`Percobaan ke-${detail.resubmissionCount + 1}`}</h3>
-          <p className="proof-file-line">
-            <span>{detail.originalFileName}</span>
-            {detail.fileSizeBytes ? (
-              <span className="proof-file-size">{formatFileSize(detail.fileSizeBytes)}</span>
-            ) : null}
-            <DisputeProofFileButton proofId={detail.proofId} />
-          </p>
+          <div className="file-row">
+            <span className="file-row-tile" aria-hidden="true">
+              <Icon name="file" />
+            </span>
+            <div className="file-row-text">
+              <p className="file-row-name">{detail.originalFileName}</p>
+              <div className="file-row-actions">
+                <DisputeProofFileButton proofId={detail.proofId} />
+                {detail.fileSizeBytes ? (
+                  <span className="record-meta">{formatFileSize(detail.fileSizeBytes)}</span>
+                ) : null}
+              </div>
+            </div>
+          </div>
           {detail.submittedAt ? (
             <dl className="attempt-row-facts">
               <div>

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, IconButton } from "@/components/ui";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { useToast } from "@/components/ui/primitives";
@@ -16,9 +16,11 @@ const MARK_READ_FALLBACK = "Gagal menandai notifikasi sebagai dibaca. Coba lagi.
 export function MarkReadButton({
   notificationId,
   expectedUserId,
+  shape,
 }: {
   notificationId: string;
   expectedUserId: string;
+  shape: "text" | "icon";
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -47,6 +49,18 @@ export function MarkReadButton({
       setPending(false);
     }
   };
+
+  if (shape === "icon") {
+    return (
+      <IconButton
+        icon="check"
+        label="Tandai dibaca"
+        variant="outline"
+        onClick={onClick}
+        loading={pending}
+      />
+    );
+  }
 
   return (
     <Button type="button" onClick={onClick} loading={pending} variant="link" size="sm">
