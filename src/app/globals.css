@@ -15581,18 +15581,27 @@ input.form-input[type="file"]::file-selector-button {
   }
 
   .deadline-timeline-phone .deadline-timeline-pill {
+    height: auto;
+    min-height: var(--space-9);
     min-width: 0;
     max-width: 100%;
+    align-items: flex-start;
+    padding-block: var(--space-1-5);
+    white-space: normal;
   }
 
   .deadline-timeline-phone .deadline-timeline-title {
+    display: -webkit-box;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
   .deadline-timeline-phone .deadline-timeline-countdown {
     flex: none;
+    margin-block: auto;
   }
 
   /* Today: a lime line across the strip, led by the Hari ini mark, above the day's own row. */
@@ -15632,15 +15641,24 @@ input.form-input[type="file"]::file-selector-button {
 
   /* Jenis and Aktivitas terkini: the facts of a cell run on one line, set apart by a dot. */
   .registration-table .registration-table-stack:not([data-facts]) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-0) var(--space-1);
+    display: block;
   }
 
-  .registration-table .registration-table-stack:not([data-facts]) > * + *::before {
+  .registration-table .registration-table-stack:not([data-facts]) > * {
+    display: inline;
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) > .registration-table-activity {
+    margin-inline-end: var(--space-1);
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) > :not(:first-child)::before {
     content: "\00b7";
     margin-inline-end: var(--space-1);
+  }
+
+  .registration-table .registration-table-stack:not([data-facts]) .registration-table-new {
+    margin-inline-start: var(--space-1);
   }
 
   /* Berikutnya: the countdown and the date are two facts, each with its own label. */

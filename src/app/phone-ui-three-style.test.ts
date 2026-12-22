@@ -138,12 +138,22 @@ describe("the deadline strip styles on a phone (step 1)", () => {
     expect(declarationOf(body, "transform")).toBe("none");
   });
 
-  it(".deadline-timeline-phone .deadline-timeline-title ends a long title with an ellipsis", () => {
+  it(".deadline-timeline-phone .deadline-timeline-title wraps to two lines before it is cut", () => {
     const body = lastPhoneRuleBody(".deadline-timeline-phone .deadline-timeline-title");
 
     expect(declarationOf(body, "overflow")).toBe("hidden");
-    expect(declarationOf(body, "text-overflow")).toBe("ellipsis");
+    expect(declarationOf(body, "-webkit-line-clamp")).toBe("2");
+    expect(declarationOf(body, "line-clamp")).toBe("2");
     expect(declarationOf(body, "min-width")).toBe("0");
+    expect(declarationOf(body, "text-overflow")).toBeNull();
+  });
+
+  it(".deadline-timeline-phone .deadline-timeline-pill grows with a wrapped title", () => {
+    const body = lastPhoneRuleBody(".deadline-timeline-phone .deadline-timeline-pill");
+
+    expect(declarationOf(body, "height")).toBe("auto");
+    expect(declarationOf(body, "white-space")).toBe("normal");
+    expect(declarationOf(body, "align-items")).toBe("flex-start");
   });
 
   it(".deadline-timeline-row-today::after draws the lime line across the strip", () => {
@@ -170,14 +180,24 @@ describe("the deadline strip styles on a phone (step 1)", () => {
 });
 
 describe("the registration card styles on a phone (step 2)", () => {
-  it(".registration-table-stack:not([data-facts]) runs its facts on one line", () => {
+  it(".registration-table-stack:not([data-facts]) runs its facts as inline text", () => {
     const body = lastPhoneRuleBody(
       ".registration-table .registration-table-stack:not([data-facts])",
     );
+    const childBody = lastPhoneRuleBody(
+      ".registration-table .registration-table-stack:not([data-facts]) > *",
+    );
 
-    expect(declarationOf(body, "display")).toBe("flex");
-    expect(declarationOf(body, "flex-wrap")).toBe("wrap");
-    expect(declarationOf(body, "align-items")).toBe("baseline");
+    expect(declarationOf(body, "display")).toBe("block");
+    expect(declarationOf(childBody, "display")).toBe("inline");
+  });
+
+  it(".registration-table-stack:not([data-facts]) > :not(:first-child)::before draws the dot", () => {
+    const body = lastPhoneRuleBody(
+      ".registration-table .registration-table-stack:not([data-facts]) > :not(:first-child)::before",
+    );
+
+    expect(declarationOf(body, "content")).toBe('"\\00b7"');
   });
 
   it(".registration-table-fact-label shows on a phone only", () => {
