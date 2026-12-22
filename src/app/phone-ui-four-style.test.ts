@@ -197,7 +197,7 @@ describe("the management page (step 7)", () => {
     const body = lastPhoneRuleBody(MANAGEMENT_HEAD);
 
     expect(declarationOf(body, "display")).toBe("grid");
-    expect(declarationOf(body, "align-items")).toBe("center");
+    expect(declarationOf(body, "align-items")).toBe("start");
   });
 
   it(`${MANAGEMENT_HEAD} > h2 is on the top row`, () => {
@@ -216,6 +216,21 @@ describe("the management page (step 7)", () => {
 
     expect(declarationOf(body, "grid-column")).toBe("2");
     expect(declarationOf(body, "grid-row")).toBe("1");
+  });
+
+  it(`${MANAGEMENT_HEAD} > .page-card-head-action centres on the heading's first line`, () => {
+    const body = lastPhoneRuleBody(`${MANAGEMENT_HEAD} > .page-card-head-action`);
+
+    expect(declarationOf(body, "margin-block")).toBe(
+      "calc((var(--hint-line) - var(--space-9)) / 2)",
+    );
+  });
+
+  it('.cabang-manage-link[data-variant="outline"] pads with space tokens only', () => {
+    const body = lastPhoneRuleBody('.cabang-manage-link[data-variant="outline"]');
+
+    expect(declarationOf(body, "padding-inline")).toBe("var(--space-2)");
+    expect(declarationOf(body, "text-underline-offset")).toBe("var(--space-1)");
   });
 
   it('.cabang-manage-link[data-variant="outline"] is drawn as an underlined link', () => {

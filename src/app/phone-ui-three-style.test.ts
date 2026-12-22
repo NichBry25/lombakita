@@ -198,6 +198,7 @@ describe("the registration card styles on a phone (step 2)", () => {
     );
 
     expect(declarationOf(body, "content")).toBe('"\\00b7"');
+    expect(declarationOf(body, "margin-inline")).toBe("var(--space-1)");
   });
 
   it(".registration-table-fact-label shows on a phone only", () => {

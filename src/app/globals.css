@@ -15654,7 +15654,7 @@ input.form-input[type="file"]::file-selector-button {
 
   .registration-table .registration-table-stack:not([data-facts]) > :not(:first-child)::before {
     content: "\00b7";
-    margin-inline-end: var(--space-1);
+    margin-inline: var(--space-1);
   }
 
   .registration-table .registration-table-stack:not([data-facts]) .registration-table-new {
@@ -16837,7 +16837,7 @@ time {
   .competition-management-page .page-card-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+    align-items: start;
     gap: var(--space-1) var(--space-4);
   }
 
@@ -16854,24 +16854,26 @@ time {
   .competition-management-page .page-card-head > .page-card-head-action {
     grid-column: 2;
     grid-row: 1;
+    margin-block: calc((var(--hint-line) - var(--space-9)) / 2);
     margin-inline-start: var(--space-0);
   }
 
   .competition-management-page .page-card-head > .page-card-head-action:has(> :nth-child(3)) {
     grid-column: 1 / -1;
     grid-row: 2;
+    margin-block: var(--space-0);
     flex-wrap: wrap;
   }
 
   /* Kelola is a link on a phone, drawn like the other text actions. */
   .cabang-manage-link[data-variant="outline"] {
     min-block-size: var(--touch-target);
-    padding-inline: 0.625rem;
+    padding-inline: var(--space-2);
     border-color: transparent;
     background: transparent;
     text-decoration: underline;
-    text-decoration-thickness: 1.5px;
-    text-underline-offset: 4px;
+    text-decoration-thickness: var(--footer-link-underline);
+    text-underline-offset: var(--space-1);
   }
 
   /* The payment's status pill sits under its heading at the start, as far from it as the facts
