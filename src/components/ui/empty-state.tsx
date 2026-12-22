@@ -17,6 +17,8 @@ type EmptyStateProps = {
   action?: EmptyStateAction;
   // A page that is nothing but this state has no page header, so the state's title is its h1.
   titleIsPageHeading?: boolean;
+  // Compact text centred under its heading, with the action drawn as a small outline button.
+  centred?: boolean;
 };
 
 const ICON_BY_KIND: Record<EmptyStateKind, IconName> = {
@@ -30,23 +32,31 @@ function EmptyStateActionButton({
   action,
   kind,
   size,
+  centred,
 }: {
   action: EmptyStateAction;
   kind: EmptyStateKind;
   size: EmptyStateSize;
+  centred: boolean;
 }) {
-  const variant = size === "compact" ? "link" : kind === "no-match" ? "outline" : "primary";
+  const variant =
+    centred || (size === "standard" && kind === "no-match")
+      ? "outline"
+      : size === "compact"
+        ? "link"
+        : "primary";
+  const buttonSize = centred ? "sm" : undefined;
 
   if ("href" in action) {
     return (
-      <ButtonLink href={action.href} variant={variant}>
+      <ButtonLink href={action.href} variant={variant} size={buttonSize}>
         {action.label}
       </ButtonLink>
     );
   }
 
   return (
-    <Button variant={variant} onClick={action.onSelect}>
+    <Button variant={variant} size={buttonSize} onClick={action.onSelect}>
       {action.label}
     </Button>
   );
@@ -65,11 +75,17 @@ export function EmptyState({
   size = "standard",
   action,
   titleIsPageHeading = false,
+  centred = false,
 }: EmptyStateProps) {
   const TitleElement = titleIsPageHeading ? "h1" : "p";
 
   return (
-    <div className="empty-state" data-kind={kind} data-size={size}>
+    <div
+      className="empty-state"
+      data-kind={kind}
+      data-size={size}
+      data-centred={centred ? "true" : undefined}
+    >
       {size === "standard" ? (
         <span className="empty-state-icon" aria-hidden="true">
           <Icon name={ICON_BY_KIND[kind]} />
@@ -77,7 +93,9 @@ export function EmptyState({
       ) : null}
       <TitleElement className="empty-state-title">{title}</TitleElement>
       <p className="empty-state-sentence">{description}</p>
-      {action ? <EmptyStateActionButton action={action} kind={kind} size={size} /> : null}
+      {action ? (
+        <EmptyStateActionButton action={action} kind={kind} size={size} centred={centred} />
+      ) : null}
     </div>
   );
 }

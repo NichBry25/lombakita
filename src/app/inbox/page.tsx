@@ -144,7 +144,16 @@ function NotificationRow({ item, userId }: { item: NotificationItem; userId: str
         {item.linkHref !== null ? <Link href={item.linkHref}>{text}</Link> : text}
       </div>
       <div className="inbox-actions">
-        {isUnread ? <MarkReadButton notificationId={item.id} expectedUserId={userId} /> : null}
+        {isUnread ? (
+          <>
+            <span className="inbox-mark-read-text">
+              <MarkReadButton notificationId={item.id} expectedUserId={userId} shape="text" />
+            </span>
+            <span className="inbox-mark-read-icon">
+              <MarkReadButton notificationId={item.id} expectedUserId={userId} shape="icon" />
+            </span>
+          </>
+        ) : null}
         <DeleteNotificationButton notificationId={item.id} expectedUserId={userId} />
       </div>
     </li>

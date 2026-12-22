@@ -95,6 +95,7 @@ const EDIT_HEADING =
   '.competition-form-page[data-layout="steps"] .competition-edit-content .section-heading';
 const ADD_ROW = ".cabang-row:has(> .cabang-row-fields .list-editor-add)";
 const MANAGEMENT_HEAD = ".competition-management-page .page-card-head";
+const HEAD_ACTION = ".page-card-head:not(.payment-proof-head) > .page-card-head-action";
 
 describe("the editor step row on a phone (step 1)", () => {
   it(`${NAV_ITEM} keeps its width instead of shrinking`, () => {
@@ -211,15 +212,15 @@ describe("the management page (step 7)", () => {
     expect(declarationOf(body, "grid-column")).toBe("1 / -1");
   });
 
-  it(`${MANAGEMENT_HEAD} > .page-card-head-action is at the end of the top row`, () => {
-    const body = lastPhoneRuleBody(`${MANAGEMENT_HEAD} > .page-card-head-action`);
+  it(`${HEAD_ACTION} is at the end of the top row`, () => {
+    const body = lastPhoneRuleBody(HEAD_ACTION);
 
     expect(declarationOf(body, "grid-column")).toBe("2");
     expect(declarationOf(body, "grid-row")).toBe("1");
   });
 
-  it(`${MANAGEMENT_HEAD} > .page-card-head-action centres on the heading's first line`, () => {
-    const body = lastPhoneRuleBody(`${MANAGEMENT_HEAD} > .page-card-head-action`);
+  it(`${HEAD_ACTION} centres on the heading's first line`, () => {
+    const body = lastPhoneRuleBody(HEAD_ACTION);
 
     expect(declarationOf(body, "margin-block")).toBe(
       "calc((var(--hint-line) - var(--space-9)) / 2)",
