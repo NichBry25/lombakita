@@ -227,6 +227,19 @@ describe("The greeting name", () => {
     expect(mockReadAccountNameByUserId).toHaveBeenCalledWith("u_candidate");
     expect(html).toContain("Halo, Dewi.");
   });
+
+  it("greets with the profile name and does not read the account", async () => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue([]);
+    mockListTeam.mockResolvedValue([]);
+    mockListSaved.mockResolvedValue(emptySaved);
+    mockGetCandidateProfile.mockResolvedValueOnce({ fullName: "Bela Rahma" });
+
+    const html = renderToStaticMarkup(await CandidateDashboardPage());
+
+    expect(mockReadAccountNameByUserId).not.toHaveBeenCalled();
+    expect(html).toContain("Halo, Bela.");
+  });
 });
 
 // ─── CONTENT RENDERING TESTS (Steps 1, 2, 3, 4, 6, 8, 11) ──────────────────
