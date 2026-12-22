@@ -9650,11 +9650,17 @@ input.form-input[type="file"]::file-selector-button {
     display: contents;
   }
 
-  /* On a phone the row stacks, so the unread dot sits in the card's start padding, centred on the
-     date's first line. */
+  /* On a phone the row stacks, so the unread dot is drawn in the date line, before the date. */
+  .inbox-row-day:has(> .inbox-row-unread-dot) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   .inbox-row-unread-dot {
-    inset-inline-start: calc(-1 * (var(--space-4) + var(--space-2)) / 2);
-    top: calc(var(--space-4) + var(--text-bagian) * 0.6);
+    position: static;
+    flex: none;
+    transform: none;
   }
 }
 
@@ -16692,6 +16698,21 @@ time {
   .section-heading > .status-badge:last-child {
     flex: none;
     margin-block: calc((var(--hint-line) - var(--pill-height)) / 2);
+  }
+
+  /* A long pill wraps under the heading when both do not fit, and the heading never shrinks below
+     its longest word. */
+  .section-heading:has(> .status-badge:last-child) {
+    flex-wrap: wrap;
+  }
+
+  .section-heading:has(> .status-badge:last-child) > :first-child {
+    flex: 1 1 min-content;
+  }
+
+  /* Two social link rows are two tap targets, so they keep the site's 8px between them. */
+  .profile-entries:has(> li > .profile-link-row) {
+    gap: var(--space-2);
   }
 
   /* An icon button on a heading row is one size, as in the profile editor: drawn at 36px with a

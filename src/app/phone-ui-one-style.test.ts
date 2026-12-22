@@ -266,6 +266,20 @@ describe("the phone styles of phone-ui-one", () => {
     );
   });
 
+  it(".section-heading:has(> .status-badge:last-child) wraps so a long pill moves under the heading", () => {
+    const body = lastPhoneRuleBody(".section-heading:has(> .status-badge:last-child)");
+
+    expect(declarationOf(body, "flex-wrap")).toBe("wrap");
+  });
+
+  it(".section-heading:has(> .status-badge:last-child) > :first-child never shrinks below its longest word", () => {
+    const body = lastPhoneRuleBody(
+      ".section-heading:has(> .status-badge:last-child) > :first-child",
+    );
+
+    expect(declarationOf(body, "flex")).toBe("1 1 min-content");
+  });
+
   it("an icon button on a heading row is drawn at 36px with a 16px glyph", () => {
     const rule = rules.find(
       (candidate) =>
