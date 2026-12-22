@@ -9,7 +9,7 @@ import { readInstagramWorkerConfig } from "@/server/instagram-worker/instagram-w
 const VALID = {
   instagramDiscoveryToken: "tokenUji5521abcdefghij",
   instagramBusinessAccountId: "17841400000000001",
-  anthropicApiKey: "sk-ant-ujiabcdefghijklmnopqrstu",
+  anthropicApiKey: `sk-ant-${"e".repeat(40)}`,
 };
 
 describe("readInstagramWorkerConfig", () => {

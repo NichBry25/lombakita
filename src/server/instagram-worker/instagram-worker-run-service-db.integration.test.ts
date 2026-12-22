@@ -37,7 +37,7 @@ vi.mock("@/config/env.server", async (importOriginal) => {
       ...actual.serverEnv,
       instagramDiscoveryToken: "tokenUji5521abcdefghij",
       instagramBusinessAccountId: "17841400000000001",
-      anthropicApiKey: "sk-ant-ujiabcdefghijklmnopqrstu",
+      anthropicApiKey: `sk-ant-${"e".repeat(40)}`,
       sentryDsn: "https://key@o1.ingest.sentry.io/2",
       appEnv: "test",
     },
@@ -138,7 +138,7 @@ const DAY_MS = 24 * HOUR_MS;
 const SENTINEL = "SENTINEL-KETERANGAN-9154";
 const TOKEN = "tokenUji5521abcdefghij";
 const CRED = { token: TOKEN, businessAccountId: "17841400000000001" };
-const VALID_KEY = "sk-ant-ujiabcdefghijklmnopqrstu";
+const VALID_KEY = `sk-ant-${"e".repeat(40)}`;
 const PNG_BYTES = new Uint8Array(
   await sharp({ create: { width: 1, height: 1, channels: 3, background: "#ffffff" } })
     .png()
