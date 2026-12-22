@@ -17123,3 +17123,30 @@ time {
     flex: none;
   }
 }
+
+/* Phone: the tile stays as tall as the name line plus the actions line and sits at the top, and the
+   meta text drops to its own line under the actions. */
+@media (max-width: 640px) {
+  .file-row > .file-row-tile {
+    align-self: start;
+  }
+
+  .file-row-actions {
+    row-gap: var(--space-1);
+  }
+
+  .file-row-actions > .record-meta {
+    flex-basis: 100%;
+  }
+
+  .pf-resume-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pf-resume-row > .pf-resume-actions {
+    grid-column: 1 / -1;
+    margin-block-start: calc(
+      (var(--touch-target) - var(--file-row-actions-height)) / 2 + var(--space-2)
+    );
+  }
+}
