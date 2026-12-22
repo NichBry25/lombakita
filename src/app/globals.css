@@ -908,15 +908,29 @@ a.ui-card:active {
     border-radius: var(--radius-panel);
   }
 
-  /* On a phone the pill and the secondary link drop to their own line under the title. */
+  /* On a phone the pill and the secondary link drop to their own line under the title, and the
+     chevron stays at the card's end, centred on the card's height. */
   .ui-link-card {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ui-link-card-main {
+    grid-column: 1;
   }
 
   .ui-link-card-trailing {
-    order: 3;
-    flex-basis: 100%;
+    grid-column: 1;
     justify-content: space-between;
+  }
+
+  .ui-link-card-chevron {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .ui-link-card:where(:has(> .ui-link-card-trailing)) > .ui-link-card-chevron {
+    grid-row: 1 / span 2;
   }
 }
 
@@ -2411,6 +2425,23 @@ a.ui-table-link,
 
 .empty-state[data-size="compact"] > .ui-button {
   margin-block-start: var(--space-1);
+}
+
+/* A compact empty state that stands alone under a search: centred, with room between the title,
+   the sentence and the action. */
+.empty-state[data-size="compact"][data-centred="true"] {
+  justify-items: center;
+  margin-inline: auto;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty-state[data-size="compact"][data-centred="true"] .empty-state-sentence {
+  margin-block-start: var(--space-3);
+}
+
+.empty-state[data-size="compact"][data-centred="true"] > .ui-button {
+  margin-block-start: var(--space-5);
 }
 
 @media (max-width: 640px) {
@@ -9574,6 +9605,11 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
 }
 
+/* Tandai dibaca is a text link on a desktop and a tick icon button on a phone. */
+.inbox-mark-read-icon {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .palm-block {
     padding: var(--space-5) var(--space-4) var(--space-12);
@@ -9588,9 +9624,37 @@ input.form-input[type="file"]::file-selector-button {
     flex: 1;
   }
 
-  /* On a phone the row stacks, so the unread dot sits level with the date at its top. */
+  /* The invitations keep one gap under the title's hairline and one above the wave's crest, which
+     rises var(--space-5) over the block's bottom edge. */
+  .inbox-invite-block {
+    padding-block-end: calc(var(--space-4) + var(--space-5));
+  }
+
+  .inbox-invite-block .inbox-row:first-child {
+    padding-block-start: var(--space-0);
+  }
+
+  .inbox-invite-block .inbox-row:last-child {
+    padding-block-end: var(--space-0);
+  }
+
+  .inbox-notification-card .inbox-row > .inbox-actions {
+    justify-content: flex-end;
+  }
+
+  .inbox-mark-read-text {
+    display: none;
+  }
+
+  .inbox-mark-read-icon {
+    display: contents;
+  }
+
+  /* On a phone the row stacks, so the unread dot sits in the card's start padding, centred on the
+     date's first line. */
   .inbox-row-unread-dot {
-    top: calc(var(--space-4) + var(--space-4));
+    inset-inline-start: calc(-1 * (var(--space-4) + var(--space-2)) / 2);
+    top: calc(var(--space-4) + var(--text-bagian) * 0.6);
   }
 }
 
@@ -16395,10 +16459,6 @@ time {
     row-gap: var(--space-2);
   }
 
-  .profile-link-row {
-    margin-block: var(--space-1);
-  }
-
   /* The photo no longer overlaps the banner, so the two upload buttons never touch. */
   .pf-identity-media-row {
     margin-block-start: var(--space-2);
@@ -16825,14 +16885,39 @@ time {
     grid-row: 2;
   }
 
-  .competition-management-page .page-card-head > .page-card-head-action {
+  /* A card heading that ends in an action keeps the action on the heading's first line, centred on
+     it. A note under the heading keeps its own row, and a group of three or more actions drops to
+     a row of its own. */
+  .page-card-head:has(> .page-card-head-action):not(.payment-proof-head) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .page-card-head:has(> .page-card-head-action):not(.payment-proof-head) > h2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .page-card-head:has(> .page-card-head-action):not(.payment-proof-head) > .page-card-head-note {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .page-card-head:not(.payment-proof-head) > .page-card-head-action {
     grid-column: 2;
     grid-row: 1;
     margin-block: calc((var(--hint-line) - var(--space-9)) / 2);
     margin-inline-start: var(--space-0);
   }
 
-  .competition-management-page .page-card-head > .page-card-head-action:has(> :nth-child(3)) {
+  .page-card-head:not(.payment-proof-head)
+    > .page-card-head-action:has(> .status-badge:only-child) {
+    margin-block: calc((var(--hint-line) - var(--pill-height)) / 2);
+  }
+
+  .page-card-head:not(.payment-proof-head) > .page-card-head-action:has(> :nth-child(3)) {
     grid-column: 1 / -1;
     grid-row: 2;
     margin-block: var(--space-0);

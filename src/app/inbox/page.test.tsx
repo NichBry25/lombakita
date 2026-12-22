@@ -21,7 +21,9 @@ vi.mock("@/server/notifications/inbox-service", () => ({
   countUnreadInboxItems: mockCountUnreadInboxItems,
 }));
 vi.mock("./invite-actions", () => ({ InboxInviteActions: () => null }));
-vi.mock("./mark-read-button", () => ({ MarkReadButton: () => null }));
+vi.mock("./mark-read-button", () => ({
+  MarkReadButton: ({ shape }: { shape: string }) => `[mark-read:${shape}]`,
+}));
 vi.mock("./mark-all-read-button", () => ({ MarkAllReadButton: () => "[mark-all-read]" }));
 vi.mock("./delete-notification-button", () => ({ DeleteNotificationButton: () => null }));
 
@@ -157,5 +159,12 @@ describe("the inbox page", () => {
     const markup = await renderInboxWith([notice("n_1", CLOSE), notice("n_2", CLOSE)]);
 
     expect(markup).not.toContain("[mark-all-read]");
+  });
+
+  it("offers Tandai dibaca as a tick icon button on a phone", async () => {
+    const markup = await renderInboxWith([notice("n_1", null)]);
+
+    expect(markup).toContain('<span class="inbox-mark-read-text">[mark-read:text]</span>');
+    expect(markup).toContain('<span class="inbox-mark-read-icon">[mark-read:icon]</span>');
   });
 });

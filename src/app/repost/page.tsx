@@ -84,6 +84,7 @@ export default async function MyRepostsPage() {
           href: "/repost/baru?dari=daftar",
           label: "Repost baru",
           icon: "plus",
+          phoneIcon: true,
         }}
       />
 
