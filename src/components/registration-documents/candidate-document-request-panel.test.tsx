@@ -128,6 +128,15 @@ describe("the document panel while the competition is under staff review", () =>
 });
 
 describe("the candidate's own document files", () => {
+  it("puts the file name and the view action in the same file row", () => {
+    renderPanel(true);
+
+    const viewButton = screen.getByRole("button", { name: "Lihat kartu.pdf" });
+    const row = viewButton.closest(".file-row");
+    expect(row?.querySelector(".file-row-name")?.textContent).toBe("kartu.pdf");
+    expect(row?.querySelector(".file-row-actions")?.contains(viewButton)).toBe(true);
+  });
+
   it("offers Lihat even while uploads are paused, and opens the linked file in a new tab", async () => {
     const fetchMock = vi.fn(
       async () =>

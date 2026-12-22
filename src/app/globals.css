@@ -9337,25 +9337,6 @@ input.form-input[type="file"]::file-selector-button {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.proof-file-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  margin: var(--space-0);
-}
-
-/* The link has no visible fill here, so it drops its padding to line up with the text. */
-.proof-file-line > .ui-button {
-  padding-inline: 0;
-}
-
-.proof-file-size {
-  margin-inline-start: calc(-1 * var(--space-2));
-  color: var(--color-ink-soft);
-  font-size: var(--text-body-sm);
-}
-
 /* The attempts of one payment: rows with a hairline above each, the first under the heading too. */
 .attempt-rows {
   display: grid;
@@ -9774,12 +9755,20 @@ input.form-input[type="file"]::file-selector-button {
   padding-block-start: var(--space-4);
 }
 
-/* One file: a file tile, the name with its view link, the meta line, and the download button. */
+/* One file: a tile beside two lines. The name sits on the first line and scrolls sideways when it
+   is longer than the column. The second line holds the view action, the download and the meta
+   text. The tile is as tall as the two lines and the gap between them. */
 .file-row {
+  --file-row-name-height: var(--space-6);
+  --file-row-actions-height: var(--space-6);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-4);
+}
+
+.file-row:has(.file-row-actions .ui-icon-button) {
+  --file-row-actions-height: var(--space-9);
 }
 
 .file-row-tile {
@@ -9792,19 +9781,70 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-ink);
 }
 
+.file-row > .file-row-tile {
+  --file-row-tile-size: calc(
+    var(--file-row-name-height) + var(--space-1) + var(--file-row-actions-height)
+  );
+  width: var(--file-row-tile-size);
+  height: var(--file-row-tile-size);
+}
+
 .file-row-text {
   display: grid;
+  gap: var(--space-1);
   min-width: var(--space-0);
 }
 
 .file-row-name {
+  margin: var(--space-0);
+  font-weight: 600;
+  line-height: var(--file-row-name-height);
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.file-row-name::-webkit-scrollbar {
+  display: none;
+}
+
+.file-row-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
-  margin: var(--space-0);
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  column-gap: var(--space-3);
+  min-block-size: var(--file-row-actions-height);
+}
+
+/* Text actions are drawn at text height, their 44 px press area kept as an invisible band. */
+.file-row-actions .ui-button[data-variant="link"] {
+  position: relative;
+  min-height: auto;
+}
+
+.file-row-actions .ui-button[data-variant="link"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 50%;
+  block-size: var(--touch-target);
+  transform: translateY(-50%);
+}
+
+/* Icon actions here are drawn at 36 px with a 16 px glyph, the 44 px press area kept as a band. */
+.file-row-actions .ui-icon-button {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+}
+
+.file-row-actions .ui-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 /* Requests as hairline rows: name and status, the due line, then any uploaded file inline. */
@@ -9837,27 +9877,13 @@ input.form-input[type="file"]::file-selector-button {
   font-weight: 600;
 }
 
-.document-request-files {
+.document-request-files,
+.document-table-files {
   display: grid;
+  gap: var(--space-2);
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
-}
-
-.document-request-files > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-3);
-}
-
-.document-request-files .ui-button[data-variant="link"] {
-  padding-inline: var(--space-1);
-}
-
-.document-request-file-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 /* Minta dokumen, opened: the participants on the left and the request's fields on the right,
@@ -10446,29 +10472,9 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 .pf-resume-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
   padding-block-start: var(--space-4);
   border-block-start: var(--border-thin) solid var(--color-line);
-}
-
-/* The resume's name and size sit like an experience entry's title and subtitle: 8 px apart and
-   centred on the tile. Lihat is drawn at text height, its 44 px press area kept as an invisible
-   band, so it does not make the name line taller. */
-.pf-resume-row .file-row-text {
-  gap: var(--space-2);
-}
-
-.pf-resume-row .file-row-name > .ui-button {
-  position: relative;
-  min-height: auto;
-}
-
-.pf-resume-row .file-row-name > .ui-button::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 50%;
-  block-size: var(--touch-target);
-  transform: translateY(-50%);
 }
 
 .pf-resume-actions {
@@ -14044,26 +14050,6 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-ink-soft);
 }
 
-.document-table-files {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-0);
-  padding: var(--space-0);
-  list-style: none;
-}
-
-.document-table-files li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.document-table-file-name {
-  color: var(--color-ink);
-  font-weight: 600;
-}
-
 /* Status submission */
 .step-card .submission-summary {
   display: flex;
@@ -14080,18 +14066,6 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-ink-soft);
   font-size: var(--text-body-sm);
   font-weight: 400;
-}
-
-.submission-summary-file {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 600;
-}
-
-.submission-summary-file-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .submission-summary-version {

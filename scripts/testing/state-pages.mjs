@@ -484,7 +484,7 @@ const validationErrorEntries = [
     "candA",
     async (page) => {
       await page
-        .locator("form.team-inline-form", { has: page.getByPlaceholder("Nama tim") })
+        .locator("form", { has: page.getByPlaceholder("Nama tim") })
         .getByRole("button", { name: "Buat tim", exact: true })
         .click();
     },

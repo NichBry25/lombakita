@@ -248,8 +248,8 @@ export function ResumeSection({
               <Icon name="file" />
             </span>
             <div className="file-row-text">
-              <p className="file-row-name">
-                <span>{resume.fileName}</span>
+              <p className="file-row-name">{resume.fileName}</p>
+              <div className="file-row-actions">
                 {resume.downloadUrl ? (
                   <a
                     className="ui-button"
@@ -263,8 +263,8 @@ export function ResumeSection({
                     <span>Lihat</span>
                   </a>
                 ) : null}
-              </p>
-              <span className="record-meta">{formatBytes(resume.sizeBytes)}</span>
+                <span className="record-meta">{formatBytes(resume.sizeBytes)}</span>
+              </div>
             </div>
             <div className="pf-resume-actions">
               <Button
