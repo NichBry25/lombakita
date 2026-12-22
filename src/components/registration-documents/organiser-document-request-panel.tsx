@@ -373,7 +373,7 @@ export function OrganiserDocumentRequestPanel({
                 ) : null}
 
                 {isOpen(request.status) ? (
-                  <div className="record-actions">
+                  <div className="record-actions document-request-actions">
                     <Button
                       type="button"
                       loading={pendingRequestId === request.id}

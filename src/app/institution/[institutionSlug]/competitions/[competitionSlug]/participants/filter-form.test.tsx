@@ -73,11 +73,11 @@ describe("ParticipantsFilterForm", () => {
     });
   });
 
-  it("offers the four statuses the organizer sets under Status catatan", () => {
+  it("offers the four statuses the organizer sets under Catatan", () => {
     renderForm();
-    fireEvent.click(screen.getByRole("button", { name: "Status catatan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Catatan" }));
 
-    const listbox = screen.getByRole("listbox", { name: "Status catatan" });
+    const listbox = screen.getByRole("listbox", { name: "Catatan" });
     const names = within(listbox)
       .getAllByRole("option")
       .map((option) => option.textContent);
@@ -93,7 +93,7 @@ describe("ParticipantsFilterForm", () => {
   it("filters on the status the organizer set and keeps the other filters", () => {
     renderForm({ documents: "missing" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Status catatan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Catatan" }));
     fireEvent.click(screen.getByRole("option", { name: "Masuk daftar pendek" }));
 
     expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&dokumen=missing&catatan=shortlisted`, {

@@ -208,6 +208,19 @@ describe("the file rows of a document request", () => {
   });
 });
 
+describe("the action row of an open document request", () => {
+  it("holds Terima, Tolak, Perpanjang and Tarik Permintaan in the document request action row", () => {
+    renderPanel();
+
+    const row = screen.getByRole("button", { name: "Terima" }).closest(".document-request-actions");
+    expect(row).not.toBeNull();
+    for (const name of ["Terima", "Tolak", "Perpanjang", "Tarik Permintaan Kartu pelajar"]) {
+      const button = screen.getByRole("button", { name });
+      expect(row?.contains(button), name).toBe(true);
+    }
+  });
+});
+
 describe("the create form of a team member's page", () => {
   const CREATE_URL =
     "/api/v1/institutions/inst-1/competitions/comp-1/registrations/reg-1/document-requests";
