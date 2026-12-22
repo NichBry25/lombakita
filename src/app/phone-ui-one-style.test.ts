@@ -169,6 +169,7 @@ describe("the phone styles of phone-ui-one", () => {
 
     expect(declarationOf(body, "content")).toBe('attr(data-label) ": "');
     expect(declarationOf(body, "flex")).toBe("none");
+    expect(declarationOf(body, "font-size")).toBe("var(--text-body-sm)");
     expect(declarationOf(body, "color")).toBe("var(--color-ink-soft)");
   });
 

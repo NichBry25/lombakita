@@ -2333,6 +2333,7 @@ a.ui-table-link,
     > td:not([data-kind="name"], [data-kind="control"])::before {
     content: attr(data-label) ": ";
     flex: none;
+    font-size: var(--text-body-sm);
     color: var(--color-ink-soft);
   }
 
