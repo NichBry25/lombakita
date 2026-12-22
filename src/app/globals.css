@@ -16532,6 +16532,39 @@ time {
     margin-block-start: calc((1lh - var(--space-9)) / 2);
   }
 
+  /* A summary entry is a grid of the tile, the title and the action group on row 1. The lines under
+     the title run to the row's end, under the action group. The wrappers dissolve so their children
+     are the grid's items. An entry being edited holds a form and keeps the flex row. */
+  .pf-entry-row:has(.pf-entry-text) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .pf-entry-row:has(.pf-entry-text) .pf-entry-row-body,
+  .pf-entry-row:has(.pf-entry-text) .pf-editor-item-main,
+  .pf-entry-row:has(.pf-entry-text) .pf-entry-text {
+    display: contents;
+  }
+
+  .pf-entry-row:has(.pf-entry-text) > .file-row-tile {
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  .pf-entry-row:has(.pf-entry-text) .pf-entry-title {
+    grid-area: 1 / 2;
+  }
+
+  .pf-entry-row:has(.pf-entry-text) > .pf-entry-actions {
+    grid-area: 1 / 3;
+  }
+
+  .pf-entry-row:has(.pf-entry-text) .pf-entry-sub,
+  .pf-entry-row:has(.pf-entry-text) .pf-cert-file {
+    grid-column: 2 / -1;
+  }
+
   /* A section heading's first line is centred on the 44px control row, and the controls after it
      stay on that first line when the heading wraps. */
   .ui-page-section-heading {
