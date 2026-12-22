@@ -16620,14 +16620,20 @@ time {
      16px glyph, its 44px press area kept as an invisible band. */
   .section-heading > .ui-icon-button,
   .page-card-head > .ui-icon-button,
-  .cabang-card-actions > .ui-icon-button {
+  .cabang-card-actions > .ui-icon-button,
+  .list-editor-add > .ui-icon-button,
+  .repost-image-tile-actions > .ui-icon-button,
+  .public-link-row .ui-icon-button {
     --icon-button-box: var(--space-9);
     --icon-button-glyph: var(--space-4);
   }
 
   .section-heading > .ui-icon-button::before,
   .page-card-head > .ui-icon-button::before,
-  .cabang-card-actions > .ui-icon-button::before {
+  .cabang-card-actions > .ui-icon-button::before,
+  .list-editor-add > .ui-icon-button::before,
+  .repost-image-tile-actions > .ui-icon-button::before,
+  .public-link-row .ui-icon-button::before {
     content: "";
     position: absolute;
     inset-inline-start: 50%;
@@ -16738,5 +16744,152 @@ time {
 
   .institution-row-actions .ui-table-link::after {
     display: none;
+  }
+}
+
+/* Organiser and finance pages on a phone. */
+@media (min-width: 641px) {
+  .repost-image-move-phone {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The step row: every number and every name on one line. The row scrolls sideways when it is
+     wider than the screen, and the current step is scrolled into view by the nav. */
+  .competition-edit-nav[data-kind="steps"] > ol > li {
+    flex: none;
+  }
+
+  .competition-edit-nav[data-kind="steps"] .competition-edit-nav-label {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    padding-block-start: var(--space-0);
+  }
+
+  /* Dokumen lomba: the order buttons and the bin end the image's control row, as up and down
+     arrows. */
+  .repost-image-move-desktop {
+    display: none;
+  }
+
+  .repost-image-tile-actions {
+    justify-content: flex-end;
+  }
+
+  /* The heading of an edit card is the size of its card title, so the action is centred on that
+     line and not on the default section heading line. */
+  .competition-form-page[data-layout="steps"] .competition-edit-content .section-heading {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  /* Hadiah and Tautan grup: the + ends the label's row, the label is centred on it. */
+  .cabang-row:has(> .cabang-row-fields .list-editor-add) {
+    position: relative;
+  }
+
+  .cabang-row:has(> .cabang-row-fields .list-editor-add) > .cabang-row-label {
+    align-items: center;
+    min-block-size: var(--space-9);
+    padding-inline-end: var(--space-9);
+  }
+
+  .cabang-row:has(> .cabang-row-fields .list-editor-add) .list-editor-add {
+    position: absolute;
+    inset-block-start: var(--space-4);
+    inset-inline-end: var(--space-0);
+  }
+
+  .cabang-row:first-child:has(> .cabang-row-fields .list-editor-add) .list-editor-add {
+    inset-block-start: var(--space-0);
+  }
+
+  /* The cancellation checkbox stays inside its panel, in the size of the panel's field labels. */
+  .competition-policy-fieldset .checkbox-field {
+    margin-block: var(--space-0);
+    font-size: var(--text-body-sm);
+  }
+
+  /* The management page's public link: the address is cut with an ellipsis so the copy button sits
+     beside it, and Lihat halaman sits on the row under. */
+  .public-link-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .public-link-text {
+    flex: none;
+  }
+
+  .public-link-actions {
+    display: contents;
+  }
+
+  .public-link-actions > .ui-button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  /* Linimasa, Peserta and Aksi status: the heading and its action share the top row, and the note
+     sits on the row under the heading. */
+  .competition-management-page .page-card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .competition-management-page .page-card-head > h2 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .competition-management-page .page-card-head > .page-card-head-note {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .competition-management-page .page-card-head > .page-card-head-action {
+    grid-column: 2;
+    grid-row: 1;
+    margin-inline-start: var(--space-0);
+  }
+
+  .competition-management-page .page-card-head > .page-card-head-action:has(> :nth-child(3)) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-wrap: wrap;
+  }
+
+  /* Kelola is a link on a phone, drawn like the other text actions. */
+  .cabang-manage-link[data-variant="outline"] {
+    min-block-size: var(--touch-target);
+    padding-inline: 0.625rem;
+    border-color: transparent;
+    background: transparent;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+  }
+
+  /* The payment's status pill sits under its heading at the start, as far from it as the facts
+     of an attempt keep a term from its value. */
+  .payment-proof-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .payment-proof-head > .page-card-head-action {
+    margin-inline-start: var(--space-0);
+  }
+
+  /* An institution slug in the fee rule tables is never broken, so its column takes the room the
+     whole slug needs. */
+  .fee-rule-scope-slug {
+    overflow-wrap: normal;
+    white-space: nowrap;
   }
 }

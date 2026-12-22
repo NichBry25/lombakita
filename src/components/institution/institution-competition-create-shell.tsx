@@ -439,23 +439,22 @@ export const InstitutionCompetitionCreateShell = ({
             id={CONTACTS_SECTION_ID}
             aria-labelledby="create-contacts-heading"
           >
-            <span className="form-label-row">
-              <h2 className="section-title" id="create-contacts-heading">
-                {CONTACTS_HEADING}
-              </h2>
-              <InfoHint text={COMPETITION_CONTACTS_HINT} />
-            </span>
-            <div className="cluster">
-              <Button
+            <div className="section-heading">
+              <span className="form-label-row">
+                <h2 className="section-title" id="create-contacts-heading">
+                  {CONTACTS_HEADING}
+                </h2>
+                <InfoHint text={COMPETITION_CONTACTS_HINT} />
+              </span>
+              <IconButton
                 type="button"
                 variant="outline"
+                icon="plus"
+                label="Isi kontak panitia"
                 onClick={() => onCreate("contacts")}
                 loading={pendingDestination === "contacts"}
                 disabled={isCreating && pendingDestination !== "contacts"}
-                leadingIcon={<Icon name="plus" />}
-              >
-                Isi kontak panitia
-              </Button>
+              />
             </div>
           </section>
         </div>

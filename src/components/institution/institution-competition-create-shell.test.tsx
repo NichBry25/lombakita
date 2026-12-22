@@ -175,6 +175,26 @@ describe("InstitutionCompetitionCreateShell", () => {
     },
   );
 
+  it("offers Isi kontak panitia as an icon button beside the heading", async () => {
+    stubCreate();
+
+    mountAndTypeTitle();
+    pick("Hukum");
+    const button = screen.getByRole("button", { name: "Isi kontak panitia" });
+    const headingRow = document
+      .getElementById("create-contacts-heading")
+      ?.closest(".section-heading");
+
+    expect(button.classList.contains("ui-icon-button")).toBe(true);
+    expect(headingRow?.contains(button)).toBe(true);
+    expect(headingRow?.lastElementChild).toBe(button);
+
+    fireEvent.click(button);
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(`${STEP_URL}1#kontak-peserta`));
+    expect(requestLog).toEqual(["POST /api/v1/competitions"]);
+  });
+
   it.each(["Unggah buku panduan", "Isi kontak panitia"])(
     "sends no request from %s when no topic is picked",
     async (name) => {
