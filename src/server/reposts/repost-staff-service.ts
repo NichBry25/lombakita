@@ -2,14 +2,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-staff-service");
 
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
-import { competitions, competitionContacts, users } from "@/server/db/schema";
+import { competitions, competitionContacts, institutions, users } from "@/server/db/schema";
+import type { WorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   assertRepostNotTakenDown,
@@ -34,12 +36,22 @@ export { REPOST_AUDIT_EVENTS };
 
 const MAX_TAKEDOWN_REASON_LENGTH = 1000;
 
+// What only a draft of the Instagram worker carries. It is written in the draft's own insert, so no
+// committed draft of the worker is ever without its marker.
+export type WorkerDraftColumns = {
+  repostOrigin: "instagram_worker";
+  possibleDuplicateOfId: string | null;
+  workerReviewNotes: WorkerReviewNotes;
+  organizerInstagramHandle: string | null;
+};
+
 const insertEmptyStaffDraft = async (
   tx: TransactionClient,
   actorUserId: string,
   slug: string,
   title: string,
   now: Date,
+  workerColumns: WorkerDraftColumns | null,
 ): Promise<RepostRow> => {
   const [row] = await tx
     .insert(competitions)
@@ -51,25 +63,37 @@ const insertEmptyStaffDraft = async (
       slug,
       title,
       sourceTakenOn: formatWibDateStamp(now),
+      ...(workerColumns ?? {}),
     })
     .returning();
   if (!row) throw new Error("Failed to create the repost draft");
   return row;
 };
 
-/** Creates a staff repost draft in the house workspace and saves the given fields on it. */
+/**
+ * Creates a staff repost draft in the house workspace and saves the given fields on it.
+ * The Instagram worker passes its own columns, which every other caller leaves out.
+ */
 export const createStaffRepostDraft = async (
   actorUserId: string,
   input: RepostInput,
   db: Database = getDb(),
   now: Date = new Date(),
+  workerColumns: WorkerDraftColumns | null = null,
 ): Promise<RepostRow> => {
   const houseWorkspaceId = await loadHouseWorkspaceId(db);
   return createDraftWithFreeSlug(input.title ?? "", houseWorkspaceId, db, (slug) =>
     withDatabaseRefusalsMapped(() =>
       db.transaction(async (tx) => {
         const actor = await resolvePlatformOpsActor(tx, actorUserId);
-        const empty = await insertEmptyStaffDraft(tx, actorUserId, slug, input.title ?? "", now);
+        const empty = await insertEmptyStaffDraft(
+          tx,
+          actorUserId,
+          slug,
+          input.title ?? "",
+          now,
+          workerColumns,
+        );
         const { saved } = await writeRepostInput(tx, empty, input);
         await writeAuditRow({ tx, actor, repost: saved }, REPOST_AUDIT_EVENTS.created, {
           metadata: { fields: Object.keys(input) },
@@ -79,6 +103,28 @@ export const createStaffRepostDraft = async (
     ),
   );
 };
+
+/**
+ * Replaces the review notes of a draft the Instagram worker made. The worker calls it when the
+ * poster its notes name could not be attached after the draft was saved.
+ */
+export const replaceWorkerReviewNotes = (
+  actorUserId: string,
+  competitionId: string,
+  workerReviewNotes: WorkerReviewNotes,
+  db: Database = getDb(),
+): Promise<void> =>
+  runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
+    await context.tx
+      .update(competitions)
+      .set({ workerReviewNotes })
+      .where(
+        and(eq(competitions.id, competitionId), eq(competitions.repostOrigin, "instagram_worker")),
+      );
+    await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, {
+      metadata: { fields: ["workerReviewNotes"] },
+    });
+  });
 
 /** Saves fields of a draft or a published repost, and the whole cabang list when the request has one. */
 export const updateRepost = (
@@ -216,8 +262,24 @@ export type StaffRepostListItem = {
   updatedAt: Date;
 };
 
-/** The staff reposts of the house workspace, drafts first and the newest change first. */
-export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostListItem[]> =>
+export type StaffRepostListRow = StaffRepostListItem & {
+  repostOrigin: RepostRow["repostOrigin"];
+};
+
+const staffRepostListConditions = and(
+  eq(competitions.channel, "staff_repost"),
+  isNull(competitions.deletedAt),
+  // An unnamed draft belongs to a form still open, and is no draft staff kept.
+  ne(competitions.title, ""),
+);
+
+const awaitingReviewConditions = and(
+  staffRepostListConditions,
+  eq(competitions.repostOrigin, "instagram_worker"),
+  eq(competitions.status, "draft"),
+);
+
+const selectStaffRepostListRows = (db: Database, conditions: SQL | undefined) =>
   db
     .select({
       id: competitions.id,
@@ -227,23 +289,106 @@ export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostLis
       takenDownAt: competitions.takenDownAt,
       claimedAt: competitions.claimedAt,
       updatedAt: competitions.updatedAt,
+      repostOrigin: competitions.repostOrigin,
     })
     .from(competitions)
-    .where(
-      and(
-        eq(competitions.channel, "staff_repost"),
-        isNull(competitions.deletedAt),
-        // An unnamed draft belongs to a form still open, and is no draft staff kept.
-        ne(competitions.title, ""),
-      ),
-    )
+    .where(conditions)
     .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));
 
-/** One staff repost with the parts the form edits. Another channel reads as not found. */
+/** The staff reposts of the house workspace, drafts first and the newest change first. */
+export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostListRow[]> =>
+  selectStaffRepostListRows(db, staffRepostListConditions);
+
+/** The drafts of the Instagram worker that staff have not published or deleted yet, in the order of the staff list. */
+export const listStaffRepostsAwaitingReview = (
+  db: Database = getDb(),
+): Promise<StaffRepostListRow[]> => selectStaffRepostListRows(db, awaitingReviewConditions);
+
+/** How many drafts listStaffRepostsAwaitingReview lists. */
+export const countStaffRepostsAwaitingReview = async (db: Database = getDb()): Promise<number> => {
+  const [row] = await db
+    .select({ total: count() })
+    .from(competitions)
+    .where(awaitingReviewConditions);
+  return row?.total ?? 0;
+};
+
+export type PossibleDuplicate =
+  | { kind: "staff_draft" | "published"; title: string; href: string }
+  | { kind: "gone" };
+
+export type WorkerDraftReview = {
+  checks: ReadingCheck[];
+  notes: string[];
+  possibleDuplicate: PossibleDuplicate | null;
+};
+
+export type StaffRepostDetail = RepostEditDetail & { workerReview: WorkerDraftReview | null };
+
+// The column is written only by the Instagram worker. Anything else reads as no notes rather than breaking the staff page.
+const storedReviewNotesOf = (stored: unknown): WorkerReviewNotes => {
+  if (typeof stored !== "object" || stored === null) return { checks: [], notes: [] };
+  const { checks, notes } = stored as { checks?: unknown; notes?: unknown };
+  return {
+    checks: Array.isArray(checks) ? (checks as ReadingCheck[]) : [],
+    notes: Array.isArray(notes)
+      ? notes.filter((note): note is string => typeof note === "string")
+      : [],
+  };
+};
+
+/**
+ * Where staff open the listing a worker draft may repeat: the staff page of a staff repost draft,
+ * the public page of a published listing, or gone.
+ */
+const loadPossibleDuplicate = async (
+  db: Database,
+  competitionId: string,
+): Promise<PossibleDuplicate> => {
+  const [row] = await db
+    .select({
+      title: competitions.title,
+      slug: competitions.slug,
+      status: competitions.status,
+      channel: competitions.channel,
+      deletedAt: competitions.deletedAt,
+      institutionSlug: institutions.slug,
+    })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  if (!row || row.deletedAt !== null) return { kind: "gone" };
+  if (row.status === "published") {
+    return {
+      kind: "published",
+      title: row.title,
+      href: `/competitions/${row.institutionSlug}/${row.slug}`,
+    };
+  }
+  if (row.status === "draft" && row.channel === "staff_repost") {
+    return { kind: "staff_draft", title: row.title, href: `/admin/reposts/${competitionId}` };
+  }
+  return { kind: "gone" };
+};
+
+const loadWorkerReview = async (db: Database, repost: RepostRow): Promise<WorkerDraftReview> => {
+  const { checks, notes } = storedReviewNotesOf(repost.workerReviewNotes);
+  const possibleDuplicate =
+    repost.possibleDuplicateOfId === null
+      ? null
+      : await loadPossibleDuplicate(db, repost.possibleDuplicateOfId);
+  return { checks, notes, possibleDuplicate };
+};
+
+/**
+ * One staff repost with the parts the form edits. Another channel reads as not found.
+ * A repost of the Instagram worker also carries what the worker's reading left for staff.
+ */
 export const getStaffRepostDetail = async (
   competitionId: string,
   db: Database = getDb(),
-): Promise<RepostEditDetail> => {
+): Promise<StaffRepostDetail> => {
   const repost = await loadRepost(db, competitionId);
   if (repost.channel !== "staff_repost") {
     throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
@@ -253,5 +398,7 @@ export const getStaffRepostDetail = async (
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
+    workerReview:
+      repost.repostOrigin === "instagram_worker" ? await loadWorkerReview(db, repost) : null,
   };
 };

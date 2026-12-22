@@ -341,4 +341,11 @@ describe("the cabang of a proposal", () => {
     expect(proposal.categories?.[0]?.audienceNotStated).toBe(false);
     expect(proposal.categories?.[0]?.topicsNotStated).toBe(false);
   });
+
+  it("a repost proposal ignores the organiser's Instagram handle", () => {
+    const withHandle = buildProposal(answer({ organizer_instagram_handle: "olimnas.id" }), TODAY);
+
+    expect(withHandle).toEqual(buildProposal(answer(), TODAY));
+    expect(Object.keys(withHandle).filter((key) => /instagram/i.test(key))).toEqual([]);
+  });
 });

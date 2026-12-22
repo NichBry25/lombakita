@@ -2,12 +2,17 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { Card, DetailList, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { FromInstagramBadge, WorkerReviewCard } from "@/components/reposts/instagram-worker-review";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { RepostError } from "@/server/reposts/repost-error";
-import { getStaffRepostDetail, getTakedownActorName } from "@/server/reposts/repost-staff-service";
+import {
+  getStaffRepostDetail,
+  getTakedownActorName,
+  type StaffRepostDetail,
+} from "@/server/reposts/repost-staff-service";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
 import { TAKEDOWN_KIND_LINES } from "@/lib/reposts/takedown-kind-lines";
@@ -38,7 +43,7 @@ const takedownRowsOf = async (
   ];
 };
 
-const loadDetailOrNotFound = async (competitionId: string): Promise<RepostEditDetail> => {
+const loadDetailOrNotFound = async (competitionId: string): Promise<StaffRepostDetail> => {
   if (!isRepostIdShaped(competitionId)) notFound();
   try {
     return await getStaffRepostDetail(competitionId);
@@ -58,6 +63,11 @@ export default async function EditRepostPage({
 
   const detail = await loadDetailOrNotFound(competitionId);
   const { repost } = detail;
+  const workerMark = detail.workerReview === null ? undefined : <FromInstagramBadge />;
+  const workerReviewPart =
+    detail.workerReview !== null && repost.status === "draft" ? (
+      <WorkerReviewCard review={detail.workerReview} />
+    ) : undefined;
   const lockedMessage =
     repost.claimedAt !== null
       ? "Repost ini sudah diklaim penyelenggara dan tidak bisa diubah dari sini."
@@ -77,6 +87,7 @@ export default async function EditRepostPage({
             title={repost.title === "" ? "Repost tanpa judul" : repost.title}
             backHref={LIST_HREF}
             backName="Repost lomba"
+            titleMark={workerMark}
           />
           <RepostLockedNotice message={lockedMessage} listHref={LIST_HREF} />
           {repost.takenDownAt === null ? null : (
@@ -95,6 +106,8 @@ export default async function EditRepostPage({
           apiBasePath={REPOST_API_PATH}
           listHref={LIST_HREF}
           editHrefBase={LIST_HREF}
+          titleMark={workerMark}
+          reviewPart={workerReviewPart}
         />
       )}
     </main>

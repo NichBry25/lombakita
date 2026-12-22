@@ -8893,6 +8893,16 @@ input.form-input[type="file"]::file-selector-button {
   overflow-wrap: anywhere;
 }
 
+/* A long link in a worker note must wrap inside the card on a phone, not widen the page. */
+.worker-review-card {
+  overflow-wrap: anywhere;
+}
+
+/* The rows of the worker's notes have no checkbox before them, so they start at the card's edge. */
+.worker-review-card .repost-reading-detail {
+  padding-inline-start: var(--space-0);
+}
+
 .pf-editor-remove {
   flex: none;
   min-height: var(--touch-target);
@@ -11221,6 +11231,12 @@ input.form-input[type="file"]::file-selector-button {
   display: grid;
   min-width: 0;
   gap: var(--space-4);
+}
+
+/* Same reason as `.app-page`: an implicit track grows to its widest item's min-content width, so
+   one wide item would drag the page past a phone's width. */
+form.competition-edit-form {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .competition-form-page[data-layout="steps"]

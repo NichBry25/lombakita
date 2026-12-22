@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -3254,5 +3255,49 @@ describe("Perlu dicek from a reading", () => {
 
     expect(screen.queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
     expect(registrationStartInput().value).toBe("");
+  });
+});
+
+describe("the marks of a worker draft", () => {
+  const renderSavedStaffFormWithMarks = (marks: {
+    titleMark?: ReactNode;
+    reviewPart?: ReactNode;
+  }) =>
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading="Repost tersimpan"
+            competitionId="repost-1"
+            status="draft"
+            initialValues={EMPTY_REPOST_FORM_VALUES}
+            apiBasePath={API_PATH}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+            {...marks}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+
+  it("puts the title mark in the heading and the review part before the Judul field", () => {
+    renderSavedStaffFormWithMarks({
+      titleMark: <span className="status-badge">Dari Instagram</span>,
+      reviewPart: <section aria-label="Catatan uji">Isi catatan uji</section>,
+    });
+
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toContain("Repost tersimpan");
+    expect(heading.textContent).toContain("Dari Instagram");
+    const region = screen.getByRole("region", { name: "Catatan uji" });
+    const followsRegion = region.compareDocumentPosition(lombaTitleInput());
+    expect(followsRegion & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("draws neither without them", () => {
+    renderSavedStaffFormWithMarks({});
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Repost tersimpan");
+    expect(screen.queryByRole("region", { name: "Catatan uji" })).toBeNull();
   });
 });

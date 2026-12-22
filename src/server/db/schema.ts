@@ -994,6 +994,40 @@ export const repostClaimStatusEnum = pgEnum("repost_claim_status", [
   "overturned",
 ]);
 
+// Which automated reader made a staff repost draft. NULL on every listing a person started.
+export const repostOriginEnum = pgEnum("repost_origin", ["instagram_worker"]);
+
+export const instagramSeenPostOutcomeEnum = pgEnum("instagram_seen_post_outcome", [
+  "in_progress",
+  "draft_created",
+  "borderline_draft",
+  "no_image_draft",
+  "duplicate",
+  "no_title",
+  "closed",
+  "school_only",
+  "carousel",
+  "video",
+  "reading_failed",
+]);
+
+export const instagramWorkerRunOutcomeEnum = pgEnum("instagram_worker_run_outcome", [
+  "running",
+  "completed",
+  "failed",
+  "token_refused",
+  "key_refused",
+  "config_missing",
+]);
+export const instagramWorkerAlertCauseEnum = pgEnum("instagram_worker_alert_cause", [
+  "token_refused",
+  "key_refused",
+  "config_missing",
+  "stale_run",
+  "empty_runs",
+  "readings_failed",
+]);
+
 export const savedListingReminderKindEnum = pgEnum("saved_listing_reminder_kind", [
   "three_days",
   "one_day",
@@ -1162,6 +1196,14 @@ export const competitions = pgTable(
     linksReleasedByUserId: text("links_released_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    // Set only on a draft the Instagram worker made.
+    repostOrigin: repostOriginEnum("repost_origin"),
+    // The listing a worker draft may repeat. Removing that listing clears this and keeps the draft (competitions_possible_duplicate_of_id_fk).
+    possibleDuplicateOfId: text("possible_duplicate_of_id"),
+    // The checks of the worker's reading that staff must look at, each with its candidate values.
+    workerReviewNotes: jsonb("worker_review_notes"),
+    // The organiser's own Instagram handle when the post prints it.
+    organizerInstagramHandle: text("organizer_instagram_handle"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -1175,6 +1217,12 @@ export const competitions = pgTable(
     index("competitions_claimed_by_user_id_idx").on(table.claimedByUserId),
     index("competitions_taken_down_by_user_id_idx").on(table.takenDownByUserId),
     index("competitions_links_released_by_user_id_idx").on(table.linksReleasedByUserId),
+    index("competitions_possible_duplicate_of_id_idx").on(table.possibleDuplicateOfId),
+    foreignKey({
+      columns: [table.possibleDuplicateOfId],
+      foreignColumns: [table.id],
+      name: "competitions_possible_duplicate_of_id_fk",
+    }).onDelete("set null"),
     check(
       "competitions_fee_amount_non_negative_chk",
       sql`${table.feeAmount} IS NULL OR ${table.feeAmount} >= 0`,
@@ -1229,7 +1277,7 @@ export const competitions = pgTable(
     ),
     check(
       "competitions_hosted_no_repost_columns_chk",
-      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL)`,
+      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL AND ${table.repostOrigin} IS NULL AND ${table.possibleDuplicateOfId} IS NULL AND ${table.workerReviewNotes} IS NULL AND ${table.organizerInstagramHandle} IS NULL)`,
     ),
     check(
       "competitions_awarding_repost_only_chk",
@@ -1481,6 +1529,58 @@ export const repostClaims = pgTable(
       .on(table.competitionId, table.claimantUserId)
       .where(sql`${table.status} in ('pending', 'disputed')`),
   ],
+);
+
+// One row per Instagram post the worker has looked at, removed after 30 days. It never holds the caption, and a unique post_id is the claim that stops two runs reading one post.
+export const instagramSeenPosts = pgTable("instagram_seen_posts", {
+  postId: text("post_id").primaryKey(),
+  account: text("account").notNull(),
+  outcome: instagramSeenPostOutcomeEnum("outcome").notNull(),
+  attempts: smallint("attempts").notNull().default(0),
+  claimedAt: timestamp("claimed_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  draftId: text("draft_id").references(() => competitions.id, { onDelete: "set null" }),
+  duplicateOfId: text("duplicate_of_id").references(() => competitions.id, {
+    onDelete: "set null",
+  }),
+  judulKey: text("judul_key"),
+  organizerKey: text("organizer_key"),
+  latestCloseAt: timestamp("latest_close_at", { mode: "date", withTimezone: true }),
+  modelCalls: smallint("model_calls").notNull().default(0),
+  seenAt: timestamp("seen_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+});
+
+// One row per run of the Instagram worker. The newest rows give the empty-run streak and the stale check.
+export const instagramWorkerRuns = pgTable("instagram_worker_runs", {
+  id: text("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()::text`),
+  startedAt: timestamp("started_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp("finished_at", { mode: "date", withTimezone: true }),
+  outcome: instagramWorkerRunOutcomeEnum("outcome").notNull().default("running"),
+  newPosts: integer("new_posts").notNull().default(0),
+  drafts: integer("drafts").notNull().default(0),
+});
+
+// The worker's model requests per WIB day. A request is sent only after its count is written, and the CHECK is the ceiling.
+export const instagramWorkerCallDays = pgTable(
+  "instagram_worker_call_days",
+  {
+    wibDate: date("wib_date", { mode: "string" }).primaryKey(),
+    calls: integer("calls").notNull().default(0),
+  },
+  (table) => [check("instagram_worker_call_days_calls_chk", sql`${table.calls} BETWEEN 0 AND 100`)],
+);
+
+// The one alert state both alert senders read. The CHECK keeps it to one row.
+export const instagramWorkerAlert = pgTable(
+  "instagram_worker_alert",
+  {
+    id: smallint("id").primaryKey(),
+    cause: instagramWorkerAlertCauseEnum("cause"),
+    since: timestamp("since", { mode: "date", withTimezone: true }),
+    alertedAt: timestamp("alerted_at", { mode: "date", withTimezone: true }),
+  },
+  (table) => [check("instagram_worker_alert_one_row_chk", sql`${table.id} = 1`)],
 );
 
 // close_at is the deadline time the reminder was sent for, so a moved deadline arms it again.

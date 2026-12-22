@@ -124,6 +124,7 @@ const manualDetail = (patch: Partial<RepostRow> = {}, isHouseWorkspace = true) =
   images: [],
   workspaceDisplayName: WORKSPACE_NAME,
   isHouseWorkspace,
+  workerReview: null,
 });
 
 const newPageParams = (cameFrom?: string) => ({

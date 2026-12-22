@@ -55,6 +55,7 @@ export const ASYNC_JOB_NAMES = {
   registrantReminder: "registrant.reminder",
   feeRuleChangeFanout: "fee.rule.change.fanout",
   feeRuleChangeNotice: "fee.rule.change.notice",
+  instagramWorkerRun: "instagram.worker.run",
 } as const;
 
 export type AsyncJobName = (typeof ASYNC_JOB_NAMES)[keyof typeof ASYNC_JOB_NAMES];
@@ -404,6 +405,12 @@ export type SavedListingReminderSweepPayload = {
   scheduledFor: string;
 };
 
+// No request triggers this one either. It fires on a timer (see `instagram-worker-scheduler.ts`), and
+// the payload carries the fire time only for log correlation. The run reads the promo accounts itself.
+export type InstagramWorkerRunPayload = {
+  scheduledFor: string;
+};
+
 export type SavedListingDeadlineKind = "registration_close" | "submission_deadline";
 export type OrganizerActivityKind = "registration" | "document" | "submission";
 export type SavedListingReminderKind = "three_days" | "one_day";
@@ -552,6 +559,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.registrantReminder]: RegistrantReminderPayload;
   [ASYNC_JOB_NAMES.feeRuleChangeFanout]: FeeRuleChangeFanoutPayload;
   [ASYNC_JOB_NAMES.feeRuleChangeNotice]: FeeRuleChangeNoticePayload;
+  [ASYNC_JOB_NAMES.instagramWorkerRun]: InstagramWorkerRunPayload;
 };
 
 export const ASYNC_JOB_QUEUE_BY_NAME = {
@@ -616,4 +624,7 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   // participant-facing, so both sit on the notifications queue.
   [ASYNC_JOB_NAMES.feeRuleChangeFanout]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.feeRuleChangeNotice]: ASYNC_QUEUE_NAMES.notifications,
+  // Platform maintenance, like the other sweeps: no participant waits on it, so it stays off the
+  // notification queue.
+  [ASYNC_JOB_NAMES.instagramWorkerRun]: ASYNC_QUEUE_NAMES.infrastructure,
 } as const satisfies Record<AsyncJobName, AsyncQueueName>;

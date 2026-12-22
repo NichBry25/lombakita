@@ -27,6 +27,8 @@ import {
   MAX_READING_IMAGE_BYTES,
   MAX_READING_IMAGES_TOTAL_BYTES,
   readReadingImages,
+  shrinkToReadingJpeg,
+  toImageBlock,
 } from "@/server/reposts/repost-reading-images";
 
 const MEGABYTE = 1024 * 1024;
@@ -214,4 +216,18 @@ describe("readReadingImages", () => {
     },
     SLOW_IMAGE_TEST_TIMEOUT_MS,
   );
+});
+
+describe("the exported shrink and image block", () => {
+  it("the exported shrink turns PNG bytes into the JPEG copy a reading sends", async () => {
+    const jpeg = await shrinkToReadingJpeg(await flatPng(2000, 1000));
+
+    expect(jpeg).not.toBeNull();
+    expect(jpeg?.subarray(0, 3)).toEqual(Buffer.from(JPEG_SIGNATURE));
+    expect((await sharp(jpeg!).metadata()).width).toBe(1568);
+    expect(toImageBlock(jpeg!)).toEqual({
+      type: "image",
+      source: { type: "base64", media_type: "image/jpeg", data: jpeg!.toString("base64") },
+    });
+  });
 });

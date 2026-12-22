@@ -624,6 +624,39 @@ export const sendRepostNoticeEmail = async (options: {
   });
 };
 
+// A staff alert, sent to each platform_ops account on its own, so no address is shown to the others.
+export const sendInstagramWorkerAlertEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  subject: string;
+  body: string;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("instagram_worker_alert", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: options.subject,
+    text: options.body,
+  });
+
+  if (error) {
+    throwEmailSendFailure("instagram_worker_alert", error);
+  }
+
+  logger.info("notification.sent", {
+    event: "instagram.worker.alert",
+    recipientId: options.recipientId,
+  });
+};
+
 // The reminder of a saved listing's close: the notice's title as subject, its body and the public
 // page of the listing.
 export const sendSavedListingReminderEmail = async (options: {

@@ -119,6 +119,7 @@ export const READING_SCHEMA = {
     competition_name: TEXT,
     organizer_name: TEXT,
     source_account: TEXT,
+    organizer_instagram_handle: TEXT,
     organizer_website: TEXT,
     cabang: { type: "array", items: CABANG },
     awarding_date: DATE_PARTS,
@@ -128,6 +129,7 @@ export const READING_SCHEMA = {
     "competition_name",
     "organizer_name",
     "source_account",
+    "organizer_instagram_handle",
     "organizer_website",
     "cabang",
     "awarding_date",
@@ -144,6 +146,8 @@ export const READING_INSTRUCTION =
   "Give competition_name as the post prints the competition's name, in full, with its short " +
   "name, its year and a quoted subtitle when they are printed, and never a slogan printed apart " +
   "from the name. " +
+  "Give organizer_instagram_handle as the username of the organiser's own Instagram account " +
+  "when the post prints it, without the @, and leave it empty when the post prints none. " +
   "Give each cabang the label the post prints for that lomba, for example Lomba Esai or Lomba " +
   "Poster, and use competition_name as a cabang title only when the post prints no label of its " +
   "own. " +

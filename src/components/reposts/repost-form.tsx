@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -79,6 +79,10 @@ type RepostFormProps = {
   back?: RepostFormBack;
   poster?: RepostPoster | null;
   areSourceFieldsLocked?: boolean;
+  // A Label after the title, such as the mark of a draft the Instagram worker made.
+  titleMark?: ReactNode;
+  // Shown above the form's first section, such as the worker's notes on its draft.
+  reviewPart?: ReactNode;
 };
 
 export type RepostFormBack = { href: string; label: string };
@@ -220,6 +224,8 @@ export function RepostForm({
   back,
   poster = null,
   areSourceFieldsLocked = false,
+  titleMark,
+  reviewPart,
 }: RepostFormProps) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -612,7 +618,10 @@ export function RepostForm({
 
   return (
     <>
-      <PageHeader title={shownHeading === "" ? "Repost tanpa judul" : shownHeading} />
+      <PageHeader
+        title={shownHeading === "" ? "Repost tanpa judul" : shownHeading}
+        titleMark={titleMark}
+      />
       <form
         id="repost-form"
         ref={formRef}
@@ -637,6 +646,7 @@ export function RepostForm({
               Repost ini tayang. Perubahan langsung terlihat di halaman publik.
             </Feedback>
           ) : null}
+          {reviewPart}
           <RepostLombaSection
             values={values}
             errors={errors}

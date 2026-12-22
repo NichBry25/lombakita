@@ -71,6 +71,37 @@ describe("env runtime validation", () => {
     expect(validation.missingKeys).toContain("REDIS_URL");
     expect(validation.missingKeys).toContain("WORKER_RUNTIME_TARGET");
   });
+
+  it("lets the worker boot without the Instagram worker's settings", () => {
+    const env = buildServerEnv({
+      ...baseEnv,
+      APP_ENV: "staging",
+      NEXT_PUBLIC_APP_ENV: "staging",
+      REDIS_URL: "redis://localhost:6379",
+      WORKER_RUNTIME_TARGET: "railway",
+      INSTAGRAM_DISCOVERY_TOKEN: ABSENT,
+      INSTAGRAM_BUSINESS_ACCOUNT_ID: ABSENT,
+      ANTHROPIC_API_KEY: ABSENT,
+    });
+
+    const validation = getRuntimeEnvValidation("worker", env);
+
+    expect(validation.missingKeys).toEqual([]);
+    expect(validation.requiredKeys).not.toContain("INSTAGRAM_DISCOVERY_TOKEN");
+    expect(validation.requiredKeys).not.toContain("INSTAGRAM_BUSINESS_ACCOUNT_ID");
+    expect(validation.requiredKeys).not.toContain("ANTHROPIC_API_KEY");
+  });
+
+  it("reads the Instagram worker's settings trimmed, and an empty one as absent", () => {
+    const env = buildServerEnv({
+      ...baseEnv,
+      INSTAGRAM_DISCOVERY_TOKEN: "  tokenUji5521abcdefghij  ",
+      INSTAGRAM_BUSINESS_ACCOUNT_ID: ABSENT,
+    });
+
+    expect(env.instagramDiscoveryToken).toBe("tokenUji5521abcdefghij");
+    expect(env.instagramBusinessAccountId).toBeUndefined();
+  });
 });
 
 describe("public env helpers", () => {
