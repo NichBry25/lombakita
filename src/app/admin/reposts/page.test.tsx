@@ -7,19 +7,32 @@ const {
   requireRolePage,
   requireSessionRole,
   listStaffReposts,
+  listStaffRepostsAwaitingReview,
+  countStaffRepostsAwaitingReview,
+  readInstagramWorkerBanner,
   countOpenTakedownRequests,
   countPendingClaims,
 } = vi.hoisted(() => ({
   requireRolePage: vi.fn(),
   requireSessionRole: vi.fn(),
   listStaffReposts: vi.fn(),
+  listStaffRepostsAwaitingReview: vi.fn(),
+  countStaffRepostsAwaitingReview: vi.fn(),
+  readInstagramWorkerBanner: vi.fn(),
   countOpenTakedownRequests: vi.fn(),
   countPendingClaims: vi.fn(),
 }));
 
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage }));
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
-vi.mock("@/server/reposts/repost-staff-service", () => ({ listStaffReposts }));
+vi.mock("@/server/reposts/repost-staff-service", () => ({
+  listStaffReposts,
+  listStaffRepostsAwaitingReview,
+  countStaffRepostsAwaitingReview,
+}));
+vi.mock("@/server/instagram-worker/instagram-worker-banner", () => ({
+  readInstagramWorkerBanner,
+}));
 vi.mock("@/server/reposts/repost-moderation-service", () => ({ countOpenTakedownRequests }));
 vi.mock("@/server/reposts/repost-claim-staff-service", () => ({ countPendingClaims }));
 // Render a real <a> so renderToStaticMarkup does not need a router context.
@@ -33,6 +46,7 @@ vi.mock("next/link", () => {
   };
 });
 
+import { formatWib } from "@/lib/dates/date-format";
 import AdminRepostsPage from "./page";
 
 const textOfLinkTo = (html: string, href: string): string | undefined => {
@@ -57,6 +71,8 @@ beforeEach(() => {
   listStaffReposts.mockResolvedValue([]);
   countOpenTakedownRequests.mockResolvedValue(3);
   countPendingClaims.mockResolvedValue(0);
+  countStaffRepostsAwaitingReview.mockResolvedValue(0);
+  readInstagramWorkerBanner.mockResolvedValue(null);
 });
 
 describe("the staff repost page", () => {
@@ -137,7 +153,12 @@ describe("the staff repost page", () => {
   it("draws no queue row under the header", async () => {
     const html = renderToStaticMarkup(await AdminRepostsPage());
 
-    expect(html).not.toContain("<nav");
+    expect(html.match(/<nav\b/g)).toHaveLength(1);
+    const nav = html.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+    expect(nav).toContain('aria-label="Saring repost"');
+    for (const href of QUEUE_HREFS) {
+      expect(nav).not.toContain(`href="${href}"`);
+    }
     expect(html).not.toContain("Antrean repost");
     const buttonStyledQueueLinks = (html.match(/<a [^>]*>/g) ?? []).filter(
       (anchorTag) =>
@@ -154,5 +175,106 @@ describe("the staff repost page", () => {
       expect(openingTagOfLinkTo(html, href)).not.toBeUndefined();
     }
     expect(html).toContain("Belum ada repost");
+  });
+});
+
+const B = new Date("2026-12-22T02:00:00Z");
+
+const ROW = (id: string, title: string, repostOrigin: "instagram_worker" | null) => ({
+  id,
+  title,
+  repostOrigin,
+  status: "draft",
+  registrationEndAt: null,
+  takenDownAt: null,
+  claimedAt: null,
+  updatedAt: new Date("2026-12-21T03:00:00Z"),
+});
+
+const BANNER_REASONS_BY_CAUSE = {
+  token_refused: "token Instagram ditolak",
+  key_refused: "kunci Isian AI ditolak",
+  empty_runs: "3 putaran tanpa postingan baru",
+  config_missing: "pengaturan di Railway belum lengkap",
+  stale_run: "tidak ada putaran baru lebih dari 17 jam",
+  readings_failed: "Isian AI menolak permintaan baca",
+} as const;
+
+const navOf = (html: string): string => html.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+
+const linksOf = (markup: string): { attributes: string; text: string }[] =>
+  [...markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((match) => ({
+    attributes: match[1] ?? "",
+    text: (match[2] ?? "").replace(/<[^>]+>/g, "").trim(),
+  }));
+
+const alertTextsOf = (html: string): string[] =>
+  [...html.matchAll(/<div\b[^>]*role="alert"[^>]*>([\s\S]*?)<\/div><\/div>/g)].map((match) =>
+    (match[1] ?? "").replace(/<[^>]+>/g, "").trim(),
+  );
+
+describe("the staff repost page with its views, its marks and its banner", () => {
+  it("links the two views of the list, the whole list current, with how many drafts wait for review", async () => {
+    countStaffRepostsAwaitingReview.mockResolvedValue(4);
+
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    const nav = navOf(html);
+    expect(nav).toContain('aria-label="Saring repost"');
+    const links = linksOf(nav);
+    expect(links).toHaveLength(2);
+    expect(links[0]?.attributes).toContain('href="/admin/reposts"');
+    expect(links[0]?.attributes).toContain('aria-current="page"');
+    expect(links[0]?.text).toBe("Semua");
+    expect(links[1]?.attributes).toContain('href="/admin/reposts/perlu-ditinjau"');
+    expect(links[1]?.attributes).not.toContain("aria-current");
+    expect(links[1]?.text).toBe("Perlu ditinjau (4)");
+    expect(listStaffReposts).toHaveBeenCalledTimes(1);
+    expect(countStaffRepostsAwaitingReview).toHaveBeenCalledTimes(1);
+    expect(listStaffRepostsAwaitingReview).not.toHaveBeenCalled();
+  });
+
+  it("marks a worker's row Dari Instagram beside its Judul and leaves another row as it was", async () => {
+    listStaffReposts.mockResolvedValue([
+      ROW("w1", "Olimpiade Sains Uji", "instagram_worker"),
+      ROW("s1", "Lomba Poster Uji", null),
+    ]);
+
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    const badge = '<span class="status-badge">Dari Instagram</span>';
+    expect(html.split(badge)).toHaveLength(2);
+    const clusters = [
+      ...html.matchAll(/<span class="cluster">([\s\S]*?Dari Instagram<\/span>)<\/span>/g),
+    ];
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0]?.[1]).toContain('href="/admin/reposts/w1"');
+    expect(clusters[0]?.[1]).toContain(badge);
+    expect(html).toContain('href="/admin/reposts/s1"');
+    expect(clusters[0]?.[1]).not.toContain('href="/admin/reposts/s1"');
+    expect(html.split('<span class="cluster">')).toHaveLength(2);
+  });
+
+  it("shows the red banner with its cause and its time in WIB, under the heading and above the views", async () => {
+    for (const [cause, reason] of Object.entries(BANNER_REASONS_BY_CAUSE)) {
+      readInstagramWorkerBanner.mockResolvedValue({ cause, since: B });
+
+      const html = renderToStaticMarkup(await AdminRepostsPage());
+
+      expect(html.match(/role="alert"/g)).toHaveLength(1);
+      expect(html.match(/data-tone="error"/g)).toHaveLength(1);
+      expect(alertTextsOf(html)).toEqual([
+        `Pembaca Instagram berhenti sejak ${formatWib(B, "longDateTime")} WIB: ${reason}. Draf baru tidak masuk sampai ini selesai.`,
+      ]);
+      expect(html.indexOf('role="alert"')).toBeGreaterThan(html.indexOf("</h1>"));
+      expect(html.indexOf('role="alert"')).toBeLessThan(html.indexOf("Saring repost"));
+    }
+  });
+
+  it("shows no banner when the reader returns none", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain("Pembaca Instagram berhenti");
   });
 });

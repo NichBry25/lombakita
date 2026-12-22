@@ -37,6 +37,7 @@ import {
   sendRecruiterVerificationRejectedEmail,
   sendHostTrustRemovedEmail,
   sendRepostNoticeEmail,
+  sendInstagramWorkerAlertEmail,
   sendCompetitionFreezeNoticeEmail,
   sendRegistrantReminderEmail,
 } from "@/server/notifications/notification-email";
@@ -603,6 +604,22 @@ describe("recruiter verification notices", () => {
     expect(claimantCall.text).toBe(
       "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.\n\nLihat pemberitahuan Anda di https://lombakita.local/inbox.",
     );
+  });
+
+  it("the Instagram worker alert email carries its subject and its body as given", async () => {
+    await sendInstagramWorkerAlertEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "u_1",
+      subject: "Pembaca Instagram berhenti: token ditolak",
+      body: "Isi peringatan.",
+    });
+
+    expect(sendEmailMock).toHaveBeenCalledOnce();
+    const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
+    expect(call.to).toBe("delivered@resend.dev");
+    expect(call.from).toBe("noreply@seed.lombakita.local");
+    expect(call.subject).toBe("Pembaca Instagram berhenti: token ditolak");
+    expect(call.text).toBe("Isi peringatan.");
   });
 
   it("freeze notice email carries the title, the body and its audience's page", async () => {

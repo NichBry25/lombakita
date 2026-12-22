@@ -53,6 +53,7 @@ import { processRegistrantReminderSweepJob } from "@/server/async/jobs/registran
 import { processRegistrantReminderJob } from "@/server/async/jobs/registrant-reminder";
 import { processFeeRuleChangeFanoutJob } from "@/server/async/jobs/fee-rule-change-fanout";
 import { processFeeRuleChangeNoticeJob } from "@/server/async/jobs/fee-rule-change-notice";
+import { processInstagramWorkerRunJob } from "@/server/async/jobs/instagram-worker-run";
 
 export type AsyncJobProcessor<Name extends AsyncJobName = AsyncJobName> = (
   job: Job<AsyncJobPayloadByName[Name], void, Name>,
@@ -140,6 +141,7 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.registrantReminder, processRegistrantReminderJob),
   defineAsyncJob(ASYNC_JOB_NAMES.feeRuleChangeFanout, processFeeRuleChangeFanoutJob),
   defineAsyncJob(ASYNC_JOB_NAMES.feeRuleChangeNotice, processFeeRuleChangeNoticeJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.instagramWorkerRun, processInstagramWorkerRunJob),
 ] as const;
 
 const getUniqueQueueNames = (): AsyncQueueName[] => {

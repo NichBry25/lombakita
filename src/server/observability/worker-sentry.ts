@@ -80,3 +80,47 @@ export const captureWorkerJobFailure = (failure: WorkerJobFailure): void => {
     },
   });
 };
+
+export type InstagramWorkerProblemKind =
+  | "config_missing"
+  | "token_refused"
+  | "key_refused"
+  | "model_refused"
+  | "reading_unavailable"
+  | "actor_refused"
+  | "account_unreadable"
+  | "readings_failed"
+  | "call_cap_reached"
+  | "stale_run"
+  | "empty_runs"
+  | "alert_email_failed"
+  | "draft_expiry_failed"
+  | "seen_purge_failed"
+  | "draft_purge_failed";
+
+/**
+ * Reports a problem of an Instagram worker run that the run handled itself, so no job failure carries
+ * it to Sentry. It names the kind, the run and at most a promo account, and nothing a post or a setting holds.
+ */
+export const captureInstagramWorkerProblem = (problem: {
+  kind: InstagramWorkerProblemKind;
+  level: "error" | "warning";
+  runId: string | null;
+  account?: string;
+}): void => {
+  const { kind, level, runId, account } = problem;
+
+  if (!serverEnv.sentryDsn) {
+    // Outside local and test a missing DSN would hide every alert of the worker, so the log carries it.
+    if (serverEnv.appEnv !== "local" && serverEnv.appEnv !== "test") {
+      logger.error("instagram.worker.problem_not_reported", { kind, runId });
+    }
+    return;
+  }
+
+  Sentry.captureMessage(`instagram_worker_${kind}`, {
+    level,
+    tags: { instagramWorkerProblem: kind },
+    extra: account === undefined ? { runId } : { runId, account },
+  });
+};

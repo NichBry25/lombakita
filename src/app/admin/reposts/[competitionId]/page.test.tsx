@@ -1,17 +1,18 @@
 // @vitest-environment node
 
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const REPOST_ID = "0b6a3c1e-5d2f-4a8b-9c7e-1f2a3b4c5d6e";
 
-const { mockRequireRolePage, mockGetStaffRepostDetail, mockGetTakedownActorName } = vi.hoisted(
-  () => ({
+const { mockRequireRolePage, mockGetStaffRepostDetail, mockGetTakedownActorName, formProps } =
+  vi.hoisted(() => ({
     mockRequireRolePage: vi.fn(),
     mockGetStaffRepostDetail: vi.fn(),
     mockGetTakedownActorName: vi.fn(),
-  }),
-);
+    formProps: [] as Array<Record<string, unknown>>,
+  }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
@@ -19,7 +20,12 @@ vi.mock("@/server/reposts/repost-staff-service", () => ({
   getStaffRepostDetail: mockGetStaffRepostDetail,
   getTakedownActorName: mockGetTakedownActorName,
 }));
-vi.mock("@/components/reposts/repost-form", () => ({ RepostForm: () => null }));
+vi.mock("@/components/reposts/repost-form", () => ({
+  RepostForm: (props: Record<string, unknown>) => {
+    formProps.push(props);
+    return null;
+  },
+}));
 vi.mock("@/components/reposts/repost-form-initial-values", () => ({
   toRepostFormValues: () => ({}),
 }));
@@ -41,6 +47,7 @@ const detailOf = (repostPatch: Record<string, unknown>) => ({
     ...repostPatch,
   },
   images: [],
+  workerReview: null,
 });
 
 const TAKEN_DOWN = {
@@ -65,6 +72,7 @@ const detailRowsOf = (html: string): Record<string, string> => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  formProps.length = 0;
   mockRequireRolePage.mockResolvedValue({ user: { id: "user-1" } });
   mockGetTakedownActorName.mockResolvedValue("Rina Staf");
 });
@@ -125,5 +133,74 @@ describe("the staff page of a taken-down repost", () => {
     expect(html).toContain("Repost ini sudah diklaim penyelenggara");
     expect(detailRowsOf(html)).toEqual({});
     expect(mockGetTakedownActorName).not.toHaveBeenCalled();
+  });
+});
+
+describe("the staff page of a repost the Instagram worker made", () => {
+  const REVIEW_OF_DRAFT = {
+    checks: [],
+    notes: ["Ambil poster dari akun penyelenggara"],
+    possibleDuplicate: null,
+  };
+  const MARK_MARKUP = '<span class="status-badge">Dari Instagram</span>';
+
+  const lastFormProps = (): Record<string, unknown> => {
+    const props = formProps.at(-1);
+    if (!props) throw new Error("The form was not rendered");
+    return props;
+  };
+
+  const h1Of = (html: string): string => html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? "";
+
+  it("marks a worker draft and hands the form its notes Card", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue({
+      ...detailOf({ status: "draft" }),
+      workerReview: REVIEW_OF_DRAFT,
+    });
+
+    await renderPage();
+
+    const props = lastFormProps();
+    expect(renderToStaticMarkup(props.titleMark as ReactElement)).toBe(MARK_MARKUP);
+    const reviewMarkup = renderToStaticMarkup(props.reviewPart as ReactElement);
+    expect(reviewMarkup).toContain("Catatan pembaca Instagram");
+    expect(reviewMarkup).toContain("Ambil poster dari akun penyelenggara");
+  });
+
+  it("marks a published worker repost and gives it no notes Card", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue({
+      ...detailOf({ status: "published" }),
+      workerReview: REVIEW_OF_DRAFT,
+    });
+
+    await renderPage();
+
+    const props = lastFormProps();
+    expect(renderToStaticMarkup(props.titleMark as ReactElement)).toBe(MARK_MARKUP);
+    expect(props.reviewPart).toBeUndefined();
+  });
+
+  it("gives a repost a person started neither", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(detailOf({ status: "draft" }));
+
+    await renderPage();
+
+    const props = lastFormProps();
+    expect(props.titleMark).toBeUndefined();
+    expect(props.reviewPart).toBeUndefined();
+  });
+
+  it("marks the heading of a taken-down worker repost's locked page", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue({
+      ...detailOf(TAKEN_DOWN),
+      workerReview: REVIEW_OF_DRAFT,
+    });
+    const markedHtml = await renderPage();
+
+    mockGetStaffRepostDetail.mockResolvedValue(detailOf(TAKEN_DOWN));
+    const unmarkedHtml = await renderPage();
+
+    expect(h1Of(markedHtml)).toContain("Dari Instagram");
+    expect(h1Of(unmarkedHtml)).not.toContain("Dari Instagram");
   });
 });

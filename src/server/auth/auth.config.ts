@@ -32,6 +32,7 @@ import {
 } from "@/server/redis/rate-limit";
 import { getDb } from "@/server/db/client";
 import { accounts, sessions, users, verificationTokens } from "@/server/db/schema";
+import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { reportUnexpectedError } from "@/server/observability/report-unexpected-error";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -545,6 +546,12 @@ export const authOptions: NextAuthOptions = {
 
       if (!userId) {
         return session;
+      }
+
+      // The Instagram worker's account acts only through services and never holds a session. An
+      // empty object is no session, as the revocation branch below returns.
+      if (userId === INSTAGRAM_WORKER_USER_ID) {
+        return {} as Session;
       }
 
       session.user.id = userId;

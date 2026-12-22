@@ -212,4 +212,16 @@ describe("buildHostedProposal", () => {
 
     expect(proposal.competition.description).toBe("Lomba sains tingkat nasional.");
   });
+
+  it("a hosted proposal ignores the organiser's Instagram handle", () => {
+    const withHandle = buildHostedProposal(
+      answer([cabang()], { organizer_instagram_handle: "olimnas.id" }),
+      TODAY,
+      NO_SAVED_DESCRIPTION,
+    );
+
+    expect(withHandle).toEqual(
+      buildHostedProposal(answer([cabang()]), TODAY, NO_SAVED_DESCRIPTION),
+    );
+  });
 });

@@ -6,6 +6,7 @@ import { RepostError } from "@/server/reposts/repost-error";
 import { readAnswerJson } from "@/server/reposts/repost-reading-model";
 import {
   buildReadingParams,
+  buildWorkerReadingParams,
   MAX_READING_CAPTION_CHARACTERS,
   MAX_READING_WEBSITE_URL_CHARACTERS,
   parseReadingBody,
@@ -317,10 +318,42 @@ describe("the reading request and its instruction", () => {
       "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number.",
       "Write in description only what the lomba is, never a fee, a prize or a date, and quote a theme only when the post labels it as the theme.",
       "Also list every field where the sources state different values, naming each source and its value.",
+      "Give organizer_instagram_handle as the username of the organiser's own Instagram account when the post prints it, without the @, and leave it empty when the post prints none.",
     ];
 
     for (const sentence of sentences) {
       expect(READING_INSTRUCTION).toContain(sentence);
     }
+  });
+});
+
+describe("buildWorkerReadingParams", () => {
+  const inputs = {
+    caption: "Isi caption",
+    documentText: "",
+    websiteText: "",
+    imageBlocks: [],
+  };
+
+  const withTagReplaced = (params: Anthropic.MessageCreateParamsNonStreaming): unknown => {
+    const text = textOfFirstBlock(params);
+    const content = params.messages[0]?.content as Anthropic.ContentBlockParam[];
+    const tagged = { ...content[0], text: text.replaceAll(markerTagOf(text), "TAG") };
+    return [{ ...params.messages[0], content: [tagged, ...content.slice(1)] }];
+  };
+
+  it("the worker request is the reading request with thinking disabled", () => {
+    const workerParams = buildWorkerReadingParams(inputs);
+    const personParams = buildReadingParams(inputs);
+
+    expect(workerParams.thinking).toEqual({ type: "disabled" });
+    expect(workerParams.model).toBe("claude-haiku-5-5");
+    expect(workerParams.max_tokens).toBe(16000);
+    expect(workerParams.output_config).toEqual(personParams.output_config);
+    expect(withTagReplaced(workerParams)).toEqual(withTagReplaced(personParams));
+  });
+
+  it("the reading request of a person sets no thinking", () => {
+    expect(buildReadingParams(inputs)).not.toHaveProperty("thinking");
   });
 });

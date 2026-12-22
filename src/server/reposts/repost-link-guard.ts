@@ -47,12 +47,12 @@ const holderPopulationFilter = (population: LinkHolderPopulation) =>
     : ne(competitions.status, "draft");
 
 const findLinkHolder = async (
-  tx: TransactionClient,
-  competitionId: string,
+  reader: Pick<Database, "select">,
+  competitionId: string | null,
   keys: readonly string[],
   population: LinkHolderPopulation,
 ) => {
-  const [holder] = await tx
+  const [holder] = await reader
     .select({
       id: competitions.id,
       slug: competitions.slug,
@@ -66,7 +66,7 @@ const findLinkHolder = async (
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(
       and(
-        ne(competitions.id, competitionId),
+        competitionId === null ? undefined : ne(competitions.id, competitionId),
         ne(competitions.channel, "hosted"),
         isNull(competitions.deletedAt),
         isNull(competitions.linksReleasedAt),
@@ -128,6 +128,20 @@ export const assertRepostLinksFree = async (
   await lockLinkKeys(tx, keys);
   const holder = await findLinkHolder(tx, competitionId, keys, population);
   if (holder) throw await refusalForHolder(tx, holder);
+};
+
+/**
+ * The id of the live listing that holds any of the given link keys, or null. A repost that is not
+ * published is not named, though its link still blocks a save. It takes no lock and writes nothing.
+ */
+export const findRepostLinkHolderId = async (
+  db: Database,
+  linkKeys: readonly (string | null)[],
+): Promise<string | null> => {
+  const keys = sortedUniqueKeys(linkKeys);
+  if (keys.length === 0) return null;
+  const holder = await findLinkHolder(db, null, keys, "listings_only");
+  return holder?.id ?? null;
 };
 
 const UNIQUE_VIOLATION = "23505";

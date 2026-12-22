@@ -29,6 +29,7 @@ import { registerNameProofSweepSchedule } from "@/server/async/name-proof-schedu
 import { registerSavedListingReminderSchedule } from "@/server/async/saved-listing-reminder-scheduler";
 import { registerPendingNoticeSchedule } from "@/server/async/pending-notice-scheduler";
 import { registerRegistrantReminderSchedule } from "@/server/async/registrant-reminder-scheduler";
+import { registerInstagramWorkerSchedule } from "@/server/async/instagram-worker-scheduler";
 import { captureWorkerJobFailure } from "@/server/observability/worker-sentry";
 import { createBullmqRedisClient } from "@/server/redis/client";
 
@@ -315,6 +316,15 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerNameProofSweepSchedule();
     } catch (error) {
       logger.error("Name proof sweep schedule registration failed", {
+        detail: toSafeErrorMessage(error),
+      });
+    }
+
+    // Its own try, on the same reasoning as the blocks above: the Instagram worker is unrelated to the other scheduled jobs.
+    try {
+      await registerInstagramWorkerSchedule();
+    } catch (error) {
+      logger.error("Instagram worker schedule registration failed", {
         detail: toSafeErrorMessage(error),
       });
     }

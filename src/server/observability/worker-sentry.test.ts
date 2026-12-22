@@ -6,13 +6,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-const { initMock, captureExceptionMock } = vi.hoisted(() => ({
+const { initMock, captureExceptionMock, captureMessageMock } = vi.hoisted(() => ({
   initMock: vi.fn(),
   captureExceptionMock: vi.fn(),
+  captureMessageMock: vi.fn(),
 }));
 vi.mock("@sentry/node", () => ({
   init: (options: Record<string, unknown>) => initMock({ ...options }),
   captureException: captureExceptionMock,
+  captureMessage: captureMessageMock,
 }));
 
 const { serverEnvMock } = vi.hoisted(() => ({
@@ -20,7 +22,9 @@ const { serverEnvMock } = vi.hoisted(() => ({
 }));
 vi.mock("@/config/env.server", () => ({ serverEnv: serverEnvMock }));
 
+import { logger } from "@/lib/logger";
 import {
+  captureInstagramWorkerProblem,
   captureWorkerJobFailure,
   initializeWorkerSentry,
 } from "@/server/observability/worker-sentry";
@@ -98,5 +102,53 @@ describe("worker Sentry", () => {
     captureWorkerJobFailure(failure);
 
     expect(captureExceptionMock).not.toHaveBeenCalled();
+  });
+
+  it("reports an Instagram worker problem as a message tagged with its kind, with the run and the account only", () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+
+    captureInstagramWorkerProblem({ kind: "token_refused", level: "error", runId: "run_1" });
+
+    expect(captureMessageMock).toHaveBeenCalledTimes(1);
+    expect(captureMessageMock).toHaveBeenCalledWith("instagram_worker_token_refused", {
+      level: "error",
+      tags: { instagramWorkerProblem: "token_refused" },
+      extra: { runId: "run_1" },
+    });
+
+    captureInstagramWorkerProblem({
+      kind: "account_unreadable",
+      level: "warning",
+      runId: "run_2",
+      account: "infolomba",
+    });
+
+    expect(captureMessageMock).toHaveBeenCalledWith("instagram_worker_account_unreadable", {
+      level: "warning",
+      tags: { instagramWorkerProblem: "account_unreadable" },
+      extra: { runId: "run_2", account: "infolomba" },
+    });
+  });
+
+  it("logs at error level when Sentry is not set up outside local and test, and stays quiet in local and test", () => {
+    serverEnvMock.appEnv = "production";
+
+    captureInstagramWorkerProblem({ kind: "token_refused", level: "error", runId: "run_1" });
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith("instagram.worker.problem_not_reported", {
+      kind: "token_refused",
+      runId: "run_1",
+    });
+    expect(captureMessageMock).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    for (const quietEnv of ["local", "test"]) {
+      serverEnvMock.appEnv = quietEnv;
+      captureInstagramWorkerProblem({ kind: "token_refused", level: "error", runId: "run_1" });
+    }
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(captureMessageMock).not.toHaveBeenCalled();
   });
 });

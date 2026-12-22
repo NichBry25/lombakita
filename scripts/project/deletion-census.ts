@@ -251,6 +251,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.poster_r2_key",
   "competitions.location_city",
   "competitions.taken_down_reason",
+  "competitions.organizer_instagram_handle",
+  "competitions.worker_review_notes",
   // finance_fee_accruals
   "finance_fee_accruals.reason",
   // finance_manual_payment_proof_attempts
@@ -277,6 +279,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "host_trust_removals.organization_domain",
   "host_trust_removals.email_hashes",
   "host_trust_removals.phone_hashes",
+  // instagram_seen_posts
+  "instagram_seen_posts.judul_key",
+  "instagram_seen_posts.organizer_key",
   // institution_audit_logs
   "institution_audit_logs.metadata",
   // institution_invitations
@@ -715,6 +720,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competitions.links_released_by_user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "competitions.possible_duplicate_of_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // finance_fee_accruals
   {
     column: "finance_fee_accruals.id",
@@ -959,6 +968,28 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "infrastructure_probe.key",
     reason: "the probe's own key from a fixed set the connector list defines",
+  },
+  // instagram_seen_posts
+  {
+    column: "instagram_seen_posts.post_id",
+    reason: "the media id Instagram gives a post; nothing a person typed reaches it",
+  },
+  {
+    column: "instagram_seen_posts.account",
+    reason: "a promo account name from the worker's fixed list in code",
+  },
+  {
+    column: "instagram_seen_posts.draft_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "instagram_seen_posts.duplicate_of_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // instagram_worker_runs
+  {
+    column: "instagram_worker_runs.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
   },
   // institution_audit_logs
   {
@@ -2387,6 +2418,31 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "the connector probe's own scratch row. One column, `key`, holding a token from the probe " +
       "list the connector status module defines; no user column and no personal column",
+  },
+  {
+    store: "instagram_seen_posts",
+    survival: "detached",
+    reason:
+      "the Instagram worker's record of the posts it looked at, removed after 30 days. No user " +
+      "column: `draft_id` and `duplicate_of_id` point at listings. `judul_key` and " +
+      "`organizer_key` are the normalised title and organiser of a public post and stay on the row",
+  },
+  {
+    store: "instagram_worker_alert",
+    survival: "detached",
+    reason:
+      "the worker's one alert row: an enum cause and two times; no user column and no personal column",
+  },
+  {
+    store: "instagram_worker_call_days",
+    survival: "detached",
+    reason: "one counter per WIB day of the worker's model requests: a date and a count, no text",
+  },
+  {
+    store: "instagram_worker_runs",
+    survival: "detached",
+    reason:
+      "the worker's run log: two times, an outcome token and two counts; no user column and no personal column",
   },
   {
     store: "institution_audit_logs",

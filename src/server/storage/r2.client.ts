@@ -195,6 +195,27 @@ export const deleteObject = async (fileKey: string): Promise<void> => {
   await getR2Client().send(new DeleteObjectCommand({ Bucket: serverEnv.r2Bucket, Key: fileKey }));
 };
 
+// Writes an object the server already holds in memory. Caller must check isR2Available() first.
+export const putObject = async (
+  fileKey: string,
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<void> => {
+  if (!serverEnv.r2Bucket) {
+    throw new Error("R2_BUCKET is not configured");
+  }
+
+  await getR2Client().send(
+    new PutObjectCommand({
+      Bucket: serverEnv.r2Bucket,
+      Key: fileKey,
+      Body: bytes,
+      ContentType: contentType,
+      ContentLength: bytes.length,
+    }),
+  );
+};
+
 // Lists every object under a key prefix, following pagination. Used to reconcile the objects
 // actually present in storage against the rows that reference them, so orphaned uploads can be
 // reclaimed. Caller must check `isR2Available()` first.

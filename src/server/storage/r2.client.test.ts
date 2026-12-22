@@ -62,6 +62,47 @@ describe("isR2Available", () => {
   });
 });
 
+describe("putObject", () => {
+  const send = vi.fn();
+
+  afterEach(() => {
+    globalThis.__lombakitaR2 = undefined;
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("sends the bytes, the type and the length under the key, in the configured bucket", async () => {
+    applyEnv({});
+    globalThis.__lombakitaR2 = { send } as never;
+    const { putObject } = await import("@/server/storage/r2.client");
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    await putObject("poster-uji-key.png", bytes, "image/png");
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const command = send.mock.calls[0]?.[0];
+    expect(command.constructor.name).toBe("PutObjectCommand");
+    expect(command.input).toEqual({
+      Bucket: "test-bucket",
+      Key: "poster-uji-key.png",
+      Body: bytes,
+      ContentType: "image/png",
+      ContentLength: 3,
+    });
+  });
+
+  it("throws when the bucket is not configured", async () => {
+    applyEnv({ r2Bucket: undefined as unknown as string });
+    globalThis.__lombakitaR2 = { send } as never;
+    const { putObject } = await import("@/server/storage/r2.client");
+
+    await expect(putObject("poster-uji-key.png", new Uint8Array([1]), "image/png")).rejects.toThrow(
+      "R2_BUCKET is not configured",
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe("generatePresignedPutUrl", () => {
   afterEach(() => {
     vi.resetModules();

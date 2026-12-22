@@ -1,0 +1,258 @@
+// @vitest-environment node
+
+// The worker's in-memory reading through the real service, request builder and checks. The SDK is
+// replaced where it is imported, so no request leaves the test, and the reading bounds of a person
+// are a spy that must stay unused.
+
+import sharp from "sharp";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  create: vi.fn(),
+  assertReadingWithinBounds: vi.fn(),
+}));
+
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return { ...actual, serverEnv: { ...actual.serverEnv } };
+});
+
+vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
+  class FakeAnthropic extends actual.default {
+    constructor(options: ConstructorParameters<typeof actual.default>[0]) {
+      super(options);
+      Object.assign(this, { messages: { create: state.create } });
+    }
+  }
+  return { ...actual, default: FakeAnthropic };
+});
+
+vi.mock("@/server/reposts/repost-reading-bounds", () => ({
+  assertReadingWithinBounds: state.assertReadingWithinBounds,
+}));
+
+import Anthropic from "@anthropic-ai/sdk";
+import { serverEnv } from "@/config/env.server";
+import { logger } from "@/lib/logger";
+import { readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
+
+const SENTINEL = "SENTINEL-KETERANGAN-9154";
+const SERVICE_MESSAGE = "pesan-layanan-5531";
+const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
+const CAPTION = `Info lomba ${SENTINEL}`;
+const NOW = new Date("2026-12-03T03:00:00Z");
+const POST_ID = "17900000000000201";
+const PNG_BYTES = new Uint8Array(
+  await sharp({ create: { width: 1, height: 1, channels: 3, background: "#ffffff" } })
+    .png()
+    .toBuffer(),
+);
+
+const loggerSpies = {
+  info: vi.spyOn(logger, "info"),
+  warn: vi.spyOn(logger, "warn"),
+  error: vi.spyOn(logger, "error"),
+};
+
+const loggedText = (): string =>
+  JSON.stringify([
+    loggerSpies.info.mock.calls,
+    loggerSpies.warn.mock.calls,
+    loggerSpies.error.mock.calls,
+  ]);
+
+const setKey = (key: string | undefined) => {
+  (serverEnv as { anthropicApiKey: string | undefined }).anthropicApiKey = key;
+};
+
+const NO_DATE = { day: 0, month: 0, year: 0 };
+
+const modelAnswer = () => ({
+  competition_name: "Olimpiade Sains Contoh",
+  organizer_name: "Himpunan Uji",
+  source_account: "@himpunanuji",
+  organizer_website: "",
+  cabang: [
+    {
+      competition_title: "Cabang Olimpiade",
+      registration_link: "https://lomba.example/daftar",
+      guidebook_link: "",
+      contacts: [{ name: "Panitia Uji", phone: "0812-3456-7890", role: "Ketua" }],
+      location_type: "online",
+      city: "",
+      registration_open: { day: 1, month: 12, year: 2026 },
+      registration_close: { day: 20, month: 12, year: 2026 },
+      registration_close_time: "",
+      event_start: NO_DATE,
+      event_end: NO_DATE,
+      audience: ["sma_smk"],
+      mode: "individual",
+      team_min: null,
+      team_max: null,
+      fee_state: "free",
+      fee_waves: [],
+      fee_basis: "",
+      prize_total_idr: null,
+      prize_first_idr: null,
+      topics: ["olympiad"],
+      description: "",
+    },
+  ],
+});
+
+const modelReply = () => ({
+  stop_reason: "end_turn",
+  content: [{ type: "text", text: JSON.stringify(modelAnswer()) }],
+  usage: { input_tokens: 1200, output_tokens: 300 },
+});
+
+type SentBlock = { type: string; source?: { media_type: string } };
+
+const sentBlocksOf = (callIndex: number): SentBlock[] =>
+  state.create.mock.calls[callIndex]?.[0].messages[0].content;
+
+const workerLines = () =>
+  loggerSpies.info.mock.calls.filter(([line]) => line === "instagram.worker.reading");
+
+const refusalOf = async (reading: Promise<unknown>): Promise<unknown> => {
+  try {
+    await reading;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("The reading was not refused");
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.create.mockReset();
+  for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
+  setKey(FAKE_KEY);
+});
+
+describe("readPromoPostInMemory", () => {
+  it("reads a caption alone with thinking disabled and returns the checked proposal", async () => {
+    state.create.mockResolvedValue(modelReply());
+
+    const result = await readPromoPostInMemory(
+      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
+      NOW,
+    );
+
+    expect(result.reading.proposal.title).toBe("Olimpiade Sains Contoh");
+    expect(result.posterSent).toBe(false);
+    expect(state.create).toHaveBeenCalledTimes(1);
+    expect(state.create.mock.calls[0]?.[0].thinking).toEqual({ type: "disabled" });
+    expect(sentBlocksOf(0)[0]?.type).toBe("text");
+  });
+
+  it("sends the poster first and the caption after, shrunk as a stored poster is", async () => {
+    state.create.mockResolvedValue(modelReply());
+
+    const result = await readPromoPostInMemory(
+      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: PNG_BYTES },
+      NOW,
+    );
+
+    const blocks = sentBlocksOf(0);
+    expect(blocks[0]?.type).toBe("image");
+    expect(blocks[0]?.source?.media_type).toBe("image/jpeg");
+    expect(blocks[1]?.type).toBe("text");
+    expect(result.posterSent).toBe(true);
+  });
+
+  it("leaves one log line keyed by the post id with no caption, on success and on a refusal", async () => {
+    state.create.mockResolvedValueOnce(modelReply());
+    await readPromoPostInMemory(
+      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
+      NOW,
+    );
+
+    const successLines = workerLines();
+    expect(successLines).toHaveLength(1);
+    expect(Object.keys(successLines[0]?.[1] as object).sort()).toEqual([
+      "account",
+      "costDollars",
+      "durationMs",
+      "inputTokens",
+      "outcome",
+      "outputTokens",
+      "postId",
+      "posterSent",
+    ]);
+    expect(successLines[0]?.[1]).toMatchObject({
+      postId: POST_ID,
+      account: "infolomba",
+      outcome: "ok",
+      inputTokens: 1200,
+      outputTokens: 300,
+    });
+    expect(loggedText()).not.toContain(SENTINEL);
+
+    loggerSpies.info.mockClear();
+    const serviceError = Anthropic.APIError.generate(
+      529,
+      { type: "error", error: { type: "overloaded_error", message: SERVICE_MESSAGE } },
+      SERVICE_MESSAGE,
+      new Headers(),
+    );
+    state.create.mockRejectedValueOnce(serviceError);
+
+    const refusal = await refusalOf(
+      readPromoPostInMemory(
+        { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
+        NOW,
+      ),
+    );
+
+    expect(refusal).toMatchObject({ code: "repost_reading_failed" });
+    expect(workerLines()).toHaveLength(1);
+    expect(workerLines()[0]?.[1]).toMatchObject({
+      postId: POST_ID,
+      outcome: "repost_reading_failed",
+      serviceStatus: 529,
+      serviceErrorType: "overloaded_error",
+    });
+    const visibleText = `${loggedText()} ${String(refusal)} ${JSON.stringify(refusal)}`;
+    expect(visibleText).not.toContain(SENTINEL);
+    expect(visibleText).not.toContain(SERVICE_MESSAGE);
+  });
+
+  it("never touches the reading bounds of a person", async () => {
+    state.create.mockResolvedValue(modelReply());
+
+    await readPromoPostInMemory(
+      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
+      NOW,
+    );
+
+    expect(state.assertReadingWithinBounds).not.toHaveBeenCalled();
+  });
+
+  it("refuses with nothing to read before any request when the caption is empty and no poster is given", async () => {
+    const refusal = await refusalOf(
+      readPromoPostInMemory(
+        { postId: POST_ID, account: "infolomba", caption: "", posterBytes: null },
+        NOW,
+      ),
+    );
+
+    expect(refusal).toMatchObject({ code: "repost_reading_nothing_to_read" });
+    expect(state.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses as unavailable before any request when no key is set", async () => {
+    setKey(undefined);
+
+    const refusal = await refusalOf(
+      readPromoPostInMemory(
+        { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
+        NOW,
+      ),
+    );
+
+    expect(refusal).toMatchObject({ code: "repost_reading_unavailable" });
+    expect(state.create).not.toHaveBeenCalled();
+  });
+});

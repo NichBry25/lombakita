@@ -17,9 +17,16 @@ import {
   readReadingDocumentText,
 } from "@/server/reposts/repost-reading-document";
 import { nothingToReadError, readingUnavailableError } from "@/server/reposts/repost-reading-error";
-import { readReadingImages, type ReadingImages } from "@/server/reposts/repost-reading-images";
+import {
+  MAX_READING_IMAGE_BYTES,
+  readReadingImages,
+  shrinkToReadingJpeg,
+  toImageBlock,
+  type ReadingImages,
+} from "@/server/reposts/repost-reading-images";
 import {
   logReading,
+  logWorkerReading,
   outcomeOfReading,
   serviceFailureOf,
   type ReadingProgress,
@@ -34,6 +41,7 @@ import {
 import {
   applyRepostReadingChecks,
   withAwardingDateInOrder,
+  type CheckedRepostReading,
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
@@ -42,7 +50,11 @@ import {
   calendarMonthInWib,
   withGivenSiteAsRegistrationLink,
 } from "@/server/reposts/repost-reading-proposal";
-import { buildReadingParams, type ReadingBody } from "@/server/reposts/repost-reading-request";
+import {
+  buildReadingParams,
+  buildWorkerReadingParams,
+  type ReadingBody,
+} from "@/server/reposts/repost-reading-request";
 import {
   readWebsitePage,
   type WebsiteReading,
@@ -291,5 +303,101 @@ export const readRepostForProposal = async (
     });
   } finally {
     if (documentKey !== null) await deleteReadingDocument(competitionId, documentKey);
+  }
+};
+
+export type PromoPostReadingInput = {
+  postId: string;
+  account: string;
+  caption: string;
+  posterBytes: Uint8Array | null;
+};
+
+export type PromoPostReading = {
+  answer: unknown;
+  reading: CheckedRepostReading;
+  posterSent: boolean;
+};
+
+const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteSkipReason: null };
+
+// Empty when the poster cannot be decoded or its shrunk copy is too large to send.
+const posterBlocksOf = async (posterBytes: Uint8Array | null): Promise<ReadingImages["blocks"]> => {
+  if (posterBytes === null) return [];
+  const copy = await shrinkToReadingJpeg(posterBytes);
+  if (copy === null || copy.length > MAX_READING_IMAGE_BYTES) return [];
+  return [toImageBlock(copy)];
+};
+
+const readPromoPost = async (
+  input: PromoPostReadingInput,
+  now: Date,
+  usage: ReadingUsage,
+  progress: { posterSent: boolean },
+): Promise<PromoPostReading> => {
+  const { caption } = input;
+  if (!isRepostReadingConfigured()) throw readingUnavailableError();
+  const imageBlocks = await posterBlocksOf(input.posterBytes);
+  progress.posterSent = imageBlocks.length > 0;
+  if (caption === "" && !progress.posterSent) throw nothingToReadError();
+
+  const params = buildWorkerReadingParams({
+    caption,
+    documentText: "",
+    websiteText: "",
+    imageBlocks,
+  });
+  const message = await sendReadingRequest(params).catch((error: unknown) => {
+    throw toReadingFailure(error);
+  });
+  usage.inputTokens = message.usage.input_tokens;
+  usage.outputTokens = message.usage.output_tokens;
+  const answer = readAnswerJson(message);
+
+  const today = calendarMonthInWib(now);
+  const built = buildProposal(answer, today);
+  const material: ReadingMaterial = {
+    documentText: "",
+    website: NO_WEBSITE_PAGE,
+    images: { blocks: imageBlocks, leftOutPositions: [] },
+  };
+  const checked = applyRepostReadingChecks(answer, built, sentSourcesOf(caption, material), today);
+  return { answer, reading: withAwardingDateInOrder(checked), posterSent: progress.posterSent };
+};
+
+/**
+ * Reads a caption and an optional poster held in memory and returns the checked proposal. It stores
+ * nothing, counts nothing against the reading bounds of a person, and leaves one worker log line
+ * keyed by the post id, whether it answered or was refused.
+ */
+export const readPromoPostInMemory = async (
+  input: PromoPostReadingInput,
+  now: Date = new Date(),
+): Promise<PromoPostReading> => {
+  const startedAt = Date.now();
+  const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
+  const progress = { posterSent: false };
+  try {
+    const result = await readPromoPost(input, now, usage, progress);
+    logWorkerReading({
+      postId: input.postId,
+      account: input.account,
+      usage,
+      posterSent: progress.posterSent,
+      startedAt,
+      outcome: "ok",
+    });
+    return result;
+  } catch (error) {
+    logWorkerReading({
+      ...serviceFailureOf(error),
+      postId: input.postId,
+      account: input.account,
+      usage,
+      posterSent: progress.posterSent,
+      startedAt,
+      outcome: outcomeOfReading(error),
+    });
+    throw error;
   }
 };

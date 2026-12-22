@@ -806,6 +806,25 @@ describeDb("the staff reading route (real database)", () => {
     });
   });
 
+  it("a staff reading adds nothing to the Instagram worker's call count", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      state.create.mockResolvedValue(modelReply());
+      const callDaysOf = () =>
+        tx
+          .select()
+          .from(schema.instagramWorkerCallDays)
+          .orderBy(schema.instagramWorkerCallDays.wibDate);
+      const callDaysBefore = await callDaysOf();
+
+      const answer = await readStaff(competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(await callDaysOf()).toEqual(callDaysBefore);
+    });
+  });
+
   it("refuses an account that is not platform_ops and never calls the model", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
