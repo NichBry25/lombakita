@@ -10049,11 +10049,6 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-1);
 }
 
-.participant-summary-exports > span {
-  margin-inline-end: var(--space-2);
-  color: var(--brand-mist);
-}
-
 .participant-summary-withheld {
   display: flex;
   align-items: center;
@@ -10231,6 +10226,11 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
 }
 
+/* The dropdowns share the toolbar's flex row with the search on a wide screen. */
+.participant-filter-row {
+  display: contents;
+}
+
 .participants-card .participant-filter-toolbar {
   padding: var(--space-0);
   padding-block-end: var(--space-4);
@@ -10277,6 +10277,7 @@ input.form-input[type="file"]::file-selector-button {
 
   .participant-search.listing-search,
   .queue-search.listing-search,
+  .document-request-search.listing-search,
   .competition-list-search.listing-search {
     flex: 1 1 100%;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -10284,6 +10285,7 @@ input.form-input[type="file"]::file-selector-button {
 
   .participant-search.listing-search .ui-button,
   .queue-search.listing-search .ui-button,
+  .document-request-search.listing-search .ui-button,
   .competition-list-search.listing-search .ui-button {
     grid-column: auto;
     width: auto;
@@ -11054,17 +11056,6 @@ input.form-input[type="file"]::file-selector-button {
 .palm-block .participant-team-context .record-meta {
   margin: var(--space-0);
   color: var(--brand-mist);
-}
-
-@media (max-width: 40rem) {
-  .result-block-row,
-  .result-block-values {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .result-block-row > .ui-button {
-    justify-self: stretch;
-  }
 }
 
 /* The status at the top of the verification page: a circled icon before the title, then lines. */
@@ -17005,5 +16996,130 @@ time {
   .fee-rule-scope-slug {
     overflow-wrap: normal;
     white-space: nowrap;
+  }
+}
+
+/* Participant pages on a phone. Each row that does not fit scrolls sideways. */
+@media (max-width: 640px) {
+  .participant-summary-exports {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .participant-summary-exports::-webkit-scrollbar {
+    display: none;
+  }
+
+  .participant-summary-exports > .ui-button {
+    flex: none;
+  }
+
+  .participant-summary-buttons {
+    flex: 1 1 100%;
+  }
+
+  .participant-summary-buttons > .ui-button[data-variant="primary"] {
+    flex: 1 1 100%;
+  }
+
+  .participant-filter-row {
+    display: flex;
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .participant-filter-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .participant-filter-row > .filter-dropdown {
+    flex: none;
+  }
+
+  /* A published result: Batalkan takes the heading's action place, the status moves under the
+     heading, and the label and the note sit in two columns. */
+  .result-block {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .result-block > * {
+    grid-column: 1 / -1;
+  }
+
+  .result-block-head,
+  .result-block-row {
+    display: contents;
+  }
+
+  .result-block-head > h2 {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .result-block-row > .ui-button {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    justify-self: end;
+  }
+
+  .result-block-status {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-block-end: var(--space-4);
+    border-block-end: var(--border-thin) solid var(--overlay-highlight);
+  }
+
+  .result-block-values {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+
+  .participation-decision {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .participation-decision .decision-block-text > h2 {
+    text-align: center;
+  }
+
+  .participation-decision .decision-block-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: center;
+  }
+
+  .proof-card .stat-columns dd {
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+
+  .proof-card .stat-columns > div:first-child dd {
+    font-size: var(--text-heading-sm);
+  }
+
+  .document-request-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .document-request-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .document-request-actions > .ui-button {
+    flex: none;
   }
 }
