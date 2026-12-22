@@ -198,7 +198,31 @@ describe("the participant pages on a phone", () => {
     const body = lastPhoneRuleBody(".participation-decision .decision-block-actions");
 
     expect(declarationOf(body, "display")).toBe("grid");
-    expect(declarationOf(body, "grid-template-columns")).toBe("repeat(2, minmax(0, 1fr))");
+    expect(declarationOf(body, "grid-auto-flow")).toBe("column");
+    expect(declarationOf(body, "grid-auto-columns")).toBe("1fr");
+    expect(declarationOf(body, "inline-size")).toBe("fit-content");
+    expect(declarationOf(body, "align-self")).toBe("center");
+  });
+
+  it(".participation-decision .decision-block-actions > .ui-button fills its column", () => {
+    const body = lastPhoneRuleBody(".participation-decision .decision-block-actions > .ui-button");
+
+    expect(declarationOf(body, "inline-size")).toBe("100%");
+  });
+
+  it(".participant-filter-toolbar stays inside the screen", () => {
+    const body = lastPhoneRuleBody(".participant-filter-toolbar");
+
+    expect(declarationOf(body, "min-inline-size")).toBe("0");
+    expect(declarationOf(body, "max-inline-size")).toBe("100%");
+  });
+
+  it(".participant-filter-row scrolls inside its container", () => {
+    const body = lastPhoneRuleBody(".participant-filter-row");
+
+    expect(declarationOf(body, "min-inline-size")).toBe("0");
+    expect(declarationOf(body, "max-inline-size")).toBe("100%");
+    expect(declarationOf(body, "overflow-x")).toBe("auto");
   });
 
   it(".proof-card .stat-columns dd reads at the body size with the body line height", () => {
@@ -211,7 +235,9 @@ describe("the participant pages on a phone", () => {
   it(".proof-card .stat-columns > div:first-child dd makes the amount one step larger", () => {
     const body = lastPhoneRuleBody(".proof-card .stat-columns > div:first-child dd");
 
-    expect(declarationOf(body, "font-size")).toBe("var(--text-heading-sm)");
+    expect(declarationOf(body, "font-family")).toBe("var(--font-body)");
+    expect(declarationOf(body, "font-size")).toBe("var(--text-lead)");
+    expect(declarationOf(body, "font-weight")).toBe("600");
   });
 
   it(".document-request-actions > .ui-button keeps its natural width", () => {

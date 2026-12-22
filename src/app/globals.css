@@ -17079,10 +17079,17 @@ time {
     flex: 1 1 100%;
   }
 
+  .participant-filter-toolbar {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   .participant-filter-row {
     display: flex;
     flex: 1 1 100%;
     min-width: 0;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-3);
@@ -17150,8 +17157,15 @@ time {
 
   .participation-decision .decision-block-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-content: center;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    align-self: center;
+  }
+
+  .participation-decision .decision-block-actions > .ui-button {
+    inline-size: 100%;
   }
 
   .proof-card .stat-columns dd {
@@ -17160,7 +17174,9 @@ time {
   }
 
   .proof-card .stat-columns > div:first-child dd {
-    font-size: var(--text-heading-sm);
+    font-family: var(--font-body);
+    font-size: var(--text-lead);
+    font-weight: 600;
   }
 
   .document-request-actions {
