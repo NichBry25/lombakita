@@ -149,14 +149,26 @@ describe("the phone styles of phone-ui-one", () => {
     expect(declarationOf(lastPhoneRuleBody(".toast-region"), "align-items")).toBe("center");
   });
 
-  it("the stacked table value cell is a block that wins over the display rule of its chain", () => {
-    expect(declarationOf(lastPhoneRuleBody(STACKED_VALUE_CELL), "display")).toBe("block");
+  it("the stacked table value cell is a row with the label and value on one baseline", () => {
+    const body = lastPhoneRuleBody(STACKED_VALUE_CELL);
+
+    expect(declarationOf(body, "display")).toBe("flex");
+    expect(declarationOf(body, "align-items")).toBe("baseline");
+    expect(declarationOf(body, "column-gap")).toBe("var(--space-1)");
+  });
+
+  it("the stacked table value cell > .ui-table-value takes the room beside the label and wraps", () => {
+    const body = lastPhoneRuleBody(`${STACKED_VALUE_CELL} > .ui-table-value`);
+
+    expect(declarationOf(body, "flex")).toBe("1 1 0");
+    expect(declarationOf(body, "min-inline-size")).toBe("0");
   });
 
   it("the stacked table value cell ::before reads label, colon and space in the muted ink", () => {
     const body = lastPhoneRuleBody(`${STACKED_VALUE_CELL}::before`);
 
     expect(declarationOf(body, "content")).toBe('attr(data-label) ": "');
+    expect(declarationOf(body, "flex")).toBe("none");
     expect(declarationOf(body, "color")).toBe("var(--color-ink-soft)");
   });
 
@@ -191,6 +203,42 @@ describe("the phone styles of phone-ui-one", () => {
 
     expect(declarationOf(headRow, "--hint-line")).toBe(
       "calc(var(--text-bagian) * var(--leading-heading))",
+    );
+  });
+
+  it(".page-card-head .form-label-row:has(> h2) names the line of its own heading for the info icon", () => {
+    const body = lastPhoneRuleBody(".page-card-head .form-label-row:has(> h2)");
+
+    expect(declarationOf(body, "--hint-line")).toBe(
+      "calc(var(--text-bagian) * var(--leading-heading))",
+    );
+  });
+
+  it(".form-label-row:has(> .form-help) names the line of its helper text for the info icon", () => {
+    const body = lastPhoneRuleBody(".form-label-row:has(> .form-help)");
+
+    expect(declarationOf(body, "--hint-line")).toBe(
+      "calc(var(--text-body-sm) * var(--leading-body))",
+    );
+  });
+
+  it("a step layout .form-label-row:has(> :is(h2, .section-title)) names the bagian line", () => {
+    const body = lastPhoneRuleBody(
+      '.competition-form-page[data-layout="steps"] .competition-edit-content .content-section .form-label-row:has(> :is(h2, .section-title))',
+    );
+
+    expect(declarationOf(body, "--hint-line")).toBe(
+      "calc(var(--text-bagian) * var(--leading-heading))",
+    );
+  });
+
+  it("the repost box title row names the card-title line for the info icon", () => {
+    const body = lastPhoneRuleBody(
+      '.competition-form-page[data-layout="steps"] .competition-edit-content .repost-dokumen-panel > .form-label-row:has(> .section-title)',
+    );
+
+    expect(declarationOf(body, "--hint-line")).toBe(
+      "calc(var(--text-card-title) * var(--leading-heading))",
     );
   });
 

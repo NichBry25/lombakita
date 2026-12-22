@@ -2309,8 +2309,9 @@ a.ui-table-link,
     overflow-wrap: anywhere;
   }
 
-  /* A value cell reads "Label: value" on one line. The selector repeats the chain of the display
-     rule above so it is at least as specific and wins. */
+  /* A value cell is a row: the label, then the value beside it. A long value wraps under itself,
+     beside the label. The selector repeats the chain of the display rule above so it is at least
+     as specific and wins. */
   .ui-table-frame[data-stacked="true"]
     > .ui-table-scroll
     > .ui-table
@@ -2319,7 +2320,9 @@ a.ui-table-link,
     > td:not([data-kind="name"], [data-kind="control"]) {
     order: 2;
     flex: 1 1 100%;
-    display: block;
+    display: flex;
+    align-items: baseline;
+    column-gap: var(--space-1);
   }
 
   .ui-table-frame[data-stacked="true"]
@@ -2329,7 +2332,19 @@ a.ui-table-link,
     > tr
     > td:not([data-kind="name"], [data-kind="control"])::before {
     content: attr(data-label) ": ";
+    flex: none;
     color: var(--color-ink-soft);
+  }
+
+  .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
+    > tr
+    > td:not([data-kind="name"], [data-kind="control"])
+    > .ui-table-value {
+    flex: 1 1 0;
+    min-inline-size: 0;
   }
 
   .ui-table-frame[data-stacked="true"] td[data-empty="true"]:not([data-kind="name"]) {
@@ -16160,6 +16175,28 @@ time {
 
   .page-card-head {
     --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .page-card-head .form-label-row:has(> h2) {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .form-label-row:has(> .form-help) {
+    --hint-line: calc(var(--text-body-sm) * var(--leading-body));
+  }
+
+  .competition-form-page[data-layout="steps"]
+    .competition-edit-content
+    .content-section
+    .form-label-row:has(> :is(h2, .section-title)) {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
+  }
+
+  .competition-form-page[data-layout="steps"]
+    .competition-edit-content
+    .repost-dokumen-panel
+    > .form-label-row:has(> .section-title) {
+    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
   }
 
   .section-heading {
