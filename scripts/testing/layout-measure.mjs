@@ -300,15 +300,32 @@ const sizeDifferenceText = (origin) => {
   return `w${signed(after.width - before.width)} h${signed(after.height - before.height)}`;
 };
 
+// An added or removed element has no earlier or later place to have moved from.
+const ownShiftText = (origin) => {
+  if (!origin.before || !origin.after) return null;
+  return `shift x${signed(origin.after.x - origin.before.x)} y${signed(origin.after.y - origin.before.y)}`;
+};
+
+const followerText = (origin) =>
+  `followers ${origin.followerCount}, largest follower shift ${rounded(origin.maxFollowerShift)}, largest follower resize ${rounded(origin.maxFollowerResize)}`;
+
 const openOriginLines = (origin) => [
   `  ${origin.kind} ${origin.place}`,
   `    before ${boxText(origin.before)}`,
   `    after  ${boxText(origin.after)}`,
-  `    followers ${origin.followerCount}, largest follower shift ${rounded(origin.maxFollowerShift)}`,
+  `    ${followerText(origin)}`,
 ];
 
-const allowedOriginLine = (origin, entry, label) =>
-  `  ${entry.id} ${label} ${origin.kind} ${origin.place}, size ${sizeDifferenceText(origin)}, followers ${origin.followerCount}, largest follower shift ${rounded(origin.maxFollowerShift)}, allowance ${origin.allowedBy}`;
+const allowedOriginLine = (origin, entry, label) => {
+  const parts = [
+    `  ${entry.id} ${label} ${origin.kind} ${origin.place}`,
+    `size ${sizeDifferenceText(origin)}`,
+    ownShiftText(origin),
+    followerText(origin),
+    `allowance ${origin.allowedBy}`,
+  ];
+  return parts.filter((part) => part !== null).join(", ");
+};
 
 const compareTrees = (beforeTree, afterTree, allowances) => {
   try {

@@ -45,6 +45,8 @@ export interface Origin {
   followerCount: number;
   /** The largest x or y difference, as a positive number, among the matched elements that follow it. */
   maxFollowerShift: number;
+  /** The largest width or height difference, as a positive number, among the matched elements that follow it. */
+  maxFollowerResize: number;
   allowedBy: number | null;
 }
 

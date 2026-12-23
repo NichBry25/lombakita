@@ -70,6 +70,28 @@ const pageWithCard = (cardHeight: number, buttonHeight: number): LayoutNode =>
     }),
   ]);
 
+const pageWithButtonBox = (buttonBox: LayoutBox): LayoutNode =>
+  node("body", box(0, 0, 1440, 900), [
+    node("main", box(0, 0, 1440, 400), [node("button", buttonBox, [], { text: "Simpan" })]),
+  ]);
+
+const pageWithCardAndText = (cardWidth: number): LayoutNode =>
+  node("body", box(0, 0, 1440, 900), [
+    node(
+      "section",
+      box(0, 0, cardWidth, 60),
+      [node("p", box(16, 16, 100, 20), [], { text: "one" })],
+      {
+        classes: ["card"],
+      },
+    ),
+  ]);
+
+const allowedLineOf = (output: string, pagePrefix: string) => {
+  const allowedBlock = output.split("allowed:\n")[1] ?? "";
+  return allowedBlock.split("\n").find((text) => text.includes(pagePrefix)) ?? "";
+};
+
 const pageWithBlocks = (secondTag: string): LayoutNode =>
   node("body", box(0, 0, 1440, 900), [
     node("h2", box(0, 0, 1440, 50), [], { text: "Title" }),
@@ -173,6 +195,51 @@ describe("layout-measure compare", () => {
     expect(line).toContain("size w+0 h+20");
     expect(line).toContain("followers 2, largest follower shift 20");
     expect(line).toContain("allowance 0");
+  });
+
+  it("prints how far an allowed element moved", () => {
+    const allowances = writeAllowances([
+      { pages: "^01-home$", size: "both", element: "button", reason: "the button moves" },
+    ]);
+    const wrappedBefore = pageWithButtonBox(box(188, 10, 100, 40));
+    const wrappedAfter = pageWithButtonBox(box(10, 58, 100, 40));
+    const wrapped = compare(
+      writeCapture([entryOf("01-home", wrappedBefore)]),
+      writeCapture([entryOf("01-home", wrappedAfter)]),
+      allowances,
+    );
+    expect(wrapped.status).toBe(0);
+    expect(allowedLineOf(wrapped.out, "01-home 1440x900")).toContain("shift x-178 y+48");
+
+    const droppedBefore = pageWithCard(100, 40);
+    const droppedAfter = pageWithCard(220, 40);
+    droppedAfter.children[0].children[0].box = box(16, 136, 100, 40);
+    const dropped = compare(
+      writeCapture([entryOf("01-home", droppedBefore)]),
+      writeCapture([entryOf("01-home", droppedAfter)]),
+      allowances,
+    );
+    const droppedLine = allowedLineOf(dropped.out, "01-home 1440x900");
+    expect(droppedLine).toContain("size w+0 h+0, shift x+0 y+120");
+  });
+
+  it("prints how much the largest follower of an allowed element was resized", () => {
+    const allowances = writeAllowances([
+      { pages: "^01-home$", size: "both", element: ".divider", reason: "a divider is added" },
+    ]);
+    const widenedBefore = pageWithCardAndText(300);
+    const widenedAfter = pageWithCardAndText(600);
+    widenedAfter.children[0].children.push(
+      node("hr", box(0, 40, 600, 2), [], { classes: ["divider"] }),
+    );
+    const widened = compare(
+      writeCapture([entryOf("01-home", widenedBefore)]),
+      writeCapture([entryOf("01-home", widenedAfter)]),
+      allowances,
+    );
+    const dividerLine = allowedLineOf(widened.out, "01-home 1440x900");
+    expect(dividerLine).toContain("added");
+    expect(dividerLine).toContain("largest follower resize 300");
   });
 
   it("reports a card that grew more than its content", () => {

@@ -477,10 +477,12 @@ const resolveOrigins = (changedItems) => {
 
 const largestShiftOf = (pair) => Math.max(Math.abs(pair.diff.x), Math.abs(pair.diff.y));
 
+const largestResizeOf = (pair) => Math.max(Math.abs(pair.diff.width), Math.abs(pair.diff.height));
+
 const followerStatsOf = (changedItems, originOf) => {
   const stats = new Map();
   const statsOf = (origin) => {
-    if (!stats.has(origin)) stats.set(origin, { count: 0, maxShift: 0 });
+    if (!stats.has(origin)) stats.set(origin, { count: 0, maxShift: 0, maxResize: 0 });
     return stats.get(origin);
   };
   for (const item of changedItems) {
@@ -489,6 +491,7 @@ const followerStatsOf = (changedItems, originOf) => {
       const originStats = statsOf(origin);
       originStats.count += 1;
       originStats.maxShift = Math.max(originStats.maxShift, largestShiftOf(item));
+      originStats.maxResize = Math.max(originStats.maxResize, largestResizeOf(item));
     }
     if (item.kind !== "pair") statsOf(item).count += countNodes(item.node) - 1;
   }
@@ -564,6 +567,7 @@ const describeOrigin = (item, followerStats, selectors) => {
     after: afterBoxOf(item),
     followerCount: stats?.count ?? 0,
     maxFollowerShift: stats?.maxShift ?? 0,
+    maxFollowerResize: stats?.maxResize ?? 0,
     allowedBy: excusingAllowanceOf(item, selectors),
   };
 };

@@ -272,9 +272,11 @@ in front of it, stretched by the width of a parent that changed, or grown becaus
 it) is counted under that origin. A pseudo element, an out-of-flow child and, on the width axis, a
 stretched child never count as what explains the size of their parent. An element whose change
 none of those explain is an origin itself, so every doubt is reported. The tolerance is 1 px and no option changes it. For each page and size with an
-origin that is not excused it prints the element, its two boxes, its follower count and its largest
-follower shift. Under `allowed:` it prints every excused origin with its size difference, follower
-count, largest follower shift and the index of its allowance. A changed HTTP status or final path
+origin that is not excused it prints the element, its two boxes, its follower count, its largest
+follower shift and its largest follower resize, which is the largest width or height difference
+among the elements that follow it. Under `allowed:` it prints every excused origin with its size
+difference, how far the origin itself moved when it has both boxes, its follower count, largest
+follower shift, largest follower resize and the index of its allowance. A changed HTTP status or final path
 at either size, and an allowance that excused nothing, are findings. A page that landed on another
 path than its own in both captures is listed once under `redirected in both:` and is not a finding.
 The last line reads `layout-measure: PAGES pages compared, CHANGED elements changed, ORIGINS
@@ -290,7 +292,7 @@ Not measured:
 - the dark theme
 - hover, focus and open states that no gallery entry opens
 - the scroll position inside a scrolling box
-- the text a person typed or chose inside a form control, beyond the place of its content box
+- any text inside a form control, its placeholder included, beyond the place of its content box
 
 | Code | Meaning |
 |---|---|
