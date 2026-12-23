@@ -241,6 +241,7 @@ type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   icon: IconName;
   variant: IconButtonVariant;
   size?: IconButtonSize;
+  tone?: ButtonTone;
   loading?: boolean;
   // The tooltip shows the label unless the caller needs different words (a toggle, a short form).
   tooltip?: string;
@@ -255,6 +256,7 @@ export function IconButton({
   icon,
   variant,
   size = "md",
+  tone,
   loading = false,
   tooltip,
   className,
@@ -273,6 +275,7 @@ export function IconButton({
       className={joinClassNames("ui-icon-button", className)}
       data-variant={variant}
       data-size={size}
+      data-tone={tone}
       data-loading={loading ? "true" : undefined}
       data-tooltip={tooltip ?? label}
       aria-label={label}

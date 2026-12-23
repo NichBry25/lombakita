@@ -1733,7 +1733,7 @@ export const InstitutionCompetitionEditShell = ({
       {serverPublishReasons.length > 0 ? (
         <ul className="stack-xs">
           {serverPublishReasons.map((reason) => (
-            <li key={reason.code}>
+            <li key={reason.code} className="publish-reason">
               {reason.text}
               {reason.link ? (
                 <>

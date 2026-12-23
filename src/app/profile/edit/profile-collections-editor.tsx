@@ -243,7 +243,13 @@ function EntryPanel({
             <IconButton icon="edit" label={editLabel!} variant="outline" onClick={onEdit} />
           ) : null}
           {showDelete ? (
-            <IconButton icon="trash" label={deleteLabel!} variant="outline" onClick={onDelete} />
+            <IconButton
+              icon="trash"
+              label={deleteLabel!}
+              variant="outline"
+              tone="danger"
+              onClick={onDelete}
+            />
           ) : null}
         </div>
       ) : null}

@@ -914,7 +914,7 @@ export const InstitutionCompetitionDetailShell = ({
               <div className="form-field-aside" id="publish-blocked-reason">
                 <ul className="stack-xs">
                   {publishBlockers.map((reason) => (
-                    <li key={reason.code}>
+                    <li key={reason.code} className="publish-reason">
                       {reason.text}
                       {reason.link ? (
                         <>

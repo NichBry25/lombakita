@@ -268,6 +268,7 @@ export function CompetitionImageSection({
                 ))}
                 <IconButton
                   variant="outline"
+                  tone="danger"
                   icon="trash"
                   label={`Hapus gambar ${index + 1}`}
                   disabled={isBusy}

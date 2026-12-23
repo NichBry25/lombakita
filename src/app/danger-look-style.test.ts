@@ -1,6 +1,14 @@
+// @vitest-environment jsdom
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button, IconButton } from "@/components/ui";
+import { winningDeclaration } from "@/test/stylesheet-cascade";
+
+afterEach(cleanup);
 
 const CSS = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 
@@ -64,8 +72,116 @@ describe("the danger look of a button", () => {
   });
 
   it("colours a link that removes something with the error text colour", () => {
-    const declarations = declarationsOf('.ui-button[data-variant="link"].danger-link');
+    render(createElement(Button, { variant: "link", className: "danger-link" }, "Tinggalkan"));
 
-    expect(declarations).toContain("color: var(--color-error-text)");
+    expect(winningDeclaration(screen.getByRole("button"), "color")?.value).toBe(
+      "var(--color-error-text)",
+    );
+  });
+
+  it("colours an icon-only control that opens a destructive dialog like the outline button", () => {
+    render(
+      createElement(IconButton, {
+        icon: "trash",
+        label: "Hapus gambar 1",
+        variant: "outline",
+        tone: "danger",
+      }),
+    );
+    const control = screen.getByRole("button");
+
+    expect(winningDeclaration(control, "color")?.value).toBe("var(--color-error-text)");
+    expect(winningDeclaration(control, "border-color")?.value).toBe("var(--color-error-border)");
+  });
+});
+
+const DISABLED_COLOURS = {
+  color: "var(--color-disabled-text)",
+  "border-color": "var(--color-disabled-border)",
+  background: "var(--color-disabled-surface)",
+};
+
+const expectDisabledLook = (
+  control: HTMLElement,
+  properties: (keyof typeof DISABLED_COLOURS)[],
+) => {
+  for (const property of properties) {
+    expect(winningDeclaration(control, property)?.value, property).toBe(DISABLED_COLOURS[property]);
+  }
+};
+
+describe("a disabled danger control", () => {
+  it("looks disabled as an outline button", () => {
+    render(createElement(Button, { variant: "outline", tone: "danger", disabled: true }, "Hapus"));
+
+    expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
+  });
+
+  it("looks disabled as a filled button in the light and the dark theme", () => {
+    for (const theme of ["light", "dark"]) {
+      const { unmount } = render(
+        createElement(
+          "div",
+          { "data-theme": theme },
+          createElement(Button, { variant: "primary", tone: "danger", disabled: true }, "Hapus"),
+        ),
+      );
+
+      expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
+      unmount();
+    }
+  });
+
+  it("looks disabled as a red text link", () => {
+    render(
+      createElement(
+        Button,
+        { variant: "link", className: "danger-link", disabled: true },
+        "Batalkan pendaftaran",
+      ),
+    );
+
+    expectDisabledLook(screen.getByRole("button"), ["color", "background"]);
+  });
+
+  it("looks disabled as the disband link of a team", () => {
+    render(
+      createElement(
+        "div",
+        { className: "form-action-bar" },
+        createElement(
+          Button,
+          { variant: "link", className: "team-disband-link", disabled: true },
+          "Bubarkan tim",
+        ),
+      ),
+    );
+
+    expectDisabledLook(screen.getByRole("button"), ["color", "background"]);
+  });
+
+  it("looks disabled as an icon-only control, also when it reports it by aria-disabled", () => {
+    render(
+      createElement(IconButton, {
+        icon: "trash",
+        label: "Hapus gambar 1",
+        variant: "outline",
+        tone: "danger",
+        disabled: true,
+      }),
+    );
+    expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
+    cleanup();
+
+    render(
+      createElement(IconButton, {
+        icon: "trash",
+        label: "Hapus gambar 1",
+        variant: "outline",
+        tone: "danger",
+        "aria-disabled": true,
+      }),
+    );
+    expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
   });
 });

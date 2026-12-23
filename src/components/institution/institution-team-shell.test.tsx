@@ -139,6 +139,18 @@ describe("the tile in the team page header", () => {
 });
 
 describe("cancelling a pending invite from the team page", () => {
+  it("opens from a red icon-only button and ends in a red main button", async () => {
+    await renderTeamPageAsOwner();
+    const trash = screen.getByRole("button", { name: `Batalkan undangan untuk ${INVITED_EMAIL}` });
+
+    expect(trash.getAttribute("data-tone")).toBe("danger");
+
+    const dialog = await pressInviteTrash();
+    const mainButton = within(dialog).getByRole("button", { name: "Batalkan undangan" });
+
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+
   it("opens the pop-up titled with the invited email and sends no request", async () => {
     await renderTeamPageAsOwner();
 

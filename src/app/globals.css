@@ -78,10 +78,12 @@ a {
 
 /*
  * The reset strips the underline from every link, so a link inside a sentence takes it back here.
- * A link with a class is a card, a tile, a menu item, a button or a logo and styles itself, and a
- * link inside a heading, a list item or a table cell is not part of a sentence.
+ * A sentence is a paragraph, a feedback body or a publish reason, which is a list item that ends in
+ * its link. A link with a class is a card, a tile, a menu item, a button or a logo and styles
+ * itself, and a link inside a heading, a menu, a fact list or a table cell is not part of a
+ * sentence.
  */
-:is(p, .feedback-body) a:not([class]) {
+:is(p, .feedback-body, .publish-reason) a:not([class]) {
   text-decoration: underline;
 }
 
@@ -4853,6 +4855,20 @@ input.form-input[type="file"]::file-selector-button {
   border-color: var(--color-ink);
 }
 
+/* An icon-only control that opens a destructive dialog: the colours of the danger outline button. */
+.ui-icon-button[data-variant="outline"][data-tone="danger"] {
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button[data-variant="outline"][data-tone="danger"]:hover:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    background: var(--color-error-surface);
+  }
+}
+
 .ui-icon-button[data-variant="fill"] {
   border-color: transparent;
   background: var(--color-action);
@@ -4872,7 +4888,7 @@ input.form-input[type="file"]::file-selector-button {
 /* Anchors have no :disabled, and IconButtonLink is the only icon control that can be
    inert while still focusable, so the disabled look keys off aria-disabled too. */
 .ui-icon-button:disabled:not([data-loading="true"]),
-.ui-icon-button[aria-disabled="true"] {
+.ui-icon-button[aria-disabled="true"]:not([data-loading="true"]) {
   border-color: var(--color-disabled-border);
   background: var(--color-disabled-surface);
   color: var(--color-disabled-text);
@@ -8128,6 +8144,9 @@ input.form-input[type="file"]::file-selector-button {
 
 .form-action-bar .ui-button.team-disband-link {
   padding-inline: 0;
+}
+
+.form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"]) {
   color: var(--color-error-text);
 }
 
@@ -10330,8 +10349,9 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-warning-border);
 }
 
-/* A link that removes or ends something: the error colour, still underlined. */
-.ui-button[data-variant="link"].danger-link {
+/* A link that removes or ends something: the error colour, still underlined. While it is disabled
+   the disabled look of .ui-button keeps its colour. */
+.ui-button[data-variant="link"].danger-link:not(:disabled):not([aria-disabled="true"]) {
   color: var(--color-error-text);
 }
 

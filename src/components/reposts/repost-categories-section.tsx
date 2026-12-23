@@ -407,6 +407,7 @@ export function RepostCategoriesSection({
       hint={categories.length === 1 ? undefined : CABANG_HINT}
       onAdd={addCategory}
       onRemove={confirmRemoval}
+      removeTone="danger"
       tabRowActionsOf={(openPosition) => (
         <MoveButtons
           position={openPosition}

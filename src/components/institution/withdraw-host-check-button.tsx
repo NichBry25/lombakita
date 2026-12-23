@@ -77,6 +77,7 @@ export const WithdrawHostCheckButton = ({
       label="Tarik Permintaan"
       icon="close"
       variant="outline"
+      tone="danger"
       disabled={disabled}
       onClick={confirmWithdraw}
     />

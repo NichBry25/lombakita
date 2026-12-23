@@ -357,6 +357,7 @@ export const InstitutionTeamShell = ({
               icon="trash"
               label={`Hapus anggota ${displayName}`}
               variant="outline"
+              tone="danger"
               disabled={isActing}
               onClick={() => confirmRemoveMember(member)}
             />
@@ -377,6 +378,7 @@ export const InstitutionTeamShell = ({
           icon="trash"
           label={`Batalkan undangan untuk ${invitation.invitedEmail}`}
           variant="outline"
+          tone="danger"
           disabled={pendingAction !== null}
           onClick={() => confirmCancelInvitation(invitation)}
         />
