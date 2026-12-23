@@ -212,12 +212,12 @@ export const probes = [
       "the session callback computing the predicate and then returning the session unchanged, so " +
       "a correct predicate that nothing acts on revokes nothing",
     files: [AUTH_CONFIG],
-    appliedMarkers: ["        void session;\n        return session;"],
+    appliedMarkers: ["      ) {\n        void session;\n        return session;\n      }"],
     mutate: () =>
       substituteOnce(
         AUTH_CONFIG,
-        "        return {} as Session;",
-        "        void session;\n        return session;",
+        "      ) {\n        return {} as Session;\n      }",
+        "      ) {\n        void session;\n        return session;\n      }",
       ),
     detect: async () => fails("npx", ["vitest", "run", ...REVOCATION_TESTS], REACHED_CALLBACK),
   },

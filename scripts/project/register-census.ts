@@ -962,10 +962,12 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
     // id, so a literal reading "50" is 50 of two different things depending on which the reader
     // assumed, and the pair (50 ids / 53 entries) is reported together for that reason.
     what: "distinct live debt ids carrying no anchor at all",
-    bound: 47,
+    bound: 35,
     direction: "exact",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
+      "LOWERED FROM 47 TO 35 ON 2026-12-23, BY DISCHARGE: 12 anchorless items were marked " +
+      "finished and swept to the archive, read off the gate's own measured count. " +
       "LOWERED FROM 48 TO 47 ON 2026-09-19, BY DISCHARGE, the same direction as the 50→48 move " +
       "below: LAUNCH-D62 (anchorless since filing) was marked `· DISCHARGED` on its anchor line " +
       "once Rule 23's text was amended to match DEC-0215, so it left the live population and left " +
@@ -1011,10 +1013,12 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
   },
   {
     what: "live debt ids carrying an anchor that names a step and a block",
-    bound: 896,
+    bound: 884,
     direction: "floor",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
+      "LOWERED FROM 896 TO 884 ON 2026-12-23, BY DISCHARGE: the anchored items marked finished " +
+      "in one sweep left the live population, read off the gate's own measured count. " +
       "THE ONE POPULATION THAT RISES AS THE REGISTER IMPROVES, so it is held as a floor rather " +
       "than a pin. WHAT IT CATCHES IS THE DIRECTION NOTHING ELSE DOES: rewriting an existing " +
       "anchor to `→ TBD` leaves every other instrument at baseline — gate (a) compares id " +
