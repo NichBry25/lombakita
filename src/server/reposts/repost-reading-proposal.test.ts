@@ -185,6 +185,38 @@ describe("the form's parse over a proposal", () => {
     expect(first?.maxTeamSize).toBe(2);
   });
 
+  it("reads a team size or a prize of 0 as not printed, and keeps one that is printed", () => {
+    const zero = buildProposal(
+      answer({}, [
+        cabang({ mode: "team", team_min: 0, team_max: 0, prize_total_idr: 0, prize_first_idr: 0 }),
+      ]),
+      TODAY,
+    );
+    const printed = buildProposal(
+      answer({}, [
+        cabang({
+          mode: "team",
+          team_min: 2,
+          team_max: 5,
+          prize_total_idr: 3_000_000,
+          prize_first_idr: 1_000_000,
+        }),
+      ]),
+      TODAY,
+    );
+
+    const [zeroFirst] = zero.categories ?? [];
+    const [printedFirst] = printed.categories ?? [];
+    expect(zeroFirst?.minTeamSize).toBeNull();
+    expect(zeroFirst?.maxTeamSize).toBeNull();
+    expect(zeroFirst?.prizeTotalAmount).toBeNull();
+    expect(zeroFirst?.prizeFirstAmount).toBeNull();
+    expect(printedFirst?.minTeamSize).toBe(2);
+    expect(printedFirst?.maxTeamSize).toBe(5);
+    expect(printedFirst?.prizeTotalAmount).toBe(3000000);
+    expect(printedFirst?.prizeFirstAmount).toBe(1000000);
+  });
+
   it("leaves out the stated fee of a cabang whose prices are refused", () => {
     const proposal = buildProposal(
       answer({}, [

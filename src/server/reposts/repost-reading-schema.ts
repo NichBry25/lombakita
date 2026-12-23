@@ -7,7 +7,9 @@ export const READING_MODEL = "claude-haiku-5-5";
 export const READING_MAX_OUTPUT_TOKENS = 16_000;
 
 const TEXT = { type: "string" };
-const NULLABLE_INTEGER = { anyOf: [{ type: "integer" }, { type: "null" }] };
+// 0 means the post does not print the number. A nullable integer would be a union, and unions
+// grow the compiled grammar of the answer format past the size the service accepts.
+const INTEGER_OR_ZERO = { type: "integer" };
 
 // The parts of a date exactly as the post prints them. The year is 0 when none is printed:
 // code completes it, the model never does.
@@ -51,13 +53,13 @@ const CABANG = {
     result_date: DATE_PARTS,
     audience: { type: "array", items: { type: "string", enum: [...COMPETITION_AUDIENCE_VALUES] } },
     mode: { type: "string", enum: [...COMPETITION_MODE_VALUES, ""] },
-    team_min: NULLABLE_INTEGER,
-    team_max: NULLABLE_INTEGER,
+    team_min: INTEGER_OR_ZERO,
+    team_max: INTEGER_OR_ZERO,
     fee_state: { type: "string", enum: ["free", "stated", "not_stated"] },
     fee_waves: { type: "array", items: FEE_WAVE },
     fee_basis: { type: "string", enum: ["per_person", "per_team", ""] },
-    prize_total_idr: NULLABLE_INTEGER,
-    prize_first_idr: NULLABLE_INTEGER,
+    prize_total_idr: INTEGER_OR_ZERO,
+    prize_first_idr: INTEGER_OR_ZERO,
     topics: { type: "array", items: { type: "string", enum: [...COMPETITION_TOPIC_VALUES] } },
     description: TEXT,
   },
@@ -163,7 +165,8 @@ export const READING_INSTRUCTION =
   "next to it, exactly as printed, also a short link or a link without http. " +
   "Give each cabang the audience the post states in its own words, for example SMA/SMK, " +
   "mahasiswa or umum, also when the post states it once for the whole competition. " +
-  "Give team_min and team_max when the post prints a team size. " +
+  "Give team_min and team_max when the post prints a team size, and 0 for each one it does not " +
+  "print. " +
   "Give event_start only when the post states the date the event itself starts, never the date " +
   "registration opens. " +
   "Give each cabang's submission deadline and result date when the source states them. " +
@@ -171,7 +174,8 @@ export const READING_INSTRUCTION =
   "exhibition of the winners, apart from the result announcement, and give the first day of a " +
   "range; when the post gives one date for both, give it as result_date and leave awarding_date " +
   "empty. " +
-  "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number. " +
+  "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number, " +
+  "and 0 for each one it does not print that way. " +
   "Write in description only what the lomba is, never a fee, a prize or a date, and quote a " +
   "theme only when the post labels it as the theme. " +
   "Choose topics only from the allowed list. " +
