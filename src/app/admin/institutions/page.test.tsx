@@ -310,7 +310,7 @@ describe("the actions of a directory row", () => {
       untickedRow({ id: "inst_1" }),
       rowFixture({ id: "inst_2" }),
       untickedRow({ id: "inst_3", waitingRequestId: "request_3" }),
-      rowFixture({ id: "inst_4", waitingRequestId: "request_4" }),
+      { ...rowFixture({ id: "inst_4" }), waitingRequestId: "request_4" },
     ]);
 
     for (const rowIndex of [0, 1, 2, 3]) {
