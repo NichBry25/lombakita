@@ -62,6 +62,27 @@ export const DOCUMENT_REQUEST_STATUS_LABELS: Record<RegistrationDocumentDisplayS
 
 export type DocumentRequestReader = "candidate" | "organiser";
 
+const ORGANISER_TONES: Record<RegistrationDocumentDisplayStatus, StatusBadgeTone> = {
+  requested: "awaiting",
+  unfulfilled: "closing",
+  submitted: "open",
+  accepted: "announced",
+  rejected: "cancelled",
+  cancelled: "cancelled",
+};
+
+// `requested` is missing here because the candidate's tone for it depends on the due date.
+const CANDIDATE_TONES: Record<
+  Exclude<RegistrationDocumentDisplayStatus, "requested">,
+  StatusBadgeTone
+> = {
+  unfulfilled: "closing",
+  submitted: "awaiting",
+  accepted: "announced",
+  rejected: "closing",
+  cancelled: "cancelled",
+};
+
 // The tone of a request's status pill, one of the tones `.status-badge` styles
 // (`status-badge-tone.test.ts` checks it against globals.css). The same status is the candidate's
 // turn for one reader and a wait for the other, so the tone depends on who reads the pill.
@@ -76,18 +97,8 @@ export const documentRequestTone = (input: {
 }): StatusBadgeTone => {
   const { status, reader, dueAt, now } = input;
 
-  if (status === "unfulfilled") return "closing";
-  if (status === "accepted") return "announced";
-  if (status === "cancelled") return "cancelled";
-
-  if (reader === "organiser") {
-    if (status === "requested") return "awaiting";
-    if (status === "submitted") return "open";
-    return "cancelled";
-  }
-
-  if (status === "submitted") return "awaiting";
-  if (status === "rejected") return "closing";
+  if (reader === "organiser") return ORGANISER_TONES[status];
+  if (status !== "requested") return CANDIDATE_TONES[status];
   if (dueAt === null) return "open";
   const remainingMs = dueAt.getTime() - now.getTime();
   return remainingMs < DEADLINE_URGENT_WITHIN_MS ? "closing" : "open";
