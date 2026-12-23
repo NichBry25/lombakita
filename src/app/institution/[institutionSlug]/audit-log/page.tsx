@@ -5,7 +5,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
-import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   listAuditLogFilterChoices,
@@ -77,7 +77,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
 
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
   const institutionName = summary?.displayName || institutionSlug;
-  const logoUrl = await resolveInstitutionLogoUrl(institutionId, db);
+  const logoUrl = await resolveInstitutionMediaUrl(summary?.logoR2Key ?? null);
 
   const filters = readAuditLogFilters(sp);
   const choices = await listAuditLogFilterChoices(institutionId, db);

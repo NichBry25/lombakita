@@ -11,14 +11,14 @@ const {
   mockLoadVerificationSummary,
   mockListAuditLogFilterChoices,
   mockListAuditLogPage,
-  mockResolveInstitutionLogoUrl,
+  mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
   mockLoadVerificationSummary: vi.fn(),
   mockListAuditLogFilterChoices: vi.fn(),
   mockListAuditLogPage: vi.fn(),
-  mockResolveInstitutionLogoUrl: vi.fn(),
+  mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -36,13 +36,14 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
 }));
 vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
-  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
+  resolveInstitutionMediaUrl: mockResolveInstitutionMediaUrl,
 }));
 vi.mock("@/server/institution-workspace/audit-log-query", () => ({
   listAuditLogFilterChoices: mockListAuditLogFilterChoices,
   listAuditLogPage: mockListAuditLogPage,
 }));
 
+import { MotifTile } from "@/components/brand/motif-tile";
 import AuditLogPage from "./page";
 
 const renderPage = async (): Promise<string> => {
@@ -60,7 +61,7 @@ beforeEach(() => {
   mockLoadVerificationSummary.mockResolvedValue({ displayName: "Seed Academy" });
   mockListAuditLogFilterChoices.mockResolvedValue({ eventTypes: [], actors: [] });
   mockListAuditLogPage.mockResolvedValue({ rows: [], total: 0 });
-  mockResolveInstitutionLogoUrl.mockResolvedValue(null);
+  mockResolveInstitutionMediaUrl.mockResolvedValue(null);
 });
 
 describe("the audit log page", () => {
@@ -76,7 +77,7 @@ describe("the audit log page", () => {
 
 describe("the audit log header tile", () => {
   it("shows the institution's logo when it has one", async () => {
-    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
+    mockResolveInstitutionMediaUrl.mockResolvedValue("https://files.test/logo.png");
 
     const html = await renderPage();
 
@@ -92,17 +93,26 @@ describe("the audit log header tile", () => {
     expect(html).not.toContain("<img");
   });
 
-  it("reads the logo with the institution id the membership check returned", async () => {
-    mockRequireAdminInstitutionBySlug.mockResolvedValue({ institutionId: "inst-from-membership" });
+  it("turns the logo key of the summary of its own slug into the address", async () => {
     mockLoadVerificationSummary.mockResolvedValue({
-      institutionId: "inst-from-summary",
       displayName: "Seed Academy",
+      logoR2Key: "institutions/seed-academy/logo.png",
     });
 
     await renderPage();
 
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst-from-membership", DB);
+    expect(mockLoadVerificationSummary).toHaveBeenCalledWith("seed-academy");
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledWith(
+      "institutions/seed-academy/logo.png",
+    );
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain(renderToStaticMarkup(<MotifTile seedText="Seed Academy" />));
+    expect(html).not.toContain(renderToStaticMarkup(<MotifTile seedText="Log audit" />));
   });
 });
 

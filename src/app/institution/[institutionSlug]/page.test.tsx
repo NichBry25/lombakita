@@ -16,7 +16,7 @@ const {
   mockRequireRolePage,
   mockListPublicCompetitions,
   mockNotFound,
-  mockResolveInstitutionLogoUrl,
+  mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockIsInstitutionAdminBySlug: vi.fn(),
@@ -29,7 +29,7 @@ const {
   mockRequireRolePage: vi.fn(),
   mockListPublicCompetitions: vi.fn(),
   mockNotFound: vi.fn(),
-  mockResolveInstitutionLogoUrl: vi.fn(),
+  mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: mockNotFound, redirect: mockRedirect }));
@@ -89,7 +89,7 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
 }));
 vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
-  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
+  resolveInstitutionMediaUrl: mockResolveInstitutionMediaUrl,
 }));
 vi.mock("@/server/institution-workspace/institution-public-service", () => ({
   getPublicInstitution: mockGetPublicInstitution,
@@ -101,6 +101,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
   listPublicCompetitions: mockListPublicCompetitions,
 }));
 
+import { MotifTile } from "@/components/brand/motif-tile";
 import InstitutionHubPage, { generateMetadata } from "@/app/institution/[institutionSlug]/page";
 
 // `@/server/institution-workspace/institution-core` is deliberately NOT mocked: `parseInstitutionSlugParam`
@@ -130,6 +131,7 @@ const UNIVERSITY_VERIFICATION_SUMMARY = {
   institutionType: "university",
   verificationStatus: "verified",
   displayName: "Seed Academy",
+  logoR2Key: "institutions/seed-academy/logo.png",
 };
 
 const props = (searchParams: Record<string, string> = {}) => ({
@@ -177,7 +179,7 @@ const renderPage = async (
   mockGetPublicInstitution.mockResolvedValue(publicInstitution);
   mockLoadVerificationSummary.mockResolvedValue(verificationSummary);
   mockResolveChargingReadiness.mockResolvedValue(chargingReadiness);
-  mockResolveInstitutionLogoUrl.mockResolvedValue(logoUrl);
+  mockResolveInstitutionMediaUrl.mockResolvedValue(logoUrl);
   mockListPublicCompetitions.mockResolvedValue({
     data: [],
     meta: { total: 0, page: 1, limit: 12, totalPages: 1 },
@@ -223,17 +225,26 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     expect(html).not.toContain("<img");
   });
 
-  it("reads the logo with the institution id its summary returned", async () => {
+  it("turns the logo key of its summary into the address", async () => {
     await renderPage("user_owner");
 
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("institution_seed");
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledWith(
+      "institutions/seed-academy/logo.png",
+    );
+  });
+
+  it("seeds the motif tile with the institution's name", async () => {
+    const html = await renderPage("user_owner", { logoUrl: null });
+
+    expect(html).toContain(renderToStaticMarkup(<MotifTile seedText="Seed Academy" />));
+    expect(html).not.toContain(renderToStaticMarkup(<MotifTile seedText={NORMALISED_SLUG} />));
   });
 
   it("reads no logo for a visitor who gets the public view", async () => {
     await renderPage(NON_MEMBER_USER_ID);
 
-    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionMediaUrl).not.toHaveBeenCalled();
   });
 
   it("gives a non-member the public view on the uppercased URL", async () => {

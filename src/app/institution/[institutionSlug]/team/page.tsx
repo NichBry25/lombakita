@@ -3,7 +3,7 @@ import { InstitutionTeamShell } from "@/components/institution/institution-team-
 import { requireRolePage } from "@/server/auth/page-guard";
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
-import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 
 type InstitutionTeamPageProps = {
   params: Promise<{ institutionSlug: string }>;
@@ -24,7 +24,7 @@ export default async function InstitutionTeamPage({ params }: InstitutionTeamPag
   }
 
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
-  const logoUrl = summary ? await resolveInstitutionLogoUrl(summary.institutionId) : null;
+  const logoUrl = await resolveInstitutionMediaUrl(summary?.logoR2Key ?? null);
 
   return (
     <InstitutionTeamShell

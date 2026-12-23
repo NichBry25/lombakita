@@ -6,14 +6,14 @@ const {
   mockRedirect,
   mockLoadVerificationSummary,
   mockReadTickPageState,
-  mockResolveInstitutionLogoUrl,
+  mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
   mockRedirect: vi.fn((): never => {
     throw new Error("NEXT_REDIRECT");
   }),
   mockLoadVerificationSummary: vi.fn(),
   mockReadTickPageState: vi.fn(),
-  mockResolveInstitutionLogoUrl: vi.fn(),
+  mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
@@ -27,7 +27,7 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
 }));
 vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
-  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
+  resolveInstitutionMediaUrl: mockResolveInstitutionMediaUrl,
 }));
 vi.mock("@/server/institution-verification/tick-service", () => ({
   readTickPageState: mockReadTickPageState,
@@ -51,6 +51,7 @@ const PERSONAL_SUMMARY = {
   nameProofDueAt: null,
   displayName: "Ruang Uji",
   suspendedAt: null,
+  logoR2Key: "institutions/ruang-uji/logo.png",
 };
 
 const MATCHING_TICK_STATE = {
@@ -68,7 +69,7 @@ const callPage = () =>
 describe("the workspace verification page", () => {
   beforeEach(() => {
     mockReadTickPageState.mockResolvedValue(MATCHING_TICK_STATE);
-    mockResolveInstitutionLogoUrl.mockResolvedValue(null);
+    mockResolveInstitutionMediaUrl.mockResolvedValue(null);
   });
   afterEach(() => vi.clearAllMocks());
 
@@ -114,14 +115,14 @@ describe("the workspace verification page", () => {
     });
   });
 
-  it("reads the logo with the institution id its summary returned", async () => {
+  it("turns the logo key of its summary into the address", async () => {
     mockLoadVerificationSummary.mockResolvedValue(PERSONAL_SUMMARY);
-    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
+    mockResolveInstitutionMediaUrl.mockResolvedValue("https://files.test/logo.png");
 
     const element = (await callPage()) as { props: { logoUrl: string | null } };
 
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst_1");
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledWith("institutions/ruang-uji/logo.png");
     expect(element.props.logoUrl).toBe("https://files.test/logo.png");
   });
 
@@ -155,6 +156,6 @@ describe("the workspace verification page", () => {
     await expect(callPage()).rejects.toThrow("NEXT_REDIRECT");
 
     expect(mockRedirect).toHaveBeenCalledWith("/recruiter-dashboard");
-    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionMediaUrl).not.toHaveBeenCalled();
   });
 });

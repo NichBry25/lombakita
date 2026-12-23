@@ -6,14 +6,14 @@ const {
   mockRedirect,
   mockIsInstitutionAdminBySlug,
   mockLoadVerificationSummary,
-  mockResolveInstitutionLogoUrl,
+  mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
   mockRedirect: vi.fn((): never => {
     throw new Error("NEXT_REDIRECT");
   }),
   mockIsInstitutionAdminBySlug: vi.fn(),
   mockLoadVerificationSummary: vi.fn(),
-  mockResolveInstitutionLogoUrl: vi.fn(),
+  mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
@@ -27,7 +27,7 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
 }));
 vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
-  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
+  resolveInstitutionMediaUrl: mockResolveInstitutionMediaUrl,
 }));
 vi.mock("@/components/institution/institution-team-shell", () => ({
   InstitutionTeamShell: () => null,
@@ -46,8 +46,9 @@ describe("the workspace team page", () => {
     mockLoadVerificationSummary.mockResolvedValue({
       institutionId: "inst_1",
       displayName: "Academy",
+      logoR2Key: "institutions/academy/logo.png",
     });
-    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
+    mockResolveInstitutionMediaUrl.mockResolvedValue("https://files.test/logo.png");
 
     const element = (await callPage()) as { props: unknown };
 
@@ -59,28 +60,33 @@ describe("the workspace team page", () => {
     });
   });
 
-  it("reads the logo with the institution id its summary returned", async () => {
+  it("turns the logo key of its summary into the address", async () => {
     mockIsInstitutionAdminBySlug.mockResolvedValue(true);
     mockLoadVerificationSummary.mockResolvedValue({
       institutionId: "inst_1",
       displayName: "Academy",
+      logoR2Key: "institutions/academy/logo.png",
     });
-    mockResolveInstitutionLogoUrl.mockResolvedValue(null);
+    mockResolveInstitutionMediaUrl.mockResolvedValue(null);
 
     await callPage();
 
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
-    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst_1");
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledWith("institutions/academy/logo.png");
   });
 
-  it("reads no logo for a slug with no summary", async () => {
+  it("shows the slug and no logo for a slug with no summary", async () => {
     mockIsInstitutionAdminBySlug.mockResolvedValue(true);
     mockLoadVerificationSummary.mockResolvedValue(null);
+    mockResolveInstitutionMediaUrl.mockResolvedValue(null);
 
-    const element = (await callPage()) as { props: { institutionName: string } };
+    const element = (await callPage()) as {
+      props: { institutionName: string; logoUrl: string | null };
+    };
 
     expect(element.props.institutionName).toBe("academy");
-    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
+    expect(element.props.logoUrl).toBeNull();
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledWith(null);
   });
 
   it("sends a member who is not an admin to the home page and reads nothing", async () => {
@@ -90,6 +96,6 @@ describe("the workspace team page", () => {
 
     expect(mockRedirect).toHaveBeenCalledWith("/");
     expect(mockLoadVerificationSummary).not.toHaveBeenCalled();
-    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionMediaUrl).not.toHaveBeenCalled();
   });
 });

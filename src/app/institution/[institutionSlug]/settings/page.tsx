@@ -2,7 +2,7 @@ import { InstitutionSettingsShell } from "@/components/institution/institution-s
 import { requireRolePage } from "@/server/auth/page-guard";
 import { isInstitutionOwnerBySlug } from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
-import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import { redirect } from "next/navigation";
 
 type InstitutionSettingsPageProps = {
@@ -26,7 +26,7 @@ export default async function InstitutionSettingsPage({ params }: InstitutionSet
   }
 
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
-  const logoUrl = summary ? await resolveInstitutionLogoUrl(summary.institutionId) : null;
+  const logoUrl = await resolveInstitutionMediaUrl(summary?.logoR2Key ?? null);
 
   return (
     <InstitutionSettingsShell

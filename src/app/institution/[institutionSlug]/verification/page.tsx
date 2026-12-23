@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
-import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import { readTickPageState } from "@/server/institution-verification/tick-service";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { InstitutionVerificationShell } from "@/components/institution/institution-verification-shell";
@@ -35,7 +35,7 @@ export default async function InstitutionVerificationPage({
   }
 
   const tickState = await readTickPageState(session.user.id, summary.institutionId);
-  const logoUrl = await resolveInstitutionLogoUrl(summary.institutionId);
+  const logoUrl = await resolveInstitutionMediaUrl(summary.logoR2Key);
 
   // The verdict is read from the institution's own column rather than from an approved submission
   // row: a Path A tick and a staff verification both write this column and leave no submission

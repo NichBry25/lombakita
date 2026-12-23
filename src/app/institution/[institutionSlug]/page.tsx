@@ -23,7 +23,7 @@ import { ChargingReadinessPanel } from "@/components/institution/charging-readin
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
-import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import {
   ANONYMOUS_INSTITUTION_VIEWER,
   getPublicInstitution,
@@ -160,9 +160,7 @@ export default async function InstitutionHubPage({
   const verificationSummary = await loadInstitutionVerificationSummaryBySlug(slug);
   const isVerified = verificationSummary?.verificationStatus === "verified";
   const institutionName = verificationSummary?.displayName || slug;
-  const logoUrl = verificationSummary
-    ? await resolveInstitutionLogoUrl(verificationSummary.institutionId)
-    : null;
+  const logoUrl = await resolveInstitutionMediaUrl(verificationSummary?.logoR2Key ?? null);
 
   // DEC-0170: a defined runtime state, surfaced where the organiser can act on it rather than left
   // for a candidate to discover by failing to register.

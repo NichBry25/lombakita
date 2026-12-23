@@ -4,7 +4,7 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
-import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import type { ReactNode } from "react";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
@@ -122,7 +122,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
 
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
   const institutionName = summary?.displayName || institutionSlug;
-  const logoUrl = await resolveInstitutionLogoUrl(institutionId, db);
+  const logoUrl = await resolveInstitutionMediaUrl(summary?.logoR2Key ?? null);
 
   const statement = await loadInstitutionFeeStatement(institutionId, db);
   const currency = statement.currency ?? "IDR";
