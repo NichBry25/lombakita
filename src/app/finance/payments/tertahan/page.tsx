@@ -1,4 +1,7 @@
-import { ButtonLink, Pagination, PageHeader } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { ButtonLink, PageHeader } from "@/components/ui";
+import { pageSizeOf } from "@/lib/pagination/page-size";
+import { keptAddressValues, type PagingAddress } from "@/lib/pagination/paging-address";
 import {
   countOpsBarredProofs,
   countOpsBlockedCompetitions,
@@ -31,14 +34,24 @@ export const metadata = {
  * at all. The second holds no competition open, so it can never appear in the first list. The void
  * is the only control on this page, and it releases both.
  */
-type PaymentsSearchParams = { q?: string; page?: string; barredPage?: string };
+type PaymentsSearchParams = {
+  q?: string;
+  page?: string;
+  baris?: string;
+  barredPage?: string;
+  barredBaris?: string;
+};
+
+const BLOCKED_KEYS = { pageKey: "page", rowsKey: "baris" } as const;
+const BARRED_KEYS = { pageKey: "barredPage", rowsKey: "barredBaris" } as const;
+const TERTAHAN_PATH = "/finance/payments/tertahan";
 
 const pageNumberOf = (value: string | undefined): number => {
   const page = Number.parseInt(value ?? "1", 10);
   return Number.isNaN(page) || page < 1 ? 1 : page;
 };
 
-const pageCountOf = (total: number): number => Math.ceil(total / OPS_LIST_PAGE_SIZE);
+const pageCountOf = (total: number, pageSize: number): number => Math.ceil(total / pageSize);
 
 export default async function FinanceHeldPaymentsPage({
   searchParams,
@@ -51,27 +64,29 @@ export default async function FinanceHeldPaymentsPage({
   const query = (params.q ?? "").trim();
   const blockedPage = pageNumberOf(params.page);
   const barredPage = pageNumberOf(params.barredPage);
+  const blockedPageSize = pageSizeOf(params[BLOCKED_KEYS.rowsKey], OPS_LIST_PAGE_SIZE);
+  const barredPageSize = pageSizeOf(params[BARRED_KEYS.rowsKey], OPS_LIST_PAGE_SIZE);
   const [competitions, barredProofs, allBlocked, allBarred, foundBlocked, foundBarred] =
     await Promise.all([
-      loadOpsBlockedCompetitions(undefined, { query, page: blockedPage }),
-      loadOpsBarredProofs(undefined, { query, page: barredPage }),
+      loadOpsBlockedCompetitions(undefined, {
+        query,
+        page: blockedPage,
+        pageSize: blockedPageSize,
+      }),
+      loadOpsBarredProofs(undefined, { query, page: barredPage, pageSize: barredPageSize }),
       countOpsBlockedCompetitions(),
       countOpsBarredProofs(),
       countOpsBlockedCompetitions({ query }),
       countOpsBarredProofs({ query }),
     ]);
   const proofCount = allBlocked.proofs;
-  // Each list steps through its own pages and keeps the other list's page and the search.
-  const hrefFor = (change: Partial<PaymentsSearchParams>): string => {
-    const next = new URLSearchParams();
-    if (query) next.set("q", query);
-    const blocked = change.page ?? String(blockedPage);
-    const barred = change.barredPage ?? String(barredPage);
-    if (blocked !== "1") next.set("page", blocked);
-    if (barred !== "1") next.set("barredPage", barred);
-    const text = next.toString();
-    return text ? `/finance/payments/tertahan?${text}` : "/finance/payments/tertahan";
-  };
+  // Each list steps through its own pages and rows, and keeps the other list's and the search.
+  const addressOf = (keys: { pageKey: string; rowsKey: string }): PagingAddress => ({
+    path: TERTAHAN_PATH,
+    kept: keptAddressValues(params, [keys.pageKey, keys.rowsKey]),
+    defaultPageSize: OPS_LIST_PAGE_SIZE,
+    ...keys,
+  });
 
   return (
     <main className="page-shell app-page admin-page">
@@ -106,19 +121,29 @@ export default async function FinanceHeldPaymentsPage({
       <OpsPaymentActions
         searchedFor={query === "" ? null : query}
         blockedPager={
-          <Pagination
-            page={blockedPage}
-            totalPages={pageCountOf(foundBlocked.competitions)}
+          <TablePaging
             label="Halaman lomba tertahan"
-            hrefFor={(page) => hrefFor({ page: String(page) })}
+            className="card-list-paging"
+            firstIndex={(blockedPage - 1) * blockedPageSize}
+            shownCount={competitions.length}
+            total={foundBlocked.competitions}
+            page={blockedPage}
+            totalPages={pageCountOf(foundBlocked.competitions, blockedPageSize)}
+            pageSize={blockedPageSize}
+            address={addressOf(BLOCKED_KEYS)}
           />
         }
         barredPager={
-          <Pagination
-            page={barredPage}
-            totalPages={pageCountOf(foundBarred)}
+          <TablePaging
             label="Halaman peserta terhalang"
-            hrefFor={(page) => hrefFor({ barredPage: String(page) })}
+            className="card-list-paging"
+            firstIndex={(barredPage - 1) * barredPageSize}
+            shownCount={barredProofs.length}
+            total={foundBarred}
+            page={barredPage}
+            totalPages={pageCountOf(foundBarred, barredPageSize)}
+            pageSize={barredPageSize}
+            address={addressOf(BARRED_KEYS)}
           />
         }
         competitions={competitions.map((competition) => ({

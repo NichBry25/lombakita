@@ -14,7 +14,6 @@ import {
 import {
   EmptyState,
   HeaderPictureTile,
-  Pagination,
   Table,
   TableDataList,
   TableExpandToggle,
@@ -22,7 +21,10 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { auditEventDataEntries, auditEventName, auditEventSummary } from "./audit-event-display";
 import { AuditActorFilter, AuditTimeFilter } from "./audit-log-column-filters";
 import { AuditLogControls } from "./audit-log-controls";
@@ -34,6 +36,8 @@ import {
   startOfWibDay,
   type AuditLogFilters,
 } from "./audit-log-filters";
+
+const AUDIT_LOG_PAGE_SIZE = 50;
 
 type Props = {
   params: Promise<{ institutionSlug: string }>;
@@ -72,7 +76,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
 
   const rawPage = parseInt(Array.isArray(sp.page) ? (sp.page[0] ?? "1") : (sp.page ?? "1"), 10);
   const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
-  const limit = 50;
+  const limit = pageSizeOf(sp[ROWS_KEY], AUDIT_LOG_PAGE_SIZE);
   const offset = (page - 1) * limit;
 
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
@@ -94,7 +98,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const actorOptions = choices.actors.map((row) => ({ value: row.id, label: row.name ?? row.id }));
   const isFiltered = hasAuditLogFilters(filters);
 
-  const totalPages = total > 0 ? Math.ceil(total / limit) : 0;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const auditRows: TableRowData[] = events.map((event) => ({
     key: event.id,
@@ -157,11 +161,20 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
         </section>
       )}
 
-      <Pagination
+      <TablePaging
+        label="Halaman log audit"
+        className="card-list-paging"
+        firstIndex={offset}
+        shownCount={events.length}
+        total={total}
         page={page}
         totalPages={totalPages}
-        label="Halaman log audit"
-        hrefFor={(target) => auditLogHref(path, filters, target)}
+        pageSize={limit}
+        address={{
+          path,
+          kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
+          defaultPageSize: AUDIT_LOG_PAGE_SIZE,
+        }}
       />
     </main>
   );

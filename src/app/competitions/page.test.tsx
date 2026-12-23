@@ -25,6 +25,20 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 
 import PublicCompetitionsPage from "./page";
 
+const competitionItemOf = () => ({
+  id: "comp_1",
+  slug: "lomba-uji",
+  title: "Lomba Uji",
+  institutionSlug: "acme",
+  institutionName: "Acme",
+  institutionVerified: false,
+  institutionLogoUrl: null,
+  topics: [],
+  mode: "individual",
+  status: "published",
+  registrationEndAt: null,
+});
+
 const renderPage = async () => {
   mockListPublicCompetitions.mockResolvedValue({
     data: [],
@@ -73,5 +87,46 @@ describe("the competition list page", () => {
 
     expect(countAt).toBeGreaterThan(-1);
     expect(rowAt).toBeGreaterThan(countAt);
+  });
+
+  describe("paging", () => {
+    const renderPagedPage = async (
+      searchParams: Record<string, string | string[]>,
+      meta: { total: number; page: number; limit: number; totalPages: number },
+    ): Promise<string> => {
+      mockListPublicCompetitions.mockResolvedValue({
+        data: meta.total === 0 ? [] : [competitionItemOf()],
+        meta,
+      });
+      const page = await PublicCompetitionsPage({ searchParams: Promise.resolve(searchParams) });
+      return renderToStaticMarkup(<UIPrimitivesProvider>{page}</UIPrimitivesProvider>);
+    };
+
+    it("shows the range pill, the arrows and the rows choice, and the next page keeps the filters and the rows", async () => {
+      const html = await renderPagedPage(
+        { q: "robot", topic: ["sains", "seni"], baris: "10" },
+        { total: 25, page: 1, limit: 10, totalPages: 3 },
+      );
+
+      expect(html).toContain("1–1 dari 25");
+      expect(html).toContain("Halaman 1 dari 3");
+      expect(html).toContain("10 baris");
+      expect(html).toContain(
+        'href="/competitions?q=robot&amp;topic=sains&amp;topic=seni&amp;baris=10&amp;page=2"',
+      );
+    });
+
+    it("reads the rows the address names, and 20 for a number that is not one of the four choices", async () => {
+      await renderPagedPage({ baris: "5" }, { total: 25, page: 1, limit: 5, totalPages: 5 });
+      await renderPagedPage({ baris: "100000" }, { total: 25, page: 1, limit: 20, totalPages: 2 });
+
+      expect(mockListPublicCompetitions.mock.calls.map((call) => call[0].limit)).toEqual([5, 20]);
+    });
+
+    it("shows no paging when the list has no rows", async () => {
+      const html = await renderPagedPage({}, { total: 0, page: 1, limit: 20, totalPages: 0 });
+
+      expect(html).not.toContain("Baris per halaman");
+    });
   });
 });

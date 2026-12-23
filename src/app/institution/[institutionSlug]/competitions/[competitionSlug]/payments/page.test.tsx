@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { notFound, redirect } from "next/navigation";
@@ -26,7 +27,18 @@ const {
   mockTileHeader: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(),
+  redirect: vi.fn(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+  useLinkStatus: () => ({ pending: false }),
+}));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
@@ -196,5 +208,64 @@ describe("the organizer payments page filters", () => {
     expect(mockOrganiserPaymentQueue).not.toHaveBeenCalled();
     expect(html).toContain("Tidak ada bukti transfer yang cocok");
     expect(html).not.toContain("Belum ada bukti transfer");
+  });
+});
+
+describe("the organizer payments paging", () => {
+  const proofOf = (index: number) => ({
+    proofId: `p${index}`,
+    status: "pending_review",
+    submittedAt: new Date("2026-11-29T02:43:00Z"),
+    originalFileName: `p${index}.jpg`,
+    fileSizeBytes: 1000,
+    owedAmount: 150000,
+    currency: "IDR",
+    dueAt: null,
+    payer: { displayName: `Peserta ${index}` },
+    sentBy: { displayName: `Peserta ${index}` },
+    priorAttempts: 0,
+    rejectionReason: null,
+    resubmissionAllowed: true,
+  });
+
+  const shownProofCount = (): number => {
+    const props = mockOrganiserPaymentQueue.mock.calls.at(-1)?.[0] as
+      | { proofs: unknown[] }
+      | undefined;
+    return props?.proofs.length ?? 0;
+  };
+
+  beforeEach(() => {
+    mockLoadHostedCategories.mockResolvedValue([BIOLOGI]);
+    mockResolveRequestedCabang.mockResolvedValue({ kind: "cabang", categoryId: "cat_1" });
+    mockLoadOrganiserPaymentQueue.mockResolvedValue(
+      Array.from({ length: 12 }, (_, index) => proofOf(index)),
+    );
+  });
+
+  it("shows the range pill, the arrows and the rows choice, and the next page keeps the rows", async () => {
+    const html = await renderPage({ baris: "5" });
+
+    expect(shownProofCount()).toBe(5);
+    expect(html).toContain("1–5 dari 12");
+    expect(html).toContain("Halaman 1 dari 3");
+    expect(html).toContain("5 baris");
+    expect(html).toContain(`href="${COMPETITION_PATH}/payments?baris=5&amp;page=2"`);
+  });
+
+  it("shows 20 rows when the address names none, and for a number that is not one of the four choices", async () => {
+    await renderPage();
+    const withNoChoice = shownProofCount();
+    await renderPage({ baris: "100000" });
+
+    expect([withNoChoice, shownProofCount()]).toEqual([12, 12]);
+  });
+
+  it("shows no paging when the queue is empty", async () => {
+    mockLoadOrganiserPaymentQueue.mockResolvedValue([]);
+
+    const html = await renderPage();
+
+    expect(html).not.toContain("Baris per halaman");
   });
 });

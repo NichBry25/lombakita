@@ -99,12 +99,14 @@ export type OpsBarredProof = {
 
 // One page of a list, narrowed to the rows whose competition, institution or payer holds every
 // typed word.
-export type OpsListView = { query?: string; page?: number };
+export type OpsListView = { query?: string; page?: number; pageSize?: number };
 
 export const OPS_LIST_PAGE_SIZE = 20;
 
+const pageSizeOfView = (view: OpsListView): number => view.pageSize ?? OPS_LIST_PAGE_SIZE;
+
 const offsetOf = (view: OpsListView): number =>
-  (Math.max(1, view.page ?? 1) - 1) * OPS_LIST_PAGE_SIZE;
+  (Math.max(1, view.page ?? 1) - 1) * pageSizeOfView(view);
 
 // The words an operator types for a support request: the competition, its institution and the payer.
 const proofSearchCondition = (query: string | undefined): SQL | undefined => {
@@ -171,7 +173,7 @@ const selectBlockedCompetitionIdsOnPage = async (
     .where(blockedProofCondition(view))
     .groupBy(competitions.id)
     .orderBy(desc(newestProofAt), competitions.id)
-    .limit(OPS_LIST_PAGE_SIZE)
+    .limit(pageSizeOfView(view))
     .offset(offsetOf(view));
   return rows.map((row) => row.id);
 };
@@ -338,7 +340,7 @@ export const loadOpsBarredProofs = async (
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(barredProofCondition(view))
     .orderBy(desc(financeManualPaymentProofs.submittedAt), financeManualPaymentProofs.id)
-    .limit(OPS_LIST_PAGE_SIZE)
+    .limit(pageSizeOfView(view))
     .offset(offsetOf(view));
 
   return rows.map((row) => ({

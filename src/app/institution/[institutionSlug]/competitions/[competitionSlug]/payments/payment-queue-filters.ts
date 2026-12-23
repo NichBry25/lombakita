@@ -56,11 +56,12 @@ export const filterPaymentProofs = <
 export const pageOfPaymentProofs = <Proof>(
   proofs: readonly Proof[],
   requestedPage: number,
+  pageSize: number = PAYMENT_QUEUE_PAGE_SIZE,
 ): { items: Proof[]; page: number; totalPages: number } => {
-  const totalPages = Math.max(1, Math.ceil(proofs.length / PAYMENT_QUEUE_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(proofs.length / pageSize));
   const page = Math.min(requestedPage, totalPages);
-  const start = (page - 1) * PAYMENT_QUEUE_PAGE_SIZE;
-  return { items: proofs.slice(start, start + PAYMENT_QUEUE_PAGE_SIZE), page, totalPages };
+  const start = (page - 1) * pageSize;
+  return { items: proofs.slice(start, start + pageSize), page, totalPages };
 };
 
 /** The page address under the given filters, keeping the cabang. */

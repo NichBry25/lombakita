@@ -1,0 +1,126 @@
+// @vitest-environment node
+
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const { mockRequireRolePage, mockLoadBlocked, mockLoadBarred, mockCountBlocked, mockCountBarred } =
+  vi.hoisted(() => ({
+    mockRequireRolePage: vi.fn(),
+    mockLoadBlocked: vi.fn(),
+    mockLoadBarred: vi.fn(),
+    mockCountBlocked: vi.fn(),
+    mockCountBarred: vi.fn(),
+  }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+  useLinkStatus: () => ({ pending: false }),
+}));
+vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
+vi.mock("@/server/finance/ops-payment-review", () => ({
+  OPS_LIST_PAGE_SIZE: 20,
+  loadOpsBlockedCompetitions: mockLoadBlocked,
+  loadOpsBarredProofs: mockLoadBarred,
+  countOpsBlockedCompetitions: mockCountBlocked,
+  countOpsBarredProofs: mockCountBarred,
+}));
+vi.mock("./ops-payment-search", () => ({ OpsPaymentSearch: () => null }));
+vi.mock("./ops-payment-actions", () => ({
+  OpsPaymentActions: ({
+    blockedPager,
+    barredPager,
+  }: {
+    blockedPager: ReactNode;
+    barredPager: ReactNode;
+  }) => (
+    <div>
+      <section data-list="blocked">{blockedPager}</section>
+      <section data-list="barred">{barredPager}</section>
+    </div>
+  ),
+}));
+
+import FinanceHeldPaymentsPage from "./page";
+
+const PATH = "/finance/payments/tertahan";
+
+const renderPage = async (searchParams: Record<string, string> = {}): Promise<string> => {
+  const page = await FinanceHeldPaymentsPage({ searchParams: Promise.resolve(searchParams) });
+  return renderToStaticMarkup(page);
+};
+
+const listOf = (html: string, list: "blocked" | "barred"): string => {
+  const start = html.indexOf(`data-list="${list}"`);
+  const end = html.indexOf("</section>", start);
+  return html.slice(start, end);
+};
+
+const blockedOf = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ competitionId: `comp-${index}`, proofs: [] }));
+
+const barredOf = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    proofId: `proof-${index}`,
+    paymentId: `payment-${index}`,
+    submittedAt: new Date("2026-12-01T03:00:00.000Z"),
+    attempt: 1,
+    rejectionReason: null,
+    owedAmount: 150000,
+    currency: "IDR",
+    dueAt: null,
+    payerDisplayName: "Rina",
+    sentByDisplayName: "Rina",
+    competitionTitle: "Lomba Uji",
+    institutionName: "Acme",
+    institutionSlug: "acme",
+  }));
+
+beforeEach(() => {
+  mockRequireRolePage.mockResolvedValue(undefined);
+  mockLoadBlocked.mockResolvedValue([]);
+  mockLoadBarred.mockResolvedValue([]);
+  mockCountBlocked.mockResolvedValue({ competitions: 0, proofs: 0 });
+  mockCountBarred.mockResolvedValue(0);
+});
+afterEach(() => vi.clearAllMocks());
+
+describe("the held payments page paging", () => {
+  it("shows the range pill, the arrows and the rows choice of each list, and the next page of one keeps the other's rows", async () => {
+    mockLoadBlocked.mockResolvedValue(blockedOf(5));
+    mockCountBlocked.mockResolvedValue({ competitions: 12, proofs: 12 });
+    mockLoadBarred.mockResolvedValue(barredOf(10));
+    mockCountBarred.mockResolvedValue(25);
+
+    const html = await renderPage({ baris: "5", barredBaris: "10" });
+
+    const blocked = listOf(html, "blocked");
+    const barred = listOf(html, "barred");
+    expect(blocked).toContain("1–5 dari 12");
+    expect(blocked).toContain("Halaman 1 dari 3");
+    expect(blocked).toContain("5 baris");
+    expect(blocked).toContain(`href="${PATH}?barredBaris=10&amp;baris=5&amp;page=2"`);
+    expect(barred).toContain("1–10 dari 25");
+    expect(barred).toContain("Halaman 1 dari 3");
+    expect(barred).toContain("10 baris");
+    expect(barred).toContain(`href="${PATH}?baris=5&amp;barredBaris=10&amp;barredPage=2"`);
+  });
+
+  it("reads each list with its own rows, 20 when it names none, and 20 for a number that is not one of the four choices", async () => {
+    await renderPage({ baris: "5", barredBaris: "100000" });
+    await renderPage();
+
+    expect(mockLoadBlocked.mock.calls.map((call) => call[1].pageSize)).toEqual([5, 20]);
+    expect(mockLoadBarred.mock.calls.map((call) => call[1].pageSize)).toEqual([20, 20]);
+  });
+
+  it("shows no paging for a list with no rows", async () => {
+    const html = await renderPage();
+
+    expect(html).not.toContain("Baris per halaman");
+  });
+});

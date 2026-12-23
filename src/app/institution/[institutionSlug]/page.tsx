@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HeaderPictureTile, Icon, Pagination, TileHeader } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { HeaderPictureTile, Icon, TileHeader } from "@/components/ui";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { CompetitionFilterBar } from "@/app/competitions/competition-filter-bar";
 import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
 import {
@@ -116,6 +119,8 @@ export async function generateMetadata({ params }: InstitutionHubPageProps): Pro
     },
   };
 }
+
+const PUBLIC_COMPETITIONS_PAGE_SIZE = 20;
 
 export default async function InstitutionHubPage({
   params,
@@ -270,9 +275,11 @@ async function renderPublicView(
     fixedParams:
       rawSearchParams.tampilan === PUBLIC_VIEW_PARAM ? { tampilan: PUBLIC_VIEW_PARAM } : undefined,
   };
+  const pageSize = pageSizeOf(rawSearchParams[ROWS_KEY], PUBLIC_COMPETITIONS_PAGE_SIZE);
   const { data: competitions, meta } = await listPublicCompetitions({
     ...listingFiltersOf(params),
     institutionSlug: institution.slug,
+    limit: pageSize,
   });
   const unfilteredHref = competitionsHref({}, {}, listing);
   const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== unfilteredHref;
@@ -297,11 +304,20 @@ async function renderPublicView(
         </>
       }
       listingPagination={
-        <Pagination
+        <TablePaging
+          label="Halaman lomba penyelenggara"
+          className="card-list-paging"
+          firstIndex={(meta.page - 1) * meta.limit}
+          shownCount={competitions.length}
+          total={meta.total}
           page={meta.page}
           totalPages={meta.totalPages}
-          label="Halaman lomba penyelenggara"
-          hrefFor={(target) => competitionsHref(params, { page: String(target) }, listing)}
+          pageSize={meta.limit}
+          address={{
+            path: listing.path,
+            kept: keptAddressValues(rawSearchParams, [PAGE_KEY, ROWS_KEY]),
+            defaultPageSize: PUBLIC_COMPETITIONS_PAGE_SIZE,
+          }}
         />
       }
     />

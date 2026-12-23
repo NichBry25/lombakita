@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -25,6 +26,13 @@ const {
   mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+  useLinkStatus: () => ({ pending: false }),
+}));
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -51,10 +59,10 @@ import { MotifTile } from "@/components/brand/motif-tile";
 import { AccessError } from "@/server/auth/access-core";
 import AuditLogPage from "./page";
 
-const renderPage = async (): Promise<string> => {
+const renderPage = async (searchParams: Record<string, string> = {}): Promise<string> => {
   const page = await AuditLogPage({
     params: Promise.resolve({ institutionSlug: "seed-academy" }),
-    searchParams: Promise.resolve({}),
+    searchParams: Promise.resolve(searchParams),
   });
   return renderToStaticMarkup(page);
 };
@@ -154,5 +162,48 @@ describe("the audit log table on a phone", () => {
     const html = await renderPage();
 
     expect(html).toContain('class="ui-table-frame" data-stacked="true"');
+  });
+});
+
+describe("the audit log paging", () => {
+  const eventOf = (index: number) => ({
+    id: `event-${index}`,
+    eventType: "institution.updated",
+    actorName: "Rina",
+    metadata: {},
+    createdAt: new Date("2026-12-10T03:30:00.000Z"),
+    participantRemoval: null,
+  });
+
+  it("shows the range pill, the arrows and the rows choice, and the next page keeps the rows", async () => {
+    mockListAuditLogPage.mockResolvedValue({
+      rows: Array.from({ length: 5 }, (_, index) => eventOf(index)),
+      total: 12,
+    });
+
+    const html = await renderPage({ baris: "5" });
+
+    expect(html).toContain("1–5 dari 12");
+    expect(html).toContain("Halaman 1 dari 3");
+    expect(html).toContain("5 baris");
+    expect(html).toContain('href="/institution/seed-academy/audit-log?baris=5&amp;page=2"');
+  });
+
+  it("reads the rows the address names, 50 when it names none, and 50 for a number that is not one of the four choices", async () => {
+    await renderPage({ baris: "5" });
+    await renderPage();
+    await renderPage({ baris: "100000" });
+
+    expect(mockListAuditLogPage.mock.calls.map((call) => call[2])).toEqual([
+      { limit: 5, offset: 0 },
+      { limit: 50, offset: 0 },
+      { limit: 50, offset: 0 },
+    ]);
+  });
+
+  it("shows no paging when the log has no entries", async () => {
+    const html = await renderPage();
+
+    expect(html).not.toContain("Baris per halaman");
   });
 });

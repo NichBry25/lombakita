@@ -12,12 +12,16 @@ import {
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { OrganiserPaymentQueue } from "@/components/finance/organiser-payment-queue";
-import { EmptyState, Pagination, TileHeader } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { EmptyState, TileHeader } from "@/components/ui";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
 import { PaymentQueueControls } from "./payment-queue-controls";
 import {
   filterPaymentProofs,
   hasPaymentQueueFilters,
+  PAYMENT_QUEUE_PAGE_SIZE,
   pageOfPaymentProofs,
   paymentQueueHref,
   readPaymentQueueFilters,
@@ -105,7 +109,8 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
     proofs.map((proof) => ({ ...proof, payerName: proof.payer.displayName })),
     filters,
   );
-  const shown = pageOfPaymentProofs(matching, filters.page);
+  const pageSize = pageSizeOf(sp[ROWS_KEY], PAYMENT_QUEUE_PAGE_SIZE);
+  const shown = pageOfPaymentProofs(matching, filters.page, pageSize);
   const filtering = hasPaymentQueueFilters(filters);
 
   return (
@@ -179,11 +184,20 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
         />
       )}
 
-      <Pagination
+      <TablePaging
+        label="Halaman bukti transfer"
+        className="card-list-paging"
+        firstIndex={(shown.page - 1) * pageSize}
+        shownCount={shown.items.length}
+        total={matching.length}
         page={shown.page}
         totalPages={shown.totalPages}
-        label="Halaman bukti transfer"
-        hrefFor={(target) => paymentQueueHref(path, cabangParam, { ...filters, page: target })}
+        pageSize={pageSize}
+        address={{
+          path,
+          kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
+          defaultPageSize: PAYMENT_QUEUE_PAGE_SIZE,
+        }}
       />
       {filtering ? (
         <p className="sr-only" role="status">{`${matching.length} bukti transfer cocok`}</p>

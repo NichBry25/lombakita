@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import { EmptyState, IconButtonLink, Pagination } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { EmptyState, IconButtonLink } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
@@ -12,6 +15,8 @@ import {
   readCompetitionSearchParams,
   type RawCompetitionSearchParams,
 } from "./search-params";
+
+const COMPETITIONS_PAGE_SIZE = 20;
 
 const TITLE = "Lomba · Lombakita";
 const DESCRIPTION =
@@ -52,9 +57,11 @@ export default async function PublicCompetitionsPage({
 }: {
   searchParams: Promise<RawCompetitionSearchParams>;
 }) {
-  const params = readCompetitionSearchParams(await searchParams);
+  const rawParams = await searchParams;
+  const params = readCompetitionSearchParams(rawParams);
+  const pageSize = pageSizeOf(rawParams[ROWS_KEY], COMPETITIONS_PAGE_SIZE);
 
-  const result = await listPublicCompetitions(listingFiltersOf(params));
+  const result = await listPublicCompetitions({ ...listingFiltersOf(params), limit: pageSize });
 
   const { data: competitions, meta } = result;
 
@@ -103,11 +110,20 @@ export default async function PublicCompetitionsPage({
             </div>
           )}
 
-          <Pagination
+          <TablePaging
+            label="Halaman hasil lomba"
+            className="card-list-paging"
+            firstIndex={(meta.page - 1) * meta.limit}
+            shownCount={competitions.length}
+            total={meta.total}
             page={meta.page}
             totalPages={meta.totalPages}
-            label="Halaman hasil lomba"
-            hrefFor={(target) => competitionsHref(params, { page: String(target) })}
+            pageSize={meta.limit}
+            address={{
+              path: "/competitions",
+              kept: keptAddressValues(rawParams, [PAGE_KEY, ROWS_KEY]),
+              defaultPageSize: COMPETITIONS_PAGE_SIZE,
+            }}
           />
         </section>
       </div>

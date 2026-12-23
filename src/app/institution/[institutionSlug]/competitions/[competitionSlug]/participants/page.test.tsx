@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
@@ -41,7 +42,18 @@ const {
   mockTileHeader: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(),
+  redirect: vi.fn(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+  useLinkStatus: () => ({ pending: false }),
+}));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
@@ -102,7 +114,6 @@ vi.mock("@/components/ui", async (importOriginal) => ({
     mockTileHeader(props);
     return null;
   },
-  Pagination: () => null,
 }));
 
 import ParticipantsPage from "./page";
@@ -626,5 +637,54 @@ describe("the participants table on a phone", () => {
     const html = await renderPage();
 
     expect(html).toContain('class="ui-table-frame" data-stacked="true"');
+  });
+});
+
+describe("the organizer participants paging", () => {
+  const pagedResult = (shown: number, totalCount: number, totalPages: number) => ({
+    participants: Array.from({ length: shown }, (_, index) =>
+      participantOf({ registrationId: `reg-${index}` }),
+    ),
+    counts: {
+      total: totalCount,
+      confirmed: 0,
+      cancelled: totalCount,
+      removed: 0,
+      withSubmissions: 0,
+    },
+    pagination: { page: 1, totalPages, totalCount },
+  });
+
+  beforeEach(() => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+  });
+
+  it("shows the range pill, the arrows and the rows choice, and the next page keeps the filter and the rows", async () => {
+    mockListCompetitionParticipants.mockResolvedValue(pagedResult(5, 12, 3));
+
+    const html = await renderPage({ status: "cancelled", baris: "5" });
+
+    expect(html).toContain("1–5 dari 12");
+    expect(html).toContain("Halaman 1 dari 3");
+    expect(html).toContain("5 baris");
+    expect(html).toContain(
+      'href="/institution/komunitas-pena/competitions/lomba-puisi-2027/participants?status=cancelled&amp;baris=5&amp;page=2"',
+    );
+  });
+
+  it("reads the rows the address names, 20 when it names none, and 20 for a number that is not one of the four choices", async () => {
+    await renderPage({ baris: "5" });
+    await renderPage();
+    await renderPage({ baris: "100000" });
+
+    expect(mockListCompetitionParticipants.mock.calls.map((call) => call[2].limit)).toEqual([
+      5, 20, 20,
+    ]);
+  });
+
+  it("shows no paging when the competition has no participants", async () => {
+    const html = await renderPage();
+
+    expect(html).not.toContain("Baris per halaman");
   });
 });

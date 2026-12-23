@@ -32,18 +32,26 @@ const {
   mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: mockNotFound, redirect: mockRedirect }));
+vi.mock("next/navigation", () => ({
+  notFound: mockNotFound,
+  redirect: mockRedirect,
+  useRouter: () => ({ push: vi.fn() }),
+}));
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+  useLinkStatus: () => ({ pending: false }),
+}));
 vi.mock("@/app/competitions/competition-filter-bar", () => ({ CompetitionFilterBar: () => null }));
 vi.mock("@/app/competitions/competition-search-form", () => ({
   CompetitionSearchForm: () => null,
 }));
 vi.mock("@/components/ui", async () => {
-  const { HeaderPictureTile } = await vi.importActual<
-    typeof import("@/components/ui/header-picture-tile")
-  >("@/components/ui/header-picture-tile");
+  const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
-    HeaderPictureTile,
-    Pagination: () => null,
+    ...actual,
     ButtonLink: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
     Icon: ({ name }: { name: string }) => <span data-icon={name} />,
     TileHeader: ({
@@ -71,11 +79,10 @@ vi.mock("@/components/institution/institution-public-view", () => ({
   }: {
     institution: { slug: string };
     clearFiltersHref?: string;
-    listingPagination: { props: { hrefFor: (page: number) => string } };
+    listingPagination: ReactNode;
   }) => (
     <div>
-      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} PAGE_2:
-      {listingPagination.props.hrefFor(2)}
+      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} {listingPagination}
     </div>
   ),
 }));
@@ -156,6 +163,7 @@ type RenderPageReads = {
   chargingReadiness?: unknown;
   logoUrl?: string | null;
   searchParams?: Record<string, string>;
+  listing?: { shown: number; total: number; limit: number };
 };
 
 const READY_CHARGING = { ready: true, blockers: [] };
@@ -169,6 +177,7 @@ const renderPage = async (
     chargingReadiness = READY_CHARGING,
     logoUrl = null,
     searchParams = {},
+    listing = { shown: 0, total: 0, limit: 20 },
   }: RenderPageReads = {},
 ) => {
   mockGetCurrentSession.mockResolvedValue(
@@ -187,8 +196,13 @@ const renderPage = async (
   mockResolveChargingReadiness.mockResolvedValue(chargingReadiness);
   mockResolveInstitutionMediaUrl.mockResolvedValue(logoUrl);
   mockListPublicCompetitions.mockResolvedValue({
-    data: [],
-    meta: { total: 0, page: 1, limit: 12, totalPages: 1 },
+    data: Array.from({ length: listing.shown }, () => ({})),
+    meta: {
+      total: listing.total,
+      page: Number(searchParams.page ?? 1),
+      limit: listing.limit,
+      totalPages: Math.ceil(listing.total / listing.limit),
+    },
   });
 
   const element = await InstitutionHubPage(props(searchParams));
@@ -276,6 +290,7 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
   it("asks for the page, search term and filters its address names, for this organizer only", async () => {
     const html = await renderPage(NON_MEMBER_USER_ID, {
       searchParams: { q: "sains", status: "closed", page: "3" },
+      listing: { shown: 20, total: 90, limit: 20 },
     });
 
     expect(mockListPublicCompetitions).toHaveBeenCalledWith(
@@ -291,10 +306,39 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
   });
 
   it("keeps the owner's preview on its page links and offers no clear link with no filter", async () => {
-    const html = await renderPage("user_owner", { searchParams: { tampilan: "publik" } });
+    const html = await renderPage("user_owner", {
+      searchParams: { tampilan: "publik" },
+      listing: { shown: 20, total: 90, limit: 20 },
+    });
 
     expect(html).toContain("CLEAR:none");
     expect(html).toContain(`/institution/${NORMALISED_SLUG}?tampilan=publik&amp;page=2`);
+  });
+
+  it("shows the range pill, the arrows and the rows choice, and the next page keeps the rows", async () => {
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { q: "sains", baris: "10" },
+      listing: { shown: 10, total: 25, limit: 10 },
+    });
+
+    expect(html).toContain("1–10 dari 25");
+    expect(html).toContain("Halaman 1 dari 3");
+    expect(html).toContain("10 baris");
+    expect(html).toContain(`/institution/${NORMALISED_SLUG}?q=sains&amp;baris=10&amp;page=2`);
+    expect(mockListPublicCompetitions).toHaveBeenCalledWith(expect.objectContaining({ limit: 10 }));
+  });
+
+  it("reads 20 rows when the address names a number that is not one of the four choices", async () => {
+    await renderPage(NON_MEMBER_USER_ID, { searchParams: { baris: "100000" } });
+
+    expect(mockListPublicCompetitions).toHaveBeenCalledWith(expect.objectContaining({ limit: 20 }));
+  });
+
+  it("shows no paging when the organizer has no competitions", async () => {
+    const html = await renderPage(NON_MEMBER_USER_ID);
+
+    expect(html).not.toContain("Baris per halaman");
+    expect(html).not.toContain(" dari ");
   });
 
   it("the hub shows team and the public view link for a personal workspace", async () => {

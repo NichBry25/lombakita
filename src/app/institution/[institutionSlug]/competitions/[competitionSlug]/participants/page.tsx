@@ -53,7 +53,6 @@ import {
   ButtonLink,
   EmptyState,
   Icon,
-  Pagination,
   SideScrollRow,
   Table,
   TableExpandToggle,
@@ -63,9 +62,14 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+
+const PARTICIPANTS_PAGE_SIZE = 20;
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
@@ -219,7 +223,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const documents = resolveParam(sp.dokumen, "all") === "missing" ? "missing" : "all";
   const reviewStatus = reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
   const page = parseInt(resolveParam(sp.page, "1"), 10);
-  const limit = 20;
+  const limit = pageSizeOf(sp[ROWS_KEY], PARTICIPANTS_PAGE_SIZE);
   const hasActiveFilter =
     status !== "all" ||
     type !== "all" ||
@@ -336,23 +340,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   };
 
   const participantRows = result.participants.map(buildParticipantRow);
-
-  const buildSearchParams = (overrides: Record<string, string>): string => {
-    const p = new URLSearchParams();
-    if (cabangParam) p.set("cabang", cabangParam);
-    if (status !== "all") p.set("status", status);
-    if (type !== "all") p.set("type", type);
-    if (payment !== "all") p.set("bayar", payment);
-    if (documents !== "all") p.set("dokumen", documents);
-    if (reviewStatus !== "all") p.set("catatan", reviewStatus);
-    if (q !== "") p.set("q", q);
-    for (const [k, v] of Object.entries(overrides)) p.set(k, v);
-    const qs = p.toString();
-    return qs ? `?${qs}` : "";
-  };
-
-  const buildPageHref = (target: number): string =>
-    `${path}${buildSearchParams({ page: String(target) })}`;
 
   const exportQuery = categoryId ? `?categoryId=${encodeURIComponent(categoryId)}` : "";
   const exportBasePath = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export`;
@@ -532,11 +519,20 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           />
         )}
 
-        <Pagination
+        <TablePaging
+          label="Halaman peserta"
+          className="card-list-paging"
+          firstIndex={(result.pagination.page - 1) * limit}
+          shownCount={result.participants.length}
+          total={result.pagination.totalCount}
           page={result.pagination.page}
           totalPages={result.pagination.totalPages}
-          label="Halaman peserta"
-          hrefFor={buildPageHref}
+          pageSize={limit}
+          address={{
+            path,
+            kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
+            defaultPageSize: PARTICIPANTS_PAGE_SIZE,
+          }}
         />
       </section>
     </main>
