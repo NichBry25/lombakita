@@ -5,7 +5,12 @@ import {
   listSavedCompetitions,
 } from "@/server/saved-competitions/saved-competition-service";
 import { SavedControls } from "./saved-controls";
-import { DEFAULT_SAVED_PAGE_SIZE, hasSavedFilters, readSavedFilters } from "./saved-filters";
+import {
+  DEFAULT_SAVED_PAGE_SIZE,
+  hasSavedFilters,
+  readSavedFilters,
+  savedHref,
+} from "./saved-filters";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, Icon, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
@@ -62,6 +67,10 @@ export default async function SavedCompetitionsPage({
           kind="no-match"
           title="Tidak ada lomba yang cocok"
           description="Coba kata kunci lain atau pilih status lain."
+          action={{
+            label: "Bersihkan filter",
+            href: savedHref({ ...filters, q: "", status: "" }),
+          }}
         />
       ) : (
         <ul className="saved-grid">

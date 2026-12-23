@@ -65,6 +65,19 @@ describe("the institution of a held payment", () => {
   });
 });
 
+describe("a search that finds no held payment", () => {
+  it("offers Bersihkan filter back to the list without the search", () => {
+    render(
+      <UIPrimitivesProvider>
+        <OpsPaymentActions competitions={[]} barredProofs={[]} searchedFor="tidak ada" />
+      </UIPrimitivesProvider>,
+    );
+
+    const action = screen.getByRole("link", { name: "Bersihkan filter" });
+    expect(action.getAttribute("href")).toBe("/finance/payments/tertahan");
+  });
+});
+
 describe("what an operator can do on a blocked competition", () => {
   it("offers the bukti transfer void and no competition cancellation", () => {
     render(

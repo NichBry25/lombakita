@@ -94,6 +94,22 @@ describe("the saved list page", () => {
     expect(html).not.toContain("Batas pendaftaran");
   });
 
+  it("offers Bersihkan filter on a search with no result, back to the list without the search and the status", async () => {
+    mockRequireSelfServicePage.mockResolvedValue({ user: { id: "user_1" } });
+    mockListSavedCompetitions.mockResolvedValue({
+      data: [],
+      meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
+    });
+    mockListSavedCompetitionNames.mockResolvedValue({ titles: ["Lomba Uji"], organizers: [] });
+    const page = await SavedCompetitionsPage({
+      searchParams: Promise.resolve({ q: "tidak ada", status: "open", baris: "10" }),
+    });
+
+    const html = renderToStaticMarkup(page);
+
+    expect(html).toMatch(/<a href="\/saved\?baris=10"[^>]*><span>Bersihkan filter<\/span><\/a>/);
+  });
+
   describe("paging", () => {
     const renderPagedSavedPage = async (
       searchParams: Record<string, string>,

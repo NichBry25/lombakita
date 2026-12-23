@@ -34,6 +34,8 @@ const OPS_PAYMENT_ERROR_COPY: Partial<Record<string, string>> = {
   operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
 };
 
+const HELD_PAYMENTS_PATH = "/finance/payments/tertahan";
+
 const OPS_REASON_FORM_ID = "ops-reason-form";
 
 const VOID_PROOF_FALLBACK = "Bukti transfer gagal dibatalkan. Coba lagi.";
@@ -201,6 +203,7 @@ export function OpsPaymentActions({
           size="compact"
           title="Tidak ada lomba tertahan yang cocok"
           description={`Tidak ada pembayaran tertahan untuk “${searchedFor}”.`}
+          action={{ label: "Bersihkan filter", href: HELD_PAYMENTS_PATH }}
         />
       ) : null}
       {competitions.length === 0 && searchedFor === null ? (

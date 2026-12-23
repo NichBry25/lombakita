@@ -32,6 +32,7 @@ import {
   auditLogHref,
   endOfWibDayExclusive,
   hasAuditLogFilters,
+  NO_AUDIT_LOG_FILTERS,
   readAuditLogFilters,
   startOfWibDay,
   type AuditLogFilters,
@@ -140,6 +141,11 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
             isFiltered
               ? "Coba kata kunci lain atau longgarkan filternya."
               : "Tindakan administratif dan perubahan penting akan muncul di sini."
+          }
+          action={
+            isFiltered
+              ? { label: "Bersihkan filter", href: auditLogHref(path, NO_AUDIT_LOG_FILTERS) }
+              : undefined
           }
         />
       ) : (

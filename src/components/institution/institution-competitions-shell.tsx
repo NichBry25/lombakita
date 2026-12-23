@@ -244,7 +244,7 @@ export const InstitutionCompetitionsShell = ({
               description={
                 appliedSearch === "" ? "Coba pilih status lain." : "Coba kata atau status lain."
               }
-              action={{ label: "Tampilkan semua", onSelect: showEverything }}
+              action={{ label: "Bersihkan filter", onSelect: showEverything }}
             />
           )
         ) : (

@@ -88,6 +88,22 @@ describe("the audit log page", () => {
   });
 });
 
+describe("the audit log page with a search that matches nothing", () => {
+  it("offers Bersihkan filter back to the log without any search or filter", async () => {
+    const html = await renderPage({ q: "tidak ada", peristiwa: "x", aktor: "y" });
+
+    expect(html).toMatch(
+      /<a href="\/institution\/seed-academy\/audit-log"[^>]*><span>Bersihkan filter<\/span><\/a>/,
+    );
+  });
+
+  it("offers no Bersihkan filter when the log is empty without any filter", async () => {
+    const html = await renderPage();
+
+    expect(html).not.toContain("Bersihkan filter");
+  });
+});
+
 describe("the audit log page for a person who is not a member", () => {
   it("reads neither the summary nor the logo of the institution", async () => {
     mockRequireAdminInstitutionBySlug.mockRejectedValue(
