@@ -269,8 +269,8 @@ export function RegistrationTable({
               setPage(1);
             }}
           >
-            <Icon name={showsCancelled ? "chevron-down" : "chevron-right"} size="sm" />
             <span>{`Dibatalkan (${cancelledCount})`}</span>
+            <Icon name="chevron-down" size="sm" className="ui-table-chevron" />
           </button>
         ) : null}
       </div>

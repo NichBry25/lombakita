@@ -113,7 +113,7 @@ export function ReviewForm({
       </label>
 
       <div className="card-actions">
-        <Button type="button" onClick={onSave} loading={saving}>
+        <Button type="button" variant="outline" onClick={onSave} loading={saving}>
           Simpan
         </Button>
       </div>

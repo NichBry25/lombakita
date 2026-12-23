@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, CheckboxField, Icon, IconButton, InfoHint } from "@/components/ui";
+import { Button, CheckboxField, Icon, IconButton, InfoHint, SideScrollRow } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
@@ -248,7 +248,9 @@ export function ResumeSection({
               <Icon name="file" />
             </span>
             <div className="file-row-text">
-              <p className="file-row-name">{resume.fileName}</p>
+              <SideScrollRow as="p" className="file-row-name">
+                {resume.fileName}
+              </SideScrollRow>
               <div className="file-row-actions">
                 {resume.downloadUrl ? (
                   <a

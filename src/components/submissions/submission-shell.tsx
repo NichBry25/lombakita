@@ -6,6 +6,7 @@ import {
   FormLabel,
   FormTextarea,
   Icon,
+  SideScrollRow,
   StepCard,
   StepCardNote,
   TextWithLinks,
@@ -272,7 +273,7 @@ export const SubmissionShell = ({
           type="button"
           onClick={() => void saveDescription()}
           loading={savingDescription}
-          variant="primary"
+          variant="outline"
           size="md"
         >
           Simpan
@@ -320,7 +321,9 @@ export const SubmissionShell = ({
                 <Icon name="file" />
               </span>
               <div className="file-row-text">
-                <p className="file-row-name">{submission.fileName}</p>
+                <SideScrollRow as="p" className="file-row-name">
+                  {submission.fileName}
+                </SideScrollRow>
                 <div className="file-row-actions">
                   <Button
                     type="button"

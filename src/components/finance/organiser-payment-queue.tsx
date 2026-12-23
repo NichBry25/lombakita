@@ -14,6 +14,7 @@ import {
   FormTextarea,
   Icon,
   IconButton,
+  SideScrollRow,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ShortDateWithTime } from "@/components/ui/local-date";
@@ -281,7 +282,9 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                 <Icon name="file" />
               </span>
               <div className="file-row-text">
-                <p className="file-row-name">{proof.originalFileName}</p>
+                <SideScrollRow as="p" className="file-row-name">
+                  {proof.originalFileName}
+                </SideScrollRow>
                 <div className="file-row-actions">
                   <Button
                     type="button"

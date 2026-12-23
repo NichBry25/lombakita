@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Feedback, Icon, TileHeader } from "@/components/ui";
+import { Feedback, Icon, SideScrollRow, TileHeader } from "@/components/ui";
 import { MotifTile } from "@/components/brand/motif-tile";
 import { ShortDateWithTime } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
@@ -124,7 +124,9 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
               <Icon name="file" />
             </span>
             <div className="file-row-text">
-              <p className="file-row-name">{detail.originalFileName}</p>
+              <SideScrollRow as="p" className="file-row-name">
+                {detail.originalFileName}
+              </SideScrollRow>
               <div className="file-row-actions">
                 <DisputeProofFileButton proofId={detail.proofId} />
                 {detail.fileSizeBytes ? (

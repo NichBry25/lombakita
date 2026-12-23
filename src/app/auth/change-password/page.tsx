@@ -38,7 +38,7 @@ export default async function ChangePasswordPage() {
               &apos;Lanjut dengan Google&apos;.
             </p>
           </div>
-          <ButtonLink href="/" variant="primary">
+          <ButtonLink href="/" variant="outline">
             Kembali
           </ButtonLink>
         </div>
