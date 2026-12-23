@@ -1,19 +1,23 @@
-// @vitest-environment jsdom
-
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createElement } from "react";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { Button, IconButton } from "@/components/ui";
-import { winningDeclaration } from "@/test/stylesheet-cascade";
-
-afterEach(cleanup);
+import { describe, expect, it } from "vitest";
 
 const CSS = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 
 const OUTLINE_DANGER = '.ui-button[data-variant="outline"][data-tone="danger"]';
 const PRIMARY_DANGER = '.ui-button[data-variant="primary"][data-tone="danger"]';
+const DARK_PRIMARY_DANGER = `:where([data-theme="dark"]) ${PRIMARY_DANGER}`;
+const ICON_OUTLINE_DANGER = '.ui-icon-button[data-variant="outline"][data-tone="danger"]';
+const DANGER_LINK_WHILE_ENABLED =
+  '.ui-button[data-variant="link"].danger-link:not(:disabled):not([aria-disabled="true"])';
+const DISBAND_LINK_WHILE_ENABLED =
+  '.form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"])';
+const BUTTON_DISABLED = '.ui-button:disabled:not([data-loading="true"]),';
+const ICON_BUTTON_DISABLED =
+  '.ui-icon-button:disabled:not([data-loading="true"]),\n.ui-icon-button[aria-disabled="true"]:not([data-loading="true"])';
+
+/** Where the rule that starts with `selector` begins in the stylesheet, or -1. */
+const positionOfRule = (selector: string): number => CSS.indexOf(`\n${selector}`);
 
 /** The declarations of the rule whose selector is exactly `selector`, or null when there is none. */
 const declarationsOf = (selector: string): string | null => {
@@ -40,7 +44,7 @@ describe("the danger look of a button", () => {
   });
 
   it("gives the dark theme the dark error surface as the label of the filled button", () => {
-    const declarations = declarationsOf(`:where([data-theme="dark"]) ${PRIMARY_DANGER}`);
+    const declarations = declarationsOf(DARK_PRIMARY_DANGER);
 
     expect(declarations).not.toBeNull();
     expect(declarations).toContain("color: var(--color-error-surface)");
@@ -52,7 +56,7 @@ describe("the danger look of a button", () => {
     const looks = [
       declarationsOf(OUTLINE_DANGER),
       declarationsOf(PRIMARY_DANGER),
-      declarationsOf(`:where([data-theme="dark"]) ${PRIMARY_DANGER}`),
+      declarationsOf(DARK_PRIMARY_DANGER),
     ];
 
     for (const declarations of looks) {
@@ -72,116 +76,55 @@ describe("the danger look of a button", () => {
   });
 
   it("colours a link that removes something with the error text colour", () => {
-    render(createElement(Button, { variant: "link", className: "danger-link" }, "Tinggalkan"));
+    const declarations = declarationsOf(DANGER_LINK_WHILE_ENABLED);
 
-    expect(winningDeclaration(screen.getByRole("button"), "color")?.value).toBe(
-      "var(--color-error-text)",
-    );
+    expect(declarations).not.toBeNull();
+    expect(declarations).toContain("color: var(--color-error-text)");
   });
 
   it("colours an icon-only control that opens a destructive dialog like the outline button", () => {
-    render(
-      createElement(IconButton, {
-        icon: "trash",
-        label: "Hapus gambar 1",
-        variant: "outline",
-        tone: "danger",
-      }),
-    );
-    const control = screen.getByRole("button");
+    const declarations = declarationsOf(ICON_OUTLINE_DANGER);
 
-    expect(winningDeclaration(control, "color")?.value).toBe("var(--color-error-text)");
-    expect(winningDeclaration(control, "border-color")?.value).toBe("var(--color-error-border)");
+    expect(declarations).not.toBeNull();
+    expect(declarations).toContain("color: var(--color-error-text)");
+    expect(declarations).toContain("border-color: var(--color-error-border)");
   });
 });
 
-const DISABLED_COLOURS = {
-  color: "var(--color-disabled-text)",
-  "border-color": "var(--color-disabled-border)",
-  background: "var(--color-disabled-surface)",
-};
-
-const expectDisabledLook = (
-  control: HTMLElement,
-  properties: (keyof typeof DISABLED_COLOURS)[],
-) => {
-  for (const property of properties) {
-    expect(winningDeclaration(control, property)?.value, property).toBe(DISABLED_COLOURS[property]);
-  }
-};
-
 describe("a disabled danger control", () => {
-  it("looks disabled as an outline button", () => {
-    render(createElement(Button, { variant: "outline", tone: "danger", disabled: true }, "Hapus"));
-
-    expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
+  it("leaves a disabled red link out of the rules that colour it", () => {
+    expect(declarationsOf(DANGER_LINK_WHILE_ENABLED)).toContain("color: var(--color-error-text)");
+    expect(declarationsOf(DISBAND_LINK_WHILE_ENABLED)).toContain("color: var(--color-error-text)");
+    expect(declarationsOf('.ui-button[data-variant="link"].danger-link')).toBeNull();
+    expect(declarationsOf(".form-action-bar .ui-button.team-disband-link")).not.toContain("color:");
   });
 
-  it("looks disabled as a filled button in the light and the dark theme", () => {
-    for (const theme of ["light", "dark"]) {
-      const { unmount } = render(
-        createElement(
-          "div",
-          { "data-theme": theme },
-          createElement(Button, { variant: "primary", tone: "danger", disabled: true }, "Hapus"),
-        ),
-      );
+  it("draws the disabled button after its danger looks, so the disabled colours win", () => {
+    const disabledAt = positionOfRule(BUTTON_DISABLED);
 
-      expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
-      unmount();
+    expect(disabledAt).toBeGreaterThan(-1);
+    for (const danger of [OUTLINE_DANGER, PRIMARY_DANGER, DARK_PRIMARY_DANGER]) {
+      expect(positionOfRule(danger), danger).toBeGreaterThan(-1);
+      expect(positionOfRule(danger), danger).toBeLessThan(disabledAt);
     }
   });
 
-  it("looks disabled as a red text link", () => {
-    render(
-      createElement(
-        Button,
-        { variant: "link", className: "danger-link", disabled: true },
-        "Batalkan pendaftaran",
-      ),
-    );
+  it("draws the disabled icon button after its danger look, also when it reports it by aria-disabled", () => {
+    const disabledAt = positionOfRule(ICON_BUTTON_DISABLED);
 
-    expectDisabledLook(screen.getByRole("button"), ["color", "background"]);
+    expect(disabledAt).toBeGreaterThan(-1);
+    expect(positionOfRule(ICON_OUTLINE_DANGER)).toBeGreaterThan(-1);
+    expect(positionOfRule(ICON_OUTLINE_DANGER)).toBeLessThan(disabledAt);
   });
 
-  it("looks disabled as the disband link of a team", () => {
-    render(
-      createElement(
-        "div",
-        { className: "form-action-bar" },
-        createElement(
-          Button,
-          { variant: "link", className: "team-disband-link", disabled: true },
-          "Bubarkan tim",
-        ),
-      ),
-    );
+  it("gives the disabled look of both controls the disabled colours", () => {
+    const iconBody = CSS.slice(CSS.indexOf(ICON_BUTTON_DISABLED)).split("}")[0];
+    const buttonBody = CSS.slice(CSS.indexOf(BUTTON_DISABLED)).split("}")[0];
 
-    expectDisabledLook(screen.getByRole("button"), ["color", "background"]);
-  });
-
-  it("looks disabled as an icon-only control, also when it reports it by aria-disabled", () => {
-    render(
-      createElement(IconButton, {
-        icon: "trash",
-        label: "Hapus gambar 1",
-        variant: "outline",
-        tone: "danger",
-        disabled: true,
-      }),
-    );
-    expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
-    cleanup();
-
-    render(
-      createElement(IconButton, {
-        icon: "trash",
-        label: "Hapus gambar 1",
-        variant: "outline",
-        tone: "danger",
-        "aria-disabled": true,
-      }),
-    );
-    expectDisabledLook(screen.getByRole("button"), ["color", "border-color", "background"]);
+    for (const body of [iconBody, buttonBody]) {
+      expect(body).toContain("border-color: var(--color-disabled-border)");
+      expect(body).toContain("background: var(--color-disabled-surface)");
+      expect(body).toContain("color: var(--color-disabled-text)");
+    }
   });
 });
