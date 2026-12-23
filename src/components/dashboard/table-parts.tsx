@@ -67,7 +67,9 @@ export function TablePaging({
   if (total === 0) return null;
 
   return (
-    <div className={className ? `registration-table-paging ${className}` : "registration-table-paging"}>
+    <div
+      className={className ? `registration-table-paging ${className}` : "registration-table-paging"}
+    >
       <span className="record-meta data-text">
         {`${firstIndex + 1}–${firstIndex + shownCount} dari ${total}`}
       </span>

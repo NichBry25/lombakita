@@ -15,7 +15,12 @@ const rowsOf = (count: number): TableRowData[] =>
 
 const renderTable = (count: number) =>
   render(
-    <PagedTable label="Contoh" pagingLabel="Halaman contoh" columns={COLUMNS} rows={rowsOf(count)} />,
+    <PagedTable
+      label="Contoh"
+      pagingLabel="Halaman contoh"
+      columns={COLUMNS}
+      rows={rowsOf(count)}
+    />,
   );
 
 describe("the paged table", () => {
