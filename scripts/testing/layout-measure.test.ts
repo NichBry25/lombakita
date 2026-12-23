@@ -63,11 +63,14 @@ const pageWithGrowingBlock = (growth: number): LayoutNode =>
     ]),
   ]);
 
-const pageWithCard = (cardHeight: number, buttonHeight: number): LayoutNode =>
+const pageWithCard = (cardHeight: number, buttonHeight: number, buttonY = 16): LayoutNode =>
   node("body", box(0, 0, 1440, 900), [
-    node("section", box(0, 0, 300, cardHeight), [node("button", box(16, 16, 100, buttonHeight))], {
-      classes: ["card"],
-    }),
+    node(
+      "section",
+      box(0, 0, 300, cardHeight),
+      [node("button", box(16, buttonY, 100, buttonHeight))],
+      { classes: ["card"] },
+    ),
   ]);
 
 const pageWithButtonBox = (buttonBox: LayoutBox): LayoutNode =>
@@ -75,15 +78,13 @@ const pageWithButtonBox = (buttonBox: LayoutBox): LayoutNode =>
     node("main", box(0, 0, 1440, 400), [node("button", buttonBox, [], { text: "Simpan" })]),
   ]);
 
-const pageWithCardAndText = (cardWidth: number): LayoutNode =>
+const pageWithCardAndText = (cardWidth: number, addedChildren: LayoutNode[] = []): LayoutNode =>
   node("body", box(0, 0, 1440, 900), [
     node(
       "section",
       box(0, 0, cardWidth, 60),
-      [node("p", box(16, 16, 100, 20), [], { text: "one" })],
-      {
-        classes: ["card"],
-      },
+      [node("p", box(16, 16, 100, 20), [], { text: "one" }), ...addedChildren],
+      { classes: ["card"] },
     ),
   ]);
 
@@ -212,8 +213,7 @@ describe("layout-measure compare", () => {
     expect(allowedLineOf(wrapped.out, "01-home 1440x900")).toContain("shift x-178 y+48");
 
     const droppedBefore = pageWithCard(100, 40);
-    const droppedAfter = pageWithCard(220, 40);
-    droppedAfter.children[0].children[0].box = box(16, 136, 100, 40);
+    const droppedAfter = pageWithCard(220, 40, 136);
     const dropped = compare(
       writeCapture([entryOf("01-home", droppedBefore)]),
       writeCapture([entryOf("01-home", droppedAfter)]),
@@ -228,10 +228,8 @@ describe("layout-measure compare", () => {
       { pages: "^01-home$", size: "both", element: ".divider", reason: "a divider is added" },
     ]);
     const widenedBefore = pageWithCardAndText(300);
-    const widenedAfter = pageWithCardAndText(600);
-    widenedAfter.children[0].children.push(
-      node("hr", box(0, 40, 600, 2), [], { classes: ["divider"] }),
-    );
+    const divider = node("hr", box(0, 40, 600, 2), [], { classes: ["divider"] });
+    const widenedAfter = pageWithCardAndText(600, [divider]);
     const widened = compare(
       writeCapture([entryOf("01-home", widenedBefore)]),
       writeCapture([entryOf("01-home", widenedAfter)]),
