@@ -16,6 +16,7 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { TablePagingFooter, usePagedRows } from "@/components/dashboard/table-parts";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
@@ -388,6 +389,8 @@ export const InstitutionTeamShell = ({
 
   const memberRows = members.map(buildMemberRow);
   const invitationRows = invitations.map(buildInvitationRow);
+  const memberPaging = usePagedRows(memberRows);
+  const invitationPaging = usePagedRows(invitationRows);
 
   return (
     <main className="page-shell app-page institution-team-page">
@@ -419,8 +422,9 @@ export const InstitutionTeamShell = ({
           <Table
             label="Daftar akses institusi"
             columns={MEMBER_COLUMNS}
-            rows={memberRows}
+            rows={memberPaging.pageRows}
             stacked
+            footer={<TablePagingFooter label="Halaman anggota" {...memberPaging.pagingProps} />}
           />
         )}
       </section>
@@ -482,8 +486,11 @@ export const InstitutionTeamShell = ({
           <Table
             label="Undangan terkirim"
             columns={INVITATION_COLUMNS}
-            rows={invitationRows}
+            rows={invitationPaging.pageRows}
             stacked
+            footer={
+              <TablePagingFooter label="Halaman undangan" {...invitationPaging.pagingProps} />
+            }
           />
         )}
       </section>

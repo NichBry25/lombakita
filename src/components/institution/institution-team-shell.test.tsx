@@ -270,3 +270,63 @@ describe("the team page for a host whose trust staff removed", () => {
     expect(screen.queryByText("Peran gagal diperbarui. Coba lagi.")).toBeNull();
   });
 });
+
+describe("the paging of the team page", () => {
+  const membersOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...MEMBERS[1]!,
+      membershipId: `mem_${index + 1}`,
+      userId: `user_${index + 1}`,
+      name: `Anggota ${index + 1}`,
+      email: `anggota${index + 1}@contoh.id`,
+    }));
+
+  const invitationsOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...INVITATIONS[0]!,
+      id: `inv_${index + 1}`,
+      invitedEmail: `undangan${index + 1}@contoh.id`,
+    }));
+
+  const mountWith = async (memberCount: number, invitationCount: number) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input) === MEMBERS_URL
+          ? jsonResponse(200, { members: membersOf(memberCount) })
+          : jsonResponse(200, { invitations: invitationsOf(invitationCount) }),
+      ),
+    );
+    render(
+      <UIPrimitivesProvider>
+        <InstitutionTeamShell
+          institutionSlug="academy"
+          actorUserId="user_owner"
+          institutionName="Akademi Lama"
+          logoUrl={null}
+        />
+      </UIPrimitivesProvider>,
+    );
+    await waitFor(() => expect(screen.queryByLabelText("Memuat anggota")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Memuat undangan")).toBeNull());
+  };
+
+  it("shows 10 of 11 members and 10 of 11 invitations, each with its paging label", async () => {
+    await mountWith(11, 11);
+
+    expect(screen.getByText("Anggota 10")).toBeTruthy();
+    expect(screen.queryByText("Anggota 11")).toBeNull();
+    expect(screen.getByText("undangan10@contoh.id")).toBeTruthy();
+    expect(screen.queryByText("undangan11@contoh.id")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Halaman anggota" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Halaman undangan" })).toBeTruthy();
+  });
+
+  it("shows no paging when there are no members and no invitations", async () => {
+    await mountWith(0, 0);
+
+    expect(screen.queryByRole("navigation", { name: "Halaman anggota" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Halaman undangan" })).toBeNull();
+    expect(screen.queryByText(/ dari /)).toBeNull();
+  });
+});

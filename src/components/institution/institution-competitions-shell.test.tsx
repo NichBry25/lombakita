@@ -145,3 +145,36 @@ describe("InstitutionCompetitionsShell search", () => {
     expect(action.getAttribute("data-size")).toBe("sm");
   });
 });
+
+describe("InstitutionCompetitionsShell paging", () => {
+  const publishedCompetitions = (count: number) =>
+    Array.from({ length: count }, (_, index) => competition(`lomba-${index + 1}`, "published"));
+
+  it("shows 10 of 11 competitions with a paging control below the cards", async () => {
+    mountWith(publishedCompetitions(11));
+
+    expect(await screen.findByText("Judul lomba-10")).toBeTruthy();
+    expect(screen.queryByText("Judul lomba-11")).toBeNull();
+    const paging = screen.getByRole("navigation", { name: "Halaman lomba" });
+    const list = document.querySelector(".management-competition-list");
+    expect(list?.nextElementSibling?.contains(paging)).toBe(true);
+  });
+
+  it("shows the last competition after the next arrow", async () => {
+    mountWith(publishedCompetitions(11));
+    await screen.findByText("Judul lomba-10");
+
+    fireEvent.click(screen.getByRole("button", { name: "Selanjutnya" }));
+
+    expect(screen.getByText("Judul lomba-11")).toBeTruthy();
+    expect(screen.queryByText("Judul lomba-1")).toBeNull();
+  });
+
+  it("shows no paging when there are no competitions", async () => {
+    mountWith([]);
+
+    await screen.findByText("Belum ada lomba");
+    expect(screen.queryByRole("navigation", { name: "Halaman lomba" })).toBeNull();
+    expect(screen.queryByText(/ dari /)).toBeNull();
+  });
+});
