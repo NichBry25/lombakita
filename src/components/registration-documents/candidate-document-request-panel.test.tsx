@@ -5,7 +5,7 @@
 // UIPrimitivesProvider so the toast is the real one.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import {
@@ -135,6 +135,30 @@ describe("the candidate's own document files", () => {
     const row = viewButton.closest(".file-row");
     expect(row?.querySelector(".file-row-name")?.textContent).toBe("kartu.pdf");
     expect(row?.querySelector(".file-row-actions")?.contains(viewButton)).toBe(true);
+  });
+
+  it("marks a file name wider than its row as hidden after the visible part", () => {
+    const longName = `${"surat-keterangan-aktif-kuliah-".repeat(6)}semester-ganjil.pdf`;
+    renderPanel(false, {
+      files: [
+        {
+          id: "file-1",
+          originalFileName: longName,
+          fileSizeBytes: 1024,
+          createdAt: "2026-11-20T03:00:00.000Z",
+        },
+      ],
+    });
+    const nameRow = screen.getByText(longName);
+    Object.defineProperty(nameRow, "scrollWidth", { configurable: true, value: 900 });
+    Object.defineProperty(nameRow, "clientWidth", { configurable: true, value: 240 });
+
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(nameRow.classList.contains("file-row-name")).toBe(true);
+    expect(nameRow.getAttribute("data-more-after")).toBe("true");
   });
 
   it("offers Lihat even while uploads are paused, and opens the linked file in a new tab", async () => {

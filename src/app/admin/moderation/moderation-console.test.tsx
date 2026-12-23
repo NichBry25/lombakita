@@ -435,6 +435,23 @@ describe("what the user panel offers", () => {
     expect(screen.getByRole("button", { name: "Hapus data akun" })).toBeTruthy();
   });
 
+  it("draws the pill of a suspended account in the closing tone", async () => {
+    await lookUp(
+      userFixture({
+        suspendedAt: "2026-09-01T00:00:00.000Z",
+        suspensionReason: "Melanggar aturan",
+      }),
+    );
+    const pills = screen
+      .getAllByText("Ditangguhkan")
+      .filter((element) => element.classList.contains("status-badge"));
+
+    expect(pills.length).toBeGreaterThan(0);
+    for (const pill of pills) {
+      expect(pill.getAttribute("data-status")).toBe("closing");
+    }
+  });
+
   it("offers no de-identification on an internal ops account", async () => {
     await lookUp(userFixture({ appRole: "platform_ops" }));
 

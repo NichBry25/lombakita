@@ -60,8 +60,8 @@ const organiserRequestWithFileWaiting: OrganiserDocumentRequest = {
   files: [{ ...FILE_WAITING, uploaderName: "Sari" }],
 };
 
-const statusToneShown = (): string | null => {
-  const label = DOCUMENT_REQUEST_STATUS_LABELS.submitted;
+const statusToneShown = (status: "submitted" | "requested" = "submitted"): string | null => {
+  const label = DOCUMENT_REQUEST_STATUS_LABELS[status];
   const badge = screen
     .getAllByText(label)
     .find((element) => element.classList.contains("status-badge"));
@@ -97,5 +97,41 @@ describe("the tone of a request with a file waiting for the organiser", () => {
     );
 
     expect(statusToneShown()).toBe("open");
+  });
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const renderCandidatePanelDueInDays = (days: number) => {
+  const waitingForUpload: CandidateDocumentRequest = {
+    ...candidateRequestWithFileWaiting,
+    dueAt: new Date(Date.now() + days * DAY_MS).toISOString(),
+    status: "requested",
+    displayStatus: "requested",
+    files: [],
+  };
+  render(
+    <UIPrimitivesProvider>
+      <CandidateDocumentRequestPanel
+        step={1}
+        expectedUserId="user-1"
+        uploadsPaused={false}
+        requests={[waitingForUpload]}
+      />
+    </UIPrimitivesProvider>,
+  );
+};
+
+describe("the tone of a request that waits for the candidate's upload", () => {
+  it("is closing with six days left", () => {
+    renderCandidatePanelDueInDays(6);
+
+    expect(statusToneShown("requested")).toBe("closing");
+  });
+
+  it("is open with eight days left", () => {
+    renderCandidatePanelDueInDays(8);
+
+    expect(statusToneShown("requested")).toBe("open");
   });
 });

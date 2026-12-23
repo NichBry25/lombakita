@@ -371,6 +371,14 @@ describe("what the header pill says", () => {
 
     expect(pill()).toBe("Lunas");
   });
+
+  it("draws a final rejection in the cancelled tone", () => {
+    renderPanel({ status: "rejected", resubmissionAllowed: false }, true);
+    const badge = document.querySelector(".step-card-status .status-badge");
+
+    expect(badge?.textContent).toBe("Ditolak");
+    expect(badge?.getAttribute("data-status")).toBe("cancelled");
+  });
 });
 
 // THE TRANSFER INSTRUCTION, AND THE STATES IT IS TRUE IN.
