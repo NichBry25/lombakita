@@ -62,6 +62,19 @@ const pageWithGrowingBlock = (growth: number): LayoutNode =>
     ]),
   ]);
 
+const pageWithCard = (cardHeight: number, buttonHeight: number): LayoutNode =>
+  node("body", box(0, 0, 1440, 900), [
+    node("section", box(0, 0, 300, cardHeight), [node("button", box(16, 16, 100, buttonHeight))], {
+      classes: ["card"],
+    }),
+  ]);
+
+const pageWithBlocks = (secondTag: string): LayoutNode =>
+  node("body", box(0, 0, 1440, 900), [
+    node("h2", box(0, 0, 1440, 50), [], { text: "Title" }),
+    node(secondTag, box(0, 50, 1440, 50), [], { text: "Second" }),
+  ]);
+
 interface CaptureEntry {
   id: string;
   path: string;
@@ -147,6 +160,26 @@ describe("layout-measure compare", () => {
     expect(line).toContain("size w+0 h+20");
     expect(line).toContain("followers 2, largest follower shift 20");
     expect(line).toContain("allowance 0");
+  });
+
+  it("reports a card that grew more than its content", () => {
+    const before = writeCapture([entryOf("01-home", pageWithCard(100, 40))]);
+    const after = writeCapture([entryOf("01-home", pageWithCard(140, 48))]);
+    const result = compare(before, after);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain("moved body > section.card\n");
+    expect(result.out).toContain("moved body > section.card > button\n");
+    expect(lastLineOf(result.out)).toContain("4 origins, 0 allowed, 4 findings");
+  });
+
+  it("reports an added and a removed element", () => {
+    const before = writeCapture([entryOf("01-home", pageWithBlocks("p"))]);
+    const after = writeCapture([entryOf("01-home", pageWithBlocks("footer"))]);
+    const result = compare(before, after);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain('removed body > p "Second"');
+    expect(result.out).toContain('added body > footer "Second"');
+    expect(lastLineOf(result.out)).toContain("4 origins, 0 allowed, 4 findings");
   });
 
   it("refuses captures of different pages", () => {
