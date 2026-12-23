@@ -3,11 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
+  mockIsInstitutionAdminBySlug,
   mockRedirect,
   mockLoadVerificationSummary,
   mockReadTickPageState,
   mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
+  mockIsInstitutionAdminBySlug: vi.fn().mockResolvedValue(true),
   mockRedirect: vi.fn((): never => {
     throw new Error("NEXT_REDIRECT");
   }),
@@ -21,7 +23,7 @@ vi.mock("@/server/auth/page-guard", () => ({
   requireRolePage: vi.fn().mockResolvedValue({ user: { id: "user_owner" } }),
 }));
 vi.mock("@/server/institution-members/member-service", () => ({
-  isInstitutionAdminBySlug: vi.fn().mockResolvedValue(true),
+  isInstitutionAdminBySlug: mockIsInstitutionAdminBySlug,
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
@@ -148,6 +150,16 @@ describe("the workspace verification page", () => {
     })) as { props: { pageUrl: string } };
 
     expect(element.props.pageUrl).toBe(absoluteSiteUrl("/institution/ruang-uji"));
+  });
+
+  it("reads neither the summary nor the logo for a person who is not a member", async () => {
+    mockIsInstitutionAdminBySlug.mockResolvedValueOnce(false);
+
+    await expect(callPage()).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith("/recruiter-dashboard");
+    expect(mockLoadVerificationSummary).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionMediaUrl).not.toHaveBeenCalled();
   });
 
   it("sends a slug with no summary to the host dashboard", async () => {

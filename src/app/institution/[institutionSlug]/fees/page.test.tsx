@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const DB = { name: "the-database" };
 
 const {
+  mockRedirect,
   mockRequireRolePage,
   mockRequireAdminInstitutionBySlug,
   mockLoadInstitutionFeeStatement,
@@ -13,6 +14,9 @@ const {
   mockLoadVerificationSummary,
   mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
+  mockRedirect: vi.fn((): never => {
+    throw new Error("NEXT_REDIRECT");
+  }),
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
   mockLoadInstitutionFeeStatement: vi.fn(),
@@ -21,7 +25,7 @@ const {
   mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
@@ -41,6 +45,7 @@ vi.mock("@/server/finance/organiser-fee-consent", () => ({
 }));
 
 import { MotifTile } from "@/components/brand/motif-tile";
+import { AccessError } from "@/server/auth/access-core";
 import InstitutionFeeStatementPage from "./page";
 
 const EMPTY_STATEMENT = {
@@ -75,6 +80,18 @@ describe("the institution fee statement page", () => {
 
     expect(html).toContain("Biaya layanan tercatat");
     expect(html).not.toContain("Atas setiap pembayaran");
+  });
+
+  it("reads neither the summary nor the logo for a person who is not a member", async () => {
+    mockRequireAdminInstitutionBySlug.mockRejectedValue(
+      new AccessError("forbidden", 403, "Not a member"),
+    );
+
+    await expect(renderPage()).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith("/");
+    expect(mockLoadVerificationSummary).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionMediaUrl).not.toHaveBeenCalled();
   });
 
   it("shows the institution's logo in the header when it has one", async () => {

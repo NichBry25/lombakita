@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const DB = { name: "the-database" };
 
 const {
+  mockRedirect,
   mockRequireRolePage,
   mockRequireAdminInstitutionBySlug,
   mockLoadVerificationSummary,
@@ -13,6 +14,9 @@ const {
   mockListAuditLogPage,
   mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
+  mockRedirect: vi.fn((): never => {
+    throw new Error("NEXT_REDIRECT");
+  }),
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
   mockLoadVerificationSummary: vi.fn(),
@@ -22,7 +26,7 @@ const {
 }));
 
 vi.mock("next/navigation", () => ({
-  redirect: vi.fn(),
+  redirect: mockRedirect,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/institution/seed-academy/audit-log",
   useSearchParams: () => new URLSearchParams(),
@@ -44,6 +48,7 @@ vi.mock("@/server/institution-workspace/audit-log-query", () => ({
 }));
 
 import { MotifTile } from "@/components/brand/motif-tile";
+import { AccessError } from "@/server/auth/access-core";
 import AuditLogPage from "./page";
 
 const renderPage = async (): Promise<string> => {
@@ -72,6 +77,20 @@ describe("the audit log page", () => {
       "Riwayat perubahan penting untuk Seed Academy, diurutkan dari yang terbaru.",
     );
     expect(html).not.toContain("untuk seed-academy");
+  });
+});
+
+describe("the audit log page for a person who is not a member", () => {
+  it("reads neither the summary nor the logo of the institution", async () => {
+    mockRequireAdminInstitutionBySlug.mockRejectedValue(
+      new AccessError("forbidden", 403, "Not a member"),
+    );
+
+    await expect(renderPage()).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith("/");
+    expect(mockLoadVerificationSummary).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionMediaUrl).not.toHaveBeenCalled();
   });
 });
 
