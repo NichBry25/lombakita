@@ -164,3 +164,67 @@ describe("the institution fee statement page", () => {
     expect(html).toContain("Belum ada persetujuan biaya layanan");
   });
 });
+
+describe("the paging of the fee statement tables", () => {
+  const countOf = <Row,>(count: number, build: (index: number) => Row): Row[] =>
+    Array.from({ length: count }, (_, index) => build(index + 1));
+
+  const lineOf = (index: number) => ({
+    accrualId: `accrual-${index}`,
+    recordedAt: new Date("2026-12-10T03:00:00.000Z"),
+    competitionTitle: `Lomba rincian ${index}`,
+    entryType: "accrued",
+    reason: null,
+    grossAmount: 100_000,
+    currency: "IDR",
+    feeBasisPoints: 250,
+    feeFlatAmount: 0,
+    amount: 2_500,
+  });
+
+  const acknowledgementOf = (index: number) => ({
+    competitionId: `comp-${index}`,
+    competitionTitle: `Lomba persetujuan ${index}`,
+    acknowledgedAt: new Date("2026-12-11T03:00:00.000Z"),
+    feeBasisPoints: 250,
+    feeAmount: 2_500,
+    feeCurrency: "IDR",
+  });
+
+  const consentOf = (index: number) => ({
+    feeRuleId: `rule-${index}`,
+    feeBasisPoints: 100 + index,
+    feeFlatAmount: 0,
+    minimumFeeAmount: null,
+    maximumFeeAmount: null,
+    currency: "IDR",
+    effectiveFrom: new Date("2027-01-03T08:00:00.000Z"),
+    consentedAt: new Date("2026-12-28T03:00:00.000Z"),
+  });
+
+  it("shows 10 of 11 rows in each of the three tables, each with its paging label", async () => {
+    mockLoadInstitutionFeeStatement.mockResolvedValue({
+      ...EMPTY_STATEMENT,
+      lines: countOf(11, lineOf),
+      acknowledgements: countOf(11, acknowledgementOf),
+    });
+    mockListFeeRuleConsentsOfInstitution.mockResolvedValue(countOf(11, consentOf));
+
+    const html = await renderPage();
+
+    expect(html).toContain("Lomba rincian 10");
+    expect(html).not.toContain("Lomba rincian 11");
+    expect(html).toContain("Lomba persetujuan 10");
+    expect(html).not.toContain("Lomba persetujuan 11");
+    expect(html.match(/1–10 dari 11/g)).toHaveLength(3);
+    expect(html).toContain('aria-label="Halaman rincian biaya layanan"');
+    expect(html).toContain('aria-label="Halaman persetujuan tarif"');
+    expect(html).toContain('aria-label="Halaman persetujuan biaya layanan"');
+  });
+
+  it("shows no paging when the three tables have no rows", async () => {
+    const html = await renderPage();
+
+    expect(html).not.toContain("registration-table-paging");
+  });
+});

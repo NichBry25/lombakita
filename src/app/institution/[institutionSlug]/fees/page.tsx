@@ -6,11 +6,11 @@ import { getDb } from "@/server/db/client";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import type { ReactNode } from "react";
+import { PagedTable } from "@/components/dashboard/paged-table";
 import {
   EmptyState,
   Feedback,
   HeaderPictureTile,
-  Table,
   TileHeader,
   type TableColumn,
   type TableRowData,
@@ -217,7 +217,12 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
             description="Tercatat saat Anda memverifikasi pembayaran peserta pertama."
           />
         ) : (
-          <Table label="Rincian" columns={LINE_COLUMNS} rows={lineRows} />
+          <PagedTable
+            label="Rincian"
+            pagingLabel="Halaman rincian biaya layanan"
+            columns={LINE_COLUMNS}
+            rows={lineRows}
+          />
         )}
       </section>
 
@@ -238,8 +243,9 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
               Tarif yang Anda setujui sebelum mengaktifkan pendaftaran berbayar, tersimpan apa
               adanya.
             </p>
-            <Table
+            <PagedTable
               label="Persetujuan tarif"
+              pagingLabel="Halaman persetujuan tarif"
               columns={ACKNOWLEDGEMENT_COLUMNS}
               rows={acknowledgementRows}
             />
@@ -264,8 +270,9 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
               Biaya layanan baru yang Anda setujui untuk semua lomba lembaga Anda, tersimpan apa
               adanya.
             </p>
-            <Table
+            <PagedTable
               label="Persetujuan biaya layanan"
+              pagingLabel="Halaman persetujuan biaya layanan"
               columns={FEE_RULE_CONSENT_COLUMNS}
               rows={feeRuleConsentRows}
             />
