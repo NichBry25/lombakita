@@ -58,8 +58,8 @@ const plantWorkspace = async (
 describe.skipIf(skipWithoutDatabase)("the logo key of the verification summary", () => {
   it("is the logo key of the institution that was asked for and not of another one", async () => {
     await inRollback(async (tx) => {
-      const askedSlug = await plantWorkspace(tx, "asked", "institutions/asked/logo.png");
       await plantWorkspace(tx, "other", "institutions/other/logo.png");
+      const askedSlug = await plantWorkspace(tx, "asked", "institutions/asked/logo.png");
 
       const summary = await loadInstitutionVerificationSummaryBySlug(
         askedSlug,
@@ -72,8 +72,8 @@ describe.skipIf(skipWithoutDatabase)("the logo key of the verification summary",
 
   it("is null for an institution with no logo while another one has a logo", async () => {
     await inRollback(async (tx) => {
-      const bareSlug = await plantWorkspace(tx, "bare", null);
       await plantWorkspace(tx, "with-logo", "institutions/with-logo/logo.png");
+      const bareSlug = await plantWorkspace(tx, "bare", null);
 
       const summary = await loadInstitutionVerificationSummaryBySlug(
         bareSlug,
