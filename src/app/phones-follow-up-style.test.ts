@@ -1,0 +1,131 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+type CssRule = { selectors: string[]; body: string; queries: string[] };
+
+const PHONE_QUERY = "@media (max-width: 640px)";
+
+const stylesheet = fs
+  .readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
+
+const normaliseSpace = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+const parseRules = (text: string): CssRule[] => {
+  const parsed: CssRule[] = [];
+  const openers: { header: string; start: number }[] = [];
+  let headerStart = 0;
+  text.split("").forEach((character, index) => {
+    if (character === "{") {
+      openers.push({ header: normaliseSpace(text.slice(headerStart, index)), start: index });
+      headerStart = index + 1;
+    }
+    if (character === "}") {
+      const opener = openers.pop();
+      if (opener && !opener.header.startsWith("@")) {
+        parsed.push({
+          selectors: opener.header.split(",").map(normaliseSpace),
+          body: text.slice(opener.start + 1, index),
+          queries: openers.map((outer) => outer.header),
+        });
+      }
+      headerStart = index + 1;
+    }
+  });
+  return parsed;
+};
+
+const rules = parseRules(stylesheet);
+
+const bodiesOf = (selector: string, queries: string[]): string[] =>
+  rules
+    .filter(
+      (rule) =>
+        rule.selectors.includes(selector) &&
+        rule.queries.length === queries.length &&
+        queries.every((query) => rule.queries.includes(query)),
+    )
+    .map((rule) => rule.body);
+
+const allBodiesOf = (selector: string): string[] =>
+  rules.filter((rule) => rule.selectors.includes(selector)).map((rule) => rule.body);
+
+const declarationOf = (body: string, property: string): string | null => {
+  const match = body.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`));
+  return match?.[1] ? normaliseSpace(match[1]) : null;
+};
+
+describe("the slide hint on a row that slides sideways", () => {
+  it('[data-more-after="true"] fades the end edge by var(--space-9)', () => {
+    const [body] = bodiesOf('[data-more-after="true"]', []);
+
+    expect(declarationOf(body ?? "", "mask-image")).toBe(
+      "linear-gradient(to right, #000 calc(100% - var(--space-9)), transparent)",
+    );
+    expect(declarationOf(body ?? "", "-webkit-mask-image")).toContain("var(--space-9)");
+  });
+
+  it('[data-more-before="true"] fades the start edge by var(--space-9)', () => {
+    const [body] = bodiesOf('[data-more-before="true"]', []);
+
+    expect(declarationOf(body ?? "", "mask-image")).toBe(
+      "linear-gradient(to left, #000 calc(100% - var(--space-9)), transparent)",
+    );
+    expect(declarationOf(body ?? "", "-webkit-mask-image")).toContain("var(--space-9)");
+  });
+
+  it("a row with more on both sides fades both edges in one gradient", () => {
+    const [body] = bodiesOf('[data-more-before="true"][data-more-after="true"]', []);
+    const mask = declarationOf(body ?? "", "mask-image") ?? "";
+
+    expect(mask).toContain("transparent, #000 var(--space-9)");
+    expect(mask).toContain("#000 calc(100% - var(--space-9)), transparent");
+    expect(declarationOf(body ?? "", "-webkit-mask-image")).toBe(mask);
+  });
+
+  it(".section-tabs keeps no mask-image of its own", () => {
+    const bodies = allBodiesOf(".section-tabs");
+
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.every((body) => !body.includes("mask-image"))).toBe(true);
+  });
+
+  it(".admin-nav-links keeps no mask-image of its own", () => {
+    const bodies = allBodiesOf(".admin-nav-links");
+
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.every((body) => !body.includes("mask-image"))).toBe(true);
+  });
+});
+
+describe("the poster slider", () => {
+  it(".detail-poster-links is gone", () => {
+    expect(stylesheet).not.toContain(".detail-poster-links");
+  });
+});
+
+describe("the timeline arrows on a phone", () => {
+  it(".ui-icon-button.deadline-timeline-nav-phone is drawn at var(--space-8) inside the panel", () => {
+    const [body] = bodiesOf(".ui-icon-button.deadline-timeline-nav-phone", [PHONE_QUERY]);
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-8)");
+    expect(declarationOf(body ?? "", "--icon-button-glyph")).toBe("var(--icon-sm)");
+    expect(declarationOf(body ?? "", "position")).toBe("absolute");
+  });
+
+  it(".deadline-timeline-nav-phone::before presses over var(--control-height-sm)", () => {
+    const [body] = bodiesOf(".deadline-timeline-nav-phone::before", [PHONE_QUERY]);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--control-height-sm)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--control-height-sm)");
+  });
+
+  it(".deadline-timeline-rows-frame > .deadline-timeline-rows keeps a strip the height of the tap area", () => {
+    const [body] = bodiesOf(".deadline-timeline-rows-frame > .deadline-timeline-rows", [
+      PHONE_QUERY,
+    ]);
+
+    expect(declarationOf(body ?? "", "padding-block")).toBe("var(--control-height-sm)");
+  });
+});

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { SideScrollRow } from "./side-scroll";
 
 export type TabItem = { id: string; label: string; panel: ReactNode };
 
@@ -83,7 +84,7 @@ export function Tabs({
   };
 
   const tabList = (
-    <div role="tablist" aria-label={label} className="ui-tablist">
+    <SideScrollRow role="tablist" aria-label={label} className="ui-tablist">
       {tabs.map((tab, index) => {
         const isSelected = tab.id === currentId;
         return (
@@ -106,7 +107,7 @@ export function Tabs({
           </button>
         );
       })}
-    </div>
+    </SideScrollRow>
   );
 
   return (

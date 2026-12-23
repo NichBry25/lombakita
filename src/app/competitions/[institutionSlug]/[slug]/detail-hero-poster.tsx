@@ -1,7 +1,7 @@
 "use client";
 
-import type { CSSProperties } from "react";
-import { ButtonLink, Icon, IconButtonLink } from "@/components/ui";
+import { useRef, useState, type CSSProperties } from "react";
+import { Icon, IconButton, IconButtonLink, useSideScrollEdges } from "@/components/ui";
 import {
   buildTileLayout,
   isFillMotif,
@@ -89,14 +89,12 @@ function EmptyPosterCard({ title }: { title: string }) {
 
 type ViewablePoster = { number: number; viewPath: string };
 
-const viewablePostersOf = (posters: HeroPoster[]): ViewablePoster[] =>
-  posters.flatMap((poster) =>
-    poster.viewPath === null ? [] : [{ number: poster.number, viewPath: poster.viewPath }],
-  );
+const viewablePosterOf = (poster: HeroPoster | undefined): ViewablePoster | null =>
+  poster?.viewPath ? { number: poster.number, viewPath: poster.viewPath } : null;
 
-// Each link opens a poster whole in the browser's own viewer in a new tab. None is prefetched,
+// The link opens a poster whole in the browser's own viewer in a new tab. It is not prefetched,
 // because a prefetch would sign a storage address on every page view.
-function OpenFirstPosterLink({ poster }: { poster: ViewablePoster }) {
+function OpenPosterLink({ poster }: { poster: ViewablePoster }) {
   return (
     <IconButtonLink
       href={poster.viewPath}
@@ -112,37 +110,96 @@ function OpenFirstPosterLink({ poster }: { poster: ViewablePoster }) {
   );
 }
 
-// One link per poster under the card, in the page flow, so nothing floats over any of them.
-function PosterLinkList({ posters }: { posters: ViewablePoster[] }) {
+function SinglePosterCard({
+  title,
+  poster,
+  alt,
+  openable,
+}: {
+  title: string;
+  poster: HeroPoster;
+  alt: string | undefined;
+  openable: ViewablePoster | null;
+}) {
   return (
-    <ul className="detail-poster-links">
-      {posters.map((poster) => (
-        <li key={poster.viewPath}>
-          <ButtonLink
-            href={poster.viewPath}
-            target="_blank"
-            rel="noopener noreferrer"
-            prefetch={false}
-            variant="outline"
-            size="sm"
-            aria-label={`Poster ${poster.number}, buka di tab baru`}
-          >
-            {`Poster ${poster.number}`}
-          </ButtonLink>
-        </li>
-      ))}
-    </ul>
+    <figure className="detail-poster-card">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={poster.url} alt={alt ?? `Poster ${title} ${poster.number}`} />
+      {openable ? <OpenPosterLink poster={openable} /> : null}
+    </figure>
+  );
+}
+
+// Every poster in one row that scrolls sideways, one poster per view.
+function PosterSliderCard({
+  title,
+  posters,
+  opensPosters,
+}: {
+  title: string;
+  posters: HeroPoster[];
+  opensPosters: boolean;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const { atStart, atEnd } = useSideScrollEdges(trackRef);
+  const [indexInView, setIndexInView] = useState(0);
+
+  const updateIndexInView = () => {
+    const track = trackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    setIndexInView(Math.round(track.scrollLeft / track.clientWidth));
+  };
+
+  const scrollByOnePoster = (direction: 1 | -1) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.scrollBy({ left: track.clientWidth * direction, behavior: "smooth" });
+  };
+
+  const openable = opensPosters ? viewablePosterOf(posters[indexInView]) : null;
+
+  return (
+    <figure className="detail-poster-card" data-slider="true">
+      <div className="detail-poster-track" ref={trackRef} onScroll={updateIndexInView}>
+        {posters.map((poster) => (
+          <div className="detail-poster-slide" key={poster.id}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={poster.url} alt={`Poster ${title} ${poster.number}`} />
+          </div>
+        ))}
+      </div>
+      <IconButton
+        icon="arrow-left"
+        variant="fill"
+        label="Poster sebelumnya"
+        className="detail-poster-nav"
+        data-direction="prev"
+        onClick={() => scrollByOnePoster(-1)}
+        disabled={atStart}
+      />
+      <IconButton
+        icon="arrow-right"
+        variant="fill"
+        label="Poster berikutnya"
+        className="detail-poster-nav"
+        data-direction="next"
+        onClick={() => scrollByOnePoster(1)}
+        disabled={atEnd}
+      />
+      <span className="detail-poster-count data-text">{`${indexInView + 1}/${posters.length}`}</span>
+      {openable ? <OpenPosterLink poster={openable} /> : null}
+    </figure>
   );
 }
 
 /**
- * The poster of the detail hero: the first poster, a link on the card that opens it whole in a
- * new tab, with two or more posters one link per poster under the card, and the blob behind it in
- * the poster's main colour. `tintSourcePath` is an address of this site serving the first
- * poster, read in the browser for that colour. Without it, or while it is read, the blob keeps
- * the colour of the competition's topic. `blurredPosterAlt` marks the poster as the blurred copy:
- * the card then carries that alt and no link or count. A poster with no `viewPath` also leaves
- * every link out.
+ * The poster of the detail hero: one poster, or with two or more a row of them that slides
+ * sideways with a previous and a next arrow and a count. A link on the card opens the poster in
+ * view whole in a new tab, and the blob behind the card takes the first poster's main colour.
+ * `tintSourcePath` is an address of this site serving the first poster, read in the browser for
+ * that colour. Without it, or while it is read, the blob keeps the colour of the competition's
+ * topic. `blurredPosterAlt` marks the poster as the blurred copy: the card then carries that alt
+ * and no link, arrow or count. A poster with no `viewPath` also leaves every link out.
  */
 export function DetailHeroPoster({
   title,
@@ -158,35 +215,29 @@ export function DetailHeroPoster({
   const tint = usePosterTint(tintSourcePath);
   const [first] = posters;
   const isBlurred = blurredPosterAlt !== undefined;
-  const viewablePosters = viewablePostersOf(posters);
-  const [firstViewable] = viewablePosters;
-  const opensPosters = !isBlurred && viewablePosters.length === posters.length;
+  const opensPosters = !isBlurred && posters.every((poster) => poster.viewPath !== null);
   const tintStyle = tint ? ({ "--poster-tint": tint } as CSSProperties) : undefined;
+  const isSlider = !isBlurred && posters.length > 1;
+
+  const renderCard = () => {
+    if (!first) return <EmptyPosterCard title={title} />;
+    if (isSlider) {
+      return <PosterSliderCard title={title} posters={posters} opensPosters={opensPosters} />;
+    }
+    return (
+      <SinglePosterCard
+        title={title}
+        poster={first}
+        alt={blurredPosterAlt}
+        openable={opensPosters ? viewablePosterOf(first) : null}
+      />
+    );
+  };
 
   return (
     <div className="detail-poster" style={tintStyle} data-tinted={tint ? "true" : undefined}>
       <span className="detail-poster-blob" aria-hidden="true" />
-      {first ? (
-        <figure className="detail-poster-card">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={first.url} alt={blurredPosterAlt ?? `Poster ${title} ${first.number}`} />
-          {isBlurred ? null : (
-            <>
-              {posters.length > 1 ? (
-                <span className="detail-poster-count data-text">{`${posters.length} poster`}</span>
-              ) : null}
-              {opensPosters && firstViewable ? (
-                <OpenFirstPosterLink poster={firstViewable} />
-              ) : null}
-            </>
-          )}
-        </figure>
-      ) : (
-        <EmptyPosterCard title={title} />
-      )}
-      {opensPosters && viewablePosters.length > 1 ? (
-        <PosterLinkList posters={viewablePosters} />
-      ) : null}
+      {renderCard()}
     </div>
   );
 }

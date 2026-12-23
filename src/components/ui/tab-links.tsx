@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SideScrollRow } from "./side-scroll";
 
 export type TabLink = { href: string; label: string; isCurrent: boolean };
 
@@ -18,7 +19,7 @@ export function TabLinks({
 }) {
   return (
     <nav aria-label={label} className="ui-tablinks-frame">
-      <ul className="ui-tablist ui-tablinks" data-level={level}>
+      <SideScrollRow as="ul" className="ui-tablist ui-tablinks" data-level={level}>
         {links.map((link) => (
           <li key={link.href}>
             <Link
@@ -30,7 +31,7 @@ export function TabLinks({
             </Link>
           </li>
         ))}
-      </ul>
+      </SideScrollRow>
     </nav>
   );
 }

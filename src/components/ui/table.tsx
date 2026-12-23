@@ -364,7 +364,7 @@ export function TableExpandToggle({ children, label, loading = false }: TableExp
   return (
     <button
       type="button"
-      className="ui-table-link"
+      className="ui-table-link ui-table-expand"
       aria-expanded={row.isOpen}
       aria-controls={row.isOpen ? row.bandId : undefined}
       aria-label={label}

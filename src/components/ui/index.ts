@@ -31,6 +31,7 @@ export {
 } from "./form-controls";
 export { ColumnFilter } from "./column-filter";
 export { MenuButton } from "./menu-button";
+export { SideScrollRow, useSideScrollEdges } from "./side-scroll";
 export type { MenuButtonItem } from "./menu-button";
 export { Icon } from "./icon";
 export type { IconName } from "./icon";

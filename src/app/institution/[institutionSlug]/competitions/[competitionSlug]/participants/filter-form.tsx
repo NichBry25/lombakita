@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
-import { Button, FilterDropdown, Icon } from "@/components/ui";
+import { Button, FilterDropdown, Icon, SideScrollRow } from "@/components/ui";
 import { REVIEW_STATUS_LABELS, REVIEW_STATUS_ORDER } from "./review-status-labels";
 
 type FilterValues = {
@@ -105,7 +105,7 @@ export function ParticipantsFilterForm({
           Cari
         </Button>
       </form>
-      <div className="participant-filter-row">
+      <SideScrollRow className="participant-filter-row">
         <FilterDropdown
           label="Status"
           value={status}
@@ -156,7 +156,7 @@ export function ParticipantsFilterForm({
             ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
           ]}
         />
-      </div>
+      </SideScrollRow>
     </div>
   );
 }

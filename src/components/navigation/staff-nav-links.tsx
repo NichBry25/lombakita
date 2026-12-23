@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef } from "react";
-import { LinkPendingSlot } from "@/components/ui";
+import { LinkPendingSlot, SideScrollRow } from "@/components/ui";
 
 export type StaffNavLink = { href: string; label: string };
 
@@ -48,7 +48,7 @@ export function StaffNavLinks({ links }: { links: StaffNavLink[] }) {
   }, [currentHref]);
 
   return (
-    <div className="admin-nav-links" ref={rowRef}>
+    <SideScrollRow className="admin-nav-links" rowRef={rowRef}>
       {links.map((link) => (
         <Link
           key={link.href}
@@ -59,6 +59,6 @@ export function StaffNavLinks({ links }: { links: StaffNavLink[] }) {
           <LinkPendingSlot />
         </Link>
       ))}
-    </div>
+    </SideScrollRow>
   );
 }

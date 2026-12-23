@@ -54,6 +54,7 @@ import {
   EmptyState,
   Icon,
   Pagination,
+  SideScrollRow,
   Table,
   TableExpandToggle,
   TableNameLink,
@@ -434,7 +435,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               {SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}
             </p>
           ) : (
-            <nav className="participant-summary-exports" aria-label="Ekspor">
+            <SideScrollRow as="nav" className="participant-summary-exports" aria-label="Ekspor">
               <ExportDownloadLink
                 href={`${exportBasePath}/registrants${exportQuery}`}
                 label="Pendaftar"
@@ -444,7 +445,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
                 label="Karya"
               />
               <ExportDownloadLink href={`${exportBasePath}/results${exportQuery}`} label="Hasil" />
-            </nav>
+            </SideScrollRow>
           )}
           <div className="participant-summary-buttons">
             {/* Shown only on a PAID competition. A free one has no bukti transfer and never will,

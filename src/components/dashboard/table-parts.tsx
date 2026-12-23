@@ -36,7 +36,7 @@ export function SegmentedCountFilter<Id extends string>({
   );
 }
 
-/** The paging of a dashboard table: which rows are shown, the pages and the rows a page. */
+/** The paging of a dashboard table: which rows are shown, the pages and the rows a page. It renders nothing when there are no rows. */
 export function TablePaging({
   label,
   firstIndex,
@@ -59,13 +59,13 @@ export function TablePaging({
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
 }) {
+  if (total === 0) return null;
+
   return (
     <div className="registration-table-paging">
-      {total > 0 ? (
-        <span className="record-meta data-text">
-          {`${firstIndex + 1}–${firstIndex + shownCount} dari ${total}`}
-        </span>
-      ) : null}
+      <span className="record-meta data-text">
+        {`${firstIndex + 1}–${firstIndex + shownCount} dari ${total}`}
+      </span>
       <Pagination page={page} totalPages={totalPages} label={label} onPageChange={onPageChange} />
       <SelectField
         className="registration-table-page-size"
