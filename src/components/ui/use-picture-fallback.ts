@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 
 // A signed picture address can expire while a cached page is still served, so a picture that fails
