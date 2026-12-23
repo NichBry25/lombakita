@@ -25,7 +25,7 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { join, resolve } from "path";
-import { compareEntry, parseAllowances } from "./layout-diff.mjs";
+import { AllowanceRefusal, compareEntry, parseAllowances } from "./layout-diff.mjs";
 import { readTreeInPage } from "./lib-layout-tree.mjs";
 
 const SIZES = [
@@ -310,11 +310,20 @@ const openOriginLines = (origin) => [
 const allowedOriginLine = (origin, entry, label) =>
   `  ${entry.id} ${label} ${origin.kind} ${origin.place}, size ${sizeDifferenceText(origin)}, followers ${origin.followerCount}, largest follower shift ${rounded(origin.maxFollowerShift)}, allowance ${origin.allowedBy}`;
 
+const compareTrees = (beforeTree, afterTree, allowances) => {
+  try {
+    return compareEntry(beforeTree, afterTree, allowances);
+  } catch (error) {
+    if (error instanceof AllowanceRefusal) throw new Refusal(error.message);
+    throw error;
+  }
+};
+
 const compareSize = (beforeEntry, afterEntry, label, allowances, report) => {
   const applicable = allowances.map((allowance) =>
     allowanceAppliesTo(allowance, beforeEntry, label) ? allowance : null,
   );
-  const result = compareEntry(beforeEntry.trees[label], afterEntry.trees[label], applicable);
+  const result = compareTrees(beforeEntry.trees[label], afterEntry.trees[label], applicable);
   for (const index of result.usedAllowances) report.usedAllowances.add(index);
   const open = result.origins.filter((origin) => origin.allowedBy === null);
   const allowed = result.origins.filter((origin) => origin.allowedBy !== null);

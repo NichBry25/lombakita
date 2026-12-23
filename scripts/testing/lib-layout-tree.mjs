@@ -3,10 +3,13 @@
  * helper it uses inside its own body.
  *
  * Records body and every visible descendant, and attaches the visible descendants of a skipped
- * element to the nearest recorded ancestor. Besides elements it records every text node that is not
+ * element to the nearest recorded ancestor. Every record says whether its element is out of flow
+ * (computed position absolute or fixed). Besides elements it records every text node that is not
  * blank, as a child "#text" in its place among the children, and the generated content of ::before
  * and ::after, as children "::before" (first) and "::after" (last) with a box approximated from
- * computed style.
+ * computed style. An input, a textarea and a select also get a child "#control" with the box of
+ * their content, which is their own box without its borders and padding, because the text a control
+ * draws is not a node of the page. It follows "::before" and comes before the other children.
  */
 export const readTreeInPage = () => {
   const VISIBILITY_OPTIONS = { opacityProperty: true, visibilityProperty: true };
@@ -29,12 +32,14 @@ export const readTreeInPage = () => {
         .map((node) => node.textContent)
         .join(""),
     );
+  const isOutOfFlow = (style) => style.position === "absolute" || style.position === "fixed";
   const recordOf = (element) => ({
     tag: element.localName,
     id: element.id,
     classes: [...element.classList],
     name: element.getAttribute("aria-label") ?? "",
     text: ownTextOf(element),
+    outOfFlow: isOutOfFlow(getComputedStyle(element)),
     box: boxOfRect(element.getBoundingClientRect()),
     children: [],
   });
@@ -64,6 +69,7 @@ export const readTreeInPage = () => {
       classes: [],
       name: "",
       text: collapse(textNode.textContent),
+      outOfFlow: false,
       box: boxOfRect(rect),
       children: [],
     };
@@ -73,12 +79,17 @@ export const readTreeInPage = () => {
     const matrix = new DOMMatrixReadOnly(transform);
     return { x: matrix.e, y: matrix.f };
   };
+  const translateOf = (translate) => {
+    const [x = "0", y = "0"] = translate === "none" ? [] : translate.split(" ");
+    return { x: lengthOf(x), y: lengthOf(y) };
+  };
   const pseudoRecordOf = (element, pseudo) => {
     const style = getComputedStyle(element, pseudo);
     if (style.content === "none" || style.content === "normal" || style.display === "none") {
       return null;
     }
-    const translation = translationOf(style.transform);
+    const transformed = translationOf(style.transform);
+    const translated = translateOf(style.translate);
     const own = element.getBoundingClientRect();
     return {
       tag: pseudo,
@@ -86,12 +97,44 @@ export const readTreeInPage = () => {
       classes: [],
       name: "",
       text: style.content,
+      outOfFlow: isOutOfFlow(style),
       box: boxOfRect({
-        x: own.x + lengthOf(style.left) + lengthOf(style.marginLeft) + translation.x,
-        y: own.y + lengthOf(style.top) + lengthOf(style.marginTop) + translation.y,
+        x: own.x + lengthOf(style.left) + lengthOf(style.marginLeft) + transformed.x + translated.x,
+        y: own.y + lengthOf(style.top) + lengthOf(style.marginTop) + transformed.y + translated.y,
         width: lengthOf(style.width),
         height: lengthOf(style.height),
       }),
+      children: [],
+    };
+  };
+
+  const FORM_CONTROL_TAGS = ["input", "textarea", "select"];
+  const insetOf = (style, side) =>
+    lengthOf(style[`border${side}Width`]) + lengthOf(style[`padding${side}`]);
+  const contentRectOf = (element) => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    const horizontalInset = insetOf(style, "Left") + insetOf(style, "Right");
+    const verticalInset = insetOf(style, "Top") + insetOf(style, "Bottom");
+    return {
+      x: rect.x + insetOf(style, "Left"),
+      y: rect.y + insetOf(style, "Top"),
+      width: Math.max(0, rect.width - horizontalInset),
+      height: Math.max(0, rect.height - verticalInset),
+    };
+  };
+  const controlRecordOf = (element) => {
+    if (!FORM_CONTROL_TAGS.includes(element.localName)) return null;
+    const contentRect = contentRectOf(element);
+    if (!hasBox(contentRect)) return null;
+    return {
+      tag: "#control",
+      id: "",
+      classes: [],
+      name: "",
+      text: "",
+      outOfFlow: false,
+      box: boxOfRect(contentRect),
       children: [],
     };
   };
@@ -109,8 +152,13 @@ export const readTreeInPage = () => {
     const pseudoRecord = pseudoRecordOf(element, pseudo);
     if (pseudoRecord) record.children.push(pseudoRecord);
   };
+  const recordControl = (element, record) => {
+    const controlRecord = controlRecordOf(element);
+    if (controlRecord) record.children.push(controlRecord);
+  };
   const recordContentOf = (element, record) => {
     recordPseudoElement(element, "::before", record);
+    recordControl(element, record);
     recordChildNodes(element, record);
     recordPseudoElement(element, "::after", record);
   };

@@ -11,7 +11,10 @@ export interface LayoutBox {
 }
 
 export interface LayoutNode {
-  /** An element's tag, "#text" for a text node, "::before" or "::after" for generated content. */
+  /**
+   * An element's tag, "#text" for a text node, "::before" or "::after" for generated content,
+   * "#control" for the content box of an input, a textarea or a select.
+   */
   tag: string;
   id: string;
   classes: string[];
@@ -19,6 +22,8 @@ export interface LayoutNode {
   name: string;
   /** The element's own text nodes joined, trimmed, runs of white space made one space. */
   text: string;
+  /** True when the computed position is absolute or fixed. */
+  outOfFlow: boolean;
   box: LayoutBox;
   children: LayoutNode[];
 }
@@ -51,7 +56,14 @@ export interface EntryComparison {
 
 export declare const LAYOUT_TOLERANCE_PX: 1;
 
-/** `allowances` holds null where an entry of the file does not apply to this page and size. */
+/** Thrown by compareEntry for an allowance that would excuse the whole page. */
+export declare class AllowanceRefusal extends Error {}
+
+/**
+ * `allowances` holds null where an entry of the file does not apply to this page and size. Throws an
+ * AllowanceRefusal for a class or an id alone that the body of either tree carries, and a plain Error
+ * when the rules end a chain at an element that did not change.
+ */
 export declare function compareEntry(
   before: LayoutNode,
   after: LayoutNode,

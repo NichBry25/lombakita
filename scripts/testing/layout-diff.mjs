@@ -5,8 +5,10 @@
  * Elements are matched as trees, never by path, because an added or removed element shifts every
  * path after it. A changed element is reported at its origin. One that only follows another is
  * counted under that origin: carried by its parent, pushed by a sibling that stood in front of it,
- * stretched by its parent's width, or grown because of what is inside it. An element whose change
- * none of those explain is an origin itself, so nothing that changed is left out of the count.
+ * stretched by the width of a parent that changed, or grown because of what is inside it. An element
+ * whose change none of those explain is an origin itself, so nothing that changed is left out of the
+ * count. An element never follows one that did not change, and when the rules would end a chain at
+ * one, compareEntry throws instead of dropping the change.
  */
 
 export const LAYOUT_TOLERANCE_PX = 1;
@@ -18,8 +20,12 @@ const PLACE_TEXT_LENGTH = 40;
 const PLACE_ANCESTOR_COUNT = 3;
 const ALLOWANCE_KEYS = ["pages", "size", "element", "reason"];
 const ALLOWANCE_SIZES = ["1440x900", "390x844", "both"];
-const PAGE_WIDE_TAGS = ["body", "html", "main", "div", "section"];
+const PAGE_TAGS = ["body", "html"];
+const PAGE_WIDE_BARE_TAGS = ["main", "div", "section"];
 const SELECTOR_SHAPE = /^(?:([a-z][a-z0-9-]*)|#([A-Za-z_][\w-]*))?((?:\.[A-Za-z_-][\w-]*)*)$/;
+
+/** Thrown by compareEntry for an allowance that would excuse the whole page. */
+export class AllowanceRefusal extends Error {}
 
 const exceedsTolerance = (difference) =>
   Math.abs(difference) > LAYOUT_TOLERANCE_PX + ROUNDING_SLACK;
@@ -63,8 +69,11 @@ const pagesFault = (pages) => {
   }
 };
 
-const isAsWideAsPage = (selector) =>
-  selector.id === null && selector.classes.length === 0 && PAGE_WIDE_TAGS.includes(selector.tag);
+const isAsWideAsPage = (selector) => {
+  if (PAGE_TAGS.includes(selector.tag)) return true;
+  const hasNoIdOrClass = selector.id === null && selector.classes.length === 0;
+  return hasNoIdOrClass && PAGE_WIDE_BARE_TAGS.includes(selector.tag);
+};
 
 const elementFault = (element) => {
   const selector = typeof element === "string" ? parseElementSelector(element) : null;
@@ -297,19 +306,24 @@ const leadEdgeOf = (pair, direction, side) => {
   return direction.end(lead[side].box);
 };
 
-// An added or removed sibling explains a push only when the gap in front of the pair is the same
-// in both trees, so a pair that moved further than the sibling is tall is not credited to it.
+const gapInOtherTree = (pair, direction, otherSide) =>
+  direction.start(pair[otherSide].box) - leadEdgeOf(pair, direction, otherSide);
+
+// An added or removed sibling explains a push only when the gap between it and the pair is the same
+// as the gap in front of the pair in the other tree, and the sibling does not stand further from its
+// lead than that gap, so a pair that moved further than the sibling is tall is not credited to it.
 const isPushedByAddedOrRemovedSibling = (pair, sibling, direction) => {
   if (!movesAcrossLikeItsParent(pair, direction)) return false;
-  const siblingSide = sibling.kind === "added" ? "after" : "before";
-  const otherSide = siblingSide === "after" ? "before" : "after";
+  const [holdingSide, otherSide] =
+    sibling.kind === "added" ? ["after", "before"] : ["before", "after"];
   const siblingEnd = direction.end(sibling.node.box);
-  const pairStart = direction.start(pair[siblingSide].box);
+  const pairStart = direction.start(pair[holdingSide].box);
   if (!isNoLaterThan(siblingEnd, pairStart)) return false;
-  const gapBesideSibling = pairStart - siblingEnd;
-  const otherPairStart = direction.start(pair[otherSide].box);
-  const gapInOtherTree = otherPairStart - leadEdgeOf(pair, direction, otherSide);
-  return equalWithinTolerance(gapBesideSibling, gapInOtherTree);
+  const otherGap = gapInOtherTree(pair, direction, otherSide);
+  if (!equalWithinTolerance(pairStart - siblingEnd, otherGap)) return false;
+  const gapInFrontOfSibling =
+    direction.start(sibling.node.box) - leadEdgeOf(pair, direction, holdingSide);
+  return isNoLaterThan(gapInFrontOfSibling, otherGap);
 };
 
 const isPushedBy = (pair, sibling, direction) =>
@@ -335,37 +349,55 @@ const hasExplainedPlace = (pair) =>
   keepsItsPlace(pair) || movesLikeItsParent(pair) || sourceOfPushedPlace(pair) !== null;
 
 // A pair whose width changed by as much as its parent's, at the parent's left edge, was stretched
-// by the parent.
+// by a parent that itself changed.
 const isStretched = (pair) =>
   pair.parent !== null &&
+  pair.parent.changed &&
   exceedsTolerance(pair.diff.width) &&
   equalWithinTolerance(pair.diff.width, pair.parent.diff.width) &&
   equalWithinTolerance(pair.diff.x, pair.parent.diff.x);
 
-// The space between an edge of the element and the nearest edge of its recorded children, on both
-// sides of one axis. Null when no child is recorded.
-const innerSpacesOf = (node, direction) => {
-  if (node.children.length === 0) return null;
-  const nearestStart = node.children.reduce(
-    (edge, child) => Math.min(edge, direction.start(child.box)),
-    Infinity,
-  );
-  const furthestEnd = node.children.reduce(
-    (edge, child) => Math.max(edge, direction.end(child.box)),
-    -Infinity,
-  );
+const isPseudoElement = (node) => node.tag === "::before" || node.tag === "::after";
+
+const nodeOnSide = (item, side) => {
+  if (item.kind === "pair") return item[side];
+  const holdingSide = item.kind === "added" ? "after" : "before";
+  return holdingSide === side ? item.node : null;
+};
+
+const nodesOf = (item) => (item.kind === "pair" ? [item.before, item.after] : [item.node]);
+
+// A pseudo element is only approximated and an out-of-flow child takes no room in its parent, and on
+// the width axis a child stretched by the parent only repeats the parent's width. None of them can
+// explain the size of the parent.
+const canExplainSizeOn = (child, direction) => {
+  if (nodesOf(child).some((node) => isPseudoElement(node) || node.outOfFlow)) return false;
+  return !(direction === HORIZONTAL && child.kind === "pair" && isStretched(child));
+};
+
+// The space between an edge of the element and the nearest edge of the children that can explain its
+// size, on both sides of one axis. Null when no such child is recorded on that side.
+const innerSpacesOf = (pair, direction, side) => {
+  const boxes = pair.children
+    .filter((child) => canExplainSizeOn(child, direction))
+    .map((child) => nodeOnSide(child, side)?.box)
+    .filter((childBox) => childBox !== undefined);
+  if (boxes.length === 0) return null;
+  const nearestStart = Math.min(...boxes.map(direction.start));
+  const furthestEnd = Math.max(...boxes.map(direction.end));
+  const ownBox = pair[side].box;
   return {
-    leading: nearestStart - direction.start(node.box),
-    trailing: direction.end(node.box) - furthestEnd,
+    leading: nearestStart - direction.start(ownBox),
+    trailing: direction.end(ownBox) - furthestEnd,
   };
 };
 
 // An element that got bigger is explained by its content only when neither inner space grew, and one
-// that got smaller only when neither shrank. With no recorded child on one side the content explains
-// nothing.
+// that got smaller only when neither shrank. With no child that can explain the size on one side the
+// content explains nothing.
 const innerSpacesFollowSize = (pair, direction) => {
-  const before = innerSpacesOf(pair.before, direction);
-  const after = innerSpacesOf(pair.after, direction);
+  const before = innerSpacesOf(pair, direction, "before");
+  const after = innerSpacesOf(pair, direction, "after");
   if (before === null || after === null) return false;
   const sizeSign = Math.sign(pair.diff[direction.size]);
   return ["leading", "trailing"].every((side) => {
@@ -377,10 +409,8 @@ const innerSpacesFollowSize = (pair, direction) => {
 const canCauseParentChange = (child) =>
   child.kind !== "pair" || (child.changed && !isCarried(child));
 
-// A child that was stretched by its parent never explains the parent's width.
 const isCauseOnAxis = (child, direction) =>
-  canCauseParentChange(child) &&
-  !(direction === HORIZONTAL && child.kind === "pair" && isStretched(child));
+  canCauseParentChange(child) && canExplainSizeOn(child, direction);
 
 const explainingChildOn = (pair, direction) => {
   if (!innerSpacesFollowSize(pair, direction)) return null;
@@ -538,6 +568,26 @@ const describeOrigin = (item, followerStats, selectors) => {
   };
 };
 
+const refuseUnchangedOrigins = (changedItems, originOf) => {
+  for (const item of changedItems) {
+    const origin = originOf.get(item);
+    if (isChangedItem(origin)) continue;
+    throw new Error(
+      `layout-diff: the origin of ${placeOf(item)} is ${placeOf(origin)}, which did not change`,
+    );
+  }
+};
+
+const refuseAllowancesCarriedByBody = (roots, selectors, allowances) => {
+  selectors.forEach((selector, index) => {
+    if (selector === null || selector.tag !== null) return;
+    if (!roots.some((root) => nodeMatchesSelector(root, selector))) return;
+    throw new AllowanceRefusal(
+      `allowance ${index}: element "${allowances[index].element}" is carried by the body of the page`,
+    );
+  });
+};
+
 const changedCountOf = (changedItems) =>
   changedItems.reduce((sum, item) => sum + (item.kind === "pair" ? 1 : countNodes(item.node)), 0);
 
@@ -549,8 +599,10 @@ export const compareEntry = (before, after, allowances = []) => {
   const root = buildPair(before, after, null, 0);
   const changedItems = itemsInOrder(root).filter(isChangedItem);
   const originOf = resolveOrigins(changedItems);
+  refuseUnchangedOrigins(changedItems, originOf);
   const followerStats = followerStatsOf(changedItems, originOf);
   const selectors = selectorsOf(allowances);
+  refuseAllowancesCarriedByBody([before, after], selectors, allowances);
   const origins = changedItems
     .filter((item) => originOf.get(item) === item)
     .map((item) => describeOrigin(item, followerStats, selectors));

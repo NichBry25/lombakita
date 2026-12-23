@@ -40,6 +40,7 @@ const node = (
   classes: [],
   name: "",
   text: "",
+  outOfFlow: false,
   box: nodeBox,
   children,
   ...extra,
@@ -192,6 +193,18 @@ describe("layout-measure compare", () => {
     expect(result.out).toContain('removed body > p "Second"');
     expect(result.out).toContain('added body > footer "Second"');
     expect(lastLineOf(result.out)).toContain("4 origins, 0 allowed, 4 findings");
+  });
+
+  it("refuses an allowance for a class that the body of the page carries", () => {
+    const page = pageWithButtonAt(10);
+    page.classes = ["min-h-full"];
+    const folder = writeCapture([entryOf("01-home", page)]);
+    const allowances = writeAllowances([
+      { pages: ".", size: "both", element: ".min-h-full", reason: "approved" },
+    ]);
+    const result = compare(folder, folder, allowances);
+    expect(result.status).toBe(REFUSED);
+    expect(result.err).toContain('allowance 0: element ".min-h-full"');
   });
 
   it("refuses captures of different pages", () => {

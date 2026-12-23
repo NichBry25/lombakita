@@ -255,8 +255,10 @@ node scripts/testing/layout-measure.mjs compare BEFORE AFTER [ALLOWANCES_FILE]
 gallery does; all without one) at 1440x900 and 390x844 in the light theme, with reduced motion. It
 records the box of `body` and of every visible descendant, in page coordinates, and writes one
 `<id>.json` per entry into `FOLDER`. Besides elements it records every text node that is not blank
-and the generated content of `::before` and `::after`. An element that is transparent or hidden is
-not recorded, so it is reported as removed. The HTTP status and the final path are kept per size.
+and the generated content of `::before` and `::after`, and gives an `input`, a `textarea` and a
+`select` a child `#control` with the box of their content, which is their own box without its
+borders and padding. Every record says whether its element is out of flow. An element that is
+transparent or hidden is not recorded, so it is reported as removed. The HTTP status and the final path are kept per size.
 Nothing else is written to `FOLDER`, so captures whose regular expressions share no entry can run
 at the same time into one folder. The run loop's state file goes to a temporary folder that the
 process removes when it ends. It is resumable: an entry whose file exists and holds no error is
@@ -266,9 +268,10 @@ captured again.
 
 `compare` reads two captures and reports where a layout change starts. A change is reported at its
 origin: an element that only follows another (carried by its parent, pushed by a sibling that stood
-in front of it, stretched by its parent's width, or grown because of what is inside it) is counted
-under that origin. An element whose change none of those explain is an origin itself, so every
-doubt is reported. The tolerance is 1 px and no option changes it. For each page and size with an
+in front of it, stretched by the width of a parent that changed, or grown because of what is inside
+it) is counted under that origin. A pseudo element, an out-of-flow child and, on the width axis, a
+stretched child never count as what explains the size of their parent. An element whose change
+none of those explain is an origin itself, so every doubt is reported. The tolerance is 1 px and no option changes it. For each page and size with an
 origin that is not excused it prints the element, its two boxes, its follower count and its largest
 follower shift. Under `allowed:` it prints every excused origin with its size difference, follower
 count, largest follower shift and the index of its allowance. A changed HTTP status or final path
@@ -287,6 +290,7 @@ Not measured:
 - the dark theme
 - hover, focus and open states that no gallery entry opens
 - the scroll position inside a scrolling box
+- the text a person typed or chose inside a form control, beyond the place of its content box
 
 | Code | Meaning |
 |---|---|
@@ -310,9 +314,11 @@ The allowances file is a JSON array. Each entry has exactly these keys:
 `pages` is a regular expression matched on the entry id or path. `size` is `1440x900`, `390x844` or
 `both`. `element` is a tag, an id, classes, or a tag or id with classes (`table.ui-table`, `#aksi`,
 `.page-card`); it excuses an origin when the origin or one of its ancestors matches, in the before
-tree or in the after tree. An element that is only the tag `body`, `html`, `main`, `div` or
-`section`, with no id and no class, is refused because it would excuse the whole page. `reason` is
-not empty. Anything else makes `compare` refuse with exit 2 and name the index of the entry.
+tree or in the after tree. An element whose tag is `body` or `html` is refused whatever classes it has, and so is an
+element that is only the tag `main`, `div` or `section`, with no id and no class, because each would
+excuse the whole page. So is a class or an id alone that the `body` of a compared page carries,
+which `compare` finds when it reads that page. `reason` is not empty. Anything else makes `compare`
+refuse with exit 2 and name the index of the entry.
 
 `api-matrix.mjs` deliberately runs its rate-limit assertion **last**, because it burns the per-IP
 `/identify` budget for the following 60 seconds. That also means **back-to-back runs need a ~70 s

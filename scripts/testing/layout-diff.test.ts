@@ -26,6 +26,7 @@ const node = (
   classes: [],
   name: "",
   text: "",
+  outOfFlow: false,
   box: nodeBox,
   children,
   ...extra,
@@ -357,6 +358,154 @@ describe("compareEntry follows and origins", () => {
   });
 });
 
+describe("compareEntry follows only what changed and counts only what can explain a size", () => {
+  const allowOnly = (element: string) =>
+    parseAllowances([{ pages: ".", size: "both", element, reason: "approved" }]);
+
+  it("does not let a box follow a parent that stayed within the tolerance", () => {
+    const boxInBox = (parentWidth: number, childWidth: number) =>
+      node("body", box(0, 0, 400, 400), [
+        node("div", box(0, 0, parentWidth, 40), [node("div", box(0, 0, childWidth, 20))]),
+      ]);
+    const result = compareEntry(boxInBox(300, 300), boxInBox(300.9, 301.8));
+    expect(result.changedCount).toBe(1);
+    expect(result.origins).toHaveLength(1);
+    expect(result.origins[0]?.place).toBe("body > div > div");
+  });
+
+  it("reports a card that widened by more than the badge in it grew", () => {
+    const card = (cardWidth: number, badgeWidth: number) =>
+      node("body", box(0, 0, 1440, 600), [
+        node(
+          "section",
+          box(0, 0, cardWidth, 60),
+          [
+            node("h2", box(0, 0, cardWidth, 30), [], { text: "Title" }),
+            node("span", box(0, 30, badgeWidth, 20), [], { classes: ["badge"], text: "New" }),
+          ],
+          { classes: ["card"] },
+        ),
+      ]);
+    const { origins } = compareEntry(card(400, 40), card(700, 42), allowOnly(".badge"));
+    expect(origins.map((origin) => origin.place)).toEqual([
+      "body > section.card",
+      'body > section.card > span.badge "New"',
+    ]);
+    expect(origins.map((origin) => origin.allowedBy)).toEqual([null, 0]);
+  });
+
+  describe("a card whose top padding grew above an allowed button", () => {
+    const cardWith = (topPadding: number, leftOver: LayoutNode) =>
+      node("body", box(0, 0, 300, 600), [
+        node(
+          "section",
+          box(0, 0, 300, 48 + topPadding),
+          [node("button", box(16, topPadding, 100, 40)), leftOver],
+          { classes: ["card"] },
+        ),
+      ]);
+    const expectCardAndAllowedButton = (leftOver: LayoutNode) => {
+      const { origins } = compareEntry(
+        cardWith(8, leftOver),
+        cardWith(48, leftOver),
+        allowOnly("button"),
+      );
+      expect(origins.map((origin) => origin.place)).toEqual([
+        "body > section.card",
+        "body > section.card > button",
+      ]);
+      expect(origins.map((origin) => origin.allowedBy)).toEqual([null, 0]);
+    };
+
+    it("is reported when the card has an ::after", () => {
+      expectCardAndAllowedButton(node("::after", box(0, 0, 300, 0), [], { text: '""' }));
+    });
+
+    it("is reported when the card has an absolute mark at its top", () => {
+      expectCardAndAllowedButton(node("i", box(0, 0, 6, 6), [], { outOfFlow: true }));
+    });
+  });
+
+  it("reports a card that grew while only an out-of-flow child of it changed", () => {
+    const card = (cardHeight: number, markHeight: number) =>
+      node("body", box(0, 0, 300, 600), [
+        node("section", box(0, 0, 300, cardHeight), [
+          node("i", box(0, 0, 6, markHeight), [], { outOfFlow: true }),
+        ]),
+      ]);
+    const { origins } = compareEntry(card(100, 6), card(140, 46));
+    expect(origins.map((origin) => origin.place)).toEqual(["body > section", "body > section > i"]);
+  });
+
+  describe("a paragraph that moved further than a badge with a large margin above it", () => {
+    const page = (children: LayoutNode[]) => node("div", box(0, 0, 400, 700), children);
+    const heading = node("h2", box(0, 0, 400, 40), [], { text: "Title" });
+    const farBadge = node("span", box(0, 440, 400, 10), [], { text: "New" });
+    const paragraphAt = (y: number) => node("p", box(0, y, 400, 100), [], { text: "Body" });
+
+    it("is reported when the badge is added", () => {
+      const { origins } = compareEntry(
+        page([heading, paragraphAt(40)]),
+        page([heading, farBadge, paragraphAt(450)]),
+      );
+      expect(origins.map((origin) => origin.kind)).toEqual(["added", "moved"]);
+    });
+
+    it("is reported when the badge is removed", () => {
+      const { origins } = compareEntry(
+        page([heading, farBadge, paragraphAt(450)]),
+        page([heading, paragraphAt(40)]),
+      );
+      expect(origins.map((origin) => origin.kind)).toEqual(["removed", "moved"]);
+    });
+  });
+
+  it("reports the content of a form control that moved inside an unchanged input", () => {
+    const input = (paddingLeft: number) =>
+      node("body", box(0, 0, 400, 100), [
+        node("input", box(10, 10, 300, 44), [
+          node("#control", box(10 + paddingLeft, 10, 300 - paddingLeft, 44)),
+        ]),
+      ]);
+    const { origins } = compareEntry(input(8), input(40));
+    expect(origins).toHaveLength(1);
+    expect(origins[0]?.place).toBe("body > input > #control");
+  });
+
+  it("reports a pseudo element that moved inside an unchanged element", () => {
+    const knob = (offset: number) =>
+      node("body", box(0, 0, 400, 100), [
+        node("span", box(0, 0, 60, 24), [node("::after", box(2 + offset, 2, 20, 20))]),
+      ]);
+    const { origins } = compareEntry(knob(0), knob(30));
+    expect(origins).toHaveLength(1);
+    expect(origins[0]?.place).toBe("body > span > ::after");
+  });
+
+  describe("an allowance for a class or an id that the body of the page carries", () => {
+    const page = (id: string, classes: string[]) =>
+      node("body", box(0, 0, 400, 400), [node("div", box(0, 0, 100, 40))], { id, classes });
+
+    it("is refused when the body carries the class in the before tree", () => {
+      expect(() =>
+        compareEntry(page("", ["min-h-full"]), page("", []), allowOnly(".min-h-full")),
+      ).toThrow('allowance 0: element ".min-h-full"');
+    });
+
+    it("is refused when the body carries the id in the after tree", () => {
+      expect(() => compareEntry(page("", []), page("top", []), allowOnly("#top"))).toThrow(
+        'allowance 0: element "#top"',
+      );
+    });
+
+    it("is kept when the body carries neither", () => {
+      expect(() =>
+        compareEntry(page("", ["min-h-full"]), page("", ["min-h-full"]), allowOnly(".card")),
+      ).not.toThrow();
+    });
+  });
+});
+
 describe("parseAllowances", () => {
   const valid = { pages: "^01-", size: "both", element: "#aksi", reason: "approved" };
 
@@ -375,6 +524,14 @@ describe("parseAllowances", () => {
     }
     expect(() => parseAllowances([{ ...valid, element: "div.card" }])).not.toThrow();
     expect(() => parseAllowances([{ ...valid, element: "#hero" }])).not.toThrow();
+  });
+
+  it("refuses an allowance for body or html whatever classes it has", () => {
+    for (const element of ["body.min-h-full", "html.dark", "body#top"]) {
+      expect(() => parseAllowances([valid, { ...valid, element }])).toThrow(
+        new RegExp(`allowance 1: element "${element}"`),
+      );
+    }
   });
 
   it("refuses an allowance it cannot classify", () => {
