@@ -79,7 +79,7 @@ describe("InstitutionCompetitionsShell row action", () => {
 
     const badge = await screen.findByText("Diperiksa");
     expect(badge.classList.contains("status-badge")).toBe(true);
-    expect(badge.getAttribute("data-status")).toBe("closing");
+    expect(badge.getAttribute("data-status")).toBe("awaiting");
     expect(screen.queryByText("Terbit")).toBeNull();
     expect(screen.getByRole("link", { name: "Peserta" })).toBeTruthy();
   });
