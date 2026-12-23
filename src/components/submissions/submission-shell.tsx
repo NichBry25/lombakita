@@ -46,7 +46,7 @@ const SUBMISSION_MAX_MEGABYTES = SUBMISSION_MAX_BYTES / (1024 * 1024);
 
 const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  submission_invalid_payload: "Data berkas tidak lengkap. Pilih berkas lagi lalu unggah ulang.",
+  submission_invalid_payload: "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
   submission_invalid_file_key:
     "Unggahan tidak cocok dengan pendaftaran ini. Muat ulang halaman lalu unggah ulang.",
   submission_registration_not_found: "Pendaftaran tidak ditemukan.",
@@ -287,7 +287,7 @@ export const SubmissionShell = ({
           variant="primary"
           size="md"
         >
-          Unggah
+          Kirim
         </Button>
       )}
     </div>
@@ -388,7 +388,7 @@ export const SubmissionShell = ({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih
+              Unggah
             </Button>
           </div>
           <input

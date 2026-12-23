@@ -61,14 +61,14 @@ describe("the submission shell while the competition is under staff review", () 
 
     expect(screen.getByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeTruthy();
     expect(screen.getByText("karya.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
   });
 
   it("offers the upload step when uploads are not paused", () => {
     renderShell({ uploadsPaused: false });
 
     expect(screen.queryByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE)).toBeNull();
-    expect(screen.getByRole("button", { name: "Unggah" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim" })).toBeTruthy();
   });
 
   it("names an upload refused because the competition is under review", async () => {
@@ -87,7 +87,7 @@ describe("the submission shell while the competition is under staff review", () 
     const file = new File(["%PDF-1.4"], "karya-baru.pdf", { type: "application/pdf" });
 
     fireEvent.change(fileInput, { target: { files: [file] } });
-    fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
 
     const refusal = await screen.findByText(UPLOADS_PAUSED_FOR_REVIEW_MESSAGE);
     expect(refusal.closest("[data-toast-type]")?.getAttribute("data-toast-type")).toBe("error");
@@ -124,7 +124,7 @@ describe("the submission shell once the entry window is closed", () => {
 
     expect(screen.getByText(ENTRY_LOCKED_MESSAGE)).toBeTruthy();
     expect(screen.getByText("karya.pdf")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kirim" })).toBeNull();
   });
 
   it("keeps the plain closed text when there is no entry", () => {

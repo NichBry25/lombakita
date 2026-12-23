@@ -164,7 +164,7 @@ export function ReadingSourceFields({
           disabled={isReading}
           onClick={() => documentInputRef.current?.click()}
         >
-          Pilih
+          Unggah
         </Button>
         {documentFile ? (
           <>

@@ -59,7 +59,7 @@ const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
   document_uploads_closed: UPLOADS_CLOSED_AT_START_MESSAGE,
   document_registration_cancelled: "Pendaftaran ini sudah dibatalkan.",
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  document_request_invalid_value: "Data berkas tidak lengkap. Pilih berkas lagi lalu unggah ulang.",
+  document_request_invalid_value: "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
   document_request_file_type_not_allowed: "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.",
   document_request_file_invalid: "Berkas ditolak saat verifikasi. Coba berkas lain.",
   document_request_file_too_large: "Ukuran berkas melebihi batas 10 MB.",
@@ -503,7 +503,7 @@ function DocumentRequestRows({
                       onClick={() => fileInputRef.current?.click()}
                       leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
                     >
-                      Pilih
+                      Unggah
                     </Button>
                     <Button
                       type="button"
@@ -512,7 +512,7 @@ function DocumentRequestRows({
                       loading={uploadBusy}
                       onClick={() => void uploadFile()}
                     >
-                      Unggah
+                      Kirim
                     </Button>
                   </div>
                   <input

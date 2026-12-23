@@ -942,7 +942,7 @@ describe("the Isian AI control", () => {
     expect(hint.closest(".record-actions")).not.toBeNull();
   });
 
-  it("ends the control with Isian AI after the Pilih button and the website field, in the primary variant", () => {
+  it("ends the control with Isian AI after the Unggah button and the website field, in the primary variant", () => {
     renderForm();
 
     const control = document.querySelector(".repost-reading-control") as HTMLElement;
@@ -950,7 +950,7 @@ describe("the Isian AI control", () => {
       control.querySelectorAll('.ui-button, input[type="url"]'),
     ).map((element) => (element.tagName === "INPUT" ? "url" : (element.textContent ?? "").trim()));
 
-    expect(controlsInOrder).toEqual(["Pilih", "url", READ_BUTTON_NAME]);
+    expect(controlsInOrder).toEqual(["Unggah", "url", READ_BUTTON_NAME]);
     expect(readButton().getAttribute("data-variant")).toBe("primary");
   });
 

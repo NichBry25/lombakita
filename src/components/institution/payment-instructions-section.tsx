@@ -386,11 +386,11 @@ export function PaymentInstructionsSection({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih
+              Unggah
             </Button>
             <span className="form-help">
               {form.qrisR2Key
-                ? "QRIS tersimpan. Pilih berkas baru untuk menggantinya."
+                ? "QRIS tersimpan. Unggah berkas baru untuk menggantinya."
                 : "Belum ada QRIS."}
             </span>
             {showsSavedQris ? (
