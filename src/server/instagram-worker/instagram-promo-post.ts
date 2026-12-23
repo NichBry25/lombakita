@@ -14,8 +14,6 @@ import {
 import type { Database } from "@/server/db/client";
 import {
   downloadInstagramImage,
-  fetchRecentInstagramMedia,
-  InstagramGraphError,
   type DownloadedImage,
   type InstagramGraphCredentials,
   type InstagramMedia,
@@ -26,21 +24,19 @@ import {
   type DuplicateSubject,
 } from "@/server/instagram-worker/instagram-duplicate-check";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
-import { chooseOrganiserPost } from "@/server/instagram-worker/instagram-organiser-poster";
 import {
-  needsPosterReading,
   latestCloseOf,
   skipReasonOf,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
+  isPromoLink,
+  isPromoName,
   organiserHandleOf,
+  watermarkAccountOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import {
-  buildWorkerReviewNotes,
-  type OrganiserPosterState,
-} from "@/server/instagram-worker/instagram-review-notes";
+import { buildWorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
 import {
   claimInstagramPost,
   finishInstagramPost,
@@ -57,10 +53,10 @@ import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { findRepostLinkHolderId } from "@/server/reposts/repost-link-guard";
 import type { CheckedRepostReading } from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
-import { readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
+import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
 import {
+  clearWorkerMissingImages,
   createStaffRepostDraft,
-  replaceWorkerReviewNotes,
   type WorkerDraftColumns,
 } from "@/server/reposts/repost-staff-service";
 import { putObject } from "@/server/storage/r2.client";
@@ -72,6 +68,7 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_PAYMENT_REQUIRED = 402;
 const HTTP_FORBIDDEN = 403;
+const NOTHING_TO_READ_CODE = "repost_reading_nothing_to_read";
 
 export type PromoPostContext = {
   db: Database;
@@ -105,7 +102,12 @@ type PostRun = {
   modelCallsSent: number;
 };
 
-type PostReading = { answer: unknown; reading: CheckedRepostReading };
+type PostReading = {
+  answer: unknown;
+  reading: CheckedRepostReading;
+  // The downloaded images whose blocks the reading saw, in slide order.
+  sentImages: DownloadedImage[];
+};
 
 type ReadStep = { kind: "read"; value: PostReading } | { kind: "ended"; result: PromoPostResult };
 
@@ -115,7 +117,7 @@ type PostKeys = DuplicateSubject;
 
 type FinishDetails = Omit<SeenPostFinish, "modelCalls">;
 
-type SkippedOutcome = "carousel" | "video" | "no_title" | "closed" | "school_only";
+type SkippedOutcome = "video" | "watermark" | "no_title" | "closed" | "school_only";
 
 const isTooOld = (post: InstagramMedia, now: Date): boolean =>
   post.timestamp.getTime() < now.getTime() - PROMO_POST_MAX_AGE_DAYS * DAY_MS;
@@ -150,10 +152,15 @@ const finishAsDuplicate = (
 ): Promise<PromoPostResult> =>
   finishPost(run, { outcome: "duplicate", draftId: null, duplicateOfId, ...keys });
 
-const unreadableMediaOutcomeOf = (post: InstagramMedia): "carousel" | "video" | null => {
-  if (post.mediaType === "IMAGE") return null;
-  return post.mediaType === "CAROUSEL_ALBUM" ? "carousel" : "video";
+// A carousel whose answer carried no children list at all is not a video: it is read again later.
+const isUnreadableMedia = (post: InstagramMedia): boolean => {
+  if (post.mediaType === "IMAGE") return false;
+  if (post.mediaType !== "CAROUSEL_ALBUM") return true;
+  return post.hasChildrenList && post.imageUrls.length === 0;
 };
+
+const isCarouselWithoutChildrenList = (post: InstagramMedia): boolean =>
+  post.mediaType === "CAROUSEL_ALBUM" && !post.hasChildrenList;
 
 const runStopReasonOf = (error: RepostError): RunStopReason | null => {
   if (error instanceof ReadingServiceFailure) {
@@ -176,113 +183,62 @@ const endAfterRefusedReading = async (run: PostRun, error: RepostError): Promise
     await markReadingFailed(run, spendsAttemptOnStop(error));
     return endedWith({ kind: "run_stopped", reason });
   }
-  run.modelCallsSent += 1;
+  if (error.code !== NOTHING_TO_READ_CODE) run.modelCallsSent += 1;
   await markReadingFailed(run, true);
   return endedWith({ kind: "recorded", outcome: "reading_failed", draftId: null });
 };
 
-const askReader = async (run: PostRun, posterBytes: Uint8Array | null): Promise<ReadStep> => {
+const endAtCeiling = async (run: PostRun): Promise<ReadStep> => {
+  await releaseInstagramPostClaim(run.context.db, run.post.id);
+  return endedWith({ kind: "cap_reached" });
+};
+
+// Counts the one request just before it is sent. At the day's ceiling the reading throws
+// ReadingCapReached and the claim is given back, so the post is read again on a later day.
+const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadStep> => {
   const { post, account, context } = run;
-  const input = { postId: post.id, account, caption: post.caption, posterBytes };
+  const { db, now } = context;
+  const input = {
+    postId: post.id,
+    account,
+    caption: post.caption,
+    imageBytes: images.map((image) => image.bytes),
+    reserveCall: () => reserveWorkerModelCall(db, now),
+  };
   try {
-    const read = await readPromoPostInMemory(input, context.now);
+    const read = await readPromoPostInMemory(input, now);
     run.modelCallsSent += 1;
-    return { kind: "read", value: { answer: read.answer, reading: read.reading } };
+    const sentImages = read.sentImageIndexes.flatMap((index) => images[index] ?? []);
+    return { kind: "read", value: { answer: read.answer, reading: read.reading, sentImages } };
   } catch (error) {
+    if (error instanceof ReadingCapReached) return endAtCeiling(run);
     if (!(error instanceof RepostError)) throw error;
     return endAfterRefusedReading(run, error);
   }
 };
 
-// Counts the next request before it is sent. At the day's ceiling it gives the claim back, so the
-// post is read again on a later day.
-const stopAtCeiling = async (run: PostRun): Promise<ReadStep | null> => {
-  const { db, now } = run.context;
-  const reserved = await reserveWorkerModelCall(db, now);
-  if (reserved) return null;
-  await releaseInstagramPostClaim(db, run.post.id);
-  return endedWith({ kind: "cap_reached" });
-};
-
-const readCaptionOnly = async (run: PostRun): Promise<ReadStep> => {
-  const stopped = await stopAtCeiling(run);
-  if (stopped !== null) return stopped;
-  return askReader(run, null);
-};
-
-const readCaptionWithPoster = async (run: PostRun, posterBytes: Uint8Array): Promise<ReadStep> => {
-  const stopped = await stopAtCeiling(run);
-  if (stopped !== null) return stopped;
-  return askReader(run, posterBytes);
-};
-
-// The promo image is held in memory for one reading and never stored.
-const downloadPromoImage = async (post: InstagramMedia): Promise<DownloadedImage | null> => {
-  if (post.mediaUrl === null) return null;
-  return downloadInstagramImage(post.mediaUrl);
-};
-
-// With no caption the image is the whole post, so a failed download is retried on a later run as
-// a failed reading is, up to the post's last try.
-const endAfterMissingImage = async (run: PostRun): Promise<ReadStep> => {
-  await markReadingFailed(run, true);
-  return endedWith({ kind: "recorded", outcome: "reading_failed", draftId: null });
-};
-
-const readWithPromoPoster = async (
-  run: PostRun,
-  captionReading: PostReading | null,
-): Promise<ReadStep> => {
-  const image = await downloadPromoImage(run.post);
-  if (image !== null) return readCaptionWithPoster(run, image.bytes);
-  if (captionReading !== null) return { kind: "read", value: captionReading };
-  return endAfterMissingImage(run);
-};
-
-// The caption is read first. The poster is read as well only when the caption lacks what a draft
-// needs, and its reading replaces the caption's.
-const readPost = async (run: PostRun): Promise<ReadStep> => {
-  if (run.post.caption === "") return readWithPromoPoster(run, null);
-  const captionStep = await readCaptionOnly(run);
-  if (captionStep.kind === "ended") return captionStep;
-  if (!needsPosterReading(captionStep.value.reading)) return captionStep;
-  return readWithPromoPoster(run, captionStep.value);
-};
-
-type OrganiserSource = { handle: string; post: InstagramMedia; image: DownloadedImage | null };
-
-type OrganiserLookup =
-  | { kind: "token_refused" }
-  | { kind: "looked_up"; source: OrganiserSource | null };
-
-type OrganiserFeed = { kind: "feed"; media: InstagramMedia[] } | { kind: "token_refused" };
-
-const fetchOrganiserFeed = async (
-  handle: string,
-  credentials: InstagramGraphCredentials,
-): Promise<OrganiserFeed> => {
-  try {
-    return { kind: "feed", media: await fetchRecentInstagramMedia(handle, credentials) };
-  } catch (error) {
-    const isTokenRefused = error instanceof InstagramGraphError && error.kind === "token_refused";
-    if (isTokenRefused) return { kind: "token_refused" };
-    return { kind: "feed", media: [] };
+// The promo images are held in memory for one reading. A slide that fails to download is left out.
+const downloadSlides = async (post: InstagramMedia): Promise<DownloadedImage[]> => {
+  const downloaded: DownloadedImage[] = [];
+  for (const link of post.imageUrls) {
+    const image = await downloadInstagramImage(link);
+    if (image !== null) downloaded.push(image);
   }
+  return downloaded;
 };
 
-const lookUpOrganiserPost = async (
-  run: PostRun,
-  answer: unknown,
-  judulKey: string,
-): Promise<OrganiserLookup> => {
-  const handle = organiserHandleOf(answer);
-  if (handle === null) return { kind: "looked_up", source: null };
-  const feed = await fetchOrganiserFeed(handle, run.context.credentials);
-  if (feed.kind === "token_refused") return feed;
-  const post = chooseOrganiserPost(feed.media, judulKey, run.post.timestamp);
-  if (post === null) return { kind: "looked_up", source: null };
-  const image = post.mediaUrl === null ? null : await downloadInstagramImage(post.mediaUrl);
-  return { kind: "looked_up", source: { handle, post, image } };
+// A passing CDN failure is retried on a later run, up to the post's last try. No request was made.
+const endAfterFailedReadingWithoutCall = async (run: PostRun): Promise<PromoPostResult> => {
+  await markReadingFailed(run, true);
+  return { kind: "recorded", outcome: "reading_failed", draftId: null };
+};
+
+const readPost = async (run: PostRun): Promise<ReadStep> => {
+  const images = await downloadSlides(run.post);
+  if (run.post.imageUrls.length > 0 && images.length === 0) {
+    return endedWith(await endAfterFailedReadingWithoutCall(run));
+  }
+  return askReader(run, images);
 };
 
 const keysOf = (proposal: RepostInput): PostKeys => ({
@@ -291,43 +247,51 @@ const keysOf = (proposal: RepostInput): PostKeys => ({
   latestCloseAt: latestCloseOf(proposal),
 });
 
-// Only an organiser post that was read names the source. The reading's own source account is the
-// promo account, so it never reaches the draft.
-const withInstagramSource = (base: RepostInput, source: OrganiserSource | null): RepostInput => {
-  const input: RepostInput = { ...base, sourcePlatform: "instagram" };
-  delete input.sourceAccount;
-  if (source === null) return input;
-  input.sourceAccount = `@${source.handle}`;
-  if (source.post.permalink !== null) input.originalPostUrl = source.post.permalink;
+const PROMO_LINK_FIELDS = ["registrationUrl", "guidebookUrl", "organizerWebsiteUrl"] as const;
+
+// A promo account or a promo link in these fields would show the promo account as the listing's own.
+const withoutPromoDetails = (base: RepostInput): RepostInput => {
+  const input: RepostInput = { ...base };
+  for (const field of PROMO_LINK_FIELDS) {
+    const link = input[field];
+    if (typeof link === "string" && isPromoLink(link)) delete input[field];
+  }
+  const { organizerDisplayName } = input;
+  if (typeof organizerDisplayName === "string" && isPromoName(organizerDisplayName)) {
+    delete input.organizerDisplayName;
+  }
+  if (input.contacts !== undefined) {
+    input.contacts = input.contacts.filter((contact) => !isPromoName(contact.name));
+  }
   return input;
 };
+
+// Only the organiser the post prints names the source. The reading's own source account is the
+// promo account, and the worker never sets a post link, so neither reaches the draft.
+const withInstagramSource = (base: RepostInput, organiserHandle: string | null): RepostInput => {
+  const input: RepostInput = { ...base, sourcePlatform: "instagram" };
+  delete input.sourceAccount;
+  delete input.originalPostUrl;
+  if (organiserHandle !== null) input.sourceAccount = `@${organiserHandle}`;
+  return input;
+};
+
+const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput =>
+  withInstagramSource(withoutPromoDetails(base), organiserHandle);
 
 type DraftPlan = {
   reading: CheckedRepostReading;
   withPosterDefaults: RepostInput;
-  source: OrganiserSource | null;
+  organiserHandle: string | null;
+  images: DownloadedImage[];
   possibleDuplicateOfId: string | null;
 };
 
-const posterStateOf = (run: PostRun, source: OrganiserSource | null): OrganiserPosterState => {
-  if (source === null) return { kind: "no_organiser", promoPermalink: run.post.permalink };
-  if (source.image === null) return { kind: "organiser_without_image" };
-  return { kind: "organiser_image", handle: source.handle, postedAt: source.post.timestamp };
-};
-
-const workerColumnsOf = (
-  run: PostRun,
-  plan: DraftPlan,
-  input: RepostInput,
-): WorkerDraftColumns => ({
+const workerColumnsOf = (plan: DraftPlan, input: RepostInput): WorkerDraftColumns => ({
   repostOrigin: "instagram_worker",
   possibleDuplicateOfId: plan.possibleDuplicateOfId,
-  workerReviewNotes: buildWorkerReviewNotes(
-    input,
-    plan.reading.checks,
-    posterStateOf(run, plan.source),
-  ),
-  organizerInstagramHandle: plan.source === null ? null : plan.source.handle,
+  workerReviewNotes: buildWorkerReviewNotes(input, plan.reading.checks),
+  organizerInstagramHandle: plan.organiserHandle,
 });
 
 type DraftTry =
@@ -340,7 +304,7 @@ const tryInsertDraft = async (
   input: RepostInput,
 ): Promise<DraftTry> => {
   const { db, now } = run.context;
-  const workerColumns = workerColumnsOf(run, plan, input);
+  const workerColumns = workerColumnsOf(plan, input);
   try {
     const draft = await createStaffRepostDraft(
       INSTAGRAM_WORKER_USER_ID,
@@ -366,11 +330,11 @@ const createWorkerDraft = async (run: PostRun, plan: DraftPlan): Promise<DraftTr
   const first = await tryInsertDraft(
     run,
     plan,
-    withInstagramSource(plan.withPosterDefaults, plan.source),
+    workerDraftInputOf(plan.withPosterDefaults, plan.organiserHandle),
   );
   if (first.kind === "made") return first;
   if (!isInvalidValueFromPosterDefaults(first.error, plan)) return first;
-  return tryInsertDraft(run, plan, withInstagramSource(plan.reading.proposal, plan.source));
+  return tryInsertDraft(run, plan, workerDraftInputOf(plan.reading.proposal, plan.organiserHandle));
 };
 
 const linkKeyOf = (link: string | null | undefined): string | null =>
@@ -405,7 +369,7 @@ const endAfterRefusedDraft = async (
   return { kind: "recorded", outcome: "reading_failed", draftId: null };
 };
 
-const attachOrganiserPoster = async (
+const attachPromoImage = async (
   run: PostRun,
   draftId: string,
   image: DownloadedImage,
@@ -434,32 +398,46 @@ const attachOrganiserPoster = async (
 
 const draftOutcomeOf = (
   possibleDuplicateOfId: string | null,
-  hasImage: boolean,
-): "borderline_draft" | "draft_created" | "no_image_draft" => {
+  missingFields: string[] | null,
+): "borderline_draft" | "below_bar_draft" | "draft_created" => {
   if (possibleDuplicateOfId !== null) return "borderline_draft";
-  return hasImage ? "draft_created" : "no_image_draft";
+  return missingFields === null ? "draft_created" : "below_bar_draft";
 };
 
-// The notes were written with the draft, before the attach, so a poster that did not attach would
-// leave them naming a poster the draft does not have.
-const notePosterNotAttached = async (
+const missingKeysOf = (stored: unknown): string[] | null =>
+  Array.isArray(stored) ? stored.filter((key) => typeof key === "string") : null;
+
+// A draft staff deleted meanwhile keeps the list the insert wrote, which still holds "images".
+const clearMissingImagesKey = async (
   run: PostRun,
-  plan: DraftPlan,
-  made: Extract<DraftTry, { kind: "made" }>,
-): Promise<void> => {
-  const notes = buildWorkerReviewNotes(made.input, plan.reading.checks, {
-    kind: "organiser_without_image",
-  });
+  draftId: string,
+  current: string[] | null,
+): Promise<string[] | null> => {
   try {
-    await replaceWorkerReviewNotes(INSTAGRAM_WORKER_USER_ID, made.draft.id, notes, run.context.db);
+    return await clearWorkerMissingImages(INSTAGRAM_WORKER_USER_ID, draftId, run.context.db);
   } catch (error) {
-    const errorName = error instanceof Error ? error.name : "unknown";
-    logger.warn("instagram.worker.review-notes-replace-failed", {
-      postId: run.post.id,
-      draftId: made.draft.id,
-      error: errorName,
-    });
+    if (!(error instanceof RepostError) || error.code !== "repost_not_found") throw error;
+    logger.warn("instagram.worker.missing-images-clear-failed", { postId: run.post.id, draftId });
+    return current;
   }
+};
+
+// Returns the draft's missing fields after the attaches. The first image that attaches takes
+// "images" off the list, so a crash before it leaves the draft among the incomplete ones.
+const attachPromoImages = async (
+  run: PostRun,
+  draft: RepostRow,
+  images: DownloadedImage[],
+): Promise<string[] | null> => {
+  let missingFields = missingKeysOf(draft.workerMissingFields);
+  let hasAttached = false;
+  for (const image of images) {
+    const isAttached = await attachPromoImage(run, draft.id, image);
+    if (!isAttached || hasAttached) continue;
+    hasAttached = true;
+    missingFields = await clearMissingImagesKey(run, draft.id, missingFields);
+  }
+  return missingFields;
 };
 
 const makeDraftAndFinish = async (
@@ -470,24 +448,19 @@ const makeDraftAndFinish = async (
   const attempt = await createWorkerDraft(run, plan);
   if (attempt.kind === "refused") return endAfterRefusedDraft(run, keys, attempt);
   const { draft } = attempt;
-  const image = plan.source === null ? null : plan.source.image;
-  const hasImage = image !== null && (await attachOrganiserPoster(run, draft.id, image));
-  if (image !== null && !hasImage) await notePosterNotAttached(run, plan, attempt);
+  const missingFields = await attachPromoImages(run, draft, plan.images);
   return finishPost(run, {
-    outcome: draftOutcomeOf(plan.possibleDuplicateOfId, hasImage),
+    outcome: draftOutcomeOf(plan.possibleDuplicateOfId, missingFields),
     draftId: draft.id,
     duplicateOfId: null,
     ...keys,
   });
 };
 
-const stopRunOnRefusedToken = async (run: PostRun): Promise<PromoPostResult> => {
-  await markReadingFailed(run, false);
-  return { kind: "run_stopped", reason: "token_refused" };
-};
-
 const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
   const { db, now } = run.context;
+  if (watermarkAccountOf(read.answer) !== null) return finishSkipped(run, "watermark");
+
   const withPosterDefaults = withPosterValuesAsDefault(read.reading);
   const skipReason = skipReasonOf(withPosterDefaults, now);
   if (skipReason !== null) return finishSkipped(run, skipReason);
@@ -496,21 +469,20 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   const duplicate = findDuplicateMatch(keys, await loadDuplicateTargets(db), now);
   if (duplicate?.kind === "clear") return finishAsDuplicate(run, keys, duplicate.targetId);
 
-  const organiser = await lookUpOrganiserPost(run, read.answer, keys.judulKey);
-  if (organiser.kind === "token_refused") return stopRunOnRefusedToken(run);
   const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
   const plan = {
     reading: read.reading,
     withPosterDefaults,
-    source: organiser.source,
+    organiserHandle: organiserHandleOf(read.answer),
+    images: read.sentImages,
     possibleDuplicateOfId,
   };
   return makeDraftAndFinish(run, keys, plan);
 };
 
 const endClaimedPost = async (run: PostRun): Promise<PromoPostResult> => {
-  const unreadableMedia = unreadableMediaOutcomeOf(run.post);
-  if (unreadableMedia !== null) return finishSkipped(run, unreadableMedia);
+  if (isCarouselWithoutChildrenList(run.post)) return endAfterFailedReadingWithoutCall(run);
+  if (isUnreadableMedia(run.post)) return finishSkipped(run, "video");
   const step = await readPost(run);
   if (step.kind === "ended") return step.result;
   return endReadPost(run, step.value);

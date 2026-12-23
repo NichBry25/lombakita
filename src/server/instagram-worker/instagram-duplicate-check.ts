@@ -198,6 +198,7 @@ const competitionTargetsOf = (rows: readonly CompetitionTargetRow[]): DuplicateT
 const SEEN_OUTCOMES_THAT_MADE_A_DRAFT = [
   "draft_created",
   "borderline_draft",
+  "below_bar_draft",
   "no_image_draft",
 ] as const;
 

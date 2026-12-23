@@ -353,6 +353,50 @@ describe.skipIf(skipWithoutDatabase)("instagram worker schema", () => {
     });
   });
 
+  it("takes the two new seen-post outcomes", async () => {
+    await inRollback(async (tx) => {
+      const watermark = await insertRow(tx, "instagram_seen_posts", {
+        post_id: "17900000000000300",
+        account: "infolomba",
+        outcome: "watermark",
+      });
+      const belowBar = await insertRow(tx, "instagram_seen_posts", {
+        post_id: "17900000000000301",
+        account: "infolomba",
+        outcome: "below_bar_draft",
+      });
+
+      expect(watermark.outcome).toBe("watermark");
+      expect(belowBar.outcome).toBe("below_bar_draft");
+    });
+  });
+
+  it("refuses missing fields on a listing the worker did not make", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+
+      const refusal = await refusalOf(tx, (nested) =>
+        insertRow(
+          nested,
+          "competitions",
+          draftRepost(institutionId, { worker_missing_fields: '["images"]' }),
+        ),
+      );
+      const accepted = await insertRow(
+        tx,
+        "competitions",
+        draftRepost(institutionId, {
+          repost_origin: "instagram_worker",
+          worker_missing_fields: '["images"]',
+        }),
+      );
+
+      expect(refusal.code).toBe(CHECK_VIOLATION);
+      expect(refusal.constraint).toBe("competitions_worker_missing_fields_worker_only_chk");
+      expect(accepted.worker_missing_fields).toEqual(["images"]);
+    });
+  });
+
   it("a seen post has no column for the caption", async () => {
     await inRollback(async (tx) => {
       const rows = await rowsOf(

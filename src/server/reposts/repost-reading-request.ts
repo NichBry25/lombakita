@@ -4,7 +4,9 @@ import { isBody } from "@/server/reposts/repost-body-readers";
 import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
 import { websiteAddressRefusedError } from "@/server/reposts/repost-reading-error";
+import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
+  READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
   READING_MAX_OUTPUT_TOKENS,
   READING_MODEL,
@@ -120,10 +122,45 @@ export const buildReadingParams = (
   output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
 });
 
-/** The worker's request: the reading request of a person, with thinking disabled. */
+const FOUR_FORMS = "in one of four forms";
+const CHECKS_CLOSING_SENTENCE = "Leave the array empty when there is nothing to list.";
+
+const promoHandlesText = (): string => {
+  const handles = PROMO_INSTAGRAM_ACCOUNTS.map((account) => `@${account}`);
+  const leading = handles.slice(0, -1).join(", ");
+  const [final = ""] = handles.slice(-1);
+  return `${leading} or ${final}`;
+};
+
+const workerChecksDescription = (): string => {
+  const watermarkForm =
+    "watermark | | | poster: @account, when a poster image shows the logo, watermark or handle of " +
+    `one of the Instagram accounts ${promoHandlesText()}. `;
+  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of five forms").replace(
+    CHECKS_CLOSING_SENTENCE,
+    `${watermarkForm}${CHECKS_CLOSING_SENTENCE}`,
+  );
+};
+
+const workerReadingSchema = () => ({
+  ...READING_SCHEMA,
+  properties: {
+    ...READING_SCHEMA.properties,
+    reading_checks: {
+      ...READING_SCHEMA.properties.reading_checks,
+      description: workerChecksDescription(),
+    },
+  },
+});
+
+/**
+ * The worker's request: the reading request of a person with thinking disabled, and a schema whose
+ * reading_checks also lists the watermark form. The shared schema is never changed.
+ */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
 ): Anthropic.MessageCreateParamsNonStreaming => ({
   ...buildReadingParams(inputs),
   thinking: { type: "disabled" },
+  output_config: { format: { type: "json_schema", schema: workerReadingSchema() } },
 });

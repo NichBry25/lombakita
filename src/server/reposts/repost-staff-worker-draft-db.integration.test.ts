@@ -13,8 +13,11 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { Database } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import type { RepostInput } from "@/server/reposts/repost-fields";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import {
+  clearWorkerMissingImages,
   countStaffRepostsAwaitingReview,
   createStaffRepostDraft,
   deleteStaffRepostDraft,
@@ -291,6 +294,96 @@ describe.skipIf(skipWithoutDatabase)("the staff page of a draft the Instagram wo
         checks: [],
         notes: ["Poster tidak bisa diambil"],
       });
+    });
+  });
+});
+
+const completeCabang = (overrides: Partial<RepostCabangInput> = {}): RepostCabangInput => ({
+  title: "Cabang Uji",
+  registrationEnd: { date: "2027-01-20", time: null },
+  submissionDeadline: null,
+  audience: ["sma_smk"],
+  mode: "individual",
+  minTeamSize: null,
+  maxTeamSize: null,
+  feeState: "free",
+  feeBasis: null,
+  feeWaves: [],
+  prizeTotalAmount: null,
+  prizeFirstAmount: null,
+  topics: ["olympiad"],
+  description: null,
+  audienceNotStated: false,
+  topicsNotStated: false,
+  ...overrides,
+});
+
+const inputWith = (cabang: RepostCabangInput): RepostInput => ({
+  title: "Olimpiade Sains Uji Lengkap",
+  registrationUrl: `https://lomba.example/daftar/${crypto.randomUUID()}`,
+  categories: [cabang],
+});
+
+const missingFieldsOf = async (tx: Database, competitionId: string): Promise<unknown> => {
+  const [row] = await tx
+    .select({ workerMissingFields: schema.competitions.workerMissingFields })
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  if (!row) throw new Error("No listing row");
+  return row.workerMissingFields;
+};
+
+describe.skipIf(skipWithoutDatabase)("what a worker draft records as missing", () => {
+  const makeDraftFrom = (tx: Database, input: RepostInput) =>
+    createStaffRepostDraft(WORKER, input, tx, NOW, COLUMNS(NO_NOTES, null));
+
+  it("a worker draft records what the publish check lacks, apart from the source", async () => {
+    await inRollback(async (tx) => {
+      const complete = await makeDraftFrom(tx, inputWith(completeCabang()));
+      const noAudience = await makeDraftFrom(tx, inputWith(completeCabang({ audience: [] })));
+
+      expect(complete.workerMissingFields).toEqual(["images"]);
+      expect(await missingFieldsOf(tx, complete.id)).toEqual(["images"]);
+      expect(noAudience.workerMissingFields).toEqual(["categories.0.audience", "images"]);
+      expect(await missingFieldsOf(tx, noAudience.id)).toEqual(["categories.0.audience", "images"]);
+    });
+  });
+
+  it("a past close gets a key of its own", async () => {
+    await inRollback(async (tx) => {
+      const past = completeCabang({ registrationEnd: { date: "2026-12-21", time: null } });
+
+      const draft = await makeDraftFrom(tx, inputWith(past));
+
+      expect(draft.workerMissingFields).toEqual(
+        expect.arrayContaining(["categories.0.registrationEndPast"]),
+      );
+    });
+  });
+
+  it("a staff draft keeps no missing fields", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+
+      const draft = await createStaffRepostDraft(staffId, inputWith(completeCabang()), tx, NOW);
+
+      expect(draft.workerMissingFields).toBeNull();
+      expect(await missingFieldsOf(tx, draft.id)).toBeNull();
+    });
+  });
+
+  it("clearing the images key empties a complete draft", async () => {
+    await inRollback(async (tx) => {
+      const complete = await makeDraftFrom(tx, inputWith(completeCabang()));
+      const noAudience = await makeDraftFrom(tx, inputWith(completeCabang({ audience: [] })));
+
+      const afterComplete = await clearWorkerMissingImages(WORKER, complete.id, tx);
+      const afterNoAudience = await clearWorkerMissingImages(WORKER, noAudience.id, tx);
+
+      expect(afterComplete).toBeNull();
+      expect(await missingFieldsOf(tx, complete.id)).toBeNull();
+      expect(afterNoAudience).toEqual(["categories.0.audience"]);
+      expect(await missingFieldsOf(tx, noAudience.id)).toEqual(["categories.0.audience"]);
     });
   });
 });

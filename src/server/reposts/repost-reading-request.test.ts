@@ -11,7 +11,11 @@ import {
   MAX_READING_WEBSITE_URL_CHARACTERS,
   parseReadingBody,
 } from "@/server/reposts/repost-reading-request";
-import { READING_INSTRUCTION, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
+import {
+  READING_CHECKS_DESCRIPTION,
+  READING_INSTRUCTION,
+  READING_SCHEMA,
+} from "@/server/reposts/repost-reading-schema";
 
 const message = (
   stopReason: Anthropic.Message["stop_reason"],
@@ -350,11 +354,43 @@ describe("buildWorkerReadingParams", () => {
     expect(workerParams.thinking).toEqual({ type: "disabled" });
     expect(workerParams.model).toBe("claude-haiku-5-5");
     expect(workerParams.max_tokens).toBe(16000);
-    expect(workerParams.output_config).toEqual(personParams.output_config);
+    expect(workerParams.output_config?.format?.type).toBe(personParams.output_config?.format?.type);
     expect(withTagReplaced(workerParams)).toEqual(withTagReplaced(personParams));
   });
 
   it("the reading request of a person sets no thinking", () => {
     expect(buildReadingParams(inputs)).not.toHaveProperty("thinking");
+  });
+
+  const checksDescriptionOf = (params: Anthropic.MessageCreateParamsNonStreaming): string => {
+    const format = params.output_config?.format as unknown as { schema: typeof READING_SCHEMA };
+    return format.schema.properties.reading_checks.description;
+  };
+
+  it("the worker's request lists the watermark form and names the four promo accounts", () => {
+    const description = checksDescriptionOf(buildWorkerReadingParams(inputs));
+    const watermarkForm = "watermark | | | poster: @account, when a poster image shows the logo";
+    const closing = "Leave the array empty when there is nothing to list.";
+
+    expect(description).toContain("in one of five forms");
+    expect(description).not.toContain("in one of four forms");
+    expect(description.indexOf(watermarkForm)).toBeGreaterThan(-1);
+    expect(description.indexOf(watermarkForm)).toBeLessThan(description.indexOf(closing));
+    for (const handle of [
+      "@lomba_mahasiswa",
+      "@infolomba",
+      "@info_beasiswa",
+      "@info.lomba.beasiswa",
+    ]) {
+      expect(description).toContain(handle);
+    }
+  });
+
+  it("the person's request and the shared schema keep four forms", () => {
+    buildWorkerReadingParams(inputs);
+
+    expect(checksDescriptionOf(buildReadingParams(inputs))).toBe(READING_CHECKS_DESCRIPTION);
+    expect(READING_SCHEMA.properties.reading_checks.description).toBe(READING_CHECKS_DESCRIPTION);
+    expect(READING_CHECKS_DESCRIPTION).toContain("in one of four forms");
   });
 });

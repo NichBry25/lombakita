@@ -8,9 +8,14 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitions, competitionContacts, institutions, users } from "@/server/db/schema";
 import type { WorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
+import { closeInstantOf, type RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
-import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
+import {
+  findMissingPublishFields,
+  type RepostInput,
+  type RepostRow,
+} from "@/server/reposts/repost-fields";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
@@ -43,6 +48,45 @@ export type WorkerDraftColumns = {
   possibleDuplicateOfId: string | null;
   workerReviewNotes: WorkerReviewNotes;
   organizerInstagramHandle: string | null;
+};
+
+const SOURCE_FIELD_KEYS = ["sourcePlatform", "sourceAccount", "originalPostUrl", "sourceTakenOn"];
+const MISSING_IMAGES_KEY = "images";
+
+const hasClosedBy = (cabang: RepostCabangInput, now: Date): boolean =>
+  cabang.registrationEnd !== null &&
+  closeInstantOf(cabang.registrationEnd).getTime() <= now.getTime();
+
+// The publish check without the source fields the worker cannot know, a key of its own for each past
+// close, and "images" until the worker attaches one.
+const missingFieldsOfWorkerDraft = async (
+  tx: TransactionClient,
+  saved: RepostRow,
+  now: Date,
+): Promise<string[]> => {
+  const cabang = await loadRepostCategories(tx, saved.id);
+  const missing = findMissingPublishFields(saved, cabang).filter(
+    (key) => !SOURCE_FIELD_KEYS.includes(key),
+  );
+  const pastCloses = cabang.flatMap((category, position) =>
+    hasClosedBy(category, now) ? [`categories.${position}.registrationEndPast`] : [],
+  );
+  return [...missing, ...pastCloses, MISSING_IMAGES_KEY];
+};
+
+const writeWorkerMissingFields = async (
+  tx: TransactionClient,
+  saved: RepostRow,
+  now: Date,
+): Promise<RepostRow> => {
+  const workerMissingFields = await missingFieldsOfWorkerDraft(tx, saved, now);
+  const [updated] = await tx
+    .update(competitions)
+    .set({ workerMissingFields })
+    .where(eq(competitions.id, saved.id))
+    .returning();
+  if (!updated) throw new Error("Failed to record the missing fields of the worker draft");
+  return updated;
 };
 
 const insertEmptyStaffDraft = async (
@@ -95,35 +139,41 @@ export const createStaffRepostDraft = async (
           workerColumns,
         );
         const { saved } = await writeRepostInput(tx, empty, input);
-        await writeAuditRow({ tx, actor, repost: saved }, REPOST_AUDIT_EVENTS.created, {
+        const draft =
+          workerColumns === null ? saved : await writeWorkerMissingFields(tx, saved, now);
+        await writeAuditRow({ tx, actor, repost: draft }, REPOST_AUDIT_EVENTS.created, {
           metadata: { fields: Object.keys(input) },
         });
-        return saved;
+        return draft;
       }),
     ),
   );
 };
 
 /**
- * Replaces the review notes of a draft the Instagram worker made. The worker calls it when the
- * poster its notes name could not be attached after the draft was saved.
+ * Removes "images" from the missing fields of a draft the Instagram worker made, once an image is
+ * attached, and clears the column when nothing else is missing. Returns the list after the update.
  */
-export const replaceWorkerReviewNotes = (
+export const clearWorkerMissingImages = (
   actorUserId: string,
   competitionId: string,
-  workerReviewNotes: WorkerReviewNotes,
   db: Database = getDb(),
-): Promise<void> =>
+): Promise<string[] | null> =>
   runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
+    const stored: unknown = context.repost.workerMissingFields;
+    const current = Array.isArray(stored) ? stored.filter((key) => typeof key === "string") : [];
+    const remaining = current.filter((key) => key !== MISSING_IMAGES_KEY);
+    const workerMissingFields = remaining.length === 0 ? null : remaining;
     await context.tx
       .update(competitions)
-      .set({ workerReviewNotes })
+      .set({ workerMissingFields })
       .where(
         and(eq(competitions.id, competitionId), eq(competitions.repostOrigin, "instagram_worker")),
       );
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, {
-      metadata: { fields: ["workerReviewNotes"] },
+      metadata: { fields: ["workerMissingFields"] },
     });
+    return workerMissingFields;
   });
 
 /** Saves fields of a draft or a published repost, and the whole cabang list when the request has one. */

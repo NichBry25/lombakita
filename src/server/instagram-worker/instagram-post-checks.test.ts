@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
-  needsPosterReading,
   skipReasonOf,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
@@ -86,38 +85,6 @@ describe("skipReasonOf", () => {
 
     const closesTonight = proposalOf([cabang(closing("2026-12-03", "23:59"))]);
     expect(skipReasonOf(closesTonight, NOW)).toBeNull();
-  });
-});
-
-describe("needsPosterReading", () => {
-  const complete = (): RepostInput => ({
-    ...proposalOf([cabang()]),
-    registrationUrl: "https://lomba.example/daftar",
-  });
-
-  it("asks for the poster when the caption lacks the Judul, a close or a registration link, or shows the link as a QR code", () => {
-    expect(needsPosterReading(readingOf({ ...complete(), title: "" }))).toBe(true);
-    expect(needsPosterReading(readingOf({ ...complete(), categories: [] }))).toBe(true);
-    expect(
-      needsPosterReading(
-        readingOf({ ...complete(), categories: [cabang({ registrationEnd: null })] }),
-      ),
-    ).toBe(true);
-    expect(needsPosterReading(readingOf(proposalOf([cabang()])))).toBe(true);
-    const qrOnly = checkOf({ field: "registration_link", reason: "qr_only" });
-    expect(needsPosterReading(readingOf(complete(), [qrOnly]))).toBe(true);
-  });
-
-  it("counts no guidebook link as a registration link, and asks for nothing when the caption is complete", () => {
-    const guidebookOnly: RepostInput = {
-      ...proposalOf([cabang()]),
-      guidebookUrl: "https://lomba.example/panduan.pdf",
-    };
-    expect(needsPosterReading(readingOf(guidebookOnly))).toBe(true);
-    expect(
-      needsPosterReading(readingOf({ ...complete(), guidebookUrl: "https://lomba.example/p.pdf" })),
-    ).toBe(false);
-    expect(needsPosterReading(readingOf(complete()))).toBe(false);
   });
 });
 

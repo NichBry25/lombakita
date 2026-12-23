@@ -38,10 +38,12 @@ export type InstagramWorkerRunSummary = {
   outcome: FinishedInstagramWorkerRunOutcome;
   newPosts: number;
   drafts: number;
+  outcomes: OutcomeCounts;
 };
 
 type PromoAccount = (typeof PROMO_INSTAGRAM_ACCOUNTS)[number];
 type RecordedOutcome = Extract<PromoPostResult, { kind: "recorded" }>["outcome"];
+export type OutcomeCounts = Partial<Record<RecordedOutcome, number>>;
 type StopAlertCause = "token_refused" | "key_refused" | "readings_failed";
 
 type RunContext = {
@@ -57,6 +59,7 @@ type RunTally = {
   finishedReadings: number;
   failedReadings: number;
   unreadableAccounts: number;
+  outcomes: OutcomeCounts;
 };
 
 // A stop with no outcome is the call cap: the readings end, and the outcome comes from the tally.
@@ -83,6 +86,7 @@ const STOP_BY_REASON: Record<RunStopReason, RunStop> = {
 const DRAFT_OUTCOMES: readonly RecordedOutcome[] = [
   "draft_created",
   "borderline_draft",
+  "below_bar_draft",
   "no_image_draft",
 ];
 const UNREAD_OUTCOMES: readonly RecordedOutcome[] = ["carousel", "video"];
@@ -93,6 +97,7 @@ const newRunTally = (): RunTally => ({
   finishedReadings: 0,
   failedReadings: 0,
   unreadableAccounts: 0,
+  outcomes: {},
 });
 
 const stopTheRunFor = (reason: RunStopReason, runId: string): RunStop => {
@@ -109,6 +114,7 @@ const stopTheRunAtTheCallCap = (runId: string): RunStop => {
 
 const countRecordedPost = (outcome: RecordedOutcome, tally: RunTally): void => {
   tally.newPosts += 1;
+  tally.outcomes[outcome] = (tally.outcomes[outcome] ?? 0) + 1;
 
   if (DRAFT_OUTCOMES.includes(outcome)) {
     tally.drafts += 1;
@@ -306,5 +312,11 @@ export const runInstagramWorker = async (
   const end = await finishRunAndReturnEnd(db, now, runId, tally);
   await raiseOrClearAlert(db, now, runId, end);
 
-  return { runId, outcome: end.outcome, newPosts: tally.newPosts, drafts: tally.drafts };
+  return {
+    runId,
+    outcome: end.outcome,
+    newPosts: tally.newPosts,
+    drafts: tally.drafts,
+    outcomes: tally.outcomes,
+  };
 };
