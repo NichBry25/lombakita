@@ -9,13 +9,7 @@ import {
   SelectField,
   type SearchSuggestion,
 } from "@/components/ui";
-import {
-  DEFAULT_SAVED_PAGE_SIZE,
-  SAVED_PAGE_SIZES,
-  hasSavedFilters,
-  savedHref,
-  type SavedFilters,
-} from "./saved-filters";
+import { hasSavedFilters, savedHref, type SavedFilters } from "./saved-filters";
 
 const STATUS_OPTIONS = [
   { value: "", label: "Semua" },
@@ -106,19 +100,5 @@ export function SavedControls({
         </p>
       ) : null}
     </div>
-  );
-}
-
-/** How many saved competitions a page holds, as on the dashboard's registration table. */
-export function SavedPageSize({ filters }: { filters: SavedFilters }) {
-  const router = useRouter();
-  return (
-    <SelectField
-      className="registration-table-page-size"
-      label="Baris per halaman"
-      options={SAVED_PAGE_SIZES.map((size) => ({ value: String(size), label: `${size} baris` }))}
-      value={String(filters.pageSize ?? DEFAULT_SAVED_PAGE_SIZE)}
-      onChange={(value) => router.push(savedHref({ ...filters, pageSize: Number(value) }))}
-    />
   );
 }

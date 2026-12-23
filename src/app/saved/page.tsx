@@ -4,10 +4,13 @@ import {
   listSavedCompetitionNames,
   listSavedCompetitions,
 } from "@/server/saved-competitions/saved-competition-service";
-import { SavedControls, SavedPageSize } from "./saved-controls";
-import { hasSavedFilters, readSavedFilters, savedHref } from "./saved-filters";
-import { EmptyState, Icon, PageHeader, Pagination } from "@/components/ui";
+import { SavedControls } from "./saved-controls";
+import { DEFAULT_SAVED_PAGE_SIZE, hasSavedFilters, readSavedFilters } from "./saved-filters";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { EmptyState, Icon, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { PAGE_KEY, keptAddressValues } from "@/lib/pagination/paging-address";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
 import {
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseLabel,
@@ -36,7 +39,7 @@ export default async function SavedCompetitionsPage({
   ]);
   const isFiltered = hasSavedFilters(filters);
   const hasAnySaved = names.titles.length > 0;
-  const firstShown = (result.meta.page - 1) * result.meta.limit + 1;
+  const firstIndex = (result.meta.page - 1) * result.meta.limit;
   const now = new Date();
 
   return (
@@ -107,20 +110,21 @@ export default async function SavedCompetitionsPage({
         </ul>
       )}
 
-      {result.meta.total > 0 ? (
-        <div className="registration-table-paging card-list-paging">
-          <span className="record-meta data-text">
-            {`${firstShown}–${firstShown + result.data.length - 1} dari ${result.meta.total}`}
-          </span>
-          <Pagination
-            page={result.meta.page}
-            totalPages={result.meta.totalPages}
-            label="Halaman lomba tersimpan"
-            hrefFor={(target) => savedHref(filters, target)}
-          />
-          <SavedPageSize filters={filters} />
-        </div>
-      ) : null}
+      <TablePaging
+        label="Halaman lomba tersimpan"
+        className="card-list-paging"
+        firstIndex={firstIndex}
+        shownCount={result.data.length}
+        total={result.meta.total}
+        page={result.meta.page}
+        totalPages={result.meta.totalPages}
+        pageSize={result.meta.limit}
+        address={{
+          path: "/saved",
+          kept: keptAddressValues(params, [PAGE_KEY, ROWS_KEY]),
+          defaultPageSize: DEFAULT_SAVED_PAGE_SIZE,
+        }}
+      />
     </main>
   );
 }

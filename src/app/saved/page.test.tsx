@@ -31,7 +31,6 @@ vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
 }));
 vi.mock("./saved-controls", () => ({
   SavedControls: () => null,
-  SavedPageSize: () => null,
 }));
 
 import SavedCompetitionsPage from "./page";
@@ -93,5 +92,49 @@ describe("the saved list page", () => {
 
     expect(html).not.toContain("Pendaftaran ditutup");
     expect(html).not.toContain("Batas pendaftaran");
+  });
+
+  describe("paging", () => {
+    const renderPagedSavedPage = async (
+      searchParams: Record<string, string>,
+      meta: { total: number; page: number; limit: number; totalPages: number },
+    ): Promise<string> => {
+      mockRequireSelfServicePage.mockResolvedValue({ user: { id: "user_1" } });
+      mockListSavedCompetitions.mockResolvedValue({
+        data: meta.total === 0 ? [] : [savedItemOf(null)],
+        meta,
+      });
+      mockListSavedCompetitionNames.mockResolvedValue({ titles: ["Lomba Uji"], organizers: [] });
+      const page = await SavedCompetitionsPage({ searchParams: Promise.resolve(searchParams) });
+      return renderToStaticMarkup(page);
+    };
+
+    it("shows the range pill, the arrows and the rows choice, and the next page keeps the rows", async () => {
+      const html = await renderPagedSavedPage(
+        { q: "uji", baris: "10" },
+        { total: 25, page: 1, limit: 10, totalPages: 3 },
+      );
+
+      expect(html).toContain("1–1 dari 25");
+      expect(html).toContain("Halaman 1 dari 3");
+      expect(html).toContain("10 baris");
+      expect(html).toContain('href="/saved?q=uji&amp;baris=10&amp;page=2"');
+    });
+
+    it("reads the rows the address names, and 20 for a number that is not one of the four choices", async () => {
+      await renderPagedSavedPage({ baris: "5" }, { total: 25, page: 1, limit: 5, totalPages: 5 });
+      await renderPagedSavedPage(
+        { baris: "100000" },
+        { total: 25, page: 1, limit: 20, totalPages: 2 },
+      );
+
+      expect(mockListSavedCompetitions.mock.calls.map((call) => call[1].limit)).toEqual([5, 20]);
+    });
+
+    it("shows no paging when the list has no rows", async () => {
+      const html = await renderPagedSavedPage({}, { total: 0, page: 1, limit: 20, totalPages: 0 });
+
+      expect(html).not.toContain("Baris per halaman");
+    });
   });
 });
