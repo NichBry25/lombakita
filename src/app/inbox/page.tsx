@@ -11,7 +11,7 @@ import { MarkAllReadButton } from "./mark-all-read-button";
 import { MarkReadButton } from "./mark-read-button";
 import { DeleteNotificationButton } from "./delete-notification-button";
 import { InboxInviteActions } from "./invite-actions";
-import { EmptyState, InfoHint, TileHeader } from "@/components/ui";
+import { EmptyState, InfoHint, PageHeader } from "@/components/ui";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { LocalDate } from "@/components/ui/local-date";
 import { buildCaptainOfferInboxBody } from "@/server/teams/team-captain-offer-core";
@@ -40,9 +40,9 @@ export default async function InboxPage() {
 
   return (
     <main className="page-shell app-page inbox-page">
-      <TileHeader
+      <PageHeader
         title="Kotak masuk"
-        mark={
+        titleMark={
           unreadCount > 0 ? (
             <span className="status-badge data-text" data-status="closing">
               {unreadCount} belum dibaca

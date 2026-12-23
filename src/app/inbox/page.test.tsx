@@ -45,6 +45,29 @@ beforeEach(() => {
   mockCountUnreadInboxItems.mockResolvedValue(0);
 });
 
+describe("the header of the inbox page", () => {
+  const headerOf = (markup: string): string =>
+    markup.slice(markup.indexOf("<header"), markup.indexOf("</header>"));
+
+  it("is the plain header with the title and no tile", async () => {
+    const header = headerOf(await renderInboxWith([]));
+
+    expect(header).toContain('class="page-heading"');
+    expect(header).toContain("Kotak");
+    expect(header).not.toContain("tile-header");
+    expect(header).not.toContain("motif-tile");
+    expect(header).not.toContain("institution-logo-tile");
+  });
+
+  it("keeps the unread count pill after the title", async () => {
+    mockCountUnreadInboxItems.mockResolvedValue(3);
+
+    const header = headerOf(await renderInboxWith([]));
+
+    expect(header).toContain("3 belum dibaca");
+  });
+});
+
 describe("the inbox page", () => {
   it("says a team invite is open until registration closes, with the close", async () => {
     const markup = await renderInboxWith([

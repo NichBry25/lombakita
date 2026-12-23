@@ -9422,7 +9422,8 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
 }
 
-.card-stack-page > .tile-header {
+.card-stack-page > .tile-header,
+.finance-payment-detail-page > .page-heading {
   margin-block-end: var(--space-4);
 }
 
