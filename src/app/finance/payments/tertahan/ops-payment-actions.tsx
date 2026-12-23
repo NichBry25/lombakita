@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
+import { asSentence, formatCurrencyCode } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -143,7 +143,7 @@ export function OpsPaymentActions({
       formId: OPS_REASON_FORM_ID,
       body: (
         <ReasonForm
-          intro={`${proof.payerDisplayName} · ${formatRupiah(proof.owedAmount, proof.currency)} · ${competition.title}`}
+          intro={`${proof.payerDisplayName} · ${formatCurrencyCode(proof.owedAmount, proof.currency)} · ${competition.title}`}
           // Both consequences, stated before the operator commits. The second is the one that is
           // easy to forget: a void releases the DEC-0132 block, so the organiser can then unpublish
           // this competition themselves.
@@ -175,7 +175,7 @@ export function OpsPaymentActions({
       formId: OPS_REASON_FORM_ID,
       body: (
         <ReasonForm
-          intro={`${proof.payerDisplayName} · ${formatRupiah(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
+          intro={`${proof.payerDisplayName} · ${formatCurrencyCode(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
           warning="Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Membatalkannya membuka kembali kesempatan mengirim bukti baru sebelum batas waktu. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya."
           placeholder="Contoh: peserta menghubungi dukungan dengan bukti transfer yang sah."
           onSubmit={(reason) =>
@@ -369,7 +369,7 @@ type ProofFactsSource = {
 
 // The amount and, from the second try on, which try this is.
 const amountLineOf = (proof: { owedAmount: number; currency: string; attempt: number }): string => {
-  const amount = formatRupiah(proof.owedAmount, proof.currency);
+  const amount = formatCurrencyCode(proof.owedAmount, proof.currency);
   if (proof.attempt === 0) return amount;
   return `${amount} · Percobaan ke-${proof.attempt + 1}`;
 };

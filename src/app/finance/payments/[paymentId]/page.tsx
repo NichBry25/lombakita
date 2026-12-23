@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Feedback, Icon, PageHeader, SideScrollRow } from "@/components/ui";
 import { ShortDateWithTime } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
-import { PAYMENT_LEDGER_STATUS_LABELS, formatRupiah } from "@/lib/finance/payment-display";
+import { PAYMENT_LEDGER_STATUS_LABELS, formatCurrencyCode } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { DisputeProofFileButton } from "./dispute-proof-file-button";
@@ -61,11 +61,13 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         <dl className="stat-columns">
           <div>
             <dt>Jumlah</dt>
-            <dd>{formatRupiah(detail.owedAmount, detail.currency)}</dd>
+            <dd>{formatCurrencyCode(detail.owedAmount, detail.currency)}</dd>
           </div>
           <div>
             <dt>Tercatat diterima</dt>
-            <dd>{formatRupiah(ledger.netRecordedAmount, ledger.currency ?? detail.currency)}</dd>
+            <dd>
+              {formatCurrencyCode(ledger.netRecordedAmount, ledger.currency ?? detail.currency)}
+            </dd>
           </div>
           <div>
             <dt>Status pencatatan</dt>
