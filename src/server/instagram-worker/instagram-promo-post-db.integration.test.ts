@@ -617,6 +617,32 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("drops a promo link and a promo organiser name from the draft made on the fallback insert", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const breaking = answerOf(suffix, {
+        lomba: { organizer_name: "Info Lomba" },
+        cabang: [
+          cabangOf(suffix, {
+            event_start: closeOn(5, 1, 2027),
+            event_end: closeOn(10, 1, 2027),
+            registration_link: "https://www.instagram.com/infolomba/",
+          }),
+        ],
+        readingChecks: ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(breaking));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.eventEndAt).toBeNull();
+      expect(row.registrationUrl).toBeNull();
+      expect(row.organizerDisplayName).toBeNull();
+    });
+  });
+
   it("records a video and a carousel of video slides only with no reading and no draft", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
