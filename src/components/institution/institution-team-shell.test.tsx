@@ -178,11 +178,11 @@ describe("cancelling a pending invite from the team page", () => {
     expect(writeRequests()).toEqual([]);
   });
 
-  it("closes the pop-up on Kembali and sends no request", async () => {
+  it("closes the pop-up on Batal and sends no request", async () => {
     await renderTeamPageAsOwner();
     const dialog = await pressInviteTrash();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Kembali" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(writeRequests()).toEqual([]);

@@ -310,7 +310,7 @@ export const InstitutionTeamShell = ({
       body: "Undangan ini tidak berlaku lagi. Anda bisa mengirim undangan baru kapan saja.",
       alert: true,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         {
           label: "Batalkan undangan",
           variant: "primary",

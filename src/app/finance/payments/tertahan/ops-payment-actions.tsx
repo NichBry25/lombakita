@@ -160,7 +160,7 @@ export function OpsPaymentActions({
         />
       ),
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         { label: "Batalkan bukti transfer", variant: "primary", tone: "danger" },
       ],
     });
@@ -189,7 +189,7 @@ export function OpsPaymentActions({
         />
       ),
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         { label: "Batalkan bukti transfer", variant: "primary", tone: "danger" },
       ],
     });

@@ -489,7 +489,7 @@ export const InstitutionCompetitionDetailShell = ({
       body: "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
       alert: true,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         {
           label: "Batalkan",
           variant: "primary",

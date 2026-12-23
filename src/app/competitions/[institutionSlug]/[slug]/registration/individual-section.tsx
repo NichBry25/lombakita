@@ -237,7 +237,7 @@ export function IndividualRegistrationSection({
       formId: CANCEL_FORM_ID,
       body: <CancelReasonForm competitionTitle={competitionTitle} onConfirm={submitCancel} />,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         { label: "Batalkan pendaftaran", variant: "primary", tone: "danger" },
       ],
     });

@@ -605,7 +605,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       formId: TEAM_CANCEL_FORM_ID,
       body: <TeamCancelReasonForm onConfirm={submitTeamCancel} />,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         { label: "Batalkan pendaftaran tim", variant: "primary", tone: "danger" },
       ],
     });

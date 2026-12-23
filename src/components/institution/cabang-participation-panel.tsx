@@ -144,7 +144,7 @@ export function CabangParticipationPanel({
         : `Minimum peserta cabang ${categoryTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.`,
       alert: true,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         {
           label: "Batalkan",
           variant: "primary",

@@ -64,7 +64,7 @@ export function CancelFeeRuleButton({ ruleId }: { ruleId: string }) {
         </p>
       ),
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         { label: "Batalkan aturan", variant: "primary", tone: "danger", onClick: cancelRule },
       ],
     });
