@@ -389,7 +389,7 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
     { label: "Pemohon", value: claimantLineOf(claim) },
     { label: "Cara bukti", value: METHOD_LINES[claim.method] },
     { label: "Tindakan", value: <ActionValue claim={claim} /> },
-    { label: "Dikirim", value: <LocalDate value={claim.createdAt} format="longDate" /> },
+    { label: "Dikirim", value: <LocalDate value={claim.createdAt} format="shortDate" /> },
   ];
   if (claim.method !== "staff_check" && claim.proofValue !== null) {
     rows.splice(2, 0, { label: PROOF_LABELS[claim.method], value: claim.proofValue });
@@ -422,7 +422,7 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
   if (claim.sourceChangedAfterPublishAt !== null) {
     rows.push({
       label: "Diubah setelah tayang",
-      value: <LocalDate value={claim.sourceChangedAfterPublishAt} format="longDate" />,
+      value: <LocalDate value={claim.sourceChangedAfterPublishAt} format="shortDate" />,
     });
   }
   if (claim.approvedClaim !== null) {

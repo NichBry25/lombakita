@@ -70,7 +70,7 @@ export default async function CandidateResultsPage() {
               }
             >
               <span className="record-meta data-text">
-                <LocalDate value={result.publishedAt} format="longDate" />
+                <LocalDate value={result.publishedAt} format="shortDate" />
               </span>
             </LinkCard>
           ))}

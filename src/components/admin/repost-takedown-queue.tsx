@@ -501,7 +501,7 @@ function RequestCard({
     { label: "Yang diminta", value: SCOPE_LINES[request.scope] },
     { label: "Email pemohon", value: request.requesterEmail },
     { label: "Alasan", value: request.reason },
-    { label: "Dikirim", value: <LocalDate value={request.createdAt} format="longDate" /> },
+    { label: "Dikirim", value: <LocalDate value={request.createdAt} format="shortDate" /> },
   ];
   if (request.scope === "own_contact_only") {
     rows.splice(1, 0, { label: "Kontak", value: <ContactValue request={request} /> });
@@ -545,12 +545,12 @@ function TakenDownCard({
 }) {
   const rows: { label: string; value: ReactNode }[] = [
     { label: "Diturunkan", value: TAKEDOWN_KIND_LINES[repost.takenDownKind] },
-    { label: "Tanggal", value: <LocalDate value={repost.takenDownAt} format="longDate" /> },
+    { label: "Tanggal", value: <LocalDate value={repost.takenDownAt} format="shortDate" /> },
   ];
   if (repost.linksReleasedAt !== null) {
     rows.push({
       label: "Tautan dibebaskan",
-      value: <LocalDate value={repost.linksReleasedAt} format="longDate" />,
+      value: <LocalDate value={repost.linksReleasedAt} format="shortDate" />,
     });
   }
   const canReleaseLinks = repost.linksReleasedAt === null;

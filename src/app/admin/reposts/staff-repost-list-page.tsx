@@ -102,7 +102,7 @@ export const renderStaffRepostListPage = async (
         ),
         close: repost.registrationEndAt ? (
           <time dateTime={repost.registrationEndAt.toISOString()}>
-            {formatWib(repost.registrationEndAt, "longDate")}
+            {formatWib(repost.registrationEndAt, "shortDate")}
           </time>
         ) : (
           ""
