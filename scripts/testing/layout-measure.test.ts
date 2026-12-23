@@ -1,0 +1,241 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { LayoutBox, LayoutNode } from "./layout-diff.mjs";
+
+const SCRIPT = "scripts/testing/layout-measure.mjs";
+const REFUSED = 2;
+const SIZES = ["1440x900", "390x844"];
+
+const tempFolders: string[] = [];
+
+afterEach(() => {
+  for (const folder of tempFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+const makeFolder = () => {
+  const folder = mkdtempSync(join(tmpdir(), "layout-measure-test-"));
+  tempFolders.push(folder);
+  return folder;
+};
+
+const box = (x: number, y: number, width: number, height: number): LayoutBox => ({
+  x,
+  y,
+  width,
+  height,
+});
+
+const node = (
+  tag: string,
+  nodeBox: LayoutBox,
+  children: LayoutNode[] = [],
+  extra: Partial<LayoutNode> = {},
+): LayoutNode => ({
+  tag,
+  id: "",
+  classes: [],
+  name: "",
+  text: "",
+  box: nodeBox,
+  children,
+  ...extra,
+});
+
+const pageWithButtonAt = (buttonY: number): LayoutNode =>
+  node("body", box(0, 0, 1440, 900), [
+    node("main", box(0, 0, 1440, 400), [
+      node("button", box(10, buttonY, 100, 40), [], { text: "Simpan" }),
+    ]),
+  ]);
+
+// The first block grows by `growth` and pushes the second one down by as much. Both sit in a
+// section that grows with them, and the body keeps its size.
+const pageWithGrowingBlock = (growth: number): LayoutNode =>
+  node("body", box(0, 0, 1440, 900), [
+    node("section", box(0, 0, 1440, 100 + growth), [
+      node("div", box(0, 0, 1440, 50 + growth), [], { classes: ["first"], text: "one" }),
+      node("div", box(0, 50 + growth, 1440, 50), [], { text: "two" }),
+    ]),
+  ]);
+
+interface CaptureEntry {
+  id: string;
+  path: string;
+  status: number;
+  finalPath: string;
+  error: string | null;
+  trees: Record<string, LayoutNode>;
+}
+
+const entryOf = (id: string, tree: LayoutNode, overrides: Partial<CaptureEntry> = {}) => {
+  const trees = Object.fromEntries(SIZES.map((size) => [size, structuredClone(tree)]));
+  return { id, path: `/${id}`, status: 200, finalPath: `/${id}`, error: null, trees, ...overrides };
+};
+
+const writeCapture = (entries: CaptureEntry[]) => {
+  const folder = makeFolder();
+  for (const entry of entries)
+    writeFileSync(join(folder, `${entry.id}.json`), JSON.stringify(entry));
+  return folder;
+};
+
+const writeAllowances = (allowances: unknown) => {
+  const file = join(makeFolder(), "allowances.json");
+  writeFileSync(file, JSON.stringify(allowances));
+  return file;
+};
+
+const compare = (before: string, after: string, allowancesFile?: string) => {
+  const args = [SCRIPT, "compare", before, after, ...(allowancesFile ? [allowancesFile] : [])];
+  const result = spawnSync(process.execPath, args, {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  return { status: result.status, out: result.stdout, err: result.stderr };
+};
+
+const lastLineOf = (text: string) => text.trim().split("\n").at(-1);
+
+describe("layout-measure compare", () => {
+  it("exits 0 on two equal captures", () => {
+    const entries = [entryOf("01-home", pageWithButtonAt(10))];
+    const result = compare(writeCapture(entries), writeCapture(entries));
+    expect(result.status).toBe(0);
+    expect(lastLineOf(result.out)).toBe(
+      "layout-measure: 1 pages compared, 0 elements changed, 0 origins, 0 allowed, 0 findings",
+    );
+  });
+
+  it("exits 1 on a moved element and 0 when it is allowed", () => {
+    const before = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const after = writeCapture([entryOf("01-home", pageWithButtonAt(30))]);
+
+    const unallowed = compare(before, after);
+    expect(unallowed.status).toBe(1);
+    expect(unallowed.out).toContain("01-home 1440x900");
+    expect(lastLineOf(unallowed.out)).toBe(
+      "layout-measure: 1 pages compared, 2 elements changed, 2 origins, 0 allowed, 2 findings",
+    );
+
+    const allowances = writeAllowances([
+      { pages: "^01-home$", size: "both", element: "button", reason: "the button moves" },
+    ]);
+    const allowed = compare(before, after, allowances);
+    expect(allowed.status).toBe(0);
+    expect(lastLineOf(allowed.out)).toBe(
+      "layout-measure: 1 pages compared, 2 elements changed, 2 origins, 2 allowed, 0 findings",
+    );
+  });
+
+  it("prints an allowed origin with its largest follower shift", () => {
+    const before = writeCapture([entryOf("02-competitions", pageWithGrowingBlock(0))]);
+    const after = writeCapture([entryOf("02-competitions", pageWithGrowingBlock(20))]);
+    const allowances = writeAllowances([
+      { pages: "competitions", size: "1440x900", element: ".first", reason: "the block grows" },
+      { pages: "competitions", size: "390x844", element: ".first", reason: "the block grows" },
+    ]);
+    const result = compare(before, after, allowances);
+    expect(result.status).toBe(0);
+    expect(result.out).toContain("allowed:");
+    const line = result.out.split("\n").find((text) => text.includes("02-competitions 1440x900"));
+    expect(line).toContain("moved");
+    expect(line).toContain("size w+0 h+20");
+    expect(line).toContain("followers 2, largest follower shift 20");
+    expect(line).toContain("allowance 0");
+  });
+
+  it("refuses captures of different pages", () => {
+    const home = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const other = writeCapture([entryOf("02-competitions", pageWithButtonAt(10))]);
+    const differentPages = compare(home, other);
+    expect(differentPages.status).toBe(REFUSED);
+    expect(differentPages.err).toContain("01-home is in");
+
+    const oneSize = entryOf("01-home", pageWithButtonAt(10));
+    delete oneSize.trees["390x844"];
+    const differentSizes = compare(home, writeCapture([oneSize]));
+    expect(differentSizes.status).toBe(REFUSED);
+    expect(differentSizes.err).toContain("holds sizes");
+  });
+
+  it("refuses an empty capture", () => {
+    const entries = [entryOf("01-home", pageWithButtonAt(10))];
+    const empty = makeFolder();
+    const result = compare(writeCapture(entries), empty);
+    expect(result.status).toBe(REFUSED);
+    expect(result.err).toContain("holds no entries");
+  });
+
+  it("refuses an entry with an error", () => {
+    const good = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const broken = writeCapture([
+      entryOf("01-home", pageWithButtonAt(10), { error: "Error: timeout", trees: {} }),
+    ]);
+    const result = compare(good, broken);
+    expect(result.status).toBe(REFUSED);
+    expect(result.err).toContain("holds an error: Error: timeout");
+  });
+
+  it("refuses a tree with no elements", () => {
+    const good = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const bare = writeCapture([entryOf("01-home", node("body", box(0, 0, 1440, 900)))]);
+    const result = compare(good, bare);
+    expect(result.status).toBe(REFUSED);
+    expect(result.err).toContain("holds no element below body");
+  });
+
+  it("refuses an allowance file it cannot read", () => {
+    const entries = [entryOf("01-home", pageWithButtonAt(10))];
+    const folder = writeCapture(entries);
+    const invalid = writeAllowances([{ pages: ".", size: "both", element: "button" }]);
+    const result = compare(folder, folder, invalid);
+    expect(result.status).toBe(REFUSED);
+    expect(result.err).toContain('allowance 0: missing key "reason"');
+  });
+
+  it("reports a changed final path", () => {
+    const before = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const after = writeCapture([
+      entryOf("01-home", pageWithButtonAt(10), { finalPath: "/auth/sign-in", status: 200 }),
+    ]);
+    const result = compare(before, after);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain("01-home: final path /01-home before, /auth/sign-in after");
+    expect(lastLineOf(result.out)).toContain("1 findings");
+  });
+
+  it("reports a changed HTTP status", () => {
+    const before = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const after = writeCapture([entryOf("01-home", pageWithButtonAt(10), { status: 500 })]);
+    const result = compare(before, after);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain("01-home: HTTP status 200 before, 500 after");
+  });
+
+  it("reports an allowance that excused nothing", () => {
+    const entries = [entryOf("01-home", pageWithButtonAt(10))];
+    const folder = writeCapture(entries);
+    const allowances = writeAllowances([
+      { pages: ".", size: "both", element: "table.ui-table", reason: "never used" },
+    ]);
+    const result = compare(folder, folder, allowances);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain("allowance 0 excused nothing");
+    expect(lastLineOf(result.out)).toContain("1 findings");
+  });
+
+  it("prints a usage line and exits 2 for an unknown command", () => {
+    const result = spawnSync(process.execPath, [SCRIPT, "compare"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    expect(result.status).toBe(REFUSED);
+    expect(result.stderr).toContain("usage:");
+  });
+});
