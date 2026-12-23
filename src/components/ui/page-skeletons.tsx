@@ -34,7 +34,28 @@ function SkeletonPage({ label, className, children }: PageSkeletonProps & { chil
   );
 }
 
-function SkeletonHeading({ withActions = false }: { withActions?: boolean }) {
+// A heading with a tile is a tile header, which has no action button: the tile, then the title
+// and its line beside it.
+function SkeletonHeading({
+  withActions = false,
+  withTile = false,
+}: {
+  withActions?: boolean;
+  withTile?: boolean;
+}) {
+  if (withTile) {
+    return (
+      <header className="tile-header">
+        <div className="tile-header-row">
+          <Skeleton variant="tile" />
+          <div className="skeleton-tile-header-text">
+            <Skeleton variant="title" />
+            <Skeleton width="wide" />
+          </div>
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="page-heading">
       <div className="page-heading-title-row">
@@ -75,10 +96,11 @@ export function FormPageSkeleton({
   label = "Memuat formulir",
   className,
   fields = 5,
-}: PageSkeletonProps & { fields?: number }) {
+  withTile = false,
+}: PageSkeletonProps & { fields?: number; withTile?: boolean }) {
   return (
     <SkeletonPage label={label} className={className}>
-      <SkeletonHeading />
+      <SkeletonHeading withTile={withTile} />
       <section className="content-section">
         {countTo(fields).map((index) => (
           <div key={index} className="stack-xs">
@@ -149,10 +171,16 @@ export function TablePageSkeleton({
   rows = 6,
   columns = 4,
   withFilters = true,
-}: PageSkeletonProps & { rows?: number; columns?: number; withFilters?: boolean }) {
+  withTile = false,
+}: PageSkeletonProps & {
+  rows?: number;
+  columns?: number;
+  withFilters?: boolean;
+  withTile?: boolean;
+}) {
   return (
     <SkeletonPage label={label} className={className}>
-      <SkeletonHeading withActions />
+      <SkeletonHeading withActions withTile={withTile} />
       <section className="content-section">
         {withFilters ? <SkeletonFilterRow /> : null}
         <div className="skeleton-table">
