@@ -13,6 +13,7 @@ import {
   FormTextarea,
   FormTextareaWithLimit,
   IconButton,
+  MenuButton,
   PageHeader,
   Pagination,
   SearchSuggest,
@@ -21,8 +22,9 @@ import {
   Skeleton,
   Table,
   TableClamp,
-  TableExpandToggle,
+  TableNameLink,
   focusFirstInvalidField,
+  type MenuButtonItem,
   type SearchSuggestion,
   type TableColumn,
   type TableRowData,
@@ -178,7 +180,7 @@ const statusBadgesOf = (row: InstitutionRow): StatusBadge[] => {
     ...(row.verificationStatus === "rejected" ? [{ label: "Ditolak", tone: "closing" }] : []),
     ...(row.verificationStatus === "under_review" ? [{ label: "Ditinjau", tone: undefined }] : []),
     ...(row.isSuspended ? [{ label: "Ditangguhkan", tone: "closing" }] : []),
-    ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "awaiting" }]),
+    ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "closing" }]),
   ];
   if (badges.length > 0) return badges;
   return [{ label: shortStatusLabel("pending_verification"), tone: undefined }];
@@ -235,6 +237,38 @@ function StatusHistory({
 const TICK_DECISION_FORM_ID = "tick-decision-form";
 
 type TickDecision = "give" | "remove";
+
+const holdsTickAndWaitingOf = (row: InstitutionRow): boolean =>
+  row.verificationStatus === "verified" && row.waitingRequestId !== null;
+
+// Always renders its slot, so the pen and the menu sit at the same place in every row.
+function InstitutionMainAction({
+  row,
+  onDecide,
+}: {
+  row: InstitutionRow;
+  onDecide: (decision: TickDecision) => void;
+}) {
+  const hasWaitingRequest = row.waitingRequestId !== null;
+  const holdsTick = row.verificationStatus === "verified";
+  return (
+    <span className="institution-main-action">
+      {hasWaitingRequest ? (
+        <ButtonLink href={waitingRequestHrefOf(row)} variant="outline" size="sm">
+          Buka
+        </ButtonLink>
+      ) : holdsTick ? (
+        <Button variant="outline" size="sm" onClick={() => onDecide("remove")}>
+          Cabut centang
+        </Button>
+      ) : (
+        <Button size="sm" onClick={() => onDecide("give")}>
+          Beri centang
+        </Button>
+      )}
+    </span>
+  );
+}
 
 const TICK_DECISION_COPY: Record<
   TickDecision,
@@ -517,7 +551,8 @@ export default function AdminInstitutionsPage() {
   }, [fetchInstitutions]);
 
   const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
-    const { title } = TICK_DECISION_COPY[decision];
+    const { title: actionLabel } = TICK_DECISION_COPY[decision];
+    const title = decision === "remove" ? `${actionLabel} ${row.displayName}?` : actionLabel;
     openModal({
       title,
       wide: true,
@@ -530,7 +565,7 @@ export default function AdminInstitutionsPage() {
           onSuccess={() => void fetchInstitutions()}
         />
       ),
-      actions: [{ label: "Batal" }, { label: title, variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: actionLabel, variant: "primary" }],
     });
   };
 
@@ -582,10 +617,26 @@ export default function AdminInstitutionsPage() {
     updateRow(rowId, { auditExpanded: false });
   };
 
-  const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
-    const holdsTick = row.verificationStatus === "verified";
-    const hasWaitingRequest = row.waitingRequestId !== null;
+  const moreActionsOf = (row: InstitutionRow): MenuButtonItem[] => {
+    const items: MenuButtonItem[] = [
+      { key: "moderation", label: "Moderasi", href: moderationHrefOf(row) },
+      {
+        key: "audit",
+        label: row.auditExpanded === true ? "Tutup log" : "Lihat log",
+        onSelect: () => onAuditOpenChange(row.id, row.auditExpanded !== true),
+      },
+    ];
+    if (holdsTickAndWaitingOf(row)) {
+      items.push({
+        key: "remove-tick",
+        label: "Cabut centang",
+        onSelect: () => openTickDecisionModal(row, "remove"),
+      });
+    }
+    return items;
+  };
 
+  const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
     return {
       key: row.id,
       open: row.auditExpanded === true,
@@ -593,7 +644,12 @@ export default function AdminInstitutionsPage() {
       cells: {
         name: (
           <>
-            {row.displayName}
+            <TableNameLink
+              href={`/institution/${row.slug}`}
+              aria-label={`Buka institusi ${row.displayName}`}
+            >
+              {row.displayName}
+            </TableNameLink>
             <span className="ui-table-sub data-text">{row.slug}</span>
           </>
         ),
@@ -621,37 +677,23 @@ export default function AdminInstitutionsPage() {
         createdAt: <LocalDate value={row.createdAt} format="shortDate" />,
         actions: (
           <div className="table-actions institution-row-actions">
-            {holdsTick ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => openTickDecisionModal(row, "remove")}
-              >
-                Cabut centang
-              </Button>
-            ) : null}
-            {!holdsTick && !hasWaitingRequest ? (
-              <Button size="sm" onClick={() => openTickDecisionModal(row, "give")}>
-                Beri centang
-              </Button>
-            ) : null}
-            {hasWaitingRequest ? (
-              <ButtonLink href={waitingRequestHrefOf(row)} variant="link" size="sm">
-                Buka
-              </ButtonLink>
-            ) : null}
-            <ButtonLink href={moderationHrefOf(row)} variant="link" size="sm">
-              Moderasi
-            </ButtonLink>
+            <InstitutionMainAction
+              row={row}
+              onDecide={(decision) => openTickDecisionModal(row, decision)}
+            />
             <IconButton
               icon="edit"
               variant="outline"
               label={`Ubah nama ${row.displayName}`}
               onClick={() => openRenameModal(row)}
             />
-            <TableExpandToggle loading={pendingRowAction === `audit:${row.id}`}>
-              Lihat log
-            </TableExpandToggle>
+            <MenuButton
+              icon="more"
+              label={`Aksi lainnya untuk ${row.displayName}`}
+              tooltip="Aksi lainnya"
+              loading={pendingRowAction === `audit:${row.id}`}
+              items={moreActionsOf(row)}
+            />
           </div>
         ),
       },
@@ -756,7 +798,7 @@ export default function AdminInstitutionsPage() {
           title="Belum ada institusi yang cocok"
           description="Ubah pencarian atau filter status untuk melihat institusi lainnya."
           action={{
-            label: "Bersihkan pencarian dan filter",
+            label: "Bersihkan filter",
             onSelect: () => {
               setStatusFilter("");
               showAllInstitutions();

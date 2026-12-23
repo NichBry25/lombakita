@@ -104,6 +104,12 @@ const listReads = (): SentRequest[] => sent.filter((request) => request.url === 
 const identityRequests = (): SentRequest[] =>
   sent.filter((request) => request.url === IDENTITY_URL);
 
+const openMenuOfRow = (rowIndex: number): HTMLElement => {
+  const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
+  fireEvent.click(within(cell).getByRole("button", { name: /^Aksi lainnya untuk/ }));
+  return screen.getByRole("menu");
+};
+
 const openRenameDialog = (displayName: string): HTMLElement => {
   fireEvent.click(screen.getByRole("button", { name: `Ubah nama ${displayName}` }));
   return screen.getByRole("dialog", { name: "Ubah nama" });
@@ -206,7 +212,7 @@ describe("the table", () => {
         ],
       });
 
-    fireEvent.click(screen.getByRole("button", { name: /Lihat log/ }));
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Lihat log" }));
 
     const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
     const actors = Array.from(history.querySelectorAll('td[data-label="Aktor"]')).map(
@@ -215,7 +221,7 @@ describe("the table", () => {
     expect(actors).toEqual(["Rina Staf", "Sistem", "seed_ops"]);
   });
 
-  it("keeps Lihat log in the Aksi cell and opens the history of its row", async () => {
+  it("opens and closes the log from the menu", async () => {
     await showPage([rowFixture()]);
     answerIdentity = () =>
       jsonResponse({
@@ -231,16 +237,33 @@ describe("the table", () => {
         ],
       });
 
-    const toggle = screen.getByRole("button", { name: /Lihat log/ });
-    const row = toggle.closest("tr");
-    expect(row).not.toBeNull();
-    const cells = within(row as HTMLElement).getAllByRole("cell");
-    expect(cells[cells.length - 1]?.contains(toggle)).toBe(true);
-
-    fireEvent.click(toggle);
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Lihat log" }));
 
     const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
     expect(within(history).getByText("Menunggu Verifikasi")).toBeTruthy();
+
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Tutup log" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("table", { name: "Riwayat status Komunitas Lama" })).toBeNull();
+    });
+  });
+
+  it("links the name to the institution's page", async () => {
+    await showPage([rowFixture()]);
+
+    const link = screen.getByRole("link", { name: "Buka institusi Komunitas Lama" });
+
+    expect(link.getAttribute("href")).toBe("/institution/komunitas-lama");
+  });
+
+  it("gives the waiting pill the closing tone", async () => {
+    await showPage([untickedRow({ waitingRequestId: "request_1" })]);
+
+    const pill = document.querySelector('td[data-label="Status"] .status-badge');
+
+    expect(pill?.textContent).toBe("Menunggu");
+    expect(pill?.getAttribute("data-status")).toBe("closing");
   });
 
   it("lists the short words in the filter", async () => {
@@ -260,7 +283,7 @@ describe("the table", () => {
 });
 
 describe("the actions of a directory row", () => {
-  const actionNamesOf = (rowIndex: number): string[] => {
+  const controlNamesOf = (rowIndex: number): string[] => {
     const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
     return within(cell)
       .queryAllByRole("button")
@@ -268,45 +291,60 @@ describe("the actions of a directory row", () => {
       .map((control) => control.textContent || control.getAttribute("aria-label") || "");
   };
 
-  it("offers Beri centang without a tick, Cabut centang with one, and Buka only while a request waits", async () => {
+  const mainActionOf = (rowIndex: number): string | undefined => {
+    const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
+    return cell.querySelector(".institution-main-action")?.textContent ?? undefined;
+  };
+
+  const menuItemNamesOf = (rowIndex: number): string[] => {
+    const menu = openMenuOfRow(rowIndex);
+    const names = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent ?? "");
+    fireEvent.keyDown(menu, { key: "Escape" });
+    return names;
+  };
+
+  it("shows one main button, the pen and the menu in every row", async () => {
     await showPage([
       untickedRow({ id: "inst_1" }),
       rowFixture({ id: "inst_2" }),
       untickedRow({ id: "inst_3", waitingRequestId: "request_3" }),
+      rowFixture({ id: "inst_4", waitingRequestId: "request_4" }),
     ]);
 
-    expect(actionNamesOf(0)).toEqual([
-      "Beri centang",
-      "Ubah nama Komunitas Lama",
-      "Lihat log",
-      "Moderasi",
-    ]);
-    expect(actionNamesOf(1)).toEqual([
-      "Cabut centang",
-      "Ubah nama Komunitas Lama",
-      "Lihat log",
-      "Moderasi",
-    ]);
-    expect(actionNamesOf(2)).toEqual(["Ubah nama Komunitas Lama", "Lihat log", "Buka", "Moderasi"]);
-    for (const removedButton of [
-      "Tinjau",
-      "Tolak",
-      "Verifikasi",
-      "Cabut verifikasi",
-      "Tinjau ulang",
-    ]) {
-      expect(screen.queryByRole("button", { name: removedButton })).toBeNull();
+    for (const rowIndex of [0, 1, 2, 3]) {
+      expect(controlNamesOf(rowIndex)).toHaveLength(3);
     }
+    expect([0, 1, 2, 3].map(mainActionOf)).toEqual([
+      "Beri centang",
+      "Cabut centang",
+      "Buka",
+      "Buka",
+    ]);
+    expect(menuItemNamesOf(0)).toEqual(["Moderasi", "Lihat log"]);
+    expect(menuItemNamesOf(1)).toEqual(["Moderasi", "Lihat log"]);
+    expect(menuItemNamesOf(2)).toEqual(["Moderasi", "Lihat log"]);
+    expect(menuItemNamesOf(3)).toEqual(["Moderasi", "Lihat log", "Cabut centang"]);
   });
 
-  it("links the waiting request in the Centang queue and the institution in Moderasi", async () => {
+  it("opens Moderasi and Lihat log from the menu", async () => {
+    await showPage([untickedRow({ waitingRequestId: "request_1" })]);
+
+    const menu = openMenuOfRow(0);
+
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Moderasi", "Lihat log"]);
+    expect(items[0]?.getAttribute("href")).toBe(
+      "/admin/moderation?cari=institusi&slug=komunitas-lama",
+    );
+  });
+
+  it("links the waiting request in the Centang queue", async () => {
     await showPage([untickedRow({ waitingRequestId: "request_1" })]);
 
     expect(screen.getByRole("link", { name: "Buka" }).getAttribute("href")).toBe(
       "/admin/host-checks/centang/permintaan?institusi=komunitas-lama",
-    );
-    expect(screen.getByRole("link", { name: "Moderasi" }).getAttribute("href")).toBe(
-      "/admin/moderation?cari=institusi&slug=komunitas-lama",
     );
   });
 });
@@ -372,10 +410,10 @@ describe("the Beri centang dialog", () => {
 });
 
 describe("the Cabut centang dialog", () => {
-  it("removes the tick with its reason, and sends nothing without one", async () => {
+  it("asks before removing a tick, removes it with its reason, and sends nothing without one", async () => {
     await showPage([rowFixture()]);
     fireEvent.click(screen.getByRole("button", { name: "Cabut centang" }));
-    const dialog = screen.getByRole("dialog", { name: "Cabut centang" });
+    const dialog = screen.getByRole("dialog", { name: "Cabut centang Komunitas Lama?" });
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cabut centang" }));
     expect(await within(dialog).findByText("Alasan pencabutan wajib diisi.")).toBeTruthy();

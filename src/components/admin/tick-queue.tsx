@@ -923,7 +923,13 @@ export function TickQueue({
     });
   };
 
-  const openRevoke = (institutionId: string) => {
+  const openRevoke = ({
+    institutionId,
+    institutionDisplayName,
+  }: {
+    institutionId: string;
+    institutionDisplayName: string;
+  }) => {
     const sendRevoke = (reason: string) =>
       sendDecision({
         url: `${VERIFY_URL}/${encodeURIComponent(institutionId)}/verify`,
@@ -933,7 +939,7 @@ export function TickQueue({
         fallback: REVOKE_FALLBACK,
       });
     openModal({
-      title: "Cabut centang",
+      title: `Cabut centang ${institutionDisplayName}?`,
       wide: true,
       formId: REVOKE_FORM_ID,
       body: (
@@ -1016,7 +1022,7 @@ export function TickQueue({
               key={item.institutionId}
               item={item}
               now={now}
-              onRevoke={() => openRevoke(item.institutionId)}
+              onRevoke={() => openRevoke(item)}
               onRequireProof={() => openRequireProof(item.institutionId)}
               onNameOk={() => openNameOk(item.institutionId, false)}
             />
@@ -1029,7 +1035,7 @@ export function TickQueue({
             <TickProofCard
               key={item.institutionId}
               item={item}
-              onRevoke={() => openRevoke(item.institutionId)}
+              onRevoke={() => openRevoke(item)}
               onNameOk={() => openNameOk(item.institutionId, true)}
             />
           ))}

@@ -203,9 +203,13 @@ const typeReason = (dialog: HTMLElement, reason: string) => {
   fireEvent.change(reasonFieldOf(dialog), { target: { value: reason } });
 };
 
-const openDialogFrom = (card: HTMLElement, buttonName: string): HTMLElement => {
+const openDialogFrom = (
+  card: HTMLElement,
+  buttonName: string,
+  dialogName: string = buttonName,
+): HTMLElement => {
   fireEvent.click(within(card).getByRole("button", { name: buttonName }));
-  return screen.getByRole("dialog", { name: buttonName });
+  return screen.getByRole("dialog", { name: dialogName });
 };
 
 const pressMainAction = (dialog: HTMLElement, name: string) => {
@@ -654,13 +658,13 @@ describe("the name decisions and the revocation", () => {
   it("asks for a reason before Nama sesuai on a running proof, Minta bukti nama or Cabut centang", async () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()], runningProofs: [proofFixture()] }));
     const attempts = [
-      { card: "Komunitas B", action: "Nama sesuai" },
-      { card: "Komunitas A", action: "Minta bukti nama" },
-      { card: "Komunitas A", action: "Cabut centang" },
+      { card: "Komunitas B", action: "Nama sesuai", title: "Nama sesuai" },
+      { card: "Komunitas A", action: "Minta bukti nama", title: "Minta bukti nama" },
+      { card: "Komunitas A", action: "Cabut centang", title: "Cabut centang Komunitas A?" },
     ];
 
-    for (const { card, action } of attempts) {
-      const dialog = openDialogFrom(cardOf(card), action);
+    for (const { card, action, title } of attempts) {
+      const dialog = openDialogFrom(cardOf(card), action, title);
       typeReason(dialog, "   ");
       pressMainAction(dialog, action);
 
@@ -701,7 +705,11 @@ describe("the name decisions and the revocation", () => {
     await waitForDialogToClose();
     await screen.findByRole("heading", { level: 2, name: "Komunitas A" });
 
-    const revokeDialog = openDialogFrom(cardOf("Komunitas A"), "Cabut centang");
+    const revokeDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Cabut centang",
+      "Cabut centang Komunitas A?",
+    );
     expect(within(revokeDialog).getByText(REVOKE_SENTENCE)).toBeTruthy();
     typeReason(revokeDialog, " Pengaduan. ");
     pressMainAction(revokeDialog, "Cabut centang");
@@ -883,7 +891,11 @@ describe("every refusal of the decision routes", () => {
     await waitForDialogToClose();
 
     // Cabut centang.
-    const revokeDialog = openDialogFrom(cardOf("Komunitas A"), "Cabut centang");
+    const revokeDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Cabut centang",
+      "Cabut centang Komunitas A?",
+    );
     typeReason(revokeDialog, "Pengaduan.");
     const revokeAnswers: [Response, string][] = [
       [refusal("verification_reason_required", 400), "Alasan wajib diisi."],

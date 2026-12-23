@@ -9095,6 +9095,21 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-3);
 }
 
+/* The three controls of a staff institutions row. The main slot keeps one width for every label,
+   so the pen and the menu land at the same place in every row. */
+.institution-row-actions {
+  gap: var(--space-2);
+}
+
+.institution-main-action {
+  display: inline-flex;
+  inline-size: var(--row-main-action-width);
+}
+
+.institution-main-action > .ui-button {
+  inline-size: 100%;
+}
+
 .form-file {
   width: 100%;
   min-height: var(--touch-target);
@@ -16965,7 +16980,6 @@ time {
   }
 
   .institution-row-actions {
-    gap: var(--space-2);
     justify-content: flex-start;
   }
 

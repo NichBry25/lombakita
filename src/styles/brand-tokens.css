@@ -436,6 +436,8 @@
   --control-height-md: 3rem;
   --control-height-lg: 3.25rem;
   --control-select-min: 10rem;
+  /* The main action button of a table row, one width for every label. */
+  --row-main-action-width: 7.5rem;
   /* The narrowest a staff list search field gets beside its sort and filter. */
   --admin-search-min: 18rem;
   --touch-target: 2.75rem;
