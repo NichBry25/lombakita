@@ -328,15 +328,13 @@ describe("the organizer profile section of settings", () => {
   });
 
   it("keeps the organizer profile section hidden when the profile read fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        if ((init?.method ?? "GET") === "GET" && String(input) === PROFILE_URL) {
-          return jsonResponse(500, {});
-        }
-        return answerByUrlAndMethod(input, init);
-      }),
-    );
+    const answerWithFailingProfile = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET" && String(input) === PROFILE_URL) {
+        return jsonResponse(500, {});
+      }
+      return answerByUrlAndMethod(input, init);
+    });
+    vi.stubGlobal("fetch", answerWithFailingProfile);
     render(
       <UIPrimitivesProvider>
         <PageTransitionProvider>
@@ -351,6 +349,14 @@ describe("the organizer profile section of settings", () => {
 
     expect(await screen.findByText("Gagal memuat profil penyelenggara.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Profil penyelenggara" })).toBeNull();
+    // The payment instructions section loads on its own once the institution is read. The test
+    // waits for that request to be answered by this stub, so it cannot fire after the stub is gone.
+    await waitFor(() =>
+      expect(answerWithFailingProfile).toHaveBeenCalledWith(
+        PAYMENT_INSTRUCTIONS_URL,
+        expect.anything(),
+      ),
+    );
   });
 });
 
