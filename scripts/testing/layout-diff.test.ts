@@ -77,8 +77,8 @@ describe("compareEntry", () => {
     ]);
     const { origins } = compareEntry(before, after);
     expect(origins).toHaveLength(1);
-    expect(origins[0].place).toContain('"first"');
-    expect(origins[0].followerCount).toBe(3);
+    expect(origins[0]?.place).toContain('"first"');
+    expect(origins[0]?.followerCount).toBe(3);
   });
 
   it("counts what an added tile pushes under the tile", () => {
@@ -93,8 +93,8 @@ describe("compareEntry", () => {
     ]);
     const { origins } = compareEntry(before, after);
     expect(origins).toHaveLength(1);
-    expect(origins[0].kind).toBe("added");
-    expect(origins[0].followerCount).toBe(3);
+    expect(origins[0]?.kind).toBe("added");
+    expect(origins[0]?.followerCount).toBe(3);
   });
 
   it("reports a sibling that moved further than the element before it grew", () => {
@@ -109,7 +109,7 @@ describe("compareEntry", () => {
   it("keeps a control's own resize visible inside a grown card", () => {
     const { origins } = compareEntry(cardOf(100, 40), cardOf(108, 48));
     expect(origins).toHaveLength(1);
-    expect(origins[0].place).toBe("div > section.card > button");
+    expect(origins[0]?.place).toBe("div > section.card > button");
   });
 
   it("compares a changed label with its old element", () => {
@@ -121,7 +121,7 @@ describe("compareEntry", () => {
     ]);
     const { origins } = compareEntry(before, after);
     expect(origins).toHaveLength(1);
-    expect(origins[0].kind).toBe("moved");
+    expect(origins[0]?.kind).toBe("moved");
   });
 
   it("accounts for every changed element", () => {
@@ -157,21 +157,21 @@ describe("compareEntry", () => {
   it("reports a card that grew more than its content", () => {
     const { origins } = compareEntry(cardOf(100, 40), cardOf(140, 48));
     expect(origins).toHaveLength(2);
-    expect(origins[0].place).toBe("div > section.card");
-    expect(origins[1].place).toBe("div > section.card > button");
+    expect(origins[0]?.place).toBe("div > section.card");
+    expect(origins[1]?.place).toBe("div > section.card > button");
   });
 
   it("keeps a card with spare room under its content's growth", () => {
     const { origins } = compareEntry(cardOf(100, 40), cardOf(110, 60));
     expect(origins).toHaveLength(1);
-    expect(origins[0].place).toBe("div > section.card > button");
+    expect(origins[0]?.place).toBe("div > section.card > button");
   });
 
   it("gives the largest shift among the elements that follow an origin", () => {
     const { origins } = compareEntry(stackOf(50, 50, 100), stackOf(70, 70, 120));
     expect(origins).toHaveLength(1);
-    expect(origins[0].followerCount).toBe(2);
-    expect(origins[0].maxFollowerShift).toBe(20);
+    expect(origins[0]?.followerCount).toBe(2);
+    expect(origins[0]?.maxFollowerShift).toBe(20);
   });
 
   it("excuses an origin only inside the allowed element", () => {
@@ -191,8 +191,8 @@ describe("compareEntry", () => {
       allowances,
     );
     expect(origins).toHaveLength(2);
-    expect(origins[0].allowedBy).toBe(0);
-    expect(origins[1].allowedBy).toBeNull();
+    expect(origins[0]?.allowedBy).toBe(0);
+    expect(origins[1]?.allowedBy).toBeNull();
     expect(usedAllowances).toEqual([0]);
   });
 });
@@ -203,8 +203,8 @@ describe("parseAllowances", () => {
   it("returns one allowance per entry", () => {
     const parsed = parseAllowances([valid, { ...valid, element: ".page-card", size: "390x844" }]);
     expect(parsed).toHaveLength(2);
-    expect(parsed[0].pages.test("01-home")).toBe(true);
-    expect(parsed[1].size).toBe("390x844");
+    expect(parsed[0]?.pages.test("01-home")).toBe(true);
+    expect(parsed[1]?.size).toBe("390x844");
   });
 
   it("refuses an allowance it cannot classify", () => {
