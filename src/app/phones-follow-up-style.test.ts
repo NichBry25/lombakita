@@ -128,4 +128,10 @@ describe("the timeline arrows on a phone", () => {
 
     expect(declarationOf(body ?? "", "padding-block")).toBe("var(--control-height-sm)");
   });
+
+  it(".deadline-timeline-rows-frame keeps the panel corners at var(--radius-feature)", () => {
+    const [body] = bodiesOf(".deadline-timeline-rows-frame", [PHONE_QUERY]);
+
+    expect(declarationOf(body ?? "", "border-radius")).toBe("var(--radius-feature)");
+  });
 });

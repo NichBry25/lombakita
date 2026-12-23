@@ -113,4 +113,30 @@ describe("the deadline strip for a phone", () => {
 
     expect(dayRows().flatMap(titlesOf)).toHaveLength(3);
   });
+
+  it("draws the phone arrows inside the band", () => {
+    render(<DeadlineTimeline nowIso={NOW} deadlines={threeDeadlines} />);
+
+    const arrows = [
+      ...screen.getAllByRole("button", { name: "Tanggal sebelumnya" }),
+      ...screen.getAllByRole("button", { name: "Tanggal berikutnya" }),
+    ];
+    const phoneArrows = arrows.filter((arrow) =>
+      arrow.classList.contains("deadline-timeline-nav-phone"),
+    );
+    const wideArrows = arrows.filter((arrow) =>
+      arrow.classList.contains("deadline-timeline-nav-wide"),
+    );
+
+    expect(phoneArrows).toHaveLength(2);
+    expect(wideArrows).toHaveLength(2);
+    phoneArrows.forEach((arrow) => {
+      const band = arrow.closest(".brand-band");
+      expect(band?.classList.contains("deadline-timeline-rows-frame")).toBe(true);
+      expect(arrow.getAttribute("data-variant")).toBe("plain");
+    });
+    wideArrows.forEach((arrow) => {
+      expect(arrow.getAttribute("data-variant")).toBe("outline");
+    });
+  });
 });

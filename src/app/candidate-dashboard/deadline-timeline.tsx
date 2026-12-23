@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { IconButton, type IconName } from "@/components/ui";
+import { IconButton, type IconButtonVariant, type IconName } from "@/components/ui";
 import {
   countdownLabelOf,
   daysFromToday,
@@ -95,8 +95,8 @@ function DeadlineDayRows({
           </li>
         ))}
       </ul>
-      <div className="deadline-timeline-rows-frame">
-        <ol className="brand-band deadline-timeline-rows" aria-label="Tenggat per hari">
+      <div className="brand-band deadline-timeline-rows-frame">
+        <ol className="deadline-timeline-rows" aria-label="Tenggat per hari">
           {days.map((day) => {
             const weekday = wibWeekdayName(day);
             const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
@@ -144,6 +144,7 @@ function DeadlineDayRows({
         <WindowButtons
           earlierIcon="arrow-up"
           laterIcon="arrow-down"
+          variant="plain"
           className="deadline-timeline-nav-phone"
           onMove={onMove}
         />
@@ -185,11 +186,13 @@ function TimelinePill({
 function WindowButtons({
   earlierIcon,
   laterIcon,
+  variant,
   className,
   onMove,
 }: {
   earlierIcon: IconName;
   laterIcon: IconName;
+  variant: IconButtonVariant;
   className: string;
   onMove: (direction: -1 | 1) => void;
 }) {
@@ -197,7 +200,7 @@ function WindowButtons({
     <>
       <IconButton
         icon={earlierIcon}
-        variant="outline"
+        variant={variant}
         label="Tanggal sebelumnya"
         className={className}
         data-direction="earlier"
@@ -205,7 +208,7 @@ function WindowButtons({
       />
       <IconButton
         icon={laterIcon}
-        variant="outline"
+        variant={variant}
         label="Tanggal berikutnya"
         className={className}
         data-direction="later"
@@ -268,6 +271,7 @@ export function DeadlineTimeline({
           <WindowButtons
             earlierIcon="arrow-left"
             laterIcon="arrow-right"
+            variant="outline"
             className="deadline-timeline-nav-wide"
             onMove={moveWindow}
           />

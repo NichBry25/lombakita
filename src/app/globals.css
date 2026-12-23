@@ -15636,7 +15636,7 @@ form.competition-edit-form {
   /* The arrows sit inside the panel, up at its top right and down at its bottom right. The panel's
      top and bottom padding is a strip as tall as the tap area, so a press never lands on a row. */
   .deadline-timeline-rows-frame {
-    position: relative;
+    border-radius: var(--radius-feature);
   }
 
   .deadline-timeline-rows-frame > .deadline-timeline-rows {
@@ -15693,7 +15693,6 @@ form.competition-edit-form {
 
     margin: var(--space-0);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-feature);
     list-style: none;
   }
 
