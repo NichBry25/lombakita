@@ -16,6 +16,7 @@ const {
   mockRequireRolePage,
   mockListPublicCompetitions,
   mockNotFound,
+  mockResolveInstitutionLogoUrl,
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockIsInstitutionAdminBySlug: vi.fn(),
@@ -28,6 +29,7 @@ const {
   mockRequireRolePage: vi.fn(),
   mockListPublicCompetitions: vi.fn(),
   mockNotFound: vi.fn(),
+  mockResolveInstitutionLogoUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: mockNotFound, redirect: mockRedirect }));
@@ -39,16 +41,19 @@ vi.mock("@/components/ui", () => ({
   Pagination: () => null,
   ButtonLink: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
-  PageHeader: ({
+  TileHeader: ({
+    tile,
     title,
-    action,
+    endLink,
   }: {
+    tile?: ReactNode;
     title?: ReactNode;
-    action?: { href: string; label: string };
+    endLink?: { href: string; label: string };
   }) => (
     <>
+      {tile}
       <h1>{title}</h1>
-      {action ? <a href={action.href}>{action.label}</a> : null}
+      {endLink ? <a href={endLink.href}>{endLink.label}</a> : null}
     </>
   ),
 }));
@@ -82,6 +87,9 @@ vi.mock("@/server/institution-members/member-service", () => ({
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
+}));
+vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
+  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
 }));
 vi.mock("@/server/institution-workspace/institution-public-service", () => ({
   getPublicInstitution: mockGetPublicInstitution,
@@ -138,6 +146,7 @@ type RenderPageReads = {
   publicInstitution?: unknown;
   verificationSummary?: unknown;
   chargingReadiness?: unknown;
+  logoUrl?: string | null;
   searchParams?: Record<string, string>;
 };
 
@@ -150,6 +159,7 @@ const renderPage = async (
     publicInstitution = INSTITUTION,
     verificationSummary = UNIVERSITY_VERIFICATION_SUMMARY,
     chargingReadiness = READY_CHARGING,
+    logoUrl = null,
     searchParams = {},
   }: RenderPageReads = {},
 ) => {
@@ -167,6 +177,7 @@ const renderPage = async (
   mockGetPublicInstitution.mockResolvedValue(publicInstitution);
   mockLoadVerificationSummary.mockResolvedValue(verificationSummary);
   mockResolveChargingReadiness.mockResolvedValue(chargingReadiness);
+  mockResolveInstitutionLogoUrl.mockResolvedValue(logoUrl);
   mockListPublicCompetitions.mockResolvedValue({
     data: [],
     meta: { total: 0, page: 1, limit: 12, totalPages: 1 },
@@ -195,6 +206,34 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     expect(html).toContain("institution-hub-page");
     expect(html).not.toContain("PUBLIC_VIEW");
     expect(mockIsInstitutionAdminBySlug).toHaveBeenCalledWith("user_staff", NORMALISED_SLUG);
+  });
+
+  it("shows the institution's logo in the header when it has one", async () => {
+    const html = await renderPage("user_owner", { logoUrl: "https://files.test/logo.png" });
+
+    expect(html).toContain('data-tile="header"');
+    expect(html).toContain('<img src="https://files.test/logo.png"');
+    expect(html).not.toContain("motif-tile");
+  });
+
+  it("shows the motif tile in the header when the institution has no logo", async () => {
+    const html = await renderPage("user_owner", { logoUrl: null });
+
+    expect(html).toContain('class="motif-tile"');
+    expect(html).not.toContain("<img");
+  });
+
+  it("reads the logo with the institution id its summary returned", async () => {
+    await renderPage("user_owner");
+
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("institution_seed");
+  });
+
+  it("reads no logo for a visitor who gets the public view", async () => {
+    await renderPage(NON_MEMBER_USER_ID);
+
+    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
   });
 
   it("gives a non-member the public view on the uppercased URL", async () => {

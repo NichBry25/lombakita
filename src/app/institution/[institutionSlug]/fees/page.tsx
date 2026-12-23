@@ -3,8 +3,10 @@ import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
+import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
+import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
 import type { ReactNode } from "react";
-import { MotifTile } from "@/components/brand/motif-tile";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   EmptyState,
   Feedback,
@@ -118,6 +120,10 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
     throw error;
   }
 
+  const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
+  const institutionName = summary?.displayName || institutionSlug;
+  const logoUrl = await resolveInstitutionLogoUrl(institutionId, db);
+
   const statement = await loadInstitutionFeeStatement(institutionId, db);
   const currency = statement.currency ?? "IDR";
 
@@ -169,7 +175,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
   return (
     <main className="page-shell app-page card-stack-page">
       <TileHeader
-        tile={<MotifTile seedText="Biaya layanan tercatat" />}
+        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
         title="Biaya layanan tercatat"
         backHref={`/institution/${institutionSlug}`}
       />

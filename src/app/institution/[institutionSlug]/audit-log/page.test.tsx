@@ -11,12 +11,14 @@ const {
   mockLoadVerificationSummary,
   mockListAuditLogFilterChoices,
   mockListAuditLogPage,
+  mockResolveInstitutionLogoUrl,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
   mockLoadVerificationSummary: vi.fn(),
   mockListAuditLogFilterChoices: vi.fn(),
   mockListAuditLogPage: vi.fn(),
+  mockResolveInstitutionLogoUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -32,6 +34,9 @@ vi.mock("@/server/institution-members/member-service", () => ({
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
+}));
+vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
+  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
 }));
 vi.mock("@/server/institution-workspace/audit-log-query", () => ({
   listAuditLogFilterChoices: mockListAuditLogFilterChoices,
@@ -55,6 +60,7 @@ beforeEach(() => {
   mockLoadVerificationSummary.mockResolvedValue({ displayName: "Seed Academy" });
   mockListAuditLogFilterChoices.mockResolvedValue({ eventTypes: [], actors: [] });
   mockListAuditLogPage.mockResolvedValue({ rows: [], total: 0 });
+  mockResolveInstitutionLogoUrl.mockResolvedValue(null);
 });
 
 describe("the audit log page", () => {
@@ -65,6 +71,38 @@ describe("the audit log page", () => {
       "Riwayat perubahan penting untuk Seed Academy, diurutkan dari yang terbaru.",
     );
     expect(html).not.toContain("untuk seed-academy");
+  });
+});
+
+describe("the audit log header tile", () => {
+  it("shows the institution's logo when it has one", async () => {
+    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
+
+    const html = await renderPage();
+
+    expect(html).toContain('data-tile="header"');
+    expect(html).toContain('<img src="https://files.test/logo.png"');
+    expect(html).not.toContain("motif-tile");
+  });
+
+  it("shows the motif tile when the institution has no logo", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain('class="motif-tile"');
+    expect(html).not.toContain("<img");
+  });
+
+  it("reads the logo with the institution id the membership check returned", async () => {
+    mockRequireAdminInstitutionBySlug.mockResolvedValue({ institutionId: "inst-from-membership" });
+    mockLoadVerificationSummary.mockResolvedValue({
+      institutionId: "inst-from-summary",
+      displayName: "Seed Academy",
+    });
+
+    await renderPage();
+
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst-from-membership", DB);
   });
 });
 

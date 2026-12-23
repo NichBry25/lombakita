@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useModal, useToast } from "@/components/ui/primitives";
-import { MotifTile } from "@/components/brand/motif-tile";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { LocalDate } from "@/components/ui/local-date";
 import {
   Button,
@@ -114,6 +114,7 @@ type InstitutionVerificationShellProps = {
   // decides whether the Dokumen card offers the form and which closure sentence the page reads.
   institutionType: InstitutionType;
   displayName: string;
+  logoUrl: string | null;
   pageUrl: string;
   // Read server-side from the institution's own verification_status. A verified workspace gets no
   // Email organisasi card, and gets the Instagram and Dokumen cards only while its tick path is
@@ -552,6 +553,7 @@ export const InstitutionVerificationShell = ({
   institutionId,
   institutionType,
   displayName,
+  logoUrl,
   pageUrl,
   isVerified,
   rejectionReason,
@@ -806,7 +808,7 @@ export const InstitutionVerificationShell = ({
   return (
     <main className="page-shell app-page card-stack-page institution-verification-page">
       <TileHeader
-        tile={<MotifTile seedText="Centang terverifikasi" />}
+        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={displayName} />}
         title="Centang terverifikasi"
         subLine={PAGE_SUB_LINE}
         backHref={`/institution/${institutionSlug}`}

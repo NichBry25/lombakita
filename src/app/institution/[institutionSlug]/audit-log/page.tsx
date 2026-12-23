@@ -5,6 +5,8 @@ import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
+import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   listAuditLogFilterChoices,
   listAuditLogPage,
@@ -12,11 +14,11 @@ import {
 } from "@/server/institution-workspace/audit-log-query";
 import {
   EmptyState,
-  PageHeader,
   Pagination,
   Table,
   TableDataList,
   TableExpandToggle,
+  TileHeader,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
@@ -75,6 +77,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
 
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
   const institutionName = summary?.displayName || institutionSlug;
+  const logoUrl = await resolveInstitutionLogoUrl(institutionId, db);
 
   const filters = readAuditLogFilters(sp);
   const choices = await listAuditLogFilterChoices(institutionId, db);
@@ -107,9 +110,10 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
 
   return (
     <main className="page-shell app-page audit-log-page">
-      <PageHeader
+      <TileHeader
+        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
         title="Log audit"
-        description={`Riwayat perubahan penting untuk ${institutionName}, diurutkan dari yang terbaru.`}
+        subLine={`Riwayat perubahan penting untuk ${institutionName}, diurutkan dari yang terbaru.`}
         backHref={`/institution/${institutionSlug}`}
       />
 

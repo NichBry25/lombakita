@@ -2,15 +2,19 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { mockRedirect, mockIsInstitutionOwnerBySlug, mockLoadVerificationSummary } = vi.hoisted(
-  () => ({
-    mockRedirect: vi.fn((): never => {
-      throw new Error("NEXT_REDIRECT");
-    }),
-    mockIsInstitutionOwnerBySlug: vi.fn(),
-    mockLoadVerificationSummary: vi.fn(),
+const {
+  mockRedirect,
+  mockIsInstitutionOwnerBySlug,
+  mockLoadVerificationSummary,
+  mockResolveInstitutionLogoUrl,
+} = vi.hoisted(() => ({
+  mockRedirect: vi.fn((): never => {
+    throw new Error("NEXT_REDIRECT");
   }),
-);
+  mockIsInstitutionOwnerBySlug: vi.fn(),
+  mockLoadVerificationSummary: vi.fn(),
+  mockResolveInstitutionLogoUrl: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 vi.mock("@/server/auth/page-guard", () => ({
@@ -21,6 +25,9 @@ vi.mock("@/server/institution-members/member-service", () => ({
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
+}));
+vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
+  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
 }));
 vi.mock("@/components/institution/institution-settings-shell", () => ({
   InstitutionSettingsShell: () => null,
@@ -36,7 +43,12 @@ describe("the workspace settings page", () => {
 
   it("passes the tick path of the workspace to the settings shell", async () => {
     mockIsInstitutionOwnerBySlug.mockResolvedValue(true);
-    mockLoadVerificationSummary.mockResolvedValue({ tickPath: "instagram" });
+    mockLoadVerificationSummary.mockResolvedValue({
+      institutionId: "inst_1",
+      displayName: "Academy",
+      tickPath: "instagram",
+    });
+    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
 
     const element = (await callPage()) as { props: unknown };
 
@@ -44,7 +56,24 @@ describe("the workspace settings page", () => {
       institutionSlug: "academy",
       expectedUserId: "user_owner",
       tickPath: "instagram",
+      institutionName: "Academy",
+      logoUrl: "https://files.test/logo.png",
     });
+  });
+
+  it("reads the logo with the institution id its summary returned", async () => {
+    mockIsInstitutionOwnerBySlug.mockResolvedValue(true);
+    mockLoadVerificationSummary.mockResolvedValue({
+      institutionId: "inst_1",
+      displayName: "Academy",
+      tickPath: null,
+    });
+    mockResolveInstitutionLogoUrl.mockResolvedValue(null);
+
+    await callPage();
+
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst_1");
   });
 
   it("passes no tick path when the slug has no summary", async () => {
@@ -57,7 +86,10 @@ describe("the workspace settings page", () => {
       institutionSlug: "academy",
       expectedUserId: "user_owner",
       tickPath: null,
+      institutionName: "academy",
+      logoUrl: null,
     });
+    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
   });
 
   it("sends a member who is not an owner to the home page", async () => {
@@ -67,5 +99,6 @@ describe("the workspace settings page", () => {
 
     expect(mockRedirect).toHaveBeenCalledWith("/");
     expect(mockLoadVerificationSummary).not.toHaveBeenCalled();
+    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
   });
 });

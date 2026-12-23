@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { InstitutionTeamShell } from "@/components/institution/institution-team-shell";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
+import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
+import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
 
 type InstitutionTeamPageProps = {
   params: Promise<{ institutionSlug: string }>;
@@ -21,5 +23,15 @@ export default async function InstitutionTeamPage({ params }: InstitutionTeamPag
     redirect("/");
   }
 
-  return <InstitutionTeamShell institutionSlug={institutionSlug} actorUserId={session.user.id} />;
+  const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
+  const logoUrl = summary ? await resolveInstitutionLogoUrl(summary.institutionId) : null;
+
+  return (
+    <InstitutionTeamShell
+      institutionSlug={institutionSlug}
+      actorUserId={session.user.id}
+      institutionName={summary?.displayName || institutionSlug}
+      logoUrl={logoUrl}
+    />
+  );
 }

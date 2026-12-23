@@ -10,11 +10,15 @@ const {
   mockRequireAdminInstitutionBySlug,
   mockLoadInstitutionFeeStatement,
   mockListFeeRuleConsentsOfInstitution,
+  mockLoadVerificationSummary,
+  mockResolveInstitutionLogoUrl,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
   mockLoadInstitutionFeeStatement: vi.fn(),
   mockListFeeRuleConsentsOfInstitution: vi.fn(),
+  mockLoadVerificationSummary: vi.fn(),
+  mockResolveInstitutionLogoUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -22,6 +26,12 @@ vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePag
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
 vi.mock("@/server/institution-members/member-service", () => ({
   requireAdminInstitutionBySlug: mockRequireAdminInstitutionBySlug,
+}));
+vi.mock("@/server/institution-workspace/institution-service", () => ({
+  loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
+}));
+vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
+  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
 }));
 vi.mock("@/server/finance/fee-statement", () => ({
   loadInstitutionFeeStatement: mockLoadInstitutionFeeStatement,
@@ -54,6 +64,8 @@ beforeEach(() => {
   mockRequireAdminInstitutionBySlug.mockResolvedValue({ institutionId: "inst-1" });
   mockLoadInstitutionFeeStatement.mockResolvedValue(EMPTY_STATEMENT);
   mockListFeeRuleConsentsOfInstitution.mockResolvedValue([]);
+  mockLoadVerificationSummary.mockResolvedValue({ displayName: "Seed Academy" });
+  mockResolveInstitutionLogoUrl.mockResolvedValue(null);
 });
 
 describe("the institution fee statement page", () => {
@@ -62,6 +74,36 @@ describe("the institution fee statement page", () => {
 
     expect(html).toContain("Biaya layanan tercatat");
     expect(html).not.toContain("Atas setiap pembayaran");
+  });
+
+  it("shows the institution's logo in the header when it has one", async () => {
+    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
+
+    const html = await renderPage();
+
+    expect(html).toContain('data-tile="header"');
+    expect(html).toContain('<img src="https://files.test/logo.png"');
+    expect(html).not.toContain("motif-tile");
+  });
+
+  it("shows the motif tile in the header when the institution has no logo", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain('class="motif-tile"');
+    expect(html).not.toContain("<img");
+  });
+
+  it("reads the logo with the institution id the membership check returned", async () => {
+    mockRequireAdminInstitutionBySlug.mockResolvedValue({ institutionId: "inst-from-membership" });
+    mockLoadVerificationSummary.mockResolvedValue({
+      institutionId: "inst-from-summary",
+      displayName: "Seed Academy",
+    });
+
+    await renderPage();
+
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst-from-membership", DB);
   });
 
   it("lists the consents to fee rules", async () => {

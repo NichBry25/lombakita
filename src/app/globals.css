@@ -14468,6 +14468,11 @@ form.competition-edit-form {
   background: var(--color-surface);
 }
 
+.institution-logo-tile[data-tile="header"] {
+  width: var(--edit-tile-size);
+  height: var(--edit-tile-size);
+}
+
 /* Tenggat mendatang: a strip of days, one lane per kind of deadline. */
 .deadline-timeline-block {
   display: grid;

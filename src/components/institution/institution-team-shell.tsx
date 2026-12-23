@@ -8,13 +8,14 @@ import {
   FormLabel,
   IconButton,
   MenuButton,
-  PageHeader,
   SelectField,
   Skeleton,
   Table,
+  TileHeader,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
@@ -127,9 +128,16 @@ const invitationsUrl = (institutionSlug: string) =>
 type Props = {
   institutionSlug: string;
   actorUserId: string;
+  institutionName: string;
+  logoUrl: string | null;
 };
 
-export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) => {
+export const InstitutionTeamShell = ({
+  institutionSlug,
+  actorUserId,
+  institutionName,
+  logoUrl,
+}: Props) => {
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(true);
@@ -381,7 +389,11 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
 
   return (
     <main className="page-shell app-page institution-team-page">
-      <PageHeader title="Anggota institusi" backHref={`/institution/${institutionSlug}`} />
+      <TileHeader
+        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
+        title="Anggota institusi"
+        backHref={`/institution/${institutionSlug}`}
+      />
 
       <section className="content-section">
         <div className="section-heading">

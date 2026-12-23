@@ -2,12 +2,18 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRedirect, mockLoadVerificationSummary, mockReadTickPageState } = vi.hoisted(() => ({
+const {
+  mockRedirect,
+  mockLoadVerificationSummary,
+  mockReadTickPageState,
+  mockResolveInstitutionLogoUrl,
+} = vi.hoisted(() => ({
   mockRedirect: vi.fn((): never => {
     throw new Error("NEXT_REDIRECT");
   }),
   mockLoadVerificationSummary: vi.fn(),
   mockReadTickPageState: vi.fn(),
+  mockResolveInstitutionLogoUrl: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
@@ -19,6 +25,9 @@ vi.mock("@/server/institution-members/member-service", () => ({
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
+}));
+vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
+  resolveInstitutionLogoUrl: mockResolveInstitutionLogoUrl,
 }));
 vi.mock("@/server/institution-verification/tick-service", () => ({
   readTickPageState: mockReadTickPageState,
@@ -57,7 +66,10 @@ const callPage = () =>
   InstitutionVerificationPage({ params: Promise.resolve({ institutionSlug: "ruang-uji" }) });
 
 describe("the workspace verification page", () => {
-  beforeEach(() => mockReadTickPageState.mockResolvedValue(MATCHING_TICK_STATE));
+  beforeEach(() => {
+    mockReadTickPageState.mockResolvedValue(MATCHING_TICK_STATE);
+    mockResolveInstitutionLogoUrl.mockResolvedValue(null);
+  });
   afterEach(() => vi.clearAllMocks());
 
   it("renders the tick page for a personal workspace", async () => {
@@ -89,6 +101,7 @@ describe("the workspace verification page", () => {
       institutionId: "inst_1",
       institutionType: "company",
       displayName: "Ruang Uji",
+      logoUrl: null,
       pageUrl: absoluteSiteUrl("/institution/ruang-uji"),
       isVerified: true,
       rejectionReason: null,
@@ -99,6 +112,17 @@ describe("the workspace verification page", () => {
       tickState: MATCHING_TICK_STATE,
       isSuspended: false,
     });
+  });
+
+  it("reads the logo with the institution id its summary returned", async () => {
+    mockLoadVerificationSummary.mockResolvedValue(PERSONAL_SUMMARY);
+    mockResolveInstitutionLogoUrl.mockResolvedValue("https://files.test/logo.png");
+
+    const element = (await callPage()) as { props: { logoUrl: string | null } };
+
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledTimes(1);
+    expect(mockResolveInstitutionLogoUrl).toHaveBeenCalledWith("inst_1");
+    expect(element.props.logoUrl).toBe("https://files.test/logo.png");
   });
 
   it("passes the staff tick date to the shell", async () => {
@@ -131,5 +155,6 @@ describe("the workspace verification page", () => {
     await expect(callPage()).rejects.toThrow("NEXT_REDIRECT");
 
     expect(mockRedirect).toHaveBeenCalledWith("/recruiter-dashboard");
+    expect(mockResolveInstitutionLogoUrl).not.toHaveBeenCalled();
   });
 });

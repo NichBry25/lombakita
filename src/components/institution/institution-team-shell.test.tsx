@@ -75,10 +75,15 @@ const onlyWriteRequest = () => {
   return { url: String(url), init };
 };
 
-const renderTeamPageAsOwner = async () => {
+const renderTeamPageAsOwner = async (logoUrl: string | null = null) => {
   render(
     <UIPrimitivesProvider>
-      <InstitutionTeamShell institutionSlug="academy" actorUserId="user_owner" />
+      <InstitutionTeamShell
+        institutionSlug="academy"
+        actorUserId="user_owner"
+        institutionName="Akademi Lama"
+        logoUrl={logoUrl}
+      />
     </UIPrimitivesProvider>,
   );
   await screen.findByRole("button", { name: `Batalkan undangan untuk ${INVITED_EMAIL}` });
@@ -102,6 +107,35 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("the tile in the team page header", () => {
+  const headerOf = () => document.querySelector(".tile-header")!;
+
+  it("shows the institution's logo when it has one", async () => {
+    await renderTeamPageAsOwner("https://files.test/logo.png");
+
+    expect(headerOf().querySelector('img[src="https://files.test/logo.png"]')).not.toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).toBeNull();
+  });
+
+  it("shows the motif tile when the institution has no logo", async () => {
+    await renderTeamPageAsOwner(null);
+
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+    expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("gives way to the motif tile when the logo fails to load", async () => {
+    await renderTeamPageAsOwner("https://files.test/expired.png");
+
+    const logo = headerOf().querySelector("img");
+    expect(logo).not.toBeNull();
+    fireEvent.error(logo!);
+
+    expect(headerOf().querySelector("img")).toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+  });
 });
 
 describe("cancelling a pending invite from the team page", () => {

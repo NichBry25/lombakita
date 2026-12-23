@@ -46,6 +46,7 @@ const BASE_PROPS: ShellProps = {
   institutionId: "inst-1",
   institutionType: "university",
   displayName: "Institusi Contoh",
+  logoUrl: null,
   pageUrl: "http://localhost:3000/institution/institusi-contoh",
   isVerified: false,
   rejectionReason: null,
@@ -208,6 +209,33 @@ const jsonAnswer = (status: number, body: unknown) =>
 const waitForPathCards = () => screen.findByRole("heading", { name: "Dokumen" });
 
 const openFailureDialog = () => screen.findByRole("alertdialog", { name: "Pengajuan gagal" });
+
+describe("the tile in the verification page header", () => {
+  const headerOf = () => document.querySelector(".tile-header")!;
+
+  it("shows the institution's logo when it has one", () => {
+    mount({ logoUrl: "https://files.test/logo.png" });
+
+    expect(headerOf().querySelector('img[src="https://files.test/logo.png"]')).not.toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).toBeNull();
+  });
+
+  it("shows the motif tile when the institution has no logo", () => {
+    mount({ logoUrl: null });
+
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+    expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("gives way to the motif tile when the logo fails to load", () => {
+    mount({ logoUrl: "https://files.test/expired.png" });
+
+    fireEvent.error(headerOf().querySelector("img")!);
+
+    expect(headerOf().querySelector("img")).toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+  });
+});
 
 describe("the owner tick page", () => {
   beforeEach(() => {

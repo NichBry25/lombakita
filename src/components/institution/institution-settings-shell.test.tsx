@@ -93,6 +93,8 @@ describe("the identity section of settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -105,6 +107,57 @@ describe("the identity section of settings", () => {
   });
 });
 
+describe("the tile in the settings page header", () => {
+  const renderWithLogo = (logoUrl: string | null) =>
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionSettingsShell
+            institutionSlug="academy"
+            expectedUserId="user-42"
+            tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={logoUrl}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+  const headerOf = () => document.querySelector(".tile-header")!;
+
+  it("shows the institution's logo when it has one", async () => {
+    renderWithLogo("https://files.test/logo.png");
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(headerOf().querySelector('img[src="https://files.test/logo.png"]')).not.toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).toBeNull();
+  });
+
+  it("shows the motif tile when the institution has no logo", async () => {
+    renderWithLogo(null);
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+    expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("gives way to the motif tile when the logo fails to load", async () => {
+    renderWithLogo("https://files.test/expired.png");
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    fireEvent.error(headerOf().querySelector("img")!);
+
+    expect(headerOf().querySelector("img")).toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+  });
+
+  it("keeps the type pill after the title", async () => {
+    renderWithLogo(null);
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(headerOf().querySelector("h1 .status-badge")).not.toBeNull();
+  });
+});
+
 describe("the account the settings save is bound to", () => {
   it("sends the expected user id with the settings save", async () => {
     render(
@@ -114,6 +167,8 @@ describe("the account the settings save is bound to", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -153,6 +208,8 @@ describe("the account the settings save is bound to", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -192,6 +249,8 @@ describe("InstitutionSettingsShell payment instructions refusals", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -233,6 +292,8 @@ describe("the bar's one Simpan", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -276,6 +337,8 @@ describe("a personal workspace's identity in settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -316,6 +379,8 @@ describe("the organizer profile section of settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -342,6 +407,8 @@ describe("the organizer profile section of settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -383,6 +450,8 @@ const renderShellWithTick = (tickPath: TickPath | null) =>
           institutionSlug="academy"
           expectedUserId="user-42"
           tickPath={tickPath}
+          institutionName="Akademi Lama"
+          logoUrl={null}
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,

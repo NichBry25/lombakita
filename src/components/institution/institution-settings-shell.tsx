@@ -13,11 +13,12 @@ import {
   FormTextarea,
   Icon,
   IconButton,
-  PageHeader,
   Skeleton,
+  TileHeader,
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   InstitutionBannerUpload,
   InstitutionLogoUpload,
@@ -137,10 +138,14 @@ export const InstitutionSettingsShell = ({
   institutionSlug,
   expectedUserId,
   tickPath,
+  institutionName,
+  logoUrl: headerLogoUrl,
 }: {
   institutionSlug: string;
   expectedUserId: string;
   tickPath: TickPath | null;
+  institutionName: string;
+  logoUrl: string | null;
 }) => {
   const router = useRouter();
   const { begin: beginPageTransition } = usePageTransition();
@@ -476,9 +481,10 @@ export const InstitutionSettingsShell = ({
 
   return (
     <main className="page-shell app-page institution-form-page">
-      <PageHeader
+      <TileHeader
+        tile={<InstitutionLogoTile logoUrl={headerLogoUrl} headerTileSeed={institutionName} />}
         title="Pengaturan institusi"
-        titleMark={
+        mark={
           institutionType ? (
             <span className="status-badge">
               {INSTITUTION_TYPE_LABELS[institutionType as InstitutionType] ??

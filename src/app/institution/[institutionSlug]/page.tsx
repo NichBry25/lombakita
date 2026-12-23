@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Icon, PageHeader, Pagination } from "@/components/ui";
+import { Icon, Pagination, TileHeader } from "@/components/ui";
+import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { CompetitionFilterBar } from "@/app/competitions/competition-filter-bar";
 import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
 import {
@@ -22,6 +23,7 @@ import { ChargingReadinessPanel } from "@/components/institution/charging-readin
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
+import { resolveInstitutionLogoUrl } from "@/server/institution-workspace/institution-media-urls";
 import {
   ANONYMOUS_INSTITUTION_VIEWER,
   getPublicInstitution,
@@ -157,6 +159,10 @@ export default async function InstitutionHubPage({
 
   const verificationSummary = await loadInstitutionVerificationSummaryBySlug(slug);
   const isVerified = verificationSummary?.verificationStatus === "verified";
+  const institutionName = verificationSummary?.displayName || slug;
+  const logoUrl = verificationSummary
+    ? await resolveInstitutionLogoUrl(verificationSummary.institutionId)
+    : null;
 
   // DEC-0170: a defined runtime state, surfaced where the organiser can act on it rather than left
   // for a candidate to discover by failing to register.
@@ -211,12 +217,12 @@ export default async function InstitutionHubPage({
 
   return (
     <main className="page-shell app-page institution-hub-page">
-      <PageHeader
-        title={verificationSummary?.displayName || slug}
+      <TileHeader
+        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
+        title={institutionName}
         backHref="/recruiter-dashboard"
         backName="Dasbor penyelenggara"
-        action={{
-          kind: "text",
+        endLink={{
           href: `${base}?tampilan=${PUBLIC_VIEW_PARAM}`,
           label: "Lihat halaman publik",
           icon: "eye",
