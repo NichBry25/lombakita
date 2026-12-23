@@ -121,8 +121,6 @@ export const renderStaffRepostListPage = async (
       <PageHeader
         title="Repost lomba"
         description="Lomba dari postingan di platform lain yang Anda tayangkan atas nama Info Lomba."
-        backHref="/admin"
-        backName="Platform Operations"
         titleMark={
           <>
             <QueuePill

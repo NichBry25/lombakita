@@ -1,4 +1,4 @@
-import { FormActionBar, IconButtonLink, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import {
   countFeeRuleConsents,
   listInstitutionsAskedByRule,
@@ -76,16 +76,6 @@ export default async function FinanceFeeRulesPage() {
         activeRuleIds={activeRules.map((rule) => rule.id)}
         hasActiveGlobal={active.global !== null}
       />
-
-      <FormActionBar>
-        <IconButtonLink
-          href="/finance"
-          variant="plain"
-          size="back"
-          icon="arrow-left"
-          label="Kembali ke Finance Operations"
-        />
-      </FormActionBar>
     </main>
   );
 }

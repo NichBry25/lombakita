@@ -90,6 +90,14 @@ describe("the staff repost page", () => {
     expect(countPendingClaims).toHaveBeenCalledWith("staff-1");
   });
 
+  it("has no tile and no control named Kembali, because it opens from the staff menu", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsPage());
+
+    expect(html).not.toContain("tile-header");
+    expect(html).not.toContain("motif-tile");
+    expect(html).not.toContain("Kembali");
+  });
+
   it("links the two queues from the title line, each with how many wait", async () => {
     const html = renderToStaticMarkup(await AdminRepostsPage());
 
