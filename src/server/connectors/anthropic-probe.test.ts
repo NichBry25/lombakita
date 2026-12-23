@@ -6,6 +6,7 @@ const FAKE_KEY = `sk-ant-${"z".repeat(30)}`;
 
 const sdk = vi.hoisted(() => ({
   list: vi.fn(),
+  create: vi.fn(),
   clientOptions: [] as Array<Record<string, unknown>>,
 }));
 
@@ -15,14 +16,14 @@ vi.mock("@/config/env.server", async (importOriginal) => {
 });
 
 // The SDK's own classes stay real so an error built here is an error the probe recognises. Only the
-// models resource is replaced, so no request leaves the test.
+// models and messages resources are replaced, so no request leaves the test.
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@anthropic-ai/sdk")>();
   class FakeAnthropic extends actual.default {
     constructor(options: ConstructorParameters<typeof actual.default>[0]) {
       super(options);
       sdk.clientOptions.push({ ...options });
-      Object.assign(this, { models: { list: sdk.list } });
+      Object.assign(this, { models: { list: sdk.list }, messages: { create: sdk.create } });
     }
   }
   return { ...actual, default: FakeAnthropic };
@@ -32,6 +33,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { serverEnv } from "@/config/env.server";
 import { isAnthropicConfigured, probeAnthropic } from "@/server/connectors/anthropic-probe";
 import { runConnectorProbe } from "@/server/connectors/shared";
+import { READING_MODEL, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
+
+const FORMAT_CHECK_CAPTION = "Lomba uji format jawaban. Pendaftaran ditutup 31 Januari 2027.";
+const FORMAT_CHECK_ANSWER = { stop_reason: "max_tokens", content: [] };
 
 const setKey = (key: string | undefined) => {
   (serverEnv as { anthropicApiKey: string | undefined }).anthropicApiKey = key;
@@ -45,8 +50,40 @@ const refusedKey = () =>
     new Headers(),
   );
 
+const refusedFormat = () =>
+  Anthropic.APIError.generate(
+    400,
+    {
+      type: "error",
+      error: {
+        type: "invalid_request_error",
+        message:
+          "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools.",
+      },
+    },
+    "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools.",
+    new Headers(),
+  );
+
+type SentRequest = {
+  model: string;
+  max_tokens: number;
+  output_config: unknown;
+  thinking?: unknown;
+  messages: Array<{ content: Array<{ text?: string }> }>;
+};
+
+const sentRequest = (callIndex: number): SentRequest =>
+  sdk.create.mock.calls[callIndex]?.[0] as SentRequest;
+
+const captionTextOf = (request: SentRequest): string => {
+  const blocks = request.messages[0]?.content ?? [];
+  return blocks[blocks.length - 1]?.text ?? "";
+};
+
 beforeEach(() => {
   sdk.list.mockReset();
+  sdk.create.mockReset();
   sdk.clientOptions.length = 0;
   setKey(FAKE_KEY);
 });
@@ -58,13 +95,26 @@ describe("probeAnthropic", () => {
     expect(isAnthropicConfigured()).toBe(false);
   });
 
-  it("lists one model with the configured key and passes when the service answers", async () => {
+  it("lists one model, then sends the person's and the worker's reading request with a one-token cap, and passes when the service answers", async () => {
     sdk.list.mockResolvedValue({ data: [] });
+    sdk.create.mockResolvedValue(FORMAT_CHECK_ANSWER);
 
     await expect(probeAnthropic()).resolves.toBeUndefined();
 
     expect(sdk.list).toHaveBeenCalledWith({ limit: 1 });
     expect(sdk.clientOptions[0]).toMatchObject({ apiKey: FAKE_KEY, maxRetries: 0 });
+    expect(sdk.create).toHaveBeenCalledTimes(2);
+    const person = sentRequest(0);
+    const worker = sentRequest(1);
+    const outputConfig = { format: { type: "json_schema", schema: READING_SCHEMA } };
+    expect(person).toMatchObject({ model: READING_MODEL, max_tokens: 1 });
+    expect(person.output_config).toEqual(outputConfig);
+    expect(person).not.toHaveProperty("thinking");
+    expect(worker).toMatchObject({ model: READING_MODEL, max_tokens: 1 });
+    expect(worker.output_config).toEqual(outputConfig);
+    expect(worker.thinking).toEqual({ type: "disabled" });
+    expect(captionTextOf(person)).toContain(FORMAT_CHECK_CAPTION);
+    expect(captionTextOf(worker)).toContain(FORMAT_CHECK_CAPTION);
   });
 
   it("fails on a key the service refuses, names the status and never prints the key", async () => {
@@ -75,6 +125,21 @@ describe("probeAnthropic", () => {
     expect(refusal).toBeInstanceOf(Error);
     expect((refusal as Error).message).toContain("status 401");
     expect((refusal as Error).message).not.toContain(FAKE_KEY);
+    expect(sdk.create).not.toHaveBeenCalled();
+  });
+
+  it("fails on a reading request the service refuses, names the status and the error type and never prints the key", async () => {
+    sdk.list.mockResolvedValue({ data: [] });
+    sdk.create.mockRejectedValue(refusedFormat());
+
+    const refusal = await probeAnthropic().catch((error: Error) => error);
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toContain("status 400");
+    expect((refusal as Error).message).toContain("invalid_request_error");
+    expect((refusal as Error).message).toContain("check the reading answer format");
+    expect((refusal as Error).message).not.toContain(FAKE_KEY);
+    expect(sdk.create).toHaveBeenCalledTimes(1);
   });
 
   it("reports down through the connector runner when the key is refused", async () => {
@@ -89,6 +154,23 @@ describe("probeAnthropic", () => {
 
     expect(readiness.live).toBe("down");
     expect(readiness.detail).toContain("status 401");
+  });
+
+  it("reports down through the connector runner when the reading request is refused", async () => {
+    sdk.list.mockResolvedValue({ data: [] });
+    sdk.create.mockRejectedValue(refusedFormat());
+
+    const readiness = await runConnectorProbe({
+      name: "anthropic",
+      configured: isAnthropicConfigured(),
+      includeLiveChecks: true,
+      probe: probeAnthropic,
+    });
+
+    expect(readiness.live).toBe("down");
+    expect(readiness.detail).toContain(
+      "anthropic refused the reading request (status 400, invalid_request_error)",
+    );
   });
 
   it("skips the check when no key is set", async () => {
@@ -108,5 +190,6 @@ describe("probeAnthropic", () => {
       detail: "not configured",
     });
     expect(sdk.list).not.toHaveBeenCalled();
+    expect(sdk.create).not.toHaveBeenCalled();
   });
 });

@@ -49,8 +49,14 @@ describe("the reading schema against the structured output limits", () => {
     );
   });
 
-  it("the reading schema's union fields are the four nullable numbers of a cabang", () => {
-    expect(countUnionFields(READING_SCHEMA)).toBe(4);
+  it("the reading schema has no union fields, and the four numbers of a cabang are plain integers", () => {
+    const cabang = READING_SCHEMA.properties.cabang.items.properties;
+
+    expect(countUnionFields(READING_SCHEMA)).toBe(0);
+    expect(cabang.team_min).toEqual({ type: "integer" });
+    expect(cabang.team_max).toEqual({ type: "integer" });
+    expect(cabang.prize_total_idr).toEqual({ type: "integer" });
+    expect(cabang.prize_first_idr).toEqual({ type: "integer" });
   });
 
   it("the reading schema has no optional fields today", () => {
