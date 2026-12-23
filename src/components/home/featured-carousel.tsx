@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ButtonLink, Icon, IconButton } from "@/components/ui";
+import { useRef } from "react";
+import { ButtonLink, Icon, IconButton, useSideScrollEdges } from "@/components/ui";
 import {
   CompetitionCard,
   type CompetitionCardItem,
@@ -10,25 +10,7 @@ import {
 // Featured competitions carousel with side-flanking prev/next controls.
 export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [atStart, setAtStart] = useState(true);
-  const [atEnd, setAtEnd] = useState(false);
-  const [fitsWithoutScrolling, setFitsWithoutScrolling] = useState(false);
-
-  const updateEdges = useCallback(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    setFitsWithoutScrolling(el.scrollWidth <= el.clientWidth);
-    // Tolerance absorbs the scroll-snap rest offset from the rail's inline padding.
-    const tolerance = 12;
-    setAtStart(el.scrollLeft <= tolerance);
-    setAtEnd(el.scrollLeft >= el.scrollWidth - el.clientWidth - tolerance);
-  }, []);
-
-  useEffect(() => {
-    updateEdges();
-    window.addEventListener("resize", updateEdges);
-    return () => window.removeEventListener("resize", updateEdges);
-  }, [updateEdges]);
+  const { atStart, atEnd, fitsWithoutScrolling } = useSideScrollEdges(viewportRef);
 
   const scrollByStep = (direction: 1 | -1) => {
     const el = viewportRef.current;
@@ -79,7 +61,7 @@ export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
           />
         )}
 
-        <div className="featured-carousel" ref={viewportRef} onScroll={updateEdges}>
+        <div className="featured-carousel" ref={viewportRef}>
           {items.map((competition) => (
             <div className="featured-carousel-slide" key={competition.id}>
               <CompetitionCard competition={competition} />

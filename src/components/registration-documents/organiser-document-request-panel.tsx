@@ -14,6 +14,7 @@ import {
   Icon,
   InfoHint,
   SelectField,
+  SideScrollRow,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -373,7 +374,7 @@ export function OrganiserDocumentRequestPanel({
                 ) : null}
 
                 {isOpen(request.status) ? (
-                  <div className="record-actions document-request-actions">
+                  <SideScrollRow className="record-actions document-request-actions">
                     <Button
                       type="button"
                       loading={pendingRequestId === request.id}
@@ -402,7 +403,7 @@ export function OrganiserDocumentRequestPanel({
                     >
                       Tarik Permintaan
                     </Button>
-                  </div>
+                  </SideScrollRow>
                 ) : null}
               </div>
             </li>

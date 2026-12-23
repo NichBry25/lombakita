@@ -164,21 +164,14 @@ describe("the phone styles of phone-ui-two", () => {
     expect(declarationOf(body, "border")).toBe("var(--border-thin) solid var(--color-ink)");
   });
 
-  it(".institution-row-actions .ui-table-link takes the same text size and sits at the end", () => {
-    const linkRuleBodies = rules
-      .filter(
-        (rule) =>
-          rule.queries.includes(PHONE_QUERY) &&
-          rule.selectors.includes(".institution-row-actions .ui-table-link"),
-      )
-      .map((rule) => rule.body);
-    const sizeBody = linkRuleBodies.find((body) => declarationOf(body, "font-size") !== null);
-    const endBody = linkRuleBodies.find(
-      (body) => declarationOf(body, "margin-inline-start") !== null,
+  it(".institution-row-actions .ui-table-link has no phone rule, so Lihat log keeps its link look", () => {
+    const linkRules = rules.filter(
+      (rule) =>
+        rule.queries.includes(PHONE_QUERY) &&
+        rule.selectors.includes(".institution-row-actions .ui-table-link"),
     );
 
-    expect(declarationOf(sizeBody ?? "", "font-size")).toBe("var(--text-button-sm)");
-    expect(declarationOf(endBody ?? "", "margin-inline-start")).toBe("auto");
+    expect(linkRules).toHaveLength(0);
   });
 
   it(".moderation-meta is a row that gives the email its own line on a phone", () => {

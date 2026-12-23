@@ -2078,6 +2078,14 @@ a.ui-table-link,
   transform: translateY(-50%);
 }
 
+/* The row toggle has the size and spacing of a link button, small, at every width. */
+.ui-table-expand {
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding-inline: var(--space-2-5);
+  font-size: var(--text-button-sm);
+}
+
 .ui-table-chevron {
   transition: transform var(--duration-fast) ease;
 }
@@ -3205,6 +3213,41 @@ button.header-sheet-row {
    cannot clip it, and it keeps the header menu's surface and items. */
 .menu-button-root {
   display: inline-flex;
+}
+
+/* A row that slides sideways fades at each edge that has more hidden. SideScrollRow sets the marks
+   from the scroll position, so a row that fits or sits at an end shows no fade there. */
+[data-more-after="true"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--space-9)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-9)), transparent);
+}
+
+[data-more-before="true"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--space-9)), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--space-9)), transparent);
+}
+
+[data-more-before="true"][data-more-after="true"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--space-9),
+    #000 calc(100% - var(--space-9)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--space-9),
+    #000 calc(100% - var(--space-9)),
+    transparent
+  );
+}
+
+/* A parent that stretches the root wider than its trigger must not leave the trigger's content at the
+   left edge: the text trigger fills the root and centres its icon and words. */
+.menu-button-root > .ui-button {
+  flex: 1 1 auto;
 }
 
 .menu-button-root[data-full-width="true"] {
@@ -5991,17 +6034,39 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-meta);
 }
 
-/* Under the card, one link per poster in the page flow, each opening that poster whole in a new
-   tab. The links are outline buttons, and the row wraps. */
-.detail-poster-links {
-  position: relative;
-  z-index: var(--z-content);
+/* Two or more posters: one row that scrolls sideways a poster at a time, with an arrow on each
+   side of the card. */
+.detail-poster-track {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-4) var(--space-0) var(--space-0);
-  padding: var(--space-0);
-  list-style: none;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.detail-poster-track::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-poster-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.ui-icon-button.detail-poster-nav {
+  position: absolute;
+  inset-block-start: calc(50% - var(--icon-button-box) / 2);
+}
+
+.detail-poster-nav[data-direction="prev"] {
+  inset-inline-start: var(--space-2);
+}
+
+.detail-poster-nav[data-direction="next"] {
+  inset-inline-end: var(--space-2);
 }
 
 /* The page below the hero: every section the same distance apart. */
@@ -6540,7 +6605,8 @@ input.form-input[type="file"]::file-selector-button {
   border-block-start: var(--border-thin) solid var(--color-line);
 }
 
-.detail-side-footer > .ui-button {
+.detail-side-footer > .ui-button,
+.detail-side-footer > .menu-button-root > .ui-button {
   justify-content: center;
   min-height: var(--touch-target);
   border-radius: var(--space-0);
@@ -13726,7 +13792,6 @@ form.competition-edit-form {
   .section-tabs {
     overflow-x: auto;
     scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 calc(100% - var(--space-9)), transparent);
   }
 }
 
@@ -15352,13 +15417,12 @@ form.competition-edit-form {
     width: calc(100% - (var(--page-padding-mobile) * 2));
   }
 
-  /* The staff menu is one row that scrolls sideways. The faded end edge shows that more links wait. */
+  /* The staff menu is one row that scrolls sideways. */
   .admin-nav-links {
     flex-wrap: nowrap;
     overflow-x: auto;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
-    mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
   }
 
   .admin-nav-links::-webkit-scrollbar {
@@ -15569,6 +15633,43 @@ form.competition-edit-form {
     display: inline-grid;
   }
 
+  /* The arrows sit inside the panel, up at its top right and down at its bottom right. The panel's
+     top and bottom padding is a strip as tall as the tap area, so a press never lands on a row. */
+  .deadline-timeline-rows-frame {
+    border-radius: var(--radius-feature);
+  }
+
+  .deadline-timeline-rows-frame > .deadline-timeline-rows {
+    padding-block: var(--control-height-sm);
+  }
+
+  .ui-icon-button.deadline-timeline-nav-phone {
+    --icon-button-box: var(--space-8);
+    --icon-button-glyph: var(--icon-sm);
+
+    position: absolute;
+    inset-inline-end: var(--space-2);
+  }
+
+  .deadline-timeline-nav-phone[data-direction="earlier"] {
+    inset-block-start: calc((var(--control-height-sm) - var(--space-8)) / 2);
+  }
+
+  .deadline-timeline-nav-phone[data-direction="later"] {
+    inset-block-end: calc((var(--control-height-sm) - var(--space-8)) / 2);
+  }
+
+  /* Drawn at 32 px, pressed over 44 px. ::after is the tooltip, so the band is ::before. */
+  .deadline-timeline-nav-phone::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    inline-size: var(--control-height-sm);
+    block-size: var(--control-height-sm);
+    transform: translate(-50%, -50%);
+  }
+
   .deadline-timeline-phone .deadline-timeline-item {
     position: static;
     min-width: 0;
@@ -15592,7 +15693,6 @@ form.competition-edit-form {
 
     margin: var(--space-0);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-feature);
     list-style: none;
   }
 
@@ -16869,8 +16969,7 @@ time {
     justify-content: flex-start;
   }
 
-  .institution-row-actions .ui-button,
-  .institution-row-actions .ui-table-link {
+  .institution-row-actions .ui-button {
     min-block-size: var(--touch-target);
     padding-inline: var(--space-3);
     border: var(--border-thin) solid var(--color-ink);
@@ -16881,17 +16980,8 @@ time {
     font-weight: 600;
   }
 
-  .institution-row-actions .ui-button > span,
-  .institution-row-actions .ui-table-link > span {
+  .institution-row-actions .ui-button > span {
     text-decoration: none;
-  }
-
-  .institution-row-actions .ui-table-link {
-    margin-inline-start: auto;
-  }
-
-  .institution-row-actions .ui-table-link::after {
-    display: none;
   }
 }
 

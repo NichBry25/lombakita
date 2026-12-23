@@ -41,18 +41,6 @@ describe("the focus ring on a brand band", () => {
   });
 });
 
-describe("the poster links under the card", () => {
-  it("keep only the wrapping row and take their look from the outline button", () => {
-    const stylesheet = readStylesheet();
-    const ruleBody = findRuleBody(stylesheet, ".detail-poster-links");
-
-    expect(ruleBody, "globals.css has no rule for .detail-poster-links").not.toBeNull();
-    expect(ruleBody).toMatch(/flex-wrap:\s*wrap;/);
-    expect(ruleBody).toMatch(/list-style:\s*none;/);
-    expect(stylesheet).not.toContain(".detail-poster-links a");
-  });
-});
-
 describe("the poster control on the card", () => {
   it("draws a lime ring over a palm halo, so it shows on a pale poster and on a dark one", () => {
     const ruleBody = findRuleBody(readStylesheet(), ".detail-poster-expand:focus-visible");

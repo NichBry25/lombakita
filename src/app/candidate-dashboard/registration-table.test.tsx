@@ -307,3 +307,12 @@ describe("the registration card on a phone", () => {
     expect(labelsAndValues[1]?.[1]).toBe("H-7");
   });
 });
+
+describe("the paging of the registrations table with no registration", () => {
+  it("shows no paging when there is no registration", () => {
+    renderTable([]);
+
+    expect(screen.queryByLabelText("Baris per halaman")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Halaman pendaftaran" })).toBeNull();
+  });
+});

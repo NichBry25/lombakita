@@ -442,7 +442,7 @@ describe("ApplicationHeader phone sheet", () => {
 
     expect(groups).toEqual([
       ["Jelajahi"],
-      ["Dasbor kandidat", "Dasbor penyelenggara", "Repost saya"],
+      ["Dasbor Kandidat", "Dasbor Penyelenggara", "Repost Saya"],
       ["Profil", "Ubah Password", "Keluar"],
     ]);
   });

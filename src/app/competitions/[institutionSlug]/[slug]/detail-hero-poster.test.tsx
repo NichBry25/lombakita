@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { DetailHeroPoster } from "./detail-hero-poster";
 
@@ -117,43 +117,37 @@ describe("the detail poster with posters", () => {
     expect(screen.queryByText("2 poster")).toBeNull();
   });
 
-  it("opens the first poster from the card and lists every poster as a link under the card", () => {
+  it("opens the poster in view from the card and follows the slider to the next poster", () => {
     const { container } = render(
       <UIPrimitivesProvider>
         <DetailHeroPoster title={TITLE} posters={TWO_POSTERS} tintSourcePath={null} />
       </UIPrimitivesProvider>,
     );
 
-    expect(screen.getByRole("img").getAttribute("alt")).toBe(`Poster ${TITLE} 1`);
-    expect(screen.getByText("2 poster")).toBeTruthy();
+    expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual([
+      `Poster ${TITLE} 1`,
+      `Poster ${TITLE} 2`,
+    ]);
+    expect(screen.getByText("1/2")).toBeTruthy();
     const cardLink = screen.getByRole("link", { name: "Lihat poster di tab baru" });
     expect(cardLink.getAttribute("href")).toBe("/api/v1/competitions/c1/poster/p1");
     expect(cardLink.getAttribute("data-tooltip")).toBe("Lihat poster");
-    expect(container.querySelector("figure .detail-poster-links")).toBeNull();
-    const list = screen.getByRole("list");
-    expect(list.hasAttribute("aria-label")).toBe(false);
-    const listLinks = [...list.querySelectorAll("a")];
-    expect(screen.getByRole("link", { name: "Poster 1, buka di tab baru" })).toBe(listLinks[0]);
-    expect(screen.getByRole("link", { name: "Poster 2, buka di tab baru" })).toBe(listLinks[1]);
-    expect(listLinks.map((link) => link.textContent)).toEqual(["Poster 1", "Poster 2"]);
-    expect(container.querySelector(".detail-poster-links .sr-only")).toBeNull();
-    expect(listLinks.map((link) => link.getAttribute("href"))).toEqual([
-      "/api/v1/competitions/c1/poster/p1",
-      "/api/v1/competitions/c1/poster/p2",
-    ]);
-    for (const link of listLinks) {
-      expect(link.getAttribute("target")).toBe("_blank");
-      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-      expect(link.classList.contains("ui-button")).toBe(true);
-      expect(link.getAttribute("data-variant")).toBe("outline");
-      expect(link.getAttribute("data-size")).toBe("sm");
-    }
-    expect(linkCalls).toContainEqual({
-      href: "/api/v1/competitions/c1/poster/p2",
-      prefetch: false,
-    });
-    expect(linkCalls.every((call) => call.prefetch === false)).toBe(true);
+    expect(cardLink.getAttribute("target")).toBe("_blank");
+    expect(cardLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.queryByRole("link", { name: "Poster 1, buka di tab baru" })).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("menu")).toBeNull();
+
+    const track = container.querySelector(".detail-poster-track") as HTMLElement;
+    Object.defineProperty(track, "clientWidth", { configurable: true, value: 300 });
+    track.scrollLeft = 300;
+    fireEvent.scroll(track);
+
+    expect(screen.getByText("2/2")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Lihat poster di tab baru" }).getAttribute("href"),
+    ).toBe("/api/v1/competitions/c1/poster/p2");
+    expect(linkCalls.every((call) => call.prefetch === false)).toBe(true);
   });
 
   it("opens the only poster in a new tab through a link that is not prefetched", () => {
@@ -175,6 +169,56 @@ describe("the detail poster with posters", () => {
     expect(container.querySelector(".detail-poster-links")).toBeNull();
   });
 
+  const THREE_POSTERS = [
+    ...TWO_POSTERS,
+    {
+      id: "p3",
+      url: "https://files.test/p3.png",
+      number: 3,
+      viewPath: "/api/v1/competitions/c1/poster/p3",
+    },
+  ];
+
+  it("shows a slider for three posters", () => {
+    render(
+      <UIPrimitivesProvider>
+        <DetailHeroPoster title={TITLE} posters={THREE_POSTERS} tintSourcePath={null} />
+      </UIPrimitivesProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Poster sebelumnya" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Poster berikutnya" })).toBeTruthy();
+    expect(screen.getByText("1/3")).toBeTruthy();
+    expect(screen.getAllByRole("img")).toHaveLength(3);
+    expect(screen.queryByRole("link", { name: "Poster 1, buka di tab baru" })).toBeNull();
+  });
+
+  it("keeps one poster without slider controls", () => {
+    render(
+      <UIPrimitivesProvider>
+        <DetailHeroPoster title={TITLE} posters={[TWO_POSTERS[0]!]} tintSourcePath={null} />
+      </UIPrimitivesProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Poster berikutnya" })).toBeNull();
+    expect(screen.queryByText("1/1")).toBeNull();
+  });
+
+  it("shows no slider on a blurred poster", () => {
+    render(
+      <UIPrimitivesProvider>
+        <DetailHeroPoster
+          title={TITLE}
+          posters={THREE_POSTERS}
+          tintSourcePath={null}
+          blurredPosterAlt={BLURRED_ALT}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Poster berikutnya" })).toBeNull();
+  });
+
   it("shows no poster control when a poster that is not blurred has no view path", () => {
     const { container } = render(
       <UIPrimitivesProvider>
@@ -188,7 +232,6 @@ describe("the detail poster with posters", () => {
 
     expect(container.querySelector('[aria-label="Lihat poster di tab baru"]')).toBeNull();
     expect(container.innerHTML).not.toContain(TWO_POSTERS[0]!.viewPath!);
-    expect(container.querySelector(".detail-poster-links")).toBeNull();
-    expect(screen.getByText("2 poster")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
   });
 });

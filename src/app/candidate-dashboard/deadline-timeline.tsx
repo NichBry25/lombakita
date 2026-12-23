@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { IconButton, type IconName } from "@/components/ui";
+import { IconButton, type IconButtonVariant, type IconName } from "@/components/ui";
 import {
   countdownLabelOf,
   daysFromToday,
@@ -77,11 +77,13 @@ function DeadlineDayRows({
   days,
   todayDay,
   now,
+  onMove,
 }: {
   deadlines: TimelineDeadline[];
   days: number[];
   todayDay: number;
   now: Date;
+  onMove: (direction: -1 | 1) => void;
 }) {
   return (
     <div className="deadline-timeline-phone">
@@ -93,51 +95,60 @@ function DeadlineDayRows({
           </li>
         ))}
       </ul>
-      <ol className="brand-band deadline-timeline-rows" aria-label="Tenggat per hari">
-        {days.map((day) => {
-          const weekday = wibWeekdayName(day);
-          const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
-          const isToday = day === todayDay;
-          const dayDeadlines = deadlines.filter(
-            (deadline) => wibDayNumber(new Date(deadline.date)) === day,
-          );
-          return (
-            <li
-              key={day}
-              className="deadline-timeline-row"
-              data-weekend={isWeekend || undefined}
-              data-today={isToday || undefined}
-            >
-              {isToday ? (
-                <span className="deadline-timeline-row-today" aria-hidden="true">
-                  <span>
-                    Hari ini · <time dateTime={now.toISOString()}>{dayLabelOf(todayDay)}</time>
+      <div className="brand-band deadline-timeline-rows-frame">
+        <ol className="deadline-timeline-rows" aria-label="Tenggat per hari">
+          {days.map((day) => {
+            const weekday = wibWeekdayName(day);
+            const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
+            const isToday = day === todayDay;
+            const dayDeadlines = deadlines.filter(
+              (deadline) => wibDayNumber(new Date(deadline.date)) === day,
+            );
+            return (
+              <li
+                key={day}
+                className="deadline-timeline-row"
+                data-weekend={isWeekend || undefined}
+                data-today={isToday || undefined}
+              >
+                {isToday ? (
+                  <span className="deadline-timeline-row-today" aria-hidden="true">
+                    <span>
+                      Hari ini · <time dateTime={now.toISOString()}>{dayLabelOf(todayDay)}</time>
+                    </span>
                   </span>
+                ) : null}
+                <span className="deadline-timeline-row-day">
+                  <span className="data-text">
+                    <time dateTime={momentOfDay(day).toISOString()}>
+                      {dayFormat.format(momentOfDay(day))}
+                    </time>
+                  </span>
+                  <abbr title={weekday}>{weekday.charAt(0)}</abbr>
                 </span>
-              ) : null}
-              <span className="deadline-timeline-row-day">
-                <span className="data-text">
-                  <time dateTime={momentOfDay(day).toISOString()}>
-                    {dayFormat.format(momentOfDay(day))}
-                  </time>
-                </span>
-                <abbr title={weekday}>{weekday.charAt(0)}</abbr>
-              </span>
-              <ul className="deadline-timeline-row-items">
-                {dayDeadlines.map((deadline, index) => (
-                  <li
-                    key={`${deadline.kind}-${deadline.title}-${index}`}
-                    className="deadline-timeline-item"
-                    data-kind={deadline.kind}
-                  >
-                    <DeadlineMarker deadline={deadline} now={now} />
-                  </li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ol>
+                <ul className="deadline-timeline-row-items">
+                  {dayDeadlines.map((deadline, index) => (
+                    <li
+                      key={`${deadline.kind}-${deadline.title}-${index}`}
+                      className="deadline-timeline-item"
+                      data-kind={deadline.kind}
+                    >
+                      <DeadlineMarker deadline={deadline} now={now} />
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
+        <WindowButtons
+          earlierIcon="arrow-up"
+          laterIcon="arrow-down"
+          variant="plain"
+          className="deadline-timeline-nav-phone"
+          onMove={onMove}
+        />
+      </div>
     </div>
   );
 }
@@ -171,15 +182,17 @@ function TimelinePill({
 }
 
 // The wide strip moves sideways and the phone strip moves down, so each breakpoint shows its own
-// pair of arrows. Both pairs say earlier and later, never left and right.
+// pair of arrows. The wide pair sits in the heading row and the phone pair inside the day panel. Both pairs say earlier and later, never left and right.
 function WindowButtons({
   earlierIcon,
   laterIcon,
+  variant,
   className,
   onMove,
 }: {
   earlierIcon: IconName;
   laterIcon: IconName;
+  variant: IconButtonVariant;
   className: string;
   onMove: (direction: -1 | 1) => void;
 }) {
@@ -187,16 +200,18 @@ function WindowButtons({
     <>
       <IconButton
         icon={earlierIcon}
-        variant="outline"
+        variant={variant}
         label="Tanggal sebelumnya"
         className={className}
+        data-direction="earlier"
         onClick={() => onMove(-1)}
       />
       <IconButton
         icon={laterIcon}
-        variant="outline"
+        variant={variant}
         label="Tanggal berikutnya"
         className={className}
+        data-direction="later"
         onClick={() => onMove(1)}
       />
     </>
@@ -256,13 +271,8 @@ export function DeadlineTimeline({
           <WindowButtons
             earlierIcon="arrow-left"
             laterIcon="arrow-right"
+            variant="outline"
             className="deadline-timeline-nav-wide"
-            onMove={moveWindow}
-          />
-          <WindowButtons
-            earlierIcon="arrow-up"
-            laterIcon="arrow-down"
-            className="deadline-timeline-nav-phone"
             onMove={moveWindow}
           />
         </div>
@@ -332,7 +342,13 @@ export function DeadlineTimeline({
           </ol>
         </div>
       </div>
-      <DeadlineDayRows deadlines={inView} days={days} todayDay={todayDay} now={now} />
+      <DeadlineDayRows
+        deadlines={inView}
+        days={days}
+        todayDay={todayDay}
+        now={now}
+        onMove={moveWindow}
+      />
     </section>
   );
 }

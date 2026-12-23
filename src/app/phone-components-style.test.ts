@@ -43,6 +43,6 @@ describe("the phone styles of the shared components", () => {
     expect(linkBodies.length, "no phone rule for .admin-nav-links").toBeGreaterThan(0);
     expect(linkRule).toMatch(/flex-wrap:\s*nowrap;/);
     expect(linkRule).toMatch(/overflow-x:\s*auto;/);
-    expect(linkRule).toMatch(/mask-image:/);
+    expect(linkRule).not.toMatch(/mask-image:/);
   });
 });

@@ -7,6 +7,7 @@ import {
   Icon,
   IconButton,
   RangeSlider,
+  SideScrollRow,
   Spinner,
   useToastLiftAbove,
   type FilterOption,
@@ -353,7 +354,7 @@ export function CompetitionPhoneFilters({
         className="action-chip filter-phone-pill"
         onClick={onOpenPanel}
       />
-      <div className="filter-phone-row">
+      <SideScrollRow className="filter-phone-row">
         <IconButton
           variant="outline"
           icon="arrow-up-down"
@@ -384,7 +385,7 @@ export function CompetitionPhoneFilters({
         >
           Online
         </button>
-      </div>
+      </SideScrollRow>
       {isPending ? <Spinner size="sm" /> : null}
     </div>
   );

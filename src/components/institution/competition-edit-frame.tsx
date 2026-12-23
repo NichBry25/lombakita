@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Icon, Spinner, TileHeader } from "@/components/ui";
+import { Icon, SideScrollRow, Spinner, TileHeader } from "@/components/ui";
 import {
   COMPETITION_STEP_COUNT,
   COMPETITION_STEP_TITLES,
@@ -201,7 +201,7 @@ export function DraftStepNav({
   const listRef = useCurrentStepCentred(currentStep);
   return (
     <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
-      <ol ref={listRef}>
+      <SideScrollRow as="ol" rowRef={listRef}>
         {steps.map(({ step, href, isMissing }) => {
           const state = stepStateOf(step, currentStep);
           const isCurrent = state === "current";
@@ -226,7 +226,7 @@ export function DraftStepNav({
             </li>
           );
         })}
-      </ol>
+      </SideScrollRow>
     </nav>
   );
 }
@@ -241,7 +241,7 @@ export function UnsavedDraftStepNav({ sections }: { sections: EditSectionLink[] 
   const listRef = useCurrentStepCentred(1);
   return (
     <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
-      <ol ref={listRef}>
+      <SideScrollRow as="ol" rowRef={listRef}>
         {DRAFT_STEPS.map((step) => {
           const state = stepStateOf(step, 1);
           const isCurrent = state === "current";
@@ -258,7 +258,7 @@ export function UnsavedDraftStepNav({ sections }: { sections: EditSectionLink[] 
             </li>
           );
         })}
-      </ol>
+      </SideScrollRow>
     </nav>
   );
 }
@@ -282,7 +282,7 @@ export function PublishedSectionNav({
   const listRef = useCurrentStepCentred(currentStep);
   return (
     <nav className="competition-edit-nav" data-kind="steps" aria-label="Bagian lomba">
-      <ol ref={listRef}>
+      <SideScrollRow as="ol" rowRef={listRef}>
         {steps.map(({ step, href, isMissing }) => {
           const isCurrent = step === currentStep;
           const state: StepState = isCurrent ? "current" : "upcoming";
@@ -307,7 +307,7 @@ export function PublishedSectionNav({
             </li>
           );
         })}
-      </ol>
+      </SideScrollRow>
     </nav>
   );
 }
