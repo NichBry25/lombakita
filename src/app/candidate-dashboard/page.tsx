@@ -175,7 +175,7 @@ function SavedCloseLine({ item, now }: { item: SavedCompetitionItem; now: Date }
   const days = daysFromToday(closesAt, now);
   return (
     <span className="record-meta">
-      Tutup <LocalDate value={closesAt} format="dayMonthShort" />
+      Tutup <LocalDate value={closesAt} format="shortDate" />
       {" · "}
       <strong className="saved-card-countdown" data-near={isNearDeadline(days) || undefined}>
         {countdownLabelOf(days)}
