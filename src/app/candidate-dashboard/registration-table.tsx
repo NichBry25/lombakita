@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
-  DEFAULT_PAGE_SIZE,
   SegmentedCountFilter,
   TablePaging,
+  usePagedRows,
 } from "@/components/dashboard/table-parts";
 import {
   ButtonLink,
@@ -208,8 +208,6 @@ export function RegistrationTable({
   const [filter, setFilter] = useState<KindFilter>("all");
   const [direction, setDirection] = useState<SortDirection>("ascending");
   const [showsCancelled, setShowsCancelled] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const countedRows = showsCancelled ? rows : rows.filter((row) => !row.cancelled);
   const counts: Record<KindFilter, number> = {
@@ -223,14 +221,11 @@ export function RegistrationTable({
   // Registrations with news among the rows the table shows, each counted once (DEC-0346), so the
   // count never names a row the filter or the folded cancelled rows hide.
   const newCount = ordered.filter((row) => row.isNew).length;
-  const totalPages = Math.max(1, Math.ceil(ordered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const firstIndex = (currentPage - 1) * pageSize;
-  const pageRows = ordered.slice(firstIndex, firstIndex + pageSize);
+  const { pageRows, pagingProps, returnToFirstPage } = usePagedRows(ordered);
 
   const changeFilter = (next: KindFilter) => {
     setFilter(next);
-    setPage(1);
+    returnToFirstPage();
   };
 
   const columns: TableColumn[] = [
@@ -266,7 +261,7 @@ export function RegistrationTable({
             }
             onClick={() => {
               setShowsCancelled((current) => !current);
-              setPage(1);
+              returnToFirstPage();
             }}
           >
             <span>{`Dibatalkan (${cancelledCount})`}</span>
@@ -274,20 +269,7 @@ export function RegistrationTable({
           </button>
         ) : null}
       </div>
-      <TablePaging
-        label="Halaman pendaftaran"
-        firstIndex={firstIndex}
-        shownCount={pageRows.length}
-        total={ordered.length}
-        page={currentPage}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
+      <TablePaging label="Halaman pendaftaran" {...pagingProps} />
       <ButtonLink
         href="/candidate-dashboard/results"
         variant="link"

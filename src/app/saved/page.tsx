@@ -108,7 +108,7 @@ export default async function SavedCompetitionsPage({
       )}
 
       {result.meta.total > 0 ? (
-        <div className="registration-table-paging saved-paging">
+        <div className="registration-table-paging card-list-paging">
           <span className="record-meta data-text">
             {`${firstShown}–${firstShown + result.data.length - 1} dari ${result.meta.total}`}
           </span>

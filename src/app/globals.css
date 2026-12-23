@@ -14882,8 +14882,8 @@ form.competition-edit-form {
   white-space: nowrap;
 }
 
-/* The saved list's count, pages and page size sit at the end of the list, to the right. */
-.saved-paging {
+/* The count, pages and page size of a list of cards sit at the end of the list, to the right. */
+.card-list-paging {
   justify-content: flex-end;
 }
 
