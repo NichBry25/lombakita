@@ -17,7 +17,18 @@ import ProfileEditLoading from "@/app/profile/edit/loading";
 const TILE = 'data-variant="tile"';
 const TITLE = 'data-variant="title"';
 
+const BACK_ARROW = "skeleton-back-arrow";
+const SUB_LINE = 'data-width="wide"';
+
 const markupOf = (Loading: ComponentType): string => renderToStaticMarkup(<Loading />);
+
+const tileHeaderOf = (markup: string): string => {
+  const start = markup.indexOf('<header class="tile-header">');
+  const end = markup.indexOf("</header>");
+  return markup.slice(start, end);
+};
+
+const mainClassOf = (markup: string): string => markup.match(/<main class="([^"]*)"/)?.[1] ?? "";
 
 describe("the loading shape of a page whose header has a tile", () => {
   it.each([
@@ -47,6 +58,77 @@ describe("the loading shape of a page whose header has a tile", () => {
 
     expect(markup).not.toContain(TILE);
     expect(markup).toContain('<header class="page-heading">');
+  });
+
+  describe("the back arrow placeholder", () => {
+    it.each([
+      ["the audit log", AuditLogLoading],
+      ["the fees", FeesLoading],
+      ["the team", TeamLoading],
+      ["the verification", VerificationLoading],
+    ])("stands above the tile on %s", (_page, Loading) => {
+      const header = tileHeaderOf(markupOf(Loading));
+
+      expect(header).toContain(BACK_ARROW);
+      expect(header.indexOf(BACK_ARROW)).toBeLessThan(header.indexOf(TILE));
+    });
+
+    it.each([
+      ["the settings", SettingsLoading],
+      ["the profile editor", ProfileEditLoading],
+    ])("is not drawn on %s", (_page, Loading) => {
+      expect(markupOf(Loading)).not.toContain(BACK_ARROW);
+    });
+
+    it("has the classes and size of the real back arrow", () => {
+      expect(markupOf(TeamLoading)).toContain(
+        'class="ui-icon-button skeleton-back-arrow" data-size="back"',
+      );
+    });
+  });
+
+  describe("the line under the title", () => {
+    it.each([
+      ["the audit log", AuditLogLoading],
+      ["the verification", VerificationLoading],
+      ["the profile editor", ProfileEditLoading],
+    ])("is drawn on %s", (_page, Loading) => {
+      expect(tileHeaderOf(markupOf(Loading))).toContain(SUB_LINE);
+    });
+
+    it.each([
+      ["the fees", FeesLoading],
+      ["the team", TeamLoading],
+      ["the settings", SettingsLoading],
+    ])("is not drawn on %s", (_page, Loading) => {
+      expect(tileHeaderOf(markupOf(Loading))).not.toContain(SUB_LINE);
+    });
+  });
+
+  describe("the width of the page", () => {
+    it.each([
+      ["the settings", SettingsLoading, "institution-form-page"],
+      ["the verification", VerificationLoading, "institution-verification-page"],
+      ["the profile editor", ProfileEditLoading, "profile-edit-page"],
+    ])("is the one of the page itself on %s", (_page, Loading, pageClass) => {
+      expect(mainClassOf(markupOf(Loading))).toContain(pageClass);
+    });
+
+    it.each([
+      ["the audit log", AuditLogLoading],
+      ["the fees", FeesLoading],
+      ["the team", TeamLoading],
+    ])("is the default page width on %s", (_page, Loading) => {
+      expect(mainClassOf(markupOf(Loading))).toBe("page-shell app-page skeleton-page");
+    });
+  });
+
+  it("keeps the action button on a table heading that has no tile", () => {
+    expect(markupOf(InboxLoading)).toContain("page-heading-icon-action");
+  });
+
+  it("draws no action button in a tile header", () => {
+    expect(markupOf(AuditLogLoading)).not.toContain("page-heading-icon-action");
   });
 
   it("gives the tile square the size of the tile it stands in for", () => {

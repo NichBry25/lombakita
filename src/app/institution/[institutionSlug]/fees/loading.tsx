@@ -6,7 +6,7 @@ export default function Loading() {
       label="Memuat tagihan biaya layanan"
       withFilters={false}
       columns={5}
-      withTile
+      tileHeader={{ backArrow: true }}
     />
   );
 }

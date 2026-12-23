@@ -34,27 +34,37 @@ function SkeletonPage({ label, className, children }: PageSkeletonProps & { chil
   );
 }
 
-// A heading with a tile is a tile header, which has no action button: the tile, then the title
-// and its line beside it.
-function SkeletonHeading({
-  withActions = false,
-  withTile = false,
-}: {
-  withActions?: boolean;
-  withTile?: boolean;
-}) {
-  if (withTile) {
-    return (
-      <header className="tile-header">
-        <div className="tile-header-row">
-          <Skeleton variant="tile" />
-          <div className="skeleton-tile-header-text">
-            <Skeleton variant="title" />
-            <Skeleton width="wide" />
-          </div>
+// What a tile header of the real page has, so the title stays where it is when the page arrives.
+type SkeletonTileHeader = {
+  backArrow?: boolean;
+  subLine?: boolean;
+};
+
+// A heading is either a tile header, which has no action button, or a plain heading that may have one.
+type SkeletonHeadingProps =
+  | { tileHeader: SkeletonTileHeader; withActions?: never }
+  | { tileHeader?: undefined; withActions?: boolean };
+
+function SkeletonTileHeading({ backArrow = false, subLine = false }: SkeletonTileHeader) {
+  return (
+    <header className="tile-header">
+      {backArrow ? (
+        <div className="ui-icon-button skeleton-back-arrow" data-size="back" aria-hidden="true" />
+      ) : null}
+      <div className="tile-header-row">
+        <Skeleton variant="tile" />
+        <div className="skeleton-tile-header-text">
+          <Skeleton variant="title" />
+          {subLine ? <Skeleton width="wide" /> : null}
         </div>
-      </header>
-    );
+      </div>
+    </header>
+  );
+}
+
+function SkeletonHeading({ tileHeader, withActions = false }: SkeletonHeadingProps) {
+  if (tileHeader) {
+    return <SkeletonTileHeading {...tileHeader} />;
   }
   return (
     <header className="page-heading">
@@ -96,11 +106,11 @@ export function FormPageSkeleton({
   label = "Memuat formulir",
   className,
   fields = 5,
-  withTile = false,
-}: PageSkeletonProps & { fields?: number; withTile?: boolean }) {
+  tileHeader,
+}: PageSkeletonProps & { fields?: number; tileHeader?: SkeletonTileHeader }) {
   return (
     <SkeletonPage label={label} className={className}>
-      <SkeletonHeading withTile={withTile} />
+      <SkeletonHeading tileHeader={tileHeader} />
       <section className="content-section">
         {countTo(fields).map((index) => (
           <div key={index} className="stack-xs">
@@ -171,16 +181,16 @@ export function TablePageSkeleton({
   rows = 6,
   columns = 4,
   withFilters = true,
-  withTile = false,
+  tileHeader,
 }: PageSkeletonProps & {
   rows?: number;
   columns?: number;
   withFilters?: boolean;
-  withTile?: boolean;
+  tileHeader?: SkeletonTileHeader;
 }) {
   return (
     <SkeletonPage label={label} className={className}>
-      <SkeletonHeading withActions withTile={withTile} />
+      {tileHeader ? <SkeletonHeading tileHeader={tileHeader} /> : <SkeletonHeading withActions />}
       <section className="content-section">
         {withFilters ? <SkeletonFilterRow /> : null}
         <div className="skeleton-table">

@@ -2648,6 +2648,11 @@ a.ui-table-link,
   gap: var(--space-2);
 }
 
+/* The box of the back arrow, with the arrow's own rules for size and place, that does nothing. */
+.skeleton-back-arrow {
+  pointer-events: none;
+}
+
 .skeleton-tile-header-text {
   display: grid;
   flex: 1;
