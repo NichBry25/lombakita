@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import type { TickPath } from "@/server/institution-verification/tick-transition";
@@ -72,6 +72,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // The payment instructions section mounts when the shell's own reads settle, which can be after a
+  // test has ended. Unmounting first keeps it from calling the real fetch once the stub is gone.
+  cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
