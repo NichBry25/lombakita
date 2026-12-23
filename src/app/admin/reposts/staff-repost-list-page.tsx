@@ -13,6 +13,7 @@ import {
 import { FromInstagramBadge } from "@/components/reposts/instagram-worker-review";
 import { repostListStatusOf } from "@/components/reposts/repost-list-status";
 import { formatWib } from "@/lib/dates/date-format";
+import { workerMissingFieldsText } from "@/lib/reposts/repost-field-labels";
 import {
   readInstagramWorkerBanner,
   type InstagramWorkerBanner,
@@ -23,19 +24,31 @@ import { countPendingClaims } from "@/server/reposts/repost-claim-staff-service"
 import { countOpenTakedownRequests } from "@/server/reposts/repost-moderation-service";
 import {
   countStaffRepostsAwaitingReview,
+  countStaffRepostsIncomplete,
   listStaffReposts,
   listStaffRepostsAwaitingReview,
+  listStaffRepostsIncomplete,
+  type StaffRepostListRow,
 } from "@/server/reposts/repost-staff-service";
 
-const REPOST_COLUMNS: readonly TableColumn[] = [
-  { key: "title", header: "Judul", kind: "name" },
+const TITLE_COLUMN: TableColumn = { key: "title", header: "Judul", kind: "name" };
+const MISSING_COLUMN: TableColumn = { key: "missing", header: "Bacaan kurang", kind: "text" };
+const OTHER_REPOST_COLUMNS: readonly TableColumn[] = [
   { key: "status", header: "Status", kind: "text" },
   { key: "close", header: "Pendaftaran ditutup", kind: "text" },
   { key: "updated", header: "Terakhir diubah", kind: "text" },
 ];
 
+const REPOST_COLUMNS: readonly TableColumn[] = [TITLE_COLUMN, ...OTHER_REPOST_COLUMNS];
+const INCOMPLETE_REPOST_COLUMNS: readonly TableColumn[] = [
+  TITLE_COLUMN,
+  MISSING_COLUMN,
+  ...OTHER_REPOST_COLUMNS,
+];
+
 const ALL_REPOSTS_PATH = "/admin/reposts";
 const AWAITING_REVIEW_PATH = "/admin/reposts/perlu-ditinjau";
+const INCOMPLETE_PATH = "/admin/reposts/kurang-lengkap";
 
 const BANNER_REASONS: Record<InstagramWorkerBannerCause, string> = {
   token_refused: "token Instagram ditolak",
@@ -57,23 +70,43 @@ function QueuePill({ href, label, count }: { href: string; label: string; count:
   );
 }
 
-export type StaffRepostListView = "all" | "awaiting_review";
+export type StaffRepostListView = "all" | "awaiting_review" | "incomplete";
 
-/** The staff repost list, whole or only the worker's drafts that wait for review, under the reader's banner and the two views. */
+const listRepostsOfView = (view: StaffRepostListView): Promise<StaffRepostListRow[]> => {
+  if (view === "awaiting_review") return listStaffRepostsAwaitingReview();
+  if (view === "incomplete") return listStaffRepostsIncomplete();
+  return listStaffReposts();
+};
+
+const tableLabelOf = (view: StaffRepostListView): string => {
+  if (view === "awaiting_review") return "Repost perlu ditinjau";
+  if (view === "incomplete") return "Repost kurang lengkap";
+  return "Repost lomba";
+};
+
+/** The staff repost list, whole or only the worker's drafts that wait for review or that its reading left short, under the reader's banner and the three views. */
 export const renderStaffRepostListPage = async (
   view: StaffRepostListView,
   staffUserId: string,
 ): Promise<ReactElement> => {
   const isAwaitingReviewView = view === "awaiting_review";
-  // The two counts check their reader again in the database, so they are given the staff account.
-  const [reposts, openTakedownRequestCount, pendingClaimCount, awaitingReviewCount, banner] =
-    await Promise.all([
-      isAwaitingReviewView ? listStaffRepostsAwaitingReview() : listStaffReposts(),
-      countOpenTakedownRequests(staffUserId),
-      countPendingClaims(staffUserId),
-      countStaffRepostsAwaitingReview(),
-      readInstagramWorkerBanner(),
-    ]);
+  const isIncompleteView = view === "incomplete";
+  // The two counts of takedown requests and claims check their reader again in the database, so they are given the staff account.
+  const [
+    reposts,
+    openTakedownRequestCount,
+    pendingClaimCount,
+    awaitingReviewCount,
+    incompleteCount,
+    banner,
+  ] = await Promise.all([
+    listRepostsOfView(view),
+    countOpenTakedownRequests(staffUserId),
+    countPendingClaims(staffUserId),
+    countStaffRepostsAwaitingReview(),
+    countStaffRepostsIncomplete(),
+    readInstagramWorkerBanner(),
+  ]);
   const now = new Date();
 
   const rows: TableRowData[] = reposts.map((repost) => {
@@ -95,6 +128,7 @@ export const renderStaffRepostListPage = async (
           ) : (
             nameLink
           ),
+        missing: workerMissingFieldsText(repost.workerMissingFields ?? []),
         status: (
           <span className="status-badge" data-status={status.tone}>
             {status.label}
@@ -151,19 +185,24 @@ export const renderStaffRepostListPage = async (
       <TabLinks
         label="Saring repost"
         links={[
-          { href: ALL_REPOSTS_PATH, label: "Semua", isCurrent: !isAwaitingReviewView },
+          { href: ALL_REPOSTS_PATH, label: "Semua", isCurrent: view === "all" },
           {
             href: AWAITING_REVIEW_PATH,
             label: `Perlu ditinjau (${awaitingReviewCount})`,
             isCurrent: isAwaitingReviewView,
+          },
+          {
+            href: INCOMPLETE_PATH,
+            label: `Kurang lengkap (${incompleteCount})`,
+            isCurrent: isIncompleteView,
           },
         ]}
       />
 
       {reposts.length > 0 ? (
         <Table
-          label={isAwaitingReviewView ? "Repost perlu ditinjau" : "Repost lomba"}
-          columns={REPOST_COLUMNS}
+          label={tableLabelOf(view)}
+          columns={isIncompleteView ? INCOMPLETE_REPOST_COLUMNS : REPOST_COLUMNS}
           rows={rows}
           stacked
         />
@@ -171,7 +210,13 @@ export const renderStaffRepostListPage = async (
         <EmptyState
           kind="queue-clear"
           title="Tidak ada draf yang perlu ditinjau"
-          description="Draf dari pembaca Instagram muncul di sini sampai Anda menayangkan atau menghapusnya."
+          description="Draf dari pembaca Instagram yang bacaannya cukup untuk tayang muncul di sini sampai Anda menayangkan atau menghapusnya."
+        />
+      ) : isIncompleteView ? (
+        <EmptyState
+          kind="queue-clear"
+          title="Tidak ada draf yang kurang lengkap"
+          description="Draf dari pembaca Instagram yang bacaannya belum cukup untuk tayang muncul di sini, dengan bagian yang kurang."
         />
       ) : (
         <EmptyState

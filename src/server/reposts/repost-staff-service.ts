@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-staff-service");
 
-import { and, count, desc, eq, isNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, competitionContacts, institutions, users } from "@/server/db/schema";
@@ -314,6 +314,7 @@ export type StaffRepostListItem = {
 
 export type StaffRepostListRow = StaffRepostListItem & {
   repostOrigin: RepostRow["repostOrigin"];
+  workerMissingFields: string[] | null;
 };
 
 const staffRepostListConditions = and(
@@ -327,10 +328,27 @@ const awaitingReviewConditions = and(
   staffRepostListConditions,
   eq(competitions.repostOrigin, "instagram_worker"),
   eq(competitions.status, "draft"),
+  isNull(competitions.workerMissingFields),
 );
 
-const selectStaffRepostListRows = (db: Database, conditions: SQL | undefined) =>
-  db
+const incompleteConditions = and(
+  staffRepostListConditions,
+  eq(competitions.repostOrigin, "instagram_worker"),
+  eq(competitions.status, "draft"),
+  isNotNull(competitions.workerMissingFields),
+);
+
+const missingFieldsOfStored = (stored: unknown): string[] | null => {
+  if (!Array.isArray(stored)) return null;
+  if (!stored.every((key) => typeof key === "string")) return null;
+  return stored;
+};
+
+const selectStaffRepostListRows = async (
+  db: Database,
+  conditions: SQL | undefined,
+): Promise<StaffRepostListRow[]> => {
+  const rows = await db
     .select({
       id: competitions.id,
       title: competitions.title,
@@ -340,10 +358,16 @@ const selectStaffRepostListRows = (db: Database, conditions: SQL | undefined) =>
       claimedAt: competitions.claimedAt,
       updatedAt: competitions.updatedAt,
       repostOrigin: competitions.repostOrigin,
+      workerMissingFields: competitions.workerMissingFields,
     })
     .from(competitions)
     .where(conditions)
     .orderBy(sql`${competitions.status} = 'draft' DESC`, desc(competitions.updatedAt));
+  return rows.map((row) => ({
+    ...row,
+    workerMissingFields: missingFieldsOfStored(row.workerMissingFields),
+  }));
+};
 
 /** The staff reposts of the house workspace, drafts first and the newest change first. */
 export const listStaffReposts = (db: Database = getDb()): Promise<StaffRepostListRow[]> =>
@@ -360,6 +384,16 @@ export const countStaffRepostsAwaitingReview = async (db: Database = getDb()): P
     .select({ total: count() })
     .from(competitions)
     .where(awaitingReviewConditions);
+  return row?.total ?? 0;
+};
+
+/** The drafts of the Instagram worker whose reading lacked a field staff need, in the order of the staff list. */
+export const listStaffRepostsIncomplete = (db: Database = getDb()): Promise<StaffRepostListRow[]> =>
+  selectStaffRepostListRows(db, incompleteConditions);
+
+/** How many drafts listStaffRepostsIncomplete lists. */
+export const countStaffRepostsIncomplete = async (db: Database = getDb()): Promise<number> => {
+  const [row] = await db.select({ total: count() }).from(competitions).where(incompleteConditions);
   return row?.total ?? 0;
 };
 

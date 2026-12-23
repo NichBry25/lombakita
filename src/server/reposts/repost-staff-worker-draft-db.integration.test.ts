@@ -19,11 +19,13 @@ import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import {
   clearWorkerMissingImages,
   countStaffRepostsAwaitingReview,
+  countStaffRepostsIncomplete,
   createStaffRepostDraft,
   deleteStaffRepostDraft,
   getStaffRepostDetail,
   listStaffReposts,
   listStaffRepostsAwaitingReview,
+  listStaffRepostsIncomplete,
   type WorkerDraftColumns,
 } from "@/server/reposts/repost-staff-service";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -148,9 +150,19 @@ describe.skipIf(skipWithoutDatabase)(
       await inRollback(async (tx) => {
         const staffId = await seedStaff(tx);
         const countBefore = await countStaffRepostsAwaitingReview(tx);
-        const first = await makeWorkerDraft(tx, "Olimpiade Sains Uji Satu", NO_NOTES, null);
-        const second = await makeWorkerDraft(tx, "Olimpiade Sains Uji Dua", NO_NOTES, null);
-        const published = await makeWorkerDraft(tx, "Olimpiade Sains Uji Tayang", NO_NOTES, null);
+        const makeReadyWorkerDraft = () =>
+          createStaffRepostDraft(
+            WORKER,
+            inputWith(completeCabang()),
+            tx,
+            NOW,
+            COLUMNS(NO_NOTES, null),
+          );
+        const first = await makeReadyWorkerDraft();
+        const second = await makeReadyWorkerDraft();
+        const published = await makeReadyWorkerDraft();
+        await clearWorkerMissingImages(WORKER, first.id, tx);
+        await clearWorkerMissingImages(WORKER, second.id, tx);
         await plantStatusPublished(tx, published.id);
         const deleted = await makeWorkerDraft(tx, "Olimpiade Sains Uji Hapus", NO_NOTES, null);
         await deleteStaffRepostDraft(staffId, deleted.id, tx, NOW);
@@ -169,6 +181,44 @@ describe.skipIf(skipWithoutDatabase)(
           expect(item.status).toBe("draft");
         }
         expect(await countStaffRepostsAwaitingReview(tx)).toBe(countBefore + 2);
+      });
+    });
+
+    it("lists a worker draft with missing fields only under Kurang lengkap, and one without only under Perlu ditinjau", async () => {
+      await inRollback(async (tx) => {
+        const incompleteBefore = await countStaffRepostsIncomplete(tx);
+        const awaitingBefore = await countStaffRepostsAwaitingReview(tx);
+        const lacking = await createStaffRepostDraft(
+          WORKER,
+          inputWith(completeCabang({ audience: [] })),
+          tx,
+          NOW,
+          COLUMNS(NO_NOTES, null),
+        );
+        const ready = await createStaffRepostDraft(
+          WORKER,
+          inputWith(completeCabang()),
+          tx,
+          NOW,
+          COLUMNS(NO_NOTES, null),
+        );
+        await clearWorkerMissingImages(WORKER, ready.id, tx);
+
+        const incomplete = await listStaffRepostsIncomplete(tx);
+        const awaiting = await listStaffRepostsAwaitingReview(tx);
+
+        const incompleteIds = incomplete.map((item) => item.id);
+        const awaitingIds = awaiting.map((item) => item.id);
+        expect(incompleteIds).toContain(lacking.id);
+        expect(incompleteIds).not.toContain(ready.id);
+        expect(awaitingIds).toContain(ready.id);
+        expect(awaitingIds).not.toContain(lacking.id);
+        expect(incomplete.find((item) => item.id === lacking.id)?.workerMissingFields).toEqual([
+          "categories.0.audience",
+          "images",
+        ]);
+        expect(await countStaffRepostsIncomplete(tx)).toBe(incompleteBefore + 1);
+        expect(await countStaffRepostsAwaitingReview(tx)).toBe(awaitingBefore + 1);
       });
     });
   },
