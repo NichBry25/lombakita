@@ -197,6 +197,166 @@ describe("compareEntry", () => {
   });
 });
 
+describe("compareEntry follows and origins", () => {
+  const cardWithButtonAt = (cardHeight: number, buttonY: number) =>
+    node("div", box(0, 0, 300, 600), [
+      node("section", box(0, 0, 300, cardHeight), [node("button", box(16, buttonY, 100, 40))], {
+        classes: ["card"],
+      }),
+    ]);
+
+  it("reports a card whose leading space grew above an allowed button", () => {
+    const allowances = parseAllowances([
+      { pages: ".", size: "both", element: "button", reason: "the button moves" },
+    ]);
+    const { origins } = compareEntry(
+      cardWithButtonAt(100, 16),
+      cardWithButtonAt(140, 56),
+      allowances,
+    );
+    expect(origins.map((origin) => origin.place)).toEqual([
+      "div > section.card",
+      "div > section.card > button",
+    ]);
+    expect(origins.map((origin) => origin.allowedBy)).toEqual([null, 0]);
+  });
+
+  it("reports a paragraph that moved further than the badge before it", () => {
+    const page = (children: LayoutNode[]) => node("div", box(0, 0, 400, 700), children);
+    const heading = node("h2", box(0, 0, 400, 40), [], { text: "Title" });
+    const badge = node("span", box(0, 40, 400, 10), [], { text: "New" });
+    const paragraphAt = (y: number) => node("p", box(0, y, 400, 100), [], { text: "Body" });
+
+    const movedDown = compareEntry(
+      page([heading, paragraphAt(40)]),
+      page([heading, badge, paragraphAt(440)]),
+    );
+    expect(movedDown.origins.map((origin) => origin.kind)).toEqual(["added", "moved"]);
+    expect(movedDown.origins[1]?.place).toContain('"Body"');
+
+    const movedUp = compareEntry(
+      page([heading, paragraphAt(440)]),
+      page([heading, badge, paragraphAt(50)]),
+    );
+    expect(movedUp.origins.map((origin) => origin.kind)).toEqual(["added", "moved"]);
+    expect(movedUp.origins[1]?.place).toContain('"Body"');
+  });
+
+  it("reports a column that dropped beside a grown column", () => {
+    const columns = (leftHeight: number, rightY: number, rootHeight: number) =>
+      node("div", box(0, 0, 800, rootHeight), [
+        node("section", box(0, 0, 400, leftHeight), [], { text: "left" }),
+        node("section", box(400, rightY, 400, 100), [], { text: "right" }),
+      ]);
+    const { origins } = compareEntry(columns(100, 0, 100), columns(300, 200, 300));
+    expect(origins.map((origin) => origin.place)).toEqual([
+      expect.stringContaining('"left"'),
+      expect.stringContaining('"right"'),
+    ]);
+  });
+
+  it("reports a widened card and not the table that stretched with it", () => {
+    const cardWithTable = (cardWidth: number) =>
+      node("div", box(0, 0, 1000, 400), [
+        node(
+          "section",
+          box(0, 0, cardWidth, 200),
+          [node("table", box(16, 16, cardWidth - 32, 100))],
+          { classes: ["card"] },
+        ),
+      ]);
+    const { origins } = compareEntry(cardWithTable(300), cardWithTable(600));
+    expect(origins).toHaveLength(1);
+    expect(origins[0]?.place).toBe("div > section.card");
+    expect(origins[0]?.followerCount).toBe(1);
+  });
+
+  it("reports a text-only card that grew by more than the badge added to it", () => {
+    const card = (cardHeight: number, children: LayoutNode[]) =>
+      node("div", box(0, 0, 300, 600), [
+        node("section", box(0, 0, 300, cardHeight), children, {
+          classes: ["card"],
+          text: "Hello",
+        }),
+      ]);
+    const badge = node("span", box(0, 0, 60, 10), [], { text: "New" });
+    const { origins, changedCount } = compareEntry(card(60, []), card(460, [badge]));
+    expect(origins.map((origin) => origin.place)).toEqual([
+      'div > section.card "Hello"',
+      'div > section.card > span "New"',
+    ]);
+    expect(changedCount).toBe(origins.length + sumOfFollowers(origins));
+  });
+
+  it("counts what a removed tile pulls up under the tile", () => {
+    const before = node("div", box(0, 0, 400, 210), [
+      node("div", box(0, 0, 400, 60), [], { text: "Tile" }),
+      node("h2", box(0, 60, 400, 50), [], { text: "Title" }),
+      node("div", box(0, 110, 400, 100), [], { text: "Block" }),
+    ]);
+    const after = node("div", box(0, 0, 400, 150), [
+      node("h2", box(0, 0, 400, 50), [], { text: "Title" }),
+      node("div", box(0, 50, 400, 100), [], { text: "Block" }),
+    ]);
+    const { origins } = compareEntry(before, after);
+    expect(origins).toHaveLength(1);
+    expect(origins[0]?.kind).toBe("removed");
+    expect(origins[0]?.followerCount).toBe(3);
+  });
+
+  it("counts a sideways push under the button that grew", () => {
+    const row = (firstWidth: number) =>
+      node("div", box(0, 0, 600, 40), [
+        node("button", box(0, 0, firstWidth, 40), [], { text: "one" }),
+        node("button", box(firstWidth, 0, 100, 40), [], { text: "two" }),
+        node("button", box(firstWidth + 100, 0, 100, 40), [], { text: "three" }),
+      ]);
+    const { origins } = compareEntry(row(100), row(130));
+    expect(origins).toHaveLength(1);
+    expect(origins[0]?.place).toContain('"one"');
+    expect(origins[0]?.followerCount).toBe(2);
+    expect(origins[0]?.maxFollowerShift).toBe(30);
+  });
+
+  it("reports a text that moved inside an unchanged button", () => {
+    const button = (textX: number) =>
+      node("body", box(0, 0, 400, 100), [
+        node("button", box(10, 10, 100, 40), [
+          node("#text", box(textX, 20, 40, 20), [], { text: "Simpan" }),
+        ]),
+      ]);
+    const { origins } = compareEntry(button(30), button(60));
+    expect(origins).toHaveLength(1);
+    expect(origins[0]?.place).toBe('body > button > #text "Simpan"');
+  });
+
+  it("ends a chain that returns to itself at one origin", () => {
+    const card = (width: number, height: number, tableHeight: number, paragraphHeight: number) =>
+      node("div", box(0, 0, 1000, 600), [
+        node(
+          "section",
+          box(0, 0, width, height),
+          [
+            node("table", box(16, 16, width - 32, tableHeight), [
+              node("p", box(16, 16, 200, paragraphHeight)),
+            ]),
+            node("button", box(16, 16 + tableHeight + 54, width === 300 ? 100 : 130, 40), [], {
+              text: "go",
+            }),
+          ],
+          { classes: ["card"] },
+        ),
+      ]);
+    const result = compareEntry(card(300, 200, 100, 50), card(600, 260, 160, 110));
+    const places = result.origins.map((origin) => origin.place);
+    const cycleOrigins = places.filter(
+      (place) => place.endsWith("section.card") || place.endsWith("table"),
+    );
+    expect(cycleOrigins).toHaveLength(1);
+    expect(result.changedCount).toBe(result.origins.length + sumOfFollowers(result.origins));
+  });
+});
+
 describe("parseAllowances", () => {
   const valid = { pages: "^01-", size: "both", element: "#aksi", reason: "approved" };
 
@@ -205,6 +365,16 @@ describe("parseAllowances", () => {
     expect(parsed).toHaveLength(2);
     expect(parsed[0]?.pages.test("01-home")).toBe(true);
     expect(parsed[1]?.size).toBe("390x844");
+  });
+
+  it("refuses an allowance as wide as the page", () => {
+    for (const element of ["body", "html", "main", "div", "section"]) {
+      expect(() => parseAllowances([valid, { ...valid, element }])).toThrow(
+        new RegExp(`allowance 1: element "${element}"`),
+      );
+    }
+    expect(() => parseAllowances([{ ...valid, element: "div.card" }])).not.toThrow();
+    expect(() => parseAllowances([{ ...valid, element: "#hero" }])).not.toThrow();
   });
 
   it("refuses an allowance it cannot classify", () => {

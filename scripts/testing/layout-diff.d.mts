@@ -11,6 +11,7 @@ export interface LayoutBox {
 }
 
 export interface LayoutNode {
+  /** An element's tag, "#text" for a text node, "::before" or "::after" for generated content. */
   tag: string;
   id: string;
   classes: string[];

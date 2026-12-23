@@ -75,18 +75,30 @@ const pageWithBlocks = (secondTag: string): LayoutNode =>
     node(secondTag, box(0, 50, 1440, 50), [], { text: "Second" }),
   ]);
 
+interface Outcome {
+  status: number;
+  finalPath: string;
+}
+
 interface CaptureEntry {
   id: string;
   path: string;
-  status: number;
-  finalPath: string;
   error: string | null;
+  outcomes: Record<string, Outcome>;
   trees: Record<string, LayoutNode>;
 }
 
-const entryOf = (id: string, tree: LayoutNode, overrides: Partial<CaptureEntry> = {}) => {
+const entryOf = (
+  id: string,
+  tree: LayoutNode,
+  overrides: Partial<CaptureEntry> = {},
+  outcomeAt: Record<string, Partial<Outcome>> = {},
+): CaptureEntry => {
   const trees = Object.fromEntries(SIZES.map((size) => [size, structuredClone(tree)]));
-  return { id, path: `/${id}`, status: 200, finalPath: `/${id}`, error: null, trees, ...overrides };
+  const outcomes = Object.fromEntries(
+    SIZES.map((size) => [size, { status: 200, finalPath: `/${id}`, ...outcomeAt[size] }]),
+  );
+  return { id, path: `/${id}`, error: null, outcomes, trees, ...overrides };
 };
 
 const writeCapture = (entries: CaptureEntry[]) => {
@@ -231,23 +243,68 @@ describe("layout-measure compare", () => {
     expect(result.err).toContain('allowance 0: missing key "reason"');
   });
 
+  it("refuses an entry that holds no outcome for a size", () => {
+    const good = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const noOutcome = entryOf("01-home", pageWithButtonAt(10));
+    delete noOutcome.outcomes["390x844"];
+    const result = compare(good, writeCapture([noOutcome]));
+    expect(result.status).toBe(REFUSED);
+    expect(result.err).toContain("holds no outcome at 390x844");
+  });
+
   it("reports a changed final path", () => {
     const before = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
     const after = writeCapture([
-      entryOf("01-home", pageWithButtonAt(10), { finalPath: "/auth/sign-in", status: 200 }),
+      entryOf("01-home", pageWithButtonAt(10), {}, { "1440x900": { finalPath: "/auth/sign-in" } }),
     ]);
     const result = compare(before, after);
     expect(result.status).toBe(1);
-    expect(result.out).toContain("01-home: final path /01-home before, /auth/sign-in after");
+    expect(result.out).toContain(
+      "01-home 1440x900: final path /01-home before, /auth/sign-in after",
+    );
     expect(lastLineOf(result.out)).toContain("1 findings");
   });
 
   it("reports a changed HTTP status", () => {
     const before = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
-    const after = writeCapture([entryOf("01-home", pageWithButtonAt(10), { status: 500 })]);
+    const after = writeCapture([
+      entryOf("01-home", pageWithButtonAt(10), {}, { "1440x900": { status: 500 } }),
+    ]);
     const result = compare(before, after);
     expect(result.status).toBe(1);
-    expect(result.out).toContain("01-home: HTTP status 200 before, 500 after");
+    expect(result.out).toContain("01-home 1440x900: HTTP status 200 before, 500 after");
+  });
+
+  it("reports a status that differs at one size", () => {
+    const before = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const after = writeCapture([
+      entryOf("01-home", pageWithButtonAt(10), {}, { "390x844": { status: 500 } }),
+    ]);
+    const result = compare(before, after);
+    expect(result.status).toBe(1);
+    expect(result.out).toContain("01-home 390x844: HTTP status 200 before, 500 after");
+    expect(result.out).not.toContain("01-home 1440x900: HTTP status");
+    expect(lastLineOf(result.out)).toContain("1 findings");
+  });
+
+  it("lists a page that landed on another path in both captures once and counts no finding", () => {
+    const redirected = () =>
+      writeCapture([
+        entryOf(
+          "01-home",
+          pageWithButtonAt(10),
+          {},
+          {
+            "1440x900": { finalPath: "/auth/sign-in" },
+            "390x844": { finalPath: "/auth/sign-in" },
+          },
+        ),
+      ]);
+    const result = compare(redirected(), redirected());
+    expect(result.status).toBe(0);
+    expect(result.out.match(/redirected in both:/g)).toHaveLength(1);
+    expect(result.out.match(/01-home .*\/auth\/sign-in/g)).toHaveLength(1);
+    expect(lastLineOf(result.out)).toContain("0 findings");
   });
 
   it("reports an allowance that excused nothing", () => {
@@ -260,6 +317,19 @@ describe("layout-measure compare", () => {
     expect(result.status).toBe(1);
     expect(result.out).toContain("allowance 0 excused nothing");
     expect(lastLineOf(result.out)).toContain("1 findings");
+  });
+
+  it("prints how many entries it skipped", () => {
+    const folder = writeCapture([entryOf("01-home", pageWithButtonAt(10))]);
+    const result = spawnSync(process.execPath, [SCRIPT, "capture", folder, "^01-home$"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    expect(result.status).toBe(0);
+    expect(lastLineOf(result.stdout)).toMatch(
+      /^layout-measure: 1 entries in .+, 0 with an error, 1 skipped, \d+ s$/,
+    );
   });
 
   it("prints a usage line and exits 2 for an unknown command", () => {

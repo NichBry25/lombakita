@@ -254,27 +254,45 @@ node scripts/testing/layout-measure.mjs compare BEFORE AFTER [ALLOWANCES_FILE]
 `capture` takes every entry of `PAGES` and `STATE_PAGES` that `REGEX` matches (on id or path, as the
 gallery does; all without one) at 1440x900 and 390x844 in the light theme, with reduced motion. It
 records the box of `body` and of every visible descendant, in page coordinates, and writes one
-`<id>.json` per entry into `FOLDER`. Nothing else is written there, so captures whose regular
-expressions share no entry can run at the same time into one folder. The run loop's state file goes
-to a temporary folder that the process removes when it ends. It is resumable: an entry whose file
-exists and holds no error is skipped, and an entry that fails twice is written with its error.
+`<id>.json` per entry into `FOLDER`. Besides elements it records every text node that is not blank
+and the generated content of `::before` and `::after`. An element that is transparent or hidden is
+not recorded, so it is reported as removed. The HTTP status and the final path are kept per size.
+Nothing else is written to `FOLDER`, so captures whose regular expressions share no entry can run
+at the same time into one folder. The run loop's state file goes to a temporary folder that the
+process removes when it ends. It is resumable: an entry whose file exists and holds no error is
+skipped, and an entry that fails twice is written with its error. The last line counts the entries
+it skipped. Use a new folder after any change of the source, because a finished entry is not
+captured again.
 
 `compare` reads two captures and reports where a layout change starts. A change is reported at its
-origin: an element that only follows another (carried by its parent, pushed by the sibling before
-it, or grown because of what is inside it) is counted under that origin. An element whose change
-none of those explain is an origin itself. The tolerance is 1 px and no option changes it. For
-each page and size with an origin that is not excused it prints the element, its two boxes, its
-follower count and its largest follower shift. Under `allowed:` it prints every excused origin with
-its size difference, follower count, largest follower shift and the index of its allowance. A
-changed HTTP status or final path, and an allowance that excused nothing, are findings. The last
-line reads `layout-measure: PAGES pages compared, CHANGED elements changed, ORIGINS origins,
-ALLOWED allowed, FINDINGS findings`.
+origin: an element that only follows another (carried by its parent, pushed by a sibling that stood
+in front of it, stretched by its parent's width, or grown because of what is inside it) is counted
+under that origin. An element whose change none of those explain is an origin itself, so every
+doubt is reported. The tolerance is 1 px and no option changes it. For each page and size with an
+origin that is not excused it prints the element, its two boxes, its follower count and its largest
+follower shift. Under `allowed:` it prints every excused origin with its size difference, follower
+count, largest follower shift and the index of its allowance. A changed HTTP status or final path
+at either size, and an allowance that excused nothing, are findings. A page that landed on another
+path than its own in both captures is listed once under `redirected in both:` and is not a finding.
+The last line reads `layout-measure: PAGES pages compared, CHANGED elements changed, ORIGINS
+origins, ALLOWED allowed, FINDINGS findings`.
+
+Not measured:
+
+- the inside of an svg
+- the exact place of a pseudo element, which is approximated from its computed style
+- line breaks that leave the text box unchanged
+- colour, paint and clipping
+- other widths than 1440 and 390
+- the dark theme
+- hover, focus and open states that no gallery entry opens
+- the scroll position inside a scrolling box
 
 | Code | Meaning |
 |---|---|
 | 0 | compared; no finding |
 | 1 | compared; at least one finding (capture: at least one entry could not be captured) |
-| 2 | REFUSED: the captures hold different entries or sizes, one is empty, an entry holds an error or a tree with no element below `body`, the allowances file is not valid, or the command line is wrong |
+| 2 | REFUSED: the captures hold different entries or sizes, one is empty, an entry holds an error, no outcome at a size or a tree with no element below `body`, the allowances file is not valid, or the command line is wrong |
 
 The allowances file is a JSON array. Each entry has exactly these keys:
 
@@ -292,8 +310,9 @@ The allowances file is a JSON array. Each entry has exactly these keys:
 `pages` is a regular expression matched on the entry id or path. `size` is `1440x900`, `390x844` or
 `both`. `element` is a tag, an id, classes, or a tag or id with classes (`table.ui-table`, `#aksi`,
 `.page-card`); it excuses an origin when the origin or one of its ancestors matches, in the before
-tree or in the after tree. `reason` is not empty. Anything else makes `compare` refuse with exit 2
-and name the index of the entry.
+tree or in the after tree. An element that is only the tag `body`, `html`, `main`, `div` or
+`section`, with no id and no class, is refused because it would excuse the whole page. `reason` is
+not empty. Anything else makes `compare` refuse with exit 2 and name the index of the entry.
 
 `api-matrix.mjs` deliberately runs its rate-limit assertion **last**, because it burns the per-IP
 `/identify` budget for the following 60 seconds. That also means **back-to-back runs need a ~70 s
@@ -334,6 +353,7 @@ upward by one per run.
 | `gallery.mjs` | The design gallery |
 | `lib-gallery-run.mjs` | The run loop the gallery and the layout measurement share: sessions per role, page opening, visit outcome, resumable state, browser recycling and one retry |
 | `layout-measure.mjs` | `capture` records the box of every visible element of every gallery entry, `compare` reports where a layout change starts |
+| `lib-layout-tree.mjs` | `readTreeInPage`, the function that reads the layout tree of the page it runs in |
 | `layout-diff.mjs` | The pure comparison of two element trees behind `compare`, with its types in `layout-diff.d.mts` and its tests in `layout-diff.test.ts` and `layout-measure.test.ts` |
 | `finding-classes.mjs` | What the audits can find, and how bad each finding is — pinned to the audits by test |
 | `lib-audit-baseline.mjs` | Baseline read/compare/write, the worsening check, and the exit-code contract |

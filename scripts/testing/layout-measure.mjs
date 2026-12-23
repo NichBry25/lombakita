@@ -6,7 +6,7 @@
  *       filtered by REGEX on id or path) at 1440x900 and 390x844 in the light theme. One JSON file
  *       per entry lands in FOLDER and nothing else does, so captures of entries that share none may
  *       run at the same time into one folder. Resumable: an entry whose file exists and holds no
- *       error is skipped.
+ *       error is skipped, and the last line says how many were.
  *
  *   node layout-measure.mjs compare BEFORE AFTER [ALLOWANCES_FILE]
  *       Reports where a layout change starts. Exit 0 with no finding, 1 with a finding, 2 when it
@@ -26,6 +26,7 @@ import {
 import { tmpdir } from "os";
 import { join, resolve } from "path";
 import { compareEntry, parseAllowances } from "./layout-diff.mjs";
+import { readTreeInPage } from "./lib-layout-tree.mjs";
 
 const SIZES = [
   { width: 1440, height: 900 },
@@ -45,58 +46,6 @@ const entryFileOf = (folder, id) => join(folder, `${id}.json`);
 
 // ---------------------------------------------------------------- capture
 
-// Runs inside the page. Records body and every visible descendant, and attaches the visible
-// descendants of a skipped element to the nearest recorded ancestor.
-const readTreeInPage = () => {
-  const round = (value) => Math.round(value * 100) / 100;
-  const ownTextOf = (element) =>
-    [...element.childNodes]
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent)
-      .join("")
-      .replace(/\s+/g, " ")
-      .trim();
-  const boxOf = (element) => {
-    const rect = element.getBoundingClientRect();
-    return {
-      x: round(rect.x + window.scrollX),
-      y: round(rect.y + window.scrollY),
-      width: round(rect.width),
-      height: round(rect.height),
-    };
-  };
-  const recordOf = (element) => ({
-    tag: element.localName,
-    id: element.id,
-    classes: [...element.classList],
-    name: element.getAttribute("aria-label") ?? "",
-    text: ownTextOf(element),
-    box: boxOf(element),
-    children: [],
-  });
-  const isVisible = (element) => {
-    if (!element.checkVisibility()) return false;
-    const rect = element.getBoundingClientRect();
-    return rect.width > 0 || rect.height > 0;
-  };
-  const recordDescendants = (element, recordedAncestor) => {
-    if (element.localName === "svg") return;
-    for (const child of element.children) {
-      if (child.localName === "script" || child.localName === "style") continue;
-      if (!isVisible(child)) {
-        recordDescendants(child, recordedAncestor);
-        continue;
-      }
-      const record = recordOf(child);
-      recordedAncestor.children.push(record);
-      recordDescendants(child, record);
-    }
-  };
-  const root = recordOf(document.body);
-  recordDescendants(document.body, root);
-  return root;
-};
-
 const loadCaptureTools = async () => {
   const browser = await import("./lib-browser.mjs");
   const run = await import("./lib-gallery-run.mjs");
@@ -110,7 +59,9 @@ const writeEntryFile = (folder, entry) => {
   writeFileSync(entryFileOf(folder, entry.id), JSON.stringify(entry));
 };
 
-const finalPathOf = (finalUrl) => (finalUrl ? new URL(finalUrl).pathname : "");
+const finalPathOf = (url) => (url ? new URL(url).pathname : "");
+
+const ownPathOf = (entryPath) => entryPath.split("?")[0];
 
 const loadPageAtSize = async (page, tools, entry, size) => {
   await page.setViewportSize(size);
@@ -139,20 +90,22 @@ const makeEntryCapturer = (folder, tools) => {
     const { page, consoleErrors } = await tools.run.openPage(context);
     try {
       const trees = {};
+      const outcomes = {};
       let firstVisit = null;
       for (const size of SIZES) {
+        const label = sizeLabel(size);
         const visited = await loadPageAtSize(page, tools, entry, size);
         firstVisit ??= visited;
         await preflightOnce(page);
-        trees[sizeLabel(size)] = await page.evaluate(readTreeInPage);
+        outcomes[label] = { status: visited.status, finalPath: finalPathOf(visited.url) };
+        trees[label] = await page.evaluate(readTreeInPage);
       }
       const outcome = tools.run.visitOutcome(entry, firstVisit, consoleErrors);
       writeEntryFile(folder, {
         id: entry.id,
         path: entry.path,
-        status: outcome.status,
-        finalPath: finalPathOf(outcome.finalUrl),
         error: null,
+        outcomes,
         trees,
       });
       return { ...entry, ...outcome };
@@ -166,9 +119,8 @@ const writeErrorEntryFile = (folder, row) => {
   writeEntryFile(folder, {
     id: row.id,
     path: row.path,
-    status: 0,
-    finalPath: "",
     error: row.error,
+    outcomes: {},
     trees: {},
   });
 };
@@ -204,15 +156,19 @@ const runCapture = async (folderArgument, regexText) => {
   const statePath = join(makeStateFolder(), "state.json");
   const state = tools.run.loadState(statePath);
   const isDone = (entry) => holdsNoError(entryFileOf(folder, entry.id));
+  const pending = targets.filter((entry) => !isDone(entry));
+  const skipped = targets.length - pending.length;
   const capture = makeEntryCapturer(folder, tools);
   const startedAt = Date.now();
-  await tools.run.captureAll(targets, state, { statePath, isDone, capture });
+  if (pending.length > 0) {
+    await tools.run.captureAll(pending, state, { statePath, isDone, capture });
+  }
 
-  const failed = targets.map((entry) => state.get(entry.id)).filter((row) => row?.error);
+  const failed = pending.map((entry) => state.get(entry.id)).filter((row) => row?.error);
   for (const row of failed) writeErrorEntryFile(folder, row);
   const seconds = Math.round((Date.now() - startedAt) / 1000);
   console.log(
-    `layout-measure: ${targets.length} entries in ${folder}, ${failed.length} with an error, ${seconds} s`,
+    `layout-measure: ${targets.length} entries in ${folder}, ${failed.length} with an error, ${skipped} skipped, ${seconds} s`,
   );
   return failed.length === 0 ? 0 : 1;
 };
@@ -249,6 +205,9 @@ const refuseUnlessSameEntries = (before, after, folders) => {
 
 const holdsAnElement = (tree) => Array.isArray(tree?.children) && tree.children.length > 0;
 
+const holdsAnOutcome = (outcome) =>
+  typeof outcome?.status === "number" && typeof outcome?.finalPath === "string";
+
 const refuseUnlessMeasured = (entry, folder) => {
   if (entry.error) throw new Refusal(`${entry.id} in ${folder} holds an error: ${entry.error}`);
   const labels = Object.keys(entry.trees ?? {});
@@ -256,6 +215,9 @@ const refuseUnlessMeasured = (entry, folder) => {
   for (const label of labels) {
     if (!holdsAnElement(entry.trees[label])) {
       throw new Refusal(`${entry.id} at ${label} in ${folder} holds no element below body`);
+    }
+    if (!holdsAnOutcome(entry.outcomes?.[label])) {
+      throw new Refusal(`${entry.id} in ${folder} holds no outcome at ${label}`);
     }
   }
 };
@@ -295,19 +257,34 @@ const allowanceAppliesTo = (allowance, entry, label) => {
   return onPage && (allowance.size === "both" || allowance.size === label);
 };
 
-const outcomeFindings = (beforeEntry, afterEntry) => {
+const outcomeFindings = (beforeEntry, afterEntry, label) => {
+  const before = beforeEntry.outcomes[label];
+  const after = afterEntry.outcomes[label];
   const findings = [];
-  if (beforeEntry.status !== afterEntry.status) {
+  if (before.status !== after.status) {
     findings.push(
-      `${beforeEntry.id}: HTTP status ${beforeEntry.status} before, ${afterEntry.status} after`,
+      `${beforeEntry.id} ${label}: HTTP status ${before.status} before, ${after.status} after`,
     );
   }
-  if (beforeEntry.finalPath !== afterEntry.finalPath) {
+  if (before.finalPath !== after.finalPath) {
     findings.push(
-      `${beforeEntry.id}: final path ${beforeEntry.finalPath} before, ${afterEntry.finalPath} after`,
+      `${beforeEntry.id} ${label}: final path ${before.finalPath} before, ${after.finalPath} after`,
     );
   }
   return findings;
+};
+
+// A page that lands on another path in both captures is measured as that other page, which says
+// nothing against the change. It is listed so the landing page is not mistaken for the entry.
+const redirectedInBothLines = (beforeEntry, afterEntry) => {
+  const ownPath = ownPathOf(beforeEntry.path);
+  const landedOn = Object.keys(beforeEntry.trees)
+    .map((label) => ({ before: beforeEntry.outcomes[label], after: afterEntry.outcomes[label] }))
+    .filter(({ before, after }) => before.finalPath === after.finalPath)
+    .map(({ before }) => before.finalPath)
+    .filter((finalPath) => finalPath !== ownPath);
+  if (landedOn.length === 0) return [];
+  return [`  ${beforeEntry.id} ${ownPath} lands on ${[...new Set(landedOn)].join(" and ")}`];
 };
 
 const boxText = (box) => (box ? `x=${box.x} y=${box.y} w=${box.width} h=${box.height}` : "none");
@@ -361,13 +338,15 @@ const compareEntries = (before, after, allowances) => {
     usedAllowances: new Set(),
     lines: [],
     allowedLines: [],
+    redirectedLines: [],
   };
   const ids = [...before.keys()].sort();
   for (const id of ids) {
-    const outcome = outcomeFindings(before.get(id), after.get(id));
-    report.findings += outcome.length;
-    report.lines.push(...outcome);
+    report.redirectedLines.push(...redirectedInBothLines(before.get(id), after.get(id)));
     for (const label of Object.keys(before.get(id).trees).sort()) {
+      const outcome = outcomeFindings(before.get(id), after.get(id), label);
+      report.findings += outcome.length;
+      report.lines.push(...outcome);
       compareSize(before.get(id), after.get(id), label, allowances, report);
     }
   }
@@ -383,6 +362,8 @@ const unusedAllowanceLines = (allowances, usedAllowances) =>
         `allowance ${index} excused nothing: pages ${allowance.pages.source}, size ${allowance.size}, element ${allowance.element}`,
     );
 
+const headedBlock = (heading, lines) => (lines.length > 0 ? [heading, ...lines] : []);
+
 const runCompare = (beforeArgument, afterArgument, allowancesFile) => {
   const folders = { before: resolve(beforeArgument), after: resolve(afterArgument) };
   const before = readCapture(folders.before);
@@ -393,8 +374,11 @@ const runCompare = (beforeArgument, afterArgument, allowancesFile) => {
   const { report, pages } = compareEntries(before, after, allowances);
   const unused = unusedAllowanceLines(allowances, report.usedAllowances);
   const findings = report.findings + unused.length;
-  const allowedBlock = report.allowedLines.length > 0 ? ["allowed:", ...report.allowedLines] : [];
-  for (const line of [...report.lines, ...unused, ...allowedBlock]) console.log(line);
+  const redirectedBlock = headedBlock("redirected in both:", report.redirectedLines);
+  const allowedBlock = headedBlock("allowed:", report.allowedLines);
+  for (const line of [...report.lines, ...unused, ...redirectedBlock, ...allowedBlock]) {
+    console.log(line);
+  }
   console.log(
     `layout-measure: ${pages} pages compared, ${report.changed} elements changed, ${report.origins} origins, ${report.allowed} allowed, ${findings} findings`,
   );
