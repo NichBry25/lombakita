@@ -44,7 +44,7 @@ const hasFinished = (competition: Competition, now: number): boolean =>
   competition.eventEndAt !== null && new Date(competition.eventEndAt).getTime() < now;
 
 const statusToneOf = (competition: Competition, now: number): string => {
-  if (competition.frozenAt) return "closing";
+  if (competition.frozenAt) return "awaiting";
   if (hasFinished(competition, now)) return "closed";
   return competition.status === "published" ? "open" : "awaiting";
 };

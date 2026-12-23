@@ -43,7 +43,7 @@ import {
 } from "@/server/registration-documents/registration-document-core";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
-  DOCUMENT_REQUEST_STATUS_TONES,
+  documentRequestTone,
 } from "@/lib/registration-documents/request-status";
 import { BatchDocumentRequestForm } from "./batch-document-request-form";
 import { UnmetDocumentsSection } from "./unmet-documents-section";
@@ -319,7 +319,12 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         documents: latestRequest ? (
           <span
             className="status-badge"
-            data-status={DOCUMENT_REQUEST_STATUS_TONES[latestRequest.display.status]}
+            data-status={documentRequestTone({
+              status: latestRequest.display.status,
+              reader: "organiser",
+              dueAt: latestRequest.dueAt,
+              now: new Date(),
+            })}
           >
             {DOCUMENT_REQUEST_STATUS_LABELS[latestRequest.display.status]}
           </span>

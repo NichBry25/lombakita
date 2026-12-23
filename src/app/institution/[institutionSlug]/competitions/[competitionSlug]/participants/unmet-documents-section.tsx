@@ -2,7 +2,7 @@ import type { UnmetDocumentEntry } from "@/server/registration-documents/registr
 import { Icon, TableNameLink } from "@/components/ui";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
-  DOCUMENT_REQUEST_STATUS_TONES,
+  documentRequestTone,
 } from "@/lib/registration-documents/request-status";
 
 const BEFORE_START_SENTENCE = "Hapus peserta yang belum memenuhi dokumen sebelum acara dimulai.";
@@ -49,7 +49,12 @@ export function UnmetDocumentsSection({
                         <span>{document.title}</span>
                         <span
                           className="status-badge"
-                          data-status={DOCUMENT_REQUEST_STATUS_TONES[document.status]}
+                          data-status={documentRequestTone({
+                            status: document.status,
+                            reader: "organiser",
+                            dueAt: null,
+                            now: new Date(),
+                          })}
                         >
                           {DOCUMENT_REQUEST_STATUS_LABELS[document.status]}
                         </span>

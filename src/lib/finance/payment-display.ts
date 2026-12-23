@@ -99,7 +99,8 @@ export const PAYMENT_STATUS_TONES: Record<PaymentDisplayStatus, StatusBadgeTone>
   awaiting_review: "awaiting",
   // Urgent rather than failed: the candidate can still act, and the deadline is still running.
   rejected_resubmittable: "closing",
-  rejected_final: "closing",
+  // Neutral: the rejection is final, so the candidate cannot send again.
+  rejected_final: "cancelled",
   paid: "paid",
   expired: "expired",
   refunded: "refunded",

@@ -8,6 +8,7 @@ import {
   FormLabel,
   Icon,
   IconButton,
+  SideScrollRow,
   StepCard,
   StepCardNote,
 } from "@/components/ui";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/recruiter-verification/verification-document";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
-  DOCUMENT_REQUEST_STATUS_TONES,
+  documentRequestTone,
   type RegistrationDocumentDisplayStatus,
 } from "@/lib/registration-documents/request-status";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -412,7 +413,9 @@ function DocumentRequestRows({
                     <Icon name="file" />
                   </span>
                   <div className="file-row-text">
-                    <p className="file-row-name">{file.originalFileName}</p>
+                    <SideScrollRow as="p" className="file-row-name">
+                      {file.originalFileName}
+                    </SideScrollRow>
                     <div className="file-row-actions">
                       <IconButton
                         label={`Lihat ${file.originalFileName}`}
@@ -441,7 +444,12 @@ function DocumentRequestRows({
         <td className="document-table-status">
           <span
             className="status-badge"
-            data-status={DOCUMENT_REQUEST_STATUS_TONES[request.displayStatus]}
+            data-status={documentRequestTone({
+              status: request.displayStatus,
+              reader: "candidate",
+              dueAt: new Date(request.dueAt),
+              now: new Date(),
+            })}
           >
             {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
           </span>
