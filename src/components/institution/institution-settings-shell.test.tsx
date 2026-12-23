@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import type { TickPath } from "@/server/institution-verification/tick-transition";
@@ -11,6 +12,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/institution/academy/settings",
 }));
+
+const motifTileHtml = (seedText: string): string => {
+  const { container, unmount } = render(<MotifTile seedText={seedText} />);
+  const html = container.querySelector(".motif-tile")!.outerHTML;
+  unmount();
+  return html;
+};
 
 const SETTINGS_URL = "/api/v1/institutions/academy/settings";
 const PROFILE_URL = "/api/v1/institutions/academy/profile";
@@ -141,6 +149,16 @@ describe("the tile in the settings page header", () => {
 
     expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
     expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", async () => {
+    renderWithLogo(null);
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    const shownTile = headerOf().querySelector(".motif-tile")!.outerHTML;
+
+    expect(shownTile).toBe(motifTileHtml("Akademi Lama"));
+    expect(shownTile).not.toBe(motifTileHtml("Pengaturan institusi"));
   });
 
   it("gives way to the motif tile when the logo fails to load", async () => {

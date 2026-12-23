@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Icon, Pagination, TileHeader } from "@/components/ui";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
+import { HeaderPictureTile, Icon, Pagination, TileHeader } from "@/components/ui";
 import { CompetitionFilterBar } from "@/app/competitions/competition-filter-bar";
 import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
 import {
@@ -216,7 +215,7 @@ export default async function InstitutionHubPage({
   return (
     <main className="page-shell app-page institution-hub-page">
       <TileHeader
-        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
         title={institutionName}
         backHref="/recruiter-dashboard"
         backName="Dasbor penyelenggara"

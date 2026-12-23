@@ -11,6 +11,7 @@ import {
   FormLabel,
   FormLabelText,
   FormTextarea,
+  HeaderPictureTile,
   Icon,
   IconButton,
   Skeleton,
@@ -18,7 +19,6 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   InstitutionBannerUpload,
   InstitutionLogoUpload,
@@ -482,7 +482,7 @@ export const InstitutionSettingsShell = ({
   return (
     <main className="page-shell app-page institution-form-page">
       <TileHeader
-        tile={<InstitutionLogoTile logoUrl={headerLogoUrl} headerTileSeed={institutionName} />}
+        tile={<HeaderPictureTile pictureUrl={headerLogoUrl} motifSeedText={institutionName} />}
         title="Pengaturan institusi"
         mark={
           institutionType ? (

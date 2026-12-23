@@ -37,26 +37,32 @@ vi.mock("@/app/competitions/competition-filter-bar", () => ({ CompetitionFilterB
 vi.mock("@/app/competitions/competition-search-form", () => ({
   CompetitionSearchForm: () => null,
 }));
-vi.mock("@/components/ui", () => ({
-  Pagination: () => null,
-  ButtonLink: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
-  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
-  TileHeader: ({
-    tile,
-    title,
-    endLink,
-  }: {
-    tile?: ReactNode;
-    title?: ReactNode;
-    endLink?: { href: string; label: string };
-  }) => (
-    <>
-      {tile}
-      <h1>{title}</h1>
-      {endLink ? <a href={endLink.href}>{endLink.label}</a> : null}
-    </>
-  ),
-}));
+vi.mock("@/components/ui", async () => {
+  const { HeaderPictureTile } = await vi.importActual<
+    typeof import("@/components/ui/header-picture-tile")
+  >("@/components/ui/header-picture-tile");
+  return {
+    HeaderPictureTile,
+    Pagination: () => null,
+    ButtonLink: ({ children }: { children?: ReactNode }) => <a>{children}</a>,
+    Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+    TileHeader: ({
+      tile,
+      title,
+      endLink,
+    }: {
+      tile?: ReactNode;
+      title?: ReactNode;
+      endLink?: { href: string; label: string };
+    }) => (
+      <>
+        {tile}
+        <h1>{title}</h1>
+        {endLink ? <a href={endLink.href}>{endLink.label}</a> : null}
+      </>
+    ),
+  };
+});
 vi.mock("@/components/institution/institution-public-view", () => ({
   InstitutionPublicView: ({
     institution,
@@ -213,7 +219,7 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
   it("shows the institution's logo in the header when it has one", async () => {
     const html = await renderPage("user_owner", { logoUrl: "https://files.test/logo.png" });
 
-    expect(html).toContain('data-tile="header"');
+    expect(html).toContain('class="header-picture-tile"');
     expect(html).toContain('<img src="https://files.test/logo.png"');
     expect(html).not.toContain("motif-tile");
   });

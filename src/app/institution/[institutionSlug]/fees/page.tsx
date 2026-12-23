@@ -6,10 +6,10 @@ import { getDb } from "@/server/db/client";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 import type { ReactNode } from "react";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   EmptyState,
   Feedback,
+  HeaderPictureTile,
   Table,
   TileHeader,
   type TableColumn,
@@ -175,7 +175,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
   return (
     <main className="page-shell app-page card-stack-page">
       <TileHeader
-        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
         title="Biaya layanan tercatat"
         backHref={`/institution/${institutionSlug}`}
       />

@@ -80,6 +80,8 @@ describe("the header of the profile edit page", () => {
   it("has no back arrow in the header, because the form action bar holds it", async () => {
     const header = await headerOf();
 
+    expect(header.startsWith('<header class="tile-header">')).toBe(true);
+    expect(header).toContain("<h1>Edit profil</h1>");
     expect(header).not.toContain("Kembali");
   });
 });

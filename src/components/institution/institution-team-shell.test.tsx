@@ -2,8 +2,16 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { InstitutionTeamShell } from "./institution-team-shell";
+
+const motifTileHtml = (seedText: string): string => {
+  const { container, unmount } = render(<MotifTile seedText={seedText} />);
+  const html = container.querySelector(".motif-tile")!.outerHTML;
+  unmount();
+  return html;
+};
 
 const MEMBERS_URL = "/api/v1/institutions/academy/members";
 const INVITATIONS_URL = "/api/v1/institutions/academy/invitations";
@@ -124,6 +132,15 @@ describe("the tile in the team page header", () => {
 
     expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
     expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", async () => {
+    await renderTeamPageAsOwner(null);
+
+    const shownTile = headerOf().querySelector(".motif-tile")!.outerHTML;
+
+    expect(shownTile).toBe(motifTileHtml("Akademi Lama"));
+    expect(shownTile).not.toBe(motifTileHtml("Anggota institusi"));
   });
 
   it("gives way to the motif tile when the logo fails to load", async () => {

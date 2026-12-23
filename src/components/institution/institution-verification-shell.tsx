@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useModal, useToast } from "@/components/ui/primitives";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { LocalDate } from "@/components/ui/local-date";
 import {
   Button,
@@ -14,6 +13,7 @@ import {
   FormHelp,
   FormInput,
   FormLabel,
+  HeaderPictureTile,
   Icon,
   IconButton,
   TileHeader,
@@ -808,7 +808,7 @@ export const InstitutionVerificationShell = ({
   return (
     <main className="page-shell app-page card-stack-page institution-verification-page">
       <TileHeader
-        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={displayName} />}
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={displayName} />}
         title="Centang terverifikasi"
         subLine={PAGE_SUB_LINE}
         backHref={`/institution/${institutionSlug}`}

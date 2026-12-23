@@ -6,6 +6,7 @@ import {
   EmptyState,
   FormInput,
   FormLabel,
+  HeaderPictureTile,
   IconButton,
   MenuButton,
   SelectField,
@@ -15,7 +16,6 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
@@ -392,7 +392,7 @@ export const InstitutionTeamShell = ({
   return (
     <main className="page-shell app-page institution-team-page">
       <TileHeader
-        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
         title="Anggota institusi"
         backHref={`/institution/${institutionSlug}`}
       />

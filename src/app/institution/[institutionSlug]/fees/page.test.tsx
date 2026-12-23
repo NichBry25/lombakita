@@ -82,7 +82,7 @@ describe("the institution fee statement page", () => {
 
     const html = await renderPage();
 
-    expect(html).toContain('data-tile="header"');
+    expect(html).toContain('class="header-picture-tile"');
     expect(html).toContain('<img src="https://files.test/logo.png"');
     expect(html).not.toContain("motif-tile");
   });

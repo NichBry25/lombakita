@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatDateIn } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -10,6 +11,13 @@ import type { TickPageState } from "@/server/institution-verification/tick-servi
 import { InstitutionVerificationShell } from "./institution-verification-shell";
 
 type ShellProps = ComponentProps<typeof InstitutionVerificationShell>;
+
+const motifTileHtml = (seedText: string): string => {
+  const { container, unmount } = render(<MotifTile seedText={seedText} />);
+  const html = container.querySelector(".motif-tile")!.outerHTML;
+  unmount();
+  return html;
+};
 
 const { mockPush, mockRefresh, mockSessionFetch } = vi.hoisted(() => ({
   mockPush: vi.fn(),
@@ -225,6 +233,15 @@ describe("the tile in the verification page header", () => {
 
     expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
     expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", () => {
+    mount({ logoUrl: null });
+
+    const shownTile = headerOf().querySelector(".motif-tile")!.outerHTML;
+
+    expect(shownTile).toBe(motifTileHtml("Institusi Contoh"));
+    expect(shownTile).not.toBe(motifTileHtml("Centang terverifikasi"));
   });
 
   it("gives way to the motif tile when the logo fails to load", () => {

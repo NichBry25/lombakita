@@ -6,7 +6,6 @@ import { getDb } from "@/server/db/client";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   listAuditLogFilterChoices,
   listAuditLogPage,
@@ -14,6 +13,7 @@ import {
 } from "@/server/institution-workspace/audit-log-query";
 import {
   EmptyState,
+  HeaderPictureTile,
   Pagination,
   Table,
   TableDataList,
@@ -111,7 +111,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   return (
     <main className="page-shell app-page audit-log-page">
       <TileHeader
-        tile={<InstitutionLogoTile logoUrl={logoUrl} headerTileSeed={institutionName} />}
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
         title="Log audit"
         subLine={`Riwayat perubahan penting untuk ${institutionName}, diurutkan dari yang terbaru.`}
         backHref={`/institution/${institutionSlug}`}
