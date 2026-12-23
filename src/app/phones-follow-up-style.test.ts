@@ -135,3 +135,13 @@ describe("the timeline arrows on a phone", () => {
     expect(declarationOf(body ?? "", "border-radius")).toBe("var(--radius-feature)");
   });
 });
+
+describe("a pinned table cell that holds an open menu", () => {
+  it("rises to var(--z-dropdown) above the pinned cells of the rows below", () => {
+    const selector =
+      '.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"]:has(.menu-button-panel)';
+    const [body] = bodiesOf(selector, []);
+
+    expect(declarationOf(body ?? "", "z-index")).toBe("var(--z-dropdown)");
+  });
+});

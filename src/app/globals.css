@@ -1923,6 +1923,11 @@ a.status-badge::after {
   background: var(--color-surface);
 }
 
+/* A pinned cell holding an open menu rises above the pinned cells of the rows below it. */
+.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"]:has(.menu-button-panel) {
+  z-index: var(--z-dropdown);
+}
+
 /* The pinned cells of a highlighted row carry its tint too, over the same opaque fill. */
 .ui-table > tbody > tr[data-highlighted]:not([data-band-row]) > td:first-child,
 .ui-table > tbody > tr[data-highlighted]:not([data-band-row]) > td[data-pin="end"] {

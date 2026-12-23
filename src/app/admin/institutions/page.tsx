@@ -351,9 +351,11 @@ function TickDecisionForm({
 
   return (
     <form id={TICK_DECISION_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p className="muted-copy">
-        <strong>{displayName}</strong>
-      </p>
+      {decision === "give" ? (
+        <p className="muted-copy">
+          <strong>{displayName}</strong>
+        </p>
+      ) : null}
       {decision === "remove" ? (
         <Feedback tone="warning">
           <p>

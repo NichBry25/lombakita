@@ -434,6 +434,24 @@ describe("the Cabut centang dialog", () => {
   });
 });
 
+describe("the name in the tick dialogs", () => {
+  it("shows the name once in the remove dialog, in its title", async () => {
+    await showPage([rowFixture()]);
+    fireEvent.click(screen.getByRole("button", { name: "Cabut centang" }));
+    const dialog = screen.getByRole("dialog", { name: "Cabut centang Komunitas Lama?" });
+
+    expect(within(dialog).getAllByText(/Komunitas Lama/)).toHaveLength(1);
+  });
+
+  it("still shows the name in the give dialog, whose title holds none", async () => {
+    await showPage([untickedRow()]);
+    fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
+    const dialog = screen.getByRole("dialog", { name: "Beri centang" });
+
+    expect(within(dialog).getAllByText(/Komunitas Lama/)).toHaveLength(1);
+  });
+});
+
 describe("the tick path column", () => {
   it("shows how each workspace won its tick", async () => {
     await showPage([

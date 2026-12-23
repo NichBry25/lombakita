@@ -378,7 +378,13 @@ function IconPaths({ name }: { name: IconName }) {
         </>
       );
     case "more":
-      return <path d="M5 12h0M12 12h0M19 12h0" />;
+      return (
+        <>
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
+        </>
+      );
     case "moon":
       return <path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z" />;
     case "pin":
