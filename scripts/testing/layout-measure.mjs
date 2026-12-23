@@ -114,6 +114,9 @@ const finalPathOf = (finalUrl) => (finalUrl ? new URL(finalUrl).pathname : "");
 
 const loadPageAtSize = async (page, tools, entry, size) => {
   await page.setViewportSize(size);
+  // Set before the visit: the home hero swaps random tiles on a timer until it sees reduced motion,
+  // and a swap that ran before the query changed leaves a different page on every load.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const visited = await tools.browser.visit(page, entry.path);
   await tools.browser.settle(page);
   if (entry.interact) {
@@ -121,7 +124,6 @@ const loadPageAtSize = async (page, tools, entry, size) => {
     await page.waitForTimeout(AFTER_INTERACT_MS);
   }
   await tools.browser.setTheme(page, THEME);
-  await page.emulateMedia({ reducedMotion: "reduce" });
   return visited;
 };
 
