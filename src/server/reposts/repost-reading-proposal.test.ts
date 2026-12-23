@@ -187,7 +187,9 @@ describe("the form's parse over a proposal", () => {
 
   it("reads a team size or a prize of 0 as not printed, and keeps one that is printed", () => {
     const zero = buildProposal(
-      answer({}, [cabang({ team_min: 0, team_max: 0, prize_total_idr: 0, prize_first_idr: 0 })]),
+      answer({}, [
+        cabang({ mode: "team", team_min: 0, team_max: 0, prize_total_idr: 0, prize_first_idr: 0 }),
+      ]),
       TODAY,
     );
     const printed = buildProposal(

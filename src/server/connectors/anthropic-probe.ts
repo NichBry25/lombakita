@@ -20,6 +20,7 @@ const FORMAT_CHECK_MAX_TOKENS = 1;
 
 export const isAnthropicConfigured = (): boolean => serverEnv.anthropicApiKey !== undefined;
 
+// A lost connection or a timeout is also an APIError in the SDK, so each catch tests for it first.
 const unreachableError = (error: unknown): Error =>
   new Error(`anthropic could not be reached: ${error instanceof Error ? error.name : "unknown"}`);
 
@@ -27,6 +28,7 @@ const listOneModel = async (client: Anthropic): Promise<void> => {
   try {
     await client.models.list({ limit: 1 });
   } catch (error) {
+    if (error instanceof Anthropic.APIConnectionError) throw unreachableError(error);
     if (!(error instanceof Anthropic.APIError)) throw unreachableError(error);
     throw new Error(
       `anthropic refused the models list (status ${error.status ?? "none"}): check ANTHROPIC_API_KEY`,
@@ -41,6 +43,7 @@ const sendFormatCheck = async (
   try {
     await client.messages.create({ ...params, max_tokens: FORMAT_CHECK_MAX_TOKENS });
   } catch (error) {
+    if (error instanceof Anthropic.APIConnectionError) throw unreachableError(error);
     if (!(error instanceof Anthropic.APIError)) throw unreachableError(error);
     throw new Error(
       `anthropic refused the reading request (status ${error.status ?? "none"}, ${error.type ?? "no type"}): check the reading answer format`,

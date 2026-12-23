@@ -142,6 +142,46 @@ describe("probeAnthropic", () => {
     expect(sdk.create).toHaveBeenCalledTimes(1);
   });
 
+  it("fails when only the worker's reading request is refused", async () => {
+    sdk.list.mockResolvedValue({ data: [] });
+    sdk.create.mockResolvedValueOnce(FORMAT_CHECK_ANSWER);
+    sdk.create.mockRejectedValueOnce(refusedFormat());
+
+    const refusal = await probeAnthropic().catch((error: Error) => error);
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toContain(
+      "anthropic refused the reading request (status 400, invalid_request_error)",
+    );
+    expect(sdk.create).toHaveBeenCalledTimes(2);
+    expect(sentRequest(1).thinking).toEqual({ type: "disabled" });
+  });
+
+  it("names a lost connection during a reading request as unreachable, not as a refused format", async () => {
+    sdk.list.mockResolvedValue({ data: [] });
+    sdk.create.mockRejectedValue(
+      new Anthropic.APIConnectionError({ message: "Connection error." }),
+    );
+
+    const failure = await probeAnthropic().catch((error: Error) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message.startsWith("anthropic could not be reached: ")).toBe(true);
+    expect((failure as Error).message).not.toContain("check the reading answer format");
+    expect(sdk.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a lost connection during the models list as unreachable, not as a refused key", async () => {
+    sdk.list.mockRejectedValue(new Anthropic.APIConnectionError({ message: "Connection error." }));
+
+    const failure = await probeAnthropic().catch((error: Error) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message.startsWith("anthropic could not be reached: ")).toBe(true);
+    expect((failure as Error).message).not.toContain("check ANTHROPIC_API_KEY");
+    expect(sdk.create).not.toHaveBeenCalled();
+  });
+
   it("reports down through the connector runner when the key is refused", async () => {
     sdk.list.mockRejectedValue(refusedKey());
 
