@@ -966,7 +966,7 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
     direction: "exact",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
-      "LOWERED FROM 47 TO 35 ON 2026-12-23, BY DISCHARGE: 12 anchorless items were marked " +
+      "LOWERED FROM 47 TO 35 ON 2026-12-23, BY DISCHARGE: 12 anchorless ids were marked " +
       "finished and swept to the archive, read off the gate's own measured count. " +
       "LOWERED FROM 48 TO 47 ON 2026-09-19, BY DISCHARGE, the same direction as the 50→48 move " +
       "below: LAUNCH-D62 (anchorless since filing) was marked `· DISCHARGED` on its anchor line " +
@@ -1017,8 +1017,6 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
     direction: "floor",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
-      "LOWERED FROM 896 TO 884 ON 2026-12-23, BY DISCHARGE: the anchored items marked finished " +
-      "in one sweep left the live population, read off the gate's own measured count. " +
       "THE ONE POPULATION THAT RISES AS THE REGISTER IMPROVES, so it is held as a floor rather " +
       "than a pin. WHAT IT CATCHES IS THE DIRECTION NOTHING ELSE DOES: rewriting an existing " +
       "anchor to `→ TBD` leaves every other instrument at baseline — gate (a) compares id " +
