@@ -27,6 +27,11 @@ vi.mock("./profile-edit-shell", () => ({
 
 import ProfileEditPage from "./page";
 
+const PROFILE_WITHOUT_PICTURE = { avatarUrl: { status: "empty", value: null } };
+const PROFILE_WITH_PICTURE = {
+  avatarUrl: { status: "populated", value: "https://files.test/avatar.png" },
+};
+
 const CANDIDATE_DETAILS = {
   fullName: "Dimas Pratama",
   phoneNumber: "081234567890",
@@ -34,11 +39,13 @@ const CANDIDATE_DETAILS = {
   dateOfBirth: "2004-05-17",
 };
 
-const signIn = (role: string, verifiedRoles: string[]) =>
+const signIn = (role: string, verifiedRoles: string[]) => {
+  getOwnerProfile.mockResolvedValue(PROFILE_WITHOUT_PICTURE);
   getCurrentSession.mockResolvedValue({
     user: { id: "user-1", role, verifiedRoles },
     expires: new Date(Date.now() + 60_000).toISOString(),
   });
+};
 
 const personalDataGivenToShell = async (): Promise<unknown> => {
   renderToStaticMarkup(await ProfileEditPage());
@@ -46,6 +53,36 @@ const personalDataGivenToShell = async (): Promise<unknown> => {
 };
 
 afterEach(() => vi.clearAllMocks());
+
+describe("the header of the profile edit page", () => {
+  const headerOf = async (profile: object = PROFILE_WITHOUT_PICTURE): Promise<string> => {
+    signIn("candidate", ["candidate"]);
+    getOwnerProfile.mockResolvedValue(profile);
+    getCandidateProfile.mockResolvedValue(null);
+    const html = renderToStaticMarkup(await ProfileEditPage());
+    return html.slice(html.indexOf('<header class="tile-header">'), html.indexOf("</header>"));
+  };
+
+  it("shows the profile picture as the tile when the person has one", async () => {
+    const header = await headerOf(PROFILE_WITH_PICTURE);
+
+    expect(header).toContain('<img src="https://files.test/avatar.png"');
+    expect(header).not.toContain("motif-tile");
+  });
+
+  it("shows the motif tile when the person has no profile picture", async () => {
+    const header = await headerOf();
+
+    expect(header).toContain('class="motif-tile"');
+    expect(header).not.toContain("<img");
+  });
+
+  it("has no back arrow in the header, because the form action bar holds it", async () => {
+    const header = await headerOf();
+
+    expect(header).not.toContain("Kembali");
+  });
+});
 
 describe("the Data pribadi card of the profile edit page", () => {
   it("gets the four private fields of a candidate", async () => {
