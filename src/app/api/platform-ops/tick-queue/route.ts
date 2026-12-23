@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { queuePageOf } from "@/lib/pagination/queue-page";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { queuePageOf, queuePageSizeOf } from "@/lib/pagination/queue-page";
 import {
   isTickQueueSection,
   listTickQueue,
@@ -27,7 +28,8 @@ export async function GET(request: Request): Promise<Response> {
       return NextResponse.json(await listWaitingRequestOfInstitution(institutionSlug));
     }
     const page = queuePageOf(searchParams.get("page"));
-    return NextResponse.json(await listTickQueueSection(section, page));
+    const pageSize = queuePageSizeOf(searchParams.get(ROWS_KEY));
+    return NextResponse.json(await listTickQueueSection(section, page, undefined, pageSize));
   } catch (error) {
     return toAccessDeniedResponse(error);
   }

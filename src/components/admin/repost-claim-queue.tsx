@@ -12,7 +12,6 @@ import {
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
-  Pagination,
   Skeleton,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -26,7 +25,8 @@ import {
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type ClaimMethod = "organization_email" | "instagram_bio" | "staff_check";
@@ -560,11 +560,11 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingKey, setOpeningKey] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
   const queueUrl =
     section === undefined
       ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
 
   // Reads the claims, one page of one status when a section is shown, or answers null after a toast.
   const fetchQueue = useCallback(async (): Promise<ClaimQueuePage | null> => {
@@ -825,11 +825,17 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         </QueueSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean klaim"
+          className="card-list-paging"
+          firstIndex={(page - 1) * pageSize}
+          shownCount={queue.claims.length}
+          total={queue.total}
+          page={page}
+          totalPages={queuePageCountOf(queue.total, pageSize)}
+          pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={changePageSize}
         />
       )}
     </div>

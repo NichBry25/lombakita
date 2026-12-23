@@ -30,14 +30,27 @@ describe("GET host-checks", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ hostChecks: [{ id: "check_1" }], total: 21 });
     expect(requireSessionRole).toHaveBeenCalledWith(["platform_ops"]);
-    expect(listHostChecksPage).toHaveBeenCalledWith(2);
+    expect(listHostChecksPage).toHaveBeenCalledWith(2, undefined, 20);
   });
 
   it("reads page 1 when no page or no number is asked", async () => {
     await GET(requestFor());
     await GET(requestFor("?page=lain"));
 
-    expect(listHostChecksPage.mock.calls).toEqual([[1], [1]]);
+    expect(listHostChecksPage.mock.calls).toEqual([
+      [1, undefined, 20],
+      [1, undefined, 20],
+    ]);
+  });
+
+  it("reads the chosen number of rows, and the default for a number that is not one of the four choices", async () => {
+    await GET(requestFor("?page=1&baris=5"));
+    await GET(requestFor("?page=1&baris=100000"));
+
+    expect(listHostChecksPage.mock.calls).toEqual([
+      [1, undefined, 5],
+      [1, undefined, 20],
+    ]);
   });
 
   it("returns 403 and reads nothing when the caller is not platform_ops", async () => {

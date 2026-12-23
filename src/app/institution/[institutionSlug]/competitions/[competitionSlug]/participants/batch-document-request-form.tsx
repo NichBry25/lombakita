@@ -13,9 +13,9 @@ import {
   FormTextarea,
   Icon,
   InfoHint,
-  Pagination,
   SelectField,
 } from "@/components/ui";
+import { TablePaging, usePagedRows } from "@/components/dashboard/table-parts";
 import { useToast } from "@/components/ui/primitives";
 import {
   DOCUMENT_ASKING_PAUSED_NOTICE,
@@ -39,7 +39,7 @@ export type BatchTarget = {
 
 type DocumentFilter = "all" | "unmet";
 
-// DEC-0347: the panel's list is 20 to a page.
+// DEC-0347: the panel's list is 20 to a page until the reader picks another number.
 const TARGETS_PER_PAGE = 20;
 
 const matchesSearch = (target: BatchTarget, query: string): boolean =>
@@ -105,17 +105,17 @@ export function BatchDocumentRequestForm({
   const [searchText, setSearchText] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [documentFilter, setDocumentFilter] = useState<DocumentFilter>("all");
-  const [page, setPage] = useState(1);
 
   const hasTeamTargets = targets.some((target) => target.isTeam);
   const shownTargets = targets.filter(
     (target) =>
       matchesSearch(target, appliedSearch) && matchesDocumentFilter(target, documentFilter),
   );
-  const totalPages = Math.max(1, Math.ceil(shownTargets.length / TARGETS_PER_PAGE));
-  const currentPage = Math.min(page, totalPages);
-  const firstIndex = (currentPage - 1) * TARGETS_PER_PAGE;
-  const selectable = shownTargets.slice(firstIndex, firstIndex + TARGETS_PER_PAGE);
+  const {
+    pageRows: selectable,
+    pagingProps,
+    returnToFirstPage,
+  } = usePagedRows(shownTargets, TARGETS_PER_PAGE);
 
   const selectedOnPageCount = selectable.filter((target) =>
     selected.has(target.registrationId),
@@ -123,7 +123,7 @@ export function BatchDocumentRequestForm({
 
   const applySearch = () => {
     setAppliedSearch(searchText.trim());
-    setPage(1);
+    returnToFirstPage();
   };
 
   // Enter searches the list. The panel is one form, so Enter must not send the request.
@@ -335,7 +335,7 @@ export function BatchDocumentRequestForm({
                 value={documentFilter}
                 onChange={(value) => {
                   setDocumentFilter(value as DocumentFilter);
-                  setPage(1);
+                  returnToFirstPage();
                 }}
                 options={[
                   { value: "all", label: "Semua" },
@@ -361,14 +361,7 @@ export function BatchDocumentRequestForm({
                 </li>
               ))}
             </ul>
-            {totalPages > 1 ? (
-              <Pagination
-                page={currentPage}
-                totalPages={totalPages}
-                label="Halaman peserta untuk diminta dokumen"
-                onPageChange={setPage}
-              />
-            ) : null}
+            <TablePaging label="Halaman peserta untuk diminta dokumen" {...pagingProps} />
           </fieldset>
 
           <div className="document-request-fields">

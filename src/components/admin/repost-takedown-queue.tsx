@@ -13,7 +13,6 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   FormError,
-  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -23,7 +22,8 @@ import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TAKEDOWN_KIND_LINES } from "@/lib/reposts/takedown-kind-lines";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type RepostChannel = "hosted" | "staff_repost" | "manual_repost";
@@ -624,11 +624,11 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
   const queueUrl =
     section === undefined
       ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   const fetchQueue = useCallback(async (): Promise<TakedownQueuePage | null> => {
@@ -869,11 +869,17 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
         </QueueSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean penurunan"
+          className="card-list-paging"
+          firstIndex={(page - 1) * pageSize}
+          shownCount={shownCount}
+          total={queue.total}
+          page={page}
+          totalPages={queuePageCountOf(queue.total, pageSize)}
+          pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={changePageSize}
         />
       )}
     </div>

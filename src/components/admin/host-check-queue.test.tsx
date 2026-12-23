@@ -917,4 +917,40 @@ describe("the pages of the queue", () => {
       expect(sent.map((request) => request.url)).toContain("/api/platform-ops/host-checks?page=2"),
     );
   });
+
+  it("shows the range pill and the rows choice, and reads the queue with the rows the reader chooses", async () => {
+    queueResponses = [() => jsonResponse({ hostChecks: [itemFixture()], total: 21 })];
+    await showQueue([itemFixture()]);
+
+    expect(screen.getByText("1–1 dari 21")).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "Baris per halaman: 20 baris" }));
+    fireEvent.click(screen.getByRole("option", { name: "50 baris" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain(
+        "/api/platform-ops/host-checks?page=1&baris=50",
+      ),
+    );
+  });
+
+  it("goes back to page 1 with the new number of rows when the rows change on page 2", async () => {
+    const secondPage = () => jsonResponse({ hostChecks: [itemFixture()], total: 60 });
+    queueResponses = [() => jsonResponse({ hostChecks: [itemFixture()], total: 60 })];
+    decisionResponse = secondPage;
+    await showQueue([itemFixture()]);
+    const pager = screen.getByRole("navigation", { name: "Halaman pemeriksaan penyelenggara" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+    await waitFor(() =>
+      expect(sent.map((request) => request.url)).toContain("/api/platform-ops/host-checks?page=2"),
+    );
+
+    fireEvent.click(await screen.findByRole("combobox", { name: "Baris per halaman: 20 baris" }));
+    fireEvent.click(screen.getByRole("option", { name: "5 baris" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url).at(-1)).toBe(
+        "/api/platform-ops/host-checks?page=1&baris=5",
+      ),
+    );
+  });
 });

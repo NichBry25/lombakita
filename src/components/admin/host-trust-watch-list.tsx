@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import {
   EmptyState,
-  Pagination,
   Skeleton,
   Table,
   TableNameLink,
@@ -58,9 +58,11 @@ const WATCH_COLUMNS: readonly TableColumn[] = [
 ];
 
 // Reads one page of the watch, or answers null when the route refuses or the connection fails.
-const fetchWatchList = async (page: number): Promise<WatchPage | null> => {
+const fetchWatchList = async (page: number, pageSize: number): Promise<WatchPage | null> => {
   try {
-    const response = await fetch(`${WATCH_URL}?page=${page}`);
+    const response = await fetch(
+      `${WATCH_URL}?${new URLSearchParams(queuePageParamsOf(page, pageSize))}`,
+    );
     if (!response.ok) return null;
     const payload = (await response.json()) as {
       watchList: HostTrustWatchItem[];
@@ -104,11 +106,15 @@ const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
 function WatchListBody({
   state,
   page,
+  pageSize,
   onPageChange,
+  onPageSizeChange,
 }: {
   state: WatchState;
   page: number;
+  pageSize: number;
   onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
 }) {
   if (state.status === "loading") {
     return (
@@ -147,11 +153,17 @@ function WatchListBody({
         rows={state.items.map(watchRowOf)}
         stacked
       />
-      <Pagination
-        page={page}
-        totalPages={queuePageCountOf(state.total)}
+      <TablePaging
         label="Halaman pantauan domain"
+        className="card-list-paging"
+        firstIndex={(page - 1) * pageSize}
+        shownCount={state.items.length}
+        total={state.total}
+        page={page}
+        totalPages={queuePageCountOf(state.total, pageSize)}
+        pageSize={pageSize}
         onPageChange={onPageChange}
+        onPageSizeChange={onPageSizeChange}
       />
     </div>
   );
@@ -163,11 +175,11 @@ function WatchListBody({
 export function HostTrustWatchList() {
   const { addToast } = useToast();
   const [state, setState] = useState<WatchState>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
 
   useEffect(() => {
     let active = true;
-    void fetchWatchList(page).then((loaded) => {
+    void fetchWatchList(page, pageSize).then((loaded) => {
       if (!active) return;
       if (loaded === null) addToast({ type: "error", message: WATCH_FAILED_MESSAGE });
       setState(watchStateOf(loaded));
@@ -175,7 +187,7 @@ export function HostTrustWatchList() {
     return () => {
       active = false;
     };
-  }, [addToast, page]);
+  }, [addToast, page, pageSize]);
 
   return (
     <section className="content-section">
@@ -185,7 +197,13 @@ export function HostTrustWatchList() {
           <p className="muted-copy">{WATCH_DESCRIPTION}</p>
         </div>
       </div>
-      <WatchListBody state={state} page={page} onPageChange={setPage} />
+      <WatchListBody
+        state={state}
+        page={page}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={changePageSize}
+      />
     </section>
   );
 }

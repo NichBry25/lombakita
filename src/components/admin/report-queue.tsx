@@ -13,7 +13,6 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   Icon,
-  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -32,7 +31,8 @@ import { QueueCard } from "./queue-card";
 import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
 import { WaitingBadge } from "./waiting-badge";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // One report as the queue route answers it. JSON carries the dates as ISO strings.
 export type ReportQueueReport = {
@@ -756,11 +756,11 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
   const queueUrl =
     section === undefined
       ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   const fetchReportQueue = useCallback(async (): Promise<ReportQueuePage | null> => {
@@ -1033,11 +1033,17 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         </ReportSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean laporan"
+          className="card-list-paging"
+          firstIndex={(page - 1) * pageSize}
+          shownCount={shownCount}
+          total={queue.total}
+          page={page}
+          totalPages={queuePageCountOf(queue.total, pageSize)}
+          pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={changePageSize}
         />
       )}
     </div>

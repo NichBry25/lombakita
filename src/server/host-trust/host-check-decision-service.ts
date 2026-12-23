@@ -34,7 +34,7 @@ import {
   type StoredHostedCategory,
 } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
-import { sliceToQueuePage } from "@/lib/pagination/queue-page";
+import { QUEUE_PAGE_SIZE, sliceToQueuePage } from "@/lib/pagination/queue-page";
 import type { CarriedFeeConsent } from "@/server/competitions/paid-consent-terms";
 import {
   competitionCategories,
@@ -477,10 +477,12 @@ export const listHostChecks = async (db: Database = getDb()): Promise<HostCheckQ
 export const listHostChecksPage = async (
   page: number,
   db: Database = getDb(),
+  pageSize: number = QUEUE_PAGE_SIZE,
 ): Promise<{ hostChecks: HostCheckQueueEntry[]; total: number }> => {
   const { entries: rowsOnPage, total } = sliceToQueuePage(
     await readOpenHostChecksOnLiveDrafts(db),
     page,
+    pageSize,
   );
   return { hostChecks: await toHostCheckQueueEntries(db, rowsOnPage), total };
 };

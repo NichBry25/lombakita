@@ -16,7 +16,6 @@ import {
   Icon,
   IconButton,
   IconButtonLink,
-  Pagination,
   Skeleton,
   Table,
   focusFirstInvalidField,
@@ -39,7 +38,8 @@ import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verifica
 import { QueueCard } from "./queue-card";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The tick queue as its route answers it. JSON carries the dates as ISO strings.
 export type TickQueueClosureItem = { cause: "staff" | "automatic"; closedInstitutionId: string };
@@ -754,10 +754,11 @@ const ALL_REQUESTS_HREF = "/admin/host-checks/centang/permintaan";
 const queueUrlOf = (
   section: TickQueueSection | undefined,
   page: number,
+  pageSize: number,
   institutionSlug: string | undefined,
 ): string => {
   if (section === undefined) return QUEUE_URL;
-  const params = new URLSearchParams({ section, page: String(page) });
+  const params = new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) });
   if (institutionSlug !== undefined) params.set("institution", institutionSlug);
   return `${QUEUE_URL}?${params}`;
 };
@@ -779,8 +780,8 @@ export function TickQueue({
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
-  const queueUrl = queueUrlOf(section, page, institutionSlug);
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const queueUrl = queueUrlOf(section, page, pageSize, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   // It sets no state, so the mount effect and the reload can both await it.
@@ -1042,11 +1043,17 @@ export function TickQueue({
         </TickSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean centang"
+          className="card-list-paging"
+          firstIndex={(page - 1) * pageSize}
+          shownCount={shownCount}
+          total={queue.total}
+          page={page}
+          totalPages={queuePageCountOf(queue.total, pageSize)}
+          pageSize={pageSize}
           onPageChange={setPage}
+          onPageSizeChange={changePageSize}
         />
       )}
     </div>

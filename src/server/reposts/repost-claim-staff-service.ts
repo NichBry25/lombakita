@@ -75,7 +75,7 @@ import {
   writeRepostInput,
 } from "@/server/reposts/repost-write-steps";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
-import { sliceToQueuePage } from "@/lib/pagination/queue-page";
+import { QUEUE_PAGE_SIZE, sliceToQueuePage } from "@/lib/pagination/queue-page";
 
 export const CLAIM_STAFF_AUDIT_EVENTS = {
   approved: "platform_ops_repost_claim_approved",
@@ -868,11 +868,12 @@ export const listClaimQueueSection = (
   section: ClaimQueueSection,
   page: number,
   db: Database = getDb(),
+  pageSize: number = QUEUE_PAGE_SIZE,
 ): Promise<{ claims: ClaimQueueItem[]; total: number }> =>
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     const rowsOfStatus = (await selectOpenClaims(tx)).filter((row) => row.status === section);
-    const { entries: rows, total } = sliceToQueuePage(rowsOfStatus, page);
+    const { entries: rows, total } = sliceToQueuePage(rowsOfStatus, page, pageSize);
     const approvedClaims = await readApprovedClaimsByCompetition(
       tx,
       rows.filter((row) => row.status === "disputed").map((row) => row.competitionId),

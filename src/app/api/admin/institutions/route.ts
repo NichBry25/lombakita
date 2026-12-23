@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { requireSessionRole } from "@/server/auth/session";
-import { listInstitutionsForPlatformOps } from "@/server/institution-verification/verification-service";
+import {
+  INSTITUTION_LIST_PAGE_SIZE,
+  listInstitutionsForPlatformOps,
+} from "@/server/institution-verification/verification-service";
 
 export async function GET(request: Request): Promise<Response> {
   try {
@@ -17,6 +21,7 @@ export async function GET(request: Request): Promise<Response> {
       slug: searchParams.get("slug") ?? undefined,
       sort: searchParams.get("sort") ?? undefined,
       page: Number.isNaN(page) ? 1 : page,
+      pageSize: pageSizeOf(searchParams.get(ROWS_KEY), INSTITUTION_LIST_PAGE_SIZE),
     });
 
     return NextResponse.json(result);

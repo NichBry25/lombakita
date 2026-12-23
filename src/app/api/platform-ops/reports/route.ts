@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { queuePageOf } from "@/lib/pagination/queue-page";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { queuePageOf, queuePageSizeOf } from "@/lib/pagination/queue-page";
 import {
   isReportQueueSection,
   listReportQueue,
@@ -22,7 +23,10 @@ export async function GET(request: Request): Promise<Response> {
       return NextResponse.json({ reportQueue: await listReportQueue(session.user.id) });
     }
     const page = queuePageOf(searchParams.get("page"));
-    return NextResponse.json(await listReportQueueSection(session.user.id, section, page));
+    const pageSize = queuePageSizeOf(searchParams.get(ROWS_KEY));
+    return NextResponse.json(
+      await listReportQueueSection(session.user.id, section, page, undefined, undefined, pageSize),
+    );
   } catch (error) {
     if (error instanceof OperatorActorError) {
       return NextResponse.json(

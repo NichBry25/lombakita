@@ -11,7 +11,6 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   Icon,
-  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -28,7 +27,8 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import {
   DOCUMENT_SCOPE_LABELS,
   type DocumentScope,
@@ -595,8 +595,8 @@ export function HostCheckQueue() {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const [page, setPage] = useState(1);
-  const queueUrl = `${QUEUE_URL}?page=${page}`;
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const queueUrl = `${QUEUE_URL}?${new URLSearchParams(queuePageParamsOf(page, pageSize))}`;
 
   // Reads one page of the queue, or answers null after a toast. It sets no state, so the mount
   // effect and the reload can both await it.
@@ -747,11 +747,17 @@ export function HostCheckQueue() {
           />
         ))}
       </ul>
-      <Pagination
-        page={page}
-        totalPages={queuePageCountOf(queue.total)}
+      <TablePaging
         label="Halaman pemeriksaan penyelenggara"
+        className="card-list-paging"
+        firstIndex={(page - 1) * pageSize}
+        shownCount={queue.items.length}
+        total={queue.total}
+        page={page}
+        totalPages={queuePageCountOf(queue.total, pageSize)}
+        pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={changePageSize}
       />
     </div>
   );

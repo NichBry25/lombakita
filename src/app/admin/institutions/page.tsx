@@ -15,7 +15,6 @@ import {
   IconButton,
   MenuButton,
   PageHeader,
-  Pagination,
   SearchSuggest,
   SelectField,
   useFetchedSuggestions,
@@ -29,6 +28,8 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -54,13 +55,17 @@ const SORT_OPTIONS = [
   { value: "name", label: "Nama (A–Z)" },
 ];
 
+const INSTITUTIONS_PAGE_SIZE = 20;
+
 const listParamsOf = (
   page: number,
+  pageSize: number,
   statusFilter: string,
   sort: string,
   search: InstitutionSearch,
 ): URLSearchParams => {
   const params = new URLSearchParams({ page: String(page), sort });
+  if (pageSize !== INSTITUTIONS_PAGE_SIZE) params.set(ROWS_KEY, String(pageSize));
   if (statusFilter) params.set("status", statusFilter);
   if (search.kind === "text") params.set("q", search.query);
   if (search.kind === "institution") params.set("slug", search.slug);
@@ -501,7 +506,7 @@ export default function AdminInstitutionsPage() {
   const { addToast } = useToast();
   const [rows, setRows] = useState<InstitutionRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(INSTITUTIONS_PAGE_SIZE);
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [sort, setSort] = useState("newest");
   const [typed, setTyped] = useState("");
@@ -509,7 +514,7 @@ export default function AdminInstitutionsPage() {
   const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
     typed,
     (query) =>
-      `/api/admin/institutions?${listParamsOf(1, statusFilter, "name", { kind: "text", query })}`,
+      `/api/admin/institutions?${listParamsOf(1, INSTITUTIONS_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
     institutionSuggestionsOf,
   );
   const [loading, setLoading] = useState(false);
@@ -525,7 +530,7 @@ export default function AdminInstitutionsPage() {
   const fetchInstitutions = useCallback(async () => {
     setLoading(true);
     try {
-      const params = listParamsOf(page, statusFilter, sort, search);
+      const params = listParamsOf(page, pageSize, statusFilter, sort, search);
       const res = await fetch(`/api/admin/institutions?${params}`);
       if (res.status === 403) {
         addToast({
@@ -546,7 +551,7 @@ export default function AdminInstitutionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, sort, search, addToast]);
+  }, [page, pageSize, statusFilter, sort, search, addToast]);
 
   useEffect(() => {
     void fetchInstitutions();
@@ -712,7 +717,7 @@ export default function AdminInstitutionsPage() {
 
   const institutionRows = rows.map(buildInstitutionRow);
 
-  const totalPages = Math.ceil(total / 20);
+  const totalPages = Math.ceil(total / pageSize);
   const searchedFor = searchedForText(search);
 
   return (
@@ -820,12 +825,17 @@ export default function AdminInstitutionsPage() {
         <Table label="Institusi" columns={INSTITUTION_COLUMNS} rows={institutionRows} stacked />
       )}
 
-      {/* Pagination */}
-      <Pagination
+      <TablePaging
+        label="Halaman institusi"
+        className="card-list-paging"
+        firstIndex={(page - 1) * pageSize}
+        shownCount={rows.length}
+        total={total}
         page={page}
         totalPages={totalPages}
-        label="Halaman institusi"
+        pageSize={pageSize}
         onPageChange={setPage}
+        onPageSizeChange={changePageSize}
       />
     </main>
   );

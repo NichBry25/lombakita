@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { queuePageOf, sliceToQueuePage } from "@/lib/pagination/queue-page";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { queuePageOf, queuePageSizeOf, sliceToQueuePage } from "@/lib/pagination/queue-page";
 import { listHostTrustWatch } from "@/server/host-trust/host-trust-watch-service";
 
 // GET: the staff watch of new trusts on an organization domain whose host staff removed in the last
@@ -10,8 +11,14 @@ import { listHostTrustWatch } from "@/server/host-trust/host-trust-watch-service
 export async function GET(request: Request): Promise<Response> {
   try {
     await requireSessionRole(["platform_ops"]);
-    const page = queuePageOf(new URL(request.url).searchParams.get("page"));
-    const { entries: watchList, total } = sliceToQueuePage(await listHostTrustWatch(), page);
+    const { searchParams } = new URL(request.url);
+    const page = queuePageOf(searchParams.get("page"));
+    const pageSize = queuePageSizeOf(searchParams.get(ROWS_KEY));
+    const { entries: watchList, total } = sliceToQueuePage(
+      await listHostTrustWatch(),
+      page,
+      pageSize,
+    );
     return NextResponse.json({ watchList, total });
   } catch (error) {
     return toAccessDeniedResponse(error);

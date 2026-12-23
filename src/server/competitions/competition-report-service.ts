@@ -270,8 +270,10 @@ const readContactsOfHostedCompetition = async (
 // A list read in full, or one page of it. The reads per entry run only for the entries kept.
 type ListedPage<T> = { entries: T[]; total: number };
 
-const keepPage = <T>(rows: T[], page: number | undefined): ListedPage<T> =>
-  page === undefined ? { entries: rows, total: rows.length } : sliceToQueuePage(rows, page);
+const keepPage = <T>(rows: T[], page: number | undefined, pageSize?: number): ListedPage<T> =>
+  page === undefined
+    ? { entries: rows, total: rows.length }
+    : sliceToQueuePage(rows, page, pageSize);
 
 // The competitions with open reports in the order the queue shows them: the one whose oldest open
 // report is newest first. The rows come oldest report first, so a competition's first row is its
@@ -298,6 +300,7 @@ const readOpenReportGroups = async (
   readConflict: ConflictReader,
   now: Date,
   page?: number,
+  pageSize?: number,
 ): Promise<ListedPage<ReportQueueGroup>> => {
   const rows = await tx
     .select({
@@ -325,6 +328,7 @@ const readOpenReportGroups = async (
   const { entries: competitionIdsOnPage, total } = keepPage(
     competitionIdsByNewestOldestReport(rows),
     page,
+    pageSize,
   );
   const keptIds = new Set(competitionIdsOnPage);
 
@@ -417,6 +421,7 @@ const readFrozenCompetitions = async (
   readConflict: ConflictReader,
   now: Date,
   page?: number,
+  pageSize?: number,
 ): Promise<ListedPage<ReportQueueFrozen>> => {
   const allFrozenRows = await tx
     .select({
@@ -435,7 +440,7 @@ const readFrozenCompetitions = async (
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(isNotNull(competitions.frozenAt))
     .orderBy(asc(competitions.frozenAt), asc(competitions.id));
-  const { entries: frozenRows, total } = keepPage(allFrozenRows, page);
+  const { entries: frozenRows, total } = keepPage(allFrozenRows, page, pageSize);
 
   if (frozenRows.length === 0) return { entries: [], total };
 
@@ -514,15 +519,16 @@ export const listReportQueueSection = async (
   page: number,
   db: Database = getDb(),
   now: Date = new Date(),
+  pageSize?: number,
 ): Promise<{ reportQueue: ReportQueue; total: number }> => {
   return db.transaction(async (tx) => {
     const actor = await resolvePlatformOpsActor(tx, viewerUserId);
     const readConflict = makeConflictReader(tx, actor);
     if (section === "groups") {
-      const groups = await readOpenReportGroups(tx, readConflict, now, page);
+      const groups = await readOpenReportGroups(tx, readConflict, now, page, pageSize);
       return { reportQueue: { groups: groups.entries, frozen: [] }, total: groups.total };
     }
-    const frozen = await readFrozenCompetitions(tx, readConflict, now, page);
+    const frozen = await readFrozenCompetitions(tx, readConflict, now, page, pageSize);
     return { reportQueue: { groups: [], frozen: frozen.entries }, total: frozen.total };
   });
 };
