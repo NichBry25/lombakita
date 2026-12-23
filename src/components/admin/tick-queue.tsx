@@ -951,7 +951,7 @@ export function TickQueue({
           onSubmit={sendRevoke}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Cabut centang", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Cabut centang", variant: "primary", tone: "danger" }],
     });
   };
 

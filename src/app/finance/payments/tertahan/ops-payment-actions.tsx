@@ -157,7 +157,10 @@ export function OpsPaymentActions({
           }
         />
       ),
-      actions: [{ label: "Kembali" }, { label: "Batalkan bukti transfer", variant: "primary" }],
+      actions: [
+        { label: "Kembali" },
+        { label: "Batalkan bukti transfer", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -183,7 +186,10 @@ export function OpsPaymentActions({
           }
         />
       ),
-      actions: [{ label: "Kembali" }, { label: "Batalkan bukti transfer", variant: "primary" }],
+      actions: [
+        { label: "Kembali" },
+        { label: "Batalkan bukti transfer", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -249,6 +255,7 @@ export function OpsPaymentActions({
                   <Button
                     type="button"
                     variant="outline"
+                    tone="danger"
                     size="sm"
                     onClick={() => openBarredVoid(proof)}
                   >
@@ -332,7 +339,13 @@ function BlockedCompetitionGroup({
               }
               actions={
                 proof.voidable ? (
-                  <Button type="button" variant="outline" size="sm" onClick={() => onVoid(proof)}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    tone="danger"
+                    size="sm"
+                    onClick={() => onVoid(proof)}
+                  >
                     Batalkan bukti transfer
                   </Button>
                 ) : null

@@ -443,7 +443,10 @@ export const InstitutionCompetitionDetailShell = ({
       title: "Hapus draf lomba ini?",
       body: `“${competition.title}” akan dihapus dan tidak dapat dikembalikan.`,
       alert: true,
-      actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary", onClick: requestDelete }],
+      actions: [
+        { label: "Batal" },
+        { label: "Hapus", variant: "primary", tone: "danger", onClick: requestDelete },
+      ],
     });
   };
 
@@ -455,7 +458,12 @@ export const InstitutionCompetitionDetailShell = ({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Tarik", variant: "primary", onClick: () => requestAction("unpublish") },
+        {
+          label: "Tarik",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => requestAction("unpublish"),
+        },
       ],
     });
   };
@@ -485,6 +493,7 @@ export const InstitutionCompetitionDetailShell = ({
         {
           label: "Batalkan",
           variant: "primary",
+          tone: "danger",
           onClick: () => requestParticipationDecision("cancel"),
         },
       ],
@@ -809,6 +818,7 @@ export const InstitutionCompetitionDetailShell = ({
               {participation.canCancel ? (
                 <Button
                   variant="outline"
+                  tone="danger"
                   disabled={isSubmitting || isFrozen}
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmCancelForMinimum}
@@ -835,7 +845,8 @@ export const InstitutionCompetitionDetailShell = ({
                 <InfoHint id="unpublish-blocked-reason" text={withdrawBlockedReason} />
               ) : null}
               <Button
-                variant="primary"
+                variant="outline"
+                tone="danger"
                 onClick={confirmWithdrawPublication}
                 disabled={isSubmitting || !canWithdraw || isFrozen}
                 aria-describedby={withdrawBlockedReason ? "unpublish-blocked-reason" : undefined}
@@ -865,7 +876,12 @@ export const InstitutionCompetitionDetailShell = ({
                   onWithdrawn={() => void load()}
                 />
               ) : null}
-              <Button variant="primary" onClick={confirmDelete} disabled={isSubmitting}>
+              <Button
+                variant="outline"
+                tone="danger"
+                onClick={confirmDelete}
+                disabled={isSubmitting}
+              >
                 Hapus
               </Button>
             </div>

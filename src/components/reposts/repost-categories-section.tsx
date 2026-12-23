@@ -379,7 +379,12 @@ export function RepostCategoriesSection({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus cabang", variant: "primary", onClick: () => removeCategory(position) },
+        {
+          label: "Hapus cabang",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => removeCategory(position),
+        },
       ],
     });
   };

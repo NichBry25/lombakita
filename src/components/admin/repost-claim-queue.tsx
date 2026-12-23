@@ -492,7 +492,13 @@ function ClaimCard({
             <Button type="button" size="sm" onClick={actions.onKeep}>
               Pertahankan klaim pertama
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={actions.onOverturn}>
+            <Button
+              type="button"
+              variant="outline"
+              tone="danger"
+              size="sm"
+              onClick={actions.onOverturn}
+            >
               Batalkan klaim pertama
             </Button>
           </>
@@ -740,7 +746,10 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Batalkan klaim pertama", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Batalkan klaim pertama", variant: "primary", tone: "danger" },
+      ],
     });
   };
 

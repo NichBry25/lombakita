@@ -266,6 +266,7 @@ export function Modal() {
     <Button
       variant="primary"
       size="md"
+      tone={mainAction.tone}
       className="modal-main-action"
       loading={isPending}
       keepFocusWhileLoading

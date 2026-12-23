@@ -567,7 +567,14 @@ export default function AdminInstitutionsPage() {
           onSuccess={() => void fetchInstitutions()}
         />
       ),
-      actions: [{ label: "Batal" }, { label: actionLabel, variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        {
+          label: actionLabel,
+          variant: "primary",
+          tone: decision === "remove" ? "danger" : undefined,
+        },
+      ],
     });
   };
 

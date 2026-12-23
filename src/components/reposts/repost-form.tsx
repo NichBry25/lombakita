@@ -516,7 +516,10 @@ export function RepostForm({
           onSubmit={(reason) => sendTakedown({ reason })}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -527,7 +530,12 @@ export function RepostForm({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Turunkan repost", variant: "primary", onClick: () => sendTakedown({}) },
+        {
+          label: "Turunkan repost",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => sendTakedown({}),
+        },
       ],
     });
   };
@@ -559,7 +567,7 @@ export function RepostForm({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus Draf", variant: "primary", onClick: sendDelete },
+        { label: "Hapus Draf", variant: "primary", tone: "danger", onClick: sendDelete },
       ],
     });
   };
@@ -708,12 +716,12 @@ export function RepostForm({
           )}
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (
-              <Button variant="outline" onClick={openDelete} disabled={isSaving}>
+              <Button variant="outline" tone="danger" onClick={openDelete} disabled={isSaving}>
                 Hapus Draf
               </Button>
             ) : null}
             {isPublished ? (
-              <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
+              <Button variant="outline" tone="danger" onClick={openTakedown} disabled={isSaving}>
                 Turunkan
               </Button>
             ) : null}

@@ -144,7 +144,12 @@ function useEditableCollection<T extends { id: string }>(
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: `Hapus ${noun}`, variant: "primary", onClick: () => requestRemove(id) },
+        {
+          label: `Hapus ${noun}`,
+          variant: "primary",
+          tone: "danger",
+          onClick: () => requestRemove(id),
+        },
       ],
     });
   };

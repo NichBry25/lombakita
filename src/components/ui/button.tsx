@@ -19,6 +19,8 @@ import { Spinner } from "./spinner";
 // primary is Utama, outline is Kedua, link is Tautan aksi.
 export type ButtonVariant = "primary" | "outline" | "link";
 export type ButtonSize = "sm" | "md" | "lg";
+// danger is the error colour of an action that deletes, cancels or removes something.
+export type ButtonTone = "danger";
 
 // outline is Garis, plain is Polos, fill is Isi.
 export type IconButtonVariant = "outline" | "plain" | "fill";
@@ -29,6 +31,7 @@ export type IconButtonSize = "md" | "lg" | "back";
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  tone?: ButtonTone;
   fullWidth?: boolean;
   loading?: boolean;
   // While loading, report the button as unavailable with aria-disabled instead of the disabled
@@ -123,6 +126,7 @@ function useTouchTooltip<Element extends HTMLElement>(
 export function Button({
   variant = "primary",
   size = "md",
+  tone,
   fullWidth = false,
   loading = false,
   keepFocusWhileLoading = false,
@@ -144,6 +148,7 @@ export function Button({
       className={joinClassNames("ui-button", className)}
       data-variant={variant}
       data-size={size}
+      data-tone={tone}
       data-full-width={fullWidth ? "true" : undefined}
       data-loading={loading ? "true" : undefined}
       aria-busy={loading || undefined}

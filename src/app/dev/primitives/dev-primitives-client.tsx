@@ -33,6 +33,7 @@ export function DevPrimitivesClient() {
         {
           label: "Hapus lomba",
           variant: "primary",
+          tone: "danger",
           onClick: () => console.log("[dev] Confirm clicked"),
         },
       ],

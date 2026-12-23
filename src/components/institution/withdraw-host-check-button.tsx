@@ -62,7 +62,12 @@ export const WithdrawHostCheckButton = ({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Tarik Permintaan", variant: "primary", onClick: withdrawHostCheck },
+        {
+          label: "Tarik Permintaan",
+          variant: "primary",
+          tone: "danger",
+          onClick: withdrawHostCheck,
+        },
       ],
     });
   };

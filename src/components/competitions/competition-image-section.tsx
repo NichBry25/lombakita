@@ -199,7 +199,12 @@ export function CompetitionImageSection({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus gambar", variant: "primary", onClick: () => sendRemove(imageId) },
+        {
+          label: "Hapus gambar",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => sendRemove(imageId),
+        },
       ],
     });
   };

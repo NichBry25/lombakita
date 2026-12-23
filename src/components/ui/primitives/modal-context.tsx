@@ -15,6 +15,8 @@ export type ModalTaskResult = ModalOutcome | void;
 type MainModalAction = {
   label: string;
   variant: "primary";
+  // "danger" fills the main button in the error colour, for an action that deletes or ends something.
+  tone?: "danger";
   onClick?: () => ModalTaskResult | Promise<ModalTaskResult>;
 };
 
@@ -30,6 +32,7 @@ export type ModalAction = MainModalAction | SafeModalAction;
 type FormSubmitModalAction = {
   label: string;
   variant: "primary";
+  tone?: "danger";
   onClick?: never;
 };
 

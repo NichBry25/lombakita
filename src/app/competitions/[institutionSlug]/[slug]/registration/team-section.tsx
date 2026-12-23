@@ -531,6 +531,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
         {
           label: "Bubarkan tim",
           variant: "primary",
+          tone: "danger",
           onClick: () =>
             runConfirmedTeamRequest("membubarkan tim", `/api/v1/teams/${team.id}`, TEAM_ERROR_COPY),
         },
@@ -547,6 +548,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
         {
           label: "Tinggalkan",
           variant: "primary",
+          tone: "danger",
           onClick: () =>
             runConfirmedTeamRequest(
               "meninggalkan tim",
@@ -602,7 +604,10 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       wide: true,
       formId: TEAM_CANCEL_FORM_ID,
       body: <TeamCancelReasonForm onConfirm={submitTeamCancel} />,
-      actions: [{ label: "Kembali" }, { label: "Batalkan pendaftaran tim", variant: "primary" }],
+      actions: [
+        { label: "Kembali" },
+        { label: "Batalkan pendaftaran tim", variant: "primary", tone: "danger" },
+      ],
     });
 
   const memberName = (member: (typeof props.initialMembers)[number]): string =>
@@ -660,6 +665,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
               disabled={busy}
               variant="link"
               size="sm"
+              className="danger-link"
             >
               Tarik tawaran
             </Button>
@@ -712,6 +718,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                         disabled={busy}
                         variant="link"
                         size="sm"
+                        className="danger-link"
                       >
                         Tinggalkan
                       </Button>
@@ -740,6 +747,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                           disabled={busy}
                           variant="link"
                           size="sm"
+                          className="danger-link"
                         >
                           Batalkan
                         </Button>
@@ -834,6 +842,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                 loading={pendingAction === "cancel-submission"}
                 disabled={busy}
                 variant="outline"
+                tone="danger"
                 size="lg"
               >
                 Batalkan pendaftaran tim

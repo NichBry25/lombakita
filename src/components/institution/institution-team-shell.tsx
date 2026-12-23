@@ -242,6 +242,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
         {
           label: "Hapus anggota",
           variant: "primary",
+          tone: "danger",
           onClick: () => removeMember(member.membershipId),
         },
       ],
@@ -304,6 +305,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
         {
           label: "Batalkan undangan",
           variant: "primary",
+          tone: "danger",
           onClick: () => cancelInvitation(invitation.id),
         },
       ],

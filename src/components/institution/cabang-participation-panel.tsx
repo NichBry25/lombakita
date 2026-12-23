@@ -145,7 +145,12 @@ export function CabangParticipationPanel({
       alert: true,
       actions: [
         { label: "Kembali" },
-        { label: "Batalkan", variant: "primary", onClick: () => requestDecision("cancel") },
+        {
+          label: "Batalkan",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => requestDecision("cancel"),
+        },
       ],
     });
   };
@@ -181,6 +186,7 @@ export function CabangParticipationPanel({
           {summary.canCancel ? (
             <Button
               variant="outline"
+              tone="danger"
               disabled={isFrozen}
               aria-describedby={frozenReasonId}
               onClick={confirmCancel}

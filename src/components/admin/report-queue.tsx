@@ -456,7 +456,7 @@ function RepostGroupActions({
           Ubah
         </ButtonLink>
       ) : null}
-      <Button type="button" size="sm" onClick={onTakeDown}>
+      <Button type="button" variant="outline" tone="danger" size="sm" onClick={onTakeDown}>
         Turunkan repost
       </Button>
     </>
@@ -478,7 +478,7 @@ function HostedGroupActions({
         Tutup laporan
       </Button>
       {group.competitionState === "live" ? (
-        <Button type="button" size="sm" onClick={onFreeze}>
+        <Button type="button" variant="outline" tone="danger" size="sm" onClick={onFreeze}>
           Bekukan
         </Button>
       ) : null}
@@ -626,6 +626,7 @@ function FrozenCompetitionActions({
     <Button
       type="button"
       variant="outline"
+      tone="danger"
       size="sm"
       leadingIcon={<Icon name="close" />}
       onClick={onFraudCancel}
@@ -866,7 +867,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Bekukan", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Bekukan", variant: "primary", tone: "danger" }],
     });
   };
 
@@ -890,7 +891,10 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -947,7 +951,10 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Batalkan karena penipuan", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Batalkan karena penipuan", variant: "primary", tone: "danger" },
+      ],
     });
   };
 

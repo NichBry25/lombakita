@@ -76,6 +76,15 @@ a {
   }
 }
 
+/*
+ * The reset strips the underline from every link, so a link inside a sentence takes it back here.
+ * A link with a class is a card, a tile, a menu item, a button or a logo and styles itself, and a
+ * link inside a heading, a list item or a table cell is not part of a sentence.
+ */
+:is(p, .feedback-body) a:not([class]) {
+  text-decoration: underline;
+}
+
 h1,
 h2,
 h3,
@@ -1166,6 +1175,55 @@ a.ui-card:active {
 @media (hover: hover) and (pointer: fine) {
   .ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--color-hover-surface);
+  }
+}
+
+/*
+ * A destructive action: an outline button in the error colour on a page, a filled one as the main
+ * action of a confirm dialog. Only colours change, so the box is the box of the same variant.
+ * The dark fill is light, so its label is the dark error surface: white on it fails 4.5 to 1.
+ */
+.ui-button[data-variant="outline"][data-tone="danger"] {
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+.ui-button[data-variant="outline"][data-tone="danger"]:active:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  background: var(--color-error-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button[data-variant="outline"][data-tone="danger"]:hover:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    background: var(--color-error-surface);
+  }
+}
+
+.ui-button[data-variant="primary"][data-tone="danger"] {
+  background: var(--color-error-text);
+  color: var(--color-action-ink);
+}
+
+:where([data-theme="dark"]) .ui-button[data-variant="primary"][data-tone="danger"] {
+  color: var(--color-error-surface);
+}
+
+.ui-button[data-variant="primary"][data-tone="danger"]:active:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  background: var(--color-error-text);
+  filter: brightness(0.82);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button[data-variant="primary"][data-tone="danger"]:hover:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    background: var(--color-error-text);
+    filter: brightness(0.9);
   }
 }
 
@@ -8070,7 +8128,7 @@ input.form-input[type="file"]::file-selector-button {
 
 .form-action-bar .ui-button.team-disband-link {
   padding-inline: 0;
-  color: var(--color-warning-text);
+  color: var(--color-error-text);
 }
 
 /* The team's bottom bar runs the full width like the edit pages' bar, and its contents line up
@@ -10271,9 +10329,9 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-warning-border);
 }
 
-/* A link that removes something: orange, still underlined. */
+/* A link that removes or ends something: the error colour, still underlined. */
 .ui-button[data-variant="link"].danger-link {
-  color: var(--color-warning-border);
+  color: var(--color-error-text);
 }
 
 /* Unmet documents: one row per participant, name | documents with status | Hapus. */

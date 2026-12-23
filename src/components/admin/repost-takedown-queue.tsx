@@ -513,11 +513,11 @@ function RequestCard({
       <RequestHeading request={request} />
       <DetailList rows={rows} />
       <div className="record-actions">
-        <Button type="button" size="sm" onClick={onTakeDown}>
+        <Button type="button" variant="outline" tone="danger" size="sm" onClick={onTakeDown}>
           Turunkan repost
         </Button>
         {canRemoveContact ? (
-          <Button type="button" variant="outline" size="sm" onClick={onRemoveContact}>
+          <Button type="button" variant="outline" tone="danger" size="sm" onClick={onRemoveContact}>
             Hapus kontak
           </Button>
         ) : null}
@@ -702,7 +702,10 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -726,7 +729,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Hapus kontak", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Hapus kontak", variant: "primary", tone: "danger" }],
     });
   };
 

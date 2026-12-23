@@ -734,3 +734,48 @@ describe("Modal — full height", () => {
     expect(dialog.querySelector(".modal-title")).not.toBeNull();
   });
 });
+
+describe("Modal — destructive main action", () => {
+  it("puts data-tone=danger on the main button of an action with the danger tone", () => {
+    const { openModal } = renderModal();
+    act(() =>
+      openModal({
+        title: "Hapus draf lomba ini?",
+        body: "Body",
+        actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary", tone: "danger" }],
+      }),
+    );
+
+    const mainButton = screen.getByRole("button", { name: "Hapus" });
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+
+  it("puts no data-tone on the main button of an action without a tone", () => {
+    const { openModal } = renderModal();
+    act(() =>
+      openModal({
+        title: "Simpan perubahan?",
+        body: "Body",
+        actions: [{ label: "Batal" }, { label: "Simpan", variant: "primary" }],
+      }),
+    );
+
+    const mainButton = screen.getByRole("button", { name: "Simpan" });
+    expect(mainButton.hasAttribute("data-tone")).toBe(false);
+  });
+
+  it("puts data-tone=danger on the submit button of a form pop-up with the danger tone", () => {
+    const { openModal } = renderModal();
+    act(() =>
+      openModal({
+        title: "Hapus peserta?",
+        body: <form id="hapus-form" />,
+        formId: "hapus-form",
+        actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary", tone: "danger" }],
+      }),
+    );
+
+    const submitButton = screen.getByRole("button", { name: "Hapus" });
+    expect(submitButton.getAttribute("data-tone")).toBe("danger");
+  });
+});

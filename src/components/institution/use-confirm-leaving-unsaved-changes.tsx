@@ -17,7 +17,7 @@ export function useConfirmLeavingUnsavedChanges() {
       alert: true,
       actions: [
         { label: "Tetap di sini" },
-        { label: "Buang perubahan", variant: "primary", onClick: leave },
+        { label: "Buang perubahan", variant: "primary", tone: "danger", onClick: leave },
       ],
     });
   };
