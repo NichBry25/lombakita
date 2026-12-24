@@ -42,6 +42,32 @@ export const initializeWorkerSentry = (): void => {
   logger.info("Worker Sentry initialized", { appEnv: serverEnv.appEnv });
 };
 
+export type WorkerSelfCheckName =
+  "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";
+
+/**
+ * Reports a check of the worker's own settings that failed. The log line is written with or without
+ * Sentry. `failure` must already be free of any connection address or secret.
+ */
+export const reportWorkerSelfCheckFailure = (report: {
+  check: WorkerSelfCheckName;
+  failure: string | undefined;
+}): void => {
+  const { check, failure } = report;
+
+  logger.error("worker.self_check.failed", { check, failure });
+
+  if (!serverEnv.sentryDsn) {
+    return;
+  }
+
+  Sentry.captureMessage(`worker_self_check_${check}`, {
+    level: "error",
+    tags: { workerSelfCheck: check },
+    extra: { failure },
+  });
+};
+
 type WorkerJobFailure = {
   queueName: AsyncQueueName;
   jobName: AsyncJobName;

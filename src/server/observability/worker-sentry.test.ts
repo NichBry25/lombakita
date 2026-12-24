@@ -27,6 +27,7 @@ import {
   captureInstagramWorkerProblem,
   captureWorkerJobFailure,
   initializeWorkerSentry,
+  reportWorkerSelfCheckFailure,
 } from "@/server/observability/worker-sentry";
 
 const failure = {
@@ -127,6 +128,23 @@ describe("worker Sentry", () => {
       level: "warning",
       tags: { instagramWorkerProblem: "account_unreadable" },
       extra: { runId: "run_2", account: "infolomba" },
+    });
+  });
+
+  it("logs a failed self check and sends it to Sentry tagged with the check", () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+
+    reportWorkerSelfCheckFailure({ check: "r2", failure: "NotFound" });
+
+    expect(logger.error).toHaveBeenCalledWith("worker.self_check.failed", {
+      check: "r2",
+      failure: "NotFound",
+    });
+    expect(captureMessageMock).toHaveBeenCalledTimes(1);
+    expect(captureMessageMock).toHaveBeenCalledWith("worker_self_check_r2", {
+      level: "error",
+      tags: { workerSelfCheck: "r2" },
+      extra: { failure: "NotFound" },
     });
   });
 

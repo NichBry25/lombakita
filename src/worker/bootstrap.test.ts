@@ -1,0 +1,228 @@
+// @vitest-environment node
+//
+// The checks the worker runs on itself at its start, reached through `runWorkerBootstrap`.
+//
+// The service probes are replaced. The database identity probe is the real one, over a replaced
+// connection, so the mismatch text under test is the one the repository writes.
+
+import { inspect } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  serverEnv: {
+    appEnv: "preview" as string,
+    sentryDsn: undefined as string | undefined,
+    runtimeName: "worker",
+  },
+  start: vi.fn(),
+  captureMessage: vi.fn(),
+  probeDatabase: vi.fn(),
+  probeRedis: vi.fn(),
+  probeMeilisearch: vi.fn(),
+  probeR2: vi.fn(),
+  readIdentity: vi.fn(),
+}));
+
+vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+vi.mock("@/config/env.server", () => ({
+  serverEnv: mocks.serverEnv,
+  assertRuntimeEnv: vi.fn(),
+}));
+vi.mock("@/server/async/worker-runtime", () => ({
+  createAsyncWorkerRuntime: () => ({ start: mocks.start, stop: vi.fn() }),
+}));
+vi.mock("@sentry/node", () => ({
+  init: vi.fn(),
+  captureException: vi.fn(),
+  captureMessage: mocks.captureMessage,
+}));
+vi.mock("@/server/db/probe", () => ({
+  isDatabaseConfigured: () => true,
+  probeDatabase: mocks.probeDatabase,
+}));
+vi.mock("@/server/redis/probe", () => ({
+  isRedisConfigured: () => true,
+  probeRedis: mocks.probeRedis,
+}));
+vi.mock("@/server/search/probe", () => ({
+  isMeilisearchConfigured: () => true,
+  probeMeilisearch: mocks.probeMeilisearch,
+}));
+vi.mock("@/server/storage/probe", () => ({
+  isR2Configured: () => true,
+  probeR2: mocks.probeR2,
+}));
+vi.mock("@/server/db/client", () => ({
+  createSqlClient: () => ({ unsafe: mocks.readIdentity, end: async () => undefined }),
+}));
+
+import { runWorkerBootstrap } from "@/worker/bootstrap";
+
+const serviceProbes = [
+  mocks.probeDatabase,
+  mocks.probeRedis,
+  mocks.probeMeilisearch,
+  mocks.probeR2,
+];
+const allProbes = [...serviceProbes, mocks.readIdentity];
+
+let logged: string[] = [];
+
+const answerAsPreviewRuntime = async () => [{ db: "lombakita_staging", usr: "lombakita_app" }];
+
+const reportedMessages = (): string[] => {
+  return mocks.captureMessage.mock.calls.map(([message]) => message as string);
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.serverEnv.appEnv = "preview";
+  mocks.serverEnv.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+  mocks.start.mockResolvedValue(undefined);
+  mocks.readIdentity.mockImplementation(answerAsPreviewRuntime);
+  for (const probe of serviceProbes) {
+    probe.mockResolvedValue(undefined);
+  }
+
+  vi.stubEnv("DATABASE_URL", "postgres://127.0.0.1:5432/claim_db");
+  vi.spyOn(process, "once").mockImplementation(() => process);
+
+  logged = [];
+  for (const method of ["log", "warn", "error"] as const) {
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      logged.push(inspect(args, { depth: 6 }));
+    });
+  }
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("runWorkerBootstrap self check", () => {
+  it("asks every check once and reports nothing when all of them pass", async () => {
+    await runWorkerBootstrap();
+
+    for (const probe of allProbes) {
+      expect(probe).toHaveBeenCalledTimes(1);
+    }
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+    expect(logged.join("\n")).not.toContain("self_check");
+  });
+
+  it.each([
+    ["postgres", mocks.probeDatabase, "Error (after 2 attempts)"],
+    ["redis", mocks.probeRedis, "Error"],
+    ["meilisearch", mocks.probeMeilisearch, "Error"],
+    ["r2", mocks.probeR2, "Error"],
+    ["database_identity", mocks.readIdentity, "Error"],
+  ])("reports a failing %s check once and still starts", async (check, probe, failure) => {
+    probe.mockRejectedValue(new Error("service is down"));
+
+    await expect(runWorkerBootstrap()).resolves.toBeUndefined();
+
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.captureMessage).toHaveBeenCalledWith(`worker_self_check_${check}`, {
+      level: "error",
+      tags: { workerSelfCheck: check },
+      extra: { failure },
+    });
+  });
+
+  it("reports the database and role names when the worker is connected as another role", async () => {
+    mocks.readIdentity.mockResolvedValue([{ db: "lombakita_staging", usr: "lombakita_migrate" }]);
+
+    await runWorkerBootstrap();
+
+    expect(reportedMessages()).toEqual(["worker_self_check_database_identity"]);
+    expect(mocks.captureMessage.mock.calls[0]![1]).toMatchObject({
+      extra: { failure: 'role: observed "lombakita_migrate", expected "lombakita_app"' },
+    });
+    expect(logged.join("\n")).toContain('expected "lombakita_app"');
+  });
+
+  it("expects the database of the environment APP_ENV names", async () => {
+    mocks.serverEnv.appEnv = "production";
+
+    await runWorkerBootstrap();
+
+    expect(reportedMessages()).toEqual(["worker_self_check_database_identity"]);
+    expect(mocks.captureMessage.mock.calls[0]![1]).toMatchObject({
+      extra: {
+        failure: 'database: observed "lombakita_staging", expected "lombakita_production"',
+      },
+    });
+  });
+
+  it.each(["local", "test"])("runs no check in %s", async (appEnv) => {
+    mocks.serverEnv.appEnv = appEnv;
+
+    await runWorkerBootstrap();
+
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    for (const probe of allProbes) {
+      expect(probe).not.toHaveBeenCalled();
+    }
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it("starts the checks only after the runtime has started", async () => {
+    let finishStart = (): void => undefined;
+    mocks.start.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishStart = resolve;
+      }),
+    );
+
+    const bootstrap = runWorkerBootstrap();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    for (const probe of allProbes) {
+      expect(probe).not.toHaveBeenCalled();
+    }
+
+    finishStart();
+    await bootstrap;
+
+    expect(mocks.probeRedis).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an address inside a driver error out of the log and out of Sentry", async () => {
+    class PostgresError extends Error {}
+    mocks.probeDatabase.mockRejectedValue(
+      new PostgresError("connect ECONNREFUSED 10.20.30.41:5432"),
+    );
+    mocks.readIdentity.mockRejectedValue(new Error("getaddrinfo ENOTFOUND db.internal.invalid"));
+    mocks.probeRedis.mockRejectedValue(new Error("connect ECONNREFUSED 10.20.30.42:6379"));
+    mocks.probeMeilisearch.mockRejectedValue(
+      new TypeError("request to http://search.internal.invalid:7700 failed"),
+    );
+    mocks.probeR2.mockRejectedValue("https://account-id.r2.invalid refused");
+
+    await runWorkerBootstrap();
+
+    const output = [...logged, inspect(mocks.captureMessage.mock.calls, { depth: 6 })].join("\n");
+    expect(output).not.toMatch(/10\.20\.30|internal\.invalid|r2\.invalid/);
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(5);
+    expect(output).toContain("PostgresError");
+    expect(output).toContain("TypeError");
+  });
+
+  it("carries a failing check in the log as an error when Sentry is not set up", async () => {
+    mocks.serverEnv.sentryDsn = undefined;
+    mocks.probeR2.mockRejectedValue(new Error("service is down"));
+
+    await runWorkerBootstrap();
+
+    expect(mocks.captureMessage).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "worker.self_check.failed",
+        meta: { check: "r2", failure: "Error" },
+      }),
+    );
+  });
+});
