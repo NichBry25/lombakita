@@ -1009,6 +1009,8 @@ export const instagramSeenPostOutcomeEnum = pgEnum("instagram_seen_post_outcome"
   "carousel",
   "video",
   "reading_failed",
+  "watermark",
+  "below_bar_draft",
 ]);
 
 export const instagramWorkerRunOutcomeEnum = pgEnum("instagram_worker_run_outcome", [
@@ -1204,6 +1206,8 @@ export const competitions = pgTable(
     workerReviewNotes: jsonb("worker_review_notes"),
     // The organiser's own Instagram handle when the post prints it.
     organizerInstagramHandle: text("organizer_instagram_handle"),
+    // The publish-check keys the worker's reading lacked when it made this draft. Null on a publish-ready worker draft and on every other listing.
+    workerMissingFields: jsonb("worker_missing_fields"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -1278,6 +1282,10 @@ export const competitions = pgTable(
     check(
       "competitions_hosted_no_repost_columns_chk",
       sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL AND ${table.repostOrigin} IS NULL AND ${table.possibleDuplicateOfId} IS NULL AND ${table.workerReviewNotes} IS NULL AND ${table.organizerInstagramHandle} IS NULL)`,
+    ),
+    check(
+      "competitions_worker_missing_fields_worker_only_chk",
+      sql`${table.workerMissingFields} IS NULL OR ${table.repostOrigin} IS NOT NULL`,
     ),
     check(
       "competitions_awarding_repost_only_chk",

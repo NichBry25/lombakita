@@ -89,7 +89,7 @@ describe("fetchRecentInstagramMedia", () => {
     );
     expect([...requested.searchParams.keys()]).toEqual(["fields"]);
     expect(requested.searchParams.get("fields")).toBe(
-      "business_discovery.username(infolomba){media.limit(25){id,caption,media_type,media_url,permalink,timestamp}}",
+      "business_discovery.username(infolomba){media.limit(25){id,caption,media_type,media_url,permalink,timestamp,children{media_type,media_url}}}",
     );
     expect(String(address)).not.toContain(TOKEN);
     expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${TOKEN}`);
@@ -100,6 +100,8 @@ describe("fetchRecentInstagramMedia", () => {
         caption: "Lomba",
         mediaType: "IMAGE",
         mediaUrl: "https://scontent.cdninstagram.com/a.jpg",
+        imageUrls: ["https://scontent.cdninstagram.com/a.jpg"],
+        hasChildrenList: false,
         permalink: "https://www.instagram.com/p/AAA/",
         timestamp: new Date("2026-12-02T03:00:00Z"),
       },
@@ -126,10 +128,78 @@ describe("fetchRecentInstagramMedia", () => {
         caption: "",
         mediaType: "VIDEO",
         mediaUrl: null,
+        imageUrls: [],
+        hasChildrenList: false,
         permalink: null,
         timestamp: new Date("2026-12-02T03:00:00Z"),
       },
     ]);
+  });
+
+  it("asks Business Discovery for the image slides of a carousel", async () => {
+    const double = doubleAnswering(jsonAnswer(200, mediaListOf()));
+
+    await fetchRecentInstagramMedia("infolomba", CREDENTIALS, double);
+
+    const [address] = double.mock.calls[0] ?? [];
+    const fields = new URL(String(address)).searchParams.get("fields");
+    expect(fields).toContain("children{media_type,media_url}");
+  });
+
+  it("keeps the image slides of a carousel in order and leaves out a video slide", async () => {
+    const carousel = {
+      id: "10",
+      media_type: "CAROUSEL_ALBUM",
+      timestamp: POST_AT,
+      children: {
+        data: [
+          { media_type: "IMAGE", media_url: "https://scontent.cdninstagram.com/a.jpg" },
+          { media_type: "VIDEO", media_url: "https://scontent.cdninstagram.com/b.mp4" },
+          { media_type: "IMAGE", media_url: "https://scontent.cdninstagram.com/c.jpg" },
+        ],
+      },
+    };
+    const double = doubleAnswering(jsonAnswer(200, mediaListOf(carousel)));
+
+    const [media] = await fetchRecentInstagramMedia("infolomba", CREDENTIALS, double);
+
+    expect(media?.imageUrls).toEqual([
+      "https://scontent.cdninstagram.com/a.jpg",
+      "https://scontent.cdninstagram.com/c.jpg",
+    ]);
+    expect(media?.hasChildrenList).toBe(true);
+  });
+
+  it("keeps only the first 10 image slides", async () => {
+    const links = Array.from(
+      { length: 12 },
+      (_, index) => `https://scontent.cdninstagram.com/slide-${index}.jpg`,
+    );
+    const carousel = {
+      id: "11",
+      media_type: "CAROUSEL_ALBUM",
+      timestamp: POST_AT,
+      children: { data: links.map((link) => ({ media_type: "IMAGE", media_url: link })) },
+    };
+    const double = doubleAnswering(jsonAnswer(200, mediaListOf(carousel)));
+
+    const [media] = await fetchRecentInstagramMedia("infolomba", CREDENTIALS, double);
+
+    expect(media?.imageUrls).toEqual(links.slice(0, 10));
+  });
+
+  it("gives a single image post its own link", async () => {
+    const single = {
+      id: "12",
+      media_type: "IMAGE",
+      media_url: "https://scontent.cdninstagram.com/x.jpg",
+      timestamp: POST_AT,
+    };
+    const double = doubleAnswering(jsonAnswer(200, mediaListOf(single)));
+
+    const [media] = await fetchRecentInstagramMedia("infolomba", CREDENTIALS, double);
+
+    expect(media?.imageUrls).toEqual(["https://scontent.cdninstagram.com/x.jpg"]);
   });
 
   it("names a refused token, a rate limit and any other failure, and its message holds only the kind", async () => {

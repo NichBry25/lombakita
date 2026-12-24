@@ -18,10 +18,8 @@ import {
 } from "@/server/reposts/repost-reading-document";
 import { nothingToReadError, readingUnavailableError } from "@/server/reposts/repost-reading-error";
 import {
-  MAX_READING_IMAGE_BYTES,
+  imageBlocksWithinCaps,
   readReadingImages,
-  shrinkToReadingJpeg,
-  toImageBlock,
   type ReadingImages,
 } from "@/server/reposts/repost-reading-images";
 import {
@@ -40,6 +38,7 @@ import {
 } from "@/server/reposts/repost-reading-model";
 import {
   applyRepostReadingChecks,
+  checkedReadingOfAnswer,
   withAwardingDateInOrder,
   type CheckedRepostReading,
   type ReadingCheck,
@@ -310,24 +309,30 @@ export type PromoPostReadingInput = {
   postId: string;
   account: string;
   caption: string;
-  posterBytes: Uint8Array | null;
+  imageBytes: Uint8Array[];
+  // Counts the one request against the day's ceiling and returns false at the ceiling.
+  reserveCall: () => Promise<boolean>;
 };
 
 export type PromoPostReading = {
   answer: unknown;
   reading: CheckedRepostReading;
+  // The sources the request carried, which the reading's checks were judged against.
+  sentSources: ReadingSource[];
   posterSent: boolean;
+  // The indexes of imageBytes whose blocks were sent, in order.
+  sentImageIndexes: number[];
 };
+
+/** Thrown before the request is sent when reserveCall refuses: the day's ceiling is reached. */
+export class ReadingCapReached extends Error {
+  constructor() {
+    super("reading_cap_reached");
+    this.name = "ReadingCapReached";
+  }
+}
 
 const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteSkipReason: null };
-
-// Empty when the poster cannot be decoded or its shrunk copy is too large to send.
-const posterBlocksOf = async (posterBytes: Uint8Array | null): Promise<ReadingImages["blocks"]> => {
-  if (posterBytes === null) return [];
-  const copy = await shrinkToReadingJpeg(posterBytes);
-  if (copy === null || copy.length > MAX_READING_IMAGE_BYTES) return [];
-  return [toImageBlock(copy)];
-};
 
 const readPromoPost = async (
   input: PromoPostReadingInput,
@@ -337,9 +342,11 @@ const readPromoPost = async (
 ): Promise<PromoPostReading> => {
   const { caption } = input;
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
-  const imageBlocks = await posterBlocksOf(input.posterBytes);
+  const capped = await imageBlocksWithinCaps(input.imageBytes, async (bytes) => bytes);
+  const imageBlocks = capped.blocks;
   progress.posterSent = imageBlocks.length > 0;
   if (caption === "" && !progress.posterSent) throw nothingToReadError();
+  if (!(await input.reserveCall())) throw new ReadingCapReached();
 
   const params = buildWorkerReadingParams({
     caption,
@@ -354,21 +361,26 @@ const readPromoPost = async (
   usage.outputTokens = message.usage.output_tokens;
   const answer = readAnswerJson(message);
 
-  const today = calendarMonthInWib(now);
-  const built = buildProposal(answer, today);
   const material: ReadingMaterial = {
     documentText: "",
     website: NO_WEBSITE_PAGE,
     images: { blocks: imageBlocks, leftOutPositions: [] },
   };
-  const checked = applyRepostReadingChecks(answer, built, sentSourcesOf(caption, material), today);
-  return { answer, reading: withAwardingDateInOrder(checked), posterSent: progress.posterSent };
+  const sentSources = sentSourcesOf(caption, material);
+  const reading = checkedReadingOfAnswer(answer, sentSources, calendarMonthInWib(now));
+  return {
+    answer,
+    reading,
+    sentSources,
+    posterSent: progress.posterSent,
+    sentImageIndexes: capped.sentIndexes,
+  };
 };
 
 /**
- * Reads a caption and an optional poster held in memory and returns the checked proposal. It stores
- * nothing, counts nothing against the reading bounds of a person, and leaves one worker log line
- * keyed by the post id, whether it answered or was refused.
+ * Reads a caption and the images of a post held in memory in one request and returns the checked
+ * proposal. It stores nothing, counts nothing against the reading bounds of a person, and leaves
+ * one worker log line keyed by the post id, whether it answered or was refused.
  */
 export const readPromoPostInMemory = async (
   input: PromoPostReadingInput,

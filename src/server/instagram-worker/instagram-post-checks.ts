@@ -16,7 +16,7 @@ import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type PostSkipReason = "no_title" | "closed" | "school_only";
 
-const isClosedBefore = (category: RepostCabangInput, now: Date): boolean => {
+export const isClosedBefore = (category: RepostCabangInput, now: Date): boolean => {
   if (category.registrationEnd === null) return false;
   return closeInstantOf(category.registrationEnd).getTime() < now.getTime();
 };
@@ -34,20 +34,6 @@ export const skipReasonOf = (proposal: RepostInput, now: Date): PostSkipReason |
   if (cabang.every((category) => isClosedBefore(category, now))) return "closed";
   if (cabang.every(isForSchoolsOnly)) return "school_only";
   return null;
-};
-
-const isQrOnlyRegistrationLink = (check: ReadingCheck): boolean =>
-  check.field === "registration_link" && check.reason === "qr_only";
-
-/** True when the poster may hold what the caption lacks: the Judul, a close or a registration link. */
-export const needsPosterReading = (reading: CheckedRepostReading): boolean => {
-  const { proposal, checks } = reading;
-  if ((proposal.title ?? "").trim() === "") return true;
-  const cabang = proposal.categories ?? [];
-  if (cabang.length === 0) return true;
-  if (cabang.some((category) => category.registrationEnd === null)) return true;
-  if (!proposal.registrationUrl) return true;
-  return checks.some(isQrOnlyRegistrationLink);
 };
 
 const posterValueOf = (check: ReadingCheck): string | null => {

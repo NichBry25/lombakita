@@ -35,7 +35,7 @@ vi.mock("@/server/reposts/repost-reading-bounds", () => ({
 import Anthropic from "@anthropic-ai/sdk";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
-import { readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
+import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
 
 const SENTINEL = "SENTINEL-KETERANGAN-9154";
 const SERVICE_MESSAGE = "pesan-layanan-5531";
@@ -48,6 +48,12 @@ const PNG_BYTES = new Uint8Array(
     .png()
     .toBuffer(),
 );
+
+const postInput = (
+  imageBytes: Uint8Array[] = [],
+  caption = CAPTION,
+  reserveCall: () => Promise<boolean> = async () => true,
+) => ({ postId: POST_ID, account: "infolomba", caption, imageBytes, reserveCall });
 
 const loggerSpies = {
   info: vi.spyOn(logger, "info"),
@@ -135,12 +141,10 @@ describe("readPromoPostInMemory", () => {
   it("reads a caption alone with thinking disabled and returns the checked proposal", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    const result = await readPromoPostInMemory(
-      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
-      NOW,
-    );
+    const result = await readPromoPostInMemory(postInput(), NOW);
 
     expect(result.reading.proposal.title).toBe("Olimpiade Sains Contoh");
+    expect(result.sentSources).toEqual(["caption"]);
     expect(result.posterSent).toBe(false);
     expect(state.create).toHaveBeenCalledTimes(1);
     expect(state.create.mock.calls[0]?.[0].thinking).toEqual({ type: "disabled" });
@@ -150,10 +154,7 @@ describe("readPromoPostInMemory", () => {
   it("sends the poster first and the caption after, shrunk as a stored poster is", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    const result = await readPromoPostInMemory(
-      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: PNG_BYTES },
-      NOW,
-    );
+    const result = await readPromoPostInMemory(postInput([PNG_BYTES]), NOW);
 
     const blocks = sentBlocksOf(0);
     expect(blocks[0]?.type).toBe("image");
@@ -162,12 +163,71 @@ describe("readPromoPostInMemory", () => {
     expect(result.posterSent).toBe(true);
   });
 
+  it("sends the caption and every image in one request", async () => {
+    state.create.mockResolvedValue(modelReply());
+
+    const result = await readPromoPostInMemory(postInput([PNG_BYTES, PNG_BYTES, PNG_BYTES]), NOW);
+
+    expect(state.create).toHaveBeenCalledTimes(1);
+    const blocks = sentBlocksOf(0);
+    expect(blocks.filter((block) => block.type === "image")).toHaveLength(3);
+    expect(blocks.filter((block) => block.type === "text")).toHaveLength(1);
+    expect(JSON.stringify(blocks)).toContain(SENTINEL);
+    expect(result.sentImageIndexes).toEqual([0, 1, 2]);
+  });
+
+  it("names the images the request sent when one cannot be decoded", async () => {
+    state.create.mockResolvedValue(modelReply());
+    const notAnImage = new Uint8Array([1, 2, 3]);
+
+    const result = await readPromoPostInMemory(postInput([PNG_BYTES, notAnImage, PNG_BYTES]), NOW);
+
+    expect(result.sentImageIndexes).toEqual([0, 2]);
+    expect(sentBlocksOf(0).filter((block) => block.type === "image")).toHaveLength(2);
+  });
+
+  it("reserves the call after the images and before the send", async () => {
+    state.create.mockResolvedValue(modelReply());
+    const callsWhenReserved: number[] = [];
+    const reserveCall = vi.fn(async () => {
+      callsWhenReserved.push(state.create.mock.calls.length);
+      return true;
+    });
+
+    await readPromoPostInMemory(postInput([PNG_BYTES], CAPTION, reserveCall), NOW);
+
+    expect(reserveCall).toHaveBeenCalledTimes(1);
+    expect(callsWhenReserved).toEqual([0]);
+    expect(state.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws ReadingCapReached and sends nothing when the call is refused", async () => {
+    const reserveCall = vi.fn(async () => false);
+
+    const refusal = await refusalOf(
+      readPromoPostInMemory(postInput([PNG_BYTES], CAPTION, reserveCall), NOW),
+    );
+
+    expect(refusal).toBeInstanceOf(ReadingCapReached);
+    expect(state.create).not.toHaveBeenCalled();
+  });
+
+  it("reserves no call for a post with nothing to read", async () => {
+    const reserveCall = vi.fn(async () => true);
+    const notAnImage = new Uint8Array([1, 2, 3]);
+
+    const refusal = await refusalOf(
+      readPromoPostInMemory(postInput([notAnImage], "", reserveCall), NOW),
+    );
+
+    expect(refusal).toMatchObject({ code: "repost_reading_nothing_to_read" });
+    expect(reserveCall).not.toHaveBeenCalled();
+    expect(state.create).not.toHaveBeenCalled();
+  });
+
   it("leaves one log line keyed by the post id with no caption, on success and on a refusal", async () => {
     state.create.mockResolvedValueOnce(modelReply());
-    await readPromoPostInMemory(
-      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
-      NOW,
-    );
+    await readPromoPostInMemory(postInput(), NOW);
 
     const successLines = workerLines();
     expect(successLines).toHaveLength(1);
@@ -199,12 +259,7 @@ describe("readPromoPostInMemory", () => {
     );
     state.create.mockRejectedValueOnce(serviceError);
 
-    const refusal = await refusalOf(
-      readPromoPostInMemory(
-        { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
-        NOW,
-      ),
-    );
+    const refusal = await refusalOf(readPromoPostInMemory(postInput(), NOW));
 
     expect(refusal).toMatchObject({ code: "repost_reading_failed" });
     expect(workerLines()).toHaveLength(1);
@@ -222,21 +277,13 @@ describe("readPromoPostInMemory", () => {
   it("never touches the reading bounds of a person", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    await readPromoPostInMemory(
-      { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
-      NOW,
-    );
+    await readPromoPostInMemory(postInput(), NOW);
 
     expect(state.assertReadingWithinBounds).not.toHaveBeenCalled();
   });
 
   it("refuses with nothing to read before any request when the caption is empty and no poster is given", async () => {
-    const refusal = await refusalOf(
-      readPromoPostInMemory(
-        { postId: POST_ID, account: "infolomba", caption: "", posterBytes: null },
-        NOW,
-      ),
-    );
+    const refusal = await refusalOf(readPromoPostInMemory(postInput([], ""), NOW));
 
     expect(refusal).toMatchObject({ code: "repost_reading_nothing_to_read" });
     expect(state.create).not.toHaveBeenCalled();
@@ -245,12 +292,7 @@ describe("readPromoPostInMemory", () => {
   it("refuses as unavailable before any request when no key is set", async () => {
     setKey(undefined);
 
-    const refusal = await refusalOf(
-      readPromoPostInMemory(
-        { postId: POST_ID, account: "infolomba", caption: CAPTION, posterBytes: null },
-        NOW,
-      ),
-    );
+    const refusal = await refusalOf(readPromoPostInMemory(postInput(), NOW));
 
     expect(refusal).toMatchObject({ code: "repost_reading_unavailable" });
     expect(state.create).not.toHaveBeenCalled();

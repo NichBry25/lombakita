@@ -40,6 +40,7 @@ describe("processInstagramWorkerRunJob", () => {
       outcome: "completed",
       newPosts: 3,
       drafts: 2,
+      outcomes: { draft_created: 1, below_bar_draft: 1, watermark: 1 },
     });
     const { processInstagramWorkerRunJob } = await importJobWithService(() => ({
       runInstagramWorker: mockRunInstagramWorker,
@@ -56,6 +57,7 @@ describe("processInstagramWorkerRunJob", () => {
       outcome: "completed",
       newPosts: 3,
       drafts: 2,
+      outcomes: { draft_created: 1, below_bar_draft: 1, watermark: 1 },
     });
   });
 

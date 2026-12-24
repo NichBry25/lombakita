@@ -231,6 +231,8 @@ const postOf = (): InstagramMedia => ({
   caption: `Info lomba ${SENTINEL}`,
   mediaType: "IMAGE",
   mediaUrl: "https://scontent.cdninstagram.com/p.jpg",
+  imageUrls: ["https://scontent.cdninstagram.com/p.jpg"],
+  hasChildrenList: false,
   permalink: "https://www.instagram.com/p/AAA/",
   timestamp: new Date(NOW.getTime() - DAY_MS),
 });
@@ -392,7 +394,13 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
       const summary = await runInstagramWorker(tx, NOW);
 
       const [run] = await runRowsOf(tx);
-      expect(summary).toEqual({ runId: run?.id, outcome: "completed", newPosts: 3, drafts: 2 });
+      expect(summary).toEqual({
+        runId: run?.id,
+        outcome: "completed",
+        newPosts: 3,
+        drafts: 2,
+        outcomes: { draft_created: 1, borderline_draft: 1, duplicate: 1 },
+      });
       expect(state.fetchRecentMedia).toHaveBeenCalledTimes(4);
       PROMO_INSTAGRAM_ACCOUNTS.forEach((account, index) => {
         expect(state.fetchRecentMedia).toHaveBeenNthCalledWith(index + 1, account, CRED);
@@ -793,15 +801,7 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
     await inRollback(async (tx) => {
       await startFromCleanSlateWithStaff(tx);
       const promoPost = postOf();
-      const organiserPost: InstagramMedia = {
-        id: freshPostId(),
-        caption: `Pendaftaran ${judulOf(suffix)} dibuka`,
-        mediaType: "IMAGE",
-        mediaUrl: "https://scontent.cdninstagram.com/organiser-1.jpg",
-        permalink: `https://www.instagram.com/p/ORG${suffix}`,
-        timestamp: new Date(promoPost.timestamp.getTime() - DAY_MS),
-      };
-      stageFeeds({ infolomba: [promoPost], himpunanuji: [organiserPost] });
+      stageFeeds({ infolomba: [promoPost] });
       state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
       state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix)));
 
@@ -825,6 +825,37 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
       expect(everything).not.toContain(TOKEN);
       expect(loggedText()).not.toContain(SENTINEL);
       expect(loggedText()).not.toContain(TOKEN);
+    });
+  });
+
+  it("counts each outcome of the run in its summary", async () => {
+    await inRollback(async (tx) => {
+      await startFromCleanSlateWithStaff(tx);
+      const [firstPost, secondPost, thirdPost] = [postOf(), postOf(), postOf()];
+      stageFeeds({
+        lomba_mahasiswa: [firstPost as InstagramMedia],
+        infolomba: [secondPost as InstagramMedia],
+        info_beasiswa: [thirdPost as InstagramMedia],
+      });
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const complete = answerOf(freshPart());
+      const withoutAudience = {
+        ...answerOf(freshPart()),
+        cabang: [{ ...answerOf(freshPart()).cabang[0], audience: [] }],
+      };
+      const watermarked = {
+        ...answerOf(freshPart()),
+        reading_checks: ["watermark | | | poster: @infolomba"],
+      };
+      state.create
+        .mockResolvedValueOnce(replyWithAnswer(complete))
+        .mockResolvedValueOnce(replyWithAnswer(withoutAudience))
+        .mockResolvedValueOnce(replyWithAnswer(watermarked));
+
+      const summary = await runInstagramWorker(tx, NOW);
+
+      expect(summary.outcomes).toEqual({ draft_created: 1, below_bar_draft: 1, watermark: 1 });
+      expect(summary).toMatchObject({ newPosts: 3, drafts: 2 });
     });
   });
 });

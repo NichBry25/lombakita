@@ -724,6 +724,11 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competitions.possible_duplicate_of_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "competitions.worker_missing_fields",
+    reason:
+      "publish-check field keys the worker's reading lacked, written by code; nothing a person typed reaches it",
+  },
   // finance_fee_accruals
   {
     column: "finance_fee_accruals.id",

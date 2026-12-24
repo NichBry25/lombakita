@@ -26,5 +26,6 @@ export const processInstagramWorkerRunJob = async (job: InstagramWorkerRunJob): 
     outcome: summary.outcome,
     newPosts: summary.newPosts,
     drafts: summary.drafts,
+    outcomes: summary.outcomes,
   });
 };

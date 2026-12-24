@@ -76,6 +76,14 @@ type SentRequest = {
 const sentRequest = (callIndex: number): SentRequest =>
   sdk.create.mock.calls[callIndex]?.[0] as SentRequest;
 
+const readingSchemaWithChecksDescription = (description: string) => ({
+  ...READING_SCHEMA,
+  properties: {
+    ...READING_SCHEMA.properties,
+    reading_checks: { ...READING_SCHEMA.properties.reading_checks, description },
+  },
+});
+
 const captionTextOf = (request: SentRequest): string => {
   const blocks = request.messages[0]?.content ?? [];
   return blocks[blocks.length - 1]?.text ?? "";
@@ -111,7 +119,16 @@ describe("probeAnthropic", () => {
     expect(person.output_config).toEqual(outputConfig);
     expect(person).not.toHaveProperty("thinking");
     expect(worker).toMatchObject({ model: READING_MODEL, max_tokens: 1 });
-    expect(worker.output_config).toEqual(outputConfig);
+    const workerFormat = (
+      worker.output_config as { format: { type: string; schema: typeof READING_SCHEMA } }
+    ).format;
+    const workerChecksDescription = workerFormat.schema.properties.reading_checks.description;
+    expect(workerFormat.type).toBe("json_schema");
+    expect(workerChecksDescription).toContain("in one of five forms");
+    expect(workerChecksDescription).toContain("watermark | | | poster: @account");
+    expect(workerFormat.schema).toEqual(
+      readingSchemaWithChecksDescription(workerChecksDescription),
+    );
     expect(worker.thinking).toEqual({ type: "disabled" });
     expect(captionTextOf(person)).toContain(FORMAT_CHECK_CAPTION);
     expect(captionTextOf(worker)).toContain(FORMAT_CHECK_CAPTION);
