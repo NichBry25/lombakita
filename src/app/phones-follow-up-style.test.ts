@@ -250,7 +250,10 @@ describe("a chip that can be removed", () => {
 });
 
 describe("the stylesheet", () => {
-  it("writes no label in capitals", () => {
-    expect(stylesheet).not.toMatch(/text-transform:\s*uppercase/);
+  it("writes a label in capitals only for the Baru label of the dashboard tables", () => {
+    const capitalRules = rules.filter((rule) => /text-transform:\s*uppercase/.test(rule.body));
+    const selectors = capitalRules.flatMap((rule) => rule.selectors);
+
+    expect(selectors).toEqual([".registration-table-new"]);
   });
 });
