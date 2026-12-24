@@ -45,7 +45,25 @@ import {
   unruledTables,
 } from "./deletion-census";
 import { renderEnumeration } from "./emit-deletion-enumeration";
+import * as rateLimitConstants from "@/server/auth/rate-limit-constants";
 import { ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT } from "@/server/auth/rate-limit-constants";
+import * as uploadRateLimit from "@/server/storage/upload-rate-limit";
+
+const declaredKeyOf = (declared: unknown): string[] => {
+  if (typeof declared !== "object" || declared === null) return [];
+  if ("keyPrefix" in declared) return [String(declared.keyPrefix)];
+  if ("key" in declared) return [String(declared.key)];
+  return [];
+};
+
+const rateLimitKeyPrefixes = (modules: readonly object[]): string[] => {
+  const exported = modules.flatMap((module) => Object.values(module));
+  const prefixes = exported.flatMap(declaredKeyOf);
+  if (prefixes.length === 0) {
+    throw new Error("No rate-limit key prefix was found, so nothing was compared");
+  }
+  return prefixes;
+};
 
 describe("the derived Postgres population", () => {
   it("derives the table list from the schema rather than from a written-down number", () => {
@@ -665,5 +683,19 @@ describe("the stores outside Postgres", () => {
 
     expect(entry.address).toContain(ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT.keyPrefix);
     expect(entry.reason).toContain("or by an email domain (rl:org-email-domain-try:)");
+  });
+
+  it("names every declared rate-limit key prefix in the Redis rate-limit entry", () => {
+    const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
+    if (!entry) throw new Error("The Redis rate-limit entry is missing");
+    const listed = entry.address.split(" · ");
+
+    const declared = rateLimitKeyPrefixes([rateLimitConstants, uploadRateLimit]);
+
+    expect(declared.filter((prefix) => !listed.includes(prefix))).toEqual([]);
+  });
+
+  it("refuses an empty list of rate-limit key prefixes", () => {
+    expect(() => rateLimitKeyPrefixes([])).toThrow("No rate-limit key prefix was found");
   });
 });
