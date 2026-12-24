@@ -1169,13 +1169,14 @@ function CertFileControl({
         />
         <Button
           type="button"
-          variant="link"
+          variant="outline"
           size="sm"
           disabled={busy}
           leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+          aria-label={fileName ? "Unggah berkas pengganti" : undefined}
           onClick={() => inputRef.current?.click()}
         >
-          {fileName ? "Ganti berkas" : "Unggah"}
+          Unggah
         </Button>
         {fileName && (
           <Button

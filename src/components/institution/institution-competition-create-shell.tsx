@@ -428,8 +428,9 @@ export const InstitutionCompetitionCreateShell = ({
                 loading={pendingDestination === "documents"}
                 disabled={isCreating && pendingDestination !== "documents"}
                 leadingIcon={<Icon name="upload" />}
+                aria-label="Unggah buku panduan"
               >
-                Unggah buku panduan
+                Unggah
               </Button>
             </div>
           </section>

@@ -520,13 +520,16 @@ const DocumentsCard = ({
                     onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
                     className="sr-only"
                   />
-                  <IconButton
+                  <Button
                     type="button"
-                    icon="upload"
                     variant="outline"
-                    label={`Pilih berkas ${documentLabel}`}
+                    size="sm"
+                    leadingIcon={<Icon name="upload" size="sm" />}
+                    aria-label={`Unggah berkas ${documentLabel}`}
                     onClick={() => document.getElementById(inputId)?.click()}
-                  />
+                  >
+                    Unggah
+                  </Button>
                 </span>
               </div>
             );

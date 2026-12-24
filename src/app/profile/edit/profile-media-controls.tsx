@@ -276,8 +276,9 @@ export function ResumeSection({
                 disabled={busy}
                 onClick={() => inputRef.current?.click()}
                 leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+                aria-label="Unggah resume"
               >
-                Resume
+                Unggah
               </Button>
               <IconButton
                 icon="trash"
@@ -309,8 +310,9 @@ export function ResumeSection({
             disabled={busy}
             onClick={() => inputRef.current?.click()}
             leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+            aria-label="Unggah resume"
           >
-            Resume
+            Unggah
           </Button>
           <p className="pf-media-hint">PDF atau .docx · maks 10 MB</p>
         </div>

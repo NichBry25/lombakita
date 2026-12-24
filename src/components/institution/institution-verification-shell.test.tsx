@@ -85,6 +85,33 @@ const attachDocumentAndSubmit = async () => {
   fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
 };
 
+describe("the picker of a verification document", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("is an outline button with the upload word that opens the file field of its document", async () => {
+    mount();
+    const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+    const opensPicker = vi.spyOn(input as HTMLInputElement, "click");
+
+    const picker = screen.getByRole("button", { name: "Unggah berkas SK pendirian" });
+    fireEvent.click(picker);
+
+    expect(picker.getAttribute("data-variant")).toBe("outline");
+    expect(picker.textContent).toBe("Unggah");
+    expect(opensPicker).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("InstitutionVerificationShell submit", () => {
   beforeEach(() => {
     // The history GET is a plain fetch; a fresh Response per call, because a body is read once.
