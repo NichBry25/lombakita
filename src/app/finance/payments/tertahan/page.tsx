@@ -1,7 +1,9 @@
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { ButtonLink, PageHeader } from "@/components/ui";
-import { pageSizeOf } from "@/lib/pagination/page-size";
-import { keptAddressValues, type PagingAddress } from "@/lib/pagination/paging-address";
+import { parsePageParam } from "@/lib/pagination/page-param";
+import { chosenRowsText, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import {
   countOpsBarredProofs,
   countOpsBlockedCompetitions,
@@ -42,14 +44,9 @@ type PaymentsSearchParams = {
   barredBaris?: string;
 };
 
-const BLOCKED_KEYS = { pageKey: "page", rowsKey: "baris" } as const;
+const BLOCKED_KEYS = { pageKey: PAGE_KEY, rowsKey: ROWS_KEY } as const;
 const BARRED_KEYS = { pageKey: "barredPage", rowsKey: "barredBaris" } as const;
 const TERTAHAN_PATH = "/finance/payments/tertahan";
-
-const pageNumberOf = (value: string | undefined): number => {
-  const page = Number.parseInt(value ?? "1", 10);
-  return Number.isNaN(page) || page < 1 ? 1 : page;
-};
 
 const pageCountOf = (total: number, pageSize: number): number => Math.ceil(total / pageSize);
 
@@ -62,8 +59,8 @@ export default async function FinanceHeldPaymentsPage({
 
   const params = await searchParams;
   const query = (params.q ?? "").trim();
-  const blockedPage = pageNumberOf(params.page);
-  const barredPage = pageNumberOf(params.barredPage);
+  const blockedPage = parsePageParam(params[BLOCKED_KEYS.pageKey]) ?? 1;
+  const barredPage = parsePageParam(params[BARRED_KEYS.pageKey]) ?? 1;
   const blockedPageSize = pageSizeOf(params[BLOCKED_KEYS.rowsKey], OPS_LIST_PAGE_SIZE);
   const barredPageSize = pageSizeOf(params[BARRED_KEYS.rowsKey], OPS_LIST_PAGE_SIZE);
   const [competitions, barredProofs, allBlocked, allBarred, foundBlocked, foundBarred] =
@@ -79,13 +76,27 @@ export default async function FinanceHeldPaymentsPage({
       countOpsBlockedCompetitions({ query }),
       countOpsBarredProofs({ query }),
     ]);
-  const proofCount = allBlocked.proofs;
   // Each list steps through its own pages and rows, and keeps the other list's and the search.
   const addressOf = (keys: { pageKey: string; rowsKey: string }): PagingAddress => ({
     path: TERTAHAN_PATH,
     kept: keptAddressValues(params, [keys.pageKey, keys.rowsKey]),
     defaultPageSize: OPS_LIST_PAGE_SIZE,
     ...keys,
+  });
+  redirectPastLastPage(addressOf(BLOCKED_KEYS), {
+    page: blockedPage,
+    total: foundBlocked.competitions,
+    pageSize: blockedPageSize,
+  });
+  redirectPastLastPage(addressOf(BARRED_KEYS), {
+    page: barredPage,
+    total: foundBarred,
+    pageSize: barredPageSize,
+  });
+  const proofCount = allBlocked.proofs;
+  const chosenRows = [BLOCKED_KEYS.rowsKey, BARRED_KEYS.rowsKey].flatMap((key) => {
+    const text = chosenRowsText(params[key]);
+    return text ? [[key, text] as const] : [];
   });
 
   return (
@@ -107,7 +118,9 @@ export default async function FinanceHeldPaymentsPage({
         }
       />
 
-      {proofCount > 0 || allBarred > 0 ? <OpsPaymentSearch query={query} /> : null}
+      {proofCount > 0 || allBarred > 0 ? (
+        <OpsPaymentSearch query={query} chosenRows={chosenRows} />
+      ) : null}
 
       {query === "" ? null : (
         <p className="search-result-line" role="status">

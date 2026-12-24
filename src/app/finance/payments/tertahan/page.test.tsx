@@ -4,16 +4,26 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const { mockRequireRolePage, mockLoadBlocked, mockLoadBarred, mockCountBlocked, mockCountBarred } =
-  vi.hoisted(() => ({
-    mockRequireRolePage: vi.fn(),
-    mockLoadBlocked: vi.fn(),
-    mockLoadBarred: vi.fn(),
-    mockCountBlocked: vi.fn(),
-    mockCountBarred: vi.fn(),
-  }));
+const {
+  mockRequireRolePage,
+  mockLoadBlocked,
+  mockLoadBarred,
+  mockCountBlocked,
+  mockCountBarred,
+  mockRedirect,
+} = vi.hoisted(() => ({
+  mockRequireRolePage: vi.fn(),
+  mockLoadBlocked: vi.fn(),
+  mockLoadBarred: vi.fn(),
+  mockCountBlocked: vi.fn(),
+  mockCountBarred: vi.fn(),
+  mockRedirect: vi.fn(),
+}));
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  redirect: mockRedirect,
+}));
 // Render a real <a> so renderToStaticMarkup does not need a router context.
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => (
@@ -122,5 +132,36 @@ describe("the held payments page paging", () => {
     const html = await renderPage();
 
     expect(html).not.toContain("Baris per halaman");
+  });
+
+  it("sends a page of the blocked list past the end to its last page, keeping the search and both numbers of rows", async () => {
+    mockCountBlocked.mockResolvedValue({ competitions: 12, proofs: 12 });
+
+    await renderPage({ q: "rina", baris: "5", barredBaris: "10", page: "9" });
+
+    expect(mockRedirect).toHaveBeenCalledWith(`${PATH}?q=rina&barredBaris=10&baris=5&page=3`);
+  });
+
+  it("sends a page of the barred list past the end to its last page, keeping the other list", async () => {
+    mockCountBarred.mockResolvedValue(12);
+
+    await renderPage({ page: "2", baris: "5", barredBaris: "5", barredPage: "9" });
+
+    expect(mockRedirect).toHaveBeenCalledWith(`${PATH}?page=2&baris=5&barredBaris=5&barredPage=3`);
+  });
+
+  it("does not redirect a list on its last page, nor an empty list", async () => {
+    mockCountBlocked.mockResolvedValue({ competitions: 12, proofs: 12 });
+    await renderPage({ baris: "5", page: "3" });
+    await renderPage({ barredPage: "4" });
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
+  it("opens page 1 of a list for a page number of twenty digits", async () => {
+    await renderPage({ page: "12345678901234567890", barredPage: "12345678901234567890" });
+
+    expect(mockLoadBlocked.mock.calls[0]?.[1].page).toBe(1);
+    expect(mockLoadBarred.mock.calls[0]?.[1].page).toBe(1);
   });
 });

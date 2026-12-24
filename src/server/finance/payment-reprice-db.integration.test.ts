@@ -873,3 +873,42 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+describe.skipIf(skipWithoutDatabase)("one page of each held payments list (real database)", () => {
+  it("holds the first 5 competitions and the first 5 payers when 5 rows are asked for", async () => {
+    await inRollback(async (tx) => {
+      const wholeBlocked = await loadOpsBlockedCompetitions(tx, { pageSize: 50 });
+      const wholeBarred = await loadOpsBarredProofs(tx, { pageSize: 50 });
+
+      const blocked = await loadOpsBlockedCompetitions(tx, { pageSize: 5 });
+      const barred = await loadOpsBarredProofs(tx, { pageSize: 5 });
+
+      expect({
+        blocked: blocked.map((entry) => entry.competitionId),
+        barred: barred.map((entry) => entry.proofId),
+      }).toEqual({
+        blocked: wholeBlocked.slice(0, 5).map((entry) => entry.competitionId),
+        barred: wholeBarred.slice(0, 5).map((entry) => entry.proofId),
+      });
+      expect(blocked.length).toBeLessThanOrEqual(5);
+      expect(barred.length).toBeLessThanOrEqual(5);
+    });
+  });
+
+  it("holds the entries 6 to 10 on page 2 of 5 rows", async () => {
+    await inRollback(async (tx) => {
+      const wholeBlocked = await loadOpsBlockedCompetitions(tx, { pageSize: 50 });
+      const wholeBarred = await loadOpsBarredProofs(tx, { pageSize: 50 });
+
+      const blocked = await loadOpsBlockedCompetitions(tx, { pageSize: 5, page: 2 });
+      const barred = await loadOpsBarredProofs(tx, { pageSize: 5, page: 2 });
+
+      expect(blocked.map((entry) => entry.competitionId)).toEqual(
+        wholeBlocked.slice(5, 10).map((entry) => entry.competitionId),
+      );
+      expect(barred.map((entry) => entry.proofId)).toEqual(
+        wholeBarred.slice(5, 10).map((entry) => entry.proofId),
+      );
+    });
+  });
+});
