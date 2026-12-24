@@ -417,13 +417,17 @@ function DocumentRequestRows({
                       {file.originalFileName}
                     </SideScrollRow>
                     <div className="file-row-actions">
-                      <IconButton
-                        label={`Lihat ${file.originalFileName}`}
-                        icon="eye"
-                        variant="plain"
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
                         loading={openingFileId === file.id}
+                        aria-label={`Lihat ${file.originalFileName}`}
+                        leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                         onClick={() => void openFile(file.id)}
-                      />
+                      >
+                        Lihat
+                      </Button>
                       {removable ? (
                         <IconButton
                           label={`Hapus ${file.originalFileName}`}

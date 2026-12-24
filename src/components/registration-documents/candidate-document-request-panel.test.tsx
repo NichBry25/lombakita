@@ -137,6 +137,15 @@ describe("the candidate's own document files", () => {
     expect(row?.querySelector(".file-row-actions")?.contains(viewButton)).toBe(true);
   });
 
+  it("shows the file from the text link Lihat with the eye icon", () => {
+    renderPanel(true);
+
+    const viewButton = screen.getByRole("button", { name: "Lihat kartu.pdf" });
+
+    expect(viewButton.getAttribute("data-variant")).toBe("link");
+    expect(viewButton.textContent).toBe("Lihat");
+  });
+
   it("marks a file name wider than its row as hidden after the visible part", () => {
     const longName = `${"surat-keterangan-aktif-kuliah-".repeat(6)}semester-ganjil.pdf`;
     renderPanel(false, {

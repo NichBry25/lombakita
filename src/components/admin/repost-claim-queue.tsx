@@ -12,6 +12,7 @@ import {
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
+  Icon,
   Skeleton,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -450,12 +451,14 @@ function DocumentButtons({
         <Button
           key={index}
           type="button"
-          variant="outline"
+          variant="link"
           size="sm"
           loading={openingKey === `${claim.id}:${index}`}
+          aria-label={claim.documentCount === 1 ? "Lihat dokumen" : `Lihat dokumen ${index + 1}`}
+          leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
           onClick={() => onOpen(claim.id, index)}
         >
-          {claim.documentCount === 1 ? "Buka dokumen" : `Buka dokumen ${index + 1}`}
+          {claim.documentCount === 1 ? "Lihat" : `Lihat ${index + 1}`}
         </Button>
       ))}
     </div>

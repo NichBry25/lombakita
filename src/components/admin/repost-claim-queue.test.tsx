@@ -454,7 +454,7 @@ describe("the claim documents", () => {
     await showQueue(FULL_QUEUE);
 
     fireEvent.click(
-      within(cardOf("Lomba Email Uji")).getByRole("button", { name: "Buka dokumen" }),
+      within(cardOf("Lomba Email Uji")).getByRole("button", { name: "Lihat dokumen" }),
     );
 
     await waitFor(() => expect(tab.location.href).toBe("https://r2.test/dokumen?signed=1"));
@@ -463,11 +463,21 @@ describe("the claim documents", () => {
     expect(tab.close).not.toHaveBeenCalled();
   });
 
+  it("shows a document as the text link Lihat with the eye icon", async () => {
+    await showQueue(FULL_QUEUE);
+
+    const view = within(cardOf("Lomba Email Uji")).getByRole("button", { name: "Lihat dokumen" });
+
+    expect(view.getAttribute("data-variant")).toBe("link");
+    expect(view.textContent).toBe("Lihat");
+    expect(view.querySelector(".ui-icon")).not.toBeNull();
+  });
+
   it("offers no document button for a claim without documents", async () => {
     await showQueue(FULL_QUEUE);
 
     expect(
-      within(cardOf("Lomba Staf Uji")).queryByRole("button", { name: /^Buka dokumen/ }),
+      within(cardOf("Lomba Staf Uji")).queryByRole("button", { name: /^Lihat dokumen/ }),
     ).toBeNull();
   });
 
@@ -480,7 +490,7 @@ describe("the claim documents", () => {
     );
 
     fireEvent.click(
-      within(cardOf("Lomba Email Uji")).getByRole("button", { name: "Buka dokumen" }),
+      within(cardOf("Lomba Email Uji")).getByRole("button", { name: "Lihat dokumen" }),
     );
 
     await waitFor(() => expect(tab.close).toHaveBeenCalledTimes(1));
