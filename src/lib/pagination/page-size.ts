@@ -17,3 +17,6 @@ export const chosenRowsText = (raw: RawRows): string => {
   const size = pageSizeOf(raw, 0);
   return size === 0 ? "" : String(size);
 };
+
+/** How many pages a list of this many entries fills at this many rows to a page. An empty list fills none. */
+export const pageCountOf = (total: number, pageSize: number): number => Math.ceil(total / pageSize);

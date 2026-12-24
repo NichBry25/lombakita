@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { pageCountOf } from "./page-size";
 import {
-  queuePageCountOf,
   queuePageOf,
   queuePageParamsOf,
+  QUEUE_PAGE_SIZE,
   queuePageSizeOf,
   sliceToQueuePage,
 } from "./queue-page";
@@ -25,7 +26,7 @@ describe("queue pages", () => {
       second: sliceToQueuePage(list, 2),
       third: sliceToQueuePage(list, 3).entries,
       beyond: sliceToQueuePage(list, 9).entries,
-      pages: [0, 20, 21, 45].map((total) => queuePageCountOf(total)),
+      pages: [0, 20, 21, 45].map((total) => pageCountOf(total, QUEUE_PAGE_SIZE)),
     }).toEqual({
       second: { entries: list.slice(20, 40), total: 45 },
       third: [40, 41, 42, 43, 44],
@@ -39,7 +40,7 @@ describe("queue pages", () => {
 
     expect({
       third: sliceToQueuePage(list, 3, 5).entries,
-      pages: queuePageCountOf(12, 5),
+      pages: pageCountOf(12, 5),
     }).toEqual({ third: [10, 11], pages: 3 });
   });
 

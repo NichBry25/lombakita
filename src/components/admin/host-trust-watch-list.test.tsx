@@ -4,7 +4,7 @@
 // ones. fetch is the only stub: it answers in the shape the watch route answers.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { HostTrustWatchList, type HostTrustWatchItem } from "./host-trust-watch-list";
 
@@ -195,5 +195,36 @@ describe("the staff domain watch", () => {
       "/api/platform-ops/host-trust-watch?page=2",
       "/api/platform-ops/host-trust-watch?page=1",
     ]);
+  });
+
+  it("shows the waiting shape, not the empty watch, while it steps back to the last page", async () => {
+    const pageOneItems = Array.from({ length: 20 }, (_, index) => ({
+      ...citra,
+      userId: `user_${index}`,
+      name: `Akun ${index}`,
+    }));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    watchResponses = [
+      () => jsonResponse({ watchList: pageOneItems, total: 21 }),
+      () => jsonResponse({ watchList: [], total: 20 }),
+      async () => {
+        await held;
+        return jsonResponse({ watchList: pageOneItems, total: 20 });
+      },
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await waitFor(() => expect(sent).toHaveLength(3));
+
+    expect(screen.getByRole("status", { name: LOADING_LABEL })).toBeTruthy();
+    expect(screen.queryByText(EMPTY_TITLE)).toBeNull();
+
+    release();
+    expect(await screen.findByText("Akun 0")).toBeTruthy();
   });
 });

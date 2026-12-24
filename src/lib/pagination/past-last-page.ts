@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { pageCountOf } from "./page-size";
 import { pagingHref, type PagingAddress } from "./paging-address";
 
 type ListView = { page: number; total: number; pageSize: number };
@@ -9,7 +10,7 @@ export const lastPageHrefWhenPastEnd = (
   { page, total, pageSize }: ListView,
 ): string | null => {
   if (total === 0) return null;
-  const lastPage = Math.ceil(total / pageSize);
+  const lastPage = pageCountOf(total, pageSize);
   if (page <= lastPage) return null;
   return pagingHref(address, lastPage, pageSize);
 };

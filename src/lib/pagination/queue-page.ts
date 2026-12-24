@@ -27,6 +27,3 @@ export const sliceToQueuePage = <T>(
   entries: entries.slice((page - 1) * pageSize, page * pageSize),
   total: entries.length,
 });
-
-export const queuePageCountOf = (total: number, pageSize: number = QUEUE_PAGE_SIZE): number =>
-  Math.ceil(total / pageSize);

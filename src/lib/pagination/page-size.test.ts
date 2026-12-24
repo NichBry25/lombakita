@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_SIZE_CHOICES, chosenRowsText, pageSizeOf } from "./page-size";
+import { PAGE_SIZE_CHOICES, chosenRowsText, pageCountOf, pageSizeOf } from "./page-size";
 
 describe("pageSizeOf", () => {
   it("returns each of the four choices as written in the address", () => {
@@ -36,5 +36,11 @@ describe("chosenRowsText", () => {
       "",
       "",
     ]);
+  });
+});
+
+describe("pageCountOf", () => {
+  it("counts the pages a list fills, none for an empty list", () => {
+    expect([0, 1, 5, 6, 12].map((total) => pageCountOf(total, 5))).toEqual([0, 1, 1, 2, 3]);
   });
 });

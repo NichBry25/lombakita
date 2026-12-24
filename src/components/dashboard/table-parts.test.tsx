@@ -144,6 +144,7 @@ function ServerPagedHarness({ loadedTotal }: { loadedTotal: number | null }) {
   return (
     <>
       <p data-testid="state">{`page ${page} of ${paging.totalPages} from ${paging.firstIndex}`}</p>
+      <p data-testid="range">{`${paging.firstIndex + 1}-${paging.firstIndex + paging.shownCount} of ${paging.total}`}</p>
       <button type="button" onClick={() => setPage(3)}>
         ke halaman 3
       </button>
@@ -152,6 +153,7 @@ function ServerPagedHarness({ loadedTotal }: { loadedTotal: number | null }) {
 }
 
 const stateText = (): string | null => screen.getByTestId("state").textContent;
+const rangeText = (): string | null => screen.getByTestId("range").textContent;
 
 describe("the paged rows of a list the server pages", () => {
   it("steps back to the last page when a read shows the page is past it", () => {
@@ -181,5 +183,35 @@ describe("the paged rows of a list the server pages", () => {
     rerender(<ServerPagedHarness loadedTotal={41} />);
 
     expect(stateText()).toBe("page 3 of 3 from 40");
+  });
+
+  it("keeps the last total and the page while a read is in progress", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={100} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+
+    rerender(<ServerPagedHarness loadedTotal={null} />);
+
+    expect(stateText()).toBe("page 3 of 5 from 40");
+    expect(rangeText()).toBe("41-43 of 100");
+  });
+
+  it("holds back the step to the last page while a read is in progress and takes it when the read answers", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={100} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+
+    rerender(<ServerPagedHarness loadedTotal={null} />);
+    expect(stateText()).toBe("page 3 of 5 from 40");
+
+    rerender(<ServerPagedHarness loadedTotal={25} />);
+    expect(stateText()).toBe("page 2 of 2 from 20");
+  });
+
+  it("never draws a range that runs past the total while the rows of the earlier page stand", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={41} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+
+    rerender(<ServerPagedHarness loadedTotal={null} />);
+
+    expect(rangeText()).toBe("41-41 of 41");
   });
 });

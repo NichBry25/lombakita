@@ -50,6 +50,7 @@ let rows: ReturnType<typeof rowFixture>[] = [];
 let answerIdentity: () => Response | Promise<Response> = () => jsonResponse({});
 let answerList: ((url: string) => { institutions: unknown[]; total: number; page: number }) | null =
   null;
+let waitBeforeListAnswer: ((url: string) => Promise<void> | undefined) | null = null;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -70,6 +71,7 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     body: rawBody === null ? null : JSON.parse(rawBody),
   });
   if (url.startsWith("/api/admin/institutions?")) {
+    await waitBeforeListAnswer?.(url);
     return jsonResponse(answerList?.(url) ?? { institutions: rows, total: rows.length, page: 1 });
   }
   return answerIdentity();
@@ -83,6 +85,7 @@ afterEach(() => {
   rows = [];
   answerIdentity = () => jsonResponse({});
   answerList = null;
+  waitBeforeListAnswer = null;
 });
 
 // jsdom does no layout, so it has no scrollIntoView, and focusFirstInvalidField scrolls the field into view.
@@ -715,5 +718,70 @@ describe("the pages of the list", () => {
         "/api/admin/institutions?page=1&sort=newest&baris=5",
       ),
     );
+  });
+
+  describe("while a page is being read", () => {
+    const heldPage = (page: string) => {
+      let release: () => void = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      waitBeforeListAnswer = (url) => (pageOf(url) === page ? released : undefined);
+      return release;
+    };
+
+    const readPages = (): (string | null)[] =>
+      sent
+        .map((request) => request.url)
+        .filter((url) => url.startsWith("/api/admin/institutions?"))
+        .map(pageOf);
+
+    it("keeps the paging bar, with the arrow that was pressed focused, until the answer comes", async () => {
+      answerList = (url) => ({
+        institutions: pageOneRows,
+        total: 60,
+        page: Number(pageOf(url)),
+      });
+      await showPage([]);
+      const next = screen.getByRole("button", { name: /Selanjutnya/ });
+      next.focus();
+      const release = heldPage("2");
+
+      fireEvent.click(next);
+      await waitFor(() => expect(readPages()).toEqual(["1", "2"]));
+
+      expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
+      expect(document.activeElement).toBe(next);
+
+      release();
+      await waitFor(() => expect(screen.queryByLabelText("Memuat institusi")).toBeNull());
+      expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+      expect(document.activeElement).toBe(next);
+    });
+
+    it("steps back to the last page only after the answer shows the page is past it", async () => {
+      let rowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          rowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: rowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      const release = heldPage("2");
+
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+      await waitFor(() => expect(readPages()).toEqual(["1", "2"]));
+
+      expect(screen.getByText("Halaman 2 dari 2")).toBeTruthy();
+      expect(screen.getByText("21–21 dari 21")).toBeTruthy();
+      expect(readPages()).toEqual(["1", "2"]);
+
+      release();
+      await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
+      expect(await screen.findByText("1–20 dari 20")).toBeTruthy();
+    });
   });
 });

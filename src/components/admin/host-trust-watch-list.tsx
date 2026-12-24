@@ -33,7 +33,7 @@ export type HostTrustWatchItem = {
 type WatchState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostTrustWatchItem[]; total: number };
+  | { status: "ready"; items: HostTrustWatchItem[]; total: number; url: string };
 
 type WatchPage = { items: HostTrustWatchItem[]; total: number };
 
@@ -62,11 +62,9 @@ const WATCH_COLUMNS: readonly TableColumn[] = [
 ];
 
 // Reads one page of the watch, or answers null when the route refuses or the connection fails.
-const fetchWatchList = async (page: number, pageSize: number): Promise<WatchPage | null> => {
+const fetchWatchList = async (url: string): Promise<WatchPage | null> => {
   try {
-    const response = await fetch(
-      `${WATCH_URL}?${new URLSearchParams(queuePageParamsOf(page, pageSize))}`,
-    );
+    const response = await fetch(url);
     if (!response.ok) return null;
     const payload = (await response.json()) as {
       watchList: HostTrustWatchItem[];
@@ -78,9 +76,9 @@ const fetchWatchList = async (page: number, pageSize: number): Promise<WatchPage
   }
 };
 
-const watchStateOf = (loaded: WatchPage | null): WatchState => {
+const watchStateOf = (loaded: WatchPage | null, url: string): WatchState => {
   if (loaded === null) return { status: "failed" };
-  return { status: "ready", ...loaded };
+  return { status: "ready", ...loaded, url };
 };
 
 // The moderation console opens an account from its sign-in email, and staff act on it there.
@@ -109,12 +107,15 @@ const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
 
 function WatchListBody({
   state,
+  watchUrl,
   pagingPropsFor,
 }: {
   state: WatchState;
+  watchUrl: string;
   pagingPropsFor: (shownCount: number) => TablePagingValues;
 }) {
-  if (state.status === "loading") {
+  const isReadingAnotherPage = state.status === "ready" && state.url !== watchUrl;
+  if (state.status === "loading" || isReadingAnotherPage) {
     return (
       <div className="stack-sm" role="status" aria-busy="true" aria-label={WATCH_LOADING_LABEL}>
         <Skeleton />
@@ -171,17 +172,19 @@ export function HostTrustWatchList() {
     state.status === "ready" ? state.total : null,
   );
 
+  const watchUrl = `${WATCH_URL}?${new URLSearchParams(queuePageParamsOf(page, pageSize))}`;
+
   useEffect(() => {
     let active = true;
-    void fetchWatchList(page, pageSize).then((loaded) => {
+    void fetchWatchList(watchUrl).then((loaded) => {
       if (!active) return;
       if (loaded === null) addToast({ type: "error", message: WATCH_FAILED_MESSAGE });
-      setState(watchStateOf(loaded));
+      setState(watchStateOf(loaded, watchUrl));
     });
     return () => {
       active = false;
     };
-  }, [addToast, page, pageSize]);
+  }, [addToast, watchUrl]);
 
   return (
     <section className="content-section">
@@ -191,7 +194,7 @@ export function HostTrustWatchList() {
           <p className="muted-copy">{WATCH_DESCRIPTION}</p>
         </div>
       </div>
-      <WatchListBody state={state} pagingPropsFor={pagingPropsFor} />
+      <WatchListBody state={state} watchUrl={watchUrl} pagingPropsFor={pagingPropsFor} />
     </section>
   );
 }
