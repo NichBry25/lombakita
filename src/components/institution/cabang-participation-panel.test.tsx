@@ -212,4 +212,23 @@ describe("CabangParticipationPanel", () => {
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it("says another owner or staff member can decide when staff removed the account's trust", async () => {
+    stubFetchWith(async () =>
+      responseOf(403, {
+        error: { code: "competition_participation_decision_blocked_trust_removed" },
+      }),
+    );
+
+    renderPanel();
+    const dialog = await openCancelDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan" }));
+
+    expect(
+      await within(dialog).findByText(
+        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat memutuskan kelanjutan lomba ini. Pemilik atau staf lain di institusi ini dapat memutuskannya.",
+      ),
+    ).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });
