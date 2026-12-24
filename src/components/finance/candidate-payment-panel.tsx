@@ -65,6 +65,7 @@ const PAYMENT_PROOF_ERROR_COPY: SurfaceCopy = {
   manual_proof_file_size_invalid:
     "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
   manual_proof_file_too_large: "Ukuran berkas melebihi 10 MB.",
+  manual_proof_file_content_invalid: `Isi berkas bukan ${PAYMENT_PROOF_FORMAT_HINT}. Coba unggah tangkapan layar (screenshot) bukti transfer.`,
   competition_frozen: COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen,
 };
 

@@ -779,6 +779,10 @@ describe("sending a bukti transfer", () => {
       "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
     ],
     ["manual_proof_file_too_large", "Ukuran berkas melebihi 10 MB."],
+    [
+      "manual_proof_file_content_invalid",
+      "Isi berkas bukan PDF, JPG, JPEG, PNG, WEBP. Coba unggah tangkapan layar (screenshot) bukti transfer.",
+    ],
   ])("names the refusal %s of the sent file", async (code, sentence) => {
     vi.stubGlobal(
       "fetch",

@@ -94,12 +94,14 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 // identical to the unmocked one, so the seam changes nothing for any test that does not set it.
 const {
   mockHeadObject,
+  mockReadObjectHead,
   mockDeleteObject,
   mockGeneratePresignedPutUrl,
   mockIsR2Available,
   realIsR2Available,
 } = vi.hoisted(() => ({
   mockHeadObject: vi.fn(),
+  mockReadObjectHead: vi.fn(),
   mockDeleteObject: vi.fn(),
   mockGeneratePresignedPutUrl: vi.fn(),
   mockIsR2Available: vi.fn(),
@@ -113,6 +115,7 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => {
   return {
     ...actual,
     headObject: mockHeadObject,
+    readObjectHead: mockReadObjectHead,
     deleteObject: mockDeleteObject,
     generatePresignedPutUrl: mockGeneratePresignedPutUrl,
     isR2Available: mockIsR2Available,
@@ -124,6 +127,8 @@ beforeEach(() => {
   mockEnqueuePaymentOutcome.mockReset();
   mockHeadObject.mockReset();
   mockHeadObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  mockReadObjectHead.mockReset();
+  mockReadObjectHead.mockResolvedValue(new Uint8Array([0xff, 0xd8, 0xff]));
   mockDeleteObject.mockReset();
   mockDeleteObject.mockResolvedValue(undefined);
   mockGeneratePresignedPutUrl.mockReset();
@@ -1476,24 +1481,113 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     );
   };
 
-  /**
-   * THE CONTENT TYPE IS DERIVED FROM THE NAME, and storage does not get a vote either.
-   *
-   * The stored value is handed to R2 as `ResponseContentType` on an inline presigned GET, so
-   * whoever controls it chooses what the reviewing organiser's browser renders. It used to come
-   * from the request body. Here the object in storage claims `text/html`, the value an attacker
-   * would have set at upload time, and the row must still record the PDF the file name resolves
-   * to through the accepted-extension list.
-   */
-  it("derives the content type from the file name, not from what storage reports", async () => {
+  const PDF_BYTES = new TextEncoder().encode("%PDF-1.7");
+  const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const WEBP_BYTES = new TextEncoder().encode("RIFF0000WEBP");
+  const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+
+  // The stored type is handed to R2 as `ResponseContentType` on an inline presigned GET, so neither
+  // the file name nor what storage reports decides it.
+  it("takes the content type from the stored bytes, not from what storage reports", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
       mockHeadObject.mockResolvedValue({ sizeBytes: 4096, contentType: "text/html" });
+      mockReadObjectHead.mockResolvedValue(PDF_BYTES);
 
       const proof = await submit(tx, fixture, paymentId, "bukti.pdf");
 
       expect(proof.contentType).toBe("application/pdf");
+      expect(mockReadObjectHead.mock.calls[0]![0]).toBe(
+        `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.pdf`,
+      );
+    });
+  });
+
+  it.each([
+    ["bukti.jpg", PNG_BYTES, "image/png"],
+    ["bukti.png", PDF_BYTES, "application/pdf"],
+    ["bukti.pdf", WEBP_BYTES, "image/webp"],
+    ["bukti.webp", JPEG_BYTES, "image/jpeg"],
+  ])("accepts %s and stores the type its bytes are", async (fileName, bytes, contentType) => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedManualPayment(tx, fixture);
+      mockReadObjectHead.mockResolvedValue(bytes);
+
+      const proof = await submit(tx, fixture, paymentId, fileName);
+
+      expect(proof.contentType).toBe(contentType);
+    });
+  });
+
+  it.each([
+    ["a web page", new TextEncoder().encode("<html><body>")],
+    ["a GIF", new TextEncoder().encode("GIF89a")],
+    ["a HEIC photo", new TextEncoder().encode("0000ftypheic")],
+    ["empty", new Uint8Array(0)],
+  ])("refuses a file that is %s, records no proof and keeps the file", async (_label, bytes) => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedManualPayment(tx, fixture);
+      mockReadObjectHead.mockResolvedValue(bytes);
+
+      await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
+        code: "manual_proof_file_content_invalid",
+        message: expect.stringMatching(/PDF, JPG, JPEG, PNG, WEBP.*screenshot/),
+      });
+
+      const proofs = await tx
+        .select({ id: financeManualPaymentProofs.id })
+        .from(financeManualPaymentProofs)
+        .where(eq(financeManualPaymentProofs.paymentId, paymentId));
+      expect(proofs).toHaveLength(0);
+      expect(mockDeleteObject).not.toHaveBeenCalled();
+    });
+  });
+
+  it("refuses a replacement whose bytes are none of the accepted types", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const { rejectManualPaymentProof, reopenManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      const paymentId = await seedManualPayment(tx, fixture);
+      const proofId = (await submit(tx, fixture, paymentId, "bukti.jpg")).id;
+      await rejectManualPaymentProof(
+        fixture.institutionId,
+        fixture.reviewerUserId,
+        proofId,
+        "nominal tidak sesuai",
+        true,
+        tx as never,
+        NOW,
+      );
+      mockReadObjectHead.mockResolvedValue(new TextEncoder().encode("<html><body>"));
+
+      await expect(
+        reopenManualPaymentProof(
+          {
+            proofId,
+            submittedByUserId: fixture.userId,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+            originalFileName: "second.jpg",
+          },
+          tx as never,
+          NOW,
+        ),
+      ).rejects.toMatchObject({ code: "manual_proof_file_content_invalid" });
+
+      const [proofAfter] = await tx
+        .select({
+          status: financeManualPaymentProofs.status,
+          r2Key: financeManualPaymentProofs.r2Key,
+        })
+        .from(financeManualPaymentProofs)
+        .where(eq(financeManualPaymentProofs.id, proofId));
+      expect(proofAfter).toEqual({
+        status: "rejected",
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+      });
     });
   });
 

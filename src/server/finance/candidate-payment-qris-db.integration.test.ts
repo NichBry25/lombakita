@@ -53,6 +53,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
   headObject: mockHeadObject,
   deleteObject: mockDeleteObject,
   isR2Available: mockIsR2Available,
