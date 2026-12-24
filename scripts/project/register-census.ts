@@ -966,9 +966,8 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
     direction: "exact",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
-      "LOWERED FROM 35 TO 16 ON 2026-12-24, BY WITHDRAWAL AND DISCHARGE: 19 anchorless ids " +
-      "were marked withdrawn or finished and left the live population, read off the gate's own " +
-      "measured count. " +
+      "LOWERED FROM 35 TO 16 ON 2026-12-24, BY WITHDRAWAL: 19 anchorless ids were marked " +
+      "withdrawn and left the live population, read off the gate's own measured count. " +
       "LOWERED FROM 47 TO 35 ON 2026-12-23, BY DISCHARGE: 12 anchorless ids were marked " +
       "finished and swept to the archive, read off the gate's own measured count. " +
       "LOWERED FROM 48 TO 47 ON 2026-09-19, BY DISCHARGE, the same direction as the 50→48 move " +
@@ -1030,8 +1029,8 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
       "POPULATION ON ITS OWN, and that is a property of the register rather than a gap here: ids " +
       "anchored `→ Step 7.7.` carry a step and no block, which no predicate classifies, so the " +
       "live total decomposes into this count plus the anchorless ratchet plus that unclassified " +
-      "remainder. A WITHDRAWN ENTRY COUNTS HERE exactly as a discharged one does, because it " +
-      "keeps its anchor line — which is why the literal is READ OFF THE GATE'S OWN " +
+      "remainder. A WITHDRAWN ENTRY LEAVES THIS COUNT exactly as a discharged one does, because both " +
+      "marks take an item out of the live set — which is why the literal is READ OFF THE GATE'S OWN " +
       "`raise the bound to N` and never computed from a close's filings, and why a raise is not " +
       "trusted until the floor has been PROVEN RED one below it, by the probe wherever the probe " +
       "can reach a verdict. THE DATED RECORD OF EVERY MOVE THIS BOUND HAS TAKEN IS DELIBERATELY " +
