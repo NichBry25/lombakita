@@ -243,6 +243,22 @@ describe("a DATABASE_URL the team registration mismatch count refuses", () => {
     ["without its postgres:// start", `user:${PLANTED_PASSWORD}@db.example.test:5432/lombakita`],
     ["with one slash", `postgres:/user:${PLANTED_PASSWORD}@db.example.test:5432/lombakita`],
     ["with no host", `postgres:///lombakita?password=${PLANTED_PASSWORD}`],
+    [
+      "with an @ and then a slash in the password",
+      `postgres://user:planted@${PLANTED_PASSWORD}/rest@db.example.test:5432/lombakita`,
+    ],
+    [
+      "with an @ and then a question mark in the password",
+      `postgres://user:planted@${PLANTED_PASSWORD}?rest@db.example.test:5432/lombakita`,
+    ],
+    [
+      "with an @ and then a hash in the password",
+      `postgres://user:planted@${PLANTED_PASSWORD}#rest@db.example.test:5432/lombakita`,
+    ],
+    [
+      "with its user part percent-encoded into the host",
+      `postgres://user%3A${PLANTED_PASSWORD}%40db.example.test:5432/lombakita`,
+    ],
   ])("%s", async (_, databaseUrl) => {
     const run = promisify(execFile)(
       "npm",
