@@ -95,6 +95,41 @@ describe("escapeCell", () => {
   });
 });
 
+describe("escapeCell formula guard", () => {
+  it("puts an apostrophe before a value that starts with =, @, a tab or a carriage return", () => {
+    expect(escapeCell("=1+1")).toBe("'=1+1");
+    expect(escapeCell("@SUM(A1)")).toBe("'@SUM(A1)");
+    expect(escapeCell("\t=1+1")).toBe("'\t=1+1");
+    expect(escapeCell("\r=1+1")).toBe('"\'\r=1+1"');
+    expect(escapeCell("=a,b")).toBe('"\'=a,b"');
+  });
+
+  it("puts an apostrophe before a + or - value that holds more than a number or phone", () => {
+    expect(escapeCell("+HYPERLINK(A1)")).toBe("'+HYPERLINK(A1)");
+    expect(escapeCell("-1+A1")).toBe("'-1+A1");
+    expect(escapeCell("+1\n2")).toBe('"\'+1\n2"');
+  });
+
+  it("leaves a + or - value of only digits, spaces, dots, brackets and signs as it is", () => {
+    expect(escapeCell("+62 812 3456 7890")).toBe("+62 812 3456 7890");
+    expect(escapeCell("+62 (812) 345.67-89")).toBe("+62 (812) 345.67-89");
+    expect(escapeCell("-5")).toBe("-5");
+  });
+
+  it("leaves a number, a boolean, a date and an empty value as they are", () => {
+    expect(escapeCell(-5)).toBe("-5");
+    expect(escapeCell(false)).toBe("false");
+    expect(escapeCell(new Date("2026-12-25T00:00:00.000Z"))).toBe("2026-12-25T00:00:00.000Z");
+    expect(escapeCell(null)).toBe("");
+    expect(escapeCell(undefined)).toBe("");
+  });
+
+  it("leaves a formula character that is not the first character as it is", () => {
+    expect(escapeCell("a=b")).toBe("a=b");
+    expect(escapeCell("Tim @ Uji")).toBe("Tim @ Uji");
+  });
+});
+
 // ─── exportRegistrantsAsCsv ───────────────────────────────────────────────────
 
 describe("exportRegistrantsAsCsv", () => {
@@ -163,6 +198,38 @@ describe("exportRegistrantsAsCsv", () => {
     // internal_notes must not appear in any column
     expect(lines[0]).not.toContain("internal_notes");
     expect(lines[1]).not.toContain("internal_notes");
+  });
+});
+
+describe("exportRegistrantsAsCsv formula guard", () => {
+  it("writes a planted formula name as text and keeps a +62 phone number as typed", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          {
+            registrationId: "reg_1",
+            registrationType: "team",
+            teamId: "team_1",
+            studentId: "user_1",
+            registrationStatus: "confirmed",
+            internalReviewStatus: "pending_review",
+            registeredAt: new Date("2025-01-01"),
+            teamName: "+62 812 3456 7890",
+            captainId: "user_1",
+            participantName: "=1+1,0",
+            participantUsername: "budi123",
+            participantEmail: "budi@example.com",
+            submissionRegistrationId: null,
+          },
+        ],
+      ],
+    });
+
+    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+
+    const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
+    expect(dataLine).toContain(`reg_1,team,+62 812 3456 7890,true,"'=1+1,0",budi@example.com,`);
   });
 });
 

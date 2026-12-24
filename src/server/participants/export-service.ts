@@ -51,10 +51,24 @@ export class ExportOwnershipError extends Error {
   }
 }
 
+const FORMULA_START = /^[=@\t\r]/;
+const SIGN_START = /^[+-]/;
+// A signed number or phone number stays as typed, so the file keeps its phone numbers usable.
+const NUMBER_OR_PHONE_ONLY = /^[0-9 .()+-]*$/;
+
+const startsAsFormula = (text: string): boolean => {
+  if (FORMULA_START.test(text)) return true;
+  return SIGN_START.test(text) && !NUMBER_OR_PHONE_ONLY.test(text);
+};
+
+// A spreadsheet runs a formula from a typed value; a leading apostrophe makes it read as text.
+const markFormulaAsText = (text: string): string => (startsAsFormula(text) ? `'${text}` : text);
+
 // Wrap a cell value in double-quotes when it contains a comma, double-quote, or newline.
 // Internal double-quotes are doubled. Null/undefined coerced to empty string.
 export const escapeCell = (val: string | number | boolean | null | undefined | Date): string => {
-  const str = val == null ? "" : val instanceof Date ? val.toISOString() : String(val);
+  const plain = val == null ? "" : val instanceof Date ? val.toISOString() : String(val);
+  const str = typeof val === "string" ? markFormulaAsText(plain) : plain;
   if (/[,"\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
