@@ -79,10 +79,13 @@ const TEAM_ERROR_COPY: Partial<Record<string, string>> = {
   invitation_already_pending: "Undangan untuk orang ini masih menunggu jawaban.",
   invitation_not_found: "Undangan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
   invitation_not_actionable: "Undangan ini sudah tidak aktif, jadi tidak dapat dibatalkan.",
+  member_owner_action_forbidden:
+    "Hanya pemilik institusi yang dapat menambah, mengubah, atau menghapus pemilik.",
+  invitation_owner_role_forbidden: "Hanya pemilik institusi yang dapat mengundang pemilik.",
   invitation_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik atau staf lain di institusi ini mengirim undangannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik lain di institusi ini mengirim undangannya, atau hubungi staf Lombakita lewat halaman Kontak.",
   member_role_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik atau staf lain di institusi ini mengubah perannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik lain di institusi ini mengubah perannya, atau hubungi staf Lombakita lewat halaman Kontak.",
 };
 
 const TEAM_FALLBACK: Record<RefusalAction, string> = {
@@ -131,6 +134,7 @@ type Props = {
   actorUserId: string;
   institutionName: string;
   logoUrl: string | null;
+  actorIsOwner: boolean;
 };
 
 export const InstitutionTeamShell = ({
@@ -138,7 +142,12 @@ export const InstitutionTeamShell = ({
   actorUserId,
   institutionName,
   logoUrl,
+  actorIsOwner,
 }: Props) => {
+  // The server refuses a non-owner any change to the owner role, so the page offers none.
+  const offeredRoles = actorIsOwner
+    ? ROLE_OPTIONS
+    : ROLE_OPTIONS.filter((role) => role !== "institution_owner");
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(true);
@@ -326,7 +335,8 @@ export const InstitutionTeamShell = ({
     const isSelf = member.userId === actorUserId;
     const isActing = pendingAction?.startsWith(`${member.membershipId}:`) ?? false;
     const isChangingRole = pendingAction?.startsWith(`${member.membershipId}:role:`) ?? false;
-    const otherRoles = ROLE_OPTIONS.filter((role) => role !== member.role);
+    const otherRoles = offeredRoles.filter((role) => role !== member.role);
+    const hasNoActions = isSelf || (member.role === "institution_owner" && !actorIsOwner);
 
     return {
       key: member.membershipId,
@@ -340,7 +350,7 @@ export const InstitutionTeamShell = ({
         email: member.email,
         role: getInstitutionRoleLabel(member.role),
         joinedAt: <LocalDate value={member.joinedAt} format="shortDate" />,
-        actions: isSelf ? null : (
+        actions: hasNoActions ? null : (
           <div className="table-actions">
             <MenuButton
               icon="edit"
@@ -453,7 +463,7 @@ export const InstitutionTeamShell = ({
             label="Peran"
             value={inviteRole}
             onChange={(value) => setInviteRole(value as MemberRole)}
-            options={ROLE_OPTIONS.map((role) => ({
+            options={offeredRoles.map((role) => ({
               value: role,
               label: getInstitutionRoleLabel(role),
             }))}

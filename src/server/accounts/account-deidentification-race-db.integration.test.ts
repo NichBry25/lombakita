@@ -86,6 +86,7 @@ import {
   createInstitutionInvitation,
 } from "@/server/institution-invitations/invitation-service";
 import { MemberError } from "@/server/institution-members/member-core";
+import { InstitutionInvitationError } from "@/server/institution-invitations/invitation-core";
 import { unsuspendUser } from "@/server/moderation/moderation-service";
 import { ModerationError } from "@/server/moderation/moderation-core";
 
@@ -717,7 +718,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
           { confirmUsername: ownerOneUsername, reason: "permintaan pemilik" },
           racerOne.db,
         ),
-        changeMemberRole(staff, slug, ownerTwoMembership, "institution_staff", racerTwo.db),
+        changeMemberRole(ownerOne, slug, ownerTwoMembership, "institution_staff", racerTwo.db),
       ]),
     );
 
@@ -727,9 +728,9 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       .map((result) => (result as PromiseRejectedResult).reason);
 
     // WHICH operation loses is a coin toss and the test does not pretend otherwise: the advisory lock
-    // orders the two, and either order leaves the other one looking at a single remaining owner. What
-    // is not a coin toss is that exactly one of them is refused, by the code it already had, and that
-    // the institution still has an owner afterwards.
+    // orders the two. A demotion that goes first leaves the deletion a single remaining owner, and a
+    // deletion that goes first leaves the demoter no longer an owner. What is not a coin toss is that
+    // exactly one of them is refused and that the institution still has an owner afterwards.
     expect(fulfilled.length).toBe(1);
     expect(rejected.length).toBe(1);
 
@@ -737,7 +738,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
 
     expect(
       (refusal instanceof DeidentificationError && refusal.code === "deidentify_last_owner") ||
-        (refusal instanceof MemberError && refusal.code === "last_owner_demotion_forbidden"),
+        (refusal instanceof MemberError && refusal.code === "member_owner_action_forbidden"),
       `the losing operation was refused for the wrong reason: ${String(refusal)}`,
     ).toBe(true);
 
@@ -1301,6 +1302,157 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       expect(membership?.membership_role).toBe("institution_staff");
     }
   }, 120_000);
+
+  // ---------------------------------------------------------------------------------------------
+  // An owner who is moved to staff while their own action on the owner role waits for the lock.
+  // Every action below passes the unlocked gates while its actor is still an owner.
+
+  // The first operation is queued on the ownership lock before the second is launched, so the lock,
+  // which is handed out in arrival order, lets the first commit first. Both are shown parked on it.
+  const queueOnOwnerMembershipLock = async (
+    institutionId: string,
+    launchFirst: () => Promise<unknown>,
+    launchSecond: () => Promise<unknown>,
+  ): Promise<PromiseSettledResult<unknown>[]> => {
+    const barrierPid = await backendPidOf(barrier);
+    const firstPid = await backendPidOf(racerOne);
+    r2.deleted = [];
+
+    return parkOnOwnerMembershipLock(institutionId, async () => {
+      const first = launchFirst();
+      first.catch(() => {});
+      await chainsOnceParked([firstPid], barrierPid);
+
+      return Promise.allSettled([first, launchSecond()]);
+    });
+  };
+
+  const plantTwoOwnerWorkspace = async (label: string, suffix: string) => {
+    const ownerA = await plantRaceHost(`${label}a`, suffix);
+    const ownerB = await plantRaceHost(`${label}b`, suffix);
+    const workspace = await plantRaceWorkspace(label, suffix);
+    const ownerAMembership = await plantRaceMembership(
+      workspace.id,
+      ownerA.id,
+      "institution_owner",
+    );
+    await plantRaceMembership(workspace.id, ownerB.id, "institution_owner");
+
+    return { ownerA, ownerB, workspace, ownerAMembership };
+  };
+
+  const moveOwnerAToStaff = (
+    seeded: Awaited<ReturnType<typeof plantTwoOwnerWorkspace>>,
+    connection: Connection,
+  ) =>
+    changeMemberRole(
+      seeded.ownerB.id,
+      seeded.workspace.slug,
+      seeded.ownerAMembership,
+      "institution_staff",
+      connection.db,
+    );
+
+  const expectOwnerActionRefusal = (result: PromiseSettledResult<unknown> | undefined) => {
+    expect(result?.status).toBe("rejected");
+
+    const refusal = (result as PromiseRejectedResult).reason;
+
+    expect(refusal).toBeInstanceOf(MemberError);
+    expect((refusal as MemberError).code).toBe("member_owner_action_forbidden");
+    expect((refusal as MemberError).httpStatus).toBe(403);
+  };
+
+  it("refuses a promotion to owner that waits while its actor is moved to staff", async () => {
+    const suffix = newRaceSuffix();
+    const seeded = await plantTwoOwnerWorkspace("qp", suffix);
+    const { ownerA, workspace } = seeded;
+    const staff = await plantRaceHost("qpstf", suffix);
+    const staffMembership = await plantRaceMembership(workspace.id, staff.id, "institution_staff");
+
+    const [demotion, promotion] = await queueOnOwnerMembershipLock(
+      workspace.id,
+      () => moveOwnerAToStaff(seeded, racerOne),
+      () =>
+        changeMemberRole(
+          ownerA.id,
+          workspace.slug,
+          staffMembership,
+          "institution_owner",
+          racerTwo.db,
+        ),
+    );
+
+    const stored = await readMembershipOf(workspace.id, staff.id);
+
+    expect(stored?.membership_role).toBe("institution_staff");
+    expect(demotion?.status).toBe("fulfilled");
+    expectOwnerActionRefusal(promotion);
+  }, 60_000);
+
+  it("refuses a removal of an owner that waits while its actor is moved to staff", async () => {
+    const suffix = newRaceSuffix();
+    const seeded = await plantTwoOwnerWorkspace("qr", suffix);
+    const { ownerA, workspace } = seeded;
+    const ownerC = await plantRaceHost("qrc", suffix);
+    const ownerCMembership = await plantRaceMembership(
+      workspace.id,
+      ownerC.id,
+      "institution_owner",
+    );
+
+    const [demotion, removal] = await queueOnOwnerMembershipLock(
+      workspace.id,
+      () => moveOwnerAToStaff(seeded, racerOne),
+      () => removeMember(ownerA.id, workspace.slug, ownerCMembership, racerTwo.db),
+    );
+
+    const stored = await readMembershipOf(workspace.id, ownerC.id);
+
+    expect(stored).toEqual({ status: "active", membership_role: "institution_owner" });
+    expect(demotion?.status).toBe("fulfilled");
+    expectOwnerActionRefusal(removal);
+  }, 60_000);
+
+  it("refuses the accept of an owner invitation that waits while its sender is moved to staff", async () => {
+    const suffix = newRaceSuffix();
+    const seeded = await plantTwoOwnerWorkspace("qi", suffix);
+    const { ownerA, workspace } = seeded;
+    const invitee = await plantRaceHost("qinv", suffix);
+    const invitation = await createInstitutionInvitation(
+      ownerA.id,
+      workspace.slug,
+      { invitedIdentifier: invitee.username, invitedRole: "institution_owner" },
+      control.db,
+    );
+
+    const [demotion, accept] = await queueOnOwnerMembershipLock(
+      workspace.id,
+      () => moveOwnerAToStaff(seeded, racerOne),
+      () =>
+        acceptInstitutionInvitationForUser(
+          invitation.id,
+          invitee.id,
+          ["candidate", "recruiter"],
+          racerTwo.db,
+        ),
+    );
+
+    expect(await readMembershipOf(workspace.id, invitee.id)).toBeUndefined();
+
+    const [stored] = await control.sql<{ status: string }[]>`
+      select status from institution_invitations where id = ${invitation.id}`;
+
+    expect(stored!.status).toBe("pending");
+    expect(demotion?.status).toBe("fulfilled");
+    expect(accept?.status).toBe("rejected");
+
+    const refusal = (accept as PromiseRejectedResult).reason;
+
+    expect(refusal).toBeInstanceOf(InstitutionInvitationError);
+    expect((refusal as InstitutionInvitationError).code).toBe("invitation_inviter_not_owner");
+    expect((refusal as InstitutionInvitationError).httpStatus).toBe(403);
+  }, 60_000);
 
   /**
    * THE COMMIT PARKS ON A TEAM REQUEST'S ROW, and a file that lands while it waits is the captain's,

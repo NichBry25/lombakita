@@ -13,6 +13,7 @@ import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { MemberError, type MemberRecord } from "@/server/institution-members/member-core";
+import { isActingOwner } from "@/server/institution-members/active-owner";
 import {
   holdsLivePlaceInInstitution,
   lockInstitutionCompetitionsForPlaceCheck,
@@ -258,6 +259,23 @@ const assertRoleGrantNotByRemovedHost = async (
   );
 };
 
+// Only an owner gives, changes or removes the owner role. Read under lockInstitutionOwnership, so an
+// owner demoted while this call waited for the lock is refused.
+// Throws MemberError 403 member_owner_action_forbidden.
+const assertActorIsActingOwner = async (
+  tx: TransactionClient,
+  actorUserId: string,
+  institutionId: string,
+): Promise<void> => {
+  const actingOwner = await isActingOwner(tx, actorUserId, institutionId);
+  if (actingOwner) return;
+  throw new MemberError(
+    "member_owner_action_forbidden",
+    403,
+    "Only an owner can give, change or remove the owner role",
+  );
+};
+
 export const changeMemberRole = async (
   actorUserId: string,
   institutionSlug: string,
@@ -300,6 +318,10 @@ export const changeMemberRole = async (
 
     if (target.userId === actorUserId) {
       throw new MemberError("member_self_action", 403, "Cannot change your own membership role");
+    }
+
+    if (target.role === "institution_owner" || newRole === "institution_owner") {
+      await assertActorIsActingOwner(tx, actorUserId, institutionId);
     }
 
     if (target.role === newRole) {
@@ -394,6 +416,8 @@ export const removeMember = async (
     }
 
     if (target.role === "institution_owner") {
+      await assertActorIsActingOwner(tx, actorUserId, institutionId);
+
       const owners = await countActiveOwners(tx, institutionId);
 
       if (owners <= 1) {

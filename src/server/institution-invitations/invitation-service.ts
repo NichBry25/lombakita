@@ -17,6 +17,7 @@ import {
   lockInstitutionCompetitionsForPlaceCheck,
 } from "@/server/institution-members/live-place";
 import { lockInstitutionOwnership } from "@/server/institution-members/owner-membership-lock";
+import { isActingOwner } from "@/server/institution-members/active-owner";
 import {
   buildInvitationExpiresAt,
   generateRawToken,
@@ -108,6 +109,45 @@ const assertInvitationNotFromRemovedHost = async (
   );
 };
 
+// Only an owner invites an owner.
+// Throws InstitutionInvitationError 403 invitation_owner_role_forbidden.
+const assertOwnerInvitationByActingOwner = async (
+  actorUserId: string,
+  institutionId: string,
+  invitedRole: InvitationCreateInput["invitedRole"],
+  db: Database,
+): Promise<void> => {
+  if (invitedRole !== "institution_owner") return;
+  const actingOwner = await isActingOwner(db, actorUserId, institutionId);
+  if (actingOwner) return;
+  throw new InstitutionInvitationError(
+    "invitation_owner_role_forbidden",
+    403,
+    "Only an owner can invite an owner",
+  );
+};
+
+// An owner invitation is taken only while the account that sent it is an owner who can act, so one
+// whose sender is staff, or an owner since demoted, removed or suspended, gives no role. One with no
+// stored inviter is refused too.
+// Throws InstitutionInvitationError 403 invitation_inviter_not_owner.
+const assertOwnerInvitationFromActingOwner = async (
+  invitedRole: InvitationCreateInput["invitedRole"],
+  inviterUserId: string | null,
+  institutionId: string,
+  db: Database,
+): Promise<void> => {
+  if (invitedRole !== "institution_owner") return;
+  const actingOwner =
+    inviterUserId !== null && (await isActingOwner(db, inviterUserId, institutionId));
+  if (actingOwner) return;
+  throw new InstitutionInvitationError(
+    "invitation_inviter_not_owner",
+    403,
+    "The account that sent this owner invitation is not an owner of the institution",
+  );
+};
+
 export const createInstitutionInvitation = async (
   userId: string,
   institutionSlug: string,
@@ -118,6 +158,7 @@ export const createInstitutionInvitation = async (
   const { institutionId } = await requireAdminInstitution(userId, institutionSlug, db);
 
   await assertInvitationNotByRemovedHost(userId, input.invitedRole, db);
+  await assertOwnerInvitationByActingOwner(userId, institutionId, input.invitedRole, db);
 
   // Classify the identifier (username or email) and resolve the recipient. This is the
   // shared resolver (extends DEC-0082); the service never builds its own.
@@ -417,6 +458,12 @@ export const acceptInstitutionInvitationForUser = async (
     await assertInvitationNotFromRemovedHost(
       invitation.invitedRole,
       invitation.invitedByUserId,
+      tx,
+    );
+    await assertOwnerInvitationFromActingOwner(
+      invitation.invitedRole,
+      invitation.invitedByUserId,
+      invitation.institutionId,
       tx,
     );
 

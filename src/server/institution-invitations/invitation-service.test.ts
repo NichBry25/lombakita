@@ -16,6 +16,9 @@ vi.mock("@/server/async/enqueue", () => ({ enqueueInstitutionInvitationDispatch 
 vi.mock("@/server/host-trust/publish-trust", () => ({
   isHostTrustRemoved: vi.fn(async () => false),
 }));
+vi.mock("@/server/institution-members/active-owner", () => ({
+  isActingOwner: vi.fn(async () => true),
+}));
 
 // The live-place read and its locks run against a real database in
 // host-promotion-refusal-db.integration.test.ts. Here they are the seam this file drives.
