@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireSelfServicePage } from "@/server/auth/page-guard";
 import {
   listSavedCompetitionNames,
@@ -8,16 +7,13 @@ import {
 import { SavedControls } from "./saved-controls";
 import { hasSavedFilters, readSavedFilters, savedHref } from "./saved-filters";
 import { TablePaging } from "@/components/dashboard/table-parts";
-import { EmptyState, Icon, PageHeader } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
+import { SavedCard } from "@/components/competitions/saved-card";
+import { EmptyState, PageHeader } from "@/components/ui";
 import { parsePageParam } from "@/lib/pagination/page-param";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { PAGE_KEY, keptAddressValues, type PagingAddress } from "@/lib/pagination/paging-address";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
-import {
-  getCompetitionPhaseBadgeStatus,
-  getCompetitionPhaseLabel,
-} from "@/lib/competitions/competition-phase";
+import { logoUrlOf, resolveLogoUrls } from "@/server/institution-workspace/institution-logo-urls";
 
 export default async function SavedCompetitionsPage({
   searchParams,
@@ -53,6 +49,7 @@ export default async function SavedCompetitionsPage({
   const hasAnySaved = names.titles.length > 0;
   const firstIndex = (result.meta.page - 1) * result.meta.limit;
   const now = new Date();
+  const logoUrls = await resolveLogoUrls(result.data.map((item) => item.institutionLogoR2Key));
 
   return (
     <main className="page-shell app-page saved-page">
@@ -82,46 +79,12 @@ export default async function SavedCompetitionsPage({
       ) : (
         <ul className="saved-grid">
           {result.data.map((item) => (
-            <li
+            <SavedCard
               key={item.competitionId}
-              className="saved-card"
-              data-unavailable={item.savedStatus === "unavailable" ? "true" : undefined}
-            >
-              <span className="saved-card-icon" aria-hidden="true">
-                <Icon name="bookmark" size="md" />
-              </span>
-              <div className="record-row-main">
-                <Link
-                  href={`/competitions/${item.institutionSlug}/${item.slug}`}
-                  className="record-row-title"
-                >
-                  {item.title}
-                </Link>
-                <p className="record-meta">{item.institutionName}</p>
-                {item.registrationEndAt ? (
-                  <p className="record-meta">
-                    Batas pendaftaran:{" "}
-                    <LocalDate value={item.registrationEndAt} format="shortDate" />
-                    {item.registrationEndAt.getTime() < now.getTime() ? (
-                      <>
-                        {" "}
-                        <span
-                          className="status-badge"
-                          data-status={getCompetitionPhaseBadgeStatus("registration_closed")}
-                        >
-                          {getCompetitionPhaseLabel("registration_closed")}
-                        </span>
-                      </>
-                    ) : null}
-                  </p>
-                ) : null}
-                {item.savedStatus === "unavailable" ? (
-                  <p className="record-note record-note-error">
-                    Lomba ini tidak lagi tersedia untuk pendaftaran.
-                  </p>
-                ) : null}
-              </div>
-            </li>
+              item={item}
+              logoUrl={logoUrlOf(logoUrls, item.institutionLogoR2Key)}
+              now={now}
+            />
           ))}
         </ul>
       )}

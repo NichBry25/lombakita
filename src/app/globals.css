@@ -708,10 +708,6 @@ a.ui-card:active {
   background: var(--color-link-card-pressed);
 }
 
-.saved-card:has(.record-row-title:active) {
-  background: var(--color-link-card-pressed);
-}
-
 .ui-link-card:has(.ui-link-card-title:focus-visible) {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
@@ -7715,8 +7711,7 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
-.candidate-summary-icon,
-.saved-card-icon {
+.candidate-summary-icon {
   display: inline-grid;
   width: var(--touch-target);
   height: var(--touch-target);
@@ -14963,32 +14958,6 @@ form.competition-edit-form {
   min-width: 0;
   justify-items: start;
   gap: var(--space-1);
-}
-
-/* The title link covers the whole card, and any other control in the card sits above that layer. */
-.saved-card {
-  position: relative;
-}
-
-.saved-card .record-row-title::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.saved-card .record-row-title:focus-visible {
-  outline: none;
-}
-
-.saved-card:has(.record-row-title:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-color);
-  outline-offset: var(--focus-offset);
-}
-
-.saved-card :is(a, button):not(.record-row-title) {
-  position: relative;
-  z-index: var(--z-content);
 }
 
 .saved-card-title {

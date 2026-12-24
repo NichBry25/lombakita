@@ -9,11 +9,13 @@ const {
   mockListSavedCompetitions,
   mockListSavedCompetitionNames,
   mockRedirect,
+  mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
   mockRequireSelfServicePage: vi.fn(),
   mockListSavedCompetitions: vi.fn(),
   mockListSavedCompetitionNames: vi.fn(),
   mockRedirect: vi.fn(),
+  mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
 // Render a real <a> so renderToStaticMarkup does not need a router context.
@@ -37,6 +39,9 @@ vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSavedCompetitions,
   listSavedCompetitionNames: mockListSavedCompetitionNames,
   SAVED_PAGE_SIZE: 20,
+}));
+vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
+  resolveInstitutionMediaUrl: mockResolveInstitutionMediaUrl,
 }));
 vi.mock("./saved-controls", () => ({
   SavedControls: () => null,
@@ -83,6 +88,32 @@ describe("the saved list page", () => {
     expect(html).not.toContain(formatWib(closesAt, "longDate"));
   });
 
+  it("shows each competition as the shared saved card, with its logo and its days left", async () => {
+    mockResolveInstitutionMediaUrl.mockResolvedValue("https://logo.test/acme.png");
+    mockRequireSelfServicePage.mockResolvedValue({ user: { id: "user_1" } });
+    mockListSavedCompetitions.mockResolvedValue({
+      data: [
+        {
+          ...savedItemOf(new Date(Date.now() + 5 * DAY_MS)),
+          institutionLogoR2Key: "logos/acme.png",
+        },
+      ],
+      meta: { total: 1, page: 1, limit: 20, totalPages: 1 },
+    });
+    mockListSavedCompetitionNames.mockResolvedValue({ titles: ["Lomba Uji"], organizers: [] });
+
+    const html = renderToStaticMarkup(
+      await SavedCompetitionsPage({ searchParams: Promise.resolve({}) }),
+    );
+
+    expect(mockResolveInstitutionMediaUrl).toHaveBeenCalledWith("logos/acme.png");
+    expect(html).toContain('class="ui-card saved-card saved-card-link"');
+    expect(html).toContain('src="https://logo.test/acme.png"');
+    expect(html).toContain('<span class="saved-card-title">Lomba Uji</span>');
+    expect(html).toContain("saved-card-countdown");
+    expect(html).not.toContain("saved-card-icon");
+  });
+
   it("marks a passed registration close with the closed badge", async () => {
     const html = await renderSavedPageWith(new Date(Date.now() - DAY_MS));
 
@@ -100,6 +131,7 @@ describe("the saved list page", () => {
     const html = await renderSavedPageWith(null);
 
     expect(html).not.toContain("Pendaftaran ditutup");
+    expect(html).toContain("Tanpa tenggat aktif");
     expect(html).not.toContain("Batas pendaftaran");
   });
 
