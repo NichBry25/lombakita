@@ -742,12 +742,12 @@ export const InstitutionCompetitionDetailShell = ({
             Cabang lomba
           </h2>
           {isCancelled ? (
-            <p className="feedback" data-tone="error">
+            <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
               ) ?? "Lomba dibatalkan."}
-            </p>
+            </Feedback>
           ) : null}
           {cabang.map((card) => (
             <CabangDashboardCard
@@ -764,12 +764,12 @@ export const InstitutionCompetitionDetailShell = ({
       {cabang.length === 1 ? (
         <>
           {isCancelled ? (
-            <p className="feedback" data-tone="error">
+            <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
               ) ?? "Lomba dibatalkan."}
-            </p>
+            </Feedback>
           ) : null}
           <CabangDashboardCard
             card={cabang[0]!}
@@ -796,12 +796,12 @@ export const InstitutionCompetitionDetailShell = ({
             Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.
           </p>
           {isCancelled ? (
-            <p className="feedback" data-tone="error">
+            <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
               ) ?? "Lomba dibatalkan."}
-            </p>
+            </Feedback>
           ) : null}
           {participation.canCancel || participation.canConfirmProceed ? (
             <div className="record-actions">

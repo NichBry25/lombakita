@@ -73,9 +73,9 @@ export default async function CompetitionRegistrationPage(props: {
           description="Akun kandidat yang terverifikasi diperlukan untuk memulai pendaftaran lomba."
           backHref={detailPath}
         />
-        <p className="feedback" data-tone="warning">
+        <Feedback tone="warning">
           Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk mendaftar ke lomba ini.
-        </p>
+        </Feedback>
       </main>
     );
   }

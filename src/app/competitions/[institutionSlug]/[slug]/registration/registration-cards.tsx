@@ -223,10 +223,10 @@ export function RegistrationAdvisories({ state }: { state: RegistrationCardsStat
   return (
     <>
       {state.paidRegistrationUnavailable && (
-        <div role="alert" className="feedback" data-tone="warning">
+        <Feedback tone="warning">
           Lomba ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran. Anda belum
           dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.
-        </div>
+        </Feedback>
       )}
 
       {state.ctaState === "open" && hasMinimum ? (

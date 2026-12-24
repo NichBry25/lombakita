@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
-import { Button, FormInput, FormLabel, usePageTransition } from "@/components/ui";
+import { Button, Feedback, FormInput, FormLabel, usePageTransition } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   describeMfaLockout,
@@ -130,9 +130,9 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
       </header>
 
       {locked ? (
-        <div className="feedback" data-tone="error" role="alert">
+        <Feedback tone="error">
           <p>{describeMfaLockout(lockoutSeconds)}</p>
-        </div>
+        </Feedback>
       ) : null}
 
       {mode === "totp" ? (
