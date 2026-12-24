@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/user-profile/cv-import-service");
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   profileCertifications,
@@ -205,18 +205,38 @@ const isSameCertification = (
   return kept.issueDate.getTime() === fromCv.issueDate.getTime();
 };
 
-// Each kept certification stands for at most one of the CV.
+const hasSameIssueDate = (kept: CertificationIdentity, fromCv: CertificationIdentity): boolean =>
+  kept.issueDate?.getTime() === fromCv.issueDate?.getTime();
+
+// Removes the first kept certification that matches from the list, and says whether there was one.
+const takeFirstMatch = (
+  kept: CertificationIdentity[],
+  isMatch: (held: CertificationIdentity) => boolean,
+): boolean => {
+  const match = kept.findIndex(isMatch);
+  if (match === -1) return false;
+  kept.splice(match, 1);
+  return true;
+};
+
+// Each kept certification stands for at most one of the CV. All matches of the same issue date are
+// taken first, so an empty date never takes the place of an equal one.
 const certificationsNotAlreadyKept = (
   kept: CertificationIdentity[],
   fromCv: CertificationInput[],
 ): CertificationInput[] => {
   const unmatched = [...kept];
-  return fromCv.filter((certification) => {
-    const match = unmatched.findIndex((held) => isSameCertification(held, certification));
-    if (match === -1) return true;
-    unmatched.splice(match, 1);
-    return false;
-  });
+  const withoutSameDate = fromCv.filter(
+    (certification) =>
+      !takeFirstMatch(
+        unmatched,
+        (held) => hasSameIssueDate(held, certification) && isSameCertification(held, certification),
+      ),
+  );
+  return withoutSameDate.filter(
+    (certification) =>
+      !takeFirstMatch(unmatched, (held) => isSameCertification(held, certification)),
+  );
 };
 
 // A certification that holds an uploaded file is never changed or deleted. The others are deleted,
@@ -230,6 +250,8 @@ const replaceCertificationsWithoutFile = async (
   await tx
     .delete(profileCertifications)
     .where(and(eq(profileCertifications.userId, userId), isNull(profileCertifications.fileR2Key)));
+  // Ordered so that the same stored list always matches the same way. An empty issuer or date comes
+  // last, so a CV entry that fits several takes one that says more.
   const kept = await tx
     .select({
       name: profileCertifications.name,
@@ -237,7 +259,8 @@ const replaceCertificationsWithoutFile = async (
       issueDate: profileCertifications.issueDate,
     })
     .from(profileCertifications)
-    .where(eq(profileCertifications.userId, userId));
+    .where(eq(profileCertifications.userId, userId))
+    .orderBy(asc(profileCertifications.issuer), asc(profileCertifications.issueDate));
   const added = certificationsNotAlreadyKept(kept, certifications);
   if (added.length === 0) return;
   if (kept.length + added.length > MAX_ENTRIES_PER_COLLECTION) {

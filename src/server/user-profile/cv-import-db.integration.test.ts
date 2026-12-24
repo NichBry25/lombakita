@@ -436,6 +436,77 @@ describe.skipIf(skipWithoutDatabase)("importCvSections and stored certifications
     });
   });
 
+  const storedDatesAndIssuersOf = async (tx: Database, userId: string) => {
+    const rows = await storedCertificationsOf(tx, userId);
+    return rows
+      .map((row) => `${row.issueDate?.toISOString().slice(0, 10) ?? "-"} ${row.issuer ?? "-"}`)
+      .sort();
+  };
+
+  // Stores one kept certification at a time, so the database returns them in the given order.
+  const storeKeptInOrder = async (
+    tx: Database,
+    userId: string,
+    overridesInOrder: Partial<StoredCertification>[],
+  ) => {
+    for (const overrides of overridesInOrder) {
+      const row = certificationWithFile(userId, "TOEFL", overrides);
+      await tx.insert(schema.profileCertifications).values(row);
+    }
+  };
+
+  const UNDATED = {};
+  const OF_2021 = { issueDate: new Date("2021-05-01T00:00:00.000Z") };
+
+  it.each([
+    ["the undated one first", [UNDATED, OF_2021]],
+    ["the dated one first", [OF_2021, UNDATED]],
+  ])("matches the kept one of the same date before an undated one, %s", async (_order, kept) => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await storeKeptInOrder(tx, userId, kept);
+
+      await importCvSections(
+        userId,
+        {
+          certifications: [
+            { name: "TOEFL", issueDate: "2021-05-01" },
+            { name: "TOEFL", issueDate: "2024-05-01" },
+          ],
+        },
+        tx,
+      );
+
+      expect(await storedDatesAndIssuersOf(tx, userId)).toEqual(["- -", "2021-05-01 -"]);
+    });
+  });
+
+  const WITHOUT_ISSUER = {};
+  const FROM_ETS = { issuer: "ETS" };
+
+  it.each([
+    ["the one without an issuer first", [WITHOUT_ISSUER, FROM_ETS]],
+    ["the one with an issuer first", [FROM_ETS, WITHOUT_ISSUER]],
+  ])("matches the same way in any stored order of issuers, %s", async (_order, kept) => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await storeKeptInOrder(tx, userId, kept);
+
+      await importCvSections(
+        userId,
+        {
+          certifications: [
+            { name: "TOEFL", issuer: "ETS" },
+            { name: "TOEFL", issuer: "Lembaga Lain" },
+          ],
+        },
+        tx,
+      );
+
+      expect(await storedDatesAndIssuersOf(tx, userId)).toEqual(["- -", "- ETS"]);
+    });
+  });
+
   it("saves the bio and the experiences when the only certification matches a kept one", async () => {
     await inRollback(async (tx) => {
       const userId = await createAccount(tx);
