@@ -29,6 +29,33 @@ export const REQUIRED_DOCUMENTS_BY_TYPE: Record<InstitutionType, readonly string
 export const getRequiredDocumentsForType = (type: InstitutionType): readonly string[] =>
   REQUIRED_DOCUMENTS_BY_TYPE[type];
 
+const CONTENT_TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
+  ["pdf", "application/pdf"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["png", "image/png"],
+  ["webp", "image/webp"],
+]);
+
+const ALLOWED_VERIFICATION_CONTENT_TYPES: ReadonlySet<string> = new Set(
+  CONTENT_TYPE_BY_EXTENSION.values(),
+);
+
+export const VERIFICATION_FILE_ACCEPT_ATTRIBUTE = Array.from(CONTENT_TYPE_BY_EXTENSION.keys())
+  .map((extension) => `.${extension}`)
+  .join(",");
+
+export const isAllowedVerificationContentType = (contentType: string): boolean =>
+  ALLOWED_VERIFICATION_CONTENT_TYPES.has(contentType);
+
+// A browser reports no type for a file it does not know, so the name answers then.
+export const verificationContentTypeOf = (file: { name: string; type: string }): string => {
+  if (file.type) return file.type;
+  const dot = file.name.lastIndexOf(".");
+  const extension = dot < 0 ? "" : file.name.slice(dot + 1).toLowerCase();
+  return CONTENT_TYPE_BY_EXTENSION.get(extension) ?? "application/octet-stream";
+};
+
 // Returns the set of document types missing from the submitted list.
 // An empty set means all required documents are present.
 export const getMissingDocuments = (

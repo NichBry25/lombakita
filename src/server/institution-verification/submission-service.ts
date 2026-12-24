@@ -34,7 +34,12 @@ import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { assertOperatorHasNoInstitutionRelationship } from "@/server/institution-verification/operator-institution-conflict";
 import { isR2Available, generatePresignedPutUrl } from "@/server/storage/r2.client";
 import { logger } from "@/lib/logger";
-import { deriveEmailDomainFlag, getMissingDocuments } from "./verification-requirements";
+import {
+  deriveEmailDomainFlag,
+  getMissingDocuments,
+  getRequiredDocumentsForType,
+  isAllowedVerificationContentType,
+} from "./verification-requirements";
 import { enqueueTickNoticeAfterCommit } from "./name-check-service";
 
 assertServerOnly("server/institution-verification/submission-service");
@@ -355,6 +360,40 @@ const writeApprovedTick = async (
   }
 };
 
+// Each document must be one the institution's type requires, sent once, in an allowed file type.
+const assertSubmittedDocumentsAllowed = (
+  institutionType: InstitutionType,
+  documents: DocumentInput[],
+): void => {
+  const requiredTypes = getRequiredDocumentsForType(institutionType);
+  const seenTypes = new Set<string>();
+
+  for (const { documentType, contentType } of documents) {
+    if (!requiredTypes.includes(documentType)) {
+      throw new SubmissionError(
+        "verification_document_type_not_required",
+        422,
+        "A document type that this institution does not need was sent",
+      );
+    }
+    if (seenTypes.has(documentType)) {
+      throw new SubmissionError(
+        "verification_document_type_repeated",
+        422,
+        "A document type was sent more than once",
+      );
+    }
+    if (!isAllowedVerificationContentType(contentType)) {
+      throw new SubmissionError(
+        "verification_document_file_type_not_allowed",
+        422,
+        "Documents must be PDF, JPEG, PNG or WebP files",
+      );
+    }
+    seenTypes.add(documentType);
+  }
+};
+
 // Submits a document verification request for a full institution. Verification is credibility-only:
 // it does not gate publishing (that gates on host trust), it does
 // not change an institution's reach, and it never changes an institution's type — the type is fixed
@@ -426,6 +465,8 @@ export const createVerificationSubmission = async (
       { missingDocuments: missingDocs },
     );
   }
+
+  assertSubmittedDocumentsAllowed(institutionType, documents);
 
   const emailDomainFlag = await deriveSubmitterEmailDomainFlag(institutionType, actorUserId, db);
 

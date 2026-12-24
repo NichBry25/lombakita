@@ -23,7 +23,7 @@ import {
   type DocumentInput,
 } from "./submission-service";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
-import { isR2Available } from "@/server/storage/r2.client";
+import { generatePresignedPutUrl, isR2Available } from "@/server/storage/r2.client";
 
 // ─── DB mock helpers ──────────────────────────────────────────────────────────
 
@@ -217,6 +217,59 @@ describe("createVerificationSubmission", () => {
     const details = (err as SubmissionError).details;
     expect((details as { missingDocuments: string[] }).missingDocuments).toContain("npwp");
   });
+
+  const [npwp, nib] = companyDocs;
+
+  it.each([
+    [
+      "a type the institution does not need",
+      [npwp!, nib!, { ...nib!, documentType: "ktp" }],
+      "verification_document_type_not_required",
+    ],
+    ["a type sent twice", [npwp!, nib!, nib!], "verification_document_type_repeated"],
+    [
+      "a file type that is not allowed",
+      [npwp!, { ...nib!, contentType: "image/heic" }],
+      "verification_document_file_type_not_allowed",
+    ],
+    [
+      "a file with no known type",
+      [npwp!, { ...nib!, contentType: "application/octet-stream" }],
+      "verification_document_file_type_not_allowed",
+    ],
+  ])("refuses %s, with nothing stored or signed", async (_label, documents, code) => {
+    vi.mocked(generatePresignedPutUrl).mockClear();
+    const insertedValues: Record<string, unknown>[] = [];
+    const db = createDbMock({
+      selects: [[ownerRow], [lockedRow], []],
+      inserts: [[submissionRow], [], [], []],
+      onInsertValues: (values) => insertedValues.push(values),
+    });
+
+    const err = await catchAsync(() =>
+      createVerificationSubmission("alice", documents, "user_1", db),
+    );
+
+    expect((err as SubmissionError | null)?.code).toBe(code);
+    expect((err as SubmissionError).status).toBe(422);
+    expect(insertedValues).toEqual([]);
+    expect(generatePresignedPutUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(["application/pdf", "image/jpeg", "image/png", "image/webp"])(
+    "accepts documents of type %s",
+    async (contentType) => {
+      const db = createDbMock({
+        selects: [[ownerRow], [lockedRow], []],
+        inserts: [[submissionRow], [], []],
+      });
+      const documents = companyDocs.map((document) => ({ ...document, contentType }));
+
+      const result = await createVerificationSubmission("alice", documents, "user_1", db);
+
+      expect(result.documents).toHaveLength(2);
+    },
+  );
 
   it("refuses a new submission once the institution is already verified", async () => {
     const verifiedOwnerRow = { ...ownerRow, verificationStatus: "verified" };
