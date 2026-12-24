@@ -707,12 +707,19 @@ export function RepostForm({
             <IconButton
               label={backLabel}
               icon="arrow-left"
-              variant="outline"
+              variant="plain"
+              size="back"
               disabled={isSaving}
               onClick={savesOnLeave ? leave : leaveWithoutSaving}
             />
           ) : (
-            <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
+            <IconButtonLink
+              href={backHref}
+              label={backLabel}
+              icon="arrow-left"
+              variant="plain"
+              size="back"
+            />
           )}
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (

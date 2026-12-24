@@ -2642,6 +2642,9 @@ describe("the back button of the repost form", () => {
 
     const backLink = screen.getByRole("link", { name: "Kembali ke daftar repost" });
     expect(backLink.getAttribute("href")).toBe("/admin/reposts");
+    expect(backLink.getAttribute("data-variant")).toBe("plain");
+    expect(backLink.getAttribute("data-size")).toBe("back");
+    expect(backLink.textContent).toBe("");
   });
 
   it("saves a typed new form as a draft and then leaves", async () => {
