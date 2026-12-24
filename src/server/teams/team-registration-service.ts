@@ -439,19 +439,19 @@ export const submitTeamRegistration = async (
 
   // (f) load active members for the fast refusals below. A join or a leave can commit after this
   // read, so the members who get registered are read again under the lock.
-  const members = await loadActiveMemberUserIds(teamId, db);
+  const membersBeforeLock = await loadActiveMemberUserIds(teamId, db);
 
   // (g) team size bounds. Both bounds optional; only enforced when set on the cabang.
   if (!countsOpenInvitations) {
-    assertPaidTeamMembersWithinSize(members.length, cabang);
+    assertPaidTeamMembersWithinSize(membersBeforeLock.length, cabang);
   }
 
-  const memberUserIds = members.map((m) => m.userId);
+  const memberUserIdsBeforeLock = membersBeforeLock.map((m) => m.userId);
 
   // (h) pre-check existing non-cancelled registrations for any member in the team's cabang. The
   // partial unique index is the safety net; this pre-check produces a clean 409 with the
   // conflicting member ids rather than relying on the index to surface the violation.
-  const existingRegs = memberUserIds.length
+  const existingRegs = memberUserIdsBeforeLock.length
     ? await db
         .select({
           studentId: competitionRegistrations.studentId,
@@ -462,7 +462,7 @@ export const submitTeamRegistration = async (
           and(
             eq(competitionRegistrations.competitionId, competitionId),
             eq(competitionRegistrations.categoryId, team.categoryId),
-            inArray(competitionRegistrations.studentId, memberUserIds),
+            inArray(competitionRegistrations.studentId, memberUserIdsBeforeLock),
           ),
         )
     : [];
