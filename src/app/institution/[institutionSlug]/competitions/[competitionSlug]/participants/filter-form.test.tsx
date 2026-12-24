@@ -21,6 +21,7 @@ const renderForm = (overrides: Partial<Parameters<typeof ParticipantsFilterForm>
       payment="all"
       documents="all"
       reviewStatus="all"
+      rows=""
       cabangIsPaid
       {...overrides}
     />,
@@ -45,6 +46,32 @@ describe("ParticipantsFilterForm", () => {
       expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&bayar=unpaid&q=garuda`, {
         scroll: false,
       }),
+    );
+  });
+
+  it("keeps the rows the organizer chose through a filter change, and leaves the page out", () => {
+    renderForm({ rows: "5" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    fireEvent.click(screen.getByRole("option", { name: "Dikonfirmasi" }));
+
+    expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&status=confirmed&baris=5`, {
+      scroll: false,
+    });
+  });
+
+  it("keeps the rows through a search, in the search and in the field sent without scripting", async () => {
+    renderForm({ rows: "10", q: "lama" });
+    const hidden = document.querySelector<HTMLInputElement>('input[type="hidden"][name="baris"]');
+    expect(hidden?.value).toBe("10");
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari peserta" }), {
+      target: { value: "garuda" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cari" }));
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`${P}?cabang=cat_4&q=garuda&baris=10`, { scroll: false }),
     );
   });
 

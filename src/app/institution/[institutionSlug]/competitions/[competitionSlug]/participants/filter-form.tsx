@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
 import { Button, FilterDropdown, Icon, SideScrollRow } from "@/components/ui";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { REVIEW_STATUS_LABELS, REVIEW_STATUS_ORDER } from "./review-status-labels";
 
 type FilterValues = {
@@ -13,6 +14,8 @@ type FilterValues = {
   documents: string;
   reviewStatus: string;
   q: string;
+  // The rows a page shows, "" when the address names none. A filter change keeps it.
+  rows: string;
 };
 
 type Props = FilterValues & {
@@ -28,6 +31,7 @@ const PARAMETER_NAMES: ReadonlyArray<readonly [keyof FilterValues, string]> = [
   ["documents", "dokumen"],
   ["reviewStatus", "catatan"],
   ["q", "q"],
+  ["rows", ROWS_KEY],
 ];
 
 const keptParameters = (values: FilterValues): Array<[string, string]> =>
@@ -46,11 +50,12 @@ export function ParticipantsFilterForm({
   payment,
   documents,
   reviewStatus,
+  rows,
   cabangIsPaid,
 }: Props) {
   const router = useRouter();
   const [isSearching, startSearching] = useTransition();
-  const current: FilterValues = { cabang, status, type, payment, documents, reviewStatus, q };
+  const current: FilterValues = { cabang, status, type, payment, documents, reviewStatus, q, rows };
 
   const hrefFor = (values: FilterValues): string => {
     const params = new URLSearchParams(keptParameters(values));

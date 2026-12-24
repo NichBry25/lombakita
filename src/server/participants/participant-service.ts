@@ -7,7 +7,7 @@
 // Cross-institution competitionId (IDOR) collapses to an empty result — same no-leak pattern as
 // assertCompetitionInInstitution in competition-service.ts.
 
-import { and, desc, eq, gt, ilike, inArray, not, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, not, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -39,7 +39,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/participant-service");
 
-const DEFAULT_PAGE_SIZE = 20;
+export const PARTICIPANTS_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 
 const resolvePage = (raw: number | undefined): number => {
@@ -48,7 +48,7 @@ const resolvePage = (raw: number | undefined): number => {
 };
 
 const resolveLimit = (raw: number | undefined): number => {
-  if (!raw || !Number.isFinite(raw) || raw < 1) return DEFAULT_PAGE_SIZE;
+  if (!raw || !Number.isFinite(raw) || raw < 1) return PARTICIPANTS_PAGE_SIZE;
   return Math.min(raw, MAX_PAGE_SIZE);
 };
 
@@ -137,7 +137,7 @@ const EMPTY_COUNTS: ParticipantCounts = {
 
 const EMPTY_RESULT: ParticipantListResult = {
   participants: [],
-  pagination: { page: 1, limit: DEFAULT_PAGE_SIZE, totalPages: 0, totalCount: 0 },
+  pagination: { page: 1, limit: PARTICIPANTS_PAGE_SIZE, totalPages: 0, totalCount: 0 },
   counts: EMPTY_COUNTS,
 };
 
@@ -284,7 +284,7 @@ export const listCompetitionParticipants = async (
             eq(competitionSubmissions.registrationId, competitionRegistrations.id),
           )
           .where(whereClause)
-          .orderBy(desc(competitionRegistrations.registeredAt))
+          .orderBy(desc(competitionRegistrations.registeredAt), asc(competitionRegistrations.id))
           .limit(limit)
           .offset(offset),
 

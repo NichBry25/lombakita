@@ -265,4 +265,45 @@ describe("listCompetitionParticipants", () => {
     const result = await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
     expect(result.participants[0]!.submission).toBeNull();
   });
+
+  describe("the rows of a page", () => {
+    type RecordedChain = Record<"limit" | "offset" | "orderBy", { mock: { calls: unknown[][] } }>;
+    const pageQueryOf = (db: unknown): RecordedChain =>
+      (db as { select: { mock: { results: { value: RecordedChain }[] } } }).select.mock.results[1]!
+        .value;
+
+    it("asks the database for the 5 rows asked for, from the offset of its page, and the total is the count of the whole list", async () => {
+      const { db } = createDbMock([
+        [{ id: "comp_1" }],
+        [individualRow],
+        [{ count: 12 }],
+        [{ ...fiveItemsAgg, total: 12 }],
+      ]);
+
+      const result = await listCompetitionParticipants(
+        "inst_1",
+        "comp_1",
+        { ...defaultFilters, page: 2, limit: 5 },
+        db,
+      );
+
+      const pageQuery = pageQueryOf(db);
+      expect(pageQuery.limit.mock.calls).toEqual([[5]]);
+      expect(pageQuery.offset.mock.calls).toEqual([[5]]);
+      expect(result.pagination).toEqual({ page: 2, limit: 5, totalPages: 3, totalCount: 12 });
+    });
+
+    it("ends the order of the page with the id of the registration, so two registrations at the same time keep one order over all pages", async () => {
+      const { db } = createDbMock([
+        [{ id: "comp_1" }],
+        [individualRow],
+        [{ count: 1 }],
+        [oneConfirmedAgg],
+      ]);
+
+      await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+
+      expect(pageQueryOf(db).orderBy.mock.calls[0]).toHaveLength(2);
+    });
+  });
 });

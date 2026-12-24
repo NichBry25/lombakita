@@ -30,6 +30,7 @@ import { CabangParticipationPanel } from "@/components/institution/cabang-partic
 import { CabangResultsPublishButton } from "@/components/institution/cabang-results-publish-button";
 import {
   listCompetitionParticipants,
+  PARTICIPANTS_PAGE_SIZE,
   type ParticipantRecord,
 } from "@/server/participants/participant-service";
 import {
@@ -64,12 +65,12 @@ import {
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
-import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
-import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
+import { chosenRowsText, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { parsePageParam } from "@/lib/pagination/page-param";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-
-const PARTICIPANTS_PAGE_SIZE = 20;
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
@@ -222,7 +223,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     cabangIsPaid && (bayarParam === "paid" || bayarParam === "unpaid") ? bayarParam : "all";
   const documents = resolveParam(sp.dokumen, "all") === "missing" ? "missing" : "all";
   const reviewStatus = reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
-  const page = parseInt(resolveParam(sp.page, "1"), 10);
+  const page = parsePageParam(sp[PAGE_KEY]) ?? 1;
   const limit = pageSizeOf(sp[ROWS_KEY], PARTICIPANTS_PAGE_SIZE);
   const hasActiveFilter =
     status !== "all" ||
@@ -249,6 +250,17 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     },
     db,
   );
+
+  const pagingAddress: PagingAddress = {
+    path,
+    kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
+    defaultPageSize: PARTICIPANTS_PAGE_SIZE,
+  };
+  redirectPastLastPage(pagingAddress, {
+    page,
+    total: result.pagination.totalCount,
+    pageSize: limit,
+  });
 
   // One query for the whole competition, indexed by registration, so the table can show each
   // participant's document state without a per-row lookup. Only the newest request per participant
@@ -485,6 +497,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           payment={payment}
           documents={documents}
           reviewStatus={reviewStatus}
+          rows={chosenRowsText(sp[ROWS_KEY])}
           cabangIsPaid={cabangIsPaid}
         />
 
@@ -528,11 +541,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           page={result.pagination.page}
           totalPages={result.pagination.totalPages}
           pageSize={limit}
-          address={{
-            path,
-            kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
-            defaultPageSize: PARTICIPANTS_PAGE_SIZE,
-          }}
+          address={pagingAddress}
         />
       </section>
     </main>

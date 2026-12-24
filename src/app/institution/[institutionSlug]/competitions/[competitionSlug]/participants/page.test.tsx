@@ -91,6 +91,7 @@ vi.mock("@/server/competitions/competition-service", () => ({
 }));
 vi.mock("@/server/participants/participant-service", () => ({
   listCompetitionParticipants: mockListCompetitionParticipants,
+  PARTICIPANTS_PAGE_SIZE: 20,
 }));
 vi.mock("@/server/registration-documents/registration-document-service", () => ({
   listDocumentRequestsForCompetition: vi.fn().mockResolvedValue([]),
@@ -686,5 +687,37 @@ describe("the organizer participants paging", () => {
     const html = await renderPage();
 
     expect(html).not.toContain("Baris per halaman");
+  });
+
+  it("sends a page past the end to the last page with the filter and the rows kept", async () => {
+    mockListCompetitionParticipants.mockResolvedValue(pagedResult(0, 12, 3));
+
+    await renderPage({ status: "cancelled", baris: "5", page: "9" });
+
+    expect(redirect).toHaveBeenCalledWith(
+      "/institution/komunitas-pena/competitions/lomba-puisi-2027/participants?status=cancelled&baris=5&page=3",
+    );
+  });
+
+  it("does not redirect the last page, nor a competition with no participants", async () => {
+    mockListCompetitionParticipants.mockResolvedValue(pagedResult(2, 12, 3));
+    await renderPage({ baris: "5", page: "3" });
+    mockListCompetitionParticipants.mockResolvedValue(pagedResult(0, 0, 0));
+    await renderPage({ page: "4" });
+
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("opens page 1 for a page number of twenty digits", async () => {
+    await renderPage({ page: "12345678901234567890" });
+
+    expect(mockListCompetitionParticipants.mock.calls[0]?.[2].page).toBe(1);
+  });
+
+  it("opens page 1 for a page number that is not a whole number from 1", async () => {
+    await renderPage({ page: "abc" });
+    await renderPage({ page: "0" });
+
+    expect(mockListCompetitionParticipants.mock.calls.map((call) => call[2].page)).toEqual([1, 1]);
   });
 });
