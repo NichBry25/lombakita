@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
-  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -13,6 +12,7 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   Icon,
+  IconButtonLink,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -448,13 +448,13 @@ function RepostGroupActions({
         Tutup laporan
       </Button>
       {canEdit ? (
-        <ButtonLink
+        <IconButtonLink
           href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
+          icon="edit"
           variant="outline"
-          size="sm"
-        >
-          Ubah
-        </ButtonLink>
+          label={`Ubah ${group.title}`}
+          className="panel-icon-button"
+        />
       ) : null}
       <Button type="button" variant="outline" tone="danger" size="sm" onClick={onTakeDown}>
         Turunkan repost

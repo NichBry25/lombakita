@@ -9,6 +9,7 @@ import {
   Feedback,
   Icon,
   IconButton,
+  IconButtonLink,
   InfoHint,
   Skeleton,
   TileHeader,
@@ -715,14 +716,13 @@ export const InstitutionCompetitionDetailShell = ({
             </p>
           ) : null}
           <div className="page-card-head-action">
-            <ButtonLink
+            <IconButtonLink
               href={editPath}
-              variant="link"
-              leadingIcon={<Icon name="edit" size="sm" />}
-              aria-label="Ubah informasi lomba"
-            >
-              Ubah
-            </ButtonLink>
+              icon="edit"
+              variant="outline"
+              label="Ubah informasi lomba"
+              className="panel-icon-button"
+            />
           </div>
         </div>
         {linimasaNodes.length > 0 ? (

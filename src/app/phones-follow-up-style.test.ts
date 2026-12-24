@@ -233,6 +233,25 @@ describe("the arrows of a timeline", () => {
   });
 });
 
+describe("an icon button that takes the place of a word control", () => {
+  it("is drawn 36 px square and keeps the layout box of the control it replaced", () => {
+    const [body] = bodiesOf(".panel-icon-button", []);
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-9)");
+    expect(declarationOf(body ?? "", "margin")).toBe("var(--icon-button-inset)");
+    expect(declarationOf(body ?? "", "--icon-button-inset")).toBe(
+      "calc((var(--touch-target) - var(--space-9)) / 2)",
+    );
+  });
+
+  it("is pressed over 44 px", () => {
+    const [body] = bodiesOf(".panel-icon-button::before", []);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+});
+
 describe("a chip that can be removed", () => {
   it("is light, drawn with the label tone", () => {
     const [body] = bodiesOf(".removable-chip", []);

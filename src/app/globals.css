@@ -16871,6 +16871,30 @@ time {
   }
 }
 
+/* An icon button that takes the place of a word control: drawn 36 px square, pressed over 44 px,
+   and it lays out the same height as the control it replaced at every width. */
+.panel-icon-button {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+  --icon-button-inset: calc((var(--touch-target) - var(--space-9)) / 2);
+
+  margin: var(--icon-button-inset);
+}
+
+.panel-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
+.queue-card-actions > .panel-icon-button {
+  --icon-button-inset: calc((var(--space-10) - var(--space-9)) / 2);
+}
+
 @media (max-width: 640px) {
   .ui-icon-button[data-tooltip]::after {
     inline-size: max-content;

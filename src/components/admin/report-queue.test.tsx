@@ -398,10 +398,21 @@ describe("a report group of a repost", () => {
     const card = cardOf("Repost Uji Satu");
     expect(within(card).getByRole("button", { name: "Tutup laporan" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Turunkan repost" })).toBeTruthy();
-    expect(within(card).getByRole("link", { name: "Ubah" }).getAttribute("href")).toBe(
-      "/admin/reposts/repost_a",
-    );
+    expect(
+      within(card).getByRole("link", { name: "Ubah Repost Uji Satu" }).getAttribute("href"),
+    ).toBe("/admin/reposts/repost_a");
     expect(within(card).queryByRole("button", { name: "Bekukan" })).toBeNull();
+  });
+
+  it("edits the repost from a pen icon button named after the repost", async () => {
+    await showQueue({ groups: [REPOST_GROUP], frozen: [] });
+
+    const pen = within(cardOf("Repost Uji Satu")).getByRole("link", {
+      name: "Ubah Repost Uji Satu",
+    });
+
+    expect(pen.classList.contains("ui-icon-button")).toBe(true);
+    expect(pen.textContent).toBe("");
   });
 
   it("shows Ubah only for an unclaimed staff repost", async () => {
@@ -425,10 +436,18 @@ describe("a report group of a repost", () => {
       frozen: [],
     });
 
-    expect(within(cardOf("Repost Uji Satu")).queryByRole("link", { name: "Ubah" })).not.toBeNull();
-    expect(within(cardOf("Repost Uji Dua")).queryByRole("link", { name: "Ubah" })).toBeNull();
-    expect(within(cardOf("Repost Uji Tiga")).queryByRole("link", { name: "Ubah" })).toBeNull();
-    expect(within(cardOf("Lomba Hosted Uji")).queryByRole("link", { name: "Ubah" })).toBeNull();
+    expect(
+      within(cardOf("Repost Uji Satu")).queryByRole("link", { name: "Ubah Repost Uji Satu" }),
+    ).not.toBeNull();
+    expect(
+      within(cardOf("Repost Uji Dua")).queryByRole("link", { name: "Ubah Repost Uji Dua" }),
+    ).toBeNull();
+    expect(
+      within(cardOf("Repost Uji Tiga")).queryByRole("link", { name: "Ubah Repost Uji Tiga" }),
+    ).toBeNull();
+    expect(
+      within(cardOf("Lomba Hosted Uji")).queryByRole("link", { name: "Ubah Lomba Hosted Uji" }),
+    ).toBeNull();
   });
 
   it("links a staff repost title to its admin page", async () => {
