@@ -282,7 +282,9 @@ export const loadOpsBlockedCompetitions = async (
     });
   }
 
-  return [...byCompetition.values()];
+  // The page was chosen newest proof first, then by id. The rows above order only by time, so
+  // competitions whose newest proofs tie would otherwise come back in an order the page did not pick.
+  return competitionIdsOnPage.flatMap((competitionId) => byCompetition.get(competitionId) ?? []);
 };
 
 /**
