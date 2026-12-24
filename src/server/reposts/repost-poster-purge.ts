@@ -4,15 +4,16 @@ assertServerOnly("server/reposts/repost-poster-purge");
 
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { logger } from "@/lib/logger";
+import { ATTACHABLE_IMAGE_MAX_AGE_MS } from "@/server/competitions/competition-image-service";
 import type { Database } from "@/server/db/client";
 import { competitionImages, competitions } from "@/server/db/schema";
 import { KEY_TAIL_PATTERN } from "@/server/reposts/repost-upload-key";
 import { deleteObject, listObjects } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_POSTERS } from "@/server/storage/r2-key-prefixes";
 
-// The attach refuses a file an hour before it reaches this age, so an attach and this purge never
-// act on the same file.
-export const UNNAMED_POSTER_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+// An hour past the age at which the attach refuses a file, so an attach and this purge never act on
+// the same file.
+const UNREFERENCED_POSTER_MIN_AGE_MS = ATTACHABLE_IMAGE_MAX_AGE_MS + 60 * 60 * 1000;
 
 const POSTERS_ROOT = R2_PREFIX_REPOST_POSTERS.slice(0, R2_PREFIX_REPOST_POSTERS.indexOf("{"));
 
@@ -72,11 +73,11 @@ const isNamedByAnImageRow = async (db: Database, fileKey: string): Promise<boole
 
 // A file of a competition this database does not know may belong to another environment, so it is
 // counted and left. Each file is checked right before its own delete.
-const deleteUnnamedPosterFiles = async (
+const deleteUnreferencedPosterFiles = async (
   db: Database,
   now: Date,
 ): Promise<Omit<PosterImagePurgeOutcome, "imageRowsRemoved">> => {
-  const cutoff = now.getTime() - UNNAMED_POSTER_MIN_AGE_MS;
+  const cutoff = now.getTime() - UNREFERENCED_POSTER_MIN_AGE_MS;
   const objects = await listObjects(POSTERS_ROOT);
   let filesDeleted = 0;
   let filesUnknown = 0;
@@ -109,6 +110,6 @@ export const purgeUnusedPosterImages = async (
   now: Date,
 ): Promise<PosterImagePurgeOutcome> => {
   const imageRowsRemoved = await removeImageRowsOfDeletedRepostDrafts(db);
-  const files = await deleteUnnamedPosterFiles(db, now);
+  const files = await deleteUnreferencedPosterFiles(db, now);
   return { imageRowsRemoved, ...files };
 };

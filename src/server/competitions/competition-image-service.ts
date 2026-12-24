@@ -45,9 +45,9 @@ import {
 import { R2_PREFIX_REPOST_POSTERS } from "@/server/storage/r2-key-prefixes";
 
 const PREVIEW_URL_EXPIRY_SECONDS = 3600;
-// Under the age at which the daily purge deletes a file no image row names, so an attach and that
-// purge never act on the same file.
-const ATTACHABLE_IMAGE_MAX_AGE_MS = 23 * 60 * 60 * 1000;
+// The daily purge deletes a file no image row names from an hour past this age, so an attach and
+// that purge never act on the same file.
+export const ATTACHABLE_IMAGE_MAX_AGE_MS = 23 * 60 * 60 * 1000;
 
 export type CompetitionImageUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 
