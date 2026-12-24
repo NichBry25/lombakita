@@ -175,7 +175,10 @@ export const clearWorkerMissingImages = (
     return workerMissingFields;
   });
 
-/** Saves fields of a draft or a published repost, and the whole cabang list when the request has one. */
+/**
+ * Saves fields of a draft or a published repost, and the whole cabang list when the request has one.
+ * The caller asks for the search update after this returns.
+ */
 export const updateRepost = (
   actorUserId: string,
   competitionId: string,
@@ -189,7 +192,10 @@ export const updateRepost = (
     return saved;
   });
 
-/** Publishes a complete draft under the link check of the write steps. */
+/**
+ * Publishes a complete draft under the link check of the write steps.
+ * The caller asks for the search update after this returns.
+ */
 export const publishStaffRepost = (
   actorUserId: string,
   competitionId: string,
@@ -215,6 +221,7 @@ const parseTakedownReason = (reason: unknown): string => {
  * Takes a published repost down as staff and deletes the contacts it listed. The links are freed
  * unless the organiser's own request is open, as planStaffTakedown decides.
  * An open request stays open for staff to decide.
+ * The caller asks for the search update after this returns.
  */
 export const takedownRepostAsStaff = (
   actorUserId: string,
