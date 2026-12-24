@@ -11417,6 +11417,14 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
 }
 
+.competition-edit-content[data-sections="bare"] {
+  gap: var(--space-8);
+}
+
+.competition-edit-content[data-sections="bare"] > .ui-page-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Same reason as `.app-page`: an implicit track grows to its widest item's min-content width, so
    one wide item would drag the page past a phone's width. */
 form.competition-edit-form {
@@ -16901,6 +16909,10 @@ time {
   :is(h1, h2, h3).form-label-row,
   .heading-with-hint {
     --hint-line: 1lh;
+  }
+
+  .ui-page-section-heading .form-label-row:has(> :is(h2, .section-title)) {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
   }
 
   .page-card-head {

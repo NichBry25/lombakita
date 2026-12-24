@@ -328,12 +328,10 @@ export const InstitutionCompetitionCreateShell = ({
       />
       <div className="competition-edit-layout">
         <UnsavedDraftStepNav sections={STEP_ONE_SECTIONS} />
-        <div className="competition-edit-content">
-          <section className="content-section" id={BASICS_SECTION_ID}>
-            <div className="section-heading">
-              <div>
-                <h2>Informasi utama</h2>
-              </div>
+        <div className="competition-edit-content" data-sections="bare">
+          <section className="ui-page-section" id={BASICS_SECTION_ID}>
+            <div className="ui-page-section-heading">
+              <h2>Informasi utama</h2>
             </div>
             <form
               onSubmit={(event) => {
@@ -399,16 +397,18 @@ export const InstitutionCompetitionCreateShell = ({
           {/* The poster uploads here: its first image saves the draft. The guidebook and the
               contacts belong to a saved draft, so their button saves it and opens that card. */}
           <section
-            className="content-section stack-md"
+            className="ui-page-section"
             id={DOCUMENTS_SECTION_ID}
             aria-labelledby="create-documents-heading"
           >
-            <span className="form-label-row">
-              <h2 className="section-title" id="create-documents-heading">
-                {DOKUMEN_LOMBA_HEADING}
-              </h2>
-              <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
-            </span>
+            <div className="ui-page-section-heading">
+              <span className="form-label-row">
+                <h2 className="section-title" id="create-documents-heading">
+                  {DOKUMEN_LOMBA_HEADING}
+                </h2>
+                <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+              </span>
+            </div>
             <CompetitionImageSection
               competitionId={null}
               createCompetitionId={async () => (await ensureDraft())?.id ?? null}
@@ -435,11 +435,11 @@ export const InstitutionCompetitionCreateShell = ({
           </section>
 
           <section
-            className="content-section stack-md"
+            className="ui-page-section"
             id={CONTACTS_SECTION_ID}
             aria-labelledby="create-contacts-heading"
           >
-            <div className="section-heading">
+            <div className="ui-page-section-heading">
               <span className="form-label-row">
                 <h2 className="section-title" id="create-contacts-heading">
                   {CONTACTS_HEADING}
