@@ -135,7 +135,7 @@ export const loadOrganiserPaymentQueue = async (
     .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(and(...conditions))
-    .orderBy(desc(financeManualPaymentProofs.submittedAt));
+    .orderBy(desc(financeManualPaymentProofs.submittedAt), financeManualPaymentProofs.id);
 
   if (rows.length === 0) return [];
 
