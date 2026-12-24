@@ -3,18 +3,16 @@ import { requireSelfServicePage } from "@/server/auth/page-guard";
 import {
   listSavedCompetitionNames,
   listSavedCompetitions,
+  SAVED_PAGE_SIZE,
 } from "@/server/saved-competitions/saved-competition-service";
 import { SavedControls } from "./saved-controls";
-import {
-  DEFAULT_SAVED_PAGE_SIZE,
-  hasSavedFilters,
-  readSavedFilters,
-  savedHref,
-} from "./saved-filters";
+import { hasSavedFilters, readSavedFilters, savedHref } from "./saved-filters";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, Icon, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
-import { PAGE_KEY, keptAddressValues } from "@/lib/pagination/paging-address";
+import { parsePageParam } from "@/lib/pagination/page-param";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { PAGE_KEY, keptAddressValues, type PagingAddress } from "@/lib/pagination/paging-address";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
 import {
   getCompetitionPhaseBadgeStatus,
@@ -29,9 +27,8 @@ export default async function SavedCompetitionsPage({
   const session = await requireSelfServicePage({ callbackPath: "/saved" });
 
   const params = await searchParams;
-  const pageParam = Array.isArray(params.page) ? params.page[0] : params.page;
-  const page = pageParam ? Number.parseInt(pageParam, 10) : 1;
-  const filters = readSavedFilters(params);
+  const page = parsePageParam(params[PAGE_KEY]) ?? 1;
+  const filters = readSavedFilters(params, SAVED_PAGE_SIZE);
 
   const [result, names] = await Promise.all([
     listSavedCompetitions(session.user.id, {
@@ -42,6 +39,16 @@ export default async function SavedCompetitionsPage({
     }),
     listSavedCompetitionNames(session.user.id),
   ]);
+  const pagingAddress: PagingAddress = {
+    path: "/saved",
+    kept: keptAddressValues(params, [PAGE_KEY, ROWS_KEY]),
+    defaultPageSize: SAVED_PAGE_SIZE,
+  };
+  redirectPastLastPage(pagingAddress, {
+    page,
+    total: result.meta.total,
+    pageSize: result.meta.limit,
+  });
   const isFiltered = hasSavedFilters(filters);
   const hasAnySaved = names.titles.length > 0;
   const firstIndex = (result.meta.page - 1) * result.meta.limit;
@@ -128,11 +135,7 @@ export default async function SavedCompetitionsPage({
         page={result.meta.page}
         totalPages={result.meta.totalPages}
         pageSize={result.meta.limit}
-        address={{
-          path: "/saved",
-          kept: keptAddressValues(params, [PAGE_KEY, ROWS_KEY]),
-          defaultPageSize: DEFAULT_SAVED_PAGE_SIZE,
-        }}
+        address={pagingAddress}
       />
     </main>
   );

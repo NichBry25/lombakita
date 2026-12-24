@@ -4,12 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { formatWib } from "@/lib/dates/date-format";
 
-const { mockRequireSelfServicePage, mockListSavedCompetitions, mockListSavedCompetitionNames } =
-  vi.hoisted(() => ({
-    mockRequireSelfServicePage: vi.fn(),
-    mockListSavedCompetitions: vi.fn(),
-    mockListSavedCompetitionNames: vi.fn(),
-  }));
+const {
+  mockRequireSelfServicePage,
+  mockListSavedCompetitions,
+  mockListSavedCompetitionNames,
+  mockRedirect,
+} = vi.hoisted(() => ({
+  mockRequireSelfServicePage: vi.fn(),
+  mockListSavedCompetitions: vi.fn(),
+  mockListSavedCompetitionNames: vi.fn(),
+  mockRedirect: vi.fn(),
+}));
 
 // Render a real <a> so renderToStaticMarkup does not need a router context.
 vi.mock("next/link", () => {
@@ -21,13 +26,17 @@ vi.mock("next/link", () => {
     useLinkStatus: () => ({ pending: false }),
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  redirect: mockRedirect,
+}));
 vi.mock("@/server/auth/page-guard", () => ({
   requireSelfServicePage: mockRequireSelfServicePage,
 }));
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSavedCompetitions,
   listSavedCompetitionNames: mockListSavedCompetitionNames,
+  SAVED_PAGE_SIZE: 20,
 }));
 vi.mock("./saved-controls", () => ({
   SavedControls: () => null,
@@ -151,6 +160,34 @@ describe("the saved list page", () => {
       const html = await renderPagedSavedPage({}, { total: 0, page: 1, limit: 20, totalPages: 0 });
 
       expect(html).not.toContain("Baris per halaman");
+    });
+
+    it("sends a page past the end to the last page with the filters and the rows kept", async () => {
+      await renderPagedSavedPage(
+        { q: "uji", baris: "5", page: "9" },
+        { total: 12, page: 9, limit: 5, totalPages: 3 },
+      );
+
+      expect(mockRedirect).toHaveBeenCalledWith("/saved?q=uji&baris=5&page=3");
+    });
+
+    it("does not redirect the last page, nor an empty list", async () => {
+      await renderPagedSavedPage(
+        { baris: "5", page: "3" },
+        { total: 12, page: 3, limit: 5, totalPages: 3 },
+      );
+      await renderPagedSavedPage({ page: "4" }, { total: 0, page: 4, limit: 20, totalPages: 0 });
+
+      expect(mockRedirect).not.toHaveBeenCalled();
+    });
+
+    it("opens page 1 for a page number of twenty digits", async () => {
+      await renderPagedSavedPage(
+        { page: "12345678901234567890" },
+        { total: 25, page: 1, limit: 20, totalPages: 2 },
+      );
+
+      expect(mockListSavedCompetitions.mock.calls[0]?.[1].page).toBe(1);
     });
   });
 });

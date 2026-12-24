@@ -4,12 +4,12 @@ import type { SavedRegistrationWindow } from "@/server/saved-competitions/saved-
 // The saved page's search, status and page size, read from the address so a filtered page can be
 // shared and reloaded. A value the page cannot use falls back to its default.
 
-export const DEFAULT_SAVED_PAGE_SIZE = 20;
-
 export type SavedFilters = {
   q: string;
   status: SavedRegistrationWindow | "";
   pageSize: number;
+  // The rows the list shows when the address names none, given by the page that owns the list.
+  defaultPageSize: number;
 };
 
 const STATUS_VALUES: readonly SavedRegistrationWindow[] = ["open", "closing", "closed"];
@@ -19,14 +19,15 @@ type RawParams = Record<string, string | string[] | undefined>;
 const firstValue = (value: string | string[] | undefined): string =>
   (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 
-export function readSavedFilters(params: RawParams): SavedFilters {
+export function readSavedFilters(params: RawParams, defaultPageSize: number): SavedFilters {
   const status = firstValue(params.status);
   return {
     q: firstValue(params.q),
     status: STATUS_VALUES.includes(status as SavedRegistrationWindow)
       ? (status as SavedRegistrationWindow)
       : "",
-    pageSize: pageSizeOf(params[ROWS_KEY], DEFAULT_SAVED_PAGE_SIZE),
+    pageSize: pageSizeOf(params[ROWS_KEY], defaultPageSize),
+    defaultPageSize,
   };
 }
 
@@ -35,7 +36,7 @@ export function savedHref(filters: SavedFilters, page = 1): string {
   const params = new URLSearchParams();
   if (filters.q) params.set("q", filters.q);
   if (filters.status) params.set("status", filters.status);
-  if (filters.pageSize !== DEFAULT_SAVED_PAGE_SIZE) params.set(ROWS_KEY, String(filters.pageSize));
+  if (filters.pageSize !== filters.defaultPageSize) params.set(ROWS_KEY, String(filters.pageSize));
   if (page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `/saved?${query}` : "/saved";

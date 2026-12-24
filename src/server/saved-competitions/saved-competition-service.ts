@@ -61,7 +61,7 @@ export type SavedCompetitionsResult = {
   };
 };
 
-const DEFAULT_PAGE_SIZE = 20;
+export const SAVED_PAGE_SIZE = 20;
 
 const resolvePage = (raw: number | undefined): number => {
   if (!raw || !Number.isFinite(raw) || raw < 1) return 1;
@@ -69,7 +69,7 @@ const resolvePage = (raw: number | undefined): number => {
 };
 
 const resolveLimit = (raw: number | undefined): number => {
-  if (!raw || !Number.isFinite(raw) || raw < 1) return DEFAULT_PAGE_SIZE;
+  if (!raw || !Number.isFinite(raw) || raw < 1) return SAVED_PAGE_SIZE;
   return raw;
 };
 
@@ -201,7 +201,7 @@ export const listSavedCompetitions = async (
     .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(where)
-    .orderBy(desc(competitionSaves.savedAt))
+    .orderBy(desc(competitionSaves.savedAt), asc(competitionSaves.competitionId))
     .limit(limit)
     .offset(offset);
 
