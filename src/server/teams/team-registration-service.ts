@@ -216,9 +216,9 @@ const assertTeamCancellationWindowOpen = (
   }
 };
 
-// A deleted account keeps its membership, so it is left out here: it is neither counted nor
-// registered. A suspended account stays in.
-const loadActiveMemberUserIds = async (
+// A deleted account keeps its membership, so a deletion that has committed is left out here: that
+// account is neither counted nor registered. A suspended account stays in.
+const loadRegistrableMembers = async (
   teamId: string,
   db: DbOrTx,
 ): Promise<{ membershipId: string; userId: string; legalVersion: string | null }[]> => {
@@ -439,7 +439,7 @@ export const submitTeamRegistration = async (
 
   // (f) load active members for the fast refusals below. A join or a leave can commit after this
   // read, so the members who get registered are read again under the lock.
-  const membersBeforeLock = await loadActiveMemberUserIds(teamId, db);
+  const membersBeforeLock = await loadRegistrableMembers(teamId, db);
 
   // (g) team size bounds. Both bounds optional; only enforced when set on the cabang.
   if (!countsOpenInvitations) {
@@ -477,9 +477,10 @@ export const submitTeamRegistration = async (
     );
   }
 
-  // Atomic write: insert one registration per active member with type='team', flip the team
-  // status to submitted. The team UPDATE WHERE clause re-checks status='forming' (TOCTOU
-  // backstop) — zero rows changed means a concurrent disband/submit landed first.
+  // Atomic write: insert one registration with type='team' per active member whose account is not
+  // deleted, flip the team status to submitted. The team UPDATE WHERE clause re-checks
+  // status='forming' (TOCTOU backstop) — zero rows changed means a concurrent disband/submit
+  // landed first.
   let submitted: { result: TeamRegistrationResult; askedDocuments: AskRequiredDocumentsResult };
   try {
     submitted = await db.transaction(async (tx) => {
@@ -515,7 +516,7 @@ export const submitTeamRegistration = async (
 
       // Read under the participation lock, which every accept and every leave also takes. A join or
       // a leave commits before this read and counts here, or waits and meets a registered team.
-      const registrationMembers = await loadActiveMemberUserIds(teamId, tx);
+      const registrationMembers = await loadRegistrableMembers(teamId, tx);
       const registrationUserIds = registrationMembers.map((member) => member.userId);
       if (countsOpenInvitations) {
         const openInvitationCount = await countOpenTeamInvitations(tx, teamId, mutationAt);
