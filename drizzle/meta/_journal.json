@@ -862,6 +862,13 @@
       "when": 1798047117365,
       "tag": "0122_instagram_worker_quality",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798137638143,
+      "tag": "0123_account_language",
+      "breakpoints": true
     }
   ]
 }
