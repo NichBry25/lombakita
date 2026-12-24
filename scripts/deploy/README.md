@@ -64,13 +64,18 @@ Build logs are still reachable at the URL `railway up` prints; only the streamin
 The gate reads what Vercel holds, so the worker checks its own settings after it has started
 (`src/worker/worker-self-check.ts`). It checks that the database, Redis, Meilisearch and R2 answer,
 and that the database connection is the expected database and role for `APP_ENV`. Resend and
-Anthropic are not asked. A service whose settings are absent is skipped. Local and test run no
-check.
+Anthropic are not asked. The database and role are asked only after the database has answered.
+Local and test run no check.
 
-A failed check does not stop the worker or turn the deploy red. It shows in two places:
+A failed check does not stop the worker or turn the deploy red. The Railway worker log carries it as
+`worker.self_check.failed` with the check and the kind of failure. With `SENTRY_DSN` set, Sentry also
+gets `worker_self_check_<check>`. Two kinds of failure read as words:
 
-- the Railway worker log, as `worker.self_check.failed` with the check and the kind of failure
-- Sentry, as `worker_self_check_<check>`
+- `not configured`: a setting the service needs is absent, so nothing was asked
+- `no answer`: the service did not answer within 30 seconds
+
+Once every check has ended, the log has one `worker.self_check.completed` line that names the failed
+checks, or none.
 
 The checks run only after `runtime.start()` has succeeded, so a `REDIS_URL` that stops the start is
 not reported by them.
