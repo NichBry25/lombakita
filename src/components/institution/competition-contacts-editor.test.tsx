@@ -710,7 +710,7 @@ describe("the contact persons part in the edit shell", () => {
       SAVED_CONTACTS,
     ]);
 
-    render(shellWithContactAt(1, READY));
+    render(shellWithContactAt(1, { canPublish: true, blockers: [] }));
     await screen.findByRole("textbox", { name: NAME_LABEL });
 
     typeInto(NAME_LABEL, "Budi Hartono");

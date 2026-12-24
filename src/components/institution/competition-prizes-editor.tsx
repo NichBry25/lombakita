@@ -207,13 +207,15 @@ export const CompetitionPrizesEditor = ({
 
   const loadPrizes = useCallback(async () => {
     setIsLoading(true);
-    const stored = await fetchStoredPrizes();
-    if (stored !== null) {
+    try {
+      const stored = await fetchStoredPrizes();
+      if (stored === null) return;
       setRows(stored.rows);
       showLockAndBaseline(stored);
       setHasLoaded(true);
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   }, [fetchStoredPrizes, showLockAndBaseline]);
 
   // After the server refuses a save as locked. The typed rows stay, unless the list is now read
