@@ -856,6 +856,7 @@ export default function AdminInstitutionsPage() {
           label="Halaman institusi"
           className="card-list-paging"
           {...pagingPropsFor(rows.length)}
+          isReading={false}
         />
       )}
     </main>

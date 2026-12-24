@@ -14870,10 +14870,21 @@ form.competition-edit-form {
 }
 
 .registration-table-paging {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
   white-space: nowrap;
+}
+
+/* The sign that another page is being read sits beside the bar, outside its flow, so the range, the
+   arrows and the rows control keep their place while it shows. */
+.registration-table-paging-wait {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 100%;
+  margin-inline-end: var(--space-2);
+  translate: 0 -50%;
 }
 
 /* The count, pages and page size of a list of cards sit at the end of the list, to the right. */
@@ -16069,6 +16080,14 @@ form.competition-edit-form {
     inline-size: var(--border-thin);
     background: var(--color-ink-soft);
     content: "";
+  }
+
+  /* Under the page group the corner of the bar is free, so the sign stands there. */
+  .registration-table-paging-wait {
+    inset-block-start: var(--space-3);
+    inset-inline: var(--space-0) auto;
+    margin-inline-end: var(--space-0);
+    translate: none;
   }
 
   /* The page group comes first, centred as one group, and the pill sits under it. */

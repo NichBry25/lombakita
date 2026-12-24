@@ -233,3 +233,33 @@ describe("the paged rows of a list the server pages", () => {
     expect(rangeText()).toBe("41-41 of 41");
   });
 });
+
+function ServerPagedBar({ loadedTotal }: { loadedTotal: number | null }) {
+  const { pagingPropsFor } = useServerPagedRows(20, loadedTotal);
+  return <TablePaging label="Halaman daftar" {...pagingPropsFor(20)} />;
+}
+
+describe("the bar of a list the server pages", () => {
+  it("shows that it waits while a read runs and stops when the read answers", () => {
+    const { rerender } = render(<ServerPagedBar loadedTotal={100} />);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    rerender(<ServerPagedBar loadedTotal={null} />);
+    expect(screen.getByRole("status").textContent).toBe("Memuat daftar...");
+
+    rerender(<ServerPagedBar loadedTotal={100} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps the focus on the arrow that was pressed while the read runs", () => {
+    const { rerender } = render(<ServerPagedBar loadedTotal={100} />);
+    const next = screen.getByRole("button", { name: /Selanjutnya/i });
+    next.focus();
+    fireEvent.click(next);
+
+    rerender(<ServerPagedBar loadedTotal={null} />);
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Selanjutnya/i }));
+    expect(document.activeElement).toBe(next);
+  });
+});

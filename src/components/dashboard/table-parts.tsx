@@ -49,6 +49,8 @@ type TablePagingBase = {
   page: number;
   totalPages: number;
   pageSize: number;
+  // A read of another page is running while the bar keeps the rows and the arrows on screen.
+  isReading?: boolean;
 };
 
 type TablePagingCallbacks = {
@@ -84,6 +86,18 @@ function PageSizeChoice({
   );
 }
 
+// Out of the flow of the bar, so that showing it moves nothing beside it.
+function PagingWait() {
+  return (
+    <span className="registration-table-paging-wait">
+      <Spinner size="sm" />
+      <span className="sr-only" role="status">
+        Memuat daftar...
+      </span>
+    </span>
+  );
+}
+
 function AddressPageSizeChoice({
   address,
   pageSize,
@@ -99,14 +113,7 @@ function AddressPageSizeChoice({
         pageSize={pageSize}
         onChange={(size) => startOpeningPage(() => router.push(pagingHref(address, 1, size)))}
       />
-      {isOpeningPage ? (
-        <>
-          <Spinner size="sm" />
-          <span className="sr-only" role="status">
-            Memuat daftar...
-          </span>
-        </>
-      ) : null}
+      {isOpeningPage ? <PagingWait /> : null}
     </>
   );
 }
@@ -124,6 +131,7 @@ export function TablePaging({
   page,
   totalPages,
   pageSize,
+  isReading = false,
   address,
   onPageChange,
   onPageSizeChange,
@@ -152,6 +160,7 @@ export function TablePaging({
       ) : (
         <PageSizeChoice pageSize={pageSize} onChange={onPageSizeChange} />
       )}
+      {isReading ? <PagingWait /> : null}
     </div>
   );
 }
@@ -204,6 +213,7 @@ export function useServerPagedRows(initialPageSize: number, loadedTotal: number 
       page,
       totalPages,
       pageSize,
+      isReading,
       onPageChange: setPage,
       onPageSizeChange: changePageSize,
     };

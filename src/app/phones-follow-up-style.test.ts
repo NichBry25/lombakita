@@ -294,3 +294,11 @@ describe("the stylesheet", () => {
     expect(selectors).toEqual([".registration-table-new"]);
   });
 });
+
+describe("the sign that a page of a list is being read", () => {
+  it("stands out of the flow of the paging bar, so nothing beside it moves", () => {
+    const [body] = bodiesOf(".registration-table-paging-wait", []);
+
+    expect(declarationOf(body ?? "", "position")).toBe("absolute");
+  });
+});
