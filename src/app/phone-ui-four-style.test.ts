@@ -126,7 +126,7 @@ describe("the image order buttons (step 2)", () => {
   });
 
   it(".repost-image-tile-actions > .ui-icon-button is drawn at the heading action size", () => {
-    const body = lastPhoneRuleBody(".repost-image-tile-actions > .ui-icon-button");
+    const body = lastBaseRuleBody(".repost-image-tile-actions > .ui-icon-button");
 
     expect(declarationOf(body, "--icon-button-box")).toBe("var(--space-9)");
   });
@@ -160,7 +160,7 @@ describe("heading actions (steps 3 and 4)", () => {
   });
 
   it(".list-editor-add > .ui-icon-button is drawn at the heading action size", () => {
-    const body = lastPhoneRuleBody(".list-editor-add > .ui-icon-button");
+    const body = lastBaseRuleBody(".list-editor-add > .ui-icon-button");
 
     expect(declarationOf(body, "--icon-button-box")).toBe("var(--space-9)");
   });
@@ -242,7 +242,7 @@ describe("the management page (step 7)", () => {
   });
 
   it(".public-link-row .ui-icon-button is drawn at the heading action size", () => {
-    const body = lastPhoneRuleBody(".public-link-row .ui-icon-button");
+    const body = lastBaseRuleBody(".public-link-row .ui-icon-button");
 
     expect(declarationOf(body, "--icon-button-box")).toBe("var(--space-9)");
   });
