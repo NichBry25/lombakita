@@ -91,6 +91,7 @@ const renderTeamPageAsOwner = async (logoUrl: string | null = null) => {
         actorUserId="user_owner"
         institutionName="Akademi Lama"
         logoUrl={logoUrl}
+        actorIsOwner
       />
     </UIPrimitivesProvider>,
   );
@@ -267,7 +268,7 @@ describe("the team page for a host whose trust staff removed", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik atau staf lain di institusi ini mengirim undangannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik lain di institusi ini mengirim undangannya (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("Undangan gagal dikirim. Coba lagi.")).toBeNull();
@@ -284,10 +285,99 @@ describe("the team page for a host whose trust staff removed", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik atau staf lain di institusi ini mengubah perannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik lain di institusi ini mengubah perannya (peran staf juga dapat diberikan staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("Peran gagal diperbarui. Coba lagi.")).toBeNull();
+  });
+});
+
+describe("the owner role on the team page", () => {
+  const renderForViewer = async (actorIsOwner: boolean) => {
+    render(
+      <UIPrimitivesProvider>
+        <InstitutionTeamShell
+          institutionSlug="academy"
+          actorUserId="user_viewer"
+          institutionName="Akademi Lama"
+          logoUrl={null}
+          actorIsOwner={actorIsOwner}
+        />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("button", { name: "Ubah peran Dina Kusuma" });
+  };
+
+  const openStaffRoleMenu = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ubah peran Dina Kusuma" }));
+    await screen.findByRole("menuitem", { name: "Jadikan anggota" });
+  };
+
+  const offeredInviteRoles = () => {
+    fireEvent.click(screen.getByRole("combobox", { name: /^Peran/ }));
+    return screen.getAllByRole("option").map((option) => option.textContent);
+  };
+
+  it("gives a viewer who is staff no button on an owner's row", async () => {
+    await renderForViewer(false);
+
+    expect(screen.queryByRole("button", { name: "Ubah peran Rina Owner" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus anggota Rina Owner" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hapus anggota Dina Kusuma" })).toBeTruthy();
+  });
+
+  it("offers a viewer who is staff no owner role for another staff member", async () => {
+    await renderForViewer(false);
+
+    await openStaffRoleMenu();
+
+    expect(screen.queryByRole("menuitem", { name: "Jadikan pemilik" })).toBeNull();
+  });
+
+  it("offers a viewer who is staff no owner role in the invitation form", async () => {
+    await renderForViewer(false);
+
+    expect(offeredInviteRoles()).toEqual(["Staf", "Anggota"]);
+  });
+
+  it("gives a viewer who is an owner all three", async () => {
+    await renderForViewer(true);
+
+    expect(screen.getByRole("button", { name: "Ubah peran Rina Owner" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hapus anggota Rina Owner" })).toBeTruthy();
+    await openStaffRoleMenu();
+    expect(screen.getByRole("menuitem", { name: "Jadikan pemilik" })).toBeTruthy();
+    expect(offeredInviteRoles()).toEqual(["Pemilik", "Staf", "Anggota"]);
+  });
+
+  it("says only an owner can change an owner when the role change is refused for it", async () => {
+    roleAnswer = () =>
+      jsonResponse(403, { error: { code: "member_owner_action_forbidden", message: "x" } });
+    await renderForViewer(false);
+
+    await openStaffRoleMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Jadikan anggota" }));
+
+    expect(
+      await screen.findByText(
+        "Hanya pemilik institusi yang dapat menambah, mengubah, atau menghapus pemilik.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says only an owner can invite an owner when the invitation is refused for it", async () => {
+    inviteAnswer = () =>
+      jsonResponse(403, { error: { code: "invitation_owner_role_forbidden", message: "x" } });
+    await renderForViewer(false);
+
+    fireEvent.change(screen.getByPlaceholderText("Username atau Email"), {
+      target: { value: "rudi@contoh.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Undang" }));
+
+    expect(
+      await screen.findByText("Hanya pemilik institusi yang dapat mengundang pemilik."),
+    ).toBeTruthy();
   });
 });
 
@@ -324,6 +414,7 @@ describe("the paging of the team page", () => {
           actorUserId="user_owner"
           institutionName="Akademi Lama"
           logoUrl={null}
+          actorIsOwner
         />
       </UIPrimitivesProvider>,
     );

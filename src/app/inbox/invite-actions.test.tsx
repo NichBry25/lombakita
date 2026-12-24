@@ -254,10 +254,39 @@ describe("the inbox actions of an institution invitation", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik atau staf lain di institusi itu mengirim undangan baru, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     const [requestedUrl] = fetchMock.mock.calls[0] as unknown[];
     expect(requestedUrl).toBe("/api/v1/me/invitations/institution/inv-1/accept");
+  });
+
+  it("tells the invitee to decline an owner invitation whose sender is not an owner", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "invitation_inviter_not_owner" } }), {
+            status: 403,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    render(
+      <UIPrimitivesProvider>
+        <InboxInviteActions kind="institution" invitationId="inv-1" expectedUserId="user-1" />
+      </UIPrimitivesProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+    await screen.findByText("Terima undangan?");
+    const confirmButtons = screen.getAllByRole("button", { name: "Terima" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+
+    expect(
+      await screen.findByText(
+        "Pengirim undangan ini bukan pemilik aktif institusi itu, jadi undangan sebagai pemilik ini tidak dapat diterima. Tolak undangan ini, lalu minta pemilik institusi itu mengirim undangan baru.",
+      ),
+    ).toBeTruthy();
   });
 });

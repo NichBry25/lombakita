@@ -53,6 +53,10 @@ type InstitutionInvitationErrorCode =
   | "invitation_blocked_trust_removed"
   // Staff removed the host trust of the account that sent an owner or staff invitation.
   | "invitation_inviter_trust_removed"
+  // An invitation as owner from an account that is not an owner who can act.
+  | "invitation_owner_role_forbidden"
+  // The account that sent an owner invitation is not an owner who can act at the accept.
+  | "invitation_inviter_not_owner"
   // Thrown by the shared de-identified-account guard, not by this module: accepting an invitation
   // joins an account to an institution, and an account whose data has been deleted is not one an
   // institution can gain a member from.

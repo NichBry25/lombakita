@@ -20,7 +20,8 @@ type MemberErrorCode =
   | "last_owner_demotion_forbidden"
   | "member_holds_competition_place"
   | "member_role_retry"
-  | "member_role_blocked_trust_removed";
+  | "member_role_blocked_trust_removed"
+  | "member_owner_action_forbidden";
 
 export class MemberError extends Error {
   constructor(

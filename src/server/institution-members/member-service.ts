@@ -13,6 +13,7 @@ import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { MemberError, type MemberRecord } from "@/server/institution-members/member-core";
+import { isActingOwner } from "@/server/institution-members/active-owner";
 import {
   holdsLivePlaceInInstitution,
   lockInstitutionCompetitionsForPlaceCheck,
@@ -258,6 +259,23 @@ const assertRoleGrantNotByRemovedHost = async (
   );
 };
 
+// Only an owner gives, changes or removes the owner role. Read under lockInstitutionOwnership, so an
+// owner demoted while this call waited for the lock is refused.
+// Throws MemberError 403 member_owner_action_forbidden.
+const assertActorIsActingOwner = async (
+  tx: TransactionClient,
+  actorUserId: string,
+  institutionId: string,
+): Promise<void> => {
+  const actingOwner = await isActingOwner(tx, actorUserId, institutionId);
+  if (actingOwner) return;
+  throw new MemberError(
+    "member_owner_action_forbidden",
+    403,
+    "Only an owner can give, change or remove the owner role",
+  );
+};
+
 export const changeMemberRole = async (
   actorUserId: string,
   institutionSlug: string,
@@ -302,6 +320,10 @@ export const changeMemberRole = async (
       throw new MemberError("member_self_action", 403, "Cannot change your own membership role");
     }
 
+    if (target.role === "institution_owner" || newRole === "institution_owner") {
+      await assertActorIsActingOwner(tx, actorUserId, institutionId);
+    }
+
     if (target.role === newRole) {
       return;
     }
@@ -322,7 +344,9 @@ export const changeMemberRole = async (
       await lockCompetitionsAndRefuseTargetHoldingLivePlace(tx, institutionId, target.userId);
     }
 
-    // Last-owner guard: only relevant when demoting an institution_owner.
+    // Last-owner guard: only relevant when demoting an institution_owner. An owner who may act makes
+    // this refusal unreachable through this function, because the target is then a second owner, and
+    // it stays as a second line.
     if (target.role === "institution_owner" && newRole !== "institution_owner") {
       const owners = await countActiveOwners(tx, institutionId);
 
@@ -359,9 +383,9 @@ export const removeMember = async (
   const { institutionId } = await requireAdminInstitutionBySlug(actorUserId, institutionSlug, db);
 
   await db.transaction(async (tx) => {
-    // Same lock as changeMemberRole's, and for the same reason: the count below decides whether the
-    // removal is allowed, and it must not run against memberships a concurrent de-identification is
-    // in the middle of revoking.
+    // Same lock as changeMemberRole's, and for the same reason: the actor's owner check and the owner
+    // count below decide whether the removal is allowed, and neither may run against memberships a
+    // concurrent demotion or de-identification is in the middle of changing.
     await lockInstitutionOwnership(tx, [institutionId]);
 
     const [target] = await tx
@@ -394,6 +418,10 @@ export const removeMember = async (
     }
 
     if (target.role === "institution_owner") {
+      await assertActorIsActingOwner(tx, actorUserId, institutionId);
+
+      // An owner who may act makes this refusal unreachable through this function, because the
+      // target is then a second owner, and it stays as a second line.
       const owners = await countActiveOwners(tx, institutionId);
 
       if (owners <= 1) {
