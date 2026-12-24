@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-registration-service");
 
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
@@ -14,6 +14,7 @@ import {
   teamInvitations,
   teamMemberships,
   teams,
+  users,
   type CompetitionRegistrationStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
@@ -215,6 +216,8 @@ const assertTeamCancellationWindowOpen = (
   }
 };
 
+// A deleted account keeps its membership, so it is left out here: it is neither counted nor
+// registered. A suspended account stays in.
 const loadActiveMemberUserIds = async (
   teamId: string,
   db: DbOrTx,
@@ -226,7 +229,14 @@ const loadActiveMemberUserIds = async (
       legalVersion: teamMemberships.legalVersion,
     })
     .from(teamMemberships)
-    .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "active")));
+    .innerJoin(users, eq(users.id, teamMemberships.userId))
+    .where(
+      and(
+        eq(teamMemberships.teamId, teamId),
+        eq(teamMemberships.status, "active"),
+        ne(users.status, "deactivated"),
+      ),
+    );
 };
 
 const countOpenTeamInvitations = async (db: DbOrTx, teamId: string, now: Date): Promise<number> => {

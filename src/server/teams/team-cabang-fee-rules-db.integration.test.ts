@@ -22,6 +22,7 @@ import {
   competitionCategories,
   competitionRegistrations,
   financeFeeRules,
+  financePayments,
   institutionMemberships,
   institutionPaymentInstructions,
   institutions,
@@ -77,6 +78,14 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...enqueueSpies };
 });
 
+// Account deletion asks for storage before it reads the account, and these accounts hold no file.
+vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  isR2Available: () => true,
+  listObjects: async () => [],
+  deleteObject: async () => undefined,
+}));
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return {
@@ -109,6 +118,7 @@ import { POST as submitTeamRoute } from "@/app/api/v1/competitions/[competitionI
 import { POST as acceptRoute } from "@/app/api/v1/me/invitations/team/[invitationId]/accept/route";
 import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
+import { deidentifyAccount } from "@/server/accounts/account-deidentification-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
@@ -826,6 +836,96 @@ describe.skipIf(skipWithoutDatabase)("the free and paid team rules read the team
         },
       ]);
       expect(fisikaParticipant!.team!.pendingTeammates).toEqual([]);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a paid team that holds a deleted account", () => {
+  const seedOperator = async (tx: Database): Promise<string> => {
+    const id = uniqueSuffix();
+    const [operator] = await tx
+      .insert(users)
+      .values({
+        email: `teamfeerules_ops_${id}@example.test`,
+        username: `teamfeerules_ops_${id}`,
+        role: "platform_ops",
+        candidateVerifiedAt: new Date(),
+      })
+      .returning({ id: users.id });
+    return operator!.id;
+  };
+
+  const deleteAccount = async (tx: Database, account: Candidate): Promise<void> => {
+    const operatorId = await seedOperator(tx);
+    const username = await usernameOf(tx, account.id);
+    await deidentifyAccount(
+      operatorId,
+      account.id,
+      { confirmUsername: username!, reason: "permintaan pemilik" },
+      tx,
+    );
+  };
+
+  // A forming team of Fisika, which charges and whose minimum is 3.
+  const formFisikaTeam = async (tx: Database, fixture: FourCabang, joinedMemberCount: number) => {
+    const captain = await seedCandidate(tx, "deletioncaptain");
+    const teamId = await createTeamOk(
+      tx,
+      captain,
+      fixture.competitionId,
+      fixture.fisika,
+      `Tim hapus ${uniqueSuffix()}`,
+    );
+    const members: Candidate[] = [];
+    for (let index = 0; index < joinedMemberCount; index++) {
+      const member = await seedCandidate(tx, "deletionmember");
+      await joinOk(tx, captain, teamId, member);
+      members.push(member);
+    }
+    return { captain, teamId, members };
+  };
+
+  it("is refused when the members who are left are below the minimum, with no row and no payment", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const fixture = await publishedFourCabang(tx, host);
+      const team = await formFisikaTeam(tx, fixture, 2);
+      await deleteAccount(tx, team.members[0]!);
+
+      const answer = await submitViaRoute(tx, team.captain.id, fixture.competitionId, team.teamId);
+
+      expect(refusalOf(answer, true)).toEqual({
+        status: 422,
+        code: "team_size_insufficient",
+        message: "Team has 2 active member(s); minimum is 3",
+        details: { activeMemberCount: 2, minTeamSize: 3 },
+      });
+      expect(await teamStatusOf(tx, team.teamId)).toBe("forming");
+      expect(await registrationRowsOfTeam(tx, team.teamId)).toEqual([]);
+      const payments = await tx
+        .select({ id: financePayments.id })
+        .from(financePayments)
+        .where(eq(financePayments.receivingInstitutionId, host.institutionId));
+      expect(payments).toEqual([]);
+    });
+  });
+
+  it("registers the members who are left, a suspended one included, and no row for the deleted account", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const team = await formFisikaTeam(tx, fixture, 3);
+      const [deleted, suspended, other] = team.members;
+      await deleteAccount(tx, deleted!);
+      await tx.update(users).set({ status: "suspended" }).where(eq(users.id, suspended!.id));
+
+      const answer = await submitViaRoute(tx, team.captain.id, fixture.competitionId, team.teamId);
+
+      expect(answer.status).toBe(201);
+      expect(await teamStatusOf(tx, team.teamId)).toBe("submitted");
+      const rows = await registrationRowsOfTeam(tx, team.teamId);
+      expect(rows.map((row) => [row.studentId, row.status]).sort()).toEqual(
+        [team.captain.id, suspended!.id, other!.id].map((id) => [id, "confirmed"]).sort(),
+      );
     });
   });
 });

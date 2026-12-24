@@ -30,7 +30,9 @@ const countPaidTeamRegistrations = async (
         select count(*)::int
         from team_memberships m
         join teams t on t.id = m.team_id
+        join users u on u.id = m.user_id
         where m.status = 'active'
+          and u.status <> 'deactivated'
           and t.status = 'submitted'
           and exists (
             select 1 from competition_category_fee_waves w where w.category_id = t.category_id

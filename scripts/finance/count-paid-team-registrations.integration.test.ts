@@ -80,19 +80,31 @@ const seedTeam = async (
   return team!.id;
 };
 
-const seedConfirmedRow = async (
+const seedTeamRow = async (
   connection: Connection,
   cabang: { competitionId: string; categoryId: string },
   teamId: string,
   studentId: string,
+  status: "confirmed" | "cancelled",
 ): Promise<void> => {
   await connection.db
     .insert(schema.competitionRegistrations)
-    .values({ ...cabang, teamId, studentId, registrationType: "team", status: "confirmed" });
+    .values({ ...cabang, teamId, studentId, registrationType: "team", status });
 };
 
-// One row for the first two numbers and one for each arm of the third, beside teams that must not
-// be counted: a free one, a paid one with no confirmed row and a forming one.
+const seedRemovedMembership = async (
+  connection: Connection,
+  teamId: string,
+  userId: string,
+): Promise<void> => {
+  await connection.db
+    .insert(schema.teamMemberships)
+    .values({ teamId, userId, role: "member", status: "removed" });
+};
+
+// Two rows for each of the first two numbers and one for each arm of the third, beside teams and
+// members that must not be counted: a free team, a paid one with no confirmed row, a forming one, a
+// deleted account with no row and a removed member whose only row is cancelled.
 const plantCountedRows = async (connection: Connection): Promise<void> => {
   const [institution] = await connection.db
     .insert(schema.institutions)
@@ -108,17 +120,28 @@ const plantCountedRows = async (connection: Connection): Promise<void> => {
   const teammate = await seedUser(connection, "teammate");
   const outsider = await seedUser(connection, "outsider");
   const bothMembers = [captain, teammate];
+  const cancelledRowHolder = await seedUser(connection, "cancelledrow");
+  const removedRowHolder = await seedUser(connection, "removedrow");
+  const removedCancelledHolder = await seedUser(connection, "removedcancelled");
+  const deletedAccount = await seedUser(connection, "deleted");
+  await connection.sql`update users set status = 'deactivated' where id = ${deletedAccount}`;
 
   const paid = await seedCompetition(connection, institutionId, "paid", 150_000);
-  const paidTeam = await seedTeam(connection, paid, "submitted", bothMembers, captain);
-  await seedConfirmedRow(connection, paid, paidTeam, captain);
-  await seedConfirmedRow(connection, paid, paidTeam, outsider);
+  const paidMembers = [...bothMembers, cancelledRowHolder, deletedAccount];
+  const paidTeam = await seedTeam(connection, paid, "submitted", paidMembers, captain);
+  await seedTeamRow(connection, paid, paidTeam, captain, "confirmed");
+  await seedTeamRow(connection, paid, paidTeam, outsider, "confirmed");
+  await seedTeamRow(connection, paid, paidTeam, cancelledRowHolder, "cancelled");
+  await seedRemovedMembership(connection, paidTeam, removedRowHolder);
+  await seedTeamRow(connection, paid, paidTeam, removedRowHolder, "confirmed");
+  await seedRemovedMembership(connection, paidTeam, removedCancelledHolder);
+  await seedTeamRow(connection, paid, paidTeam, removedCancelledHolder, "cancelled");
   await seedTeam(connection, paid, "submitted", bothMembers, captain);
   await seedTeam(connection, paid, "forming", bothMembers, captain);
 
   const free = await seedCompetition(connection, institutionId, "free", null);
   const freeTeam = await seedTeam(connection, free, "submitted", bothMembers, captain);
-  await seedConfirmedRow(connection, free, freeTeam, captain);
+  await seedTeamRow(connection, free, freeTeam, captain, "confirmed");
 
   const cancelledCabang = await seedCompetition(connection, institutionId, "cabang", null);
   await connection.sql`
@@ -194,7 +217,7 @@ describe.skipIf(skipWithoutDatabase)("the paid team registration count", () => {
         "Submitted teams in a cancelled cabang or a cancelled lomba",
       ]);
       const added = numbersOf(lines).map((count, index) => count - before[index]!);
-      expect(added).toEqual([1, 1, 2]);
+      expect(added).toEqual([2, 2, 2]);
       expect(lines.join("\n")).not.toContain(MARKER);
       expect(lines.join("\n")).not.toContain("@");
     } finally {
