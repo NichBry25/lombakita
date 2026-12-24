@@ -962,10 +962,13 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
     // id, so a literal reading "50" is 50 of two different things depending on which the reader
     // assumed, and the pair (50 ids / 53 entries) is reported together for that reason.
     what: "distinct live debt ids carrying no anchor at all",
-    bound: 35,
+    bound: 16,
     direction: "exact",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
+      "LOWERED FROM 35 TO 16 ON 2026-12-24, BY WITHDRAWAL AND DISCHARGE: 19 anchorless ids " +
+      "were marked withdrawn or finished and left the live population, read off the gate's own " +
+      "measured count. " +
       "LOWERED FROM 47 TO 35 ON 2026-12-23, BY DISCHARGE: 12 anchorless ids were marked " +
       "finished and swept to the archive, read off the gate's own measured count. " +
       "LOWERED FROM 48 TO 47 ON 2026-09-19, BY DISCHARGE, the same direction as the 50→48 move " +
@@ -1013,7 +1016,7 @@ export const REGISTER_OBLIGATIONS: readonly RegisterObligation[] = Object.freeze
   },
   {
     what: "live debt ids carrying an anchor that names a step and a block",
-    bound: 884,
+    bound: 81,
     direction: "floor",
     measuredBy: "node --import tsx scripts/project/verify-register.ts",
     reason:
