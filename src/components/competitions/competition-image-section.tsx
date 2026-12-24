@@ -194,7 +194,7 @@ export function CompetitionImageSection({
 
   const openRemove = (imageId: string, number: number) => {
     openModal({
-      title: `Hapus gambar ${number}`,
+      title: `Hapus gambar ${number}?`,
       body: "Gambar ini dilepas dari lomba dan berkasnya dihapus.",
       alert: true,
       actions: [

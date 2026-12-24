@@ -372,7 +372,7 @@ export function RepostCategoriesSection({
     onStructureChange(categories.filter((_, at) => at !== position));
   const confirmRemoval = (position: number) => {
     openModal({
-      title: `Hapus cabang ${position + 1}`,
+      title: `Hapus cabang ${position + 1}?`,
       body: isPublished
         ? "Cabang ini hilang dari halaman publik setelah Anda menekan Simpan."
         : "Semua isian cabang ini ikut terhapus.",

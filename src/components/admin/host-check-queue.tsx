@@ -677,7 +677,7 @@ export function HostCheckQueue() {
 
   const openTurnDown = (item: HostCheckQueueItem) => {
     openModal({
-      title: "Tolak pemeriksaan",
+      title: "Tolak pemeriksaan ini?",
       wide: true,
       formId: TURN_DOWN_FORM_ID,
       body: (

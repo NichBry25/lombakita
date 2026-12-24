@@ -138,7 +138,7 @@ export function OpsPaymentActions({
 
   const openVoid = (competition: OpsCompetitionView, proof: OpsProofView) => {
     openModal({
-      title: "Batalkan bukti transfer",
+      title: "Batalkan bukti transfer?",
       wide: true,
       formId: OPS_REASON_FORM_ID,
       body: (
@@ -170,7 +170,7 @@ export function OpsPaymentActions({
   // what this one releases is a person rather than a competition.
   const openBarredVoid = (proof: OpsBarredProofView) => {
     openModal({
-      title: "Batalkan bukti transfer",
+      title: "Batalkan bukti transfer?",
       wide: true,
       formId: OPS_REASON_FORM_ID,
       body: (

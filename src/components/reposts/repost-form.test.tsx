@@ -614,7 +614,7 @@ describe("the session match header", () => {
 
     renderPosterForm({ status: "draft" });
     fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
-    expect(screen.getByRole("alertdialog", { name: "Hapus Draf" })).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "Hapus draf ini?" })).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus Draf" }),
     );
@@ -704,7 +704,7 @@ describe("the poster takedown", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turunkan" }));
 
     const dialog = screen.getByRole("alertdialog");
-    expect(within(dialog).getByRole("heading", { name: "Turunkan repost" })).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Turunkan repost ini?" })).toBeTruthy();
     expect(
       within(dialog).getByText(
         "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",

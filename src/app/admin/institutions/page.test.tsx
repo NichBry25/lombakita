@@ -352,7 +352,7 @@ describe("the actions of a directory row", () => {
 describe("the Beri centang dialog", () => {
   const openDialog = (): HTMLElement => {
     fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
-    return screen.getByRole("dialog", { name: "Beri centang" });
+    return screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" });
   };
 
   it("sends nothing without a reason and says the reason is required", async () => {
@@ -443,10 +443,10 @@ describe("the name in the tick dialogs", () => {
     expect(within(dialog).getAllByText(/Komunitas Lama/)).toHaveLength(1);
   });
 
-  it("still shows the name in the give dialog, whose title holds none", async () => {
+  it("shows the name once in the give dialog, in its title", async () => {
     await showPage([untickedRow()]);
     fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
-    const dialog = screen.getByRole("dialog", { name: "Beri centang" });
+    const dialog = screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" });
 
     expect(within(dialog).getAllByText(/Komunitas Lama/)).toHaveLength(1);
   });

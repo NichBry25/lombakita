@@ -271,7 +271,7 @@ function useParticipantRemovalDialogs({
 
   const openRemoval = (removable: RemovableState) => {
     openModal({
-      title: "Hapus peserta",
+      title: "Hapus peserta ini?",
       wide: true,
       formId: REMOVE_FORM_ID,
       body: <RemovalForm state={removable} onSubmit={sendRemoval} />,

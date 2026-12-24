@@ -624,7 +624,7 @@ describe("the name decisions and the revocation", () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
     answerRequest = () => jsonResponse({ nameCheck: {} });
 
-    const blankDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
+    const blankDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai", "Nama sesuai?");
     expect(within(blankDialog).getByText(NAME_OK_SENTENCE)).toBeTruthy();
     pressMainAction(blankDialog, "Nama sesuai");
 
@@ -640,7 +640,7 @@ describe("the name decisions and the revocation", () => {
     });
 
     await screen.findByRole("heading", { level: 2, name: "Komunitas A" });
-    const reasonDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
+    const reasonDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai", "Nama sesuai?");
     typeReason(reasonDialog, "  Nama sudah sesuai.  ");
     pressMainAction(reasonDialog, "Nama sesuai");
 
@@ -658,8 +658,8 @@ describe("the name decisions and the revocation", () => {
   it("asks for a reason before Nama sesuai on a running proof, Minta bukti nama or Cabut centang", async () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()], runningProofs: [proofFixture()] }));
     const attempts = [
-      { card: "Komunitas B", action: "Nama sesuai", title: "Nama sesuai" },
-      { card: "Komunitas A", action: "Minta bukti nama", title: "Minta bukti nama" },
+      { card: "Komunitas B", action: "Nama sesuai", title: "Nama sesuai?" },
+      { card: "Komunitas A", action: "Minta bukti nama", title: "Minta bukti nama?" },
       { card: "Komunitas A", action: "Cabut centang", title: "Cabut centang Komunitas A?" },
     ];
 
@@ -685,7 +685,11 @@ describe("the name decisions and the revocation", () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
     answerRequest = () => jsonResponse({});
 
-    const proofDialog = openDialogFrom(cardOf("Komunitas A"), "Minta bukti nama");
+    const proofDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Minta bukti nama",
+      "Minta bukti nama?",
+    );
     expect(within(proofDialog).getByText(REQUIRE_PROOF_SENTENCE)).toBeTruthy();
     typeReason(proofDialog, " Mohon kirim akta. ");
     pressMainAction(proofDialog, "Minta bukti nama");
@@ -836,7 +840,7 @@ describe("every refusal of the decision routes", () => {
     const copy = (code: string): string => VERIFICATION_REFUSAL_COPY[code] ?? "";
 
     // Nama sesuai on a name check, reason left blank.
-    const nameOkDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
+    const nameOkDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai", "Nama sesuai?");
     const nameOkAnswers: [Response, string][] = [
       [
         refusal("institution_name_check_reason_required", 422),
@@ -862,7 +866,11 @@ describe("every refusal of the decision routes", () => {
     await waitForDialogToClose();
 
     // Minta bukti nama.
-    const proofDialog = openDialogFrom(cardOf("Komunitas A"), "Minta bukti nama");
+    const proofDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Minta bukti nama",
+      "Minta bukti nama?",
+    );
     typeReason(proofDialog, "Mohon kirim akta.");
     const proofAnswers: [Response, string][] = [
       [

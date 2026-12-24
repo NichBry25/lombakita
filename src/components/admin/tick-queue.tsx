@@ -882,7 +882,7 @@ export function TickQueue({
       });
     };
     openModal({
-      title: "Nama sesuai",
+      title: "Nama sesuai?",
       wide: true,
       formId: NAME_OK_FORM_ID,
       body: (
@@ -908,7 +908,7 @@ export function TickQueue({
         fallback: REQUIRE_PROOF_FALLBACK,
       });
     openModal({
-      title: "Minta bukti nama",
+      title: "Minta bukti nama?",
       wide: true,
       formId: REQUIRE_PROOF_FORM_ID,
       body: (

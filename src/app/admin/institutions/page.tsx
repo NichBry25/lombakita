@@ -307,12 +307,10 @@ const TICK_DECISION_COPY: Record<
 // The pop-up footer submits this form. An empty reason shows the field error and sends nothing.
 function TickDecisionForm({
   institutionId,
-  displayName,
   decision,
   onSuccess,
 }: {
   institutionId: string;
-  displayName: string;
   decision: TickDecision;
   onSuccess: () => void;
 }) {
@@ -356,11 +354,6 @@ function TickDecisionForm({
 
   return (
     <form id={TICK_DECISION_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      {decision === "give" ? (
-        <p className="muted-copy">
-          <strong>{displayName}</strong>
-        </p>
-      ) : null}
       {decision === "remove" ? (
         <Feedback tone="warning">
           <p>
@@ -559,7 +552,7 @@ export default function AdminInstitutionsPage() {
 
   const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
     const { title: actionLabel } = TICK_DECISION_COPY[decision];
-    const title = decision === "remove" ? `${actionLabel} ${row.displayName}?` : actionLabel;
+    const title = `${actionLabel} ${row.displayName}?`;
     openModal({
       title,
       wide: true,
@@ -567,7 +560,6 @@ export default function AdminInstitutionsPage() {
       body: (
         <TickDecisionForm
           institutionId={row.id}
-          displayName={row.displayName}
           decision={decision}
           onSuccess={() => void fetchInstitutions()}
         />

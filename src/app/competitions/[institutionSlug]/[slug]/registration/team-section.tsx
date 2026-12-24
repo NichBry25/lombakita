@@ -523,7 +523,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
 
   const onDisband = () =>
     openModal({
-      title: "Bubarkan tim",
+      title: "Bubarkan tim ini?",
       body: "Bubarkan tim? Tindakan ini tidak dapat dibatalkan.",
       alert: true,
       actions: [
@@ -540,7 +540,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
 
   const onLeave = (membershipId: string) =>
     openModal({
-      title: "Tinggalkan tim",
+      title: "Tinggalkan tim ini?",
       body: "Tinggalkan tim?",
       alert: true,
       actions: [
@@ -600,7 +600,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
 
   const onCancelSubmission = () =>
     openModal({
-      title: "Batalkan pendaftaran tim",
+      title: "Batalkan pendaftaran tim?",
       wide: true,
       formId: TEAM_CANCEL_FORM_ID,
       body: <TeamCancelReasonForm onConfirm={submitTeamCancel} />,

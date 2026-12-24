@@ -57,7 +57,7 @@ export const WithdrawHostCheckButton = ({
 
   const confirmWithdraw = () => {
     openModal({
-      title: "Tarik permintaan",
+      title: "Tarik permintaan ini?",
       body: CONFIRM_BODY,
       alert: true,
       actions: [

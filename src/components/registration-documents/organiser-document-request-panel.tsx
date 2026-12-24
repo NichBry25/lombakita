@@ -236,7 +236,7 @@ export function OrganiserDocumentRequestPanel({
   // and legible may still be refused. The form owns its fields and the pop-up footer submits it.
   const confirmReject = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Tolak dokumen",
+      title: "Tolak dokumen ini?",
       wide: true,
       formId: rejectFormId(request.id),
       body: (
@@ -251,7 +251,7 @@ export function OrganiserDocumentRequestPanel({
 
   const confirmExtend = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Perpanjang tenggat",
+      title: "Perpanjang tenggat?",
       wide: true,
       formId: EXTEND_FORM_ID,
       body: (
@@ -271,7 +271,7 @@ export function OrganiserDocumentRequestPanel({
 
   const confirmCancel = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Tarik permintaan",
+      title: "Tarik permintaan ini?",
       body: `Permintaan "${request.title}" akan ditarik. Peserta tidak perlu lagi mengunggah dokumen.`,
       alert: true,
       actions: [

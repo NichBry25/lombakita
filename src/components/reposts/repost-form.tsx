@@ -507,7 +507,7 @@ export function RepostForm({
 
   const openStaffTakedown = () => {
     openModal({
-      title: "Turunkan repost",
+      title: "Turunkan repost ini?",
       wide: true,
       formId: TAKEDOWN_FORM_ID,
       body: (
@@ -525,7 +525,7 @@ export function RepostForm({
 
   const openPosterTakedown = () => {
     openModal({
-      title: "Turunkan repost",
+      title: "Turunkan repost ini?",
       body: "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
       alert: true,
       actions: [
@@ -562,7 +562,7 @@ export function RepostForm({
 
   const openDelete = () => {
     openModal({
-      title: "Hapus Draf",
+      title: "Hapus draf ini?",
       body: "Draf ini dihapus dan tautannya bebas dipakai lagi.",
       alert: true,
       actions: [
