@@ -19,7 +19,11 @@ import * as Sentry from "@sentry/node";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { scrubSentryBreadcrumb, scrubSentryEvent } from "@/lib/observability/scrub-sentry-event";
-import type { AsyncJobName, AsyncQueueName } from "@/server/async/contracts";
+import type {
+  AsyncJobName,
+  AsyncQueueName,
+  CompetitionSearchSyncPayload,
+} from "@/server/async/contracts";
 import type { EmailFailureClass } from "@/server/email/send-failure";
 
 export const initializeWorkerSentry = (): void => {
@@ -65,6 +69,27 @@ export const reportWorkerSelfCheckFailure = (report: {
     level: "error",
     tags: { workerSelfCheck: check },
     extra: { failure },
+  });
+};
+
+/**
+ * Reports a search update that its job skipped. The job ends as a success, so no job failure carries
+ * it to Sentry.
+ */
+export const captureSkippedSearchSync = (skipped: CompetitionSearchSyncPayload): void => {
+  const { competitionId, action } = skipped;
+
+  if (!serverEnv.sentryDsn) {
+    if (serverEnv.appEnv !== "local" && serverEnv.appEnv !== "test") {
+      logger.error("competition-search-sync.skip_not_reported", { competitionId, action });
+    }
+    return;
+  }
+
+  Sentry.captureMessage("competition_search_sync_skipped", {
+    level: "warning",
+    tags: { searchSyncAction: action },
+    extra: { competitionId, action },
   });
 };
 
