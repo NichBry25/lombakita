@@ -1,4 +1,5 @@
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
+import { chosenRowsText, ROWS_KEY } from "@/lib/pagination/page-size";
 
 export const PAYMENT_QUEUE_PAGE_SIZE = 20;
 
@@ -13,6 +14,8 @@ export type PaymentQueueFilters = {
   q: string;
   status: ManualPaymentProofStatus | null;
   page: number;
+  // The rows a page shows when the address names a choice. A filter change keeps it.
+  rows?: string;
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -31,6 +34,7 @@ export const readPaymentQueueFilters = (searchParams: SearchParams): PaymentQueu
     q: firstValue(searchParams.q).trim(),
     status: isProofStatus(status) ? status : null,
     page: Number.isInteger(page) && page >= 1 ? page : 1,
+    rows: chosenRowsText(searchParams[ROWS_KEY]) || undefined,
   };
 };
 
@@ -74,6 +78,7 @@ export const paymentQueueHref = (
   if (cabang) params.set("cabang", cabang);
   if (filters.q) params.set("q", filters.q);
   if (filters.status) params.set("status", filters.status);
+  if (filters.rows) params.set(ROWS_KEY, filters.rows);
   if (filters.page > 1) params.set("page", String(filters.page));
   const query = params.toString();
   return query ? `${path}?${query}` : path;
