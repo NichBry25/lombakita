@@ -389,9 +389,7 @@ export function PaymentInstructionsSection({
               Unggah
             </Button>
             <span className="form-help">
-              {form.qrisR2Key
-                ? "QRIS tersimpan. Unggah lagi untuk mengganti."
-                : "Belum ada QRIS."}
+              {form.qrisR2Key ? "QRIS tersimpan. Unggah lagi untuk mengganti." : "Belum ada QRIS."}
             </span>
             {showsSavedQris ? (
               <Button
