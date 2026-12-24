@@ -51,6 +51,8 @@ let answerIdentity: () => Response | Promise<Response> = () => jsonResponse({});
 let answerList: ((url: string) => { institutions: unknown[]; total: number; page: number }) | null =
   null;
 let waitBeforeListAnswer: ((url: string) => Promise<void> | undefined) | null = null;
+// A read of the list that does not answer: the route refuses it, or the connection fails.
+let failListRead: ((url: string) => "refused" | "offline" | null) | null = null;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -72,6 +74,9 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   });
   if (url.startsWith("/api/admin/institutions?")) {
     await waitBeforeListAnswer?.(url);
+    const failure = failListRead?.(url);
+    if (failure === "offline") throw new TypeError("Failed to fetch");
+    if (failure === "refused") return refusal("internal_error", 500);
     return jsonResponse(answerList?.(url) ?? { institutions: rows, total: rows.length, page: 1 });
   }
   return answerIdentity();
@@ -86,6 +91,7 @@ afterEach(() => {
   answerIdentity = () => jsonResponse({});
   answerList = null;
   waitBeforeListAnswer = null;
+  failListRead = null;
 });
 
 // jsdom does no layout, so it has no scrollIntoView, and focusFirstInvalidField scrolls the field into view.
@@ -881,6 +887,134 @@ describe("the pages of the list", () => {
       expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
       expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
       expect(screen.queryByText(rowNamed("2"))).toBeNull();
+    });
+
+    const FAILED_TITLE = "Antrean belum dapat dimuat";
+    const READ_REFUSED_MESSAGE = "Gagal memuat data institusi.";
+    const READ_OFFLINE_MESSAGE = "Terjadi kesalahan saat memuat data.";
+
+    const renderPage = () =>
+      render(
+        <UIPrimitivesProvider>
+          <AdminInstitutionsPage />
+        </UIPrimitivesProvider>,
+      );
+
+    it("ends the waiting and offers Muat ulang when page 2 comes back empty and the read of page 1 fails, and Muat ulang shows the rows", async () => {
+      let lastRowGone = false;
+      let pageOneFails = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          pageOneFails = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      failListRead = (url) => (pageOf(url) === "1" && pageOneFails ? "refused" : null);
+      await showPage([]);
+
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+
+      expect(await screen.findByText(FAILED_TITLE)).toBeTruthy();
+      expect(screen.getByText(READ_REFUSED_MESSAGE)).toBeTruthy();
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+      expect(screen.queryByText("Satu 0")).toBeNull();
+      expect(readPages()).toEqual(["1", "2", "1"]);
+
+      pageOneFails = false;
+      fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+
+      expect(await screen.findByText("Satu 0")).toBeTruthy();
+      expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+      expect(screen.getByText("1–20 dari 20")).toBeTruthy();
+      expect(readPages()).toEqual(["1", "2", "1", "1"]);
+    });
+
+    it("shows the failed block and no waiting shape for an empty answer inside the range with a total above 0", async () => {
+      answerList = () => ({ institutions: [], total: 5, page: 1 });
+      renderPage();
+
+      expect(await screen.findByText(FAILED_TITLE)).toBeTruthy();
+      await settleLateAnswers();
+
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+      expect(screen.queryByText(/^Belum ada institusi/)).toBeNull();
+      expect(screen.getByRole("button", { name: "Muat ulang" })).toBeTruthy();
+      expect(readPages()).toEqual(["1"]);
+    });
+
+    it.each([
+      ["an answer that is not ok", "refused", READ_REFUSED_MESSAGE],
+      ["a read that throws", "offline", READ_OFFLINE_MESSAGE],
+    ] as const)(
+      "shows no message and changes nothing when an older read fails after the newest read answered, for %s",
+      async (_kind, failure, message) => {
+        answerWithOneRowOfEachPage();
+        await showPage([]);
+        failListRead = (url) => (pageOf(url) === "2" ? failure : null);
+        const release = holdPages(["2"]);
+
+        await pressNextTwice();
+        expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
+        release("2");
+        await settleLateAnswers();
+
+        expect(screen.queryByText(message)).toBeNull();
+        expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+        expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+        expect(screen.getByText(rowNamed("3"))).toBeTruthy();
+        expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+      },
+    );
+
+    const stepBackFromEmptyPageWithoutAnEmptyState = async (narrowTheList: () => void) => {
+      let lastRowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      narrowTheList();
+      await waitFor(() => expect(readPages()).toEqual(["1", "1"]));
+      await waitFor(() => expect(screen.queryByLabelText("Memuat institusi")).toBeNull());
+      let drewNoMatchState = false;
+      const observer = new MutationObserver(() => {
+        if (screen.queryByText("Belum ada institusi yang cocok")) drewNoMatchState = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const release = heldPage("1");
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+        await waitFor(() => expect(readPages()).toEqual(["1", "1", "2", "1"]));
+        expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+        expect(screen.queryByText("Belum ada institusi yang cocok")).toBeNull();
+        release();
+        expect(await screen.findByText("Satu 0")).toBeTruthy();
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(drewNoMatchState).toBe(false);
+    };
+
+    it("never draws Belum ada institusi yang cocok on the step back from an empty page under a search", async () => {
+      await stepBackFromEmptyPageWithoutAnEmptyState(() => {
+        const field = screen.getByRole("combobox", { name: "Cari institusi" });
+        fireEvent.change(field, { target: { value: "satu" } });
+        fireEvent.submit(field.closest("form") as HTMLFormElement);
+      });
+    });
+
+    it("never draws Belum ada institusi yang cocok on the step back from an empty page under a status filter", async () => {
+      await stepBackFromEmptyPageWithoutAnEmptyState(() => {
+        fireEvent.click(document.getElementById("institution-status-filter") as HTMLElement);
+        fireEvent.click(screen.getByRole("option", { name: "Terverifikasi" }));
+      });
     });
   });
 });

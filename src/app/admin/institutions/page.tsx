@@ -500,6 +500,8 @@ export default function AdminInstitutionsPage() {
   const [rows, setRows] = useState<InstitutionRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [hasReadFailed, setHasReadFailed] = useState(false);
+  const [rowsPage, setRowsPage] = useState<number | null>(null);
   const { page, setPage, pageSize, pagingPropsFor } = useServerPagedRows(
     QUEUE_PAGE_SIZE,
     loading ? null : total,
@@ -524,37 +526,38 @@ export default function AdminInstitutionsPage() {
   };
 
   // Reads can answer in any order, so only the newest read may set the rows, the total, the waiting
-  // state and a message.
+  // state, the failure and a message.
   const newestReadId = useRef(0);
 
   const fetchInstitutions = useCallback(async () => {
     newestReadId.current += 1;
     const readId = newestReadId.current;
     const isNewestRead = () => readId === newestReadId.current;
+    const failRead = (message: string) => {
+      addToast({ type: "error", message });
+      setHasReadFailed(true);
+    };
     setLoading(true);
+    setHasReadFailed(false);
     try {
       const params = listParamsOf(page, pageSize, statusFilter, sort, search);
       const res = await fetch(`/api/admin/institutions?${params}`);
       if (!isNewestRead()) return;
       if (res.status === 403) {
-        addToast({
-          type: "error",
-          message: "Akses ditolak. Halaman ini hanya untuk tim Platform Operations.",
-        });
+        failRead("Akses ditolak. Halaman ini hanya untuk tim Platform Operations.");
         return;
       }
       if (!res.ok) {
-        addToast({ type: "error", message: "Gagal memuat data institusi." });
+        failRead("Gagal memuat data institusi.");
         return;
       }
       const data: ListResponse = await res.json();
       if (!isNewestRead()) return;
       setRows(data.institutions.map((r) => ({ ...r, auditExpanded: false })));
       setTotal(data.total);
+      setRowsPage(page);
     } catch {
-      if (isNewestRead()) {
-        addToast({ type: "error", message: "Terjadi kesalahan saat memuat data." });
-      }
+      if (isNewestRead()) failRead("Terjadi kesalahan saat memuat data.");
     } finally {
       if (isNewestRead()) setLoading(false);
     }
@@ -724,10 +727,15 @@ export default function AdminInstitutionsPage() {
   const institutionRows = rows.map(buildInstitutionRow);
 
   const searchedFor = searchedForText(search);
-  // An answered page with no rows although the total is above 0 lies past the last page. The hook
-  // steps back from it and a new read follows, so no empty state is drawn from it.
-  const isSteppingBackFromEmptyPage = !loading && rows.length === 0 && total > 0;
+  const hasEmptyAnswerWithTotal = !loading && !hasReadFailed && rows.length === 0 && total > 0;
+  // An empty answer for a page the list is no longer on lies past the last page. The hook has
+  // stepped back from it and a new read follows, so no empty state is drawn from it. An empty
+  // answer for the page the list is on contradicts the total and is a failed read.
+  const isSteppingBackFromEmptyPage = hasEmptyAnswerWithTotal && rowsPage !== page;
   const isWaiting = loading || isSteppingBackFromEmptyPage;
+  const isEmptyAnswerInsideRange = hasEmptyAnswerWithTotal && rowsPage === page;
+  const showsReadFailure = !loading && (hasReadFailed || isEmptyAnswerInsideRange);
+  const showsAnswer = !isWaiting && !showsReadFailure;
 
   return (
     <main className="page-shell app-page admin-page">
@@ -798,7 +806,16 @@ export default function AdminInstitutionsPage() {
         </div>
       )}
 
-      {searchedFor === null || isWaiting ? null : (
+      {showsReadFailure && (
+        <EmptyState
+          kind="not-found"
+          title="Antrean belum dapat dimuat"
+          description="Muat ulang untuk mencoba lagi."
+          action={{ label: "Muat ulang", onSelect: () => void fetchInstitutions() }}
+        />
+      )}
+
+      {searchedFor === null || !showsAnswer ? null : (
         <p className="search-result-line" role="status">
           {`${total} institusi untuk “${searchedFor}”`}
           <Button variant="link" size="sm" onClick={showAllInstitutions}>
@@ -807,7 +824,7 @@ export default function AdminInstitutionsPage() {
         </p>
       )}
 
-      {!isWaiting && rows.length === 0 && statusFilter === "" && searchedFor === null && (
+      {showsAnswer && rows.length === 0 && statusFilter === "" && searchedFor === null && (
         <EmptyState
           kind="nothing-yet"
           title="Belum ada institusi"
@@ -815,7 +832,7 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!isWaiting && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
+      {showsAnswer && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
         <EmptyState
           kind="no-match"
           title="Belum ada institusi yang cocok"
@@ -830,15 +847,17 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!isWaiting && rows.length > 0 && (
+      {showsAnswer && rows.length > 0 && (
         <Table label="Institusi" columns={INSTITUTION_COLUMNS} rows={institutionRows} stacked />
       )}
 
-      <TablePaging
-        label="Halaman institusi"
-        className="card-list-paging"
-        {...pagingPropsFor(rows.length)}
-      />
+      {showsReadFailure ? null : (
+        <TablePaging
+          label="Halaman institusi"
+          className="card-list-paging"
+          {...pagingPropsFor(rows.length)}
+        />
+      )}
     </main>
   );
 }
