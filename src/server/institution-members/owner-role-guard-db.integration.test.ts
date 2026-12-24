@@ -415,6 +415,13 @@ const moveSenderToStaff = async (tx: Database, sent: SentOwnerInvitation): Promi
   expect(moved.status).toBe(200);
 };
 
+const removeSender = async (tx: Database, sent: SentOwnerInvitation): Promise<void> => {
+  const second = await joinHost(tx, sent.workspace, "dewi.owner", "institution_owner");
+  const [senderMembership] = await membershipsOf(tx, sent.workspace, sent.owner.id);
+  const removed = await removalThroughRoute(tx, second.id, sent.workspace, senderMembership!.id);
+  expect(removed.status).toBe(204);
+};
+
 const suspendSender = async (tx: Database, sent: SentOwnerInvitation): Promise<void> => {
   const operator = await signUpHost(tx, "operator");
   // Planted directly: a stand-in for the operator promotion.
@@ -678,6 +685,7 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
 
   it.each([
     ["was moved to staff by a second owner", moveSenderToStaff],
+    ["was removed by a second owner", removeSender],
     ["was suspended", suspendSender],
     ["is no longer stored", clearStoredSender],
   ])("refuses an owner invitation whose sender %s", async (_case, changeSender) => {

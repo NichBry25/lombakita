@@ -83,9 +83,9 @@ const TEAM_ERROR_COPY: Partial<Record<string, string>> = {
     "Hanya pemilik institusi yang dapat menambah, mengubah, atau menghapus pemilik.",
   invitation_owner_role_forbidden: "Hanya pemilik institusi yang dapat mengundang pemilik.",
   invitation_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik lain di institusi ini mengirim undangannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik lain di institusi ini mengirim undangannya (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
   member_role_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik lain di institusi ini mengubah perannya, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik lain di institusi ini mengubah perannya (peran staf juga dapat diberikan staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
 };
 
 const TEAM_FALLBACK: Record<RefusalAction, string> = {

@@ -41,7 +41,7 @@ const INVITE_ERROR_COPY: Partial<Record<string, string>> = {
   member_holds_competition_place: INVITEE_HOLDS_PLACE_MESSAGE,
   invitation_accept_retry: COMPETITIONS_CHANGING_RETRY_MESSAGE,
   invitation_inviter_trust_removed:
-    "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru, atau hubungi staf Lombakita lewat halaman Kontak.",
+    "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
   invitation_inviter_not_owner:
     "Pengirim undangan ini bukan pemilik aktif institusi itu, jadi undangan sebagai pemilik ini tidak dapat diterima. Tolak undangan ini, lalu minta pemilik institusi itu mengirim undangan baru.",
   account_deactivated: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",

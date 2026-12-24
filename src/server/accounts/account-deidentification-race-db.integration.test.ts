@@ -267,22 +267,157 @@ let barrier: Connection;
 let racerOne: Connection;
 let racerTwo: Connection;
 
+const openRaceConnections = (): void => {
+  control = openConnection("control");
+  barrier = openConnection("barrier");
+  racerOne = openConnection("racer-one");
+  racerTwo = openConnection("racer-two");
+};
+
+const closeRaceConnections = async (): Promise<void> => {
+  for (const connection of [racerTwo, racerOne, barrier, control]) {
+    await connection?.sql.end({ timeout: 5 });
+  }
+};
+
+const OWNER_MEMBERSHIP_LOCK_NAMESPACE = "inst_owner_membership:";
+
+/**
+ * THE BARRIER TAKES THE OWNER-MEMBERSHIP LOCK'S KEY ITSELF. It has to: an advisory lock cannot be released
+ * transaction-scoped and re-taken, and the property under test is that a racer STOPS at the lock —
+ * before the count it protects. A racer parked on the advisory lock is that observation; a racer
+ * that runs past it is the defect, and it is the same defect whether the call was removed or moved.
+ */
+const parkOnOwnerMembershipLock = async (
+  institutionId: string,
+  launch: () => Promise<PromiseSettledResult<unknown>[]>,
+): Promise<PromiseSettledResult<unknown>[]> => {
+  const barrierPid = await backendPidOf(barrier);
+  let race: Promise<PromiseSettledResult<unknown>[]> | undefined;
+
+  await barrier.sql.begin(async (tx) => {
+    await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, [
+      `${OWNER_MEMBERSHIP_LOCK_NAMESPACE}${institutionId}`,
+    ]);
+
+    const racerPids = [await backendPidOf(racerOne), await backendPidOf(racerTwo)];
+
+    race = launch();
+
+    // PARKED means blocked, transitively, by the barrier's own backend. A racer that never takes
+    // the lock runs straight past it and is never blocked at all, so this poll running out is the
+    // failure that names the missing call.
+    const blockers = await chainsOnceParked(racerPids, barrierPid);
+
+    for (const [index, chain] of blockers.entries()) {
+      expect(
+        chain,
+        `racer ${index + 1} never parked on the institution's owner-membership lock: the operation ` +
+          `is not taking it, or is taking it after the owner count it protects`,
+      ).toContain(barrierPid);
+    }
+
+    // WHICH STATEMENT IS BLOCKED, not merely that one is — the same distinction the row-lock test
+    // has to make, and for the same reason: a racer blocked anywhere downstream of the
+    // barrier still reports it, so only the parked statement itself says the racer stopped AT the
+    // lock rather than after the count.
+    const parkedStatements = await parkedStatementsOf(racerPids);
+
+    for (const row of parkedStatements) {
+      expect(
+        row.query ?? "",
+        `a racer is parked on \`${row.query}\` rather than on the institution's owner-membership ` +
+          `lock: the operation is not taking it before the owner count it protects`,
+      ).toMatch(/pg_advisory_xact_lock/);
+    }
+
+    // The de-identification deletes objects between its rehearsal and its commit, so a racer parked
+    // in its rehearsal cannot have deleted anything yet — a claim the barrier makes observable
+    // rather than merely stated.
+    expect(r2.deleted, "a racer deleted objects before the lock it should be parked on").toEqual(
+      [],
+    );
+  });
+
+  return race!;
+};
+
+type RaceHost = { id: string; username: string };
+type RaceWorkspace = { id: string; slug: string };
+type MembershipRole = (typeof schema.institutionMemberships.$inferInsert)["membershipRole"];
+
+// Short on purpose: an invitee is addressed by username, and a username is at most 30 characters
+// with the marker and a five letter label already taking 18 of them.
+const newRaceSuffix = (): string =>
+  `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3).toString(36)}`;
+
+const plantRaceHost = async (label: string, suffix: string): Promise<RaceHost> => {
+  const id = randomUUID();
+  const username = `${MARKER}_${label}_${suffix}`;
+
+  await control.db.insert(schema.users).values({
+    id,
+    email: `${MARKER}-${label}-${suffix}@example.test`,
+    username,
+    name: "Race Host",
+    candidateVerifiedAt: new Date(),
+    recruiterVerifiedAt: new Date(),
+    recruiterVerificationTier: "minimal",
+  });
+
+  return { id, username };
+};
+
+const plantRaceWorkspace = async (label: string, suffix: string): Promise<RaceWorkspace> => {
+  const id = randomUUID();
+  const slug = `${MARKER}-${label}-${suffix}`;
+
+  await control.db.insert(schema.institutions).values({
+    id,
+    slug,
+    institutionType: "company",
+    displayName: "Race Institution",
+    status: "active",
+  });
+
+  return { id, slug };
+};
+
+const plantRaceMembership = async (
+  institutionId: string,
+  userId: string,
+  membershipRole: MembershipRole,
+): Promise<string> => {
+  const id = randomUUID();
+
+  await control.db.insert(schema.institutionMemberships).values({
+    id,
+    institutionId,
+    userId,
+    membershipRole,
+    status: "active",
+  });
+
+  return id;
+};
+
+const readMembershipOf = async (institutionId: string, userId: string) => {
+  const rows = await control.sql<{ status: string; membership_role: string }[]>`
+    select status, membership_role from institution_memberships
+    where institution_id = ${institutionId} and user_id = ${userId}`;
+
+  return rows[0];
+};
+
 describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () => {
   beforeAll(async () => {
-    control = openConnection("control");
-    barrier = openConnection("barrier");
-    racerOne = openConnection("racer-one");
-    racerTwo = openConnection("racer-two");
-
+    openRaceConnections();
     await sweep(control);
   });
 
   afterAll(async () => {
     await sweep(control);
-
-    for (const connection of [racerTwo, racerOne, barrier, control]) {
-      await connection?.sql.end({ timeout: 5 });
-    }
+    await closeRaceConnections();
   });
 
   // A gate left open by a failing test would hold the next test's storage stage for its whole
@@ -446,68 +581,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
    * serializes them is the institution-keyed advisory lock
    * (`@/server/institution-members/owner-membership-lock`), and these two tests are what makes it
    * observable.
-   *
-   * THE BARRIER TAKES THAT LOCK'S KEY ITSELF. It has to: an advisory lock cannot be released
-   * transaction-scoped and re-taken, and the property under test is that a racer STOPS at the lock —
-   * before the count it protects. A racer parked on the advisory lock is that observation; a racer
-   * that runs past it is the defect, and it is the same defect whether the call was removed or moved.
    */
-  const OWNER_MEMBERSHIP_LOCK_NAMESPACE = "inst_owner_membership:";
-
-  const parkOnOwnerMembershipLock = async (
-    institutionId: string,
-    launch: () => Promise<PromiseSettledResult<unknown>[]>,
-  ): Promise<PromiseSettledResult<unknown>[]> => {
-    const barrierPid = await backendPidOf(barrier);
-    let race: Promise<PromiseSettledResult<unknown>[]> | undefined;
-
-    await barrier.sql.begin(async (tx) => {
-      await tx.unsafe(`select pg_advisory_xact_lock(hashtext($1))`, [
-        `${OWNER_MEMBERSHIP_LOCK_NAMESPACE}${institutionId}`,
-      ]);
-
-      const racerPids = [await backendPidOf(racerOne), await backendPidOf(racerTwo)];
-
-      race = launch();
-
-      // PARKED means blocked, transitively, by the barrier's own backend. A racer that never takes
-      // the lock runs straight past it and is never blocked at all, so this poll running out is the
-      // failure that names the missing call.
-      const blockers = await chainsOnceParked(racerPids, barrierPid);
-
-      for (const [index, chain] of blockers.entries()) {
-        expect(
-          chain,
-          `racer ${index + 1} never parked on the institution's owner-membership lock: the operation ` +
-            `is not taking it, or is taking it after the owner count it protects`,
-        ).toContain(barrierPid);
-      }
-
-      // WHICH STATEMENT IS BLOCKED, not merely that one is — the same distinction the row-lock test
-      // above had to make, and for the same reason: a racer blocked anywhere downstream of the
-      // barrier still reports it, so only the parked statement itself says the racer stopped AT the
-      // lock rather than after the count.
-      const parkedStatements = await parkedStatementsOf(racerPids);
-
-      for (const row of parkedStatements) {
-        expect(
-          row.query ?? "",
-          `a racer is parked on \`${row.query}\` rather than on the institution's owner-membership ` +
-            `lock: the operation is not taking it before the owner count it protects`,
-        ).toMatch(/pg_advisory_xact_lock/);
-      }
-
-      // The de-identification deletes objects between its rehearsal and its commit, so a racer parked
-      // in its rehearsal cannot have deleted anything yet — a claim the barrier makes observable
-      // rather than merely stated.
-      expect(r2.deleted, "a racer deleted objects before the lock it should be parked on").toEqual(
-        [],
-      );
-    });
-
-    return race!;
-  };
-
   it("lets exactly one of two co-owners be de-identified, and refuses the other", async () => {
     const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
     const operator = randomUUID();
@@ -631,7 +705,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
     const operator = randomUUID();
     const ownerOne = randomUUID();
     const ownerTwo = randomUUID();
-    const staff = randomUUID();
     const institution = randomUUID();
     const slug = `${MARKER}-both-${suffix}`;
     const ownerOneUsername = `${MARKER}_both1_${suffix}`;
@@ -664,15 +737,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
         recruiterVerifiedAt: new Date(),
         recruiterVerificationTier: "minimal",
       },
-      {
-        id: staff,
-        email: `${MARKER}-staff-${suffix}@example.test`,
-        username: `${MARKER}_staff_${suffix}`,
-        name: "Staff",
-        candidateVerifiedAt: new Date(),
-        recruiterVerifiedAt: new Date(),
-        recruiterVerificationTier: "minimal",
-      },
     ]);
 
     await control.db.insert(schema.institutions).values({
@@ -696,13 +760,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
         institutionId: institution,
         userId: ownerTwo,
         membershipRole: "institution_owner",
-        status: "active",
-      },
-      {
-        id: randomUUID(),
-        institutionId: institution,
-        userId: staff,
-        membershipRole: "institution_staff",
         status: "active",
       },
     ]);
@@ -1061,15 +1118,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
   // Every row below carries the marker in a username or a slug, so the sweep removes it, and every
   // invitation is built through the invitation service.
 
-  type RaceHost = { id: string; username: string };
-  type RaceWorkspace = { id: string; slug: string };
-  type MembershipRole = (typeof schema.institutionMemberships.$inferInsert)["membershipRole"];
-
-  // Short on purpose: an invitee is addressed by username, and a username is at most 30 characters
-  // with the marker and a five letter label already taking 18 of them.
-  const newRaceSuffix = (): string =>
-    `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3).toString(36)}`;
-
   const plantRaceOperator = async (suffix: string): Promise<string> => {
     const id = randomUUID();
 
@@ -1080,56 +1128,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       name: "Race Operator",
       role: "platform_ops",
       candidateVerifiedAt: new Date(),
-    });
-
-    return id;
-  };
-
-  const plantRaceHost = async (label: string, suffix: string): Promise<RaceHost> => {
-    const id = randomUUID();
-    const username = `${MARKER}_${label}_${suffix}`;
-
-    await control.db.insert(schema.users).values({
-      id,
-      email: `${MARKER}-${label}-${suffix}@example.test`,
-      username,
-      name: "Race Host",
-      candidateVerifiedAt: new Date(),
-      recruiterVerifiedAt: new Date(),
-      recruiterVerificationTier: "minimal",
-    });
-
-    return { id, username };
-  };
-
-  const plantRaceWorkspace = async (label: string, suffix: string): Promise<RaceWorkspace> => {
-    const id = randomUUID();
-    const slug = `${MARKER}-${label}-${suffix}`;
-
-    await control.db.insert(schema.institutions).values({
-      id,
-      slug,
-      institutionType: "company",
-      displayName: "Race Institution",
-      status: "active",
-    });
-
-    return { id, slug };
-  };
-
-  const plantRaceMembership = async (
-    institutionId: string,
-    userId: string,
-    membershipRole: MembershipRole,
-  ): Promise<string> => {
-    const id = randomUUID();
-
-    await control.db.insert(schema.institutionMemberships).values({
-      id,
-      institutionId,
-      userId,
-      membershipRole,
-      status: "active",
     });
 
     return id;
@@ -1157,14 +1155,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       ["candidate", "recruiter"],
       connection.db,
     );
-
-  const readMembershipOf = async (institutionId: string, userId: string) => {
-    const rows = await control.sql<{ status: string; membership_role: string }[]>`
-      select status, membership_role from institution_memberships
-      where institution_id = ${institutionId} and user_id = ${userId}`;
-
-    return rows[0];
-  };
 
   it("never lets an invitation taken during a deletion land in a scrubbed workspace", async () => {
     for (let iteration = 0; iteration < 10; iteration += 1) {
@@ -1302,157 +1292,6 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       expect(membership?.membership_role).toBe("institution_staff");
     }
   }, 120_000);
-
-  // ---------------------------------------------------------------------------------------------
-  // An owner who is moved to staff while their own action on the owner role waits for the lock.
-  // Every action below passes the unlocked gates while its actor is still an owner.
-
-  // The first operation is queued on the ownership lock before the second is launched, so the lock,
-  // which is handed out in arrival order, lets the first commit first. Both are shown parked on it.
-  const queueOnOwnerMembershipLock = async (
-    institutionId: string,
-    launchFirst: () => Promise<unknown>,
-    launchSecond: () => Promise<unknown>,
-  ): Promise<PromiseSettledResult<unknown>[]> => {
-    const barrierPid = await backendPidOf(barrier);
-    const firstPid = await backendPidOf(racerOne);
-    r2.deleted = [];
-
-    return parkOnOwnerMembershipLock(institutionId, async () => {
-      const first = launchFirst();
-      first.catch(() => {});
-      await chainsOnceParked([firstPid], barrierPid);
-
-      return Promise.allSettled([first, launchSecond()]);
-    });
-  };
-
-  const plantTwoOwnerWorkspace = async (label: string, suffix: string) => {
-    const ownerA = await plantRaceHost(`${label}a`, suffix);
-    const ownerB = await plantRaceHost(`${label}b`, suffix);
-    const workspace = await plantRaceWorkspace(label, suffix);
-    const ownerAMembership = await plantRaceMembership(
-      workspace.id,
-      ownerA.id,
-      "institution_owner",
-    );
-    await plantRaceMembership(workspace.id, ownerB.id, "institution_owner");
-
-    return { ownerA, ownerB, workspace, ownerAMembership };
-  };
-
-  const moveOwnerAToStaff = (
-    seeded: Awaited<ReturnType<typeof plantTwoOwnerWorkspace>>,
-    connection: Connection,
-  ) =>
-    changeMemberRole(
-      seeded.ownerB.id,
-      seeded.workspace.slug,
-      seeded.ownerAMembership,
-      "institution_staff",
-      connection.db,
-    );
-
-  const expectOwnerActionRefusal = (result: PromiseSettledResult<unknown> | undefined) => {
-    expect(result?.status).toBe("rejected");
-
-    const refusal = (result as PromiseRejectedResult).reason;
-
-    expect(refusal).toBeInstanceOf(MemberError);
-    expect((refusal as MemberError).code).toBe("member_owner_action_forbidden");
-    expect((refusal as MemberError).httpStatus).toBe(403);
-  };
-
-  it("refuses a promotion to owner that waits while its actor is moved to staff", async () => {
-    const suffix = newRaceSuffix();
-    const seeded = await plantTwoOwnerWorkspace("qp", suffix);
-    const { ownerA, workspace } = seeded;
-    const staff = await plantRaceHost("qpstf", suffix);
-    const staffMembership = await plantRaceMembership(workspace.id, staff.id, "institution_staff");
-
-    const [demotion, promotion] = await queueOnOwnerMembershipLock(
-      workspace.id,
-      () => moveOwnerAToStaff(seeded, racerOne),
-      () =>
-        changeMemberRole(
-          ownerA.id,
-          workspace.slug,
-          staffMembership,
-          "institution_owner",
-          racerTwo.db,
-        ),
-    );
-
-    const stored = await readMembershipOf(workspace.id, staff.id);
-
-    expect(stored?.membership_role).toBe("institution_staff");
-    expect(demotion?.status).toBe("fulfilled");
-    expectOwnerActionRefusal(promotion);
-  }, 60_000);
-
-  it("refuses a removal of an owner that waits while its actor is moved to staff", async () => {
-    const suffix = newRaceSuffix();
-    const seeded = await plantTwoOwnerWorkspace("qr", suffix);
-    const { ownerA, workspace } = seeded;
-    const ownerC = await plantRaceHost("qrc", suffix);
-    const ownerCMembership = await plantRaceMembership(
-      workspace.id,
-      ownerC.id,
-      "institution_owner",
-    );
-
-    const [demotion, removal] = await queueOnOwnerMembershipLock(
-      workspace.id,
-      () => moveOwnerAToStaff(seeded, racerOne),
-      () => removeMember(ownerA.id, workspace.slug, ownerCMembership, racerTwo.db),
-    );
-
-    const stored = await readMembershipOf(workspace.id, ownerC.id);
-
-    expect(stored).toEqual({ status: "active", membership_role: "institution_owner" });
-    expect(demotion?.status).toBe("fulfilled");
-    expectOwnerActionRefusal(removal);
-  }, 60_000);
-
-  it("refuses the accept of an owner invitation that waits while its sender is moved to staff", async () => {
-    const suffix = newRaceSuffix();
-    const seeded = await plantTwoOwnerWorkspace("qi", suffix);
-    const { ownerA, workspace } = seeded;
-    const invitee = await plantRaceHost("qinv", suffix);
-    const invitation = await createInstitutionInvitation(
-      ownerA.id,
-      workspace.slug,
-      { invitedIdentifier: invitee.username, invitedRole: "institution_owner" },
-      control.db,
-    );
-
-    const [demotion, accept] = await queueOnOwnerMembershipLock(
-      workspace.id,
-      () => moveOwnerAToStaff(seeded, racerOne),
-      () =>
-        acceptInstitutionInvitationForUser(
-          invitation.id,
-          invitee.id,
-          ["candidate", "recruiter"],
-          racerTwo.db,
-        ),
-    );
-
-    expect(await readMembershipOf(workspace.id, invitee.id)).toBeUndefined();
-
-    const [stored] = await control.sql<{ status: string }[]>`
-      select status from institution_invitations where id = ${invitation.id}`;
-
-    expect(stored!.status).toBe("pending");
-    expect(demotion?.status).toBe("fulfilled");
-    expect(accept?.status).toBe("rejected");
-
-    const refusal = (accept as PromiseRejectedResult).reason;
-
-    expect(refusal).toBeInstanceOf(InstitutionInvitationError);
-    expect((refusal as InstitutionInvitationError).code).toBe("invitation_inviter_not_owner");
-    expect((refusal as InstitutionInvitationError).httpStatus).toBe(403);
-  }, 60_000);
 
   /**
    * THE COMMIT PARKS ON A TEAM REQUEST'S ROW, and a file that lands while it waits is the captain's,
@@ -1657,3 +1496,171 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
     expect(survivors, "rows of the team race outlived its teardown").toBe(0);
   }, 60_000);
 });
+
+// An owner who is moved to staff while their own action on the owner role waits for the lock.
+// Every action below passes the unlocked gates while its actor is still an owner.
+describe.skipIf(skipWithoutDatabase)(
+  "the owner role while its actor loses it (real database)",
+  () => {
+    beforeAll(async () => {
+      openRaceConnections();
+      await sweep(control);
+    });
+
+    afterAll(async () => {
+      await sweep(control);
+      await closeRaceConnections();
+    });
+
+    // The first operation is queued on the ownership lock before the second is launched, so the lock,
+    // which is handed out in arrival order, lets the first commit first. Both are shown parked on it.
+    const queueOnOwnerMembershipLock = async (
+      institutionId: string,
+      launchFirst: () => Promise<unknown>,
+      launchSecond: () => Promise<unknown>,
+    ): Promise<PromiseSettledResult<unknown>[]> => {
+      const barrierPid = await backendPidOf(barrier);
+      const firstPid = await backendPidOf(racerOne);
+      r2.deleted = [];
+
+      return parkOnOwnerMembershipLock(institutionId, async () => {
+        const first = launchFirst();
+        first.catch(() => {});
+        await chainsOnceParked([firstPid], barrierPid);
+
+        return Promise.allSettled([first, launchSecond()]);
+      });
+    };
+
+    const plantTwoOwnerWorkspace = async (label: string, suffix: string) => {
+      const ownerA = await plantRaceHost(`${label}a`, suffix);
+      const ownerB = await plantRaceHost(`${label}b`, suffix);
+      const workspace = await plantRaceWorkspace(label, suffix);
+      const ownerAMembership = await plantRaceMembership(
+        workspace.id,
+        ownerA.id,
+        "institution_owner",
+      );
+      await plantRaceMembership(workspace.id, ownerB.id, "institution_owner");
+
+      return { ownerA, ownerB, workspace, ownerAMembership };
+    };
+
+    const moveOwnerAToStaff = (
+      seeded: Awaited<ReturnType<typeof plantTwoOwnerWorkspace>>,
+      connection: Connection,
+    ) =>
+      changeMemberRole(
+        seeded.ownerB.id,
+        seeded.workspace.slug,
+        seeded.ownerAMembership,
+        "institution_staff",
+        connection.db,
+      );
+
+    const expectOwnerActionRefusal = (result: PromiseSettledResult<unknown> | undefined) => {
+      expect(result?.status).toBe("rejected");
+
+      const refusal = (result as PromiseRejectedResult).reason;
+
+      expect(refusal).toBeInstanceOf(MemberError);
+      expect((refusal as MemberError).code).toBe("member_owner_action_forbidden");
+      expect((refusal as MemberError).httpStatus).toBe(403);
+    };
+
+    it("refuses a promotion to owner that waits while its actor is moved to staff", async () => {
+      const suffix = newRaceSuffix();
+      const seeded = await plantTwoOwnerWorkspace("qp", suffix);
+      const { ownerA, workspace } = seeded;
+      const staff = await plantRaceHost("qpstf", suffix);
+      const staffMembership = await plantRaceMembership(
+        workspace.id,
+        staff.id,
+        "institution_staff",
+      );
+
+      const [demotion, promotion] = await queueOnOwnerMembershipLock(
+        workspace.id,
+        () => moveOwnerAToStaff(seeded, racerOne),
+        () =>
+          changeMemberRole(
+            ownerA.id,
+            workspace.slug,
+            staffMembership,
+            "institution_owner",
+            racerTwo.db,
+          ),
+      );
+
+      const stored = await readMembershipOf(workspace.id, staff.id);
+
+      expect(stored?.membership_role).toBe("institution_staff");
+      expect(demotion?.status).toBe("fulfilled");
+      expectOwnerActionRefusal(promotion);
+    }, 60_000);
+
+    it("refuses a removal of an owner that waits while its actor is moved to staff", async () => {
+      const suffix = newRaceSuffix();
+      const seeded = await plantTwoOwnerWorkspace("qr", suffix);
+      const { ownerA, workspace } = seeded;
+      const ownerC = await plantRaceHost("qrc", suffix);
+      const ownerCMembership = await plantRaceMembership(
+        workspace.id,
+        ownerC.id,
+        "institution_owner",
+      );
+
+      const [demotion, removal] = await queueOnOwnerMembershipLock(
+        workspace.id,
+        () => moveOwnerAToStaff(seeded, racerOne),
+        () => removeMember(ownerA.id, workspace.slug, ownerCMembership, racerTwo.db),
+      );
+
+      const stored = await readMembershipOf(workspace.id, ownerC.id);
+
+      expect(stored).toEqual({ status: "active", membership_role: "institution_owner" });
+      expect(demotion?.status).toBe("fulfilled");
+      expectOwnerActionRefusal(removal);
+    }, 60_000);
+
+    it("refuses the accept of an owner invitation that waits while its sender is moved to staff", async () => {
+      const suffix = newRaceSuffix();
+      const seeded = await plantTwoOwnerWorkspace("qi", suffix);
+      const { ownerA, workspace } = seeded;
+      const invitee = await plantRaceHost("qinv", suffix);
+      const invitation = await createInstitutionInvitation(
+        ownerA.id,
+        workspace.slug,
+        { invitedIdentifier: invitee.username, invitedRole: "institution_owner" },
+        control.db,
+      );
+
+      const [demotion, accept] = await queueOnOwnerMembershipLock(
+        workspace.id,
+        () => moveOwnerAToStaff(seeded, racerOne),
+        () =>
+          acceptInstitutionInvitationForUser(
+            invitation.id,
+            invitee.id,
+            ["candidate", "recruiter"],
+            racerTwo.db,
+          ),
+      );
+
+      expect(await readMembershipOf(workspace.id, invitee.id)).toBeUndefined();
+
+      const [stored] = await control.sql<{ status: string }[]>`
+      select status from institution_invitations where id = ${invitation.id}`;
+
+      expect(stored!.status).toBe("pending");
+      expect(demotion?.status).toBe("fulfilled");
+      expect(accept?.status).toBe("rejected");
+
+      const refusal = (accept as PromiseRejectedResult).reason;
+
+      expect(refusal).toBeInstanceOf(InstitutionInvitationError);
+      expect((refusal as InstitutionInvitationError).code).toBe("invitation_inviter_not_owner");
+      expect((refusal as InstitutionInvitationError).httpStatus).toBe(403);
+    }, 60_000);
+  },
+);

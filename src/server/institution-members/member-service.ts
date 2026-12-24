@@ -344,7 +344,9 @@ export const changeMemberRole = async (
       await lockCompetitionsAndRefuseTargetHoldingLivePlace(tx, institutionId, target.userId);
     }
 
-    // Last-owner guard: only relevant when demoting an institution_owner.
+    // Last-owner guard: only relevant when demoting an institution_owner. An owner who may act makes
+    // this refusal unreachable through this function, because the target is then a second owner, and
+    // it stays as a second line.
     if (target.role === "institution_owner" && newRole !== "institution_owner") {
       const owners = await countActiveOwners(tx, institutionId);
 
@@ -381,9 +383,9 @@ export const removeMember = async (
   const { institutionId } = await requireAdminInstitutionBySlug(actorUserId, institutionSlug, db);
 
   await db.transaction(async (tx) => {
-    // Same lock as changeMemberRole's, and for the same reason: the count below decides whether the
-    // removal is allowed, and it must not run against memberships a concurrent de-identification is
-    // in the middle of revoking.
+    // Same lock as changeMemberRole's, and for the same reason: the actor's owner check and the owner
+    // count below decide whether the removal is allowed, and neither may run against memberships a
+    // concurrent demotion or de-identification is in the middle of changing.
     await lockInstitutionOwnership(tx, [institutionId]);
 
     const [target] = await tx
@@ -418,6 +420,8 @@ export const removeMember = async (
     if (target.role === "institution_owner") {
       await assertActorIsActingOwner(tx, actorUserId, institutionId);
 
+      // An owner who may act makes this refusal unreachable through this function, because the
+      // target is then a second owner, and it stays as a second line.
       const owners = await countActiveOwners(tx, institutionId);
 
       if (owners <= 1) {

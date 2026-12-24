@@ -254,7 +254,7 @@ describe("the inbox actions of an institution invitation", () => {
 
     expect(
       await screen.findByText(
-        "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru, atau hubungi staf Lombakita lewat halaman Kontak.",
+        "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
       ),
     ).toBeTruthy();
     const [requestedUrl] = fetchMock.mock.calls[0] as unknown[];
