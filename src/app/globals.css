@@ -6235,28 +6235,8 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 .detail-facts-more {
-  display: flex;
-  flex-wrap: wrap;
-  border-block-start: var(--border-thin) solid var(--color-line);
-}
-
-.detail-facts-more > div {
-  display: flex;
-  flex: 1 1 0;
-  align-items: baseline;
-  gap: var(--space-2);
   padding: var(--space-4);
-  white-space: nowrap;
-}
-
-.detail-facts-more > div + div {
-  border-inline-start: var(--border-thin) solid var(--color-line);
-}
-
-.detail-facts-more dd {
-  color: var(--color-ink);
-  font-size: var(--text-body-sm);
-  font-weight: 600;
+  border-block-start: var(--border-thin) solid var(--color-line);
 }
 
 /* Linimasa: one line of dates, the dot of each on the line. Done dates are filled, the date to act
@@ -6793,15 +6773,6 @@ input.form-input[type="file"]::file-selector-button {
   }
 
   .detail-facts-main > div + div {
-    border-inline-start: 0;
-    border-block-start: var(--border-thin) solid var(--color-line);
-  }
-
-  .detail-facts-more > div {
-    flex-basis: 100%;
-  }
-
-  .detail-facts-more > div + div {
     border-inline-start: 0;
     border-block-start: var(--border-thin) solid var(--color-line);
   }
