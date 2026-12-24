@@ -193,9 +193,10 @@ export const CompetitionContactsEditor = ({
     const sentKey = JSON.stringify(sentRows);
     const isUnchangedSinceSent = JSON.stringify(rowsOnScreenRef.current) === sentKey;
     if (storedContacts === null) {
-      if (isUnchangedSinceSent) return loadContacts();
+      // The baseline moves before the reload, so a reload that fails leaves nothing to send again.
       setBaselineKey(sentKey);
       setErrors({});
+      if (isUnchangedSinceSent) await loadContacts();
       return;
     }
     const storedRows = toRowValues(storedContacts);

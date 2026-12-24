@@ -486,6 +486,28 @@ describe("CompetitionContactsEditor while its save runs", () => {
     expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Santoso"]);
   });
 
+  it("does not send the same contacts again when that reload fails", async () => {
+    const answers = [() => storedList([STORED_BUDI]), () => new Response("{}", { status: 500 })];
+    const fetchSpy = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PUT" ? okJson({}) : answers.shift()!(),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    const { lastReportedPart } = renderEditor();
+    await screen.findAllByRole("textbox", { name: NAME_LABEL });
+    typeInto(NAME_LABEL, "Budi Hartono");
+
+    const result = await saveThroughPart(lastReportedPart);
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchSpy.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual([
+      "GET",
+      "PUT",
+      "GET",
+    ]);
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Hartono"]);
+    expect(lastReportedPart()?.isDirty).toBe(false);
+  });
+
   it("does not load again for an answer without a list when something was typed since", async () => {
     const { fetchSpy, held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
     typeInto(NAME_LABEL, "Budi Hartono");
