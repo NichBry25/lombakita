@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -76,7 +76,7 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
 
 type CreatedCompetition = { id: string; slug: string };
 
-// What this screen holds for the draft, compared at Lanjut with what the draft was made from.
+// What this screen holds for the draft, compared with what the draft holds before its page opens.
 type StartScreenFields = {
   title: string;
   slug: string;
@@ -156,7 +156,7 @@ export const InstitutionCompetitionCreateShell = ({
   // reuses it, so two presses at once or a failed upload after the creation never make a second.
   const creationRef = useRef<Promise<CreatedCompetition | null> | null>(null);
   const createdRef = useRef<CreatedCompetition | null>(null);
-  // What the draft holds from this screen: the fields it was made with, then any sent at Lanjut.
+  // What the draft holds from this screen: the fields it was made with, then any sent since.
   const draftFieldsRef = useRef<StartScreenFields | null>(null);
   const backHref = `/institution/${institutionSlug}/competitions`;
   // Nothing is saved on this page until "Lanjut" creates the draft, so anything typed is unsaved.
@@ -302,10 +302,15 @@ export const InstitutionCompetitionCreateShell = ({
   // The first poster saves the draft, and once it is stored the page goes on as the draft's own
   // Langkah 1, the same screen with the reader open over the poster.
   const openReaderOverPoster = () => {
-    const created = createdRef.current;
-    if (created === null) return;
-    router.replace(hrefOfDestination(institutionSlug, created.slug, "documents"));
+    if (createdRef.current === null) return;
+    onCreate("documents");
   };
+  // An upload keeps the callback of the render its file was picked in. It goes through this ref so
+  // that what is typed while the file uploads is saved too.
+  const openReaderOverPosterRef = useRef(openReaderOverPoster);
+  useLayoutEffect(() => {
+    openReaderOverPosterRef.current = openReaderOverPoster;
+  });
 
   const goBackToList = () => router.push(backHref);
 
@@ -418,7 +423,7 @@ export const InstitutionCompetitionCreateShell = ({
               initialImages={[]}
               expectedUserId={expectedUserId}
               embedded
-              onImagesAdded={openReaderOverPoster}
+              onImagesAdded={() => openReaderOverPosterRef.current()}
             />
             <div className="cluster">
               <Button
