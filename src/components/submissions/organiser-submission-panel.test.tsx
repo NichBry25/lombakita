@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe("the download control of a submitted file", () => {
   it("is a text link with the download icon and asks for the attachment", async () => {
-    const fetchSpy = vi.fn(
+    const fetchSpy = vi.fn<typeof fetch>(
       async () =>
         ({ ok: true, json: async () => ({ url: "https://files.example/karya.pdf" }) }) as Response,
     );
