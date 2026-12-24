@@ -1,7 +1,8 @@
 // @vitest-environment node
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, and, eq, isNull } from "drizzle-orm";
+import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
@@ -18,6 +19,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { resolveChargingReadinessBySlug } from "@/server/finance/charging-readiness";
+import { resolveFeeRule } from "@/server/finance/fee-rule-service";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
@@ -218,11 +220,9 @@ const feeRuleIdsOfPaymentsPaidBy = async (tx: Tx, payerUserId: string): Promise<
   return rows.map((row) => row.feeRuleId);
 };
 
-const platformWideFeeRules = async (tx: Tx) =>
-  tx
-    .select({ id: financeFeeRules.id })
-    .from(financeFeeRules)
-    .where(isNull(financeFeeRules.institutionId));
+// An id no institution has, so only a platform-wide rule can answer.
+const platformWideFeeRuleInForce = (tx: Tx) =>
+  resolveFeeRule(randomUUID(), new Date(), tx as unknown as Database);
 
 describe.skipIf(skipWithoutDatabase)(
   "registering for a priced competition through the route, against a real database",
@@ -235,9 +235,9 @@ describe.skipIf(skipWithoutDatabase)(
     it("answers 409 and registers nobody when no fee rule is in force", async () => {
       await inRollback(async (tx) => {
         expect(
-          await platformWideFeeRules(tx),
-          "the test database holds a platform-wide fee rule, so no fee rule in force cannot be staged",
-        ).toHaveLength(0);
+          await platformWideFeeRuleInForce(tx),
+          "the test database holds a platform-wide fee rule in force, so no fee rule in force cannot be staged",
+        ).toBeNull();
         const { candidateUserId, competitionId } = await seedPaidCompetition(tx, {
           withFeeRule: false,
         });
