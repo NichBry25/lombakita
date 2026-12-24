@@ -8155,7 +8155,9 @@ input.form-input[type="file"]::file-selector-button {
   min-height: var(--control-height-lg);
 }
 
-.form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"]) {
+/* Red like .danger-link, including while it loads. */
+.form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"]),
+.form-action-bar .ui-button.team-disband-link[data-loading="true"] {
   color: var(--color-error-text);
 }
 
@@ -10332,9 +10334,11 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-warning-border);
 }
 
-/* A link that removes or ends something: the error colour, still underlined. While it is disabled
-   the disabled look of .ui-button keeps its colour. */
-.ui-button[data-variant="link"].danger-link:not(:disabled):not([aria-disabled="true"]) {
+/* A link that removes or ends something: the error colour, still underlined. A disabled link that
+   is not loading takes the disabled colour of .ui-button. A loading link is disabled too but stays
+   red, because only its spinner says it is waiting. */
+.ui-button[data-variant="link"].danger-link:not(:disabled):not([aria-disabled="true"]),
+.ui-button[data-variant="link"].danger-link[data-loading="true"] {
   color: var(--color-error-text);
 }
 

@@ -224,6 +224,17 @@ describe("InstitutionCompetitionDetailShell publish readiness", () => {
     expect(await screen.findByText(UNVERIFIED_REASON)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
   });
+
+  it("stands a reason that ends in a link inside an element with the class publish-reason", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED)]);
+
+    mount();
+
+    const link = await screen.findByRole("link", { name: "Ajukan verifikasi" });
+    const reason = link.closest(".publish-reason");
+    expect(reason).not.toBeNull();
+    expect(reason?.textContent).toContain(UNVERIFIED_REASON);
+  });
 });
 
 describe("InstitutionCompetitionDetailShell guidelines panel", () => {

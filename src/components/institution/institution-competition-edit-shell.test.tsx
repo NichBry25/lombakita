@@ -925,6 +925,17 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
     expect(screen.getByText("Semua perubahan tersimpan dan siap diterbitkan")).toBeTruthy();
   });
 
+  it("stands a reason that ends in a link inside an element with the class publish-reason", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED)]);
+
+    mount();
+
+    const link = await screen.findByRole("link", { name: "Ajukan verifikasi" });
+    const reason = link.closest(".publish-reason");
+    expect(reason).not.toBeNull();
+    expect(reason?.textContent).toContain(UNVERIFIED_REASON);
+  });
+
   it("shows a reason on a disabled Terbitkan that no client check can explain", async () => {
     stubFetchSequence([
       () =>

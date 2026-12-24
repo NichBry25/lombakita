@@ -8,13 +8,56 @@ const OUTLINE_DANGER = '.ui-button[data-variant="outline"][data-tone="danger"]';
 const PRIMARY_DANGER = '.ui-button[data-variant="primary"][data-tone="danger"]';
 const DARK_PRIMARY_DANGER = `:where([data-theme="dark"]) ${PRIMARY_DANGER}`;
 const ICON_OUTLINE_DANGER = '.ui-icon-button[data-variant="outline"][data-tone="danger"]';
-const DANGER_LINK_WHILE_ENABLED =
-  '.ui-button[data-variant="link"].danger-link:not(:disabled):not([aria-disabled="true"])';
-const DISBAND_LINK_WHILE_ENABLED =
-  '.form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"])';
+const DANGER_LINK = '.ui-button[data-variant="link"].danger-link';
+const DISBAND_LINK = ".form-action-bar .ui-button.team-disband-link";
+const ERROR_COLOUR_RULE_OF = (link: string): string =>
+  [`${link}:not(:disabled):not([aria-disabled="true"])`, `${link}[data-loading="true"]`].join(
+    ",\n",
+  );
+const DANGER_LINK_RULE = ERROR_COLOUR_RULE_OF(DANGER_LINK);
+const DISBAND_LINK_RULE = ERROR_COLOUR_RULE_OF(DISBAND_LINK);
 const BUTTON_DISABLED = '.ui-button:disabled:not([data-loading="true"]),';
 const ICON_BUTTON_DISABLED =
   '.ui-icon-button:disabled:not([data-loading="true"]),\n.ui-icon-button[aria-disabled="true"]:not([data-loading="true"])';
+
+type ButtonState = { disabled: boolean; ariaDisabled: boolean; loading: boolean };
+
+const STATE_OF_TOKEN: Record<string, (state: ButtonState) => boolean> = {
+  ":disabled": (state) => state.disabled,
+  '[aria-disabled="true"]': (state) => state.ariaDisabled,
+  '[data-loading="true"]': (state) => state.loading,
+};
+
+/** Whether `selector` matches a button in `state`, reading only the three state tokens above. */
+const selectorMatchesState = (selector: string, state: ButtonState): boolean => {
+  const negated = [...selector.matchAll(/:not\(([^)]+)\)/g)].map((match) => match[1]!);
+  const required = selector.replace(/:not\([^)]+\)/g, "");
+  return Object.entries(STATE_OF_TOKEN).every(([token, isSet]) => {
+    if (negated.includes(token)) return !isSet(state);
+    if (required.includes(token)) return isSet(state);
+    return true;
+  });
+};
+
+const anySelectorMatches = (selectors: string[], state: ButtonState): boolean =>
+  selectors.some((selector) => selectorMatchesState(selector, state));
+
+const CSS_WITHOUT_COMMENTS = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** Every selector of the stylesheet that starts with `prefix` and sets `color` to `colourToken`. */
+const selectorsColouredWith = (prefix: string, colourToken: string): string[] => {
+  const colourDeclaration = new RegExp(`(?:^|[\\s;])color:\\s*var\\(${colourToken}\\)`);
+  const selectors: string[] = [];
+  for (const rule of CSS_WITHOUT_COMMENTS.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!colourDeclaration.test(rule[2]!)) continue;
+    const startingWithPrefix = rule[1]!
+      .split(",")
+      .map((selector) => selector.trim())
+      .filter((selector) => selector.startsWith(prefix));
+    selectors.push(...startingWithPrefix);
+  }
+  return selectors;
+};
 
 /** Where the rule that starts with `selector` begins in the stylesheet, or -1. */
 const positionOfRule = (selector: string): number => CSS.indexOf(`\n${selector}`);
@@ -76,7 +119,7 @@ describe("the danger look of a button", () => {
   });
 
   it("colours a link that removes something with the error text colour", () => {
-    const declarations = declarationsOf(DANGER_LINK_WHILE_ENABLED);
+    const declarations = declarationsOf(DANGER_LINK_RULE);
 
     expect(declarations).not.toBeNull();
     expect(declarations).toContain("color: var(--color-error-text)");
@@ -93,10 +136,47 @@ describe("the danger look of a button", () => {
 
 describe("a disabled danger control", () => {
   it("leaves a disabled red link out of the rules that colour it", () => {
-    expect(declarationsOf(DANGER_LINK_WHILE_ENABLED)).toContain("color: var(--color-error-text)");
-    expect(declarationsOf(DISBAND_LINK_WHILE_ENABLED)).toContain("color: var(--color-error-text)");
-    expect(declarationsOf('.ui-button[data-variant="link"].danger-link')).toBeNull();
-    expect(declarationsOf(".form-action-bar .ui-button.team-disband-link")).not.toContain("color:");
+    expect(declarationsOf(DANGER_LINK_RULE)).toContain("color: var(--color-error-text)");
+    expect(declarationsOf(DISBAND_LINK_RULE)).toContain("color: var(--color-error-text)");
+    expect(declarationsOf(DANGER_LINK)).toBeNull();
+    expect(declarationsOf(DISBAND_LINK)).not.toContain("color:");
+  });
+
+  describe.each([
+    ["a red link", DANGER_LINK],
+    ["the team disband link", DISBAND_LINK],
+  ])("%s", (_name, link) => {
+    const errorSelectors = selectorsColouredWith(link, "--color-error-text");
+    const disabledSelectors = selectorsColouredWith(".ui-button", "--color-disabled-text");
+    const isRed = (state: ButtonState) => anySelectorMatches(errorSelectors, state);
+    const isGrey = (state: ButtonState) => anySelectorMatches(disabledSelectors, state);
+
+    it("keeps the error colour while it is enabled", () => {
+      const enabled = { disabled: false, ariaDisabled: false, loading: false };
+
+      expect(isRed(enabled)).toBe(true);
+      expect(isGrey(enabled)).toBe(false);
+    });
+
+    it("keeps the error colour while it loads, whether the button reports it by disabled or by aria-disabled", () => {
+      const loadingByDisabled = { disabled: true, ariaDisabled: false, loading: true };
+      const loadingByAria = { disabled: false, ariaDisabled: true, loading: true };
+
+      for (const state of [loadingByDisabled, loadingByAria]) {
+        expect(isRed(state), JSON.stringify(state)).toBe(true);
+        expect(isGrey(state), JSON.stringify(state)).toBe(false);
+      }
+    });
+
+    it("takes the disabled colour while it is disabled and does not load", () => {
+      const disabled = { disabled: true, ariaDisabled: false, loading: false };
+      const disabledByAria = { disabled: false, ariaDisabled: true, loading: false };
+
+      for (const state of [disabled, disabledByAria]) {
+        expect(isRed(state), JSON.stringify(state)).toBe(false);
+        expect(isGrey(state), JSON.stringify(state)).toBe(true);
+      }
+    });
   });
 
   it("draws the disabled button after its danger looks, so the disabled colours win", () => {
