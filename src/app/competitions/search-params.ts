@@ -9,6 +9,7 @@ import {
   type FeeRange,
 } from "@/lib/competitions/fee-range";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { chosenRowsText } from "@/lib/pagination/page-size";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 import type { CompetitionAudience, CompetitionTopic } from "@/server/db/schema";
 import {
@@ -41,6 +42,8 @@ export type CompetitionSearchParams = {
   feeMax?: string;
   sort?: string;
   page?: string;
+  // The rows a page shows. A search or a filter keeps it and drops the page.
+  baris?: string;
 };
 
 /**
@@ -87,9 +90,10 @@ export const readCompetitionSearchParams = (
   feeMax: firstValue(raw.feeMax),
   sort: firstValue(raw.sort),
   page: firstValue(raw.page),
+  baris: chosenRowsText(raw.baris) || undefined,
 });
 
-/** Every filter except the search term, which the search form owns through its own input. */
+/** Every value a search carries except the search term, which the search form owns through its own input. */
 export const CARRIED_FILTERS = [
   "topic",
   "mode",
@@ -102,6 +106,7 @@ export const CARRIED_FILTERS = [
   "feeMin",
   "feeMax",
   "sort",
+  "baris",
 ] as const;
 
 /**

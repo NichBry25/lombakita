@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CompetitionFilterBar } from "./competition-filter-bar";
-import type { CompetitionSearchParams } from "./search-params";
+import { readCompetitionSearchParams, type CompetitionSearchParams } from "./search-params";
 
 const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
 
@@ -190,6 +190,36 @@ describe("the desktop row", () => {
 
     expect(mockPush).toHaveBeenLastCalledWith("/competitions?status=open");
     expect(screen.queryByRole("dialog", { name: "Filter" })).toBeNull();
+  });
+
+  it("keeps the rows the reader chose through a filter change and opens page 1", () => {
+    const params = readCompetitionSearchParams({ topic: "debate", baris: "5", page: "3" });
+    renderBar(params);
+    fireEvent.click(pillRow().getByRole("button", { name: "Urutkan: Terbaru" }));
+    fireEvent.click(screen.getByRole("option", { name: "Deadline terdekat" }));
+
+    expect(mockPush).toHaveBeenLastCalledWith(
+      "/competitions?topic=debate&sort=deadline_asc&baris=5",
+    );
+  });
+
+  it("keeps the rows on the public page of an institution as well", () => {
+    const params = readCompetitionSearchParams({ baris: "10", page: "2" });
+    render(
+      <UIPrimitivesProvider>
+        <CompetitionFilterBar
+          params={params}
+          listing={{ path: "/institution/acme", fixedParams: { tampilan: "publik" } }}
+          resultCount={<h2>40 lomba ditemukan</h2>}
+        />
+      </UIPrimitivesProvider>,
+    );
+    fireEvent.click(pillRow().getByRole("button", { name: "Status" }));
+    fireEvent.click(screen.getByRole("option", { name: "Dibuka" }));
+
+    expect(mockPush).toHaveBeenLastCalledWith(
+      "/institution/acme?tampilan=publik&status=open&baris=10",
+    );
   });
 
   it("applies a sort from its pill and keeps the filters", () => {

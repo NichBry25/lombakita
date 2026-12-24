@@ -332,7 +332,7 @@ export type PublicListingResult = {
   };
 };
 
-const DEFAULT_PAGE_SIZE = 20;
+export const PUBLIC_LISTING_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 
 // No listing this product will ever serve has enough rows to fill this many pages even at the
@@ -349,7 +349,7 @@ const resolveSort = (raw: string | undefined): PublicListingSort => {
 };
 
 const resolveLimit = (raw: number | undefined): number => {
-  if (!raw || !Number.isFinite(raw) || raw < 1) return DEFAULT_PAGE_SIZE;
+  if (!raw || !Number.isFinite(raw) || raw < 1) return PUBLIC_LISTING_PAGE_SIZE;
   return Math.min(raw, MAX_PAGE_SIZE);
 };
 
@@ -399,12 +399,17 @@ const FEATURED_SORT_EXPRS = [
   sql`${competitions.featuredOrder} ASC NULLS LAST`,
 ] as const;
 
+// The id ends every order, so two rows that tie on the sort keep one order over all pages.
 const buildDbOrderBy = (sort: PublicListingSort) => {
   if (sort === "deadline_asc")
-    return [...FEATURED_SORT_EXPRS, sql`${competitions.registrationEndAt} ASC NULLS LAST`];
+    return [
+      ...FEATURED_SORT_EXPRS,
+      sql`${competitions.registrationEndAt} ASC NULLS LAST`,
+      asc(competitions.id),
+    ];
   if (sort === "deadline_desc")
-    return [...FEATURED_SORT_EXPRS, desc(competitions.registrationEndAt)];
-  return [...FEATURED_SORT_EXPRS, desc(competitions.createdAt)]; // created_desc default
+    return [...FEATURED_SORT_EXPRS, desc(competitions.registrationEndAt), asc(competitions.id)];
+  return [...FEATURED_SORT_EXPRS, desc(competitions.createdAt), asc(competitions.id)]; // created_desc default
 };
 
 // One condition for both kinds of row. A competition matches a narrowing filter on its cabang when

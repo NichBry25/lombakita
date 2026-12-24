@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 
-const { mockListPublicCompetitions } = vi.hoisted(() => ({
+const { mockListPublicCompetitions, mockRedirect } = vi.hoisted(() => ({
   mockListPublicCompetitions: vi.fn(),
+  mockRedirect: vi.fn((href: string) => {
+    throw new Error(`redirected to ${href}`);
+  }),
 }));
 
 // Render a real <a> so renderToStaticMarkup does not need a router context.
@@ -18,9 +21,16 @@ vi.mock("next/link", () => {
     useLinkStatus: () => ({ pending: false }),
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  redirect: mockRedirect,
+}));
 vi.mock("@/server/competitions/competition-public-service", () => ({
   listPublicCompetitions: mockListPublicCompetitions,
+  PUBLIC_LISTING_PAGE_SIZE: 20,
+}));
+vi.mock("./remember-listing-address", () => ({
+  RememberListingAddress: ({ href }: { href: string }) => <i data-remembered={href} />,
 }));
 
 import PublicCompetitionsPage from "./page";
@@ -127,6 +137,34 @@ describe("the competition list page", () => {
       const html = await renderPagedPage({}, { total: 0, page: 1, limit: 20, totalPages: 0 });
 
       expect(html).not.toContain("Baris per halaman");
+    });
+
+    it("remembers the address of the page with the filters, the page and the rows, for the back arrow of a competition", async () => {
+      const html = await renderPagedPage(
+        { q: "robot", baris: "5", page: "2" },
+        { total: 25, page: 2, limit: 5, totalPages: 5 },
+      );
+
+      expect(html).toContain('data-remembered="/competitions?q=robot&amp;page=2&amp;baris=5"');
+    });
+
+    it("sends a page past the end to the last page with the filters and the rows kept", async () => {
+      await expect(
+        renderPagedPage(
+          { q: "robot", baris: "5", page: "9" },
+          { total: 12, page: 9, limit: 5, totalPages: 3 },
+        ),
+      ).rejects.toThrow("redirected to /competitions?q=robot&baris=5&page=3");
+    });
+
+    it("does not redirect a page that is the last page, nor an empty list", async () => {
+      await renderPagedPage(
+        { baris: "5", page: "3" },
+        { total: 12, page: 3, limit: 5, totalPages: 3 },
+      );
+      await renderPagedPage({ page: "4" }, { total: 0, page: 4, limit: 20, totalPages: 0 });
+
+      expect(mockRedirect).not.toHaveBeenCalled();
     });
   });
 });

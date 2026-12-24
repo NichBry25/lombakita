@@ -203,6 +203,64 @@ describe("listPublicCompetitions — DB path", () => {
     expect(Number.isSafeInteger(offsetPassed)).toBe(true);
     expect(offsetPassed).toBe((100_000 - 1) * 50);
   });
+
+  it("asks the database for the 5 rows asked for, from the offset of its page, and the total is the count of the whole list", async () => {
+    const rowsChain = {
+      from: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      offset: vi.fn().mockResolvedValue([]),
+    };
+    const countChain = {
+      from: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockResolvedValue([{ count: 12 }]),
+    };
+    let callIdx = 0;
+    const db = {
+      select: vi.fn(() => (callIdx++ === 0 ? rowsChain : countChain)),
+    } as unknown as Database;
+
+    const result = await listPublicCompetitions({ page: 2, limit: 5 }, db);
+
+    expect(rowsChain.limit).toHaveBeenCalledWith(5);
+    expect(rowsChain.offset).toHaveBeenCalledWith(5);
+    expect(result.meta).toMatchObject({ total: 12, page: 2, limit: 5, totalPages: 3 });
+  });
+
+  it("ends every sort order with the id of the competition, so two rows that tie keep one order over all pages", async () => {
+    const dialect = new PgDialect();
+    const lastOrderTermOf = async (sort: string): Promise<string> => {
+      const rowsChain = {
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        orderBy: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        offset: vi.fn().mockResolvedValue([]),
+      };
+      const countChain = {
+        from: vi.fn().mockReturnThis(),
+        innerJoin: vi.fn().mockReturnThis(),
+        where: vi.fn().mockResolvedValue([{ count: 0 }]),
+      };
+      let callIdx = 0;
+      const db = {
+        select: vi.fn(() => (callIdx++ === 0 ? rowsChain : countChain)),
+      } as unknown as Database;
+
+      await listPublicCompetitions({ sort }, db);
+
+      const terms = rowsChain.orderBy.mock.calls[0] ?? [];
+      return dialect.sqlToQuery(terms[terms.length - 1] as SQL).sql;
+    };
+
+    expect(
+      await Promise.all(["created_desc", "deadline_asc", "deadline_desc"].map(lastOrderTermOf)),
+    ).toEqual(['"competitions"."id" asc', '"competitions"."id" asc', '"competitions"."id" asc']);
+  });
 });
 
 describe("listPublicCompetitions — Meilisearch degradation", () => {

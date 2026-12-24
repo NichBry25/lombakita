@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { HeaderPictureTile, Icon, TileHeader } from "@/components/ui";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
-import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import { CompetitionFilterBar } from "@/app/competitions/competition-filter-bar";
 import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
 import {
@@ -31,7 +32,10 @@ import {
   getPublicInstitution,
   type InstitutionPublicViewer,
 } from "@/server/institution-workspace/institution-public-service";
-import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
+import {
+  listPublicCompetitions,
+  PUBLIC_LISTING_PAGE_SIZE,
+} from "@/server/competitions/competition-public-service";
 import {
   InstitutionWorkspaceInputError,
   parseInstitutionSlugParam,
@@ -119,8 +123,6 @@ export async function generateMetadata({ params }: InstitutionHubPageProps): Pro
     },
   };
 }
-
-const PUBLIC_COMPETITIONS_PAGE_SIZE = 20;
 
 export default async function InstitutionHubPage({
   params,
@@ -275,14 +277,21 @@ async function renderPublicView(
     fixedParams:
       rawSearchParams.tampilan === PUBLIC_VIEW_PARAM ? { tampilan: PUBLIC_VIEW_PARAM } : undefined,
   };
-  const pageSize = pageSizeOf(rawSearchParams[ROWS_KEY], PUBLIC_COMPETITIONS_PAGE_SIZE);
+  const pageSize = pageSizeOf(rawSearchParams[ROWS_KEY], PUBLIC_LISTING_PAGE_SIZE);
   const { data: competitions, meta } = await listPublicCompetitions({
     ...listingFiltersOf(params),
     institutionSlug: institution.slug,
     limit: pageSize,
   });
+  const pagingAddress: PagingAddress = {
+    path: listing.path,
+    kept: keptAddressValues(rawSearchParams, [PAGE_KEY, ROWS_KEY]),
+    defaultPageSize: PUBLIC_LISTING_PAGE_SIZE,
+  };
+  redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
   const unfilteredHref = competitionsHref({}, {}, listing);
-  const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== unfilteredHref;
+  const isNarrowed =
+    competitionsHref(params, { page: undefined, baris: undefined }, listing) !== unfilteredHref;
 
   return (
     <InstitutionPublicView
@@ -313,11 +322,7 @@ async function renderPublicView(
           page={meta.page}
           totalPages={meta.totalPages}
           pageSize={meta.limit}
-          address={{
-            path: listing.path,
-            kept: keptAddressValues(rawSearchParams, [PAGE_KEY, ROWS_KEY]),
-            defaultPageSize: PUBLIC_COMPETITIONS_PAGE_SIZE,
-          }}
+          address={pagingAddress}
         />
       }
     />

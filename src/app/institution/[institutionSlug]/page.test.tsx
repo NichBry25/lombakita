@@ -112,6 +112,7 @@ vi.mock("@/server/finance/charging-readiness", () => ({
 }));
 vi.mock("@/server/competitions/competition-public-service", () => ({
   listPublicCompetitions: mockListPublicCompetitions,
+  PUBLIC_LISTING_PAGE_SIZE: 20,
 }));
 
 import { MotifTile } from "@/components/brand/motif-tile";
@@ -339,6 +340,39 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
 
     expect(html).not.toContain("Baris per halaman");
     expect(html).not.toContain(" dari ");
+  });
+
+  it("takes a rows choice for no filter, so it offers no clear link", async () => {
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { baris: "5", page: "2" },
+      listing: { shown: 5, total: 25, limit: 5 },
+    });
+
+    expect(html).toContain("CLEAR:none");
+  });
+
+  it("sends a page past the end to the last page with the filters, the preview and the rows kept", async () => {
+    await renderPage("user_owner", {
+      searchParams: { tampilan: "publik", q: "sains", baris: "5", page: "9" },
+      listing: { shown: 0, total: 12, limit: 5 },
+    });
+
+    expect(mockRedirect).toHaveBeenCalledWith(
+      `/institution/${NORMALISED_SLUG}?tampilan=publik&q=sains&baris=5&page=3`,
+    );
+  });
+
+  it("does not redirect the last page, nor an organizer with no competitions", async () => {
+    await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { baris: "5", page: "3" },
+      listing: { shown: 2, total: 12, limit: 5 },
+    });
+    await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { page: "4" },
+      listing: { shown: 0, total: 0, limit: 20 },
+    });
+
+    expect(mockRedirect).not.toHaveBeenCalled();
   });
 
   it("the hub shows team and the public view link for a personal workspace", async () => {

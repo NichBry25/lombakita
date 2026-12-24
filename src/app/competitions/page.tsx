@@ -4,8 +4,12 @@ import { EmptyState, IconButtonLink } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
-import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
-import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
+import {
+  listPublicCompetitions,
+  PUBLIC_LISTING_PAGE_SIZE,
+} from "@/server/competitions/competition-public-service";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
@@ -15,8 +19,6 @@ import {
   readCompetitionSearchParams,
   type RawCompetitionSearchParams,
 } from "./search-params";
-
-const COMPETITIONS_PAGE_SIZE = 20;
 
 const TITLE = "Lomba · Lombakita";
 const DESCRIPTION =
@@ -59,11 +61,18 @@ export default async function PublicCompetitionsPage({
 }) {
   const rawParams = await searchParams;
   const params = readCompetitionSearchParams(rawParams);
-  const pageSize = pageSizeOf(rawParams[ROWS_KEY], COMPETITIONS_PAGE_SIZE);
+  const pageSize = pageSizeOf(rawParams[ROWS_KEY], PUBLIC_LISTING_PAGE_SIZE);
 
   const result = await listPublicCompetitions({ ...listingFiltersOf(params), limit: pageSize });
 
   const { data: competitions, meta } = result;
+
+  const pagingAddress: PagingAddress = {
+    path: "/competitions",
+    kept: keptAddressValues(rawParams, [PAGE_KEY, ROWS_KEY]),
+    defaultPageSize: PUBLIC_LISTING_PAGE_SIZE,
+  };
+  redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
 
   return (
     <main>
@@ -119,11 +128,7 @@ export default async function PublicCompetitionsPage({
             page={meta.page}
             totalPages={meta.totalPages}
             pageSize={meta.limit}
-            address={{
-              path: "/competitions",
-              kept: keptAddressValues(rawParams, [PAGE_KEY, ROWS_KEY]),
-              defaultPageSize: COMPETITIONS_PAGE_SIZE,
-            }}
+            address={pagingAddress}
           />
         </section>
       </div>
