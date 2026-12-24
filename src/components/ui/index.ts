@@ -35,6 +35,7 @@ export { ColumnFilter } from "./column-filter";
 export { MenuButton } from "./menu-button";
 export { SideScrollRow, useSideScrollEdges } from "./side-scroll";
 export type { MenuButtonItem } from "./menu-button";
+export { RemovableChip } from "./removable-chip";
 export { Icon } from "./icon";
 export type { IconName } from "./icon";
 export { Skeleton, SkeletonCard } from "./skeleton";

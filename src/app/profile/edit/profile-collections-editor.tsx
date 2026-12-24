@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Button, CheckboxField, Icon, IconButton, type IconName } from "@/components/ui";
+import {
+  Button,
+  CheckboxField,
+  Icon,
+  IconButton,
+  RemovableChip,
+  type IconName,
+} from "@/components/ui";
 import { FormField, FormInput, FormLabel, FormTextarea, SelectField } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ownerFetch, PROFILE_FILE_REMOVE_FALLBACK, uploadProfileFile } from "./profile-file-upload";
@@ -760,24 +767,22 @@ function SkillRowEditor({
         {entry.links.length > 0 ? (
           <ul className="pf-skill-links" aria-label={`Terkait dengan ${entry.name}`}>
             {entry.links.map((link) => (
-              <li key={linkTargetKey(link)} className="pf-tag">
-                <Icon
-                  name={link.kind === "experience" ? "briefcase" : "award"}
-                  size="sm"
-                  aria-hidden="true"
-                />
-                <span className="pf-tag-text" title={link.title}>
-                  {link.title}
-                </span>
-                <button
-                  type="button"
-                  className="pf-tag-remove"
+              <li key={linkTargetKey(link)}>
+                <RemovableChip
+                  leading={
+                    <Icon
+                      name={link.kind === "experience" ? "briefcase" : "award"}
+                      size="sm"
+                      aria-hidden="true"
+                    />
+                  }
+                  title={link.title}
                   disabled={busy}
-                  onClick={() => onUnlink(entry, link)}
-                  aria-label={`Lepas ${link.title} dari ${entry.name}`}
+                  removeLabel={`Lepas ${link.title} dari ${entry.name}`}
+                  onRemove={() => onUnlink(entry, link)}
                 >
-                  ×
-                </button>
+                  {link.title}
+                </RemovableChip>
               </li>
             ))}
           </ul>

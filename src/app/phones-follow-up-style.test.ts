@@ -232,3 +232,25 @@ describe("the arrows of a timeline", () => {
     expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
   });
 });
+
+describe("a chip that can be removed", () => {
+  it("is light, drawn with the label tone", () => {
+    const [body] = bodiesOf(".removable-chip", []);
+
+    expect(declarationOf(body ?? "", "background")).toBe("var(--tone-label-fill)");
+    expect(declarationOf(body ?? "", "color")).toBe("var(--tone-label-ink)");
+  });
+
+  it("keeps a 44 px press area band on its close button", () => {
+    const [body] = bodiesOf(".removable-chip-remove::after", []);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+});
+
+describe("the stylesheet", () => {
+  it("writes no label in capitals", () => {
+    expect(stylesheet).not.toMatch(/text-transform:\s*uppercase/);
+  });
+});

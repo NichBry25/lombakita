@@ -4096,28 +4096,9 @@ button.header-sheet-row {
   gap: var(--space-2);
 }
 
-/* Picked topics are small tags under the filter pills, drawn shorter than the 44 px press area,
-   which stays as an invisible band. */
-.filter-active-chips > .action-chip {
-  position: relative;
-  min-height: var(--space-8);
-  gap: var(--space-1-5);
-  padding-inline: var(--space-3);
-  font-size: var(--text-meta);
-}
-
-.filter-active-chips > .action-chip::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 50%;
-  block-size: var(--touch-target);
-  transform: translateY(-50%);
-}
-
-.filter-active-chips > .action-chip > .ui-icon {
-  width: var(--space-3-5);
-  height: var(--space-3-5);
+/* Picked topics are small tags under the filter pills, 32 px tall. */
+.filter-active-chips > .removable-chip {
+  height: var(--space-8);
 }
 
 /* The Filter pill is the main control of the row, so it is filled where the other pills are not,
@@ -4439,6 +4420,7 @@ button.header-sheet-row {
 }
 
 .filter-phone-row > .action-chip,
+.filter-phone-row > .removable-chip,
 .filter-phone-row > .ui-icon-button {
   flex: none;
 }
@@ -8489,37 +8471,6 @@ input.form-input[type="file"]::file-selector-button {
   list-style: none;
 }
 
-.pf-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-inset);
-  color: var(--color-ink);
-  font-size: var(--text-body-sm);
-}
-
-.pf-tag-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-0);
-  min-width: 44px;
-  border: none;
-  background: none;
-  color: var(--color-ink-faint);
-  font-size: var(--text-body);
-  line-height: 1;
-  cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .pf-tag-remove:hover {
-    color: var(--color-ink);
-  }
-}
-
 .pf-links {
   display: grid;
   gap: var(--space-2);
@@ -10807,21 +10758,6 @@ input.form-input[type="file"]::file-selector-button {
   border-block-start: var(--border-thin) solid var(--color-line);
 }
 
-.pf-tag {
-  max-width: 100%;
-}
-
-.pf-tags-editable .pf-tag {
-  padding-inline-end: var(--space-0);
-}
-
-.pf-tag-text {
-  min-width: var(--space-0);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pf-skill-add > .form-input {
   border-radius: var(--radius-pill);
 }
@@ -11765,39 +11701,37 @@ form.competition-edit-form {
   list-style: none;
 }
 
-/* A picked topic is a small tag, about 28 px tall, so it sits inside the field with room around it. */
-.topic-picker-chip {
+/* A chip that can be removed: light, with its words and then the drawn close icon. The close button
+   is drawn at 20 px and keeps a 44 px press area as an invisible band. */
+.removable-chip {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-1);
   height: var(--pill-height);
-  padding: var(--space-0) var(--space-1);
+  padding-block: var(--space-0);
+  padding-inline: var(--space-3) var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--brand-palm);
-  color: var(--brand-paper);
+  background: var(--tone-label-fill);
+  color: var(--tone-label-ink);
   font-size: var(--text-meta);
   font-weight: 600;
   line-height: 1.2;
 }
 
-.topic-picker-order {
-  display: inline-grid;
-  width: var(--space-4);
-  height: var(--space-4);
-  place-items: center;
-  border-radius: var(--radius-circle);
-  background: var(--brand-lime);
-  color: var(--brand-palm);
-  font-size: var(--text-micro);
+.removable-chip-text {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Drawn at 20 px, and the arrow at 32 px. Each keeps a 44 px press area as an invisible band. */
-.topic-picker-remove {
+.removable-chip-remove {
   position: relative;
   display: inline-grid;
+  flex: none;
   width: var(--space-5);
   height: var(--space-5);
-  min-height: var(--space-5);
   place-items: center;
   padding: var(--space-0);
   border: 0;
@@ -11807,8 +11741,12 @@ form.competition-edit-form {
   cursor: pointer;
 }
 
-.topic-picker-remove::after,
-.topic-picker-toggle::after {
+.removable-chip-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.removable-chip-remove::after {
   content: "";
   position: absolute;
   inset-inline-start: 50%;
@@ -11818,9 +11756,37 @@ form.competition-edit-form {
   transform: translate(-50%, -50%);
 }
 
-.topic-picker-remove > .ui-icon {
+.removable-chip-remove > .ui-icon {
   width: var(--space-3-5);
   height: var(--space-3-5);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .removable-chip-remove:not(:disabled):hover {
+    background: var(--color-hover-surface);
+  }
+}
+
+.topic-picker-order {
+  display: inline-grid;
+  width: var(--space-4);
+  height: var(--space-4);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--brand-palm);
+  color: var(--brand-paper);
+  font-size: var(--text-micro);
+}
+
+/* The arrow is drawn at 32 px and keeps a 44 px press area as an invisible band. */
+.topic-picker-toggle::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 /* The field takes a 44 px press height while the row keeps the pill's height. */
@@ -16500,21 +16466,6 @@ form.competition-edit-form {
   font-size: var(--text-meta);
   font-weight: 600;
   line-height: 1;
-}
-
-/* What a skill is linked to: thin pills, the height of a status pill. */
-.pf-skill-links .pf-tag {
-  box-sizing: border-box;
-  height: var(--pill-height);
-  padding-block: var(--space-0);
-  font-size: var(--text-meta);
-  line-height: 1;
-}
-
-.pf-skill-links .pf-tag-remove {
-  min-width: 24px;
-  height: 100%;
-  font-size: var(--text-body-sm);
 }
 
 /* Once open, the toggle moves under the rest of the skills, where the list now ends. */

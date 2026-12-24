@@ -108,11 +108,12 @@ describe("the desktop row", () => {
 
     const chips = within(document.querySelector<HTMLElement>(".filter-active-chips")!);
 
-    expect(chips.getAllByRole("button").map((chip) => chip.textContent)).toEqual([
-      "Hukum",
-      "Debat",
-    ]);
-    expect(chips.getByRole("button", { name: "Hapus topik Hukum" })).toBeTruthy();
+    expect(chips.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(
+      ["Hapus topik Hukum", "Hapus topik Debat"],
+    );
+    expect(
+      chips.getByRole("button", { name: "Hapus topik Hukum" }).previousElementSibling?.textContent,
+    ).toBe("Hukum");
   });
 
   it("shows no chip row while no topic is picked", () => {
