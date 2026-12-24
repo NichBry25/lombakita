@@ -60,6 +60,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   enqueueCompetitionCancelled: vi.fn(async () => ({})),
   enqueueCompetitionEdited: vi.fn(async () => ({})),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
+  enqueueParticipantRemoved: vi.fn(async () => ({})),
 }));
 const batchSpies = vi.hoisted(() => ({
   recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
@@ -2241,6 +2242,87 @@ describe.skipIf(skipWithoutDatabase)(
       );
     };
 
+    const seedInstitutionOwner = async (team: PricedTeam): Promise<string> => {
+      const ownerId = await seedCommittedCandidate("owner");
+      await control.db.insert(schema.institutionMemberships).values({
+        institutionId: team.institutionId,
+        userId: ownerId,
+        membershipRole: "institution_owner",
+        status: "active",
+      });
+      return ownerId;
+    };
+
+    // The teammate's own registration in a second cabang, which a host can remove while the
+    // forming team holds no row. A row in the team's cabang would be refused before the lock.
+    const registerMemberInSecondCabang = async (team: PricedTeam): Promise<string> => {
+      const [cabang] = await control.db
+        .insert(schema.competitionCategories)
+        .values({ competitionId: team.competitionId, position: 1, title: "Cabang perorangan" })
+        .returning({ id: schema.competitionCategories.id });
+      const [registration] = await control.db
+        .insert(schema.competitionRegistrations)
+        .values({
+          competitionId: team.competitionId,
+          categoryId: cabang!.id,
+          studentId: team.memberUserId,
+          registrationType: "individual",
+          status: "confirmed",
+        })
+        .returning({ id: schema.competitionRegistrations.id });
+      return registration!.id;
+    };
+
+    const inviteMemberAsStaff = async (team: PricedTeam, ownerId: string): Promise<string> => {
+      const [invitation] = await control.db
+        .insert(schema.institutionInvitations)
+        .values({
+          institutionId: team.institutionId,
+          invitedEmail: `${MARKER}_staff_${team.memberUserId}@example.test`,
+          invitedRole: "institution_staff",
+          tokenHash: `${MARKER}_staff_token_${team.memberUserId}`,
+          invitedByUserId: ownerId,
+          targetUserId: team.memberUserId,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        })
+        .returning({ id: schema.institutionInvitations.id });
+      return invitation!.id;
+    };
+
+    const runHostRemoval = async (
+      connection: Connection,
+      team: PricedTeam,
+      ownerId: string,
+      registrationId: string,
+    ) => {
+      const { removeParticipant } =
+        await import("@/server/participants/participant-removal-service");
+      return removeParticipant(
+        {
+          actorUserId: ownerId,
+          institutionId: team.institutionId,
+          competitionId: team.competitionId,
+          registrationId,
+          reason: "Aturan lomba dilanggar",
+          confirmWholeTeam: false,
+          newCaptainUserId: null,
+          now: new Date(),
+        },
+        connection.db as never,
+      );
+    };
+
+    const runStaffAccept = async (connection: Connection, invitationId: string, userId: string) => {
+      const { acceptInstitutionInvitationForUser } =
+        await import("@/server/institution-invitations/invitation-service");
+      return acceptInstitutionInvitationForUser(
+        invitationId,
+        userId,
+        ["recruiter"],
+        connection.db as never,
+      );
+    };
+
     // Both operations queue on the participation lock in the order given, so the first one commits
     // first and the second has made every read it makes before the lock.
     const raceInLockOrder = async <First, Second>(
@@ -2359,6 +2441,48 @@ describe.skipIf(skipWithoutDatabase)(
         message: "Team has 1 active member(s); minimum is 2",
         details: { activeMemberCount: 1, minTeamSize: 2 },
       });
+      const after = await readTeam(team);
+      expect(after.status).toBe("forming");
+      expect(after.rowCount).toBe(0);
+      expect(after.paymentCount).toBe(0);
+    });
+
+    it("HOST REMOVES FIRST: a teammate removed ahead of the registration refuses it and nothing is written", async () => {
+      const team = await seedCommittedPricedTeam("both");
+      const ownerId = await seedInstitutionOwner(team);
+      const registrationId = await registerMemberInSecondCabang(team);
+
+      const [removed, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runHostRemoval(connection, team, ownerId, registrationId),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!removed.ok) throw removed.error;
+      expect(registered.ok, "a team holding a removed person was registered").toBe(false);
+      if (registered.ok) return;
+      expect(errorCodeOf(registered.error)).toBe("team_member_removed_by_host");
+      const after = await readTeam(team);
+      expect(after.status).toBe("forming");
+      expect(after.rowCount).toBe(0);
+      expect(after.paymentCount).toBe(0);
+    });
+
+    it("STAFF ACCEPT FIRST: a teammate who becomes staff ahead of the registration refuses it and nothing is written", async () => {
+      const team = await seedCommittedPricedTeam();
+      const ownerId = await seedInstitutionOwner(team);
+      const invitationId = await inviteMemberAsStaff(team, ownerId);
+
+      const [accepted, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runStaffAccept(connection, invitationId, team.memberUserId),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!accepted.ok) throw accepted.error;
+      expect(registered.ok, "a team holding a staff member was registered").toBe(false);
+      if (registered.ok) return;
+      expect(errorCodeOf(registered.error)).toBe("team_member_host_of_competition");
       const after = await readTeam(team);
       expect(after.status).toBe("forming");
       expect(after.rowCount).toBe(0);
