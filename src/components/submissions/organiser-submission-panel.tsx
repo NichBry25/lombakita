@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Icon, SideScrollRow, TextWithLinks } from "@/components/ui";
+import { Button, Icon, IconButton, SideScrollRow, TextWithLinks } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -99,17 +99,14 @@ export function OrganiserSubmissionPanel({
                   Lihat
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
+              <IconButton
+                icon="download"
+                variant="outline"
+                label={`Unduh berkas ${submission.fileName}`}
+                tooltip="Unduh"
                 loading={pending === "attachment"}
-                aria-label={`Unduh berkas ${submission.fileName}`}
-                leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
                 onClick={() => void openFile("attachment")}
-              >
-                Unduh
-              </Button>
+              />
               <span className="record-meta">
                 {submission.fileSizeBytes != null
                   ? `${formatFileSize(submission.fileSizeBytes)} · `

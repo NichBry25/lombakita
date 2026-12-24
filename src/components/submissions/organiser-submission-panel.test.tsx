@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe("the download control of a submitted file", () => {
-  it("is a text link with the download icon and asks for the attachment", async () => {
+  it("is the download icon button and asks for the attachment", async () => {
     const fetchSpy = vi.fn<typeof fetch>(
       async () =>
         ({ ok: true, json: async () => ({ url: "https://files.example/karya.pdf" }) }) as Response,
@@ -43,8 +43,7 @@ describe("the download control of a submitted file", () => {
     renderPanel();
 
     const download = screen.getByRole("button", { name: "Unduh berkas karya.pdf" });
-    expect(download.getAttribute("data-variant")).toBe("link");
-    expect(download.textContent).toBe("Unduh");
+    expect(download.getAttribute("data-variant")).toBe("outline");
 
     fireEvent.click(download);
 
