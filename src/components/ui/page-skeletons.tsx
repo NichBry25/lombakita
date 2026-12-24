@@ -10,7 +10,7 @@ import { Skeleton, SkeletonCard } from "./skeleton";
  * geometry tracks the live layout instead of drifting from it whenever the page changes.
  *
  * Pick the archetype that matches the page's job: a form page gets `FormPageSkeleton`, a card
- * listing gets `ListPageSkeleton`, and so on. See docs/product/ui-preferences.md §14.
+ * listing gets `ListPageSkeleton`, and so on.
  */
 
 type PageSkeletonProps = {

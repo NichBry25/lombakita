@@ -1,9 +1,9 @@
 /*
  * Lombakita brand tokens.
  *
- * Values derive from the Lombakita Brand Book v2 (docs/product/ui-preferences.md).
+ * Values derive from the Lombakita brand palette.
  * Every foreground/background pair defined here meets WCAG AA (4.5:1) in both themes.
- * Where the brand book's own pairing failed AA, the accessible substitute is noted
+ * Where a brand pairing failed AA, the accessible substitute is noted
  * inline at the token.
  */
 
@@ -128,8 +128,8 @@
   --color-info-border: #a8c4bc;
 
   /*
-   * Status. The dot carries the hue, the label carries the contrast — the brand
-   * book requires dot + label + date, so status never depends on colour alone.
+   * Status. The dot carries the hue, the label carries the contrast, and a date comes with
+   * both, so status never depends on colour alone.
    */
   --color-status-open-bg: #edf7d0;
   --color-status-open-dot: #9db53c;
@@ -148,10 +148,9 @@
   --glass-chrome-fill: rgba(255, 255, 255, 0.72);
   --glass-focus-fill: rgba(255, 255, 255, 0.88);
   /*
-   * Brand book §6 draws this tier at 64%, but 64% palm over a light glow composites to a mid
-   * green where neither light nor dark ink clears 4.5:1 — and it disagreed with this tier's own
-   * opaque fallback (#1d4b43), which is properly dark. Raised until the blurred and unblurred
-   * paths read the same. A §11-class accessibility correction to the brand values.
+   * 64% palm over a light glow composites to a mid green where neither light nor dark ink
+   * clears 4.5:1, and it disagreed with this tier's own opaque fallback (#1d4b43), which is
+   * properly dark. Raised until the blurred and unblurred paths read the same.
    */
   --glass-overlay-fill: rgba(20, 69, 61, 0.82);
   --glass-edge: rgba(255, 255, 255, 0.82);
@@ -212,8 +211,8 @@
 }
 
 /*
- * Dark theme. The brand book specifies no dark mode; this palette is derived
- * from Palm Ink as the base so the identity holds. All pairs verified at AA.
+ * Dark theme. This palette is derived from Palm Ink as the base so the identity
+ * holds. All pairs verified at AA.
  */
 [data-theme="dark"] {
   color-scheme: dark;

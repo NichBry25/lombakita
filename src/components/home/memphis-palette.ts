@@ -10,9 +10,8 @@ export const BLUSH = "#ffe9da";
 export const MIST = "#e4ede4";
 
 /*
- * Curated ground/ink pairs, drawn only from the brand book palette (Brand Book
- * v2 — docs/product/ui-preferences.md). Every pair keeps the motif legible on
- * its ground.
+ * Curated ground/ink pairs, drawn only from the brand palette. Every pair keeps the
+ * motif legible on its ground.
  */
 export type ColorPair = { ground: string; ink: string };
 export const PAIRS: ColorPair[] = [

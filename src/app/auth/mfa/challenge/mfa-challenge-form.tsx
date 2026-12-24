@@ -177,7 +177,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
 
       {mode === "totp" ? (
         // A text link, not a `.ui-button`: the label is a 43-character question, over the
-        // §9 button cap, and `.ui-button > span` is `white-space: nowrap`, so a button carrying it
+        // button label length cap, and `.ui-button > span` is `white-space: nowrap`, so a button carrying it
         // would widen instead of wrap and push the form past the card at 360px. A plain button
         // wraps by default, which fixes the cause instead of trimming the sentence.
         //

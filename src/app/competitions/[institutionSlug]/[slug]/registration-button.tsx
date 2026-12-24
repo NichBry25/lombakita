@@ -76,7 +76,7 @@ export function RegistrationButton({
     );
   }
 
-  // "Pendaftaran belum dibuka" sits exactly on the §9 24-character cap. The visible label
+  // "Pendaftaran belum dibuka" sits exactly on the 24-character button label cap. The visible label
   // shortens to "Belum dibuka" so it reads as a status rather than a sentence; the accessible name
   // keeps the full phrase, because someone reaching this control by screen reader has no visual
   // heading above it to supply the missing subject.

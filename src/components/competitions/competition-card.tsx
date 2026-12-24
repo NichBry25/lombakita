@@ -181,7 +181,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
           <>
             {/* The competition detail route has no `loading.tsx` — it cannot have one without
                 streaming its body out of the initial shell — so the pending signal for this
-                navigation lives here, on the control that starts it (§14). The badge's slot is a
+                navigation lives here, on the control that starts it. The badge's slot is a
                 fixed-size centred grid cell, so the spinner replaces the logo or trophy with no
                 layout shift. */}
             <span className="competition-cover-icon" aria-hidden="true">

@@ -1,7 +1,7 @@
 /*
  * Text contrast audit. Walks the page inventory in BOTH themes and measures every visible run of
  * text against the background actually painted behind it, reporting anything under the WCAG AA
- * threshold (4.5:1, or 3:1 for large text per §11 of the brand book).
+ * threshold (4.5:1, or 3:1 for large text).
  *
  * This exists because the failure it catches is invisible to every other check in the pipeline:
  * a token can be correct in light mode, correct in isolation, and pass typecheck, lint and the

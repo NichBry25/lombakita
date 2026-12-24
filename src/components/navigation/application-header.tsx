@@ -99,8 +99,8 @@ export function ApplicationHeader() {
     <header className="site-header" data-scrolled={scrolled ? "true" : "false"}>
       <div className="header-inner">
         {/* The landing page is the slowest indexable route to first byte and has no `loading.tsx`
-            — an indexable route cannot have one — so the wordmark acknowledges its own click here
-            (§14). While the navigation is in flight the spinner takes the wordmark's place. */}
+            — an indexable route cannot have one — so the wordmark acknowledges its own click here.
+            While the navigation is in flight the spinner takes the wordmark's place. */}
         <Link href="/" className="brand-lockup" aria-label="Lombakita, beranda">
           <span className="brand-wordmark-slot">
             <LinkPendingSlot

@@ -23,8 +23,8 @@ export type CompetitionPhase =
   | "results_overdue"
   | "results_announced";
 
-// A deadline inside this window reads as "closing soon", matching the brand book's status-badge
-// rule and the seven-day window the competition card already used.
+// A deadline inside this window reads as "closing soon", the seven-day window the
+// competition card already used.
 const CLOSING_SOON_MS = 7 * 24 * 60 * 60 * 1000;
 
 // How long after the promised announcement date a competition keeps reading as simply "awaiting

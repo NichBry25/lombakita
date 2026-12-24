@@ -153,7 +153,7 @@ export const InstitutionSettingsShell = ({
   const { openModal } = useModal();
   const [activeSlug, setActiveSlug] = useState(institutionSlug);
 
-  // Identity — the page's primary form, saved from the sticky action bar (§13.1 group 2).
+  // Identity — the page's primary form, saved from the sticky action bar.
   const [displayName, setDisplayName] = useState("");
   const [slug, setSlug] = useState("");
   const [institutionType, setInstitutionType] = useState<string | null>(null);
@@ -164,7 +164,7 @@ export const InstitutionSettingsShell = ({
   const [savedIdentity, setSavedIdentity] = useState({ displayName: "", slug: "" });
   const identityHasUnsavedChanges = hasUnsavedFields({ displayName, slug }, savedIdentity);
 
-  // Public organizer profile — an independent sub-form with its own Save (§13.1 group 1).
+  // Public organizer profile — an independent sub-form with its own Save.
   const [about, setAbout] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
