@@ -12130,7 +12130,7 @@ form.competition-edit-form {
 
 .edit-prize-entry > .remove-row-button,
 .edit-contact-entry > .remove-row-button {
-  margin-block-start: var(--space-6);
+  margin-block-start: calc(var(--space-6) + var(--icon-button-inset));
 }
 
 .edit-prize-list,
@@ -16835,6 +16835,58 @@ time {
 /* Phone: tap labels stay inside the screen, toasts fit their text, info icons sit on the first line
    of the text beside them, and a heading's action sits on the heading's row (ui-preferences
    section 16). */
+/* An icon button inside a panel is drawn 36 px square with a 16 px glyph, and a 44 px band around
+   it is the press area. The margin keeps the 44 px the row lays out. On a phone the controls of
+   the first group are laid out at 36 px already. */
+.section-heading > .ui-icon-button,
+.page-card-head > .ui-icon-button,
+.cabang-card-actions > .ui-icon-button,
+.list-editor-add > .ui-icon-button,
+.repost-image-tile-actions > .ui-icon-button,
+.public-link-row .ui-icon-button,
+.remove-row-button,
+.group-link-row > .ui-icon-button,
+.moderation-note-content > .ui-icon-button {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+  --icon-button-inset: calc((var(--touch-target) - var(--space-9)) / 2);
+}
+
+.section-heading > .ui-icon-button::before,
+.page-card-head > .ui-icon-button::before,
+.cabang-card-actions > .ui-icon-button::before,
+.list-editor-add > .ui-icon-button::before,
+.repost-image-tile-actions > .ui-icon-button::before,
+.public-link-row .ui-icon-button::before,
+.remove-row-button::before,
+.group-link-row > .ui-icon-button::before,
+.moderation-note-content > .ui-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
+.remove-row-button,
+.group-link-row > .ui-icon-button,
+.moderation-note-content > .ui-icon-button {
+  margin: var(--icon-button-inset);
+}
+
+@media (min-width: 641px) {
+  .section-heading > .ui-icon-button,
+  .page-card-head > .ui-icon-button,
+  .cabang-card-actions > .ui-icon-button,
+  .list-editor-add > .ui-icon-button,
+  .repost-image-tile-actions > .ui-icon-button,
+  .public-link-row .ui-icon-button {
+    margin: var(--icon-button-inset);
+  }
+}
+
 @media (max-width: 640px) {
   .ui-icon-button[data-tooltip]::after {
     inline-size: max-content;
@@ -16970,33 +17022,6 @@ time {
   /* Two social link rows are two tap targets, so they keep the site's 8px between them. */
   .profile-entries:has(> li > .profile-link-row) {
     gap: var(--space-2);
-  }
-
-  /* An icon button on a heading row is one size, as in the profile editor: drawn at 36px with a
-     16px glyph, its 44px press area kept as an invisible band. */
-  .section-heading > .ui-icon-button,
-  .page-card-head > .ui-icon-button,
-  .cabang-card-actions > .ui-icon-button,
-  .list-editor-add > .ui-icon-button,
-  .repost-image-tile-actions > .ui-icon-button,
-  .public-link-row .ui-icon-button {
-    --icon-button-box: var(--space-9);
-    --icon-button-glyph: var(--space-4);
-  }
-
-  .section-heading > .ui-icon-button::before,
-  .page-card-head > .ui-icon-button::before,
-  .cabang-card-actions > .ui-icon-button::before,
-  .list-editor-add > .ui-icon-button::before,
-  .repost-image-tile-actions > .ui-icon-button::before,
-  .public-link-row .ui-icon-button::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 50%;
-    inset-block-start: 50%;
-    inline-size: var(--touch-target);
-    block-size: var(--touch-target);
-    transform: translate(-50%, -50%);
   }
 }
 

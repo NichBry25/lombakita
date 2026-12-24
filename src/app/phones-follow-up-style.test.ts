@@ -174,3 +174,44 @@ describe("a section that stands straight on a page of cards", () => {
     );
   });
 });
+
+describe("an icon button inside a panel", () => {
+  const declaringBodyOf = (selector: string, property: string): string | undefined =>
+    allBodiesOf(selector).find((body) => declarationOf(body, property) !== null);
+
+  const panelButtonSelectors = [
+    ".remove-row-button",
+    ".section-heading > .ui-icon-button",
+    ".moderation-note-content > .ui-icon-button",
+  ];
+
+  it.each(panelButtonSelectors)("%s is drawn 36 px square at every width", (selector) => {
+    const body = declaringBodyOf(selector, "--icon-button-box");
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-9)");
+  });
+
+  it.each(panelButtonSelectors)("%s keeps a 44 px press area band", (selector) => {
+    const body = declaringBodyOf(`${selector}::before`, "inline-size");
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+
+  it("the row button of an editor list keeps the 44 px it lays out, on a phone too", () => {
+    const body = declaringBodyOf(".remove-row-button", "margin");
+
+    expect(declarationOf(body ?? "", "margin")).toBe("var(--icon-button-inset)");
+  });
+
+  it("the pen of the staff institutions table is not part of the rule", () => {
+    const selectors = rules.flatMap((rule) => rule.selectors);
+
+    expect(
+      selectors.some(
+        (selector) =>
+          selector.includes("institution-row-actions") && selector.includes("icon-button-box"),
+      ),
+    ).toBe(false);
+  });
+});
