@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Pagination, SelectField } from "@/components/ui";
+import { useState, useTransition } from "react";
+import { Pagination, SelectField, Spinner } from "@/components/ui";
 import { PAGE_SIZE_CHOICES } from "@/lib/pagination/page-size";
 import { pagingHref, type PagingAddress } from "@/lib/pagination/paging-address";
+import { queuePageCountOf } from "@/lib/pagination/queue-page";
 
 export const DEFAULT_PAGE_SIZE = 10;
 
@@ -56,6 +57,9 @@ type TablePagingCallbacks = {
   onPageSizeChange: (pageSize: number) => void;
 };
 
+/** The paging values a list hands to TablePaging, with its callbacks, and the label left to the caller. */
+export type TablePagingValues = Omit<TablePagingBase, "label"> & TablePagingCallbacks;
+
 // A client list steps through callbacks. A page of the server steps through its own address.
 export type TablePagingProps = TablePagingBase &
   (
@@ -89,11 +93,22 @@ function AddressPageSizeChoice({
   pageSize: number;
 }) {
   const router = useRouter();
+  const [isOpeningPage, startOpeningPage] = useTransition();
   return (
-    <PageSizeChoice
-      pageSize={pageSize}
-      onChange={(size) => router.push(pagingHref(address, 1, size))}
-    />
+    <>
+      <PageSizeChoice
+        pageSize={pageSize}
+        onChange={(size) => startOpeningPage(() => router.push(pagingHref(address, 1, size)))}
+      />
+      {isOpeningPage ? (
+        <>
+          <Spinner size="sm" />
+          <span className="sr-only" role="status">
+            Memuat daftar...
+          </span>
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -153,17 +168,39 @@ export function TablePagingFooter(props: TablePagingProps) {
   );
 }
 
-/** The page and the rows a page of a list the server pages. Changing the rows returns to page 1. */
-export function useServerPagedRows(initialPageSize: number) {
-  const [page, setPage] = useState(1);
+/**
+ * The page and the rows a page of a list the server pages, and the paging values of the list once
+ * the total it holds is known. Changing the rows returns to page 1. When a read shows that the page
+ * is past the last one, the page steps back to the last page before anything is drawn from it.
+ * `loadedTotal` is null while no read has answered.
+ */
+export function useServerPagedRows(initialPageSize: number, loadedTotal: number | null = null) {
+  const [requestedPage, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
+
+  const total = loadedTotal ?? 0;
+  const totalPages = queuePageCountOf(total, pageSize);
+  const lastPage = Math.max(1, totalPages);
+  const page = loadedTotal === null ? requestedPage : Math.min(requestedPage, lastPage);
+  if (page !== requestedPage) setPage(page);
 
   const changePageSize = (size: number) => {
     setPageSize(size);
     setPage(1);
   };
 
-  return { page, setPage, pageSize, changePageSize };
+  const pagingPropsFor = (shownCount: number): TablePagingValues => ({
+    firstIndex: (page - 1) * pageSize,
+    shownCount,
+    total,
+    page,
+    totalPages,
+    pageSize,
+    onPageChange: setPage,
+    onPageSizeChange: changePageSize,
+  });
+
+  return { page, setPage, pageSize, changePageSize, pagingPropsFor };
 }
 
 /**
@@ -187,7 +224,7 @@ export function usePagedRows<Row>(allRows: readonly Row[], initialPageSize = DEF
     setPage(1);
   };
 
-  const pagingProps: Omit<TablePagingBase, "label"> & TablePagingCallbacks = {
+  const pagingProps: TablePagingValues = {
     firstIndex,
     shownCount: pageRows.length,
     total: allRows.length,

@@ -1,8 +1,18 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { TablePaging, usePagedRows } from "./table-parts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { PagingAddress } from "@/lib/pagination/paging-address";
+import { TablePaging, usePagedRows, useServerPagedRows } from "./table-parts";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 const rowsOf = (count: number): string[] =>
   Array.from({ length: count }, (_, index) => `Baris ${index + 1}`);
@@ -72,5 +82,104 @@ describe("the paged rows hook", () => {
 
     expect(shownCount()).toBe(0);
     expect(screen.queryByRole("navigation", { name: "Halaman nama" })).toBeNull();
+  });
+});
+
+describe("the paging of a page of the server", () => {
+  const address: PagingAddress = {
+    path: "/list",
+    kept: [["q", "bela"]],
+    defaultPageSize: 20,
+  };
+
+  const renderAddressPaging = () =>
+    render(
+      <TablePaging
+        label="Halaman daftar"
+        firstIndex={10}
+        shownCount={5}
+        total={40}
+        page={3}
+        totalPages={8}
+        pageSize={5}
+        address={address}
+      />,
+    );
+
+  const chooseRows = (name: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: /Baris per halaman/ }));
+    fireEvent.click(screen.getByRole("option", { name }));
+  };
+
+  it("opens page 1 with the new number of rows and keeps the other values of the address", () => {
+    renderAddressPaging();
+
+    chooseRows("10 baris");
+
+    expect(push).toHaveBeenCalledWith("/list?q=bela&baris=10");
+  });
+
+  it("leaves the rows out of the address when the choice is the default", () => {
+    renderAddressPaging();
+
+    chooseRows("20 baris");
+
+    expect(push).toHaveBeenCalledWith("/list?q=bela");
+  });
+
+  it("shows that it waits while the address opens", async () => {
+    push.mockReturnValue(new Promise(() => {}));
+    renderAddressPaging();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    chooseRows("10 baris");
+
+    expect((await screen.findByRole("status")).textContent).toBe("Memuat daftar...");
+  });
+});
+
+function ServerPagedHarness({ loadedTotal }: { loadedTotal: number | null }) {
+  const { page, setPage, pagingPropsFor } = useServerPagedRows(20, loadedTotal);
+  const paging = pagingPropsFor(3);
+  return (
+    <>
+      <p data-testid="state">{`page ${page} of ${paging.totalPages} from ${paging.firstIndex}`}</p>
+      <button type="button" onClick={() => setPage(3)}>
+        ke halaman 3
+      </button>
+    </>
+  );
+}
+
+const stateText = (): string | null => screen.getByTestId("state").textContent;
+
+describe("the paged rows of a list the server pages", () => {
+  it("steps back to the last page when a read shows the page is past it", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={100} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+    expect(stateText()).toBe("page 3 of 5 from 40");
+
+    rerender(<ServerPagedHarness loadedTotal={25} />);
+
+    expect(stateText()).toBe("page 2 of 2 from 20");
+  });
+
+  it("steps back to page 1 when the list goes empty", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={100} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+
+    rerender(<ServerPagedHarness loadedTotal={0} />);
+
+    expect(stateText()).toBe("page 1 of 0 from 0");
+  });
+
+  it("does not step while no read has answered, nor while the page exists", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+    expect(stateText()).toBe("page 3 of 0 from 40");
+
+    rerender(<ServerPagedHarness loadedTotal={41} />);
+
+    expect(stateText()).toBe("page 3 of 3 from 40");
   });
 });

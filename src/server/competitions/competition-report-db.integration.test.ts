@@ -134,6 +134,7 @@ import {
   closeCompetitionReports,
   hasViewerReportedCompetition,
   listReportQueue,
+  listReportQueueSection,
   type ReportQueue,
 } from "./competition-report-service";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
@@ -1206,3 +1207,28 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
     });
   });
 });
+
+describe.skipIf(skipWithoutDatabase)(
+  "one page of one list of the report queue (real database)",
+  () => {
+    it("holds the first 5 entries of that list when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+      await inRollback(async (tx) => {
+        const staffId = await seedStaff(tx);
+        const now = new Date();
+        const whole = await listReportQueue(staffId, tx, now);
+
+        const groups = await listReportQueueSection(staffId, "groups", 1, tx, now, 5);
+        const frozen = await listReportQueueSection(staffId, "frozen", 1, tx, now, 5);
+
+        expect({
+          groups: groups.reportQueue.groups.map((entry) => entry.competitionId),
+          frozen: frozen.reportQueue.frozen.map((entry) => entry.competitionId),
+        }).toEqual({
+          groups: whole.groups.slice(0, 5).map((entry) => entry.competitionId),
+          frozen: whole.frozen.slice(0, 5).map((entry) => entry.competitionId),
+        });
+        expect([groups.total, frozen.total]).toEqual([whole.groups.length, whole.frozen.length]);
+      });
+    });
+  },
+);

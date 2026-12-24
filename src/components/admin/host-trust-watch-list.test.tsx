@@ -4,7 +4,7 @@
 // ones. fetch is the only stub: it answers in the shape the watch route answers.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { HostTrustWatchList, type HostTrustWatchItem } from "./host-trust-watch-list";
 
@@ -170,5 +170,30 @@ describe("the staff domain watch", () => {
       "true",
     );
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("shows page 1 when a read of page 2 finds the list has become one page", async () => {
+    const pageOneItems = Array.from({ length: 20 }, (_, index) => ({
+      ...citra,
+      userId: `user_${index}`,
+      name: `Akun ${index}`,
+    }));
+    watchResponses = [
+      () => jsonResponse({ watchList: pageOneItems, total: 21 }),
+      () => jsonResponse({ watchList: [], total: 20 }),
+      () => jsonResponse({ watchList: pageOneItems, total: 20 }),
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+
+    expect(await screen.findByText("1–20 dari 20")).toBeTruthy();
+    expect(screen.getByText("Akun 0")).toBeTruthy();
+    expect(sent.map((request) => request.url)).toEqual([
+      "/api/platform-ops/host-trust-watch?page=1",
+      "/api/platform-ops/host-trust-watch?page=2",
+      "/api/platform-ops/host-trust-watch?page=1",
+    ]);
   });
 });

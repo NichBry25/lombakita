@@ -28,7 +28,7 @@ import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
-import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import {
   DOCUMENT_SCOPE_LABELS,
   type DocumentScope,
@@ -595,7 +595,10 @@ export function HostCheckQueue() {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl = `${QUEUE_URL}?${new URLSearchParams(queuePageParamsOf(page, pageSize))}`;
 
   // Reads one page of the queue, or answers null after a toast. It sets no state, so the mount
@@ -718,12 +721,6 @@ export function HostCheckQueue() {
     );
   }
 
-  // A decision can empty the last page, so the queue steps back to the page before it.
-  if (queue.items.length === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
-
   if (queue.items.length === 0) {
     return (
       <EmptyState
@@ -750,14 +747,7 @@ export function HostCheckQueue() {
       <TablePaging
         label="Halaman pemeriksaan penyelenggara"
         className="card-list-paging"
-        firstIndex={(page - 1) * pageSize}
-        shownCount={queue.items.length}
-        total={queue.total}
-        page={page}
-        totalPages={queuePageCountOf(queue.total, pageSize)}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={changePageSize}
+        {...pagingPropsFor(queue.items.length)}
       />
     </div>
   );

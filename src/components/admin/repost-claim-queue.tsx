@@ -26,7 +26,7 @@ import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
-import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type ClaimMethod = "organization_email" | "instagram_bio" | "staff_check";
@@ -560,7 +560,10 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingKey, setOpeningKey] = useState<string | null>(null);
-  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl =
     section === undefined
       ? QUEUE_URL
@@ -781,11 +784,6 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
 
   const pending = queue.claims.filter((claim) => claim.status === "pending");
   const disputed = queue.claims.filter((claim) => claim.status === "disputed");
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
-  if (section !== undefined && queue.claims.length === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: RepostClaimQueueSection): boolean =>
     section === undefined || section === list;
@@ -828,14 +826,7 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         <TablePaging
           label="Halaman antrean klaim"
           className="card-list-paging"
-          firstIndex={(page - 1) * pageSize}
-          shownCount={queue.claims.length}
-          total={queue.total}
-          page={page}
-          totalPages={queuePageCountOf(queue.total, pageSize)}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={changePageSize}
+          {...pagingPropsFor(queue.claims.length)}
         />
       )}
     </div>

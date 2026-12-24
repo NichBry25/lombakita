@@ -1380,4 +1380,31 @@ describe.skipIf(skipWithoutDatabase)("one page of one list of the Centang queue"
       }
     });
   });
+
+  it("holds the first 5 entries of that list when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+    await inRollback(async (tx) => {
+      const whole = await listTickQueue(tx);
+
+      for (const section of ["requests", "nameChecks", "runningProofs"] as const) {
+        const page = await listTickQueueSection(section, 1, tx, 5);
+
+        expect({ entries: page.tickQueue[section], total: page.total }).toEqual({
+          entries: whole[section].slice(0, 5),
+          total: whole[section].length,
+        });
+      }
+    });
+  });
+
+  it("holds the entries 6 to 10 of that list on page 2 of 5 rows", async () => {
+    await inRollback(async (tx) => {
+      const whole = await listTickQueue(tx);
+
+      for (const section of ["requests", "nameChecks", "runningProofs"] as const) {
+        const page = await listTickQueueSection(section, 2, tx, 5);
+
+        expect(page.tickQueue[section]).toEqual(whole[section].slice(5, 10));
+      }
+    });
+  });
 });

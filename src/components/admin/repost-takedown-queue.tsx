@@ -23,7 +23,7 @@ import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy"
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TAKEDOWN_KIND_LINES } from "@/lib/reposts/takedown-kind-lines";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
-import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type RepostChannel = "hosted" | "staff_repost" | "manual_repost";
@@ -624,7 +624,10 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl =
     section === undefined
       ? QUEUE_URL
@@ -823,12 +826,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
   }
 
   const { requests, takenDown } = queue.items;
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
   const shownCount = section === undefined ? 1 : queue.items[section].length;
-  if (shownCount === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: RepostTakedownQueueSection): boolean =>
     section === undefined || section === list;
@@ -872,14 +870,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
         <TablePaging
           label="Halaman antrean penurunan"
           className="card-list-paging"
-          firstIndex={(page - 1) * pageSize}
-          shownCount={shownCount}
-          total={queue.total}
-          page={page}
-          totalPages={queuePageCountOf(queue.total, pageSize)}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={changePageSize}
+          {...pagingPropsFor(shownCount)}
         />
       )}
     </div>

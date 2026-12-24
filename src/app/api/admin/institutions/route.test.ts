@@ -39,6 +39,12 @@ describe("GET admin institutions", () => {
     ]);
   });
 
+  it("reads page 1 for a page number of twenty digits", async () => {
+    await GET(requestFor("?page=12345678901234567890"));
+
+    expect(listInstitutionsForPlatformOps.mock.calls[0]?.[0].page).toBe(1);
+  });
+
   it("refuses a caller who is not platform_ops before it reads", async () => {
     requireSessionRole.mockRejectedValueOnce(new AccessError("forbidden", 403, "no"));
 

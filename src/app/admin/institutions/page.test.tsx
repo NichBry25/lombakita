@@ -48,6 +48,8 @@ type SentRequest = { url: string; method: string; body: unknown };
 const sent: SentRequest[] = [];
 let rows: ReturnType<typeof rowFixture>[] = [];
 let answerIdentity: () => Response | Promise<Response> = () => jsonResponse({});
+let answerList: ((url: string) => { institutions: unknown[]; total: number; page: number }) | null =
+  null;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -68,7 +70,7 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     body: rawBody === null ? null : JSON.parse(rawBody),
   });
   if (url.startsWith("/api/admin/institutions?")) {
-    return jsonResponse({ institutions: rows, total: rows.length, page: 1 });
+    return jsonResponse(answerList?.(url) ?? { institutions: rows, total: rows.length, page: 1 });
   }
   return answerIdentity();
 });
@@ -80,6 +82,7 @@ afterEach(() => {
   sent.length = 0;
   rows = [];
   answerIdentity = () => jsonResponse({});
+  answerList = null;
 });
 
 // jsdom does no layout, so it has no scrollIntoView, and focusFirstInvalidField scrolls the field into view.
@@ -615,6 +618,74 @@ describe("the search and the order of the list", () => {
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(
         "1 institusi untuk “Komunitas Lama”Tampilkan semua",
+      ),
+    );
+  });
+});
+
+describe("the pages of the list", () => {
+  const pageOneRows = Array.from({ length: 20 }, (_, index) => ({
+    ...rowFixture({ id: `inst_p1_${index}`, slug: `satu-${index}` }),
+    displayName: `Satu ${index}`,
+  }));
+  const pageOf = (url: string): string | null =>
+    new URL(url, "http://localhost").searchParams.get("page");
+
+  it("shows page 1 when the last row of page 2 goes away", async () => {
+    let lastRowGone = false;
+    answerList = (url) => {
+      if (pageOf(url) === "2") {
+        return lastRowGone
+          ? { institutions: [], total: 20, page: 2 }
+          : { institutions: [untickedRow({ id: "inst_1" })], total: 21, page: 2 };
+      }
+      return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+    };
+    await showPage([]);
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await screen.findByRole("button", { name: "Beri centang" });
+    expect(screen.getByText("21–21 dari 21")).toBeTruthy();
+
+    lastRowGone = true;
+    fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
+    typeInto(
+      screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" }),
+      /^Alasan memberi centang/,
+      "Dikenal tim.",
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" })).getByRole(
+        "button",
+        { name: "Beri centang" },
+      ),
+    );
+
+    expect(await screen.findByText("Satu 0")).toBeTruthy();
+    expect(screen.getByText("1–20 dari 20")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Beri centang" })).toBeNull();
+    const reads = sent
+      .map((request) => request.url)
+      .filter((url) => url.startsWith("/api/admin/institutions?"))
+      .map(pageOf);
+    expect(reads).toEqual(["1", "2", "2", "1"]);
+  });
+
+  it("opens page 1 with the new rows when the rows choice changes on page 2", async () => {
+    answerList = (url) => ({
+      institutions: pageOf(url) === "2" ? [untickedRow()] : pageOneRows.slice(0, 5),
+      total: 21,
+      page: Number(pageOf(url)),
+    });
+    await showPage([]);
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await screen.findByRole("button", { name: "Beri centang" });
+
+    fireEvent.click(screen.getByRole("combobox", { name: /Baris per halaman/ }));
+    fireEvent.click(screen.getByRole("option", { name: "5 baris" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url).at(-1)).toBe(
+        "/api/admin/institutions?page=1&sort=newest&baris=5",
       ),
     );
   });

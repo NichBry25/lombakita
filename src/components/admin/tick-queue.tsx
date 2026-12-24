@@ -39,7 +39,7 @@ import { QueueCard } from "./queue-card";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
-import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The tick queue as its route answers it. JSON carries the dates as ISO strings.
 export type TickQueueClosureItem = { cause: "staff" | "automatic"; closedInstitutionId: string };
@@ -780,7 +780,10 @@ export function TickQueue({
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
-  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl = queueUrlOf(section, page, pageSize, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
@@ -984,12 +987,7 @@ export function TickQueue({
 
   const { requests, nameChecks, runningProofs } = queue.items;
   const now = queue.loadedAt;
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
   const shownCount = section === undefined ? 1 : queue.items[section].length;
-  if (shownCount === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: TickQueueSection): boolean => section === undefined || section === list;
 
@@ -1046,14 +1044,7 @@ export function TickQueue({
         <TablePaging
           label="Halaman antrean centang"
           className="card-list-paging"
-          firstIndex={(page - 1) * pageSize}
-          shownCount={shownCount}
-          total={queue.total}
-          page={page}
-          totalPages={queuePageCountOf(queue.total, pageSize)}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={changePageSize}
+          {...pagingPropsFor(shownCount)}
         />
       )}
     </div>

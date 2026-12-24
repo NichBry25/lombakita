@@ -43,6 +43,12 @@ describe("GET host-checks", () => {
     ]);
   });
 
+  it("reads page 1 for a page number of twenty digits", async () => {
+    await GET(requestFor("?page=12345678901234567890"));
+
+    expect(listHostChecksPage).toHaveBeenCalledWith(1, undefined, 20);
+  });
+
   it("reads the chosen number of rows, and the default for a number that is not one of the four choices", async () => {
     await GET(requestFor("?page=1&baris=5"));
     await GET(requestFor("?page=1&baris=100000"));

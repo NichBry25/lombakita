@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
-import { queuePageCountOf, queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
+import {
+  TablePaging,
+  useServerPagedRows,
+  type TablePagingValues,
+} from "@/components/dashboard/table-parts";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import {
   EmptyState,
   Skeleton,
@@ -105,16 +109,10 @@ const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
 
 function WatchListBody({
   state,
-  page,
-  pageSize,
-  onPageChange,
-  onPageSizeChange,
+  pagingPropsFor,
 }: {
   state: WatchState;
-  page: number;
-  pageSize: number;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (pageSize: number) => void;
+  pagingPropsFor: (shownCount: number) => TablePagingValues;
 }) {
   if (state.status === "loading") {
     return (
@@ -156,14 +154,7 @@ function WatchListBody({
       <TablePaging
         label="Halaman pantauan domain"
         className="card-list-paging"
-        firstIndex={(page - 1) * pageSize}
-        shownCount={state.items.length}
-        total={state.total}
-        page={page}
-        totalPages={queuePageCountOf(state.total, pageSize)}
-        pageSize={pageSize}
-        onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
+        {...pagingPropsFor(state.items.length)}
       />
     </div>
   );
@@ -175,7 +166,10 @@ function WatchListBody({
 export function HostTrustWatchList() {
   const { addToast } = useToast();
   const [state, setState] = useState<WatchState>({ status: "loading" });
-  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(QUEUE_PAGE_SIZE);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    state.status === "ready" ? state.total : null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -197,13 +191,7 @@ export function HostTrustWatchList() {
           <p className="muted-copy">{WATCH_DESCRIPTION}</p>
         </div>
       </div>
-      <WatchListBody
-        state={state}
-        page={page}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={changePageSize}
-      />
+      <WatchListBody state={state} pagingPropsFor={pagingPropsFor} />
     </section>
   );
 }

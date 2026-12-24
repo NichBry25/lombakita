@@ -30,6 +30,7 @@ import {
 } from "@/components/ui";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -55,8 +56,6 @@ const SORT_OPTIONS = [
   { value: "name", label: "Nama (A–Z)" },
 ];
 
-const INSTITUTIONS_PAGE_SIZE = 20;
-
 const listParamsOf = (
   page: number,
   pageSize: number,
@@ -65,7 +64,7 @@ const listParamsOf = (
   search: InstitutionSearch,
 ): URLSearchParams => {
   const params = new URLSearchParams({ page: String(page), sort });
-  if (pageSize !== INSTITUTIONS_PAGE_SIZE) params.set(ROWS_KEY, String(pageSize));
+  if (pageSize !== QUEUE_PAGE_SIZE) params.set(ROWS_KEY, String(pageSize));
   if (statusFilter) params.set("status", statusFilter);
   if (search.kind === "text") params.set("q", search.query);
   if (search.kind === "institution") params.set("slug", search.slug);
@@ -499,7 +498,11 @@ export default function AdminInstitutionsPage() {
   const { addToast } = useToast();
   const [rows, setRows] = useState<InstitutionRow[]>([]);
   const [total, setTotal] = useState(0);
-  const { page, setPage, pageSize, changePageSize } = useServerPagedRows(INSTITUTIONS_PAGE_SIZE);
+  const [loading, setLoading] = useState(false);
+  const { page, setPage, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    loading ? null : total,
+  );
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [sort, setSort] = useState("newest");
   const [typed, setTyped] = useState("");
@@ -507,10 +510,9 @@ export default function AdminInstitutionsPage() {
   const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
     typed,
     (query) =>
-      `/api/admin/institutions?${listParamsOf(1, INSTITUTIONS_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
+      `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
     institutionSuggestionsOf,
   );
-  const [loading, setLoading] = useState(false);
   // Rows each carry their own controls, so the key records which row-action is running.
   const [pendingRowAction, setPendingRowAction] = useState<string | null>(null);
 
@@ -709,7 +711,6 @@ export default function AdminInstitutionsPage() {
 
   const institutionRows = rows.map(buildInstitutionRow);
 
-  const totalPages = Math.ceil(total / pageSize);
   const searchedFor = searchedForText(search);
 
   return (
@@ -820,14 +821,7 @@ export default function AdminInstitutionsPage() {
       <TablePaging
         label="Halaman institusi"
         className="card-list-paging"
-        firstIndex={(page - 1) * pageSize}
-        shownCount={rows.length}
-        total={total}
-        page={page}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={changePageSize}
+        {...pagingPropsFor(rows.length)}
       />
     </main>
   );

@@ -113,6 +113,8 @@ import {
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import {
   countOpenTakedownRequests,
+  listTakedownQueue,
+  listTakedownQueueSection,
   releaseRepostLinks,
   REPOST_MODERATION_AUDIT_EVENTS,
   takedownRepostForReports,
@@ -2010,6 +2012,30 @@ describeDb("the audit rows of the staff decisions (real database)", () => {
         const metadata = JSON.stringify(rows[0]?.metadata);
         for (const text of personalText) expect(metadata).not.toContain(text);
       }
+    });
+  });
+});
+
+describeDb("one page of one list of the takedown queue (real database)", () => {
+  it("holds the first 5 entries of that list when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const whole = await listTakedownQueue(staff.id, tx);
+
+      const requests = await listTakedownQueueSection(staff.id, "requests", 1, tx, 5);
+      const takenDown = await listTakedownQueueSection(staff.id, "takenDown", 1, tx, 5);
+
+      expect({
+        requests: requests.queue.requests.map((entry) => entry.id),
+        requestsTotal: requests.total,
+        takenDown: takenDown.queue.takenDown.map((entry) => entry.competitionId),
+        takenDownTotal: takenDown.total,
+      }).toEqual({
+        requests: whole.requests.slice(0, 5).map((entry) => entry.id),
+        requestsTotal: whole.requests.length,
+        takenDown: whole.takenDown.slice(0, 5).map((entry) => entry.competitionId),
+        takenDownTotal: whole.takenDown.length,
+      });
     });
   });
 });

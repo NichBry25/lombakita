@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { searchWordsOf } from "@/lib/text/search-match";
 import { containsPattern } from "@/server/db/like-pattern";
 import { AccessError } from "@/server/auth/access-core";
@@ -79,7 +80,7 @@ export type VerifyResult = {
   auditEntry: VerificationAuditEntry;
 };
 
-export const INSTITUTION_LIST_PAGE_SIZE = 20;
+export const INSTITUTION_LIST_PAGE_SIZE = QUEUE_PAGE_SIZE;
 
 export type InstitutionListSort = "newest" | "name";
 

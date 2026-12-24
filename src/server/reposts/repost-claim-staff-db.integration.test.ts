@@ -101,6 +101,8 @@ import { GET as documentRoute } from "@/app/api/platform-ops/reposts/claims/[cla
 import {
   CLAIM_STAFF_AUDIT_EVENTS,
   countPendingClaims,
+  listClaimQueue,
+  listClaimQueueSection,
 } from "@/server/reposts/repost-claim-staff-service";
 import { findRedirectTarget } from "@/server/reposts/repost-public-read";
 
@@ -1631,6 +1633,25 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         if (eventType !== CLAIM_STAFF_AUDIT_EVENTS.documentOpened) {
           expect(rows[0]?.reason, eventType).toBe(STAFF_NOTE);
         }
+      }
+    });
+  });
+});
+
+describeDb("one page of one list of the claim queue (real database)", () => {
+  it("holds the first 5 claims of that status when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const whole = await listClaimQueue(staff.id, tx);
+
+      for (const section of ["pending", "disputed"] as const) {
+        const ofStatus = whole.filter((claim) => claim.status === section);
+        const page = await listClaimQueueSection(staff.id, section, 1, tx, 5);
+
+        expect({ ids: page.claims.map((claim) => claim.id), total: page.total }).toEqual({
+          ids: ofStatus.slice(0, 5).map((claim) => claim.id),
+          total: ofStatus.length,
+        });
       }
     });
   });
