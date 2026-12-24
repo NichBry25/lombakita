@@ -296,10 +296,12 @@ const buildDocxDeclaring = (xml: string, declaredBytes: number): Uint8Array => {
 };
 
 // A .docx written as a stream, so each entry's sizes follow its data.
-const buildDocxWithDataDescriptors = (entries: Record<string, Uint8Array>): Uint8Array => {
+const buildDocxWithDataDescriptors = (
+  entries: ReadonlyArray<readonly [string, Uint8Array]>,
+): Uint8Array => {
   const chunks: Uint8Array[] = [];
   const zip = new Zip((_error, chunk) => chunks.push(chunk));
-  for (const [name, content] of Object.entries(entries)) {
+  for (const [name, content] of entries) {
     const entry = new ZipDeflate(name);
     zip.add(entry);
     entry.push(content, true);
@@ -335,6 +337,19 @@ describe("the .docx zip reader", () => {
     expect(inflatedEntries).toEqual(["word/document.xml"]);
   });
 
+  it("gives the first of two entries that hold the document and unpacks only that one", async () => {
+    const second = documentXml(["PENGALAMAN", LONG_LINE]);
+    const docx = buildDocxWithDataDescriptors([
+      ["word/document.xml", strToU8(documentXml(PARAGRAPHS))],
+      ["word/document.xml", strToU8(second)],
+    ]);
+
+    const text = await extractDocumentText(docx);
+
+    expect(text).toBe(DOCUMENT_TEXT);
+    expect(inflatedEntries).toEqual(["word/document.xml"]);
+  });
+
   it("gives no text for a document that declares 4 KB and holds more than 5 MB", async () => {
     const limitBytes = 5 * 1024 * 1024;
     // DEFLATE gives at most 1,032 bytes for one byte, so this is the most one 16 KB piece holds.
@@ -356,7 +371,7 @@ describe("the .docx zip reader", () => {
     ["sizes in the local header", () => zipSync(normalDocxEntries(xml))],
     [
       "a data descriptor after the data",
-      () => buildDocxWithDataDescriptors(normalDocxEntries(xml)),
+      () => buildDocxWithDataDescriptors(Object.entries(normalDocxEntries(xml))),
     ],
   ])("reads a normal .docx written with %s", async (_label, build) => {
     const docx = build();
@@ -387,7 +402,7 @@ describe("the .docx zip reader", () => {
     ["sizes in the local header", (docx: Uint8Array) => docx],
     [
       "a data descriptor after the data",
-      () => buildDocxWithDataDescriptors({ "word/document.xml": strToU8(xml) }),
+      () => buildDocxWithDataDescriptors([["word/document.xml", strToU8(xml)]]),
     ],
   ])("gives no text for a document cut short, written with %s", async (_label, rewrite) => {
     const docx = rewrite(buildDocx(xml));
