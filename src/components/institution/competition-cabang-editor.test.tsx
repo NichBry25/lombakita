@@ -764,3 +764,71 @@ describe("the hosted cabang editor with one cabang", () => {
     expect(screen.queryByText(SEVERAL_CABANG_GROUP_LINK_HELP)).toBeNull();
   });
 });
+
+describe("unsaved prizes while cabang are added and removed", () => {
+  const PRIZE_TITLE = /^Nama hadiah/;
+
+  const prizeRequestsOf = (calls: Call[], categoryId: string) =>
+    calls.filter((call) => call.url.endsWith(`/prizes?categoryId=${categoryId}`));
+
+  const typePrizeIn = async (card: ReturnType<typeof within>, title: string) => {
+    fireEvent.click(await card.findByRole("button", { name: "Tambah hadiah" }));
+    fireEvent.change(card.getByRole("textbox", { name: PRIZE_TITLE }), {
+      target: { value: title },
+    });
+  };
+
+  const prizeTitleIn = (card: ReturnType<typeof within>): string =>
+    (card.getByRole("textbox", { name: PRIZE_TITLE }) as HTMLInputElement).value;
+
+  const onlyCard = () => within(screen.getByRole("group", { name: "Detail lomba" }));
+
+  it("draws one cabang with no tab row, no tab role and no cabang title", async () => {
+    stubRoutes([BIOLOGI]);
+    await mountEditor("user_owner", "Detail lomba");
+
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Hapus cabang/ })).toBeNull();
+  });
+
+  it("keeps an unsaved prize when a second cabang is added", async () => {
+    const calls = stubRoutes([BIOLOGI]);
+    await mountEditor("user_owner", "Detail lomba");
+    await typePrizeIn(onlyCard(), "Medali Emas");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang lomba" }));
+
+    expect(prizeTitleIn(cabangCard(1))).toBe("Medali Emas");
+    expect(reportedParts.get("prizes:cat_1")?.isDirty).toBe(true);
+    expect(prizeRequestsOf(calls, "cat_1")).toHaveLength(1);
+  });
+
+  it("keeps an unsaved prize when the second cabang is removed again", async () => {
+    const calls = stubRoutes([BIOLOGI]);
+    await mountEditor("user_owner", "Detail lomba");
+    await typePrizeIn(onlyCard(), "Medali Emas");
+    fireEvent.click(screen.getByRole("button", { name: "Tambah cabang lomba" }));
+
+    fireEvent.click(cabangCard(2).getByRole("button", { name: "Hapus cabang 2" }));
+
+    expect(prizeTitleIn(onlyCard())).toBe("Medali Emas");
+    expect(reportedParts.get("prizes:cat_1")?.isDirty).toBe(true);
+    expect(prizeRequestsOf(calls, "cat_1")).toHaveLength(1);
+  });
+
+  it("keeps the unsaved prize of the second cabang when the first is removed", async () => {
+    const calls = stubRoutes(TWO_CABANG);
+    await mountEditor();
+    await typePrizeIn(cabangCard(2), "Medali Perak");
+
+    fireEvent.click(cabangCard(1).getByRole("button", { name: "Hapus cabang 1" }));
+
+    expect(prizeTitleIn(onlyCard())).toBe("Medali Perak");
+    expect(reportedParts.get("prizes:cat_2")?.isDirty).toBe(true);
+    expect(reportedParts.has("prizes:cat_1")).toBe(false);
+    expect(prizeRequestsOf(calls, "cat_2")).toHaveLength(1);
+  });
+});

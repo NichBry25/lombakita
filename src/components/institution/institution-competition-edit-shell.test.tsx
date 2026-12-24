@@ -46,6 +46,7 @@ const { mockPush, mockReplace } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: mockPush, replace: mockReplace }),
   usePathname: () => "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // jsdom does no layout, so it has no scrollIntoView; a failed Lanjut or Simpan scrolls to the first error.

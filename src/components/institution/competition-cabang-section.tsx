@@ -600,7 +600,8 @@ const firstPositionWithError = (errors: RepostFieldErrors): number | null => {
 /**
  * The cabang of a competition in one card. With one cabang the card is "Detail lomba" and the
  * cabang has no name of its own. From the second cabang the card is "Cabang lomba" with one tab
- * per cabang, each with its name field.
+ * per cabang, each with its name field. One element tree draws both, so what a cabang holds
+ * unsaved stays when another cabang is added or removed.
  */
 export function CabangCard<T extends RepostCategoryValues>({
   cabang,
@@ -677,22 +678,23 @@ export function CabangCard<T extends RepostCategoryValues>({
         )}
       </div>
       <FieldError errorKey="categories" errors={errors} />
-      {isOnlyCabang && cabang[0] ? (
-        <div role="group" aria-label="Detail lomba">
-          {fieldsOf(cabang[0], 0, false)}
-        </div>
-      ) : (
-        <Tabs
-          label="Cabang lomba"
-          selectedId={cabang[openPosition]?.key ?? ""}
-          onSelect={setOpenKey}
-          keepsHiddenPanels
-          endActions={tabRowActionsOf?.(openPosition)}
-          tabs={cabang.map((entry, position) => ({
-            id: entry.key,
-            label: tabLabelOf(entry, position),
-            panel: (
-              <div className="stack-md" role="group" aria-label={`Cabang ${position + 1}`}>
+      <Tabs
+        label="Cabang lomba"
+        selectedId={cabang[openPosition]?.key ?? ""}
+        onSelect={setOpenKey}
+        keepsHiddenPanels
+        hidesTabRow={isOnlyCabang}
+        endActions={tabRowActionsOf?.(openPosition)}
+        tabs={cabang.map((entry, position) => ({
+          id: entry.key,
+          label: tabLabelOf(entry, position),
+          panel: (
+            <div
+              className={isOnlyCabang ? undefined : "stack-md"}
+              role="group"
+              aria-label={isOnlyCabang ? "Detail lomba" : `Cabang ${position + 1}`}
+            >
+              {isOnlyCabang ? null : (
                 <div className="cabang-panel-head">
                   <span className="edit-number-mark" aria-hidden="true">
                     {position + 1}
@@ -710,12 +712,12 @@ export function CabangCard<T extends RepostCategoryValues>({
                     </span>
                   )}
                 </div>
-                {fieldsOf(entry, position, true)}
-              </div>
-            ),
-          }))}
-        />
-      )}
+              )}
+              {fieldsOf(entry, position, !isOnlyCabang)}
+            </div>
+          ),
+        }))}
+      />
     </section>
   );
 }
