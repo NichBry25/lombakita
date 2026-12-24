@@ -243,8 +243,8 @@ export function CompetitionFeeSection({
   const saveWindow = async (): Promise<CompetitionPartSaveResult> => {
     const result = await sendPaymentWindow(expectedUserId, base, windowDays);
     if (!result.ok) return result;
+    // The answer holds no value, so the sent one is the saved one and the field is left as typed.
     setSavedWindowDays(windowDays);
-    await loadFee();
     return result;
   };
 
@@ -253,8 +253,7 @@ export function CompetitionFeeSection({
   const hasFirstAnswers = state !== null && cabangArePaid !== null;
   const isOnlyCabang = cabangCount === 1;
 
-  // Only a failure before the first answers replaces the section; a failed reload after a save keeps
-  // the form that is already on screen.
+  // Only a failure before the first answers replaces the section.
   if (!hasFirstAnswers && loadFailure !== null) {
     return <FeeSectionNotice code={loadFailure.code} />;
   }

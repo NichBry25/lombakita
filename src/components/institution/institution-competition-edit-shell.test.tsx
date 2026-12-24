@@ -46,6 +46,7 @@ const { mockPush, mockReplace } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: mockPush, replace: mockReplace }),
   usePathname: () => "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // jsdom does no layout, so it has no scrollIntoView; a failed Lanjut or Simpan scrolls to the first error.
@@ -2463,6 +2464,46 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
       expect(screen.getAllByText("Perubahan tersimpan.")).toHaveLength(1);
     });
+
+    it.each(["Lanjut", "Keluar"])(
+      "sends the payment window corrected while it saved, when %s is pressed during that save",
+      async (action) => {
+        let releaseFirstSave: (response: Response) => void = () => {};
+        const firstSave = new Promise<Response>((resolve) => {
+          releaseFirstSave = resolve;
+        });
+        const calls = stubFetchRoutes({
+          ...partRoutes(),
+          [`GET ${COMPETITION_URL}/fee`]: [
+            () => okJson({ ...PAID_FEE, pricing: { ...PAID_FEE.pricing, paymentWindowDays: 7 } }),
+          ],
+          [`PATCH ${COMPETITION_URL}/fee`]: [() => firstSave, () => okJson({ ok: true })],
+        });
+        const windowsSent = () =>
+          calls.filter(({ key }) => key === `PATCH ${COMPETITION_URL}/fee`).map(({ body }) => body);
+        let windowsSentBeforeMoving: unknown[] = [];
+        mockPush.mockImplementationOnce(() => {
+          windowsSentBeforeMoving = windowsSent();
+        });
+
+        render(shellWithPartsAt(4));
+        const windowInput = await screen.findByLabelText(
+          /^Batas waktu pembayaran(?: \* \(wajib\)| \(opsional\))?$/,
+        );
+        fireEvent.change(windowInput, { target: { value: "8" } });
+        fireEvent.blur(windowInput);
+        await waitFor(() => expect(windowsSent()).toHaveLength(1));
+        fireEvent.change(windowInput, { target: { value: "7" } });
+        fireEvent.click(screen.getByRole("button", { name: action }));
+        releaseFirstSave(okJson({ ok: true }));
+
+        await waitFor(() => expect(mockPush).toHaveBeenCalled());
+        expect(windowsSentBeforeMoving).toEqual([
+          { paymentWindowDays: 8 },
+          { paymentWindowDays: 7 },
+        ]);
+      },
+    );
 
     it("sends only the payment window for a staff member", async () => {
       const calls = stubFetchRoutes({

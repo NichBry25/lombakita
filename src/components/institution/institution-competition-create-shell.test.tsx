@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
@@ -341,6 +341,150 @@ describe("InstitutionCompetitionCreateShell", () => {
       expect(await screen.findByText(NEEDS_TITLE_AND_TOPIC)).toBeTruthy();
       expect(requestLog).toHaveLength(2);
       expect(mockReplace).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("when the poster is stored after the draft was made", () => {
+    const UPLOAD_URL = "https://storage.test/upload";
+    const DOCUMENTS_URL = `${STEP_URL}1&baca=1#dokumen-kompetisi`;
+    const DESCRIPTION_LABEL = /^Deskripsi/;
+
+    const heldAnswer = () => {
+      let release!: (response: Response) => void;
+      const answer = new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+      return { answer, release };
+    };
+
+    // The first upload fails and every later one succeeds. `uploadAnswer` and `patchAnswer` let a
+    // test hold or refuse the second upload's PUT and the PATCH.
+    const stubPosterRoutes = ({
+      uploadAnswer = () => new Response(null, { status: 200 }),
+      patchAnswer = () => jsonResponse(200, { competition: CREATED }),
+    }: {
+      uploadAnswer?: () => Response | Promise<Response>;
+      patchAnswer?: () => Response | Promise<Response>;
+    } = {}) => {
+      let grants = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          requestLog.push(`${init?.method ?? "GET"} ${url}`);
+          if (url === UPLOAD_URL) return uploadAnswer();
+          if (init?.method === "PATCH") {
+            requestBodies.push(JSON.parse(String(init.body)));
+            return patchAnswer();
+          }
+          if (url === "/api/v1/competitions") return jsonResponse(201, { competition: CREATED });
+          if (url.endsWith("/image-upload-url")) {
+            grants += 1;
+            return grants === 1
+              ? jsonResponse(500, {})
+              : jsonResponse(200, { uploadUrl: UPLOAD_URL, fileKey: "key-1" });
+          }
+          return jsonResponse(201, { image: { id: "image-1", previewUrl: null } });
+        }),
+      );
+    };
+
+    const pickPoster = () => {
+      const poster = new File(["x"], "poster.png", { type: "image/png" });
+      fireEvent.change(document_input(), { target: { files: [poster] } });
+    };
+
+    const typeDescription = (value: string) => {
+      fireEvent.change(screen.getByRole("textbox", { name: DESCRIPTION_LABEL }), {
+        target: { value },
+      });
+    };
+
+    const failThePosterOnce = async () => {
+      mountAndTypeTitle();
+      pick("Hukum");
+      pickPoster();
+      await waitFor(() =>
+        expect(requestLog).toContain("POST /api/v1/competitions/comp_new/image-upload-url"),
+      );
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    };
+
+    it("sends the Deskripsi changed since before it opens the draft", async () => {
+      const heldPatch = heldAnswer();
+      stubPosterRoutes({ patchAnswer: () => heldPatch.answer });
+      await failThePosterOnce();
+      typeDescription("Deskripsi setelah unggahan gagal");
+
+      pickPoster();
+
+      await waitFor(() => expect(requestLog).toContain("PATCH /api/v1/competitions/comp_new"));
+      expect(requestBodies).toEqual([{ description: "Deskripsi setelah unggahan gagal" }]);
+      expect(screen.getByRole("status").textContent).toContain("Membuat lomba…");
+      expect(mockReplace).not.toHaveBeenCalled();
+
+      await act(async () => {
+        heldPatch.release(jsonResponse(200, { competition: CREATED }));
+      });
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(DOCUMENTS_URL));
+    });
+
+    it("sends what was typed while the poster was uploading", async () => {
+      const heldUpload = heldAnswer();
+      stubPosterRoutes({ uploadAnswer: () => heldUpload.answer });
+      await failThePosterOnce();
+      pickPoster();
+      await waitFor(() => expect(requestLog).toContain(`PUT ${UPLOAD_URL}`));
+
+      typeDescription("Diketik selagi poster diunggah");
+      await act(async () => {
+        heldUpload.release(new Response(null, { status: 200 }));
+      });
+
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(DOCUMENTS_URL));
+      expect(requestBodies).toEqual([{ description: "Diketik selagi poster diunggah" }]);
+    });
+
+    it("does nothing when the poster is stored after a card was pressed", async () => {
+      const heldUpload = heldAnswer();
+      stubPosterRoutes({ uploadAnswer: () => heldUpload.answer });
+      await failThePosterOnce();
+      pickPoster();
+      await waitFor(() => expect(requestLog).toContain(`PUT ${UPLOAD_URL}`));
+      fireEvent.click(screen.getByRole("button", { name: "Isi kontak panitia" }));
+      await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+
+      await act(async () => {
+        heldUpload.release(new Response(null, { status: 200 }));
+      });
+      // The upload is over once the stored poster can be removed again.
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Hapus gambar 1" })).toHaveProperty(
+          "disabled",
+          false,
+        ),
+      );
+
+      expect(mockReplace.mock.calls).toEqual([[`${STEP_URL}1#kontak-peserta`]]);
+    });
+
+    it("stays on the page with the refusal and everything typed", async () => {
+      stubPosterRoutes({
+        patchAnswer: () => jsonResponse(400, { error: { code: "competition_invalid_value" } }),
+      });
+      await failThePosterOnce();
+      typeDescription("Deskripsi yang ditolak");
+
+      pickPoster();
+
+      expect(
+        await screen.findByText("Periksa judul, slug, dan topik lalu coba lagi."),
+      ).toBeTruthy();
+      expect(mockReplace).not.toHaveBeenCalled();
+      expect(screen.queryByText("Membuat lomba…")).toBeNull();
+      expect(
+        (screen.getByRole("textbox", { name: DESCRIPTION_LABEL }) as HTMLTextAreaElement).value,
+      ).toBe("Deskripsi yang ditolak");
     });
   });
 

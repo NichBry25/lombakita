@@ -13,6 +13,7 @@ export function Tabs({
   queryKey,
   onSelect,
   keepsHiddenPanels = false,
+  hidesTabRow = false,
   endActions,
 }: {
   label: string;
@@ -25,6 +26,9 @@ export function Tabs({
   onSelect?: (id: string) => void;
   // For a public page: every panel stays in the page, hidden, so search engines read all of them.
   keepsHiddenPanels?: boolean;
+  // For a list that holds one tab for now: no tab row, tab role or panel role. The panel keeps its
+  // place in the tree, so adding a second tab does not remount it.
+  hidesTabRow?: boolean;
   // Controls at the right end of the tab row that act on the open tab.
   endActions?: ReactNode;
 }) {
@@ -110,17 +114,20 @@ export function Tabs({
     </SideScrollRow>
   );
 
+  const tabRow = endActions ? (
+    <div className="ui-tablist-row">
+      {tabList}
+      <span className="ui-tablist-actions">{endActions}</span>
+    </div>
+  ) : (
+    tabList
+  );
+
   return (
-    <div className="stack-md">
-      {endActions ? (
-        <div className="ui-tablist-row">
-          {tabList}
-          <span className="ui-tablist-actions">{endActions}</span>
-        </div>
-      ) : (
-        tabList
-      )}
+    <div className={hidesTabRow ? undefined : "stack-md"}>
+      {hidesTabRow ? null : tabRow}
       {tabs.map((tab) => {
+        if (hidesTabRow) return <div key={tab.id}>{tab.panel}</div>;
         const isSelected = tab.id === currentId;
         return (
           <div

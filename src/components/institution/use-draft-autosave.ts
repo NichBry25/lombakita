@@ -17,8 +17,28 @@ type DraftAutosaveOptions = {
   save: () => Promise<AutosaveOutcome>;
 };
 
+// Returns a wait that resolves after the next draw and the effects of that draw.
+const useWaitForDraw = () => {
+  const [requestCount, setRequestCount] = useState(0);
+  const waitingRef = useRef<(() => void)[]>([]);
+
+  useEffect(() => {
+    const waiting = waitingRef.current.splice(0);
+    for (const resolve of waiting) resolve();
+  }, [requestCount]);
+
+  return useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        waitingRef.current.push(resolve);
+        setRequestCount((count) => count + 1);
+      }),
+    [],
+  );
+};
+
 /**
- * Saves a draft on its own: AUTOSAVE_DELAY_MS after the last edit, and at once through `saveNow`
+ * Saves a draft on its own:AUTOSAVE_DELAY_MS after the last edit, and at once through `saveNow`
  * when the author leaves a field. One save runs at a time. A save that failed waits for the next
  * edit instead of retrying on its own, and one that was skipped leaves the state as it was.
  */
@@ -32,6 +52,7 @@ export function useDraftAutosave({
   const [savedRound, setSavedRound] = useState(0);
   const inFlightRef = useRef<Promise<void> | null>(null);
   const saveRef = useRef(save);
+  const waitForDraw = useWaitForDraw();
 
   useEffect(() => {
     saveRef.current = save;
@@ -68,10 +89,16 @@ export function useDraftAutosave({
     if (enabled && hasUnsavedChanges) runSave();
   }, [enabled, hasUnsavedChanges, runSave]);
 
-  // Resolves once no autosave is running, so an explicit save never runs beside one.
+  // Resolves once no autosave is running and what a running one changed is drawn, so an explicit
+  // save never runs beside one and can judge what to send by what that one left.
   const waitForSave = useCallback(async () => {
+    if (inFlightRef.current === null) return;
     await inFlightRef.current;
-  }, []);
+    // The first draw lets each part of the step see what was saved and report itself again. The
+    // second draws what they reported.
+    await waitForDraw();
+    await waitForDraw();
+  }, [waitForDraw]);
 
   return { state, saveNow, waitForSave };
 }

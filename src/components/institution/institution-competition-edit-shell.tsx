@@ -1410,6 +1410,17 @@ export const InstitutionCompetitionEditShell = ({
     save: autosaveCurrentStep,
   });
 
+  // The save is read from this ref after the wait, so that it judges what to send from the state the
+  // autosave left and not from the state at the press.
+  const saveCurrentStepRef = useRef(saveCurrentStep);
+  useLayoutEffect(() => {
+    saveCurrentStepRef.current = saveCurrentStep;
+  });
+  const saveStepAfterAutosave = async (): Promise<FormSnapshot | null> => {
+    await autosave.waitForSave();
+    return saveCurrentStepRef.current();
+  };
+
   const listHref = `/institution/${institutionSlug}/competitions`;
   // URLs of this competition follow the last saved slug, which a step-1 save may have just changed.
   // The step controls render only after the load, so the id fallback is never shown.
@@ -1427,8 +1438,7 @@ export const InstitutionCompetitionEditShell = ({
     setInvalidFieldsMessage("");
     setPendingStepAction("next");
     begin("Menyimpan lomba…");
-    await autosave.waitForSave();
-    const savedValues = await saveCurrentStep();
+    const savedValues = await saveStepAfterAutosave();
     setPendingStepAction(null);
     if (!savedValues) {
       end();
@@ -1449,8 +1459,7 @@ export const InstitutionCompetitionEditShell = ({
         // The same required and pattern rules Lanjut gets from the form's own submit.
         if (stepFormRef.current && !stepFormRef.current.reportValidity()) return false;
         setPendingStepAction("exit");
-        await autosave.waitForSave();
-        const savedValues = await saveCurrentStep();
+        const savedValues = await saveStepAfterAutosave();
         setPendingStepAction(null);
         if (!savedValues) return false;
         router.push(listHref);
