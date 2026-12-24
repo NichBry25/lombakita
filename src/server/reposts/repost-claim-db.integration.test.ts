@@ -31,6 +31,12 @@ const routeState = vi.hoisted(() => ({
   signedSizes: new Map<string, number | undefined>(),
 }));
 
+// after() needs the request scope of the framework, so its task runs at once here.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => void task(),
+}));
+
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
   const spiedEnqueues = Object.fromEntries(

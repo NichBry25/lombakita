@@ -32,7 +32,6 @@ import {
   createDraftWithFreeSlug,
   loadRepostContacts,
   publishRepostDraft,
-  requestSearchSync,
   writeRepostInput,
   type RepostEditDetail,
 } from "@/server/reposts/repost-write-steps";
@@ -187,7 +186,6 @@ export const updateRepost = (
     assertRepostNotTakenDown(context.repost);
     const { saved, auditMetadata } = await writeRepostInput(context.tx, context.repost, input);
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, { metadata: auditMetadata });
-    if (saved.status === "published") requestSearchSync(saved.id, "upsert");
     return saved;
   });
 
@@ -201,7 +199,6 @@ export const publishStaffRepost = (
   runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
     const published = await publishRepostDraft(context.tx, context.repost, now);
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.published);
-    requestSearchSync(published.id, "upsert");
     return published;
   });
 
@@ -262,7 +259,6 @@ export const takedownRepostAsStaff = (
       reason,
       metadata: { kind: plan.kind, linksReleased: plan.releaseLinks },
     });
-    requestSearchSync(taken.id, "remove");
     return taken;
   });
 };
