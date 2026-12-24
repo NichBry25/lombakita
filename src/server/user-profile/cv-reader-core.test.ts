@@ -377,3 +377,78 @@ describe("readCvSections removing email addresses", () => {
     TIMING_TEST_TIMEOUT_MS,
   );
 });
+
+// Every string of up to `maxLength` characters of the alphabet, the empty one included.
+const everyShortString = (alphabet: readonly string[], maxLength: number): string[] => {
+  const all = [""];
+  let longest = [""];
+  for (let length = 1; length <= maxLength; length++) {
+    longest = longest.flatMap((start) => alphabet.map((character) => `${start}${character}`));
+    all.push(...longest);
+  }
+  return all;
+};
+
+// The line that held the date range of an entry is tidied, and as the entry's second line it is the
+// description. The blank line keeps both lines in one entry.
+const tidiedDescriptionOf = (holder: string): string | null => {
+  const text = ["Pengalaman", "Engineer at Acme", holder, "", "Akhir"].join("\n");
+  return readCvSections(text).experiences?.[0]?.description ?? null;
+};
+
+const linkReadFrom = (link: string): string | undefined =>
+  readCvSections(link).socialLinks?.[0]?.url;
+
+describe("readCvSections tidying the ends of a line and of a link", () => {
+  // Patterns that try every start of a run. The reader's own must remove the same text.
+  const EVERY_START_EDGE_SEPARATORS = /^[\s|,;:–-]+|[\s|,;:–-]+$/g;
+  const EVERY_START_TRAILING_PUNCTUATION = /[.,;:!?]+$/;
+
+  const tidiedByEveryStart = (line: string): string =>
+    line
+      .replace(/\(\s*\)|\[\s*\]/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .replace(EVERY_START_EDGE_SEPARATORS, "")
+      .trim();
+
+  it("tidies every short string around a date range as before", () => {
+    const alphabet = [" ", "|", ",", ";", ":", "-", "–", "a", "(", ")"];
+
+    for (const around of everyShortString(alphabet, 4)) {
+      const holder = `${around} 2020 - 2021 ${around}`;
+      const expected = tidiedByEveryStart(`${around}   ${around}`) || null;
+
+      expect(tidiedDescriptionOf(holder), JSON.stringify(holder)).toBe(expected);
+    }
+  });
+
+  it("cuts the punctuation after a link of every short ending as before", () => {
+    const alphabet = [".", ",", ";", ":", "!", "?", "a", "/"];
+
+    for (const ending of everyShortString(alphabet, 4)) {
+      const link = `https://situs.test/x${ending}`;
+      const expected = link.replace(EVERY_START_TRAILING_PUNCTUATION, "");
+
+      expect(linkReadFrom(link), link).toBe(expected);
+    }
+  });
+
+  it.each([
+    ["Jakarta, Indonesia | 2020 - 2021", "Jakarta, Indonesia"],
+    ["2020 - 2021 – Tim inti (5 orang);", "Tim inti (5 orang)"],
+    ["Divisi Acara - 2020 - 2021", "Divisi Acara"],
+    ["Relawan (2020 - 2021)", "Relawan"],
+    ["- Panitia pusat, Bandung: 2020 - 2021 |", "Panitia pusat, Bandung"],
+  ])("tidies the CV line %s", (holder, description) => {
+    expect(tidiedDescriptionOf(holder)).toBe(description);
+  });
+
+  it.each([
+    ["Portofolio: https://budi.dev/karya.", "https://budi.dev/karya"],
+    ["LinkedIn: linkedin.com/in/budi-santoso;", "https://linkedin.com/in/budi-santoso"],
+    ["Kode saya (github.com/budi)!!", "https://github.com/budi"],
+    ["https://budi.dev/a.b/c?d=1...", "https://budi.dev/a.b/c?d=1"],
+  ])("reads the link of the CV line %s", (line, url) => {
+    expect(linkReadFrom(line)).toBe(url);
+  });
+});

@@ -29,6 +29,7 @@ vi.mock("unpdf", async (importOriginal) => {
 });
 
 import { getDocumentProxy } from "unpdf";
+import { readCvSections } from "@/server/user-profile/cv-reader-core";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
 
 beforeEach(() => {
@@ -255,6 +256,79 @@ describe("the .docx text pattern on a crafted document", () => {
 
       const halfMs = await shortestRunMs(() => extractDocumentText(half));
       const wholeMs = await shortestRunMs(() => extractDocumentText(whole));
+
+      expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+});
+
+describe("the CV reader on a crafted document", () => {
+  // The most text one document gives.
+  const LARGEST_TEXT_CHARACTERS = 100_000;
+  const AFTER_A_DATE = "Pengalaman\n2020 - 2021 x";
+
+  // `head`, then `unit` repeated, then `tail`, `length` characters in all.
+  const craftedCv = (head: string, unit: string, tail: string, length: number): Uint8Array => {
+    const room = length - head.length - tail.length;
+    const filler = unit.repeat(Math.ceil(room / unit.length)).slice(0, room);
+    return buildDocx(documentXml([`${head}${filler}${tail}`]));
+  };
+
+  const readCvMs = async (docx: Uint8Array): Promise<number> => {
+    const startedAt = performance.now();
+    const text = await extractDocumentText(docx);
+    readCvSections(text);
+    return performance.now() - startedAt;
+  };
+
+  const MOST_ATTEMPTS = 7;
+  // No new pair of reads starts after this, so a slow reader fails on its times and not on the clock.
+  const ATTEMPTS_BUDGET_MS = 30_000;
+
+  // These reads take milliseconds, so the two sizes are read in turn: a slow spell of the machine
+  // then falls on both.
+  const shortestReadsMs = async (half: Uint8Array, whole: Uint8Array) => {
+    const shortest = { halfMs: Number.POSITIVE_INFINITY, wholeMs: Number.POSITIVE_INFINITY };
+    const startedAt = performance.now();
+    for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
+      if (performance.now() - startedAt > ATTEMPTS_BUDGET_MS) break;
+      shortest.halfMs = Math.min(shortest.halfMs, await readCvMs(half));
+      shortest.wholeMs = Math.min(shortest.wholeMs, await readCvMs(whole));
+    }
+    return shortest;
+  };
+
+  it.each([
+    ["commas after a date range", AFTER_A_DATE, ",", "y"],
+    ["bars after a date range", AFTER_A_DATE, "|", "y"],
+    ["dashes after a date range", AFTER_A_DATE, "-", "y"],
+    ["dots after a link", "Portofolio\nhttps://a", ".", "x"],
+    ["a run of address characters", "Ringkasan\n", "a.b_c%d+e-", ""],
+    ["an address with no dot in its domain", "Ringkasan\nx@", "a-", ""],
+    ["digits and brackets", AFTER_A_DATE, "(1) ", "y"],
+    ["a digit and then open brackets", "Ringkasan\n1", " (", ""],
+    ["open brackets with spaces", AFTER_A_DATE, "(  ", "y"],
+    [
+      "a bracket and a run of other spaces",
+      `${AFTER_A_DATE} Koordinator divisi acara kampus(`,
+      "\u00a0",
+      "y",
+    ],
+    ["repeated month names", `${AFTER_A_DATE} `, "september ", "y"],
+    ["repeated years", `${AFTER_A_DATE} `, "2020 ", "y"],
+    ["short lines", "Pengalaman\n", "ab\n", ""],
+    ["short lines with a date range", "Pengalaman\n", "a 2020-2021\n", ""],
+    ["short lines with blank lines", "Pengalaman\n", "ab\n\n", ""],
+    ["a repeated section heading", "", "about\n", ""],
+  ])(
+    "takes time in proportion to the length of the text for %s",
+    async (_label, head, unit, tail) => {
+      const half = craftedCv(head, unit, tail, LARGEST_TEXT_CHARACTERS / 2);
+      const whole = craftedCv(head, unit, tail, LARGEST_TEXT_CHARACTERS);
+      expect(await extractDocumentText(whole)).toHaveLength(LARGEST_TEXT_CHARACTERS);
+
+      const { halfMs, wholeMs } = await shortestReadsMs(half, whole);
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
     },
