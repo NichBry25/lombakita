@@ -487,7 +487,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         askingPausedUntilStart={askingPausedUntilStart}
       />
 
-      <section className="page-card participants-card" aria-label="Daftar peserta">
+      <section className="ui-page-section participants-card" aria-label="Daftar peserta">
         <ParticipantsFilterForm
           path={path}
           cabang={cabangParam}

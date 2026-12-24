@@ -188,6 +188,25 @@ const participantOf = (overrides: Record<string, unknown>) => ({
   ...overrides,
 });
 
+describe("the organizer participants table", () => {
+  it("stands on the page with its paging, not inside a card", async () => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+    mockListCompetitionParticipants.mockResolvedValue({
+      participants: [participantOf({ status: "confirmed" })],
+      counts: { total: 1, confirmed: 1, cancelled: 0, removed: 0, withSubmissions: 0 },
+      pagination: { page: 1, totalPages: 1, totalCount: 1 },
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain('<section class="ui-page-section participants-card"');
+    expect(html).not.toContain("page-card participants-card");
+    const section = html.slice(html.indexOf('class="ui-page-section participants-card"'));
+    expect(section).toContain('<div class="ui-table-frame" data-stacked="true">');
+    expect(section).toContain("registration-table-paging card-list-paging");
+  });
+});
+
 describe("the organizer participants page removed rows", () => {
   beforeEach(() => {
     mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);

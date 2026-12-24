@@ -205,7 +205,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
         </dl>
       </section>
 
-      <section className="page-card">
+      <section className="ui-page-section">
         <div className="page-card-head">
           <h2>Rincian</h2>
         </div>
@@ -226,7 +226,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
         )}
       </section>
 
-      <section className="page-card">
+      <section className="ui-page-section">
         <div className="page-card-head">
           <h2>Persetujuan tarif</h2>
         </div>
@@ -253,7 +253,7 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
         )}
       </section>
 
-      <section className="page-card">
+      <section className="ui-page-section">
         <div className="page-card-head">
           <h2>Persetujuan biaya layanan</h2>
         </div>

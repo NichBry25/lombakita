@@ -16849,6 +16849,12 @@ time {
     > .ui-table-scroll
     > .ui-table
     > tbody
+    > tr:not([data-band-row]):has(.ui-table-link:active),
+  .participants-card
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
     > tr:not([data-band-row]):has(.ui-table-link:active) {
     background: var(--color-link-card-pressed);
   }

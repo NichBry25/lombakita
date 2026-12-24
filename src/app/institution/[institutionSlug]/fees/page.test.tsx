@@ -222,6 +222,25 @@ describe("the paging of the fee statement tables", () => {
     expect(html).toContain('aria-label="Halaman persetujuan biaya layanan"');
   });
 
+  it("stands each of the three tables on the page under its heading, with no card", async () => {
+    mockLoadInstitutionFeeStatement.mockResolvedValue({
+      ...EMPTY_STATEMENT,
+      lines: countOf(1, lineOf),
+      acknowledgements: countOf(1, acknowledgementOf),
+    });
+    mockListFeeRuleConsentsOfInstitution.mockResolvedValue(countOf(1, consentOf));
+
+    const html = await renderPage();
+
+    for (const heading of ["Rincian", "Persetujuan tarif", "Persetujuan biaya layanan"]) {
+      expect(html).toContain(
+        `<section class="ui-page-section"><div class="page-card-head"><h2>${heading}</h2>`,
+      );
+    }
+    expect(html.match(/ui-table-frame/g)).toHaveLength(3);
+    expect(html).not.toContain('class="page-card"');
+  });
+
   it("shows no paging when the three tables have no rows", async () => {
     const html = await renderPage();
 

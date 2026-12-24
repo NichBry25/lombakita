@@ -906,7 +906,7 @@ export const InstitutionVerificationShell = ({
         </>
       )}
 
-      <section className="page-card verification-history-card">
+      <section className="ui-page-section verification-history-card">
         <div className="page-card-head">
           <h2>Riwayat verifikasi</h2>
           <span className="page-card-head-action">

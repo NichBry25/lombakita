@@ -680,6 +680,16 @@ describe("the staff row of the history", () => {
     stubHistory();
   });
 
+  it("stands the history table on the page under its heading, not inside a card", async () => {
+    mount({ isVerified: true, tickPath: "staff", verifiedAt: VERIFIED_AT });
+
+    const table = (await screen.findByText(STAFF_ROW_TEXT)).closest("table") as HTMLElement;
+    const section = table.closest("section") as HTMLElement;
+    expect(section.classList.contains("ui-page-section")).toBe(true);
+    expect(section.classList.contains("page-card")).toBe(false);
+    expect(within(section).getByRole("heading", { name: "Riwayat verifikasi" })).toBeTruthy();
+  });
+
   it("shows one row Diverifikasi oleh staf Lombakita with its date for a staff tick and counts 1", async () => {
     mount({ isVerified: true, tickPath: "staff", verifiedAt: VERIFIED_AT });
 
