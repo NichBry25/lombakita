@@ -13,6 +13,8 @@ const MAX_DOCUMENT_XML_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARACTERS = 100_000;
 const MIN_NON_SPACE_CHARACTERS = 40;
 const DOCX_DOCUMENT_ENTRY = "word/document.xml";
+// The zip reader's time grows with the square of the entries it passes, so tiny ones hold the server.
+const MAX_ENTRIES_UP_TO_DOCUMENT = 10_000;
 const ZIP_PIECE_BYTES = 16 * 1024;
 const NO_TEXT = "";
 
@@ -164,8 +166,12 @@ const unpackWithinLimit = (file: UnzipFile): UnpackedEntry => {
 // document within the limit is returned, and anything else gives null or throws.
 const readDocxDocumentXml = (bytes: Uint8Array): string | null => {
   let documentEntry: UnpackedEntry | undefined;
+  let entriesMet = 0;
   const unzip = new Unzip((file) => {
-    if (documentEntry || file.name !== DOCX_DOCUMENT_ENTRY) return;
+    if (documentEntry) return;
+    entriesMet += 1;
+    if (entriesMet > MAX_ENTRIES_UP_TO_DOCUMENT) throw new Error("too many zip entries");
+    if (file.name !== DOCX_DOCUMENT_ENTRY) return;
     documentEntry = unpackWithinLimit(file);
   });
   unzip.register(UnzipInflate);

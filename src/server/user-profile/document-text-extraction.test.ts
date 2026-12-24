@@ -410,6 +410,59 @@ describe("the .docx zip reader", () => {
     expect(await extractDocumentText(docx.subarray(0, docx.length / 2))).toBe("");
   });
 
+  // `tinyEntries` empty entries, then the document as the last entry.
+  const buildDocxAfterTinyEntries = (tinyEntries: number): Uint8Array => {
+    const entries: Record<string, Uint8Array> = {};
+    for (let index = 0; index < tinyEntries; index++) {
+      entries[`${index}.bin`] = new Uint8Array(0);
+    }
+    entries["word/document.xml"] = strToU8(documentXml(PARAGRAPHS));
+    return zipSync(entries, { level: 0 });
+  };
+
+  it("gives the text of a document that is entry number 10,000", async () => {
+    const docx = buildDocxAfterTinyEntries(9_999);
+
+    expect(await extractDocumentText(docx)).toBe(DOCUMENT_TEXT);
+  });
+
+  it("gives no text when 10,001 entries come before the document", async () => {
+    const docx = buildDocxAfterTinyEntries(10_001);
+
+    expect(await extractDocumentText(docx)).toBe("");
+  });
+
+  // Local headers of empty entries named "a", as many as fit in `size` bytes.
+  const buildTinyEntries = (size: number): Uint8Array => {
+    const header = new Uint8Array(31);
+    const view = new DataView(header.buffer);
+    view.setUint32(0, 0x04034b50, true);
+    view.setUint16(26, 1, true);
+    header.set(strToU8("a"), 30);
+    const count = Math.floor(size / header.length);
+    return new Uint8Array(Buffer.concat(Array(count).fill(header)));
+  };
+
+  it(
+    "takes less than 3 times as long for 10 MB of tiny entries as for 5 MB and gives no text",
+    async () => {
+      const half = buildTinyEntries(5 * 1024 * 1024);
+      const whole = buildTinyEntries(10 * 1024 * 1024);
+      let wholeText: string | undefined;
+
+      const { halfMs, wholeMs } = await measureShortestReadsMs(
+        () => extractDocumentText(half),
+        async () => {
+          wholeText = await extractDocumentText(whole);
+        },
+      );
+
+      expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
+      expect(wholeText).toBe("");
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+
   it(
     "takes less than 3 times as long for 2,000 records of the document as for 1,000",
     async () => {
