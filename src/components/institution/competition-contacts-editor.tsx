@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Feedback, IconButton, InfoHint } from "@/components/ui";
 import {
   ContactRowsEditor,
@@ -144,6 +144,11 @@ export const CompetitionContactsEditor = ({
   expectedUserId: string;
 }) => {
   const [rows, setRows] = useState<ContactRowValues[]>([]);
+  // Read when a save answers, because the save function holds only the rows it sent.
+  const rowsOnScreenRef = useRef(rows);
+  useLayoutEffect(() => {
+    rowsOnScreenRef.current = rows;
+  });
   const [baselineKey, setBaselineKey] = useState("[]");
   const [errors, setErrors] = useState<RepostFieldErrors>({});
   const [isDraft, setIsDraft] = useState(false);
@@ -179,6 +184,26 @@ export const CompetitionContactsEditor = ({
 
   const isDirty = JSON.stringify(rows) !== baselineKey;
 
+  // Moves the baseline to what is saved now. The rows on screen are replaced only when nothing was
+  // typed, added or removed since they were sent. A null list is an answer without a usable one.
+  const applySavedContacts = async (
+    sentRows: ContactRowValues[],
+    storedContacts: CompetitionContactView[] | null,
+  ) => {
+    const sentKey = JSON.stringify(sentRows);
+    const isUnchangedSinceSent = JSON.stringify(rowsOnScreenRef.current) === sentKey;
+    if (storedContacts === null) {
+      if (isUnchangedSinceSent) return loadContacts();
+      setBaselineKey(sentKey);
+      setErrors({});
+      return;
+    }
+    const storedRows = toRowValues(storedContacts);
+    if (isUnchangedSinceSent) return showRows(storedRows);
+    setBaselineKey(JSON.stringify(storedRows));
+    setErrors({});
+  };
+
   const saveContacts = async (): Promise<CompetitionPartSaveResult> => {
     const sentRows = rows;
     try {
@@ -192,8 +217,11 @@ export const CompetitionContactsEditor = ({
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
       }
-      const { contacts } = (await response.json()) as { contacts: CompetitionContactView[] };
-      showRows(toRowValues(contacts));
+      const answer = (await response.json().catch(() => null)) as {
+        contacts?: CompetitionContactView[];
+      } | null;
+      const storedContacts = Array.isArray(answer?.contacts) ? answer.contacts : null;
+      await applySavedContacts(sentRows, storedContacts);
       return { ok: true };
     } catch {
       return { ok: false, errorMessage: NETWORK_ERROR_MESSAGE };

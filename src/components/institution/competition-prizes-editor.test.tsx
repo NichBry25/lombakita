@@ -223,6 +223,55 @@ describe("CompetitionPrizesEditor on a draft", () => {
     expect(screen.queryByLabelText(/^Nama hadiah/)).toBeNull();
   });
 
+  it("keeps the typed rows after a locked refusal that still allows corrections", async () => {
+    const fetchMock = stubPrizesRoute(
+      [
+        () => okJson({ prizes: [STORED_PRIZE], locked: false }),
+        () => correctionAnswer([STORED_PRIZE]),
+      ],
+      () => refusedWith("competition_prizes_locked_after_publish"),
+    );
+    await mountEditor();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Nama hadiah/ }), {
+      target: { value: "Medali Perak" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tambah hadiah" }));
+    fireEvent.change(screen.getAllByRole("textbox", { name: /^Nama hadiah/ })[1]!, {
+      target: { value: "Juara tiga" },
+    });
+    typeAmount(1, "50000");
+
+    const result = await saveReportedPart();
+
+    expect(result).toEqual({ ok: false, errorMessage: LOCK_SENTENCE });
+    expect(getCount(fetchMock)).toBe(2);
+    await waitFor(() => expect(lastLockReason()).toBe(CORRECTIONS_SENTENCE));
+    const titles = screen.getAllByRole("textbox", { name: /^Nama hadiah/ }) as HTMLInputElement[];
+    expect(titles.map((input) => input.value)).toEqual(["Medali Perak", "Juara tiga"]);
+    expect(lastReportedPart().isDirty).toBe(true);
+  });
+
+  it("holds nothing unsaved once a locked refusal leaves only the stored list", async () => {
+    stubPrizesRoute(
+      [
+        () => okJson({ prizes: [STORED_PRIZE], locked: false }),
+        () => okJson({ prizes: [STORED_PRIZE], locked: true }),
+      ],
+      () => refusedWith("competition_prizes_locked_after_publish"),
+    );
+    await mountEditor();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Nama hadiah/ }), {
+      target: { value: "Medali Perak" },
+    });
+
+    await saveReportedPart();
+
+    await waitFor(() => expect(lastLockReason()).toBe(LOCK_SENTENCE));
+    expect(screen.getByText("Medali Emas")).toBeTruthy();
+    expect(screen.queryByText("Medali Perak")).toBeNull();
+    expect(lastReportedPart().isDirty).toBe(false);
+  });
+
   it("shows the registrations sentence and keeps the rows after a refusal for active registrants", async () => {
     const fetchMock = stubPrizesRoute(
       [() => okJson({ prizes: [STORED_PRIZE], locked: false })],

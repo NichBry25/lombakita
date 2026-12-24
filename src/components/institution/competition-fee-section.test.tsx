@@ -210,20 +210,35 @@ describe("CompetitionFeeSection", () => {
     expect(putCalls()).toEqual([]);
   });
 
-  it("reports a saved fee as saved when the reload body cannot be read", async () => {
+  it("keeps what is typed while the window saves and does not read the fee again", async () => {
+    let release!: (response: Response) => void;
+    const heldPatch = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
     await mountWith(PAID);
-
-    changeWindowTo("5");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
-        init?.method === "PATCH"
-          ? ({ ok: true, json: async () => ({}) } as Response)
-          : new Response("not json", { status: 200 }),
-      ),
+    const windowField = () =>
+      screen.getByRole("textbox", { name: /^Batas waktu pembayaran/ }) as HTMLInputElement;
+    changeWindowTo("1");
+    const fetchSpy = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH" ? heldPatch : jsonResponse(PAID),
     );
+    vi.stubGlobal("fetch", fetchSpy);
 
-    expect(await saveReportedFee()).toEqual({ ok: true });
+    let pending!: Promise<CompetitionPartSaveResult>;
+    act(() => {
+      pending = lastReportedFeePart().save();
+    });
+    changeWindowTo("14");
+    await act(async () => {
+      release(jsonResponse({ ok: true }));
+      await pending;
+    });
+
+    expect(windowField().value).toBe("14");
+    expect(lastReportedFeePart().isDirty).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    // The sent value is the saved one.
+    changeWindowTo("1");
     expect(lastReportedFeePart().isDirty).toBe(false);
   });
 

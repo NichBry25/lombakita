@@ -78,7 +78,7 @@ const DRAFT_WITH_NUMBER = {
 
 // Answers the GET with `loaded`, and every PUT with `saved`. A body is read once, so a test that
 // saves twice passes a function that builds each answer.
-const stubFetch = (loaded: Response, saved?: Response | (() => Response)) => {
+const stubFetch = (loaded: Response, saved?: Response | (() => Response | Promise<Response>)) => {
   const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     void input;
     if (init?.method !== "PUT") return loaded;
@@ -113,6 +113,25 @@ const saveThroughPart = async (
     result = await lastReportedPart()?.save();
   });
   return result;
+};
+
+// A request that answers only when the test lets it.
+const heldAnswer = () => {
+  let release!: (response: Response) => void;
+  const answer = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  return { answer, release };
+};
+
+const inputValuesOf = (label: RegExp): string[] =>
+  screen
+    .queryAllByRole("textbox", { name: label })
+    .map((input) => (input as HTMLInputElement).value);
+
+const typeInto = (label: RegExp, value: string, row = 0): void => {
+  const input = screen.getAllByRole("textbox", { name: label })[row]!;
+  fireEvent.change(input, { target: { value } });
 };
 
 const fillFirstRow = async (name: string, phone: string, role: string) => {
@@ -358,6 +377,134 @@ describe("CompetitionContactsEditor", () => {
   });
 });
 
+const STORED_SARI = {
+  id: "contact_2",
+  name: "Sari Dewi",
+  phone: "628111222333",
+  roleLabel: "Humas",
+};
+
+describe("CompetitionContactsEditor while its save runs", () => {
+  const storedList = (contacts: unknown[]) => okJson({ contacts, isDraft: true, suggestion: null });
+
+  const mountAndHoldSave = async (contacts: unknown[]) => {
+    const held = heldAnswer();
+    const fetchSpy = stubFetch(storedList(contacts), () => held.answer);
+    const { lastReportedPart } = renderEditor();
+    await screen.findAllByRole("textbox", { name: NAME_LABEL });
+    return { fetchSpy, held, lastReportedPart };
+  };
+
+  const startSave = (lastReportedPart: ReturnType<typeof renderEditor>["lastReportedPart"]) => {
+    let pending!: Promise<CompetitionPartSaveResult>;
+    act(() => {
+      pending = lastReportedPart()!.save();
+    });
+    return pending;
+  };
+
+  const answerSave = async (
+    held: ReturnType<typeof heldAnswer>,
+    pending: Promise<CompetitionPartSaveResult>,
+    body: unknown,
+  ) => {
+    let result: CompetitionPartSaveResult | undefined;
+    await act(async () => {
+      held.release(okJson(body));
+      result = await pending;
+    });
+    return result;
+  };
+
+  const putBodiesOf = (fetchSpy: ReturnType<typeof stubFetch>) =>
+    fetchSpy.mock.calls
+      .filter(([, init]) => init?.method === "PUT")
+      .map(([, init]) => JSON.parse(init?.body as string));
+
+  it("keeps a second field typed during the save and counts the part as unsaved", async () => {
+    const { fetchSpy, held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
+    typeInto(NAME_LABEL, "Budi Hartono");
+    const pending = startSave(lastReportedPart);
+    typeInto(ROLE_LABEL, "Bendahara");
+
+    const result = await answerSave(held, pending, {
+      contacts: [{ ...STORED_BUDI, name: "Budi Hartono" }],
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Hartono"]);
+    expect(inputValuesOf(ROLE_LABEL)).toEqual(["Bendahara"]);
+    expect(lastReportedPart()?.isDirty).toBe(true);
+    startSave(lastReportedPart);
+    expect(putBodiesOf(fetchSpy)[1]).toEqual({
+      contacts: [{ name: "Budi Hartono", phone: "+6281234567890", roleLabel: "Bendahara" }],
+    });
+  });
+
+  it("keeps a contact added during the save", async () => {
+    const { held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
+    const pending = startSave(lastReportedPart);
+    fireEvent.click(screen.getByRole("button", { name: "Tambah kontak" }));
+    typeInto(NAME_LABEL, "Sari Dewi", 1);
+
+    await answerSave(held, pending, { contacts: [STORED_BUDI] });
+
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Santoso", "Sari Dewi"]);
+    expect(lastReportedPart()?.isDirty).toBe(true);
+  });
+
+  it("keeps a contact removed during the save off the list", async () => {
+    const { held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI, STORED_SARI]);
+    const pending = startSave(lastReportedPart);
+    fireEvent.click(screen.getByRole("button", { name: "Hapus kontak 1" }));
+
+    await answerSave(held, pending, { contacts: [STORED_BUDI, STORED_SARI] });
+
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Sari Dewi"]);
+    expect(lastReportedPart()?.isDirty).toBe(true);
+  });
+
+  it("shows the stored values when nothing was typed during the save", async () => {
+    const { held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
+    typeInto(PHONE_LABEL, "0811 1222 333");
+    const pending = startSave(lastReportedPart);
+
+    await answerSave(held, pending, { contacts: [{ ...STORED_BUDI, phone: "628111222333" }] });
+
+    expect(inputValuesOf(PHONE_LABEL)).toEqual(["+628111222333"]);
+    expect(lastReportedPart()?.isDirty).toBe(false);
+  });
+
+  it("loads the list again for an answer without one when nothing was typed since", async () => {
+    const { fetchSpy, held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
+    const pending = startSave(lastReportedPart);
+
+    const result = await answerSave(held, pending, {});
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method !== "PUT")).toHaveLength(2);
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Santoso"]);
+  });
+
+  it("does not load again for an answer without a list when something was typed since", async () => {
+    const { fetchSpy, held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
+    typeInto(NAME_LABEL, "Budi Hartono");
+    const pending = startSave(lastReportedPart);
+    typeInto(ROLE_LABEL, "Bendahara");
+
+    const result = await answerSave(held, pending, {});
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method !== "PUT")).toHaveLength(1);
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Hartono"]);
+    expect(inputValuesOf(ROLE_LABEL)).toEqual(["Bendahara"]);
+    expect(lastReportedPart()?.isDirty).toBe(true);
+    // What was sent is the saved list now, so undoing the later text leaves nothing to save.
+    typeInto(ROLE_LABEL, "Ketua panitia");
+    expect(lastReportedPart()?.isDirty).toBe(false);
+  });
+});
+
 // ── The part inside the edit shell ───────────────────────────────────────────────────────────
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -452,7 +599,7 @@ const CATEGORIES_URL = "/api/v1/competitions/comp_1/categories";
 // macrotask, as a network answer does, so a reload commits its skeleton and remounts the parts. The
 // shell reads the stored cabang beside its own reads. Those answers sit outside the queue and the
 // calls list, so the sequence stays the sequence of the reads a test is about.
-const stubFetchSequence = (responses: Array<() => Response>) => {
+const stubFetchSequence = (responses: Array<() => Response | Promise<Response>>) => {
   const queue = [...responses];
   const calls: string[] = [];
 
@@ -545,6 +692,44 @@ describe("the contact persons part in the edit shell", () => {
     const putCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PUT");
     expect(JSON.parse(putCall![1]!.body as string)).toEqual({
       contacts: [{ name: "Budi Santoso", phone: "0812-3456-7890", roleLabel: "Ketua panitia" }],
+    });
+  });
+
+  it("keeps what is typed while a draft's step 1 saves on its own, and sends it next", async () => {
+    const held = heldAnswer();
+    const storedContacts = () =>
+      okShellJson({ contacts: [STORED_BUDI], isDraft: true, suggestion: null });
+    const savedCompetition = () => okShellJson({ competition: COMPETITION });
+    // The shell's own save sends the step's fields before the contacts.
+    const calls = stubFetchSequence([
+      () => loadOk(READY),
+      storedContacts,
+      savedCompetition,
+      () => held.answer,
+      savedCompetition,
+      SAVED_CONTACTS,
+    ]);
+
+    render(shellWithContactAt(1, READY));
+    await screen.findByRole("textbox", { name: NAME_LABEL });
+
+    typeInto(NAME_LABEL, "Budi Hartono");
+    fireEvent.blur(screen.getByRole("textbox", { name: NAME_LABEL }));
+    await waitFor(() => expect(calls).toContain(CONTACTS_PUT));
+    typeInto(ROLE_LABEL, "Bendahara");
+    await act(async () => {
+      held.release(okShellJson({ contacts: [{ ...STORED_BUDI, name: "Budi Hartono" }] }));
+    });
+
+    await waitFor(() => expect(screen.getByText("Tersimpan")).toBeTruthy());
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi Hartono"]);
+    expect(inputValuesOf(ROLE_LABEL)).toEqual(["Bendahara"]);
+
+    fireEvent.blur(screen.getByRole("textbox", { name: ROLE_LABEL }));
+    await waitFor(() => expect(calls.filter((call) => call === CONTACTS_PUT)).toHaveLength(2));
+    const putCalls = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(putCalls[1]![1]!.body as string)).toEqual({
+      contacts: [{ name: "Budi Hartono", phone: "+6281234567890", roleLabel: "Bendahara" }],
     });
   });
 
