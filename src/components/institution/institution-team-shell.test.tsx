@@ -219,6 +219,26 @@ describe("cancelling a pending invite from the team page", () => {
   });
 });
 
+describe("removing a member from the team page", () => {
+  it("opens from a red icon-only button", async () => {
+    await renderTeamPageAsOwner();
+
+    const trash = screen.getByRole("button", { name: "Hapus anggota Dina Kusuma" });
+
+    expect(trash.getAttribute("data-tone")).toBe("danger");
+  });
+
+  it("ends in a red main button", async () => {
+    await renderTeamPageAsOwner();
+    fireEvent.click(screen.getByRole("button", { name: "Hapus anggota Dina Kusuma" }));
+    const dialog = await screen.findByRole("alertdialog");
+
+    const mainButton = within(dialog).getByRole("button", { name: "Hapus anggota" });
+
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+});
+
 describe("changing a staff member's role from the team page", () => {
   it("sends exactly one PATCH to the member role address with institution_member", async () => {
     await renderTeamPageAsOwner();

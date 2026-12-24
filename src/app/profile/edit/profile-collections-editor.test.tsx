@@ -46,6 +46,21 @@ afterEach(() => {
 });
 
 describe("deleting a saved profile entry", () => {
+  it("opens from a red icon-only button", () => {
+    renderEditor();
+
+    expect(findTrash()?.getAttribute("data-tone")).toBe("danger");
+  });
+
+  it("ends in a red main button", () => {
+    renderEditor();
+
+    const confirm = openDeleteConfirm();
+    const mainButton = within(confirm).getByRole("button", { name: "Hapus pengalaman" });
+
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+
   it("asks first, sends nothing until confirmed and keeps the entry until the server answers OK", async () => {
     let answer: (response: Response) => void = () => {};
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
