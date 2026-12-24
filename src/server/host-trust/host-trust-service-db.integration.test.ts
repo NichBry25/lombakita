@@ -64,7 +64,11 @@ vi.mock("@/server/redis/rate-limit", async (importOriginal) => {
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
-  return { ...actual, enqueueRecruiterVerificationApproved: mocks.enqueueApproved };
+  return {
+    ...actual,
+    enqueueRecruiterVerificationApproved: mocks.enqueueApproved,
+    enqueueCompetitionSearchSync: vi.fn(async () => ({})),
+  };
 });
 
 vi.mock(
@@ -111,6 +115,15 @@ import {
   issueOrganizationEmailCode,
 } from "./organization-email-service";
 import { POST as verifyRoleRoute } from "@/app/api/v1/auth/verify-role/route";
+import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
+import {
+  createCompetitionDraft,
+  updateCompetitionDraft,
+} from "@/server/competitions/competition-service";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
+import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
+import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
 const PASSWORD = "fresh-pass-3";
@@ -907,6 +920,81 @@ describe.skipIf(skipWithoutDatabase)("host trust (real database)", () => {
           { email: "rina@acme.example", domain: "acme.example" },
         ]);
       });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("an Email organisasi on a free provider at the press", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  // A draft that passes the publish checklist, so only the host's trust decides the press.
+  const publishableDraft = async (tx: Database, hostId: string) => {
+    const workspace = await createInstitutionWorkspaceForUser(
+      hostId,
+      personalWorkspaceDetails(hostId),
+      tx,
+    );
+    const now = Date.now();
+    const draft = await createCompetitionDraft(
+      hostId,
+      {
+        institutionSlug: workspace.slug,
+        title: `Lomba ${hostId.slice(0, 8)}`,
+        description: "Deskripsi lomba untuk pengujian.",
+        slug: null,
+        topics: ["hackathon"],
+        mode: "individual",
+        registrationStartAt: new Date(now + 7 * DAY),
+        registrationEndAt: new Date(now + 14 * DAY),
+        eventStartAt: new Date(now + 30 * DAY),
+        eventEndAt: new Date(now + 31 * DAY),
+        resultAnnouncementAt: new Date(now + 40 * DAY),
+      },
+      tx,
+    );
+    await updateCompetitionDraft(hostId, draft.id, { location: "online" }, tx);
+    await setCompetitionEligibilityForEditor(hostId, draft.id, { audience: ["umum"] }, tx);
+    const [firstCabang] = await loadHostedCategories(tx, draft.id);
+    await setHostedCategoriesForEditor(
+      hostId,
+      draft.id,
+      { categories: [{ ...firstCabang!, audience: ["umum"] }] },
+      tx,
+    );
+    await replaceCompetitionContactsForEditor(
+      hostId,
+      draft.id,
+      { contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Panitia" }] },
+      tx,
+    );
+    return { institutionSlug: workspace.slug, competitionId: draft.id };
+  };
+
+  it("leaves the host untrusted and the draft unpublished", async () => {
+    await inRollback(async (tx) => {
+      // The confirmed address is planted: the confirmation no longer sends a code to this domain.
+      const hostId = await signUpHost(tx, "rina.free@gmail.com");
+      await plantOrganizationEmail(tx, hostId, "rina@gmx.fr");
+      const { institutionSlug, competitionId } = await publishableDraft(tx, hostId);
+      mocks.routeTransaction = tx;
+      mocks.routeSession = { user: { id: hostId, role: "recruiter" } } as unknown as Session;
+
+      const response = await publishRoute(
+        new Request(
+          `http://localhost/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/publish`,
+          { method: "POST", headers: { [SESSION_USER_HEADER]: hostId } },
+        ),
+        { params: Promise.resolve({ institutionSlug, competitionId }) },
+      );
+
+      const [competition] = await tx
+        .select({ status: schema.competitions.status })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, competitionId));
+      expect(competition!.status).toBe("draft");
+      expect(await tierOf(tx, hostId)).toBe("minimal");
+      expect(response.status).toBe(202);
+      expect(await hostRequestRowsOf(tx, hostId)).toHaveLength(1);
     });
   });
 });

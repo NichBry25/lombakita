@@ -72,11 +72,27 @@ const holdsConfirmedSignInEmailOnOrganizationDomain = async (
   return blockingOrganizationEmail === undefined;
 };
 
+// A confirmed address can sit on a domain the list of free providers has taken in since, so the
+// domain is judged again here.
+const holdsOrganizationEmailOnOrganizationDomain = async (
+  tx: Database,
+  userId: string,
+): Promise<boolean> => {
+  const [organizationEmail] = await tx
+    .select({ domain: hostOrganizationEmails.domain })
+    .from(hostOrganizationEmails)
+    .where(eq(hostOrganizationEmails.userId, userId))
+    .limit(1);
+  if (!organizationEmail) return false;
+  if (isNeverOrganizationEmailDomain(organizationEmail.domain)) return false;
+  return holdsOrganizationEmailNotUsedAsSignInEmail(tx, userId);
+};
+
 export const resolveAutomaticTrustSource = async (
   tx: Database,
   userId: string,
 ): Promise<AutomaticTrustSource | null> => {
-  if (await holdsOrganizationEmailNotUsedAsSignInEmail(tx, userId)) return "organization_email";
+  if (await holdsOrganizationEmailOnOrganizationDomain(tx, userId)) return "organization_email";
   if (await holdsConfirmedSignInEmailOnOrganizationDomain(tx, userId)) return "sign_in_email";
   return null;
 };
