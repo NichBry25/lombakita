@@ -389,7 +389,7 @@ const linkReadFrom = (link: string): string | undefined =>
   readCvSections(link).socialLinks?.[0]?.url;
 
 describe("readCvSections tidying the ends of a line and of a link", () => {
-  // Patterns that try every start of a run. The reader's own must remove the same text.
+  // Patterns that try every start of a run. The reader must give the same text as these.
   const EVERY_START_EDGE_SEPARATORS = /^[\s|,;:–-]+|[\s|,;:–-]+$/g;
   const EVERY_START_TRAILING_PUNCTUATION = /[.,;:!?]+$/;
 
@@ -400,7 +400,7 @@ describe("readCvSections tidying the ends of a line and of a link", () => {
       .replace(EVERY_START_EDGE_SEPARATORS, "")
       .trim();
 
-  it("tidies every short string around a date range as before", () => {
+  it("tidies every short string around a date range to the same text as a pattern that tries every start of a run", () => {
     const alphabet = [" ", "|", ",", ";", ":", "-", "–", "a", "(", ")"];
 
     for (const around of everyShortString(alphabet, 4)) {
@@ -411,7 +411,7 @@ describe("readCvSections tidying the ends of a line and of a link", () => {
     }
   });
 
-  it("cuts the punctuation after a link of every short ending as before", () => {
+  it("cuts every short ending of a link to the same text as a pattern that tries every start of a run", () => {
     const alphabet = [".", ",", ";", ":", "!", "?", "a", "/"];
 
     for (const ending of everyShortString(alphabet, 4)) {
