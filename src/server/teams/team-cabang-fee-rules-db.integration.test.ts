@@ -840,7 +840,7 @@ describe.skipIf(skipWithoutDatabase)("the free and paid team rules read the team
   });
 });
 
-describe.skipIf(skipWithoutDatabase)("a paid team that holds a deleted account", () => {
+describe.skipIf(skipWithoutDatabase)("a team that holds a deleted account", () => {
   const seedOperator = async (tx: Database): Promise<string> => {
     const id = uniqueSuffix();
     const [operator] = await tx
@@ -866,14 +866,19 @@ describe.skipIf(skipWithoutDatabase)("a paid team that holds a deleted account",
     );
   };
 
-  // A forming team of Fisika, which charges and whose minimum is 3.
-  const formFisikaTeam = async (tx: Database, fixture: FourCabang, joinedMemberCount: number) => {
+  // A forming team that keeps each member it was joined by, so a test can delete one.
+  const formTeamWithMembers = async (
+    tx: Database,
+    fixture: FourCabang,
+    cabangId: string,
+    joinedMemberCount: number,
+  ) => {
     const captain = await seedCandidate(tx, "deletioncaptain");
     const teamId = await createTeamOk(
       tx,
       captain,
       fixture.competitionId,
-      fixture.fisika,
+      cabangId,
       `Tim hapus ${uniqueSuffix()}`,
     );
     const members: Candidate[] = [];
@@ -885,11 +890,12 @@ describe.skipIf(skipWithoutDatabase)("a paid team that holds a deleted account",
     return { captain, teamId, members };
   };
 
+  // Fisika charges and its minimum is 3. Kimia is free and its minimum is 2.
   it("is refused when the members who are left are below the minimum, with no row and no payment", async () => {
     await inRollback(async (tx) => {
       const host = await seedHost(tx);
       const fixture = await publishedFourCabang(tx, host);
-      const team = await formFisikaTeam(tx, fixture, 2);
+      const team = await formTeamWithMembers(tx, fixture, fixture.fisika, 2);
       await deleteAccount(tx, team.members[0]!);
 
       const answer = await submitViaRoute(tx, team.captain.id, fixture.competitionId, team.teamId);
@@ -913,7 +919,7 @@ describe.skipIf(skipWithoutDatabase)("a paid team that holds a deleted account",
   it("registers the members who are left, a suspended one included, and no row for the deleted account", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
-      const team = await formFisikaTeam(tx, fixture, 3);
+      const team = await formTeamWithMembers(tx, fixture, fixture.fisika, 3);
       const [deleted, suspended, other] = team.members;
       await deleteAccount(tx, deleted!);
       await tx.update(users).set({ status: "suspended" }).where(eq(users.id, suspended!.id));
@@ -926,6 +932,25 @@ describe.skipIf(skipWithoutDatabase)("a paid team that holds a deleted account",
       expect(rows.map((row) => [row.studentId, row.status]).sort()).toEqual(
         [team.captain.id, suspended!.id, other!.id].map((id) => [id, "confirmed"]).sort(),
       );
+    });
+  });
+
+  it("is refused on a free cabang when the members who are left are below the minimum, with no row", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const team = await formTeamWithMembers(tx, fixture, fixture.kimia, 1);
+      await deleteAccount(tx, team.members[0]!);
+
+      const answer = await submitViaRoute(tx, team.captain.id, fixture.competitionId, team.teamId);
+
+      expect(refusalOf(answer, true)).toEqual({
+        status: 422,
+        code: "team_size_insufficient",
+        message: "Team has 1 member(s) and open invitation(s); minimum is 2",
+        details: { seatCount: 1, minTeamSize: 2 },
+      });
+      expect(await teamStatusOf(tx, team.teamId)).toBe("forming");
+      expect(await registrationRowsOfTeam(tx, team.teamId)).toEqual([]);
     });
   });
 });
