@@ -6261,8 +6261,27 @@ input.form-input[type="file"]::file-selector-button {
   column-gap: var(--space-3);
 }
 
+/* Drawn at 32 px, pressed over 44 px. ::after is the tooltip, so the band is ::before. The margin
+   keeps the 44 px the track lays out, and the drawn arrow stays centred on the line. */
 .arrow-track-arrow {
-  margin-block-start: calc(var(--arrow-track-line) - var(--touch-target) / 2);
+  --icon-button-box: var(--space-8);
+  --icon-button-glyph: var(--icon-sm);
+  --arrow-track-inset: calc((var(--touch-target) - var(--space-8)) / 2);
+
+  margin: var(--arrow-track-inset);
+  margin-block-start: calc(
+    var(--arrow-track-line) - var(--touch-target) / 2 + var(--arrow-track-inset)
+  );
+}
+
+.arrow-track-arrow::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 .detail-linimasa-frame {

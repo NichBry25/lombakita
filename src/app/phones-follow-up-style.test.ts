@@ -215,3 +215,20 @@ describe("an icon button inside a panel", () => {
     ).toBe(false);
   });
 });
+
+describe("the arrows of a timeline", () => {
+  it("are drawn 32 px, as the arrows of the candidate dashboard are", () => {
+    const body = allBodiesOf(".arrow-track-arrow").find((candidate) =>
+      candidate.includes("--icon-button-box"),
+    );
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-8)");
+  });
+
+  it("keep a 44 px press area band", () => {
+    const [body] = bodiesOf(".arrow-track-arrow::before", []);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+});
