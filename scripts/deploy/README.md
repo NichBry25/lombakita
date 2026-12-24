@@ -72,8 +72,8 @@ A failed check does not stop the worker or turn the deploy red. It shows in two 
 - the Railway worker log, as `worker.self_check.failed` with the check and the kind of failure
 - Sentry, as `worker_self_check_<check>`
 
-When `runtime.start()` itself fails, for example on a wrong `REDIS_URL`, the checks do not run and
-the log carries `Worker bootstrap failed`.
+The checks run only after `runtime.start()` has succeeded, so a `REDIS_URL` that stops the start is
+not reported by them.
 
 ## Running them by hand
 
