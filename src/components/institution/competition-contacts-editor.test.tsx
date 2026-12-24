@@ -501,6 +501,11 @@ const CONTACTS_GET = "GET /api/v1/competitions/comp_1/contacts";
 const CONTACTS_PUT = "PUT /api/v1/competitions/comp_1/contacts";
 const PUBLISH_POST = "POST /api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
 
+// The shell reads the saved contacts after the competition has loaded. Any request sent before
+// that read takes the answer queued for it, so a test on step 5 waits here before it acts or ends.
+const waitForContactsRequest = (calls: string[]) =>
+  waitFor(() => expect(calls).toContain(CONTACTS_GET));
+
 describe("the contact persons part in the edit shell", () => {
   const STEP_ONE_HREF =
     "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit?langkah=1";
@@ -575,11 +580,12 @@ describe("the contact persons part in the edit shell", () => {
   });
 
   it("names the missing contact on step 5 with a link to its card on step 1, and holds Terbitkan back", async () => {
-    stubFetchSequence([() => loadOk(CONTACT_MISSING), () => draftContacts(null)]);
+    const calls = stubFetchSequence([() => loadOk(CONTACT_MISSING), () => draftContacts(null)]);
 
     render(shellWithContactAt(5, CONTACT_MISSING));
 
     expect(await screen.findByText(CONTACT_MISSING_REASON)).toBeTruthy();
+    await waitForContactsRequest(calls);
     expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
     // The notice names the reason, and the bar says only that publishing is not possible yet.
     expect(document.querySelector(".form-action-bar-panel .bar-note")?.textContent).toBe(
@@ -622,11 +628,15 @@ describe("the contact persons part in the edit shell", () => {
   });
 
   it("shows no contact row on step 5 while the saved contacts cannot be read", async () => {
-    stubFetchSequence([() => loadOk(READY), () => failedJson({ error: { code: "forbidden" } })]);
+    const calls = stubFetchSequence([
+      () => loadOk(READY),
+      () => failedJson({ error: { code: "forbidden" } }),
+    ]);
 
     render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
 
     await screen.findByRole("button", { name: "Terbitkan" });
+    await waitForContactsRequest(calls);
     expect(summaryValueOf("Judul")).toBe(COMPETITION.title);
     expect(summaryValueOf("Kontak panitia")).toBeUndefined();
   });
@@ -641,6 +651,7 @@ describe("the contact persons part in the edit shell", () => {
     render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
 
     await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+    await waitForContactsRequest(calls);
     // Nothing blocks publishing, so the bar holds Terbitkan and no sentence.
     expect(readinessNote()).toBeNull();
     fireEvent.click(publishButton());
@@ -664,6 +675,7 @@ describe("the contact persons part in the edit shell", () => {
     render(shellWithContactAt(5, { canPublish: true, blockers: [] }));
 
     await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+    await waitForContactsRequest(calls);
     fireEvent.click(publishButton());
 
     await waitFor(() => expect(calls).toHaveLength(4));
@@ -720,6 +732,7 @@ describe("the contact persons part in the edit shell", () => {
       expect(await screen.findByText(NEEDED_SENTENCE)).toBeTruthy();
       const sendButton = () => screen.getByRole("button", { name: "Kirim untuk diperiksa" });
       await waitFor(() => expect(sendButton().hasAttribute("disabled")).toBe(false));
+      await waitForContactsRequest(calls);
 
       fireEvent.click(sendButton());
 
