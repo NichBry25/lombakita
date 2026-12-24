@@ -1,3 +1,5 @@
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+
 export const WIB_TIME_ZONE = "Asia/Jakarta";
 
 type DateInput = Date | string | number;
@@ -5,8 +7,11 @@ type DateInput = Date | string | number;
 type DateFormat = {
   options: Intl.DateTimeFormatOptions;
   withTime: boolean;
-  finish?: (text: string) => string;
+  // The words a language adds or changes in what its locale writes.
+  finish?: Partial<Record<AppLanguage, (text: string) => string>>;
 };
+
+const DATE_LOCALES: Record<AppLanguage, string> = { id: "id-ID", en: "en-GB" };
 
 // The shapes the app shows dates in. A server component can hand a client component a name,
 // never a function, so a site picks one of these instead of passing its own options.
@@ -24,7 +29,8 @@ const DATE_FORMATS = {
     },
     withTime: true,
   },
-  // A list, table or card writes "20 Nov 2026, 23.30". A sentence or a detail row writes "pukul".
+  // A list, table or card writes "20 Nov 2026, 23.30" in Indonesian. A sentence or a detail row
+  // writes "pukul", or "at" in English.
   shortDateTimeAt: {
     options: {
       day: "numeric",
@@ -34,7 +40,10 @@ const DATE_FORMATS = {
       minute: "2-digit",
     },
     withTime: true,
-    finish: (text) => text.replace(", ", " pukul "),
+    finish: {
+      id: (text) => text.replace(", ", " pukul "),
+      en: (text) => text.replace(", ", " at "),
+    },
   },
   // The audit log keeps seconds so that events inside one minute stay in order.
   shortDateTimeSeconds: {
@@ -54,13 +63,13 @@ const DATE_FORMATS = {
     withTime: true,
   },
   dayMonth: { options: { day: "numeric", month: "long" }, withTime: false },
-  // "pukul 03.11" on its own, under a date shown large.
+  // The time on its own, under a date shown large: "pukul 03.11" in Indonesian.
   timeOfDay: {
     options: { hour: "2-digit", minute: "2-digit" },
     withTime: true,
-    finish: (text) => `pukul ${text}`,
+    finish: { id: (text) => `pukul ${text}`, en: (text) => `at ${text}` },
   },
-  // "03.11" on its own, after a comma in a list row.
+  // The bare time, after a comma in a list row: "03.11" in Indonesian.
   clockTime: { options: { hour: "2-digit", minute: "2-digit" }, withTime: true },
   dayMonthShort: { options: { day: "2-digit", month: "short" }, withTime: false },
   dayMonthShortNumeric: { options: { day: "numeric", month: "short" }, withTime: false },
@@ -69,9 +78,9 @@ const DATE_FORMATS = {
     options: { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" },
     withTime: true,
     // A finance time is spelled out in full, never a relative phrase, because a transfer needs a
-    // real date. Intl writes the separator in lower case; every other word the app shows in a
-    // value position is capitalised, so this one is too.
-    finish: (text) => text.replace(" pukul ", " Pukul "),
+    // real date. Intl writes the separator in lower case. In Indonesian every other word the app
+    // shows in a value position is capitalised, so this one is too. English keeps "at".
+    finish: { id: (text) => text.replace(" pukul ", " Pukul ") },
   },
 } satisfies Record<string, DateFormat>;
 
@@ -82,20 +91,26 @@ export const formatDateIn = (
   value: DateInput,
   format: DateFormatName,
   timeZone: string | undefined,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): string => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   const { options, withTime, finish } = DATE_FORMATS[format] as DateFormat;
   const zoned = { ...options, timeZone };
+  const locale = DATE_LOCALES[language];
   const text = withTime
-    ? date.toLocaleString("id-ID", zoned)
-    : date.toLocaleDateString("id-ID", zoned);
-  return finish ? finish(text) : text;
+    ? date.toLocaleString(locale, zoned)
+    : date.toLocaleDateString(locale, zoned);
+  const finishInLanguage = finish?.[language];
+  return finishInLanguage ? finishInLanguage(text) : text;
 };
 
 // Emails, background jobs and file names have no reader's device to ask, so they use WIB.
-export const formatWib = (value: DateInput, format: DateFormatName): string =>
-  formatDateIn(value, format, WIB_TIME_ZONE);
+export const formatWib = (
+  value: DateInput,
+  format: DateFormatName,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string => formatDateIn(value, format, WIB_TIME_ZONE, language);
 
 export const formatWibDateStamp = (value: Date): string =>
   new Intl.DateTimeFormat("en-CA", {
