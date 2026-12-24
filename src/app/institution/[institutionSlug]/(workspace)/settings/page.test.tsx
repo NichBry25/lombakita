@@ -33,7 +33,7 @@ vi.mock("@/components/institution/institution-settings-shell", () => ({
   InstitutionSettingsShell: () => null,
 }));
 
-import InstitutionSettingsPage from "@/app/institution/[institutionSlug]/settings/page";
+import InstitutionSettingsPage from "@/app/institution/[institutionSlug]/(workspace)/settings/page";
 
 const callPage = () =>
   InstitutionSettingsPage({ params: Promise.resolve({ institutionSlug: "academy" }) });

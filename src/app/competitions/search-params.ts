@@ -53,7 +53,7 @@ export type CompetitionSearchParams = {
  * type system says so unless the page says so: declaring the fields as `string` compiles and then
  * hands an array to code that calls `.trim()` on it. The route handler at `/api/v1/competitions`
  * never had this problem because `URLSearchParams.get` returns the first value and drops the rest.
- * This is the same shape `institution/[institutionSlug]/audit-log/page.tsx` already declares.
+ * This is the same shape `institution/[institutionSlug]/(workspace)/audit-log/page.tsx` already declares.
  */
 export type RawCompetitionSearchParams = Record<string, string | string[] | undefined>;
 

@@ -3,7 +3,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { ParticipantRemovalNames } from "@/server/institution-workspace/audit-log-query";
-import { REVIEW_STATUS_LABELS } from "@/app/institution/[institutionSlug]/competitions/[competitionSlug]/participants/review-status-labels";
+import { REVIEW_STATUS_LABELS } from "@/app/institution/[institutionSlug]/(workspace)/competitions/[competitionSlug]/participants/review-status-labels";
 
 type AuditMetadata = Record<string, unknown>;
 

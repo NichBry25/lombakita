@@ -33,7 +33,7 @@ vi.mock("@/components/institution/institution-team-shell", () => ({
   InstitutionTeamShell: () => null,
 }));
 
-import InstitutionTeamPage from "@/app/institution/[institutionSlug]/team/page";
+import InstitutionTeamPage from "@/app/institution/[institutionSlug]/(workspace)/team/page";
 
 const callPage = () =>
   InstitutionTeamPage({ params: Promise.resolve({ institutionSlug: "academy" }) });

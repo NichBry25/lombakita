@@ -38,7 +38,7 @@ vi.mock("@/components/institution/institution-verification-shell", () => ({
   InstitutionVerificationShell: () => null,
 }));
 
-import InstitutionVerificationPage from "@/app/institution/[institutionSlug]/verification/page";
+import InstitutionVerificationPage from "@/app/institution/[institutionSlug]/(workspace)/verification/page";
 import { absoluteSiteUrl } from "@/config/site-url";
 
 const PERSONAL_SUMMARY = {

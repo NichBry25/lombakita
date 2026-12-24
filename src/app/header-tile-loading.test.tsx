@@ -6,11 +6,11 @@ import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { FormPageSkeleton } from "@/components/ui";
-import AuditLogLoading from "@/app/institution/[institutionSlug]/audit-log/loading";
-import FeesLoading from "@/app/institution/[institutionSlug]/fees/loading";
-import SettingsLoading from "@/app/institution/[institutionSlug]/settings/loading";
-import TeamLoading from "@/app/institution/[institutionSlug]/team/loading";
-import VerificationLoading from "@/app/institution/[institutionSlug]/verification/loading";
+import AuditLogLoading from "@/app/institution/[institutionSlug]/(workspace)/audit-log/loading";
+import FeesLoading from "@/app/institution/[institutionSlug]/(workspace)/fees/loading";
+import SettingsLoading from "@/app/institution/[institutionSlug]/(workspace)/settings/loading";
+import TeamLoading from "@/app/institution/[institutionSlug]/(workspace)/team/loading";
+import VerificationLoading from "@/app/institution/[institutionSlug]/(workspace)/verification/loading";
 import InboxLoading from "@/app/inbox/loading";
 import ProfileEditLoading from "@/app/profile/edit/loading";
 
