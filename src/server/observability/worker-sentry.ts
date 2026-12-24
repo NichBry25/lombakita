@@ -46,8 +46,7 @@ export const initializeWorkerSentry = (): void => {
   logger.info("Worker Sentry initialized", { appEnv: serverEnv.appEnv });
 };
 
-export type WorkerSelfCheckName =
-  "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";
+export type WorkerSelfCheckName = "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";
 
 /**
  * Reports a check of the worker's own settings that failed. The log line is written with or without
