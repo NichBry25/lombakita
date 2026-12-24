@@ -18,12 +18,14 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
+  assertAccountMayActOnReposts,
   fieldLockedError,
   isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
   writeManualAuditRow,
 } from "@/server/reposts/repost-manual-mutation";
+import { editorOfReadingActor } from "@/server/reposts/repost-reading-access";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -138,8 +140,6 @@ export type CompetitionImageActor =
   | { kind: "poster"; editor: RepostEditor }
   | { kind: "host"; userId: string };
 
-type HostImageActor = Extract<CompetitionImageActor, { kind: "host" }>;
-
 // The poster set is what the public reads on a live competition, so a host whose trust staff removed
 // leaves it as it is.
 const assertRemovedHostLeavesPublishedPostersAlone = async (
@@ -164,16 +164,17 @@ const assertHostMayChangeImages = async (
 };
 
 const assertMayUploadTo = async (
-  actor: RepostEditor | HostImageActor,
+  actor: CompetitionImageActor,
   competitionId: string,
   db: Database,
 ): Promise<void> => {
-  if ("kind" in actor) {
+  if (actor.kind === "host") {
     await assertHostMayChangeImages(db, actor.userId, competitionId);
     return;
   }
   const repost = await loadRepost(db, competitionId);
-  await assertEditorMayEditRepost(db, actor, repost);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  if (actor.kind === "poster") await assertAccountMayActOnReposts(actor.editor.userId, db);
   assertRepostNotTakenDown(repost);
 };
 
@@ -183,7 +184,7 @@ const assertMayUploadTo = async (
  * signed into the address, so storage refuses a PUT of any other size.
  */
 export const createCompetitionImageUploadGrant = async (
-  actor: RepostEditor | HostImageActor,
+  actor: CompetitionImageActor,
   competitionId: string,
   file: { contentType: unknown; sizeBytes: unknown },
   db: Database = getDb(),

@@ -28,6 +28,7 @@ const routeState = vi.hoisted(() => ({
   getDbCalls: 0,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   deletedKeys: [] as string[],
+  presignedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
   viewerSession: null as unknown,
   presignGet: vi.fn(async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`),
@@ -45,7 +46,10 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: async (fileKey: string) => {
+    routeState.presignedKeys.push(fileKey);
+    return `https://r2.test/${fileKey}?signed=1`;
+  },
   generatePresignedGetUrl: routeState.presignGet,
   // Every stored object here is a PNG by its first bytes.
   readObjectHead: async () =>
@@ -116,6 +120,7 @@ import { POST as attachImageRoute } from "@/app/api/v1/reposts/[competitionId]/i
 import { PUT as reorderImagesRoute } from "@/app/api/v1/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/[imageId]/route";
 import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
+import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { GET as posterRoute } from "@/app/api/v1/competitions/[competitionId]/poster/[imageId]/route";
 import {
   getPublicCompetitionDetail,
@@ -169,6 +174,7 @@ beforeEach(() => {
   routeState.getDbCalls = 0;
   routeState.storedObjects.clear();
   routeState.deletedKeys.length = 0;
+  routeState.presignedKeys.length = 0;
   routeState.windowCounts.clear();
   routeState.viewerSession = null;
 });
@@ -584,6 +590,53 @@ describeDb("who may post (real database)", () => {
       expect(refused.body.error.code).toBe("host_trust_removed");
       expect(refused.body.error.message).toBe("Akun ini tidak bisa menambahkan lomba.");
       expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
+    });
+  });
+
+  it("a platform_ops account whose host trust was removed gets no address on the poster route", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "operator", { role: "platform_ops" });
+      actAs(operator, "platform_ops");
+      const competitionId = await createBaseDraft();
+      // Planted directly: staff remove host trust through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, operator.id));
+
+      const refused = await requestImageUrl(competitionId, {
+        mimeType: "image/png",
+        sizeBytes: 2000,
+      });
+
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe("host_trust_removed");
+      expect(routeState.presignedKeys).toEqual([]);
+    });
+  });
+
+  it("the staff address route does not read the removed host trust", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "operator", { role: "platform_ops" });
+      actAs(operator, "platform_ops");
+      const created = await reply(await createStaffRoute(jsonRequest("POST", {})));
+      expect(created.status).toBe(201);
+      const competitionId = created.body.repost.id;
+      // Planted directly: staff remove host trust through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, operator.id));
+
+      const granted = await reply(
+        await staffImageUploadRoute(
+          jsonRequest("POST", { mimeType: "image/png", sizeBytes: 2000 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(granted.status).toBe(201);
+      expect(routeState.presignedKeys).toEqual([granted.body.fileKey]);
     });
   });
 
