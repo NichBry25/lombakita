@@ -197,6 +197,45 @@ describe("the staff domain watch", () => {
     ]);
   });
 
+  it("keeps the table, the paging bar and the focus on the pressed arrow while an ordinary press is read", async () => {
+    const itemsOfPage = (name: string) =>
+      Array.from({ length: 20 }, (_, index) => ({
+        ...citra,
+        userId: `user_${name}_${index}`,
+        name: `${name} ${index}`,
+      }));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    watchResponses = [
+      () => jsonResponse({ watchList: itemsOfPage("Akun"), total: 40 }),
+      async () => {
+        await held;
+        return jsonResponse({ watchList: itemsOfPage("Lanjut"), total: 40 });
+      },
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+    const next = screen.getByRole("button", { name: /Selanjutnya/ });
+    next.focus();
+
+    fireEvent.click(next);
+    await waitFor(() => expect(sent).toHaveLength(2));
+
+    expect(screen.queryByRole("status", { name: LOADING_LABEL })).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByText("Halaman 2 dari 2")).toBeTruthy();
+    expect(screen.getByText("21–40 dari 40")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
+    expect(document.activeElement).toBe(next);
+
+    release();
+    expect(await screen.findByText("Lanjut 0")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
+    expect(document.activeElement).toBe(next);
+  });
+
   it("shows the waiting shape, not the empty watch, while it steps back to the last page", async () => {
     const pageOneItems = Array.from({ length: 20 }, (_, index) => ({
       ...citra,
