@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   DetailList,
+  IconButton,
   EmptyState,
   Feedback,
   FormError,
   FormField,
   FormLabel,
   FormTextarea,
-  Icon,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -305,17 +305,14 @@ function BlockedCompetitionGroup({
           >
             {competition.status === "published" ? "Terbit" : "Tidak terbit"}
           </span>
-          <button
-            type="button"
-            className="ui-table-link ui-table-expand"
-            aria-label={isOpen ? `Tutup ${competition.title}` : `Buka ${competition.title}`}
+          <IconButton
+            variant="plain"
+            icon={isOpen ? "chevron-down" : "chevron-right"}
+            label={isOpen ? `Tutup ${competition.title}` : `Buka ${competition.title}`}
             aria-expanded={isOpen}
             aria-controls={proofListId}
             onClick={() => setIsOpen((current) => !current)}
-          >
-            <span>{isOpen ? "Tutup" : "Buka"}</span>
-            <Icon name="chevron-down" size="sm" className="ui-table-chevron" />
-          </button>
+          />
         </div>
       </div>
       <div id={proofListId} hidden={!isOpen}>
