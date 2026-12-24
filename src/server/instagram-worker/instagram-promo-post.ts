@@ -27,6 +27,7 @@ import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
 import {
   latestCloseOf,
   skipReasonOf,
+  withoutClosedCabang,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
@@ -461,7 +462,8 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   const { db, now } = run.context;
   if (showsPromoWatermark(read.answer)) return finishSkipped(run, "watermark");
 
-  const withPosterDefaults = withPosterValuesAsDefault(read.reading);
+  const reading = withoutClosedCabang(read.reading, now);
+  const withPosterDefaults = withPosterValuesAsDefault(reading);
   const skipReason = skipReasonOf(withPosterDefaults, now);
   if (skipReason !== null) return finishSkipped(run, skipReason);
 
@@ -471,7 +473,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
 
   const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
   const plan = {
-    reading: read.reading,
+    reading,
     withPosterDefaults,
     organiserHandle: organiserHandleOf(read.answer),
     images: read.sentImages,

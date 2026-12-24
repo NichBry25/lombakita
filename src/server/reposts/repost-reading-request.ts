@@ -94,11 +94,10 @@ const markedTextNotice = (tag: string): string =>
 const markedSection = (label: string, tag: string, text: string): string =>
   `[${label} START ${tag}]\n${text}\n[${label} END ${tag}]`;
 
-const textBlockOf = ({
-  caption,
-  documentText,
-  websiteText,
-}: ReadingInputs): Anthropic.TextBlockParam => {
+const textBlockOf = (
+  { caption, documentText, websiteText }: ReadingInputs,
+  instruction: string,
+): Anthropic.TextBlockParam => {
   const tag = newMarkerTag();
   const sections: string[] = [];
   if (caption !== "") sections.push(markedSection("CAPTION OF THE POST", tag, caption));
@@ -109,18 +108,23 @@ const textBlockOf = ({
   } else {
     sections.unshift(markedTextNotice(tag));
   }
-  return { type: "text", text: `${sections.join("\n\n")}\n\n${READING_INSTRUCTION}` };
+  return { type: "text", text: `${sections.join("\n\n")}\n\n${instruction}` };
 };
+
+const readingParamsOf = (
+  inputs: ReadingInputs,
+  instruction: string,
+): Anthropic.MessageCreateParamsNonStreaming => ({
+  model: READING_MODEL,
+  max_tokens: READING_MAX_OUTPUT_TOKENS,
+  messages: [{ role: "user", content: [...inputs.imageBlocks, textBlockOf(inputs, instruction)] }],
+  output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
+});
 
 /** The one model request: the images first, then one text block with the caption, the document text, the website text and the instruction. */
 export const buildReadingParams = (
   inputs: ReadingInputs,
-): Anthropic.MessageCreateParamsNonStreaming => ({
-  model: READING_MODEL,
-  max_tokens: READING_MAX_OUTPUT_TOKENS,
-  messages: [{ role: "user", content: [...inputs.imageBlocks, textBlockOf(inputs)] }],
-  output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
-});
+): Anthropic.MessageCreateParamsNonStreaming => readingParamsOf(inputs, READING_INSTRUCTION);
 
 const FOUR_FORMS = "in one of four forms";
 const CHECKS_CLOSING_SENTENCE = "Leave the array empty when there is nothing to list.";
@@ -153,14 +157,20 @@ const workerReadingSchema = () => ({
   },
 });
 
+const workerReadingInstruction = (): string =>
+  `${READING_INSTRUCTION} The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
+  "which only spread news of competitions: leave their names, handles and links out of every " +
+  "description, and write nothing about leaving them out.";
+
 /**
- * The worker's request: the reading request of a person with thinking disabled, and a schema whose
- * reading_checks also lists the watermark form. The shared schema is never changed.
+ * The worker's request: the reading request of a person with thinking disabled, a text block whose
+ * instruction ends with the sentence that keeps the promo accounts out of every description, and a
+ * schema whose reading_checks also lists the watermark form. The shared schema is never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
 ): Anthropic.MessageCreateParamsNonStreaming => ({
-  ...buildReadingParams(inputs),
+  ...readingParamsOf(inputs, workerReadingInstruction()),
   thinking: { type: "disabled" },
   output_config: { format: { type: "json_schema", schema: workerReadingSchema() } },
 });

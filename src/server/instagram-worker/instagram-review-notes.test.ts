@@ -40,7 +40,6 @@ const DIFFERING_CHECK: ReadingCheck = {
 
 const SOURCE_POST_LINK_NOTE =
   "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
-const PROMO_DESCRIPTION_NOTE = "Perlu dicek: deskripsi menyebut akun promosi";
 
 describe("buildWorkerReviewNotes", () => {
   it("lists the close and audience notes in order, then the source note", () => {
@@ -70,7 +69,7 @@ describe("buildWorkerReviewNotes", () => {
     expect(built.notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 
-  it("flags a description of the lomba or of a cabang that names a promo account", () => {
+  it("adds no note for a description that names a promo account", () => {
     const inLomba: RepostInput = {
       title: "Olimpiade Sains Contoh",
       description: "Info lengkap di @infolomba",
@@ -86,14 +85,8 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang({ description: "Terbuka untuk umum" })],
     };
 
-    expect(buildWorkerReviewNotes(inLomba, []).notes).toEqual([
-      PROMO_DESCRIPTION_NOTE,
-      SOURCE_POST_LINK_NOTE,
-    ]);
-    expect(buildWorkerReviewNotes(inCabang, []).notes).toEqual([
-      PROMO_DESCRIPTION_NOTE,
-      SOURCE_POST_LINK_NOTE,
-    ]);
+    expect(buildWorkerReviewNotes(inLomba, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(inCabang, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
     expect(buildWorkerReviewNotes(clean, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 });

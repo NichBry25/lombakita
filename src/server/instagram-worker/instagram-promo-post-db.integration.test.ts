@@ -769,10 +769,9 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const row = await competitionOf(tx, recordedDraftIdOf(result));
       expect(result).toMatchObject({ outcome: "below_bar_draft" });
       expect(notesOf(row).notes).toContain("Perlu dicek: audiens tidak disebut");
-      expect(row.workerMissingFields).toEqual([
-        "categories.1.audience",
-        "categories.0.registrationEndPast",
-      ]);
+      const cabangRows = await categoryRowsOf(tx, row.id);
+      expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
+      expect(row.workerMissingFields).toEqual(["categories.0.audience"]);
     });
     await inRollback(async (tx) => {
       const suffix = freshPart();
@@ -793,6 +792,83 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const row = await competitionOf(tx, recordedDraftIdOf(result));
       expect(result).toMatchObject({ outcome: "below_bar_draft" });
       expect(notesOf(row).notes).toContain("Perlu dicek: tidak ada satu tanggal tutup");
+    });
+  });
+
+  it("leaves a closed cabang out of the draft and points the checks at the ones that stay", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", registration_close: closeOn(1, 12, 2026) }),
+          cabangOf(suffix, { competition_title: "B" }),
+        ],
+        readingChecks: [
+          "differ | fee | A | poster: 50000 ; caption: 75000",
+          "differ | fee | B | poster: 60000 ; caption: 80000",
+        ],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      const cabangRows = await categoryRowsOf(tx, draftId);
+      expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
+      const { checks } = notesOf(row);
+      expect(checks).toHaveLength(1);
+      expect(checks[0]).toMatchObject({ field: "fee", cabangIndex: 0, cabangLabel: "B" });
+    });
+  });
+
+  it("leaves a closed cabang out of the draft made on the fallback insert", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const eventDates = { event_start: closeOn(5, 1, 2027), event_end: closeOn(10, 1, 2027) };
+      const breaking = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_close: closeOn(1, 12, 2026),
+            ...eventDates,
+          }),
+          cabangOf(suffix, { competition_title: "B", ...eventDates }),
+        ],
+        readingChecks: ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(breaking));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.eventEndAt).toBeNull();
+      const cabangRows = await categoryRowsOf(tx, draftId);
+      expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
+    });
+  });
+
+  it("ends a post as school only when its one open cabang is for schools", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_close: closeOn(1, 12, 2026),
+            audience: ["mahasiswa"],
+          }),
+          cabangOf(suffix, { competition_title: "B", audience: ["sma_smk"] }),
+        ],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(answer));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toEqual({ kind: "recorded", outcome: "school_only", draftId: null });
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
 

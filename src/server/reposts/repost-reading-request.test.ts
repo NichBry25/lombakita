@@ -340,12 +340,21 @@ describe("buildWorkerReadingParams", () => {
     imageBlocks: [],
   };
 
-  const withTagReplaced = (params: Anthropic.MessageCreateParamsNonStreaming): unknown => {
+  const withTagReplaced = (
+    params: Anthropic.MessageCreateParamsNonStreaming,
+    textAfterInstruction = "",
+  ): unknown => {
     const text = textOfFirstBlock(params);
     const content = params.messages[0]?.content as Anthropic.ContentBlockParam[];
-    const tagged = { ...content[0], text: text.replaceAll(markerTagOf(text), "TAG") };
+    const tagged = {
+      ...content[0],
+      text: `${text}${textAfterInstruction}`.replaceAll(markerTagOf(text), "TAG"),
+    };
     return [{ ...params.messages[0], content: [tagged, ...content.slice(1)] }];
   };
+
+  const PROMO_ACCOUNT_SENTENCE =
+    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles and links out of every description, and write nothing about leaving them out.";
 
   it("the worker request is the reading request with thinking disabled", () => {
     const workerParams = buildWorkerReadingParams(inputs);
@@ -355,11 +364,27 @@ describe("buildWorkerReadingParams", () => {
     expect(workerParams.model).toBe("claude-haiku-5-5");
     expect(workerParams.max_tokens).toBe(16000);
     expect(workerParams.output_config?.format?.type).toBe(personParams.output_config?.format?.type);
-    expect(withTagReplaced(workerParams)).toEqual(withTagReplaced(personParams));
+    expect(withTagReplaced(workerParams)).toEqual(
+      withTagReplaced(personParams, ` ${PROMO_ACCOUNT_SENTENCE}`),
+    );
   });
 
   it("the reading request of a person sets no thinking", () => {
     expect(buildReadingParams(inputs)).not.toHaveProperty("thinking");
+  });
+
+  it("the person's request carries no promo account sentence", () => {
+    const text = textOfFirstBlock(buildReadingParams(inputs));
+
+    for (const handle of [
+      "@lomba_mahasiswa",
+      "@infolomba",
+      "@info_beasiswa",
+      "@info.lomba.beasiswa",
+    ]) {
+      expect(text).not.toContain(handle);
+    }
+    expect(text.endsWith(READING_INSTRUCTION)).toBe(true);
   });
 
   const checksDescriptionOf = (params: Anthropic.MessageCreateParamsNonStreaming): string => {
