@@ -167,33 +167,44 @@ describe("InstitutionVerificationShell submit", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 
-  it("takes the type from the file name, for the request and the upload, when the browser gives none", async () => {
-    mockSessionFetch.mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          documents: [
-            { documentType: "sk_pendirian", uploadUrl: "https://storage.example/put", r2Key: "k" },
-          ],
-        }),
-        { status: 201 },
-      ),
-    );
-    mount();
-    const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
-    expect(input.getAttribute("accept")).toBe(".pdf,.jpg,.jpeg,.png,.webp");
+  it.each([
+    ["no type", ""],
+    ["a generic type", "application/octet-stream"],
+  ])(
+    "takes the type from the file name, for the request and the upload, when the browser gives %s",
+    async (_label, type) => {
+      mockSessionFetch.mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            documents: [
+              {
+                documentType: "sk_pendirian",
+                uploadUrl: "https://storage.example/put",
+                r2Key: "k",
+              },
+            ],
+          }),
+          { status: 201 },
+        ),
+      );
+      mount();
+      const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+      expect(input.getAttribute("accept")).toBe(".pdf,.jpg,.jpeg,.png,.webp");
 
-    fireEvent.change(input, { target: { files: [new File(["%PDF-1.4"], "sk.pdf")] } });
-    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+      const file = new File(["%PDF-1.4"], "sk.pdf", { type });
+      fireEvent.change(input, { target: { files: [file] } });
+      fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
 
-    await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(
-        "https://storage.example/put",
-        expect.objectContaining({ headers: { "Content-Type": "application/pdf" } }),
-      ),
-    );
-    const sent = JSON.parse(String(mockSessionFetch.mock.calls[0]![2].body));
-    expect(sent.documents[0].contentType).toBe("application/pdf");
-  });
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          "https://storage.example/put",
+          expect.objectContaining({ headers: { "Content-Type": "application/pdf" } }),
+        ),
+      );
+      const sent = JSON.parse(String(mockSessionFetch.mock.calls[0]![2].body));
+      expect(sent.documents[0].contentType).toBe("application/pdf");
+    },
+  );
 
   it("shows the fallback sentence when the refusal body is not JSON", async () => {
     mockSessionFetch.mockResolvedValue(new Response("Internal Server Error", { status: 500 }));

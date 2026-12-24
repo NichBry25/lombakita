@@ -198,14 +198,26 @@ describe("the file types of a verification document", () => {
     ["foto.jpeg", "image/jpeg"],
     ["foto.png", "image/png"],
     ["foto.webp", "image/webp"],
-    ["foto.heic", "application/octet-stream"],
-    ["pdf", "application/octet-stream"],
-    ["berkas.constructor", "application/octet-stream"],
+    ["foto.heic", ""],
+    ["pdf", ""],
+    ["berkas.constructor", ""],
   ])("takes the type of %s from its name when the browser gives none", (name, contentType) => {
     expect(verificationContentTypeOf({ name, type: "" })).toBe(contentType);
   });
 
-  it("keeps the type the browser gives", () => {
-    expect(verificationContentTypeOf({ name: "foto.pdf", type: "image/heic" })).toBe("image/heic");
+  it.each([
+    ["akta.pdf", "application/octet-stream", "application/pdf"],
+    ["foto.jpg", "image/jpg", "image/jpeg"],
+    ["foto.pdf", "image/heic", "application/pdf"],
+  ])("takes the type of %s from its name when the browser says %s", (name, type, contentType) => {
+    expect(verificationContentTypeOf({ name, type })).toBe(contentType);
+  });
+
+  it("keeps an allowed type the browser gives over the name", () => {
+    expect(verificationContentTypeOf({ name: "foto.pdf", type: "image/png" })).toBe("image/png");
+  });
+
+  it("keeps the type the browser gives when the name says nothing", () => {
+    expect(verificationContentTypeOf({ name: "foto.heic", type: "image/heic" })).toBe("image/heic");
   });
 });

@@ -48,12 +48,13 @@ export const VERIFICATION_FILE_ACCEPT_ATTRIBUTE = Array.from(CONTENT_TYPE_BY_EXT
 export const isAllowedVerificationContentType = (contentType: string): boolean =>
   ALLOWED_VERIFICATION_CONTENT_TYPES.has(contentType);
 
-// A browser reports no type for a file it does not know, so the name answers then.
+// A browser or a file provider can report no type, or a generic one, for a file that is allowed, so
+// the name answers for every type that is not.
 export const verificationContentTypeOf = (file: { name: string; type: string }): string => {
-  if (file.type) return file.type;
+  if (isAllowedVerificationContentType(file.type)) return file.type;
   const dot = file.name.lastIndexOf(".");
   const extension = dot < 0 ? "" : file.name.slice(dot + 1).toLowerCase();
-  return CONTENT_TYPE_BY_EXTENSION.get(extension) ?? "application/octet-stream";
+  return CONTENT_TYPE_BY_EXTENSION.get(extension) ?? file.type;
 };
 
 // Returns the set of document types missing from the submitted list.
