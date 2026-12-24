@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 const { mockGetDb } = vi.hoisted(() => ({ mockGetDb: vi.fn() }));
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
@@ -303,7 +305,11 @@ describe("listCompetitionParticipants", () => {
 
       await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
 
-      expect(pageQueryOf(db).orderBy.mock.calls[0]).toHaveLength(2);
+      const orderArguments = pageQueryOf(db).orderBy.mock.calls[0] as SQL[];
+      expect(orderArguments.map((order) => new PgDialect().sqlToQuery(order).sql)).toEqual([
+        '"competition_registrations"."registered_at" desc',
+        '"competition_registrations"."id" asc',
+      ]);
     });
   });
 });
