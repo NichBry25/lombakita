@@ -4101,9 +4101,12 @@ button.header-sheet-row {
   height: var(--space-8);
 }
 
-.filter-active-chips > .removable-chip,
-.filter-phone-row > .removable-chip {
+.filter-active-chips > .removable-chip {
   padding-inline-end: var(--space-2);
+}
+
+.filter-phone-row > .removable-chip {
+  padding-inline: var(--space-4) var(--space-3);
 }
 
 /* The Filter pill is the main control of the row, so it is filled where the other pills are not,
@@ -11709,6 +11712,10 @@ form.competition-edit-form {
 .topic-picker-chips {
   display: contents;
   list-style: none;
+}
+
+.topic-picker-chips > li {
+  display: flex;
 }
 
 .topic-picker-chips .removable-chip {

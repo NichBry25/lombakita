@@ -269,7 +269,13 @@ describe("a chip that can be removed", () => {
     expect(declarationOf(chip, "padding-inline")).toBe("var(--space-3) var(--space-1)");
     expect(declarationOf(topicField, "padding-inline-start")).toBe("var(--space-1)");
     expect(declarationOf(filterList, "padding-inline-end")).toBe("var(--space-2)");
-    expect(declarationOf(phoneRow, "padding-inline-end")).toBe("var(--space-2)");
+    expect(declarationOf(phoneRow, "padding-inline")).toBe("var(--space-4) var(--space-3)");
+  });
+
+  it("adds no height of its own through the list item of the topic field", () => {
+    const item = allBodiesOf(".topic-picker-chips > li").join(";");
+
+    expect(declarationOf(item, "display")).toBe("flex");
   });
 
   it("keeps a 44 px press area band on its close button", () => {
