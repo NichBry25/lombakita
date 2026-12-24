@@ -3,7 +3,7 @@
  * It reads in a read-only transaction and prints the database host and three numbers, with no
  * person's data. Each number is 0 on a sound database.
  *
- * Run:  DATABASE_URL=<connection string> npm run verify:paid-team-registrations
+ * Run:  DATABASE_URL=<connection string> npm run count:team-registration-mismatches
  *
  * DATABASE_URL is read from the shell only, so a run cannot count a local database by falling back
  * to .env.local.
@@ -12,19 +12,19 @@
 import postgres from "postgres";
 import { parseDatabaseHost } from "../lib/local-database-host";
 
-type PaidTeamRegistrationCounts = {
+type TeamRegistrationMismatchCounts = {
   membersWithoutRow: number;
   rowsWithoutMember: number;
   submittedTeamsInCancelledCabang: number;
 };
 
 // A cabang charges when it holds a fee wave.
-const countPaidTeamRegistrations = async (
+const countTeamRegistrationMismatches = async (
   transaction: postgres.TransactionSql,
-): Promise<PaidTeamRegistrationCounts> => {
+): Promise<TeamRegistrationMismatchCounts> => {
   // The postgres-js types give TransactionSql no call signature, so it cannot be a template tag.
   const sql = transaction as unknown as postgres.Sql;
-  const [counts] = await sql<PaidTeamRegistrationCounts[]>`
+  const [counts] = await sql<TeamRegistrationMismatchCounts[]>`
     select
       (
         select count(*)::int
@@ -67,16 +67,28 @@ const countPaidTeamRegistrations = async (
   return counts!;
 };
 
+const POSTGRES_URL_START = /^postgres(ql)?:\/\//;
+
+// Run before the client is made: the client can read another value as a database on localhost, and
+// its error can print the password.
+const readPostgresDatabaseHost = (databaseUrl: string): string => {
+  const host = POSTGRES_URL_START.test(databaseUrl) ? parseDatabaseHost(databaseUrl) : null;
+  if (!host) {
+    throw new Error("DATABASE_URL must start with postgres:// or postgresql:// and name a host");
+  }
+  return host;
+};
+
 const main = async (): Promise<void> => {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 
-  const host = parseDatabaseHost(databaseUrl) ?? "<unparseable>";
+  const host = readPostgresDatabaseHost(databaseUrl);
   console.log(`Database host: ${host}`);
 
   const sql = postgres(databaseUrl, { max: 1, prepare: false });
   try {
-    const counts = await sql.begin("read only", countPaidTeamRegistrations);
+    const counts = await sql.begin("read only", countTeamRegistrationMismatches);
     console.log(
       `Active members of a submitted paid team without a confirmed row: ${counts.membersWithoutRow}`,
     );

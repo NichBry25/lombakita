@@ -185,7 +185,7 @@ const countMarkedRows = async (connection: Connection): Promise<number> => {
 const readPrintedLines = async (): Promise<string[]> => {
   const { stdout } = await promisify(execFile)(
     "npm",
-    ["run", "--silent", "verify:paid-team-registrations"],
+    ["run", "--silent", "count:team-registration-mismatches"],
     { env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL } },
   );
   return stdout.trim().split("\n");
@@ -194,7 +194,7 @@ const readPrintedLines = async (): Promise<string[]> => {
 const numbersOf = (lines: readonly string[]): number[] =>
   lines.slice(1).map((line) => Number(line.split(": ").at(-1)));
 
-describe.skipIf(skipWithoutDatabase)("the paid team registration count", () => {
+describe.skipIf(skipWithoutDatabase)("the team registration mismatch count", () => {
   it("counts a planted row under each of its three numbers and prints no person's data", async () => {
     const connection = openConnection();
     const purgeOnSignal = () => {
@@ -230,5 +230,28 @@ describe.skipIf(skipWithoutDatabase)("the paid team registration count", () => {
         await connection.sql.end();
       }
     }
+  });
+});
+
+const PLANTED_PASSWORD = "countfx-planted-password";
+
+describe("a DATABASE_URL the team registration mismatch count refuses", () => {
+  // The exact output, so no part of the value and so none of the password is printed.
+  it.each([
+    ["without its postgres:// start", `user:${PLANTED_PASSWORD}@db.example.test:5432/lombakita`],
+    ["with one slash", `postgres:/user:${PLANTED_PASSWORD}@db.example.test:5432/lombakita`],
+    ["with no host", `postgres:///lombakita?password=${PLANTED_PASSWORD}`],
+  ])("%s", async (_, databaseUrl) => {
+    const run = promisify(execFile)(
+      "npm",
+      ["run", "--silent", "count:team-registration-mismatches"],
+      { env: { ...process.env, DATABASE_URL: databaseUrl } },
+    );
+
+    await expect(run).rejects.toMatchObject({
+      code: 1,
+      stdout: "",
+      stderr: "DATABASE_URL must start with postgres:// or postgresql:// and name a host\n",
+    });
   });
 });

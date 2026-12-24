@@ -32,7 +32,7 @@
     "env:check": "node --import tsx src/server/scripts/validate-env.ts --runtime=web",
     "verify:concurrency": "for f in scripts/verify-owner-cap-concurrency.ts scripts/concurrency/*.ts; do case \"$f\" in *harness.ts) continue ;; esac; echo \"→ $f\"; node --import tsx \"$f\" || exit 1; done",
     "verify:finance": "node --import tsx scripts/finance/verify-payment-ledger.ts",
-    "verify:paid-team-registrations": "node --import tsx scripts/finance/count-paid-team-registrations.ts",
+    "count:team-registration-mismatches": "node --import tsx scripts/finance/count-team-registration-mismatches.ts",
     "verify:register": "node --import tsx scripts/project/verify-register.ts",
     "verify:register-probe": "node --import tsx scripts/lk/shared-db-lock.ts run -- node scripts/testing/probes/register-gate.mjs",
     "decisions:build": "node --import tsx scripts/project/decisions-build.ts",
