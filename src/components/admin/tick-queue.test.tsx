@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
@@ -1071,6 +1071,59 @@ describe("one list of the queue on its own page", () => {
       headings: ["Bukti nama berjalan"],
       firstRead: `${QUEUE_URL}?section=runningProofs&page=1`,
     });
+  });
+});
+
+describe("a read that answers after the queue moved on", () => {
+  it("changes nothing when the answer of a read of page 1 comes after page 2 was opened", async () => {
+    const pageOneUrl = `${QUEUE_URL}?section=runningProofs&page=1`;
+    const pageOneName = "Komunitas halaman satu";
+    const pageOneLateName = "Komunitas halaman satu terlambat";
+    const pageTwoName = "Komunitas halaman dua";
+    let pageOneReads = 0;
+    let releaseLatePageOne = () => {};
+    const answerWith = (displayName: string) =>
+      jsonResponse({
+        tickQueue: queueOf({
+          runningProofs: [proofFixture({ institutionDisplayName: displayName })],
+        }),
+        total: 40,
+      });
+    answerRequest = (request) => {
+      if (request.url.includes("institution=")) return new Promise<Response>(() => {});
+      if (request.url === pageOneUrl) {
+        pageOneReads += 1;
+        if (pageOneReads === 1) return answerWith(pageOneName);
+        return new Promise<Response>((resolve) => {
+          releaseLatePageOne = () => resolve(answerWith(pageOneLateName));
+        });
+      }
+      return answerWith(pageTwoName);
+    };
+    const queueWith = (institutionSlug?: string) => (
+      <UIPrimitivesProvider>
+        <TickQueue section="runningProofs" institutionSlug={institutionSlug} />
+      </UIPrimitivesProvider>
+    );
+    const { rerender } = render(queueWith());
+    await screen.findByRole("heading", { level: 2, name: pageOneName });
+
+    // Narrowing and then widening again leaves page 1 on screen while its newer read is in flight.
+    rerender(queueWith("komunitas-b"));
+    await waitFor(() => expect(sent.some((r) => r.url.includes("institution="))).toBe(true));
+    rerender(queueWith());
+    await waitFor(() => expect(pageOneReads).toBe(2));
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean centang" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+    await screen.findByRole("heading", { level: 2, name: pageTwoName });
+    await act(async () => {
+      releaseLatePageOne();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(screen.getByRole("heading", { level: 2, name: pageTwoName })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: pageOneLateName })).toBeNull();
+    expect(screen.queryByLabelText("Memuat antrean verifikasi")).toBeNull();
   });
 });
 
