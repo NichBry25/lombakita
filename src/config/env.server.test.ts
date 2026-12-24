@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveAppEnvironment, resolvePublicAppUrl } from "@/config/env";
 import { buildServerEnv, getRuntimeEnvValidation } from "@/config/env.server";
 
@@ -117,5 +117,15 @@ describe("public env helpers", () => {
     const appUrl = resolvePublicAppUrl({ appEnv, explicitUrl: ABSENT, vercelUrl: ABSENT });
 
     expect(appUrl).toBeUndefined();
+  });
+
+  it("resolves production when a production build names no app environment", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", undefined);
+
+    const appEnv = resolveAppEnvironment();
+
+    vi.unstubAllEnvs();
+    expect(appEnv).toBe("production");
   });
 });

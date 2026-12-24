@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { formatDateIn, formatWib, type DateFormatName } from "@/lib/dates/date-format";
 
 const subscribeToNothing = () => () => {};
@@ -9,12 +10,13 @@ const subscribeToNothing = () => () => {};
 // browser then shows the device's own time. useSyncExternalStore makes that switch without a
 // hydration mismatch.
 export function LocalDate({ value, format }: { value: Date | string; format: DateFormatName }) {
+  const language = useLanguage();
   const date = new Date(value);
   const isValid = !Number.isNaN(date.getTime());
   const text = useSyncExternalStore(
     subscribeToNothing,
-    () => formatDateIn(date, format, undefined),
-    () => formatWib(date, format),
+    () => formatDateIn(date, format, undefined, language),
+    () => formatWib(date, format, language),
   );
   if (!isValid) return <>—</>;
   return <time dateTime={date.toISOString()}>{text}</time>;

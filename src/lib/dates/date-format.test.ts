@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { WIB_TIME_ZONE, formatDateIn, formatWib, formatWibDateStamp } from "./date-format";
+import {
+  WIB_TIME_ZONE,
+  formatDateIn,
+  formatWib,
+  formatWibDateStamp,
+  type DateFormatName,
+} from "./date-format";
 
 describe("date formats", () => {
   it("prints a WIB evening deadline on its own day and time", () => {
@@ -54,5 +60,80 @@ describe("date formats", () => {
 
   it("formats a WIB calendar date as day and short month", () => {
     expect(formatWib("2027-02-02", "dayMonthShortNumeric")).toBe("2 Feb");
+  });
+});
+
+describe("formatWib in English", () => {
+  const value = "2027-01-04T03:45:00Z";
+
+  it.each([
+    ["shortDate", "4 Jan 2027"],
+    ["shortDateTime", "4 Jan 2027, 10:45"],
+    ["shortDateTimeAt", "4 Jan 2027 at 10:45"],
+    ["shortDateTimeSeconds", "4 Jan 2027, 10:45:00"],
+    ["longDate", "4 January 2027"],
+    ["longDateTime", "4 January 2027 at 10:45"],
+    ["dayMonth", "4 January"],
+    ["timeOfDay", "at 10:45"],
+    ["clockTime", "10:45"],
+    ["dayMonthShort", "04 Jan"],
+    ["dayMonthShortNumeric", "4 Jan"],
+    ["yearOnly", "2027"],
+    ["financeDateTime", "4 January 2027 at 10:45"],
+  ] as const)("writes %s in English", (format, expected) => {
+    expect(formatWib(value, format, "en")).toBe(expected);
+  });
+});
+
+describe("formatWib without a language", () => {
+  const value = "2027-01-04T03:45:00Z";
+  // The type makes a format missing from this list fail the typecheck.
+  const everyFormat: Record<DateFormatName, true> = {
+    numericDate: true,
+    numericDateTime: true,
+    shortDate: true,
+    shortDateTime: true,
+    shortDateTimeAt: true,
+    shortDateTimeSeconds: true,
+    longDate: true,
+    longDateTime: true,
+    dayMonth: true,
+    timeOfDay: true,
+    clockTime: true,
+    dayMonthShort: true,
+    dayMonthShortNumeric: true,
+    yearOnly: true,
+    financeDateTime: true,
+  };
+
+  it("writes Indonesian, as with id", () => {
+    for (const format of Object.keys(everyFormat) as DateFormatName[]) {
+      expect(formatWib(value, format), format).toBe(formatWib(value, format, "id"));
+    }
+    expect(formatWib(value, "longDateTime")).toBe("4 Januari 2027 pukul 10.45");
+    expect(formatWib(value, "longDateTime", "id")).toBe("4 Januari 2027 pukul 10.45");
+  });
+
+  it("gives the dash for an invalid date in English", () => {
+    expect(formatWib("not a date", "shortDate", "en")).toBe(formatWib("not a date", "shortDate"));
+  });
+});
+
+describe("English short months", () => {
+  const september = "2027-09-04T03:45:00Z";
+
+  it("cuts September to three letters", () => {
+    expect(formatWib(september, "shortDate", "en")).toBe("4 Sep 2027");
+    expect(formatWib(september, "shortDateTimeAt", "en")).toBe("4 Sep 2027 at 10:45");
+    expect(formatWib(september, "dayMonthShort", "en")).toBe("04 Sep");
+    expect(formatWib(september, "dayMonthShortNumeric", "en")).toBe("4 Sep");
+  });
+
+  it("keeps the long month whole", () => {
+    expect(formatWib(september, "longDate", "en")).toBe("4 September 2027");
+  });
+
+  it("leaves Indonesian as it is", () => {
+    expect(formatWib(september, "shortDate")).toBe("4 Sep 2027");
   });
 });

@@ -3208,6 +3208,26 @@ button.header-sheet-row {
   font-weight: 600;
 }
 
+/* The language switch stands on the bar above the phone width and in the sheet at and below it,
+   never in both. The selectors outrank the control's own `display`, declared later in this file. */
+@media (max-width: 640px) {
+  .header-actions > .segmented-choice {
+    display: none;
+  }
+}
+
+@media (min-width: 641px) {
+  .header-sheet-group:has(> .segmented-choice) {
+    display: none;
+  }
+}
+
+/* The sheet's rows carry their own inline padding, so the switch takes the same to start where
+   their labels start. */
+.header-sheet-group:has(> .segmented-choice) {
+  padding-inline: var(--space-3);
+}
+
 .header-dashboard-menu-root,
 .header-account-menu-root {
   position: relative;
@@ -3542,6 +3562,7 @@ button.header-sheet-row {
   display: inline-flex;
   min-height: var(--touch-target);
   align-items: center;
+  gap: var(--space-2);
   margin-inline: calc(var(--space-2-5) * -1);
   padding-inline: var(--space-2-5);
   border-radius: var(--space-3);

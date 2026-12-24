@@ -10,6 +10,7 @@ import {
   resolveDashboardRowTarget,
   type HeaderProfiles,
 } from "@/components/navigation/header-dashboards";
+import { LanguageSwitch } from "@/components/language/language-switch";
 
 type SignedInKind = "participant" | "platform_ops" | "finance_ops" | "other_operational";
 
@@ -23,6 +24,7 @@ type HeaderPhoneSheetProps = {
   showsSignInButton: boolean;
   signInHref: string;
   profiles: HeaderProfiles;
+  showsLanguageSwitch: boolean;
 };
 
 // The phone navigation: a sheet that hangs from the bar over a scrim, in groups of where to go,
@@ -38,6 +40,7 @@ export function HeaderPhoneSheet({
   showsSignInButton,
   signInHref,
   profiles,
+  showsLanguageSwitch,
 }: HeaderPhoneSheetProps) {
   const dataOpen = isOpen ? "true" : "false";
   const closeAfterLink = () => closeSheet({ returnFocus: true });
@@ -155,6 +158,11 @@ export function HeaderPhoneSheet({
             >
               Keluar
             </button>
+          </div>
+        ) : null}
+        {showsLanguageSwitch ? (
+          <div className="header-sheet-group">
+            <LanguageSwitch />
           </div>
         ) : null}
       </nav>

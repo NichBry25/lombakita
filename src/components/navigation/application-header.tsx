@@ -13,6 +13,7 @@ import { HeaderDashboardMenu } from "@/components/navigation/header-dashboard-me
 import { HeaderIdentity } from "@/components/navigation/header-identity";
 import { HeaderPhoneSheet } from "@/components/navigation/header-phone-sheet";
 import { PHONE_SHEET_TOGGLE_ID, usePhoneSheet } from "@/components/navigation/use-phone-sheet";
+import { LanguageSwitch } from "@/components/language/language-switch";
 
 const HEADER_SCROLL_THRESHOLD_PX = 8;
 
@@ -28,7 +29,11 @@ function resolveInitialTheme(): ThemeName {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function ApplicationHeader() {
+export function ApplicationHeader({
+  showsLanguageSwitch = false,
+}: {
+  showsLanguageSwitch?: boolean;
+}) {
   const pathname = usePathname();
   const returnPath = sameSitePathOr(pathname, "");
   const keepsReturnPath = returnPath !== "" && !returnPath.startsWith("/auth/");
@@ -169,6 +174,7 @@ export function ApplicationHeader() {
               ) : null}
             </>
           )}
+          {showsLanguageSwitch ? <LanguageSwitch /> : null}
           <IconButton
             icon="moon"
             label="Tema gelap"
@@ -207,6 +213,7 @@ export function ApplicationHeader() {
         showsSignInButton={status !== "loading" && !onSignInForm}
         signInHref={signInHref}
         profiles={profiles}
+        showsLanguageSwitch={showsLanguageSwitch}
       />
     </header>
   );

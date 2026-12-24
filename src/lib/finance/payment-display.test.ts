@@ -135,3 +135,24 @@ describe("formatCurrencyCode", () => {
     expect(formatCurrencyCode(150_000, "IDR")).toContain("\u00a0");
   });
 });
+
+describe("money in English", () => {
+  it("writes rupiah with commas", () => {
+    const english = formatRupiah(150_000, "IDR", "en");
+
+    expect(english).toBe(formatRupiah(150_000, "IDR").replace(".", ","));
+    expect(english).toContain("Rp");
+    expect(english).toContain("150,000");
+  });
+
+  it("writes the code form with commas", () => {
+    expect(formatCurrencyCode(150_000, "IDR", "en")).toBe(
+      formatCurrencyCode(150_000, "IDR").replace(".", ","),
+    );
+  });
+
+  it("writes Indonesian without a language", () => {
+    expect(formatRupiah(150_000, "IDR")).toBe(formatRupiah(150_000, "IDR", "id"));
+    expect(formatCurrencyCode(150_000, "IDR")).toBe(formatCurrencyCode(150_000, "IDR", "id"));
+  });
+});

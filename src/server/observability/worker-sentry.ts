@@ -19,7 +19,11 @@ import * as Sentry from "@sentry/node";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { scrubSentryBreadcrumb, scrubSentryEvent } from "@/lib/observability/scrub-sentry-event";
-import type { AsyncJobName, AsyncQueueName } from "@/server/async/contracts";
+import type {
+  AsyncJobName,
+  AsyncQueueName,
+  CompetitionSearchSyncPayload,
+} from "@/server/async/contracts";
 import type { EmailFailureClass } from "@/server/email/send-failure";
 
 export const initializeWorkerSentry = (): void => {
@@ -40,6 +44,56 @@ export const initializeWorkerSentry = (): void => {
   });
 
   logger.info("Worker Sentry initialized", { appEnv: serverEnv.appEnv });
+};
+
+export type WorkerSelfCheckName = "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";
+
+/**
+ * Reports a check of the worker's own settings that failed. The log line is written with or without
+ * Sentry. `failure` must already be free of any connection address or secret.
+ */
+export const reportWorkerSelfCheckFailure = (report: {
+  check: WorkerSelfCheckName;
+  failure: string | undefined;
+}): void => {
+  const { check, failure } = report;
+
+  logger.error("worker.self_check.failed", { check, failure });
+
+  if (!serverEnv.sentryDsn) {
+    return;
+  }
+
+  Sentry.withScope((scope) => {
+    // The breadcrumbs of the process's outgoing requests name the hosts of the services it calls.
+    scope.addEventProcessor((event) => ({ ...event, breadcrumbs: undefined }));
+    Sentry.captureMessage(`worker_self_check_${check}`, {
+      level: "error",
+      tags: { workerSelfCheck: check },
+      extra: { failure },
+    });
+  });
+};
+
+/**
+ * Reports a search update that its job skipped. The job ends as a success, so no job failure carries
+ * it to Sentry.
+ */
+export const captureSkippedSearchSync = (skipped: CompetitionSearchSyncPayload): void => {
+  const { competitionId, action } = skipped;
+
+  if (!serverEnv.sentryDsn) {
+    if (serverEnv.appEnv !== "local" && serverEnv.appEnv !== "test") {
+      logger.error("competition-search-sync.skip_not_reported", { competitionId, action });
+    }
+    return;
+  }
+
+  Sentry.captureMessage("competition_search_sync_skipped", {
+    level: "warning",
+    tags: { searchSyncAction: action },
+    extra: { competitionId, action },
+  });
 };
 
 type WorkerJobFailure = {

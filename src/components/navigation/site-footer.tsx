@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPendingSlot } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 
 /**
@@ -71,6 +72,7 @@ export function SiteFooter() {
                 <li key={link.href}>
                   <Link href={link.href} className="footer-link">
                     {link.label}
+                    <LinkPendingSlot />
                   </Link>
                 </li>
               ))}
