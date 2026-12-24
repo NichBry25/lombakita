@@ -841,9 +841,9 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                 onClick={onCancelSubmission}
                 loading={pendingAction === "cancel-submission"}
                 disabled={busy}
-                variant="outline"
-                tone="danger"
+                variant="link"
                 size="lg"
+                className="danger-link team-cancel-link"
               >
                 Batalkan pendaftaran tim
               </Button>

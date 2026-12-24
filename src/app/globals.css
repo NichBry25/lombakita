@@ -8148,6 +8148,11 @@ input.form-input[type="file"]::file-selector-button {
   padding-inline: 0;
 }
 
+/* The link keeps the height of the large button it replaced, so the bar does not shrink. */
+.form-action-bar .ui-button.team-cancel-link {
+  min-height: var(--control-height-lg);
+}
+
 .form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"]) {
   color: var(--color-error-text);
 }
