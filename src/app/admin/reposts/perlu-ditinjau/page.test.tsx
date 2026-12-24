@@ -9,6 +9,7 @@ const {
   listStaffReposts,
   listStaffRepostsAwaitingReview,
   countStaffRepostsAwaitingReview,
+  countStaffRepostsIncomplete,
   readInstagramWorkerBanner,
   countOpenTakedownRequests,
   countPendingClaims,
@@ -18,6 +19,7 @@ const {
   listStaffReposts: vi.fn(),
   listStaffRepostsAwaitingReview: vi.fn(),
   countStaffRepostsAwaitingReview: vi.fn(),
+  countStaffRepostsIncomplete: vi.fn(),
   readInstagramWorkerBanner: vi.fn(),
   countOpenTakedownRequests: vi.fn(),
   countPendingClaims: vi.fn(),
@@ -29,6 +31,7 @@ vi.mock("@/server/reposts/repost-staff-service", () => ({
   listStaffReposts,
   listStaffRepostsAwaitingReview,
   countStaffRepostsAwaitingReview,
+  countStaffRepostsIncomplete,
 }));
 vi.mock("@/server/instagram-worker/instagram-worker-banner", () => ({
   readInstagramWorkerBanner,
@@ -83,6 +86,7 @@ beforeEach(() => {
   countOpenTakedownRequests.mockResolvedValue(0);
   countPendingClaims.mockResolvedValue(0);
   countStaffRepostsAwaitingReview.mockResolvedValue(0);
+  countStaffRepostsIncomplete.mockResolvedValue(0);
   readInstagramWorkerBanner.mockResolvedValue(null);
 });
 
@@ -132,7 +136,7 @@ describe("the review view of the staff repost list", () => {
 
     expect(html).toContain("Tidak ada draf yang perlu ditinjau");
     expect(html).toContain(
-      "Draf dari pembaca Instagram muncul di sini sampai Anda menayangkan atau menghapusnya.",
+      "Draf dari pembaca Instagram yang bacaannya cukup untuk tayang muncul di sini sampai Anda menayangkan atau menghapusnya.",
     );
     expect(html).not.toContain("Belum ada repost");
   });

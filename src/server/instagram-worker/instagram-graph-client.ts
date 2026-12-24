@@ -4,6 +4,7 @@ assertServerOnly("server/instagram-worker/instagram-graph-client");
 
 import { suppressTracing } from "@sentry/node";
 import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
+import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 import type { StoredPosterType } from "@/server/reposts/repost-stored-image";
 import { detectFileType } from "@/server/storage/file-signature";
 
@@ -26,6 +27,10 @@ export type InstagramMedia = {
   caption: string;
   mediaType: string;
   mediaUrl: string | null;
+  // The image links of the post in slide order: its own for a single image, one per image slide of a carousel.
+  imageUrls: string[];
+  // False when a carousel answer carried no children list at all.
+  hasChildrenList: boolean;
   permalink: string | null;
   timestamp: Date;
 };
@@ -64,7 +69,8 @@ const withinTimeout = async <Result>(
 const mediaRequestUrl = (username: string, businessAccountId: string): URL => {
   const path = `/${INSTAGRAM_GRAPH_VERSION}/${encodeURIComponent(businessAccountId)}`;
   const url = new URL(path, INSTAGRAM_GRAPH_ORIGIN);
-  const mediaFields = "id,caption,media_type,media_url,permalink,timestamp";
+  const mediaFields =
+    "id,caption,media_type,media_url,permalink,timestamp,children{media_type,media_url}";
   const media = `media.limit(${INSTAGRAM_MEDIA_LIMIT}){${mediaFields}}`;
   url.searchParams.set("fields", `business_discovery.username(${username}){${media}}`);
   return url;
@@ -130,17 +136,40 @@ const mediaItemsOf = (body: unknown): unknown[] | null => {
 
 const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
+const childItemsOf = (item: Record<string, unknown>): unknown[] | null => {
+  if (!isRecord(item.children)) return null;
+  return Array.isArray(item.children.data) ? item.children.data : null;
+};
+
+const imageLinkOf = (child: unknown): string | null => {
+  if (!isRecord(child) || child.media_type !== "IMAGE") return null;
+  return textOrNull(child.media_url);
+};
+
+const imageUrlsOf = (item: Record<string, unknown>, children: unknown[] | null): string[] => {
+  if (item.media_type === "IMAGE") {
+    const ownLink = textOrNull(item.media_url);
+    return ownLink === null ? [] : [ownLink];
+  }
+  if (item.media_type !== "CAROUSEL_ALBUM" || children === null) return [];
+  const links = children.map(imageLinkOf).filter((link): link is string => link !== null);
+  return links.slice(0, MAX_REPOST_IMAGES);
+};
+
 const toInstagramMedia = (item: unknown): InstagramMedia | null => {
   if (!isRecord(item)) return null;
   if (typeof item.id !== "string" || item.id === "") return null;
   if (typeof item.timestamp !== "string") return null;
   const timestamp = new Date(item.timestamp);
   if (Number.isNaN(timestamp.getTime())) return null;
+  const children = childItemsOf(item);
   return {
     id: item.id,
     caption: textOrNull(item.caption) ?? "",
     mediaType: textOrNull(item.media_type) ?? "",
     mediaUrl: textOrNull(item.media_url),
+    imageUrls: imageUrlsOf(item, children),
+    hasChildrenList: children !== null,
     permalink: textOrNull(item.permalink),
     timestamp,
   };

@@ -38,48 +38,55 @@ const DIFFERING_CHECK: ReadingCheck = {
   suggestion: null,
 };
 
+const SOURCE_POST_LINK_NOTE =
+  "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
+
 describe("buildWorkerReviewNotes", () => {
-  it("lists the close, audience and organiser poster notes in order", () => {
+  it("lists the close and audience notes in order, then the source note", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang({ registrationEnd: null, audience: [] })],
     };
 
-    const built = buildWorkerReviewNotes(proposal, [DIFFERING_CHECK], {
-      kind: "organiser_image",
-      handle: "himpunanuji",
-      postedAt: new Date("2026-12-01T03:00:00Z"),
-    });
+    const built = buildWorkerReviewNotes(proposal, [DIFFERING_CHECK]);
 
     expect(built.checks).toEqual([DIFFERING_CHECK]);
     expect(built.notes).toEqual([
       "Perlu dicek: tidak ada satu tanggal tutup",
       "Perlu dicek: audiens tidak disebut",
-      "Poster dari unggahan @himpunanuji tanggal 1 Desember 2026, pastikan ini poster utama",
+      SOURCE_POST_LINK_NOTE,
     ]);
   });
 
-  it("names the missing organiser poster and the promo post", () => {
+  it("gives every draft the source note and no poster note", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
-      categories: [cabang({ audience: ["umum"] })],
+      categories: [cabang()],
     };
 
-    const withPermalink = buildWorkerReviewNotes(proposal, [], {
-      kind: "no_organiser",
-      promoPermalink: "https://www.instagram.com/p/PROMO1/",
-    });
-    const withoutPermalink = buildWorkerReviewNotes(proposal, [], {
-      kind: "no_organiser",
-      promoPermalink: null,
-    });
-    const withoutImage = buildWorkerReviewNotes(proposal, [], { kind: "organiser_without_image" });
+    const built = buildWorkerReviewNotes(proposal, []);
 
-    expect(withPermalink.notes).toEqual([
-      "Ambil poster dari akun penyelenggara",
-      "Sumber awal: https://www.instagram.com/p/PROMO1/",
-    ]);
-    expect(withoutPermalink.notes).toEqual(["Ambil poster dari akun penyelenggara"]);
-    expect(withoutImage.notes).toEqual(["Poster tidak bisa diambil"]);
+    expect(built.notes).toEqual([SOURCE_POST_LINK_NOTE]);
+  });
+
+  it("adds no note for a description that names a promo account", () => {
+    const inLomba: RepostInput = {
+      title: "Olimpiade Sains Contoh",
+      description: "Info lengkap di @infolomba",
+      categories: [cabang()],
+    };
+    const inCabang: RepostInput = {
+      title: "Olimpiade Sains Contoh",
+      categories: [cabang({ description: "Dari Info_Lomba.Beasiswa" })],
+    };
+    const clean: RepostInput = {
+      title: "Olimpiade Sains Contoh",
+      description: "Lomba esai nasional",
+      categories: [cabang({ description: "Terbuka untuk umum" })],
+    };
+
+    expect(buildWorkerReviewNotes(inLomba, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(inCabang, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(clean, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 });

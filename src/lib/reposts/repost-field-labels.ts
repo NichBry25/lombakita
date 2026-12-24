@@ -53,6 +53,33 @@ export const REPOST_GROUP_LINK_FIELD_LABELS = {
   description: "Keterangan tautan grup",
 } as const;
 
+const CATEGORY_MISSING_KEY = /^categories\.(\d+)\.(\w+)$/;
+
+const isKeyOf = <T extends object>(labels: T, key: string): key is Extract<keyof T, string> =>
+  Object.hasOwn(labels, key);
+
+/** The words staff read for one entry of a worker draft's missing fields. */
+export const workerMissingFieldLabelOf = (key: string): string => {
+  if (isKeyOf(REPOST_FIELD_LABELS, key)) return REPOST_FIELD_LABELS[key];
+  if (key === "images") return "Poster";
+  const categoryMatch = CATEGORY_MISSING_KEY.exec(key);
+  if (categoryMatch === null) return "Kolom lain";
+  const [, position, field] = categoryMatch;
+  if (position === undefined || field === undefined) return "Kolom lain";
+  const categoryName = `Cabang ${Number(position) + 1}`;
+  if (field === "registrationEndPast") return `${categoryName}: Pendaftaran sudah ditutup`;
+  if (isKeyOf(REPOST_CATEGORY_FIELD_LABELS, field)) {
+    return `${categoryName}: ${REPOST_CATEGORY_FIELD_LABELS[field]}`;
+  }
+  return "Kolom lain";
+};
+
+/** The missing fields of a worker draft as one line, a label that repeats kept once. */
+export const workerMissingFieldsText = (keys: readonly string[]): string => {
+  const labels = keys.map(workerMissingFieldLabelOf);
+  return [...new Set(labels)].join(", ");
+};
+
 /** The request key of a cabang field, for example categories.2.title. */
 export const categoryFieldKey = (position: number, field: string): string =>
   `categories.${position}.${field}`;

@@ -9,6 +9,8 @@ const {
   listStaffReposts,
   listStaffRepostsAwaitingReview,
   countStaffRepostsAwaitingReview,
+  listStaffRepostsIncomplete,
+  countStaffRepostsIncomplete,
   readInstagramWorkerBanner,
   countOpenTakedownRequests,
   countPendingClaims,
@@ -18,6 +20,8 @@ const {
   listStaffReposts: vi.fn(),
   listStaffRepostsAwaitingReview: vi.fn(),
   countStaffRepostsAwaitingReview: vi.fn(),
+  listStaffRepostsIncomplete: vi.fn(),
+  countStaffRepostsIncomplete: vi.fn(),
   readInstagramWorkerBanner: vi.fn(),
   countOpenTakedownRequests: vi.fn(),
   countPendingClaims: vi.fn(),
@@ -29,6 +33,8 @@ vi.mock("@/server/reposts/repost-staff-service", () => ({
   listStaffReposts,
   listStaffRepostsAwaitingReview,
   countStaffRepostsAwaitingReview,
+  listStaffRepostsIncomplete,
+  countStaffRepostsIncomplete,
 }));
 vi.mock("@/server/instagram-worker/instagram-worker-banner", () => ({
   readInstagramWorkerBanner,
@@ -48,6 +54,7 @@ vi.mock("next/link", () => {
 
 import { formatWib } from "@/lib/dates/date-format";
 import AdminRepostsPage from "./page";
+import AdminRepostsIncompletePage from "./kurang-lengkap/page";
 
 const textOfLinkTo = (html: string, href: string): string | undefined => {
   const anchor = html.match(new RegExp(`<a href="${href}"[^>]*>([\\s\\S]*?)</a>`))?.[1];
@@ -71,7 +78,9 @@ beforeEach(() => {
   listStaffReposts.mockResolvedValue([]);
   countOpenTakedownRequests.mockResolvedValue(3);
   countPendingClaims.mockResolvedValue(0);
+  listStaffRepostsIncomplete.mockResolvedValue([]);
   countStaffRepostsAwaitingReview.mockResolvedValue(0);
+  countStaffRepostsIncomplete.mockResolvedValue(0);
   readInstagramWorkerBanner.mockResolvedValue(null);
 });
 
@@ -222,24 +231,60 @@ const alertTextsOf = (html: string): string[] =>
   );
 
 describe("the staff repost page with its views, its marks and its banner", () => {
-  it("links the two views of the list, the whole list current, with how many drafts wait for review", async () => {
+  it("links the three views of the list, the whole list current, with how many drafts wait in each", async () => {
     countStaffRepostsAwaitingReview.mockResolvedValue(4);
+    countStaffRepostsIncomplete.mockResolvedValue(2);
 
     const html = renderToStaticMarkup(await AdminRepostsPage());
 
     const nav = navOf(html);
     expect(nav).toContain('aria-label="Saring repost"');
     const links = linksOf(nav);
-    expect(links).toHaveLength(2);
+    expect(links).toHaveLength(3);
     expect(links[0]?.attributes).toContain('href="/admin/reposts"');
     expect(links[0]?.attributes).toContain('aria-current="page"');
     expect(links[0]?.text).toBe("Semua");
     expect(links[1]?.attributes).toContain('href="/admin/reposts/perlu-ditinjau"');
     expect(links[1]?.attributes).not.toContain("aria-current");
     expect(links[1]?.text).toBe("Perlu ditinjau (4)");
+    expect(links[2]?.attributes).toContain('href="/admin/reposts/kurang-lengkap"');
+    expect(links[2]?.attributes).not.toContain("aria-current");
+    expect(links[2]?.text).toBe("Kurang lengkap (2)");
     expect(listStaffReposts).toHaveBeenCalledTimes(1);
     expect(countStaffRepostsAwaitingReview).toHaveBeenCalledTimes(1);
+    expect(countStaffRepostsIncomplete).toHaveBeenCalledTimes(1);
     expect(listStaffRepostsAwaitingReview).not.toHaveBeenCalled();
+    expect(listStaffRepostsIncomplete).not.toHaveBeenCalled();
+  });
+
+  it("the Kurang lengkap view names what each draft lacks", async () => {
+    listStaffRepostsIncomplete.mockResolvedValue([
+      {
+        ...ROW("w1", "Olimpiade Sains Uji", "instagram_worker"),
+        workerMissingFields: ["categories.0.audience", "images"],
+      },
+    ]);
+    countStaffRepostsIncomplete.mockResolvedValue(1);
+
+    const html = renderToStaticMarkup(await AdminRepostsIncompletePage());
+
+    expect(listStaffReposts).not.toHaveBeenCalled();
+    expect(html).toContain("Bacaan kurang");
+    expect(html).toContain("Cabang 1: Audiens, Poster");
+    expect(html).toContain('aria-label="Repost kurang lengkap"');
+    const links = linksOf(navOf(html));
+    expect(links[2]?.text).toBe("Kurang lengkap (1)");
+    expect(links[2]?.attributes).toContain('aria-current="page"');
+    expect(links[0]?.attributes).not.toContain("aria-current");
+  });
+
+  it("the Kurang lengkap view shows its own empty state", async () => {
+    listStaffRepostsIncomplete.mockResolvedValue([]);
+
+    const html = renderToStaticMarkup(await AdminRepostsIncompletePage());
+
+    expect(html).toContain("Tidak ada draf yang kurang lengkap");
+    expect(html).not.toContain("Belum ada repost");
   });
 
   it("marks a worker's row Dari Instagram beside its Judul and leaves another row as it was", async () => {
