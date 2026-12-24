@@ -1,7 +1,9 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+
+const linkStatus = vi.hoisted(() => ({ pending: false }));
 
 // Render a real <a> so renderToStaticMarkup can assert href attributes without a router context.
 vi.mock("next/link", () => {
@@ -10,7 +12,7 @@ vi.mock("next/link", () => {
   return {
     default: ({ children, href, ...rest }: { children: unknown; href: string }) =>
       React.createElement("a", { href, ...rest }, children),
-    useLinkStatus: () => ({ pending: false }),
+    useLinkStatus: () => linkStatus,
   };
 });
 
@@ -63,5 +65,37 @@ describe("SiteFooter", () => {
       "Tampilan terbaik di Chrome 117+, Edge 117+, Firefox 121+, dan Safari 17.5+. Versi yang lebih lama tetap bisa dipakai, hanya sebagian detail tampilan yang berbeda.",
     );
     expect(finePrint).not.toContain("—");
+  });
+});
+
+describe("SiteFooter waiting signal", () => {
+  const informationPaths = [
+    "/tentang",
+    "/panduan",
+    "/kontak",
+    "/syarat-ketentuan",
+    "/kebijakan-privasi",
+  ];
+  const insideOfLink = (html: string, path: string) =>
+    html.match(new RegExp(`<a href="${path}"[^>]*>(.*?)</a>`))?.[1];
+
+  afterEach(() => {
+    linkStatus.pending = false;
+  });
+
+  it("shows a spinner in an information link while its page loads", () => {
+    linkStatus.pending = true;
+
+    const html = renderToStaticMarkup(<SiteFooter />);
+
+    for (const path of informationPaths) {
+      expect(insideOfLink(html, path), path).toContain('class="spinner"');
+    }
+  });
+
+  it("shows no spinner in a link that is not loading", () => {
+    const html = renderToStaticMarkup(<SiteFooter />);
+
+    expect(html).not.toContain("spinner");
   });
 });
