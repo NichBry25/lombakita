@@ -122,8 +122,8 @@ describe("the workspace layout — who gets the bar", () => {
     expect(html).toBe(`<p>${PAGE_BODY}</p>`);
   });
 
-  it("gives the page and no bar for a value that cannot be a slug", async () => {
-    const html = await renderLayout(OWNER_ID, "not a slug!");
+  it("gives the page and no bar for a slug that is too short to be one", async () => {
+    const html = await renderLayout(OWNER_ID, "ab");
 
     expect(html).toBe(`<p>${PAGE_BODY}</p>`);
     expect(mockIsInstitutionAdminBySlug).not.toHaveBeenCalled();
