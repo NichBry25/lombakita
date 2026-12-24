@@ -768,10 +768,16 @@ describe("the pages of the list", () => {
       await waitFor(() => expect(readPages()).toEqual(["1", "2", "3"]));
     };
 
+    // The search box asks for its suggestions at /api/admin/institutions with sort=name, after a
+    // delay that a slow machine can stretch past a test's wait. Only the list asks with sort=newest.
+    const isListRead = (url: string): boolean =>
+      url.startsWith("/api/admin/institutions?") &&
+      new URL(url, "http://localhost").searchParams.get("sort") === "newest";
+
     const readPages = (): (string | null)[] =>
       sent
         .map((request) => request.url)
-        .filter((url) => url.startsWith("/api/admin/institutions?"))
+        .filter(isListRead)
         .map(pageOf);
 
     it("keeps the paging bar, with the arrow that was pressed focused, until the answer comes", async () => {
@@ -942,6 +948,41 @@ describe("the pages of the list", () => {
       expect(screen.queryByText(/^Belum ada institusi/)).toBeNull();
       expect(screen.getByRole("button", { name: "Muat ulang" })).toBeTruthy();
       expect(readPages()).toEqual(["1"]);
+    });
+
+    it("never draws the failed block and keeps the paging bar on the step back from an empty page", async () => {
+      let lastRowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      let drewFailedBlock = false;
+      let lostPagingBar = false;
+      const observer = new MutationObserver(() => {
+        if (screen.queryByText(FAILED_TITLE)) drewFailedBlock = true;
+        if (!screen.queryByRole("combobox", { name: /Baris per halaman/ })) lostPagingBar = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const release = heldPage("1");
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+        await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
+        expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+        expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+        expect(screen.getByRole("combobox", { name: /Baris per halaman/ })).toBeTruthy();
+        release();
+        expect(await screen.findByText("Satu 0")).toBeTruthy();
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(drewFailedBlock).toBe(false);
+      expect(lostPagingBar).toBe(false);
     });
 
     it.each([
