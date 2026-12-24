@@ -46,7 +46,7 @@ export function RegistrationButton({
     return (
       <ButtonLink href={signInPath} variant="primary" size="lg" fullWidth>
         Daftar
-        <Icon name="arrow-right" size="md" />
+        <Icon name="arrow-right" size="sm" />
       </ButtonLink>
     );
   }
@@ -54,7 +54,7 @@ export function RegistrationButton({
     return (
       <ButtonLink href={registrationPath} variant="primary" size="lg" fullWidth>
         Daftar
-        <Icon name="arrow-right" size="md" />
+        <Icon name="arrow-right" size="sm" />
       </ButtonLink>
     );
   }
@@ -63,7 +63,7 @@ export function RegistrationButton({
     return (
       <ButtonLink href={candidateRoleOfferPath} variant="primary" size="lg" fullWidth>
         Daftar
-        <Icon name="arrow-right" size="md" />
+        <Icon name="arrow-right" size="sm" />
       </ButtonLink>
     );
   }

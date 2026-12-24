@@ -145,7 +145,7 @@ export function VerifyRoleForm({
           </Feedback>
           <ButtonLink href={trustedContinueHref} variant="primary" size="md">
             Lanjut
-            <Icon name="arrow-right" size="md" />
+            <Icon name="arrow-right" size="sm" />
           </ButtonLink>
         </div>
       );
