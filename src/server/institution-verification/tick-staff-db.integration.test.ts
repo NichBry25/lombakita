@@ -1381,30 +1381,48 @@ describe.skipIf(skipWithoutDatabase)("one page of one list of the Centang queue"
     });
   });
 
-  it("holds the first 5 entries of that list when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+  it("holds one entry of the requests and of the running proofs on a page of 1, the next entry on page 2, and counts the whole list", async () => {
     await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const requestIds: string[] = [];
+      const proofInstitutionIds: string[] = [];
+      for (let index = 0; index < 2; index += 1) {
+        const requested = await buildUntrustedOwner(tx);
+        requestIds.push(await submitInstagram(tx, requested));
+        const proofOwner = await buildTickOwner(tx);
+        await tickByOrganizationDomain(proofOwner.ownerId, proofOwner.slug, tx);
+        await startNameProof(tx, staffId, proofOwner.institutionId);
+        proofInstitutionIds.push(proofOwner.institutionId);
+      }
       const whole = await listTickQueue(tx);
 
-      for (const section of ["requests", "nameChecks", "runningProofs"] as const) {
-        const page = await listTickQueueSection(section, 1, tx, 5);
+      const requestsFirst = await listTickQueueSection("requests", 1, tx, 1);
+      const requestsSecond = await listTickQueueSection("requests", 2, tx, 1);
+      const proofsFirst = await listTickQueueSection("runningProofs", 1, tx, 1);
+      const proofsSecond = await listTickQueueSection("runningProofs", 2, tx, 1);
 
-        expect({ entries: page.tickQueue[section], total: page.total }).toEqual({
-          entries: whole[section].slice(0, 5),
-          total: whole[section].length,
-        });
-      }
-    });
-  });
-
-  it("holds the entries 6 to 10 of that list on page 2 of 5 rows", async () => {
-    await inRollback(async (tx) => {
-      const whole = await listTickQueue(tx);
-
-      for (const section of ["requests", "nameChecks", "runningProofs"] as const) {
-        const page = await listTickQueueSection(section, 2, tx, 5);
-
-        expect(page.tickQueue[section]).toEqual(whole[section].slice(5, 10));
-      }
+      expect(whole.requests.map((entry) => entry.submissionId)).toEqual(
+        expect.arrayContaining(requestIds),
+      );
+      expect(whole.runningProofs.map((entry) => entry.institutionId)).toEqual(
+        expect.arrayContaining(proofInstitutionIds),
+      );
+      expect({
+        requests: [requestsFirst, requestsSecond].map((page) =>
+          page.tickQueue.requests.map((entry) => entry.submissionId),
+        ),
+        runningProofs: [proofsFirst, proofsSecond].map((page) =>
+          page.tickQueue.runningProofs.map((entry) => entry.institutionId),
+        ),
+        totals: [requestsFirst.total, proofsFirst.total],
+      }).toEqual({
+        requests: [[whole.requests[0]?.submissionId], [whole.requests[1]?.submissionId]],
+        runningProofs: [
+          [whole.runningProofs[0]?.institutionId],
+          [whole.runningProofs[1]?.institutionId],
+        ],
+        totals: [whole.requests.length, whole.runningProofs.length],
+      });
     });
   });
 });

@@ -1211,23 +1211,63 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
 describe.skipIf(skipWithoutDatabase)(
   "one page of one list of the report queue (real database)",
   () => {
-    it("holds the first 5 entries of that list when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+    it("holds one entry of each list on a page of 1, the next entry on page 2, and counts the whole list", async () => {
       await inRollback(async (tx) => {
         const staffId = await seedStaff(tx);
         const now = new Date();
+        const competitionOne = await buildPublishedCompetition(tx, "Lomba Halaman Satu");
+        const competitionTwo = await buildPublishedCompetition(tx, "Lomba Halaman Dua");
+        const candidate = await signUpCandidate(tx);
+        for (const { competitionId } of [competitionOne, competitionTwo]) {
+          reportIdOf(
+            await reportThroughRoute(tx, candidate, competitionId, {
+              reason: "penipuan",
+              note: "Catatan halaman",
+            }),
+          );
+        }
+        // Planted directly: no freeze path exists yet.
+        for (const { competitionId } of [competitionOne, competitionTwo]) {
+          await tx
+            .update(schema.competitions)
+            .set({
+              frozenAt: new Date("2026-12-01T00:00:00.000Z"),
+              frozenReason: "Uji halaman.",
+              frozenByUserId: staffId,
+            })
+            .where(eq(schema.competitions.id, competitionId));
+        }
         const whole = await listReportQueue(staffId, tx, now);
 
-        const groups = await listReportQueueSection(staffId, "groups", 1, tx, now, 5);
-        const frozen = await listReportQueueSection(staffId, "frozen", 1, tx, now, 5);
+        const readPage = (section: "groups" | "frozen", page: number) =>
+          listReportQueueSection(staffId, section, page, tx, now, 1);
+        const groupsFirst = await readPage("groups", 1);
+        const groupsSecond = await readPage("groups", 2);
+        const frozenFirst = await readPage("frozen", 1);
+        const frozenSecond = await readPage("frozen", 2);
 
+        const plantedIds = [competitionOne.competitionId, competitionTwo.competitionId];
+        expect(whole.groups.map((entry) => entry.competitionId)).toEqual(
+          expect.arrayContaining(plantedIds),
+        );
+        expect(whole.frozen.map((entry) => entry.competitionId)).toEqual(
+          expect.arrayContaining(plantedIds),
+        );
         expect({
-          groups: groups.reportQueue.groups.map((entry) => entry.competitionId),
-          frozen: frozen.reportQueue.frozen.map((entry) => entry.competitionId),
+          groups: [groupsFirst, groupsSecond].map((answer) =>
+            answer.reportQueue.groups.map((entry) => entry.competitionId),
+          ),
+          frozen: [frozenFirst, frozenSecond].map((answer) =>
+            answer.reportQueue.frozen.map((entry) => entry.competitionId),
+          ),
         }).toEqual({
-          groups: whole.groups.slice(0, 5).map((entry) => entry.competitionId),
-          frozen: whole.frozen.slice(0, 5).map((entry) => entry.competitionId),
+          groups: [[whole.groups[0]?.competitionId], [whole.groups[1]?.competitionId]],
+          frozen: [[whole.frozen[0]?.competitionId], [whole.frozen[1]?.competitionId]],
         });
-        expect([groups.total, frozen.total]).toEqual([whole.groups.length, whole.frozen.length]);
+        expect([groupsFirst.total, frozenFirst.total]).toEqual([
+          whole.groups.length,
+          whole.frozen.length,
+        ]);
       });
     });
   },

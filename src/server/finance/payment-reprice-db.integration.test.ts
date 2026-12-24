@@ -875,40 +875,42 @@ describe.skipIf(skipWithoutDatabase)(
 );
 
 describe.skipIf(skipWithoutDatabase)("one page of each held payments list (real database)", () => {
-  it("holds the first 5 competitions and the first 5 payers when 5 rows are asked for", async () => {
+  it("holds one competition and one payer on a page of 1, the next one on page 2", async () => {
     await inRollback(async (tx) => {
+      const blockedCompetitionIds: string[] = [];
+      const barredProofIds: string[] = [];
+      for (let index = 0; index < 2; index += 1) {
+        const held = await registeredBeforeWaveEndedWithProof(tx);
+        blockedCompetitionIds.push(held.fixture.competitionId);
+        const barred = await registeredBeforeWaveEndedWithProof(tx);
+        await rejectProof(tx, barred.fixture, barred.proof.id, false);
+        barredProofIds.push(barred.proof.id);
+      }
       const wholeBlocked = await loadOpsBlockedCompetitions(tx, { pageSize: 50 });
       const wholeBarred = await loadOpsBarredProofs(tx, { pageSize: 50 });
 
-      const blocked = await loadOpsBlockedCompetitions(tx, { pageSize: 5 });
-      const barred = await loadOpsBarredProofs(tx, { pageSize: 5 });
+      const blockedPages = [
+        await loadOpsBlockedCompetitions(tx, { pageSize: 1, page: 1 }),
+        await loadOpsBlockedCompetitions(tx, { pageSize: 1, page: 2 }),
+      ];
+      const barredPages = [
+        await loadOpsBarredProofs(tx, { pageSize: 1, page: 1 }),
+        await loadOpsBarredProofs(tx, { pageSize: 1, page: 2 }),
+      ];
 
+      expect(wholeBlocked.map((entry) => entry.competitionId)).toEqual(
+        expect.arrayContaining(blockedCompetitionIds),
+      );
+      expect(wholeBarred.map((entry) => entry.proofId)).toEqual(
+        expect.arrayContaining(barredProofIds),
+      );
       expect({
-        blocked: blocked.map((entry) => entry.competitionId),
-        barred: barred.map((entry) => entry.proofId),
+        blocked: blockedPages.map((page) => page.map((entry) => entry.competitionId)),
+        barred: barredPages.map((page) => page.map((entry) => entry.proofId)),
       }).toEqual({
-        blocked: wholeBlocked.slice(0, 5).map((entry) => entry.competitionId),
-        barred: wholeBarred.slice(0, 5).map((entry) => entry.proofId),
+        blocked: [[wholeBlocked[0]?.competitionId], [wholeBlocked[1]?.competitionId]],
+        barred: [[wholeBarred[0]?.proofId], [wholeBarred[1]?.proofId]],
       });
-      expect(blocked.length).toBeLessThanOrEqual(5);
-      expect(barred.length).toBeLessThanOrEqual(5);
-    });
-  });
-
-  it("holds the entries 6 to 10 on page 2 of 5 rows", async () => {
-    await inRollback(async (tx) => {
-      const wholeBlocked = await loadOpsBlockedCompetitions(tx, { pageSize: 50 });
-      const wholeBarred = await loadOpsBarredProofs(tx, { pageSize: 50 });
-
-      const blocked = await loadOpsBlockedCompetitions(tx, { pageSize: 5, page: 2 });
-      const barred = await loadOpsBarredProofs(tx, { pageSize: 5, page: 2 });
-
-      expect(blocked.map((entry) => entry.competitionId)).toEqual(
-        wholeBlocked.slice(5, 10).map((entry) => entry.competitionId),
-      );
-      expect(barred.map((entry) => entry.proofId)).toEqual(
-        wholeBarred.slice(5, 10).map((entry) => entry.proofId),
-      );
     });
   });
 });

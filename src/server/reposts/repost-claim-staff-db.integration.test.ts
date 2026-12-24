@@ -1639,17 +1639,40 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
 });
 
 describeDb("one page of one list of the claim queue (real database)", () => {
-  it("holds the first 5 claims of that status when 5 rows are asked for, and the count of the whole list is unchanged", async () => {
+  it("holds one claim of that status on a page of 1, the next claim on page 2, and counts the whole list", async () => {
     await inRollback(async (tx) => {
+      const waitingOne = await fileWaitingMove(
+        tx,
+        (await createManualRepost(tx)).competitionId,
+        "satu",
+      );
+      const waitingTwo = await fileWaitingMove(
+        tx,
+        (await createManualRepost(tx)).competitionId,
+        "dua",
+      );
+      const disputeOne = await buildMovedThenDisputed(tx);
+      const disputeTwo = await buildMovedThenDisputed(tx);
       const staff = await seedStaff(tx);
       const whole = await listClaimQueue(staff.id, tx);
+      const plantedIdsOf = {
+        pending: [waitingOne.claimId, waitingTwo.claimId],
+        disputed: [disputeOne.secondClaimId, disputeTwo.secondClaimId],
+      };
 
       for (const section of ["pending", "disputed"] as const) {
         const ofStatus = whole.filter((claim) => claim.status === section);
-        const page = await listClaimQueueSection(staff.id, section, 1, tx, 5);
+        const first = await listClaimQueueSection(staff.id, section, 1, tx, 1);
+        const second = await listClaimQueueSection(staff.id, section, 2, tx, 1);
 
-        expect({ ids: page.claims.map((claim) => claim.id), total: page.total }).toEqual({
-          ids: ofStatus.slice(0, 5).map((claim) => claim.id),
+        expect(ofStatus.map((claim) => claim.id)).toEqual(
+          expect.arrayContaining(plantedIdsOf[section]),
+        );
+        expect({
+          ids: [first, second].map((page) => page.claims.map((claim) => claim.id)),
+          total: first.total,
+        }).toEqual({
+          ids: [[ofStatus[0]?.id], [ofStatus[1]?.id]],
           total: ofStatus.length,
         });
       }
