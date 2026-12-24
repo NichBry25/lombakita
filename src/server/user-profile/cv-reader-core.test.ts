@@ -351,10 +351,10 @@ const TIMING_TEST_TIMEOUT_MS = 120_000;
 
 describe("readCvSections removing email addresses", () => {
   it.each([
-    ["Hubungi a@b.com_c@d.com sekarang.", "Hubungi sekarang."],
-    ["Hubungi a.b+c%d@e-f.co.id, atau x_y@z.io.", "Hubungi, atau."],
+    ["Hubungi a@b.test_c@d.test sekarang.", "Hubungi sekarang."],
+    ["Hubungi a.b+c%d@e-f.co.test, atau x_y@z.test.", "Hubungi, atau."],
     ["Akun dev_ops@localhost dan x.y@-z tetap.", "Akun dev_ops@localhost dan x.y@-z tetap."],
-    ["Alamat a@b.com@c.com tersisa.", "Alamat @c.com tersisa."],
+    ["Alamat a@b.test@c.com tersisa.", "Alamat @c.com tersisa."],
   ])("reads %s as %s", (line, bio) => {
     expect(readCvSections(["Ringkasan", line].join("\n")).bio).toBe(bio);
   });
