@@ -305,6 +305,11 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused poster images"
       const published = await makeStaffDraft(tx, staffId);
       const publishedKey = await attachOldPoster(tx, published.id, staff);
       await plantStatusPublished(tx, published.id);
+      // Planted directly: the repost delete takes drafts only. Here the status alone keeps the images.
+      await tx
+        .update(schema.competitions)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.competitions.id, published.id));
 
       const takenDown = await makeStaffDraft(tx, staffId);
       const takenDownKey = await attachOldPoster(tx, takenDown.id, staff);
