@@ -404,6 +404,36 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     expect(html).toContain("<h2>Centang terverifikasi</h2>");
   });
 
+  it("lists the six sections for an owner, in order, each linking to its page", async () => {
+    const html = await renderPage("user_owner");
+
+    const listed = [
+      ...html.matchAll(/<a href="([^"]+)"><span class="hub-card-icon">.*?<h2>(.*?)<\/h2>/g),
+    ];
+    const listedSections = listed.map(([, href, label]) => [href, label]);
+    expect(listedSections).toEqual([
+      [`/institution/${NORMALISED_SLUG}/competitions`, "Lomba"],
+      [`/institution/${NORMALISED_SLUG}/team`, "Anggota"],
+      [`/institution/${NORMALISED_SLUG}/settings`, "Pengaturan"],
+      [`/institution/${NORMALISED_SLUG}/verification`, "Centang terverifikasi"],
+      [`/institution/${NORMALISED_SLUG}/fees`, "Biaya layanan tercatat"],
+      [`/institution/${NORMALISED_SLUG}/audit-log`, "Log audit"],
+    ]);
+  });
+
+  it("lists five sections for a staff member, with no Pengaturan", async () => {
+    const html = await renderPage("user_staff");
+
+    const labels = [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map(([, label]) => label);
+    expect(labels).toEqual([
+      "Lomba",
+      "Anggota",
+      "Centang terverifikasi",
+      "Biaya layanan tercatat",
+      "Log audit",
+    ]);
+  });
+
   it("keeps the verification card on the hub of a university workspace", async () => {
     const html = await renderPage("user_owner");
 

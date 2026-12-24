@@ -18,6 +18,10 @@ import {
 } from "@/app/competitions/search-params";
 import { InstitutionPublicView } from "@/components/institution/institution-public-view";
 import {
+  institutionSectionsOf,
+  sectionDescriptionOf,
+} from "@/components/institution/institution-sections";
+import {
   isInstitutionAdminBySlug,
   isInstitutionOwnerBySlug,
 } from "@/server/institution-members/member-service";
@@ -37,10 +41,7 @@ import {
   listPublicCompetitions,
   PUBLIC_LISTING_PAGE_SIZE,
 } from "@/server/competitions/competition-public-service";
-import {
-  InstitutionWorkspaceInputError,
-  parseInstitutionSlugParam,
-} from "@/server/institution-workspace/institution-core";
+import { resolveSlugParam } from "@/app/institution/[institutionSlug]/resolve-slug-param";
 
 type InstitutionHubPageProps = {
   params: Promise<{ institutionSlug: string }>;
@@ -52,25 +53,6 @@ type InstitutionHubPageProps = {
 // URL. `?tampilan=publik` lets an owner look at their own public page, which they otherwise never
 // could.
 const PUBLIC_VIEW_PARAM = "publik";
-
-/**
- * The slug this URL names, normalised exactly as the lookup normalises it, or `null` for a value
- * that cannot be a slug at all.
- *
- * The hub/public decision, the hub's own links and every lookup on this page read this one string
- * and never the raw route parameter: the column it is compared against stores slugs lowercase, so a
- * membership check made against the parameter as typed answers no for an owner who typed the URL in
- * capitals (LAUNCH-D161). The canonical is the exception and reads the slug the ROW stores instead,
- * so the address it declares is the one the institution is actually filed under.
- */
-function resolveSlugParam(rawSlug: string): string | null {
-  try {
-    return parseInstitutionSlugParam(rawSlug);
-  } catch (error) {
-    if (error instanceof InstitutionWorkspaceInputError) return null;
-    throw error;
-  }
-}
 
 // A workspace hidden from the public, a suspended one for example, still opens for its owner and
 // staff, so they get its name in the tab. Everyone else gets the not-found title. Not indexed: the
@@ -175,50 +157,7 @@ export default async function InstitutionHubPage({
     ? await resolveChargingReadiness(verificationSummary.institutionId)
     : null;
 
-  const links = [
-    {
-      href: `${base}/competitions`,
-      label: "Lomba",
-      description: "Buat, terbitkan, dan tinjau partisipasi lomba.",
-      icon: "trophy" as const,
-    },
-    {
-      href: `${base}/team`,
-      label: "Anggota",
-      description: "Kelola anggota, peran, dan undangan pengelola.",
-      icon: "users" as const,
-    },
-    ...(viewerIsOwner
-      ? [
-          {
-            href: `${base}/settings`,
-            label: "Pengaturan",
-            description: "Perbarui identitas institusi dan profil penyelenggara.",
-            icon: "settings" as const,
-          },
-        ]
-      : []),
-    {
-      href: `${base}/verification`,
-      label: "Centang terverifikasi",
-      description: isVerified
-        ? "Institusi ini sudah terverifikasi. Lihat jalur centang dan riwayatnya."
-        : "Dapatkan centang lewat email organisasi, media sosial, atau dokumen.",
-      icon: "check" as const,
-    },
-    {
-      href: `${base}/fees`,
-      label: "Biaya layanan tercatat",
-      description: "Lihat biaya layanan Lombakita yang tercatat atas lembaga Anda.",
-      icon: "file" as const,
-    },
-    {
-      href: `${base}/audit-log`,
-      label: "Log audit",
-      description: "Telusuri perubahan penting dalam urutan waktu.",
-      icon: "clock" as const,
-    },
-  ];
+  const sections = institutionSectionsOf(slug, viewerIsOwner);
 
   return (
     <main className="page-shell app-page institution-hub-page">
@@ -243,15 +182,15 @@ export default async function InstitutionHubPage({
 
       <nav aria-label="Fitur institusi">
         <ul className="hub-grid institution-hub-grid">
-          {links.map(({ href, label, description, icon }) => (
-            <li key={href}>
-              <Link href={href} className="hub-card">
+          {sections.map((section) => (
+            <li key={section.href}>
+              <Link href={section.href} className="hub-card">
                 <span className="hub-card-icon">
-                  <Icon name={icon} size="lg" />
+                  <Icon name={section.icon} size="lg" />
                 </span>
                 <div className="stack-xs">
-                  <h2>{label}</h2>
-                  <p>{description}</p>
+                  <h2>{section.label}</h2>
+                  <p>{sectionDescriptionOf(section, isVerified)}</p>
                 </div>
               </Link>
             </li>
