@@ -332,3 +332,48 @@ describe("readCvSections layouts", () => {
     expect(proposal.bio).toBe("Hubungi. Siap bekerja.");
   });
 });
+
+// The shortest of a few runs, so that a pause of the machine does not count.
+const shortestRunMs = async (run: () => unknown): Promise<number> => {
+  let shortest = Number.POSITIVE_INFINITY;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const startedAt = performance.now();
+    await run();
+    shortest = Math.min(shortest, performance.now() - startedAt);
+  }
+  return shortest;
+};
+
+// Twice the text takes about twice the time when the pattern is linear, and about four times when it
+// is quadratic.
+const MAX_GROWTH_FOR_DOUBLE_TEXT = 3;
+const TIMING_TEST_TIMEOUT_MS = 120_000;
+
+describe("readCvSections removing email addresses", () => {
+  it.each([
+    ["Hubungi a@b.com_c@d.com sekarang.", "Hubungi sekarang."],
+    ["Hubungi a.b+c%d@e-f.co.id, atau x_y@z.io.", "Hubungi, atau."],
+    ["Akun dev_ops@localhost dan x.y@-z tetap.", "Akun dev_ops@localhost dan x.y@-z tetap."],
+    ["Alamat a@b.com@c.com tersisa.", "Alamat @c.com tersisa."],
+  ])("reads %s as %s", (line, bio) => {
+    expect(readCvSections(["Ringkasan", line].join("\n")).bio).toBe(bio);
+  });
+
+  // The most text one document gives.
+  const LARGEST_TEXT_CHARACTERS = 100_000;
+
+  it(
+    "takes time in proportion to the length of a text with no address in it",
+    async () => {
+      const textOf = (length: number): string => `Ringkasan\n${"a".repeat(length)}`;
+      const half = textOf(LARGEST_TEXT_CHARACTERS / 2);
+      const whole = textOf(LARGEST_TEXT_CHARACTERS);
+
+      const halfMs = await shortestRunMs(() => readCvSections(half));
+      const wholeMs = await shortestRunMs(() => readCvSections(whole));
+
+      expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+});

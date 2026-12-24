@@ -104,9 +104,10 @@ const decodeXmlEntities = (text: string): string =>
   });
 
 // One match per element that shapes the text: a run of text, a tab, a line break, an empty
-// paragraph, or the end of a paragraph.
+// paragraph, or the end of a paragraph. So that a crafted file costs no more than its length, a tag
+// is not read past the next "<", and a run of text not past the next run or its close.
 const DOCX_TOKEN =
-  /<w:t(?:\s[^>/]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\b[^>]*\/>|<w:p\b[^>]*\/>|<\/w:p>/g;
+  /<w:t(?:\s[^<>/]*)?>([^<]*(?:<(?!\/?w:t[\s>])[^<]*)*)<\/w:t>|<w:tab\s*\/>|<w:br\b[^<>]*\/>|<w:p\b[^<>]*\/>|<\/w:p>/g;
 
 const documentXmlToLines = (xml: string): string => {
   const lines: string[] = [];

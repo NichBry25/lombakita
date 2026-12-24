@@ -195,3 +195,69 @@ describe("extractDocumentText time limit on a PDF", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+// The shortest of a few runs, so that a pause of the machine does not count.
+const shortestRunMs = async (run: () => unknown): Promise<number> => {
+  let shortest = Number.POSITIVE_INFINITY;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const startedAt = performance.now();
+    await run();
+    shortest = Math.min(shortest, performance.now() - startedAt);
+  }
+  return shortest;
+};
+
+// Twice the text takes about twice the time when the pattern is linear, and about four times when it
+// is quadratic.
+const MAX_GROWTH_FOR_DOUBLE_TEXT = 3;
+const TIMING_TEST_TIMEOUT_MS = 120_000;
+
+describe("the text of a .docx run that holds markup", () => {
+  it.each([
+    ["CDATA", `<![CDATA[${LONG_LINE} <tetap> & utuh]]>`, `<![CDATA[${LONG_LINE} <tetap> & utuh]]>`],
+    [
+      "an XML comment",
+      `${LONG_LINE}<!-- <w:tab/> </w:p> --> selesai`,
+      `${LONG_LINE}<!-- <w:tab/> </w:p> --> selesai`,
+    ],
+  ])("is read unchanged when it holds %s", async (_label, content, expected) => {
+    expect(await extractDocumentText(buildDocx(documentXml([content])))).toBe(expected);
+  });
+
+  it("ends a run with no close at the next run", async () => {
+    const xml = `<w:document><w:body><w:p><w:t>hilang<w:r><w:t>${LONG_LINE}</w:t></w:r></w:p></w:body></w:document>`;
+
+    expect(await extractDocumentText(buildDocx(xml))).toBe(LONG_LINE);
+  });
+});
+
+describe("the .docx text pattern on a crafted document", () => {
+  // The largest word/document.xml the reader accepts.
+  const LARGEST_XML_CHARACTERS = 5 * 1024 * 1024;
+
+  // A tag that never ends every 5,000 characters, so that a pattern which reads on to the end of
+  // the file from each of them shows it.
+  const craftedDocx = (opening: string, filler: string, length: number): Uint8Array => {
+    const unit = opening + filler.repeat(Math.floor(5000 / filler.length));
+    return buildDocx(unit.repeat(Math.ceil(length / unit.length)).slice(0, length));
+  };
+
+  it.each([
+    ["text runs with no close", "<w:t>", "<a/>"],
+    ["opening tags with no end", "<w:t ", "<a "],
+    ["break tags with no end", "<w:br ", "<a "],
+    ["paragraph tags with no end", "<w:p ", "<a "],
+  ])(
+    "takes time in proportion to the size for %s",
+    async (_label, opening, filler) => {
+      const half = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS / 2);
+      const whole = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS);
+
+      const halfMs = await shortestRunMs(() => extractDocumentText(half));
+      const wholeMs = await shortestRunMs(() => extractDocumentText(whole));
+
+      expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+});
