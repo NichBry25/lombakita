@@ -251,6 +251,74 @@ describe("CompetitionPrizesEditor on a draft", () => {
     expect(lastReportedPart().isDirty).toBe(true);
   });
 
+  const LIST_CHANGED_SENTENCE =
+    "Daftar hadiah sudah berubah. Salin isian Anda, lalu muat ulang halaman.";
+
+  const PRIZE_ADDED_ELSEWHERE = { ...STORED_PRIZE, id: "prize_9", title: "Trofi", sortOrder: 1 };
+
+  const titleValues = (): string[] =>
+    (screen.getAllByRole("textbox", { name: /^Nama hadiah/ }) as HTMLInputElement[]).map(
+      (input) => input.value,
+    );
+
+  it("says the list changed on every save once a locked refusal finds another prize", async () => {
+    stubPrizesRoute(
+      [
+        () => correctionAnswer([STORED_PRIZE]),
+        () => correctionAnswer([STORED_PRIZE, PRIZE_ADDED_ELSEWHERE]),
+      ],
+      () => refusedWith("competition_prizes_locked_after_publish"),
+    );
+    await mountEditor();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Nama hadiah/ }), {
+      target: { value: "Medali Perak" },
+    });
+
+    const firstResult = await saveReportedPart();
+    const secondResult = await saveReportedPart();
+
+    expect(firstResult).toEqual({ ok: false, errorMessage: LIST_CHANGED_SENTENCE });
+    expect(secondResult).toEqual({ ok: false, errorMessage: LIST_CHANGED_SENTENCE });
+    expect(titleValues()).toEqual(["Medali Perak"]);
+    expect(lastReportedPart().isDirty).toBe(true);
+  });
+
+  it("says the list changed when a removed prize is still stored", async () => {
+    stubPrizesRoute(
+      [
+        () => okJson({ prizes: [STORED_PRIZE], locked: false }),
+        () => correctionAnswer([STORED_PRIZE]),
+      ],
+      () => refusedWith("competition_prizes_locked_after_publish"),
+    );
+    await mountEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Hapus hadiah 1" }));
+
+    const result = await saveReportedPart();
+
+    expect(result).toEqual({ ok: false, errorMessage: LIST_CHANGED_SENTENCE });
+    expect(screen.queryByRole("textbox", { name: /^Nama hadiah/ })).toBeNull();
+  });
+
+  it("keeps the lock sentence when the changed list is read only", async () => {
+    stubPrizesRoute(
+      [
+        () => okJson({ prizes: [STORED_PRIZE], locked: false }),
+        () => okJson({ prizes: [STORED_PRIZE, PRIZE_ADDED_ELSEWHERE], locked: true }),
+      ],
+      () => refusedWith("competition_prizes_locked_after_publish"),
+    );
+    await mountEditor();
+    fireEvent.change(screen.getByRole("textbox", { name: /^Nama hadiah/ }), {
+      target: { value: "Medali Perak" },
+    });
+
+    const result = await saveReportedPart();
+
+    expect(result).toEqual({ ok: false, errorMessage: LOCK_SENTENCE });
+    expect(screen.getByText("Trofi")).toBeTruthy();
+  });
+
   it("holds nothing unsaved once a locked refusal leaves only the stored list", async () => {
     stubPrizesRoute(
       [

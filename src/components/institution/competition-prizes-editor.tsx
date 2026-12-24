@@ -44,6 +44,8 @@ const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
 };
 
 const SAVE_FALLBACK = "Gagal menyimpan hadiah. Coba lagi.";
+const PRIZE_LIST_CHANGED_MESSAGE =
+  "Daftar hadiah sudah berubah. Salin isian Anda, lalu muat ulang halaman.";
 
 // id and storedCashAmount are null for a prize that is not stored yet.
 type PrizeRow = {
@@ -118,6 +120,12 @@ const prizeRowsEqual = (a: PrizeRow[], b: PrizeRow[]): boolean =>
       row.description === other.description
     );
   });
+
+// Equal for two lists that name the same stored prizes, in any order.
+const storedPrizeIdsKeyOf = (rows: PrizeRow[]): string => {
+  const storedIds = rows.flatMap((row) => (row.id === null ? [] : [row.id]));
+  return JSON.stringify(storedIds.sort());
+};
 
 const cashOf = (prize: PrizeRow): number | null => {
   const amount = parseFloat(prize.cashAmount);
@@ -219,12 +227,17 @@ export const CompetitionPrizesEditor = ({
   }, [fetchStoredPrizes, showLockAndBaseline]);
 
   // After the server refuses a save as locked. The typed rows stay, unless the list is now read
-  // only: then the stored list is all there is, and nothing is left to save.
-  const rereadLockAfterRefusal = async () => {
+  // only: then the stored list is all there is, and nothing is left to save. True when the rows
+  // that stay no longer name the stored prizes the server holds.
+  const rereadLockAfterRefusal = async (): Promise<boolean> => {
     const stored = await fetchStoredPrizes();
-    if (stored === null) return;
+    if (stored === null) return false;
     showLockAndBaseline(stored);
-    if (stored.isLocked && !stored.isCorrectionsOnly) setRows(stored.rows);
+    if (stored.isLocked && !stored.isCorrectionsOnly) {
+      setRows(stored.rows);
+      return false;
+    }
+    return storedPrizeIdsKeyOf(rows) !== storedPrizeIdsKeyOf(stored.rows);
   };
 
   useEffect(() => {
@@ -287,7 +300,10 @@ export const CompetitionPrizesEditor = ({
       );
       if (!response.ok) {
         const code = await readErrorCode(response);
-        if (code === PRIZES_LOCKED_CODE) await rereadLockAfterRefusal();
+        if (code === PRIZES_LOCKED_CODE) {
+          const isKeptListOutOfDate = await rereadLockAfterRefusal();
+          if (isKeptListOutOfDate) return { ok: false, errorMessage: PRIZE_LIST_CHANGED_MESSAGE };
+        }
         const copy = { ...SAVE_ERROR_COPY, [PRIZES_LOCKED_CODE]: lockedMessage };
         return { ok: false, errorMessage: errorMessageFor(code, copy, SAVE_FALLBACK) };
       }
