@@ -787,7 +787,8 @@ export function TickQueue({
   const queueUrl = queueUrlOf(section, page, pageSize, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
-  // It sets no state, so the mount effect and the reload can both await it.
+  // It sets no state, so the effect below, its only caller, can drop the answer of a read that is no
+  // longer current.
   const fetchTickQueue = useCallback(async (): Promise<TickQueuePage | null> => {
     try {
       const response = await fetch(queueUrl);
