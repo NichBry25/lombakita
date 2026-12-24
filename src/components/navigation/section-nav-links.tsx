@@ -8,9 +8,11 @@ import { LinkPendingSlot, SideScrollRow } from "@/components/ui";
 export type SectionNavLink = { href: string; label: string };
 
 function findCurrentHref(links: SectionNavLink[], pathname: string): string | null {
-  const matching = links.filter(
-    (link) => pathname === link.href || pathname.startsWith(`${link.href}/`),
-  );
+  const lowerCasePathname = pathname.toLowerCase();
+  const matching = links.filter((link) => {
+    const lowerCaseHref = link.href.toLowerCase();
+    return lowerCasePathname === lowerCaseHref || lowerCasePathname.startsWith(`${lowerCaseHref}/`);
+  });
   if (matching.length === 0) {
     return null;
   }

@@ -25,6 +25,11 @@ const ADMIN_LINKS = [
   { href: "/admin/moderation", label: "Moderasi" },
 ];
 
+const INSTITUTION_LINKS = [
+  { href: "/institution/seed-academy/competitions", label: "Lomba" },
+  { href: "/institution/seed-academy/team", label: "Anggota" },
+];
+
 afterEach(cleanup);
 
 describe("the section navigation links", () => {
@@ -44,6 +49,24 @@ describe("the section navigation links", () => {
 
     const moderation = screen.getByRole("link", { name: "Moderasi" });
     expect(moderation.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks a section link current when the address is typed with capitals in the slug", () => {
+    navigation.pathname = "/Institution/Seed-Academy/team";
+    render(<SectionNavLinks links={INSTITUTION_LINKS} />);
+
+    const team = screen.getByRole("link", { name: "Anggota" });
+    expect(team.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("marks a section link current on a child page of an address typed with capitals", () => {
+    navigation.pathname = "/institution/SEED-ACADEMY/competitions/seed-open/participants";
+    render(<SectionNavLinks links={INSTITUTION_LINKS} />);
+
+    const competitions = screen.getByRole("link", { name: "Lomba" });
+    const team = screen.getByRole("link", { name: "Anggota" });
+    expect(competitions.getAttribute("aria-current")).toBe("page");
+    expect(team.hasAttribute("aria-current")).toBe(false);
   });
 
   it("marks no link when none matches", () => {
