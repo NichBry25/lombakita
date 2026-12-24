@@ -20,8 +20,10 @@ type PaidTeamRegistrationCounts = {
 
 // A cabang charges when it holds a fee wave.
 const countPaidTeamRegistrations = async (
-  sql: postgres.TransactionSql,
+  transaction: postgres.TransactionSql,
 ): Promise<PaidTeamRegistrationCounts> => {
+  // The postgres-js types give TransactionSql no call signature, so it cannot be a template tag.
+  const sql = transaction as unknown as postgres.Sql;
   const [counts] = await sql<PaidTeamRegistrationCounts[]>`
     select
       (
