@@ -64,10 +64,14 @@ export const reportWorkerSelfCheckFailure = (report: {
     return;
   }
 
-  Sentry.captureMessage(`worker_self_check_${check}`, {
-    level: "error",
-    tags: { workerSelfCheck: check },
-    extra: { failure },
+  Sentry.withScope((scope) => {
+    // The breadcrumbs of the process's outgoing requests name the hosts of the services it calls.
+    scope.addEventProcessor((event) => ({ ...event, breadcrumbs: undefined }));
+    Sentry.captureMessage(`worker_self_check_${check}`, {
+      level: "error",
+      tags: { workerSelfCheck: check },
+      extra: { failure },
+    });
   });
 };
 

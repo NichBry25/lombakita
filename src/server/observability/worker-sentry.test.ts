@@ -15,6 +15,8 @@ vi.mock("@sentry/node", () => ({
   init: (options: Record<string, unknown>) => initMock({ ...options }),
   captureException: captureExceptionMock,
   captureMessage: captureMessageMock,
+  withScope: (run: (scope: { addEventProcessor: () => void }) => void) =>
+    run({ addEventProcessor: () => undefined }),
 }));
 
 const { serverEnvMock } = vi.hoisted(() => ({

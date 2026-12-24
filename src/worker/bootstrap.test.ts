@@ -35,11 +35,14 @@ vi.mock("@sentry/node", () => ({
   init: vi.fn(),
   captureException: vi.fn(),
   captureMessage: mocks.captureMessage,
+  withScope: (run: (scope: { addEventProcessor: () => void }) => void) =>
+    run({ addEventProcessor: () => undefined }),
 }));
 vi.mock("@/server/db/probe", () => ({
   isDatabaseConfigured: () => true,
   probeDatabase: mocks.probeDatabase,
 }));
+vi.mock("@/server/redis/client", () => ({ getRedisClient: () => ({ on: () => undefined }) }));
 vi.mock("@/server/redis/probe", () => ({
   isRedisConfigured: () => true,
   probeRedis: mocks.probeRedis,
@@ -108,7 +111,10 @@ describe("runWorkerBootstrap self check", () => {
       expect(probe).toHaveBeenCalledTimes(1);
     }
     expect(mocks.captureMessage).not.toHaveBeenCalled();
-    expect(logged.join("\n")).not.toContain("self_check");
+    const output = logged.join("\n");
+    expect(output).not.toContain("self_check.failed");
+    expect(output.match(/worker\.self_check\.completed/g)).toHaveLength(1);
+    expect(output).toContain("failedChecks: []");
   });
 
   it.each([
@@ -194,7 +200,6 @@ describe("runWorkerBootstrap self check", () => {
     mocks.probeDatabase.mockRejectedValue(
       new PostgresError("connect ECONNREFUSED 10.20.30.41:5432"),
     );
-    mocks.readIdentity.mockRejectedValue(new Error("getaddrinfo ENOTFOUND db.internal.invalid"));
     mocks.probeRedis.mockRejectedValue(new Error("connect ECONNREFUSED 10.20.30.42:6379"));
     mocks.probeMeilisearch.mockRejectedValue(
       new TypeError("request to http://search.internal.invalid:7700 failed"),
@@ -205,9 +210,19 @@ describe("runWorkerBootstrap self check", () => {
 
     const output = [...logged, inspect(mocks.captureMessage.mock.calls, { depth: 6 })].join("\n");
     expect(output).not.toMatch(/10\.20\.30|internal\.invalid|r2\.invalid/);
-    expect(mocks.captureMessage).toHaveBeenCalledTimes(5);
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(4);
     expect(output).toContain("PostgresError");
     expect(output).toContain("TypeError");
+  });
+
+  it("keeps an address inside a database identity error out of the log and out of Sentry", async () => {
+    mocks.readIdentity.mockRejectedValue(new Error("getaddrinfo ENOTFOUND db.internal.invalid"));
+
+    await runWorkerBootstrap();
+
+    const output = [...logged, inspect(mocks.captureMessage.mock.calls, { depth: 6 })].join("\n");
+    expect(output).not.toContain("internal.invalid");
+    expect(reportedMessages()).toEqual(["worker_self_check_database_identity"]);
   });
 
   it("carries a failing check in the log as an error when Sentry is not set up", async () => {
