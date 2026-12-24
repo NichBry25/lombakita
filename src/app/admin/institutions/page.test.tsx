@@ -769,7 +769,8 @@ describe("the pages of the list", () => {
     };
 
     // The search box asks for its suggestions at /api/admin/institutions with sort=name, after a
-    // delay that a slow machine can stretch past a test's wait. Only the list asks with sort=newest.
+    // delay, so on a slow machine that request is sent while a test is already running. Only the
+    // list asks with sort=newest.
     const isListRead = (url: string): boolean =>
       url.startsWith("/api/admin/institutions?") &&
       new URL(url, "http://localhost").searchParams.get("sort") === "newest";
@@ -1035,7 +1036,7 @@ describe("the pages of the list", () => {
         expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
         expect(screen.queryByText("Belum ada institusi yang cocok")).toBeNull();
         release();
-        expect(await screen.findByText("Satu 0")).toBeTruthy();
+        expect(await screen.findByRole("link", { name: "Buka institusi Satu 0" })).toBeTruthy();
       } finally {
         observer.disconnect();
       }
