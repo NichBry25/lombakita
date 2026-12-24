@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  Button,
   Feedback,
   FormInput,
   FormLabel,
   FormTextarea,
-  Icon,
   IconButton,
   InfoHint,
   SelectField,
@@ -98,7 +96,7 @@ const DOCUMENT_LOCK_REASON =
   "Sudah diminta ke peserta, jadi dokumen ini tidak dapat diubah atau dihapus.";
 
 // One requested document: its number, its name, from whom on a team competition, and a note that
-// stays folded behind "+ Catatan" until the organiser opens it or it holds text.
+// stays folded behind a "+" button until the organiser opens it or it holds text.
 function DocumentEntry({
   row,
   index,
@@ -175,13 +173,13 @@ function DocumentEntry({
             />
           </div>
         ) : frozen ? null : (
-          <Button
-            variant="link"
-            leadingIcon={<Icon name="plus" size="sm" />}
+          <IconButton
+            icon="plus"
+            variant="outline"
+            label={`Tambah catatan dokumen ${index + 1}`}
+            className="panel-icon-button"
             onClick={() => setShowsNote(true)}
-          >
-            Catatan
-          </Button>
+          />
         )}
       </div>
     </li>
