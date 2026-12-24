@@ -236,6 +236,42 @@ describe("the staff domain watch", () => {
     expect(document.activeElement).toBe(next);
   });
 
+  it("says the range of the page being read when Sebelumnya leaves a last page that is not full", async () => {
+    const itemsOf = (name: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...citra,
+        userId: `user_${name}_${index}`,
+        name: `${name} ${index}`,
+      }));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    watchResponses = [
+      () => jsonResponse({ watchList: itemsOf("Akun", 20), total: 25 }),
+      () => jsonResponse({ watchList: itemsOf("Sisa", 5), total: 25 }),
+      async () => {
+        await held;
+        return jsonResponse({ watchList: itemsOf("Akun", 20), total: 25 });
+      },
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await screen.findByText("21–25 dari 25");
+
+    fireEvent.click(screen.getByRole("button", { name: /Sebelumnya/ }));
+    await waitFor(() => expect(sent).toHaveLength(3));
+
+    expect(screen.getByText("1–20 dari 25")).toBeTruthy();
+    expect(screen.queryByText("1–5 dari 25")).toBeNull();
+    expect(screen.getByText("Halaman 1 dari 2")).toBeTruthy();
+
+    release();
+    expect(await screen.findByText("Akun 0")).toBeTruthy();
+    expect(screen.getByText("1–20 dari 25")).toBeTruthy();
+  });
+
   it("shows the waiting shape, not the empty watch, while it steps back to the last page", async () => {
     const pageOneItems = Array.from({ length: 20 }, (_, index) => ({
       ...citra,
