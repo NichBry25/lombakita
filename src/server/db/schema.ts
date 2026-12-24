@@ -293,7 +293,7 @@ export const users = pgTable(
       withTimezone: true,
     }),
     hostTrustRemovedAt: timestamp("host_trust_removed_at", { mode: "date", withTimezone: true }),
-    // The language this account's owner chose for the site, its emails and its inbox notices. NULL means no choice yet, which reads as Indonesian.
+    // NULL means the owner has not chosen a language yet, which reads as Indonesian.
     language: appLanguageEnum("language"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
