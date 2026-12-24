@@ -378,12 +378,12 @@ const amountLineOf = (proof: { owedAmount: number; currency: string; attempt: nu
 function ProofFacts({ proof }: { proof: ProofFactsSource }) {
   const rows = [
     { label: "Dikirim oleh", value: proof.sentByDisplayName },
-    { label: "Dikirim", value: <LocalDate value={proof.submittedAt} format="shortDateTimeAt" /> },
+    { label: "Dikirim", value: <LocalDate value={proof.submittedAt} format="shortDateTime" /> },
   ];
   if (proof.dueAt) {
     rows.push({
       label: "Batas waktu",
-      value: <LocalDate value={proof.dueAt} format="shortDateTimeAt" />,
+      value: <LocalDate value={proof.dueAt} format="shortDateTime" />,
     });
   }
   return <DetailList rows={rows} layout="stacked" className="queue-card-facts queue-card-pairs" />;
