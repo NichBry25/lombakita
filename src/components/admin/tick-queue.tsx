@@ -803,11 +803,13 @@ export function TickQueue({
     }
   }, [addToast, queueUrl]);
 
-  const reload = useCallback(async () => {
+  // A reload asks the effect below to read again, so it always reads the page that is open, even when
+  // a pop-up closed earlier calls it after the reviewer moved on.
+  const [reloadCount, setReloadCount] = useState(0);
+  const reload = useCallback(() => {
     setQueue({ status: "loading" });
-    const loaded = await fetchTickQueue();
-    setQueue(queueStateOf(loaded, queueUrl));
-  }, [fetchTickQueue, queueUrl]);
+    setReloadCount((count) => count + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -817,7 +819,7 @@ export function TickQueue({
     return () => {
       active = false;
     };
-  }, [fetchTickQueue, queueUrl]);
+  }, [fetchTickQueue, queueUrl, reloadCount]);
 
   const openReview = async (submissionId: string) => {
     setOpeningReviewId(submissionId);
@@ -834,7 +836,7 @@ export function TickQueue({
           <ReviewPanelBody
             detail={payload.submission}
             closeModal={closeModal}
-            onReviewed={() => void reload()}
+            onReviewed={reload}
           />
         ),
         wide: true,
@@ -861,7 +863,7 @@ export function TickQueue({
           return { ok: false, message: await refusalMessageOf(response, decision.fallback) };
         }
         addToast({ type: "success", message: decision.successMessage });
-        void reload();
+        reload();
         return { ok: true };
       } catch {
         return { ok: false, message: NETWORK_ERROR_MESSAGE };
@@ -980,7 +982,7 @@ export function TickQueue({
         kind="not-found"
         title="Antrean belum dapat dimuat"
         description="Muat ulang untuk mencoba lagi."
-        action={{ label: "Muat ulang", onSelect: () => void reload() }}
+        action={{ label: "Muat ulang", onSelect: reload }}
       />
     );
   }

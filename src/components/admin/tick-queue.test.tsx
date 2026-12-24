@@ -835,6 +835,61 @@ describe("the review of a request", () => {
     const instagramDialog = await openReview();
     expect(within(instagramDialog).queryByText("Dokumen")).toBeNull();
   });
+
+  it("shows the page that is open, with its bar, when a decision saved from a closed pop-up answers after the page changed", async () => {
+    const pageTwoUrl = `${QUEUE_URL}?section=requests&page=2`;
+    const pageTwoRequest = requestFixture({
+      submissionId: "sub_2",
+      institutionId: "inst_2",
+      institutionSlug: "komunitas-dua",
+      institutionDisplayName: "Komunitas Dua",
+    });
+    let answerDecision: () => void = () => {};
+    const decisionHeld = new Promise<void>((resolve) => {
+      answerDecision = resolve;
+    });
+    answerRequest = async (request) => {
+      if (request.url === pageTwoUrl) {
+        return jsonResponse({ tickQueue: queueOf({ requests: [pageTwoRequest] }), total: 41 });
+      }
+      if (request.url.startsWith(`${QUEUE_URL}?`)) {
+        return jsonResponse({ tickQueue: queueOf({ requests: [requestFixture()] }), total: 41 });
+      }
+      if (request.method === "PATCH") {
+        await decisionHeld;
+        return jsonResponse({ trustedSubmitter: false });
+      }
+      return jsonResponse(detailOf([]));
+    };
+    render(
+      <UIPrimitivesProvider>
+        <TickQueue section="requests" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Komunitas UI" });
+
+    const dialog = await openReview();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Setujui" }));
+    await waitFor(() => expect(requestsTo(SUBMISSION_URL, "PATCH")).toHaveLength(1));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitForDialogToClose();
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean centang" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+    await screen.findByRole("heading", { level: 2, name: "Komunitas Dua" });
+
+    answerDecision();
+    await waitFor(() => {
+      expect(toastOf("Disetujui. Institusi ini kini mendapat centang.")).toBeTruthy();
+    });
+
+    await waitFor(() => {
+      expect(sent.filter((request) => request.url === pageTwoUrl)).toHaveLength(2);
+    });
+    expect(await screen.findByRole("heading", { level: 2, name: "Komunitas Dua" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Komunitas UI" })).toBeNull();
+    expect(screen.queryByRole("status", { name: "Memuat antrean verifikasi" })).toBeNull();
+    expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+  });
 });
 
 describe("every refusal of the decision routes", () => {
