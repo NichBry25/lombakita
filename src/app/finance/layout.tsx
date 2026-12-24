@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LinkPendingSlot } from "@/components/ui";
-import { StaffNavLinks } from "@/components/navigation/staff-nav-links";
+import { SectionNavLinks } from "@/components/navigation/section-nav-links";
 import { requireRolePage } from "@/server/auth/page-guard";
 
 // The return address for every page under /finance/*, for the same reason /admin/layout.tsx carries
@@ -34,7 +34,7 @@ export default async function FinanceLayout({ children }: { children: ReactNode 
           Finance Operations
           <LinkPendingSlot />
         </Link>
-        <StaffNavLinks links={STAFF_LINKS} />
+        <SectionNavLinks links={STAFF_LINKS} />
       </nav>
       {children}
     </div>

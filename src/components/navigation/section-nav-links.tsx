@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef } from "react";
 import { LinkPendingSlot, SideScrollRow } from "@/components/ui";
 
-export type StaffNavLink = { href: string; label: string };
+export type SectionNavLink = { href: string; label: string };
 
-function findCurrentHref(links: StaffNavLink[], pathname: string): string | null {
+function findCurrentHref(links: SectionNavLink[], pathname: string): string | null {
   const matching = links.filter(
     (link) => pathname === link.href || pathname.startsWith(`${link.href}/`),
   );
@@ -33,7 +33,7 @@ function scrollRowToShowLink(row: HTMLElement, link: HTMLElement) {
   row.scrollLeft = linkStart;
 }
 
-export function StaffNavLinks({ links }: { links: StaffNavLink[] }) {
+export function SectionNavLinks({ links }: { links: SectionNavLink[] }) {
   const pathname = usePathname() ?? "";
   const currentHref = findCurrentHref(links, pathname);
   const rowRef = useRef<HTMLDivElement>(null);

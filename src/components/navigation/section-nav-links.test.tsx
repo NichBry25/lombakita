@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StaffNavLinks } from "@/components/navigation/staff-nav-links";
+import { SectionNavLinks } from "@/components/navigation/section-nav-links";
 
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
 
@@ -27,10 +27,10 @@ const ADMIN_LINKS = [
 
 afterEach(cleanup);
 
-describe("the staff navigation links", () => {
+describe("the section navigation links", () => {
   it("marks the longest matching link as the current page", () => {
     navigation.pathname = "/finance/payments/tertahan";
-    render(<StaffNavLinks links={FINANCE_LINKS} />);
+    render(<SectionNavLinks links={FINANCE_LINKS} />);
 
     const tertahan = screen.getByRole("link", { name: "Pembayaran Tertahan" });
     const payments = screen.getByRole("link", { name: "Sengketa Pembayaran" });
@@ -40,7 +40,7 @@ describe("the staff navigation links", () => {
 
   it("marks a section link current on its child pages", () => {
     navigation.pathname = "/admin/moderation/laporan";
-    render(<StaffNavLinks links={ADMIN_LINKS} />);
+    render(<SectionNavLinks links={ADMIN_LINKS} />);
 
     const moderation = screen.getByRole("link", { name: "Moderasi" });
     expect(moderation.getAttribute("aria-current")).toBe("page");
@@ -48,7 +48,7 @@ describe("the staff navigation links", () => {
 
   it("marks no link when none matches", () => {
     navigation.pathname = "/admin";
-    render(<StaffNavLinks links={ADMIN_LINKS} />);
+    render(<SectionNavLinks links={ADMIN_LINKS} />);
 
     const links = screen.getAllByRole("link");
     expect(links.some((link) => link.hasAttribute("aria-current"))).toBe(false);
@@ -65,7 +65,7 @@ describe("the staff navigation links", () => {
           return box as DOMRect;
         });
       const widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
-      const { container } = render(<StaffNavLinks links={ADMIN_LINKS} />);
+      const { container } = render(<SectionNavLinks links={ADMIN_LINKS} />);
       boxSpy.mockRestore();
       widthSpy.mockRestore();
       return container.querySelector<HTMLElement>(".admin-nav-links") as HTMLElement;
