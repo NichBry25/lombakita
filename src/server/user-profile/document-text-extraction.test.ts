@@ -31,6 +31,7 @@ vi.mock("unpdf", async (importOriginal) => {
 import { getDocumentProxy } from "unpdf";
 import { readCvSections } from "@/server/user-profile/cv-reader-core";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
+import { MAX_GROWTH_FOR_DOUBLE_TEXT, measureShortestReadsMs } from "@/test/growth-timing";
 
 beforeEach(() => {
   inflatedEntries.length = 0;
@@ -197,20 +198,6 @@ describe("extractDocumentText time limit on a PDF", () => {
   });
 });
 
-// The shortest of a few runs, so that a pause of the machine does not count.
-const shortestRunMs = async (run: () => unknown): Promise<number> => {
-  let shortest = Number.POSITIVE_INFINITY;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const startedAt = performance.now();
-    await run();
-    shortest = Math.min(shortest, performance.now() - startedAt);
-  }
-  return shortest;
-};
-
-// Twice the text takes about twice the time when the pattern is linear, and about four times when it
-// is quadratic.
-const MAX_GROWTH_FOR_DOUBLE_TEXT = 3;
 const TIMING_TEST_TIMEOUT_MS = 120_000;
 
 describe("the text of a .docx run that holds markup", () => {
@@ -254,8 +241,10 @@ describe("the .docx text pattern on a crafted document", () => {
       const half = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS / 2);
       const whole = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS);
 
-      const halfMs = await shortestRunMs(() => extractDocumentText(half));
-      const wholeMs = await shortestRunMs(() => extractDocumentText(whole));
+      const { halfMs, wholeMs } = await measureShortestReadsMs(
+        () => extractDocumentText(half),
+        () => extractDocumentText(whole),
+      );
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
     },
@@ -275,29 +264,7 @@ describe("the CV reader on a crafted document", () => {
     return buildDocx(documentXml([`${head}${filler}${tail}`]));
   };
 
-  const readCvMs = async (docx: Uint8Array): Promise<number> => {
-    const startedAt = performance.now();
-    const text = await extractDocumentText(docx);
-    readCvSections(text);
-    return performance.now() - startedAt;
-  };
-
-  const MOST_ATTEMPTS = 7;
-  // No new pair of reads starts after this, so a slow reader fails on its times and not on the clock.
-  const ATTEMPTS_BUDGET_MS = 30_000;
-
-  // These reads take milliseconds, so the two sizes are read in turn: a slow spell of the machine
-  // then falls on both.
-  const shortestReadsMs = async (half: Uint8Array, whole: Uint8Array) => {
-    const shortest = { halfMs: Number.POSITIVE_INFINITY, wholeMs: Number.POSITIVE_INFINITY };
-    const startedAt = performance.now();
-    for (let attempt = 0; attempt < MOST_ATTEMPTS; attempt++) {
-      if (performance.now() - startedAt > ATTEMPTS_BUDGET_MS) break;
-      shortest.halfMs = Math.min(shortest.halfMs, await readCvMs(half));
-      shortest.wholeMs = Math.min(shortest.wholeMs, await readCvMs(whole));
-    }
-    return shortest;
-  };
+  const readCv = async (docx: Uint8Array) => readCvSections(await extractDocumentText(docx));
 
   it.each([
     ["commas after a date range", AFTER_A_DATE, ",", "y"],
@@ -328,7 +295,10 @@ describe("the CV reader on a crafted document", () => {
       const whole = craftedCv(head, unit, tail, LARGEST_TEXT_CHARACTERS);
       expect(await extractDocumentText(whole)).toHaveLength(LARGEST_TEXT_CHARACTERS);
 
-      const { halfMs, wholeMs } = await shortestReadsMs(half, whole);
+      const { halfMs, wholeMs } = await measureShortestReadsMs(
+        () => readCv(half),
+        () => readCv(whole),
+      );
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
     },

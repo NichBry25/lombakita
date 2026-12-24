@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readCvSections } from "@/server/user-profile/cv-reader-core";
+import { MAX_GROWTH_FOR_DOUBLE_TEXT, measureShortestReadsMs } from "@/test/growth-timing";
 
 const INDONESIAN_CV = [
   "Budi Santoso",
@@ -333,20 +334,6 @@ describe("readCvSections layouts", () => {
   });
 });
 
-// The shortest of a few runs, so that a pause of the machine does not count.
-const shortestRunMs = async (run: () => unknown): Promise<number> => {
-  let shortest = Number.POSITIVE_INFINITY;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const startedAt = performance.now();
-    await run();
-    shortest = Math.min(shortest, performance.now() - startedAt);
-  }
-  return shortest;
-};
-
-// Twice the text takes about twice the time when the pattern is linear, and about four times when it
-// is quadratic.
-const MAX_GROWTH_FOR_DOUBLE_TEXT = 3;
 const TIMING_TEST_TIMEOUT_MS = 120_000;
 
 describe("readCvSections removing email addresses", () => {
@@ -369,8 +356,10 @@ describe("readCvSections removing email addresses", () => {
       const half = textOf(LARGEST_TEXT_CHARACTERS / 2);
       const whole = textOf(LARGEST_TEXT_CHARACTERS);
 
-      const halfMs = await shortestRunMs(() => readCvSections(half));
-      const wholeMs = await shortestRunMs(() => readCvSections(whole));
+      const { halfMs, wholeMs } = await measureShortestReadsMs(
+        () => readCvSections(half),
+        () => readCvSections(whole),
+      );
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
     },
