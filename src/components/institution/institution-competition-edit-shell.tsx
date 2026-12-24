@@ -651,13 +651,15 @@ const ClampedSummaryText = ({ text }: { text: string }) => {
       </div>
       {isOverflowing ? (
         <Button
-          variant="outline"
+          variant="link"
           size="sm"
+          className="fold-toggle"
           aria-expanded={isExpanded}
           aria-controls={textId}
           onClick={() => setIsExpanded((expanded) => !expanded)}
         >
           {isExpanded ? "Tampilkan lebih sedikit" : "Lihat selengkapnya"}
+          <Icon name="chevron-down" size="sm" aria-hidden="true" />
         </Button>
       ) : null}
     </dd>

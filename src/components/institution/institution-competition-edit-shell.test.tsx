@@ -1851,6 +1851,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       const more = await screen.findByRole("button", { name: "Lihat selengkapnya" });
       expect(more.getAttribute("aria-expanded")).toBe("false");
+      expect(more.getAttribute("data-variant")).toBe("link");
+      expect(more.querySelector("span")?.lastElementChild?.classList.contains("ui-icon")).toBe(
+        true,
+      );
       const text = document.getElementById(more.getAttribute("aria-controls") ?? "");
       expect(text?.textContent).toBe("Baris satu\nBaris dua\nBaris tiga\nBaris empat");
       expect(text?.getAttribute("data-expanded")).toBe("false");

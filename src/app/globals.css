@@ -12696,22 +12696,20 @@ form.competition-edit-form {
   display: none;
 }
 
-.reading-fold-chevron::after {
-  content: "";
-  width: var(--space-2);
-  height: var(--space-2);
-  border-block-end: var(--border-strong) solid currentColor;
-  border-inline-end: var(--border-strong) solid currentColor;
-  transform: translateY(-25%) rotate(45deg);
-}
-
-.reading-fold[open] .reading-fold-chevron::after {
-  transform: translateY(25%) rotate(-135deg);
-}
-
 .reading-fold-chevron {
-  display: inline-flex;
+  flex: none;
   color: var(--color-ink);
+  transition: transform var(--duration-fast) ease;
+}
+
+.reading-fold[open] .reading-fold-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-fold-chevron {
+    transition: none;
+  }
 }
 
 @media (max-width: 640px) {

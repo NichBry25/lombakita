@@ -153,4 +153,17 @@ describe("what an operator can do on a blocked competition", () => {
 
     expect(screen.getByRole("button", { name: "Batalkan bukti transfer" })).toBeTruthy();
   });
+
+  it("opens the proofs with its word first and the chevron after it", () => {
+    render(
+      <UIPrimitivesProvider>
+        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[]} clearSearchHref={PATH} />
+      </UIPrimitivesProvider>,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Tutup Lomba Robotik" });
+
+    expect(toggle.firstElementChild?.textContent).toBe("Tutup");
+    expect(toggle.lastElementChild?.getAttribute("class")).toContain("ui-table-chevron");
+  });
 });

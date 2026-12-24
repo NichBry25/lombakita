@@ -60,8 +60,8 @@ export function HostTaskList({ tasks, nowIso }: { tasks: HostTask[]; nowIso: str
           aria-expanded={showsAll}
           onClick={() => setShowsAll((current) => !current)}
         >
-          <Icon name={showsAll ? "chevron-down" : "chevron-right"} size="sm" />
           <span>{showsAll ? "Tampilkan lebih sedikit" : `Tampilkan ${laterCount} lainnya`}</span>
+          <Icon name="chevron-down" size="sm" className="ui-table-chevron" />
         </button>
       ) : null}
     </section>
