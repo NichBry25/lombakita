@@ -160,7 +160,8 @@ const workerReadingSchema = () => ({
 const workerReadingInstruction = (): string =>
   `${READING_INSTRUCTION} The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
   "which only spread news of competitions: leave their names, handles and links out of every " +
-  "description, and write nothing about leaving them out.";
+  "description, and write nothing about leaving them out. " +
+  "The watermark line of reading_checks is still required when a poster image shows one of these accounts.";
 
 /**
  * The worker's request: the reading request of a person with thinking disabled, a text block whose

@@ -144,6 +144,7 @@ describe("readPromoPostInMemory", () => {
     const result = await readPromoPostInMemory(postInput(), NOW);
 
     expect(result.reading.proposal.title).toBe("Olimpiade Sains Contoh");
+    expect(result.sentSources).toEqual(["caption"]);
     expect(result.posterSent).toBe(false);
     expect(state.create).toHaveBeenCalledTimes(1);
     expect(state.create.mock.calls[0]?.[0].thinking).toEqual({ type: "disabled" });

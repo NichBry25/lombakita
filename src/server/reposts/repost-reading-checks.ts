@@ -7,6 +7,7 @@ import type {
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
+  buildProposal,
   completeDate,
   textOf,
   tidyText,
@@ -526,4 +527,18 @@ export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedR
   delete proposal.awardingDate;
   const checks = [...reading.checks, awardingOutOfOrderCheck(awardingDate)];
   return { ...reading, proposal, checks };
+};
+
+/**
+ * The checked reading of one answer of the model: its proposal, the checks on it, and the awards
+ * date put in order. The answer is never changed.
+ */
+export const checkedReadingOfAnswer = (
+  answer: unknown,
+  sentSources: readonly ReadingSource[],
+  today: CalendarMonth,
+): CheckedRepostReading => {
+  const built = buildProposal(answer, today);
+  const checked = applyRepostReadingChecks(answer, built, sentSources, today);
+  return withAwardingDateInOrder(checked);
 };

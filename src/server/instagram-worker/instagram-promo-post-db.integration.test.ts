@@ -849,6 +849,116 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("a draft takes its link, contact, city and dates from the open cabang, never from the closed one", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const closedFirst = cabangOf(suffix, {
+        competition_title: "A",
+        registration_close: closeOn(1, 12, 2026),
+        registration_link: linkOf(`a-${suffix}`),
+        guidebook_link: `https://lomba.example/panduan/a-${suffix}`,
+        contacts: [{ name: "Panitia A", phone: "0811-1111-1111", role: "Ketua" }],
+        location_type: "offline",
+        city: "Bandung",
+        registration_open: closeOn(1, 11, 2026),
+        event_start: closeOn(10, 1, 2027),
+        event_end: closeOn(31, 1, 2027),
+        result_date: closeOn(20, 2, 2027),
+      });
+      const open = cabangOf(suffix, {
+        competition_title: "B",
+        registration_link: linkOf(`b-${suffix}`),
+        guidebook_link: `https://lomba.example/panduan/b-${suffix}`,
+        contacts: [{ name: "Panitia B", phone: "0822-2222-2222", role: "Ketua" }],
+        location_type: "offline",
+        city: "Surabaya",
+        registration_open: closeOn(2, 11, 2026),
+        event_start: closeOn(15, 1, 2027),
+        event_end: closeOn(16, 1, 2027),
+        result_date: closeOn(25, 1, 2027),
+      });
+      const answer = answerOf(suffix, { cabang: [closedFirst, open] });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.registrationUrl).toBe(linkOf(`b-${suffix}`));
+      expect(row.guidebookUrl).toBe(`https://lomba.example/panduan/b-${suffix}`);
+      expect(row.location).toBe("offline");
+      expect(row.locationCity).toBe("Surabaya");
+      expect(row.registrationStartAt).toEqual(new Date("2026-11-02T00:00:00+07:00"));
+      expect(row.eventStartAt).toEqual(new Date("2027-01-15T00:00:00+07:00"));
+      expect(row.eventEndAt).toEqual(new Date("2027-01-16T23:59:00+07:00"));
+      expect(row.resultAnnouncementAt).toEqual(new Date("2027-01-25T00:00:00+07:00"));
+      expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia B"]);
+      const cabangRows = await categoryRowsOf(tx, draftId);
+      expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
+    });
+  });
+
+  it("a listing that holds the link of the closed cabang does not make the post a duplicate", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const staffId = await seedStaff(tx);
+      // A listing of another Judul, so only the registration link could tie the post to it.
+      await makePublishedListing(
+        tx,
+        staffId,
+        listingFieldsOf(suffix, {
+          title: `Lomba Lain ${suffix}`,
+          registrationUrl: linkOf(`a-${suffix}`),
+        }),
+      );
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_close: closeOn(1, 12, 2026),
+            registration_link: linkOf(`a-${suffix}`),
+          }),
+          cabangOf(suffix, { competition_title: "B", registration_link: linkOf(`b-${suffix}`) }),
+        ],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      const draftId = recordedDraftIdOf(result);
+      expect((await competitionOf(tx, draftId)).registrationUrl).toBe(linkOf(`b-${suffix}`));
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBeNull();
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
+    });
+  });
+
+  it("leaves out a cabang whose poster states a past close", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A" }),
+          cabangOf(suffix, { competition_title: "B" }),
+        ],
+        readingChecks: [
+          "differ | registration_close | A | poster: 2026-12-02 ; caption: 2026-12-20",
+        ],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      const cabangRows = await categoryRowsOf(tx, draftId);
+      expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
+      expect(row.registrationEndAt?.toISOString()).toBe("2026-12-20T16:59:00.000Z");
+      expect(notesOf(row).checks).toEqual([]);
+    });
+  });
+
   it("ends a post as school only when its one open cabang is for schools", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

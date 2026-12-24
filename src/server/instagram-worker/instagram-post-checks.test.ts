@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
   skipReasonOf,
-  withoutClosedCabang,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
@@ -181,79 +180,6 @@ describe("withPosterValuesAsDefault", () => {
     expect(withPosterValuesAsDefault(accepted).registrationUrl).toBe(
       "https://lomba.example/poster",
     );
-  });
-});
-
-describe("withoutClosedCabang", () => {
-  const threeCabang = () => [
-    cabang({ title: "A", ...closing("2026-12-02") }),
-    cabang({ title: "B", ...closing("2026-12-20") }),
-    cabang({ title: "C", registrationEnd: null }),
-  ];
-
-  it("leaves out the closed cabang and keeps an open one and one that prints no close", () => {
-    const reading = readingOf(proposalOf(threeCabang()));
-
-    const result = withoutClosedCabang(reading, NOW);
-
-    expect(result.proposal.categories?.map((entry) => entry.title)).toEqual(["B", "C"]);
-  });
-
-  it("drops the checks of a closed cabang and renumbers the others", () => {
-    const reading = readingOf(proposalOf(threeCabang()), [
-      checkOf({ cabangIndex: 0, cabangLabel: "A" }),
-      checkOf({ cabangIndex: 1, cabangLabel: "B" }),
-      checkOf({ cabangIndex: 2, cabangLabel: "C" }),
-      checkOf({ cabangIndex: null, cabangLabel: "semua" }),
-    ]);
-
-    const result = withoutClosedCabang(reading, NOW);
-
-    expect(result.checks.map((check) => check.cabangIndex)).toEqual([0, 1, null]);
-    expect(result.checks.map((check) => check.cabangLabel)).toEqual(["B", "C", "semua"]);
-  });
-
-  it("judges the close the poster states", () => {
-    const posterClose = checkOf({
-      field: "registration_close",
-      cabangIndex: 0,
-      cabangLabel: "A",
-      candidates: [
-        { source: "poster", value: "2026-12-02" },
-        { source: "caption", value: "2026-12-20" },
-      ],
-    });
-    const reading = readingOf(
-      proposalOf([
-        cabang({ title: "A", ...closing("2026-12-20") }),
-        cabang({ title: "B", ...closing("2026-12-20") }),
-      ]),
-      [posterClose],
-    );
-
-    const result = withoutClosedCabang(reading, NOW);
-
-    expect(result.proposal.categories?.map((entry) => entry.title)).toEqual(["B"]);
-    expect(result.checks).toEqual([]);
-  });
-
-  it("returns the reading unchanged when every cabang is closed, none is closed or there is none", () => {
-    const everyClosed = readingOf(
-      proposalOf([
-        cabang({ title: "A", ...closing("2026-12-01") }),
-        cabang({ title: "B", ...closing("2026-12-02") }),
-      ]),
-      [checkOf({ cabangIndex: 1, cabangLabel: "B" })],
-    );
-    const noneClosed = readingOf(proposalOf([cabang({ title: "A" }), cabang({ title: "B" })]));
-    const noCabang = readingOf({ title: "Olimpiade Sains Contoh" });
-
-    const results = [everyClosed, noneClosed, noCabang].map((reading) =>
-      withoutClosedCabang(reading, NOW),
-    );
-
-    expect(results).toEqual([everyClosed, noneClosed, noCabang]);
-    expect(skipReasonOf(results[0]?.proposal ?? {}, NOW)).toBe("closed");
   });
 });
 

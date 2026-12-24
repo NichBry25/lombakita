@@ -354,7 +354,7 @@ describe("buildWorkerReadingParams", () => {
   };
 
   const PROMO_ACCOUNT_SENTENCE =
-    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles and links out of every description, and write nothing about leaving them out.";
+    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles and links out of every description, and write nothing about leaving them out. The watermark line of reading_checks is still required when a poster image shows one of these accounts.";
 
   it("the worker request is the reading request with thinking disabled", () => {
     const workerParams = buildWorkerReadingParams(inputs);

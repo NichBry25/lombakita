@@ -38,6 +38,7 @@ import {
 } from "@/server/reposts/repost-reading-model";
 import {
   applyRepostReadingChecks,
+  checkedReadingOfAnswer,
   withAwardingDateInOrder,
   type CheckedRepostReading,
   type ReadingCheck,
@@ -316,6 +317,8 @@ export type PromoPostReadingInput = {
 export type PromoPostReading = {
   answer: unknown;
   reading: CheckedRepostReading;
+  // The sources the request carried, which the reading's checks were judged against.
+  sentSources: ReadingSource[];
   posterSent: boolean;
   // The indexes of imageBytes whose blocks were sent, in order.
   sentImageIndexes: number[];
@@ -358,17 +361,17 @@ const readPromoPost = async (
   usage.outputTokens = message.usage.output_tokens;
   const answer = readAnswerJson(message);
 
-  const today = calendarMonthInWib(now);
-  const built = buildProposal(answer, today);
   const material: ReadingMaterial = {
     documentText: "",
     website: NO_WEBSITE_PAGE,
     images: { blocks: imageBlocks, leftOutPositions: [] },
   };
-  const checked = applyRepostReadingChecks(answer, built, sentSourcesOf(caption, material), today);
+  const sentSources = sentSourcesOf(caption, material);
+  const reading = checkedReadingOfAnswer(answer, sentSources, calendarMonthInWib(now));
   return {
     answer,
-    reading: withAwardingDateInOrder(checked),
+    reading,
+    sentSources,
     posterSent: progress.posterSent,
     sentImageIndexes: capped.sentIndexes,
   };

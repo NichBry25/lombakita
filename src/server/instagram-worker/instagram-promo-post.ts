@@ -24,10 +24,10 @@ import {
   type DuplicateSubject,
 } from "@/server/instagram-worker/instagram-duplicate-check";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
+import { readingOfOpenCabang } from "@/server/instagram-worker/instagram-open-cabang";
 import {
   latestCloseOf,
   skipReasonOf,
-  withoutClosedCabang,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
@@ -52,7 +52,7 @@ import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { findRepostLinkHolderId } from "@/server/reposts/repost-link-guard";
-import type { CheckedRepostReading } from "@/server/reposts/repost-reading-checks";
+import type { CheckedRepostReading, ReadingSource } from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
 import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
 import {
@@ -106,6 +106,7 @@ type PostRun = {
 type PostReading = {
   answer: unknown;
   reading: CheckedRepostReading;
+  sentSources: ReadingSource[];
   // The downloaded images whose blocks the reading saw, in slide order.
   sentImages: DownloadedImage[];
 };
@@ -210,7 +211,8 @@ const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadS
     const read = await readPromoPostInMemory(input, now);
     run.modelCallsSent += 1;
     const sentImages = read.sentImageIndexes.flatMap((index) => images[index] ?? []);
-    return { kind: "read", value: { answer: read.answer, reading: read.reading, sentImages } };
+    const { answer, reading, sentSources } = read;
+    return { kind: "read", value: { answer, reading, sentSources, sentImages } };
   } catch (error) {
     if (error instanceof ReadingCapReached) return endAtCeiling(run);
     if (!(error instanceof RepostError)) throw error;
@@ -462,7 +464,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   const { db, now } = run.context;
   if (showsPromoWatermark(read.answer)) return finishSkipped(run, "watermark");
 
-  const reading = withoutClosedCabang(read.reading, now);
+  const reading = readingOfOpenCabang(read, now);
   const withPosterDefaults = withPosterValuesAsDefault(reading);
   const skipReason = skipReasonOf(withPosterDefaults, now);
   if (skipReason !== null) return finishSkipped(run, skipReason);

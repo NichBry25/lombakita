@@ -16,7 +16,7 @@ import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type PostSkipReason = "no_title" | "closed" | "school_only";
 
-const isClosedBefore = (category: RepostCabangInput, now: Date): boolean => {
+export const isClosedBefore = (category: RepostCabangInput, now: Date): boolean => {
   if (category.registrationEnd === null) return false;
   return closeInstantOf(category.registrationEnd).getTime() < now.getTime();
 };
@@ -116,45 +116,6 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
  */
 export const withPosterValuesAsDefault = (reading: CheckedRepostReading): RepostInput =>
   reading.checks.reduce(withPosterValueOf, { ...reading.proposal });
-
-const closedPositionsOf = (reading: CheckedRepostReading, now: Date): number[] => {
-  const cabang = withPosterValuesAsDefault(reading).categories ?? [];
-  return cabang.flatMap((category, index) => (isClosedBefore(category, now) ? [index] : []));
-};
-
-const positionAfterDrop = (position: number, closedPositions: number[]): number => {
-  const closedBefore = closedPositions.filter((closed) => closed < position);
-  return position - closedBefore.length;
-};
-
-const withRenumberedCabang = (check: ReadingCheck, closedPositions: number[]): ReadingCheck => {
-  if (check.cabangIndex === null) return check;
-  return { ...check, cabangIndex: positionAfterDrop(check.cabangIndex, closedPositions) };
-};
-
-const isAboutOpenCabang = (check: ReadingCheck, closedPositions: number[]): boolean =>
-  check.cabangIndex === null || !closedPositions.includes(check.cabangIndex);
-
-/**
- * A copy of the reading without the cabang that had closed before `now`, with each check pointing at
- * the position its cabang now has. A post whose every cabang is closed is returned whole, so that
- * skipReasonOf can call it closed.
- */
-export const withoutClosedCabang = (
-  reading: CheckedRepostReading,
-  now: Date,
-): CheckedRepostReading => {
-  const closedPositions = closedPositionsOf(reading, now);
-  const cabang = reading.proposal.categories ?? [];
-  if (closedPositions.length === 0 || closedPositions.length === cabang.length) return reading;
-  const openCabang = cabang.filter((_, index) => !closedPositions.includes(index));
-  const openChecks = reading.checks.filter((check) => isAboutOpenCabang(check, closedPositions));
-  return {
-    ...reading,
-    proposal: { ...reading.proposal, categories: openCabang },
-    checks: openChecks.map((check) => withRenumberedCabang(check, closedPositions)),
-  };
-};
 
 export const latestCloseOf = (proposal: RepostInput): Date | null =>
   latestCategoryClose(proposal.categories ?? [])?.at ?? null;
