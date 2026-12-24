@@ -13,7 +13,6 @@ import {
   FormLabel,
   FormTextarea,
   Icon,
-  IconButton,
   SideScrollRow,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -323,14 +322,15 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                 ) : null}
                 {reviewable ? (
                   <div className="proof-card-actions">
-                    <IconButton
+                    <Button
                       type="button"
-                      icon="close"
                       variant="outline"
-                      label="Tolak pembayaran"
-                      tooltip="Tolak"
+                      size="sm"
+                      aria-label="Tolak pembayaran"
                       onClick={() => openRejectForm(proof)}
-                    />
+                    >
+                      Tolak
+                    </Button>
                     <Button type="button" size="sm" onClick={() => confirmVerify(proof)}>
                       Verifikasi
                     </Button>
