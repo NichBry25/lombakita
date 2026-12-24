@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/user-profile/document-text-extraction");
 
-import { unzipSync } from "fflate";
+import { Unzip, UnzipInflate, type UnzipFile } from "fflate";
 import { getDocumentProxy } from "unpdf";
 import { detectFileFamily } from "@/server/storage/file-signature";
 import { logger } from "@/lib/logger";
@@ -13,6 +13,7 @@ const MAX_DOCUMENT_XML_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARACTERS = 100_000;
 const MIN_NON_SPACE_CHARACTERS = 40;
 const DOCX_DOCUMENT_ENTRY = "word/document.xml";
+const ZIP_PIECE_BYTES = 16 * 1024;
 const NO_TEXT = "";
 
 type PdfTextItem = { str?: string; hasEOL?: boolean };
@@ -130,15 +131,53 @@ const documentXmlToLines = (xml: string): string => {
   return lines.join("\n");
 };
 
-// The size of word/document.xml is read from the zip directory by the filter, which runs before
-// any entry is inflated, so an oversize or absent document is refused without inflating anything.
+type UnpackedEntry = {
+  pieces: Uint8Array[];
+  unpackedBytes: number;
+  isTooLarge: boolean;
+  isEnded: boolean;
+};
+
+// A declared size over the limit is refused unread. A declared size can be false or absent, so the
+// bytes are also counted as they come out, and none are kept once the count passes the limit.
+const unpackWithinLimit = (file: UnzipFile): UnpackedEntry => {
+  const declaredBytes = file.originalSize ?? 0;
+  const isTooLarge = declaredBytes > MAX_DOCUMENT_XML_BYTES;
+  const entry: UnpackedEntry = { pieces: [], unpackedBytes: 0, isTooLarge, isEnded: false };
+  if (entry.isTooLarge) return entry;
+
+  file.ondata = (error, piece, isLast) => {
+    if (error) throw error;
+    entry.unpackedBytes += piece.length;
+    entry.isTooLarge = entry.unpackedBytes > MAX_DOCUMENT_XML_BYTES;
+    if (entry.isTooLarge) return;
+    entry.pieces.push(piece);
+    entry.isEnded = isLast;
+  };
+  file.start();
+  return entry;
+};
+
+// Reads the zip from its start and unpacks only the first entry named word/document.xml, so
+// records in the zip directory that repeat the name cost no further unpacking. The file is fed in
+// small pieces, which bounds what is unpacked before the size limit is checked again. A document
+// that is absent, cut short or over the limit gives null, and a broken one throws.
 const readDocxDocumentXml = (bytes: Uint8Array): string | null => {
-  const files = unzipSync(bytes, {
-    filter: (file) =>
-      file.name === DOCX_DOCUMENT_ENTRY && file.originalSize <= MAX_DOCUMENT_XML_BYTES,
+  let documentEntry: UnpackedEntry | undefined;
+  const unzip = new Unzip((file) => {
+    if (documentEntry || file.name !== DOCX_DOCUMENT_ENTRY) return;
+    documentEntry = unpackWithinLimit(file);
   });
-  const documentXml = files[DOCX_DOCUMENT_ENTRY];
-  if (!documentXml) return null;
+  unzip.register(UnzipInflate);
+
+  const isSettled = () => documentEntry?.isEnded || documentEntry?.isTooLarge;
+  for (let start = 0; start < bytes.length && !isSettled(); start += ZIP_PIECE_BYTES) {
+    const end = start + ZIP_PIECE_BYTES;
+    unzip.push(bytes.subarray(start, end), end >= bytes.length);
+  }
+
+  if (!documentEntry?.isEnded) return null;
+  const documentXml = Buffer.concat(documentEntry.pieces);
   return new TextDecoder("utf-8").decode(documentXml);
 };
 

@@ -1,25 +1,40 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { strToU8, zipSync, type UnzipFileFilter } from "fflate";
+import { strToU8, Zip, ZipDeflate, zipSync, type UnzipFile } from "fflate";
 
-const { inflatedEntries } = vi.hoisted(() => ({ inflatedEntries: [] as string[] }));
+const { inflatedEntries, unpacked } = vi.hoisted(() => ({
+  inflatedEntries: [] as string[],
+  unpacked: { bytes: 0 },
+}));
 
-// Wraps the zip reader so each test can see which entries its filter let through to be inflated.
+// Wraps the zip reader so each test can see which entries were started and how many bytes came out.
 vi.mock("fflate", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fflate")>();
-  return {
-    ...actual,
-    unzipSync: (data: Uint8Array, options: { filter?: UnzipFileFilter } = {}) =>
-      actual.unzipSync(data, {
-        ...options,
-        filter: (file) => {
-          const accepted = options.filter ? options.filter(file) : true;
-          if (accepted) inflatedEntries.push(file.name);
-          return accepted;
-        },
-      }),
+
+  const recordStart = (file: UnzipFile) => {
+    const start = file.start;
+    file.start = () => {
+      inflatedEntries.push(file.name);
+      const readPiece = file.ondata;
+      file.ondata = (error, data, final) => {
+        unpacked.bytes += data?.length ?? 0;
+        readPiece(error, data, final);
+      };
+      start();
+    };
   };
+
+  class RecordingUnzip extends actual.Unzip {
+    constructor(onFile?: (file: UnzipFile) => void) {
+      super((file) => {
+        recordStart(file);
+        onFile?.(file);
+      });
+    }
+  }
+
+  return { ...actual, Unzip: RecordingUnzip };
 });
 
 // Delegates to the real reader unless a test queues a fake document for one call.
@@ -35,6 +50,7 @@ import { MAX_GROWTH_FOR_DOUBLE_TEXT, measureShortestReadsMs } from "@/test/growt
 
 beforeEach(() => {
   inflatedEntries.length = 0;
+  unpacked.bytes = 0;
 });
 
 afterEach(() => {
@@ -240,6 +256,152 @@ describe("the .docx text pattern on a crafted document", () => {
     async (_label, opening, filler) => {
       const half = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS / 2);
       const whole = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS);
+
+      const { halfMs, wholeMs } = await measureShortestReadsMs(
+        () => extractDocumentText(half),
+        () => extractDocumentText(whole),
+      );
+
+      expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
+      expect(inflatedEntries).toContain("word/document.xml");
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+});
+
+// A .docx whose zip directory holds the record of the document `records` times. The document
+// itself is in the file once.
+const buildDocxNamedManyTimes = (xml: string, records: number): Uint8Array => {
+  const docx = buildDocx(xml);
+  const endLength = 22;
+  const end = docx.slice(docx.length - endLength);
+  const endView = new DataView(end.buffer);
+  const directoryStart = endView.getUint32(16, true);
+  const record = docx.subarray(directoryStart, docx.length - endLength);
+  endView.setUint16(8, records, true);
+  endView.setUint16(10, records, true);
+  endView.setUint32(12, record.length * records, true);
+  const parts = [docx.subarray(0, directoryStart), ...Array(records).fill(record), end];
+  return new Uint8Array(Buffer.concat(parts));
+};
+
+// A .docx whose local header and zip directory both declare `declaredBytes` for the document.
+const buildDocxDeclaring = (xml: string, declaredBytes: number): Uint8Array => {
+  const docx = buildDocx(xml);
+  const view = new DataView(docx.buffer, docx.byteOffset, docx.byteLength);
+  const directoryStart = view.getUint32(docx.length - 6, true);
+  view.setUint32(22, declaredBytes, true);
+  view.setUint32(directoryStart + 24, declaredBytes, true);
+  return docx;
+};
+
+// A .docx written as a stream, so each entry's sizes follow its data.
+const buildDocxWithDataDescriptors = (entries: Record<string, Uint8Array>): Uint8Array => {
+  const chunks: Uint8Array[] = [];
+  const zip = new Zip((_error, chunk) => chunks.push(chunk));
+  for (const [name, content] of Object.entries(entries)) {
+    const entry = new ZipDeflate(name);
+    zip.add(entry);
+    entry.push(content, true);
+  }
+  zip.end();
+  return new Uint8Array(Buffer.concat(chunks));
+};
+
+// Paragraphs that compress poorly, so that the document spans several of the pieces it is read in.
+const variedParagraphs = (count: number): string[] =>
+  Array.from({ length: count }, (_, index) => {
+    const words = [1, 2, 3, 4].map((word) => ((index + 1) * word * 2654435761) % 4294967296);
+    return `Baris ${index} ${words.map((word) => word.toString(36)).join(" ")}`;
+  });
+
+const normalDocxEntries = (xml: string): Record<string, Uint8Array> => ({
+  "[Content_Types].xml": strToU8("<Types/>"),
+  "_rels/.rels": strToU8("<Relationships/>"),
+  "word/document.xml": strToU8(xml),
+  "word/styles.xml": strToU8("<w:styles/>"),
+});
+
+describe("the .docx zip reader", () => {
+  const PARAGRAPHS = ["PENDIDIKAN", LONG_LINE];
+  const DOCUMENT_TEXT = PARAGRAPHS.join("\n");
+
+  it("gives the text of one document and unpacks it once when the directory names it 2,000 times", async () => {
+    const docx = buildDocxNamedManyTimes(documentXml(PARAGRAPHS), 2000);
+
+    const text = await extractDocumentText(docx);
+
+    expect(text).toBe(DOCUMENT_TEXT);
+    expect(inflatedEntries).toEqual(["word/document.xml"]);
+  });
+
+  it("gives no text for a document that declares 4 KB and holds more than 5 MB", async () => {
+    const limitBytes = 5 * 1024 * 1024;
+    // DEFLATE gives at most 1,032 bytes for one byte, so this is the most one 16 KB piece holds.
+    const mostFromOnePieceBytes = 16 * 1024 * 1032;
+    const xml = documentXml(PARAGRAPHS) + " ".repeat(32 * 1024 * 1024);
+    const docx = buildDocxDeclaring(xml, 4 * 1024);
+
+    const text = await extractDocumentText(docx);
+
+    expect(text).toBe("");
+    expect(unpacked.bytes).toBeGreaterThan(limitBytes);
+    expect(unpacked.bytes).toBeLessThan(limitBytes + mostFromOnePieceBytes);
+  });
+
+  const paragraphs = variedParagraphs(2000);
+  const xml = documentXml(paragraphs);
+
+  it.each([
+    ["sizes in the local header", () => zipSync(normalDocxEntries(xml))],
+    [
+      "a data descriptor after the data",
+      () => buildDocxWithDataDescriptors(normalDocxEntries(xml)),
+    ],
+  ])("reads a normal .docx written with %s", async (_label, build) => {
+    const docx = build();
+    expect(docx.length).toBeGreaterThan(2 * 16 * 1024);
+
+    const text = await extractDocumentText(docx);
+
+    expect(text).toBe(paragraphs.join("\n"));
+  });
+
+  it("reads a document stored without compression", async () => {
+    const docx = zipSync({ "word/document.xml": [strToU8(documentXml(PARAGRAPHS)), { level: 0 }] });
+
+    expect(await extractDocumentText(docx)).toBe(DOCUMENT_TEXT);
+  });
+
+  it("reads a document that comes after 50 other entries", async () => {
+    const entries: Record<string, Uint8Array> = {};
+    for (let index = 0; index < 50; index++) {
+      entries[`word/media/${index}.bin`] = strToU8(variedParagraphs(100).join(""));
+    }
+    entries["word/document.xml"] = strToU8(documentXml(PARAGRAPHS));
+
+    expect(await extractDocumentText(zipSync(entries))).toBe(DOCUMENT_TEXT);
+  });
+
+  it.each([
+    ["sizes in the local header", (docx: Uint8Array) => docx],
+    [
+      "a data descriptor after the data",
+      () => buildDocxWithDataDescriptors({ "word/document.xml": strToU8(xml) }),
+    ],
+  ])("gives no text for a document cut short, written with %s", async (_label, rewrite) => {
+    const docx = rewrite(buildDocx(xml));
+
+    expect(await extractDocumentText(docx.subarray(0, docx.length / 2))).toBe("");
+  });
+
+  it(
+    "takes less than 3 times as long for 2,000 records of the document as for 1,000",
+    async () => {
+      const xmlToRepeat = documentXml(variedParagraphs(1000));
+      const half = buildDocxNamedManyTimes(xmlToRepeat, 1000);
+      const whole = buildDocxNamedManyTimes(xmlToRepeat, 2000);
+      expect(await extractDocumentText(whole)).not.toBe("");
 
       const { halfMs, wholeMs } = await measureShortestReadsMs(
         () => extractDocumentText(half),
