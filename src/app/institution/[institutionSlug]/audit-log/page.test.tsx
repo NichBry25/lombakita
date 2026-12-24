@@ -222,4 +222,38 @@ describe("the audit log paging", () => {
 
     expect(html).not.toContain("Baris per halaman");
   });
+
+  it("sends a page past the end to the last page with the filter and the rows kept", async () => {
+    mockListAuditLogPage.mockResolvedValue({ rows: [], total: 12 });
+
+    await expect(renderPage({ q: "rina", baris: "5", page: "9" })).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith(
+      "/institution/seed-academy/audit-log?q=rina&baris=5&page=3",
+    );
+  });
+
+  it("does not redirect the last page, nor a log with no entries", async () => {
+    mockListAuditLogPage.mockResolvedValue({
+      rows: [eventOf(10), eventOf(11)],
+      total: 12,
+    });
+    await renderPage({ baris: "5", page: "3" });
+    mockListAuditLogPage.mockResolvedValue({ rows: [], total: 0 });
+    await renderPage({ page: "4" });
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
+  it("opens page 1 for a page number of twenty digits", async () => {
+    await renderPage({ page: "12345678901234567890" });
+
+    expect(mockListAuditLogPage.mock.calls[0]?.[2]).toEqual({ limit: 50, offset: 0 });
+  });
+
+  it("keeps the rows when Bersihkan filter clears a search that matched nothing", async () => {
+    const html = await renderPage({ q: "tidak ada", baris: "10" });
+
+    expect(html).toContain('href="/institution/seed-academy/audit-log?baris=10"');
+  });
 });

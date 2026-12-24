@@ -160,7 +160,7 @@ export async function listAuditLogPage(
       .from(institutionAuditLogs)
       .leftJoin(users, eq(users.id, institutionAuditLogs.actorUserId))
       .where(where)
-      .orderBy(desc(institutionAuditLogs.createdAt))
+      .orderBy(desc(institutionAuditLogs.createdAt), asc(institutionAuditLogs.id))
       .limit(page.limit)
       .offset(page.offset),
     db

@@ -1,5 +1,6 @@
 // The audit log's search and filters, read from the address so a filtered page can be shared and
 // reloaded. A value the page cannot use is dropped, never guessed at.
+import { chosenRowsText, ROWS_KEY } from "@/lib/pagination/page-size";
 
 export type AuditLogFilters = {
   q: string;
@@ -7,6 +8,8 @@ export type AuditLogFilters = {
   actor: string;
   from: string;
   to: string;
+  // The rows a page shows, "" when the address names none. A filter change keeps it.
+  rows: string;
 };
 
 export const NO_AUDIT_LOG_FILTERS: AuditLogFilters = {
@@ -15,6 +18,7 @@ export const NO_AUDIT_LOG_FILTERS: AuditLogFilters = {
   actor: "",
   from: "",
   to: "",
+  rows: "",
 };
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -35,11 +39,18 @@ export function readAuditLogFilters(params: RawParams): AuditLogFilters {
     actor: firstValue(params.aktor),
     from: dayOrEmpty(firstValue(params.dari)),
     to: dayOrEmpty(firstValue(params.sampai)),
+    rows: chosenRowsText(params[ROWS_KEY]),
   };
 }
 
 export const hasAuditLogFilters = (filters: AuditLogFilters): boolean =>
-  Object.values(filters).some((value) => value !== "");
+  [filters.q, filters.event, filters.actor, filters.from, filters.to].some((value) => value !== "");
+
+/** No filter set, and the rows the reader chose kept. */
+export const withoutAuditLogFilters = (filters: AuditLogFilters): AuditLogFilters => ({
+  ...NO_AUDIT_LOG_FILTERS,
+  rows: filters.rows,
+});
 
 /** The address of a page of the log under these filters. Page 1 is left out of the address. */
 export function auditLogHref(path: string, filters: AuditLogFilters, page = 1): string {
@@ -49,6 +60,7 @@ export function auditLogHref(path: string, filters: AuditLogFilters, page = 1): 
   if (filters.actor) params.set("aktor", filters.actor);
   if (filters.from) params.set("dari", filters.from);
   if (filters.to) params.set("sampai", filters.to);
+  if (filters.rows) params.set(ROWS_KEY, filters.rows);
   if (page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `${path}?${query}` : path;

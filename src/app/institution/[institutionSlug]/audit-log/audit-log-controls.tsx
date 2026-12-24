@@ -11,9 +11,9 @@ import {
   type SelectFieldOption,
 } from "@/components/ui";
 import {
-  NO_AUDIT_LOG_FILTERS,
   auditLogHref,
   hasAuditLogFilters,
+  withoutAuditLogFilters,
   type AuditLogFilters,
 } from "./audit-log-filters";
 
@@ -75,7 +75,7 @@ export function AuditLogControls({
 
   const clearAll = () => {
     setTyped("");
-    startLoading(() => router.push(auditLogHref(path, NO_AUDIT_LOG_FILTERS)));
+    startLoading(() => router.push(auditLogHref(path, withoutAuditLogFilters(filters))));
   };
 
   return (

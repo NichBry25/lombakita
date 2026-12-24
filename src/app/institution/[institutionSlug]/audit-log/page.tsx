@@ -24,7 +24,9 @@ import {
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
-import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
+import { parsePageParam } from "@/lib/pagination/page-param";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import { auditEventDataEntries, auditEventName, auditEventSummary } from "./audit-event-display";
 import { AuditActorFilter, AuditTimeFilter } from "./audit-log-column-filters";
 import { AuditLogControls } from "./audit-log-controls";
@@ -32,9 +34,9 @@ import {
   auditLogHref,
   endOfWibDayExclusive,
   hasAuditLogFilters,
-  NO_AUDIT_LOG_FILTERS,
   readAuditLogFilters,
   startOfWibDay,
+  withoutAuditLogFilters,
   type AuditLogFilters,
 } from "./audit-log-filters";
 
@@ -75,8 +77,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     throw e;
   }
 
-  const rawPage = parseInt(Array.isArray(sp.page) ? (sp.page[0] ?? "1") : (sp.page ?? "1"), 10);
-  const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const page = parsePageParam(sp[PAGE_KEY]) ?? 1;
   const limit = pageSizeOf(sp[ROWS_KEY], AUDIT_LOG_PAGE_SIZE);
   const offset = (page - 1) * limit;
 
@@ -92,6 +93,13 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     { limit, offset },
     db,
   );
+
+  const pagingAddress: PagingAddress = {
+    path,
+    kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
+    defaultPageSize: AUDIT_LOG_PAGE_SIZE,
+  };
+  redirectPastLastPage(pagingAddress, { page, total, pageSize: limit });
 
   const eventOptions = choices.eventTypes
     .map((action) => ({ value: action, label: auditEventName(action) }))
@@ -144,7 +152,10 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
           }
           action={
             isFiltered
-              ? { label: "Bersihkan filter", href: auditLogHref(path, NO_AUDIT_LOG_FILTERS) }
+              ? {
+                  label: "Bersihkan filter",
+                  href: auditLogHref(path, withoutAuditLogFilters(filters)),
+                }
               : undefined
           }
         />
@@ -176,11 +187,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
         page={page}
         totalPages={totalPages}
         pageSize={limit}
-        address={{
-          path,
-          kept: keptAddressValues(sp, [PAGE_KEY, ROWS_KEY]),
-          defaultPageSize: AUDIT_LOG_PAGE_SIZE,
-        }}
+        address={pagingAddress}
       />
     </main>
   );
