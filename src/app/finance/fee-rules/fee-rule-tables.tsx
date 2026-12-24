@@ -345,6 +345,7 @@ export function FeeRuleTables({
             label="Aturan aktif"
             columns={RULE_COLUMNS}
             rows={activePaging.pageRows}
+            stacked
             footer={
               <TablePagingFooter label="Halaman aturan aktif" {...activePaging.pagingProps} />
             }
@@ -371,6 +372,7 @@ export function FeeRuleTables({
             label="Aturan tersimpan"
             columns={RULE_COLUMNS}
             rows={savedPaging.pageRows}
+            stacked
             footer={
               <TablePagingFooter label="Halaman aturan tersimpan" {...savedPaging.pagingProps} />
             }

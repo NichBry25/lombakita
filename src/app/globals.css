@@ -1857,6 +1857,13 @@ a.status-badge::after {
   background: var(--color-surface);
 }
 
+.ui-table-frame[data-flat="true"] {
+  overflow: visible;
+  border: 0;
+  border-radius: var(--space-0);
+  background: transparent;
+}
+
 .ui-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -2275,6 +2282,10 @@ a.ui-table-link,
 
   .ui-table-frame[data-stacked="true"]::after {
     display: none;
+  }
+
+  .ui-table-frame[data-stacked="true"] .ui-table-footer {
+    border-block-start-color: transparent;
   }
 
   .ui-table-frame[data-stacked="true"] .ui-table-scroll {

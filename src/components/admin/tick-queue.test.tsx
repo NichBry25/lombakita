@@ -764,6 +764,17 @@ describe("the review of a request", () => {
       request.method === "GET" ? jsonResponse(detailOf(documents)) : decision.clone();
   };
 
+  it("builds the documents table as stacked, so it becomes cards on a phone", async () => {
+    await showQueue(queueOf({ requests: [requestFixture({ requestedPath: "documents" })] }));
+    answerReview([{ id: "doc_1", originalFileName: "akta.pdf" }], jsonResponse({}));
+
+    const dialog = await openReview();
+
+    const region = within(dialog).getByRole("region", { name: "Dokumen" });
+    expect(region.closest(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
+    expect(region.querySelector('td[data-kind="name"]')?.getAttribute("data-label")).toBe("Tipe");
+  });
+
   it("opens the review of a request and sends the decision with the notes", async () => {
     await showQueue(queueOf({ requests: [requestFixture({ requestedPath: "documents" })] }));
     answerReview(

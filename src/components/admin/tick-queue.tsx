@@ -303,7 +303,7 @@ function ReviewPanelBody({
       {detail.documents.length > 0 && (
         <div className="stack-sm">
           <FormLabelText as="p">Dokumen</FormLabelText>
-          <Table label="Dokumen" columns={DOCUMENT_COLUMNS} rows={documentRows} />
+          <Table label="Dokumen" columns={DOCUMENT_COLUMNS} rows={documentRows} stacked />
         </div>
       )}
 

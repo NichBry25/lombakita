@@ -198,7 +198,7 @@ const actorLabelOf = (entry: AuditEntry): string => {
 };
 
 const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
-  { key: "from", header: "Dari", kind: "text" },
+  { key: "from", header: "Dari", kind: "name" },
   { key: "to", header: "Ke", kind: "text" },
   { key: "reason", header: "Alasan", kind: "wrap" },
   { key: "actor", header: "Aktor", kind: "text" },
@@ -231,6 +231,7 @@ function StatusHistory({
   return (
     <Table
       flat
+      stacked
       label={`Riwayat status ${institutionName}`}
       columns={STATUS_HISTORY_COLUMNS}
       rows={historyRows}

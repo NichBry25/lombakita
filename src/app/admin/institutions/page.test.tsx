@@ -224,6 +224,33 @@ describe("the table", () => {
     expect(actors).toEqual(["Rina Staf", "Sistem", "seed_ops"]);
   });
 
+  it("builds the log of an institution as stacked, with its first column as the name", async () => {
+    await showPage([rowFixture()]);
+    answerIdentity = () =>
+      jsonResponse({
+        entries: [
+          {
+            id: "audit_1",
+            fromStatus: "pending_verification",
+            toStatus: "verified",
+            reason: null,
+            createdAt: "2026-11-02T03:00:00.000Z",
+            actorUserId: null,
+            actorName: null,
+            actorUsername: null,
+          },
+        ],
+      });
+
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Lihat log" }));
+
+    const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
+    const frame = history.closest(".ui-table-frame");
+    expect(frame?.getAttribute("data-stacked")).toBe("true");
+    expect(frame?.getAttribute("data-flat")).toBe("true");
+    expect(history.querySelector('td[data-kind="name"]')?.getAttribute("data-label")).toBe("Dari");
+  });
+
   it("opens and closes the log from the menu", async () => {
     await showPage([rowFixture()]);
     answerIdentity = () =>

@@ -98,6 +98,20 @@ const savedTable = () =>
     ).getByRole("table"),
   );
 
+describe("the fee rule tables on a phone", () => {
+  it("builds the active table and the saved table as stacked, each with its scope as the name", () => {
+    mount();
+
+    for (const name of ["Aturan aktif", "Aturan tersimpan"]) {
+      const region = screen.getAllByRole("region", { name }).at(-1) as HTMLElement;
+      expect(region.closest(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
+      expect(region.querySelector('td[data-kind="name"]')?.getAttribute("data-label")).toBe(
+        "Cakupan",
+      );
+    }
+  });
+});
+
 describe("the zone of this file", () => {
   it("runs in a zone that is not WIB", () => {
     expect(new Date("2027-01-03T15:00").toISOString()).toBe("2027-01-03T20:00:00.000Z");

@@ -145,3 +145,22 @@ describe("a pinned table cell that holds an open menu", () => {
     expect(declarationOf(body ?? "", "z-index")).toBe("var(--z-dropdown)");
   });
 });
+
+describe("the footer line of a table that became cards", () => {
+  it("turns transparent below 760 px and keeps its width", () => {
+    const [body] = bodiesOf('.ui-table-frame[data-stacked="true"] .ui-table-footer', [
+      "@media (max-width: 760px)",
+    ]);
+
+    expect(declarationOf(body ?? "", "border-block-start-color")).toBe("transparent");
+    expect(body ?? "").not.toContain("border-block-start-width");
+    expect(body ?? "").not.toContain("border-block-start:");
+  });
+
+  it("a flat stacked table draws no frame of its own", () => {
+    const [body] = bodiesOf('.ui-table-frame[data-flat="true"]', []);
+
+    expect(declarationOf(body ?? "", "border")).toBe("0");
+    expect(declarationOf(body ?? "", "background")).toBe("transparent");
+  });
+});
