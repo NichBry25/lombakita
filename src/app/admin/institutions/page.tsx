@@ -523,11 +523,19 @@ export default function AdminInstitutionsPage() {
     setPage(1);
   };
 
+  // Reads can answer in any order, so only the newest read may set the rows, the total, the waiting
+  // state and a message.
+  const newestReadId = useRef(0);
+
   const fetchInstitutions = useCallback(async () => {
+    newestReadId.current += 1;
+    const readId = newestReadId.current;
+    const isNewestRead = () => readId === newestReadId.current;
     setLoading(true);
     try {
       const params = listParamsOf(page, pageSize, statusFilter, sort, search);
       const res = await fetch(`/api/admin/institutions?${params}`);
+      if (!isNewestRead()) return;
       if (res.status === 403) {
         addToast({
           type: "error",
@@ -540,12 +548,15 @@ export default function AdminInstitutionsPage() {
         return;
       }
       const data: ListResponse = await res.json();
+      if (!isNewestRead()) return;
       setRows(data.institutions.map((r) => ({ ...r, auditExpanded: false })));
       setTotal(data.total);
     } catch {
-      addToast({ type: "error", message: "Terjadi kesalahan saat memuat data." });
+      if (isNewestRead()) {
+        addToast({ type: "error", message: "Terjadi kesalahan saat memuat data." });
+      }
     } finally {
-      setLoading(false);
+      if (isNewestRead()) setLoading(false);
     }
   }, [page, pageSize, statusFilter, sort, search, addToast]);
 
@@ -713,6 +724,10 @@ export default function AdminInstitutionsPage() {
   const institutionRows = rows.map(buildInstitutionRow);
 
   const searchedFor = searchedForText(search);
+  // An answered page with no rows although the total is above 0 lies past the last page. The hook
+  // steps back from it and a new read follows, so no empty state is drawn from it.
+  const isSteppingBackFromEmptyPage = !loading && rows.length === 0 && total > 0;
+  const isWaiting = loading || isSteppingBackFromEmptyPage;
 
   return (
     <main className="page-shell app-page admin-page">
@@ -775,7 +790,7 @@ export default function AdminInstitutionsPage() {
         </div>
       </div>
 
-      {loading && (
+      {isWaiting && (
         <div className="content-section stack-sm" aria-label="Memuat institusi">
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -783,7 +798,7 @@ export default function AdminInstitutionsPage() {
         </div>
       )}
 
-      {searchedFor === null || loading ? null : (
+      {searchedFor === null || isWaiting ? null : (
         <p className="search-result-line" role="status">
           {`${total} institusi untuk “${searchedFor}”`}
           <Button variant="link" size="sm" onClick={showAllInstitutions}>
@@ -792,7 +807,7 @@ export default function AdminInstitutionsPage() {
         </p>
       )}
 
-      {!loading && rows.length === 0 && statusFilter === "" && searchedFor === null && (
+      {!isWaiting && rows.length === 0 && statusFilter === "" && searchedFor === null && (
         <EmptyState
           kind="nothing-yet"
           title="Belum ada institusi"
@@ -800,7 +815,7 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!loading && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
+      {!isWaiting && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
         <EmptyState
           kind="no-match"
           title="Belum ada institusi yang cocok"
@@ -815,7 +830,7 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!loading && rows.length > 0 && (
+      {!isWaiting && rows.length > 0 && (
         <Table label="Institusi" columns={INSTITUTION_COLUMNS} rows={institutionRows} stacked />
       )}
 

@@ -5,7 +5,7 @@
 // the shapes their route tests pin.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
@@ -721,13 +721,45 @@ describe("the pages of the list", () => {
   });
 
   describe("while a page is being read", () => {
+    const holdPages = (pages: string[]): ((page: string) => void) => {
+      const releases = new Map<string, () => void>();
+      const held = new Map<string, Promise<void>>();
+      for (const page of pages) {
+        held.set(page, new Promise<void>((resolve) => releases.set(page, resolve)));
+      }
+      waitBeforeListAnswer = (url) => held.get(pageOf(url) ?? "");
+      return (page) => releases.get(page)?.();
+    };
+
     const heldPage = (page: string) => {
-      let release: () => void = () => {};
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
+      const release = holdPages([page]);
+      return () => release(page);
+    };
+
+    const settleLateAnswers = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
       });
-      waitBeforeListAnswer = (url) => (pageOf(url) === page ? released : undefined);
-      return release;
+
+    const rowNamed = (page: string): string => `Lembaga halaman ${page}`;
+
+    const answerWithOneRowOfEachPage = () => {
+      answerList = (url) => {
+        const page = pageOf(url) ?? "1";
+        const row = { ...rowFixture({ id: `inst_pg${page}`, slug: `hal-${page}` }) };
+        return {
+          institutions: [{ ...row, displayName: rowNamed(page) }],
+          total: 60,
+          page: Number(page),
+        };
+      };
+    };
+
+    const pressNextTwice = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+      await waitFor(() => expect(readPages()).toEqual(["1", "2"]));
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+      await waitFor(() => expect(readPages()).toEqual(["1", "2", "3"]));
     };
 
     const readPages = (): (string | null)[] =>
@@ -782,6 +814,73 @@ describe("the pages of the list", () => {
       release();
       await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
       expect(await screen.findByText("1–20 dari 20")).toBeTruthy();
+    });
+
+    it("never draws an empty state on the step back from an empty page", async () => {
+      let lastRowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      let drewEmptyState = false;
+      const observer = new MutationObserver(() => {
+        if (screen.queryByText(/^Belum ada institusi/)) drewEmptyState = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const release = heldPage("1");
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+        await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
+        expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+        expect(screen.queryByText(/^Belum ada institusi/)).toBeNull();
+        release();
+        expect(await screen.findByText("Satu 0")).toBeTruthy();
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(drewEmptyState).toBe(false);
+    });
+
+    it("shows the rows of page 3 under page 3 when the answer of page 2 comes after it", async () => {
+      answerWithOneRowOfEachPage();
+      await showPage([]);
+      const release = holdPages(["2"]);
+
+      await pressNextTwice();
+      expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
+      release("2");
+      await settleLateAnswers();
+
+      expect(screen.getByText(rowNamed("3"))).toBeTruthy();
+      expect(screen.queryByText(rowNamed("2"))).toBeNull();
+      expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+    });
+
+    it("keeps the waiting state until the newest read answers, whatever an older read has answered", async () => {
+      answerWithOneRowOfEachPage();
+      await showPage([]);
+      const release = holdPages(["2", "3"]);
+
+      await pressNextTwice();
+      release("2");
+      await settleLateAnswers();
+
+      expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+      expect(screen.queryByText(rowNamed("2"))).toBeNull();
+      expect(screen.queryByText(rowNamed("3"))).toBeNull();
+
+      release("3");
+
+      expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+      expect(screen.queryByText(rowNamed("2"))).toBeNull();
     });
   });
 });
