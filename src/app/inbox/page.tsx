@@ -97,7 +97,7 @@ export default async function InboxPage() {
   );
 }
 
-// "27 Sep" large, with "2026 pukul 19.03" under it, and an optional caption above.
+// "27 Sep" large, with "2026, 19.03" under it, and an optional caption above.
 function InboxDate({
   value,
   caption,
@@ -122,7 +122,8 @@ function InboxDate({
         <LocalDate value={value} format="dayMonthShortNumeric" />
       </span>
       <span className="inbox-row-year">
-        <LocalDate value={value} format="yearOnly" /> <LocalDate value={value} format="timeOfDay" />
+        <LocalDate value={value} format="yearOnly" />,{" "}
+        <LocalDate value={value} format="clockTime" />
       </span>
     </div>
   );

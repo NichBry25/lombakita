@@ -87,13 +87,19 @@ describe("the inbox page", () => {
         "Undangan ini berlaku sampai pendaftaran ditutup.",
       ),
       showsCloseDay: markup.includes(formatWib(CLOSE, "dayMonthShortNumeric")),
-      showsCloseTime: markup.includes(formatWib(CLOSE, "timeOfDay")),
+      showsCloseTime: markup.includes(formatWib(CLOSE, "clockTime")),
+      writesTimeAfterYearWithComma: markup
+        .replace(/<[^>]+>/g, "")
+        .includes(`${formatWib(CLOSE, "yearOnly")}, ${formatWib(CLOSE, "clockTime")}`),
+      writesNoPukul: markup.includes("pukul"),
       saysExpiry: markup.includes("Kedaluwarsa"),
     }).toEqual({
       saysOpenUntil: true,
       hintSaysRegistrationCloses: true,
       showsCloseDay: true,
       showsCloseTime: true,
+      writesTimeAfterYearWithComma: true,
+      writesNoPukul: false,
       saysExpiry: false,
     });
   });

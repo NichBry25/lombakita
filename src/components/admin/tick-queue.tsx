@@ -438,7 +438,7 @@ function LastLeftVerified({ entry }: { entry: NonNullable<TickRequestItem["lastL
     { label: "Ke", value: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.toStatus] },
     ...(entry.reason === null ? [] : [{ label: "Alasan", value: entry.reason }]),
     ...(entry.actorUserId === null ? [] : [{ label: "Aktor", value: entry.actorUserId }]),
-    { label: "Waktu", value: <LocalDate value={entry.createdAt} format="shortDateTime" /> },
+    { label: "Waktu", value: <LocalDate value={entry.createdAt} format="shortDateTimeAt" /> },
   ];
   return (
     <div className="stack-xs">
