@@ -210,33 +210,6 @@ describe.skipIf(skipWithoutDatabase)("importCvSections", () => {
     });
   });
 
-  it("deletes the stored file of a replaced certification and swallows a failed delete", async () => {
-    await inRollback(async (tx) => {
-      const userId = await createAccount(tx);
-      await tx.insert(schema.profileCertifications).values({
-        userId,
-        name: "Sertifikat Lama",
-        issuer: "Lembaga",
-        fileR2Key: `profile-certifications/${userId}/old/file`,
-        fileName: "lama.pdf",
-      });
-      deleteObject.mockRejectedValue(new Error("R2 down"));
-
-      await importCvSections(
-        userId,
-        { certifications: [{ name: "AWS", issuer: "Amazon", issueDate: "2023-03-01" }] },
-        tx,
-      );
-
-      expect(deleteObject).toHaveBeenCalledWith(`profile-certifications/${userId}/old/file`);
-      const names = await tx
-        .select({ name: schema.profileCertifications.name })
-        .from(schema.profileCertifications)
-        .where(eq(schema.profileCertifications.userId, userId));
-      expect(names).toEqual([{ name: "AWS" }]);
-    });
-  });
-
   it("an import keeps matching skills with their position, links and casing", async () => {
     await inRollback(async (tx) => {
       const userId = await createAccount(tx);
@@ -309,6 +282,259 @@ describe.skipIf(skipWithoutDatabase)("importCvSections", () => {
       const { skills } = await getProfileCollections(userId, tx);
       expect(links).toEqual([]);
       expect(skills).toEqual([{ id: skill.id, name: "SQL", position: 1, links: [] }]);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("importCvSections and stored certifications", () => {
+  type StoredCertification = typeof schema.profileCertifications.$inferInsert;
+
+  const certificationWithFile = (
+    userId: string,
+    name: string,
+    overrides: Partial<StoredCertification> = {},
+  ): StoredCertification => ({
+    userId,
+    name,
+    fileR2Key: `profile-certifications/${userId}/${name}/file`,
+    fileName: `${name}.pdf`,
+    fileSizeBytes: 2048,
+    fileMimeType: PDF_MIME_TYPE,
+    ...overrides,
+  });
+
+  const numberedCertificationsWithFile = (userId: string, count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      certificationWithFile(userId, `Sertifikat ${index + 1}`),
+    );
+
+  const storedCertificationsOf = async (tx: Database, userId: string) => {
+    const rows = await tx
+      .select()
+      .from(schema.profileCertifications)
+      .where(eq(schema.profileCertifications.userId, userId));
+    return rows.sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  const storedNamesOf = async (tx: Database, userId: string) => {
+    const rows = await storedCertificationsOf(tx, userId);
+    return rows.map((row) => row.name);
+  };
+
+  it("keeps a certification with a file, its file and its skill links", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      const skill = await addSkill(userId, { name: "SQL" }, tx);
+      await tx.insert(schema.profileCertifications).values(certificationWithFile(userId, "Lama"));
+      const [before] = await storedCertificationsOf(tx, userId);
+      await linkSkillToItem(
+        userId,
+        { skillId: skill.id, kind: "certification", itemId: before!.id },
+        tx,
+      );
+
+      await importCvSections(userId, { certifications: [{ name: "AWS" }] }, tx);
+
+      const stored = await storedCertificationsOf(tx, userId);
+      expect(stored.map((row) => row.name)).toEqual(["AWS", "Lama"]);
+      expect(stored[1]).toEqual(before);
+      const { skills } = await getProfileCollections(userId, tx);
+      expect(skills[0]?.links).toEqual([{ id: before!.id, kind: "certification", title: "Lama" }]);
+    });
+  });
+
+  it("replaces a certification without a file", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx.insert(schema.profileCertifications).values({ userId, name: "Tanpa Berkas" });
+
+      await importCvSections(userId, { certifications: [{ name: "AWS" }] }, tx);
+
+      expect(await storedNamesOf(tx, userId)).toEqual(["AWS"]);
+    });
+  });
+
+  it("does not add a certification that matches a kept one", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx.insert(schema.profileCertifications).values([
+        certificationWithFile(userId, "TOEFL", {
+          issuer: "ETS",
+          issueDate: new Date("2023-03-01T00:00:00.000Z"),
+        }),
+        certificationWithFile(userId, "Ijazah Kursus"),
+      ]);
+
+      await importCvSections(
+        userId,
+        {
+          certifications: [
+            { name: "  toefl ", issuer: "ETS", issueDate: "2023-03-01" },
+            { name: "ijazah kursus", issuer: "Lembaga Bahasa", issueDate: "2020-01-01" },
+            { name: "AWS" },
+          ],
+        },
+        tx,
+      );
+
+      expect(await storedNamesOf(tx, userId)).toEqual(["AWS", "Ijazah Kursus", "TOEFL"]);
+    });
+  });
+
+  it("adds a certification of the same name from another issuer", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx
+        .insert(schema.profileCertifications)
+        .values(certificationWithFile(userId, "TOEFL", { issuer: "ETS" }));
+
+      await importCvSections(
+        userId,
+        { certifications: [{ name: "TOEFL", issuer: "Lembaga Lain" }] },
+        tx,
+      );
+
+      expect(await storedNamesOf(tx, userId)).toEqual(["TOEFL", "TOEFL"]);
+    });
+  });
+
+  it("adds a certification of the same name with another issue date", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx.insert(schema.profileCertifications).values(
+        certificationWithFile(userId, "TOEFL", {
+          issueDate: new Date("2021-05-01T00:00:00.000Z"),
+        }),
+      );
+
+      await importCvSections(
+        userId,
+        { certifications: [{ name: "TOEFL", issueDate: "2024-05-01" }] },
+        tx,
+      );
+
+      const stored = await storedCertificationsOf(tx, userId);
+      expect(stored.map((row) => row.issueDate?.toISOString().slice(0, 10)).sort()).toEqual([
+        "2021-05-01",
+        "2024-05-01",
+      ]);
+    });
+  });
+
+  it("lets one kept certification match only one of the CV", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx.insert(schema.profileCertifications).values(certificationWithFile(userId, "TOEFL"));
+
+      await importCvSections(
+        userId,
+        { certifications: [{ name: "TOEFL" }, { name: "TOEFL" }] },
+        tx,
+      );
+
+      expect(await storedNamesOf(tx, userId)).toEqual(["TOEFL", "TOEFL"]);
+    });
+  });
+
+  it("saves the bio and the experiences when the only certification matches a kept one", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await seedProfile(tx, userId);
+      await tx.insert(schema.profileCertifications).values(certificationWithFile(userId, "TOEFL"));
+
+      await importCvSections(
+        userId,
+        {
+          bio: "Bio dari CV",
+          experiences: [experiencePayload()],
+          certifications: [{ name: "TOEFL" }],
+        },
+        tx,
+      );
+
+      const collections = await readCollections(tx, userId);
+      expect(collections.bio).toBe("Bio dari CV");
+      expect(collections.experiences).toEqual(["Backend Engineer"]);
+      expect(await storedNamesOf(tx, userId)).toEqual(["TOEFL"]);
+    });
+  });
+
+  it("saves the rest of an import that adds nothing to a full list", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx
+        .insert(schema.profileCertifications)
+        .values(numberedCertificationsWithFile(userId, 50));
+
+      await importCvSections(
+        userId,
+        { bio: "Bio dari CV", certifications: [{ name: "Sertifikat 1" }] },
+        tx,
+      );
+
+      expect((await readCollections(tx, userId)).bio).toBe("Bio dari CV");
+      expect(await storedCertificationsOf(tx, userId)).toHaveLength(50);
+    });
+  });
+
+  it("refuses the whole import past 50 and saves nothing", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await seedProfile(tx, userId);
+      await tx
+        .insert(schema.profileCertifications)
+        .values([...numberedCertificationsWithFile(userId, 49), { userId, name: "Tanpa Berkas" }]);
+      const collectionsBefore = await readCollections(tx, userId);
+      const certificationsBefore = await storedCertificationsOf(tx, userId);
+
+      const refusal = await importCvSections(
+        userId,
+        {
+          bio: "Bio dari CV",
+          experiences: [experiencePayload()],
+          certifications: [{ name: "AWS" }, { name: "Azure" }],
+        },
+        tx,
+      ).catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(ProfileCollectionError);
+      expect((refusal as ProfileCollectionError).code).toBe("profile_collection_limit_reached");
+      expect(await readCollections(tx, userId)).toEqual(collectionsBefore);
+      expect(await storedCertificationsOf(tx, userId)).toEqual(certificationsBefore);
+    });
+  });
+
+  it("neither touches nor counts a second account's same-named certificate", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      const otherUserId = await createAccount(tx);
+      await tx
+        .insert(schema.profileCertifications)
+        .values(numberedCertificationsWithFile(userId, 49));
+      await tx
+        .insert(schema.profileCertifications)
+        .values([certificationWithFile(otherUserId, "AWS"), { userId: otherUserId, name: "AWS" }]);
+      const otherBefore = await storedCertificationsOf(tx, otherUserId);
+
+      await importCvSections(userId, { certifications: [{ name: "AWS" }] }, tx);
+
+      expect(await storedNamesOf(tx, userId)).toContain("AWS");
+      expect(await storedCertificationsOf(tx, userId)).toHaveLength(50);
+      expect(await storedCertificationsOf(tx, otherUserId)).toEqual(otherBefore);
+    });
+  });
+
+  it("deletes no stored file", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx
+        .insert(schema.profileCertifications)
+        .values([certificationWithFile(userId, "Lama"), { userId, name: "Tanpa Berkas" }]);
+      deleteObject.mockClear();
+
+      await importCvSections(userId, { certifications: [{ name: "AWS" }] }, tx);
+
+      expect(deleteObject).not.toHaveBeenCalled();
     });
   });
 });

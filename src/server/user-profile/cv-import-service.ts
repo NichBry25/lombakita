@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/user-profile/cv-import-service");
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   profileCertifications,
@@ -12,8 +12,7 @@ import {
   profileSocialLinks,
   userProfiles,
 } from "@/server/db/schema";
-import { deleteObject, isR2Available, readObjectHead } from "@/server/storage/r2.client";
-import { logger } from "@/lib/logger";
+import { readObjectHead } from "@/server/storage/r2.client";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
 import { readCvSections, type CvProposal } from "@/server/user-profile/cv-reader-core";
 import {
@@ -189,15 +188,73 @@ const keepMatchingSkillsAndAddTheRest = async (
   }
 };
 
-// Replaces each present section inside the caller's transaction. Returns the keys of the stored
-// files that the replaced certifications held, to be deleted after the commit.
+type CertificationIdentity = Pick<CertificationInput, "name" | "issuer" | "issueDate">;
+
+const comparableText = (text: string | null): string => text?.trim().toLowerCase() ?? "";
+
+// The same name, and no issuer or issue date that tells the two apart. An empty one tells nothing.
+const isSameCertification = (
+  kept: CertificationIdentity,
+  fromCv: CertificationIdentity,
+): boolean => {
+  if (comparableText(kept.name) !== comparableText(fromCv.name)) return false;
+  const keptIssuer = comparableText(kept.issuer);
+  const cvIssuer = comparableText(fromCv.issuer);
+  if (keptIssuer !== "" && cvIssuer !== "" && keptIssuer !== cvIssuer) return false;
+  if (kept.issueDate === null || fromCv.issueDate === null) return true;
+  return kept.issueDate.getTime() === fromCv.issueDate.getTime();
+};
+
+// Each kept certification stands for at most one of the CV.
+const certificationsNotAlreadyKept = (
+  kept: CertificationIdentity[],
+  fromCv: CertificationInput[],
+): CertificationInput[] => {
+  const unmatched = [...kept];
+  return fromCv.filter((certification) => {
+    const match = unmatched.findIndex((held) => isSameCertification(held, certification));
+    if (match === -1) return true;
+    unmatched.splice(match, 1);
+    return false;
+  });
+};
+
+// A certification that holds an uploaded file is never changed or deleted. The others are deleted,
+// then those of the CV that no kept one stands for are added. The delete comes first, so the read
+// after it is the list that stays.
+const replaceCertificationsWithoutFile = async (
+  tx: Transaction,
+  userId: string,
+  certifications: CertificationInput[],
+): Promise<void> => {
+  await tx
+    .delete(profileCertifications)
+    .where(and(eq(profileCertifications.userId, userId), isNull(profileCertifications.fileR2Key)));
+  const kept = await tx
+    .select({
+      name: profileCertifications.name,
+      issuer: profileCertifications.issuer,
+      issueDate: profileCertifications.issueDate,
+    })
+    .from(profileCertifications)
+    .where(eq(profileCertifications.userId, userId));
+  const added = certificationsNotAlreadyKept(kept, certifications);
+  if (added.length === 0) return;
+  if (kept.length + added.length > MAX_ENTRIES_PER_COLLECTION) {
+    throw new ProfileCollectionError(
+      "profile_collection_limit_reached",
+      `You can add at most ${MAX_ENTRIES_PER_COLLECTION} entries to this section`,
+    );
+  }
+  await tx.insert(profileCertifications).values(added.map((input) => ({ userId, ...input })));
+};
+
+// Replaces each present section inside the caller's transaction.
 const replaceSections = async (
   tx: Transaction,
   userId: string,
   sections: ParsedImport,
-): Promise<string[]> => {
-  let removedCertificationFileKeys: string[] = [];
-
+): Promise<void> => {
   if (sections.experiences) {
     await tx.delete(profileExperiences).where(eq(profileExperiences.userId, userId));
     await tx
@@ -214,15 +271,7 @@ const replaceSections = async (
     await keepMatchingSkillsAndAddTheRest(tx, userId, sections.skills);
   }
   if (sections.certifications) {
-    const held = await tx
-      .select({ fileKey: profileCertifications.fileR2Key })
-      .from(profileCertifications)
-      .where(eq(profileCertifications.userId, userId));
-    removedCertificationFileKeys = held.flatMap((row) => (row.fileKey ? [row.fileKey] : []));
-    await tx.delete(profileCertifications).where(eq(profileCertifications.userId, userId));
-    await tx
-      .insert(profileCertifications)
-      .values(sections.certifications.map((input) => ({ userId, ...input })));
+    await replaceCertificationsWithoutFile(tx, userId, sections.certifications);
   }
   if (sections.socialLinks) {
     await tx.delete(profileSocialLinks).where(eq(profileSocialLinks.userId, userId));
@@ -239,31 +288,18 @@ const replaceSections = async (
         set: { summary: sections.bio, updatedAt: new Date() },
       });
   }
-  return removedCertificationFileKeys;
-};
-
-const deleteStoredFilesAfterCommit = async (fileKeys: string[]): Promise<void> => {
-  if (fileKeys.length === 0 || !isR2Available()) return;
-  for (const fileKey of fileKeys) {
-    try {
-      await deleteObject(fileKey);
-    } catch (error) {
-      logger.warn("profile.cv-import.certification-file-delete.failed", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
 };
 
 // Imports, in one transaction, every section present in `payload`. Skills keep the ones whose names match,
-// with their order and links, and add the rest at the end; every other section is replaced. Any item an
-// input parser refuses rolls the whole import back. Sections absent from the payload are untouched.
+// with their order and links, and add the rest at the end. Certifications that hold a file are kept and
+// the others are replaced. Every other section is replaced. Any item an input parser refuses, or a
+// certification list past the limit, rolls the whole import back. Sections absent from the payload are
+// untouched.
 export const importCvSections = async (
   userId: string,
   payload: unknown,
   db: Database = getDb(),
 ): Promise<void> => {
   const sections = parseImportPayload(payload);
-  const removedFileKeys = await db.transaction((tx) => replaceSections(tx, userId, sections));
-  await deleteStoredFilesAfterCommit(removedFileKeys);
+  await db.transaction((tx) => replaceSections(tx, userId, sections));
 };

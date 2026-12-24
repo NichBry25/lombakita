@@ -20,6 +20,7 @@ const MESSAGES = {
   profile_file_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   profile_file_invalid_key: "Unggahan tidak cocok dengan akun ini. Unggah ulang berkas Anda.",
   profile_file_not_found: "Sertifikat ini sudah tidak ada. Muat ulang halaman.",
+  profile_collection_limit_reached: "Satu bagian paling banyak berisi 50 entri.",
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
 };
 

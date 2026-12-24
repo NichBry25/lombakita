@@ -14,6 +14,7 @@ type SectionView = { key: SectionKey; label: string; lines: string[] };
 
 const NOTHING_FOUND_MESSAGE = "CV ini tidak bisa dibaca otomatis. Isi profil secara manual.";
 const IMPORTED_MESSAGE = "Profil diperbarui dari CV.";
+const KEPT_CERTIFICATE_FILES_SENTENCE = "Sertifikasi yang sudah memiliki berkas tetap disimpan.";
 
 const joinParts = (...parts: Array<string | null>): string =>
   parts.filter((part): part is string => Boolean(part)).join(" · ");
@@ -135,6 +136,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
 
   const views = sectionViewsOf(proposal);
   const nothingChecked = views.every((view) => !checked[view.key]);
+  const listsCertifications = views.some((view) => view.key === "certifications");
 
   const save = async () => {
     setSaving(true);
@@ -167,7 +169,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
       </h3>
       <p className="pf-entry-sub">
         Bagian di bawah ini akan menggantikan isi profil Anda. Hapus centang pada bagian yang tidak
-        ingin diganti.
+        ingin diganti.{listsCertifications ? ` ${KEPT_CERTIFICATE_FILES_SENTENCE}` : null}
       </p>
       {views.map((view) => (
         <CvReadingSection

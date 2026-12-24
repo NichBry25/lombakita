@@ -79,6 +79,64 @@ describe("CvReadingPanel", () => {
     expect(onImported).toHaveBeenCalledWith(undefined);
   });
 
+  const KEPT_FILES_SENTENCE = "Sertifikasi yang sudah memiliki berkas tetap disimpan.";
+
+  const PROPOSAL_WITH_CERTIFICATIONS: CvProposal = {
+    certifications: [
+      {
+        name: "AWS",
+        issuer: "Amazon",
+        issueDate: null,
+        expiryDate: null,
+        credentialId: null,
+        credentialUrl: null,
+      },
+    ],
+  };
+
+  it("says certificates with a file are kept when the CV lists certifications", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(jsonResponse({ proposal: PROPOSAL_WITH_CERTIFICATIONS })),
+    );
+    renderPanel();
+
+    await screen.findByRole("heading", { name: "CV" });
+
+    expect(
+      screen.getByText(
+        `Bagian di bawah ini akan menggantikan isi profil Anda. Hapus centang pada bagian yang tidak ingin diganti. ${KEPT_FILES_SENTENCE}`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says nothing about certificate files when the CV lists none", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(jsonResponse({ proposal: PROPOSAL })));
+    renderPanel();
+
+    await screen.findByRole("heading", { name: "CV" });
+
+    expect(screen.queryByText(new RegExp(KEPT_FILES_SENTENCE))).toBeNull();
+  });
+
+  it("names the limit when the import would pass it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ proposal: PROPOSAL_WITH_CERTIFICATIONS }))
+        .mockResolvedValueOnce(
+          jsonResponse({ error: { code: "profile_collection_limit_reached", message: "x" } }, 422),
+        ),
+    );
+    renderPanel();
+    await screen.findByRole("heading", { name: "CV" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Satu bagian paling banyak berisi 50 entri.")).toBeTruthy();
+  });
+
   it("hands the saved bio to the edit form", async () => {
     vi.stubGlobal(
       "fetch",
