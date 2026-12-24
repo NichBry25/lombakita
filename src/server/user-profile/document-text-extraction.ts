@@ -160,8 +160,8 @@ const unpackWithinLimit = (file: UnzipFile): UnpackedEntry => {
 
 // Reads the zip from its start and unpacks only the first entry named word/document.xml, so
 // records in the zip directory that repeat the name cost no further unpacking. The file is fed in
-// small pieces, which bounds what is unpacked before the size limit is checked again. A document
-// that is absent, cut short or over the limit gives null, and a broken one throws.
+// small pieces, which bounds what is unpacked before the size limit is checked again. Only a whole
+// document within the limit is returned, and anything else gives null or throws.
 const readDocxDocumentXml = (bytes: Uint8Array): string | null => {
   let documentEntry: UnpackedEntry | undefined;
   const unzip = new Unzip((file) => {
