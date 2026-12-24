@@ -14758,8 +14758,6 @@ form.competition-edit-form {
   color: var(--brand-lime);
   font-size: var(--text-micro);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 /* A row of toggles that picks one filter. The picked one is filled. */
