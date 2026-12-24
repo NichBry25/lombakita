@@ -241,6 +241,18 @@ describe("a chip that can be removed", () => {
     expect(declarationOf(body ?? "", "color")).toBe("var(--tone-label-ink)");
   });
 
+  it("takes the width of the chip it replaced in each place it stands", () => {
+    const chip = allBodiesOf(".removable-chip").join(";");
+    const topicField = allBodiesOf(".topic-picker-chips .removable-chip").join(";");
+    const filterList = allBodiesOf(".filter-active-chips > .removable-chip").join(";");
+    const phoneRow = allBodiesOf(".filter-phone-row > .removable-chip").join(";");
+
+    expect(declarationOf(chip, "padding-inline")).toBe("var(--space-3) var(--space-1)");
+    expect(declarationOf(topicField, "padding-inline-start")).toBe("var(--space-1)");
+    expect(declarationOf(filterList, "padding-inline-end")).toBe("var(--space-2)");
+    expect(declarationOf(phoneRow, "padding-inline-end")).toBe("var(--space-2)");
+  });
+
   it("keeps a 44 px press area band on its close button", () => {
     const [body] = bodiesOf(".removable-chip-remove::after", []);
 

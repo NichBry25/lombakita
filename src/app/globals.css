@@ -4101,6 +4101,11 @@ button.header-sheet-row {
   height: var(--space-8);
 }
 
+.filter-active-chips > .removable-chip,
+.filter-phone-row > .removable-chip {
+  padding-inline-end: var(--space-2);
+}
+
 /* The Filter pill is the main control of the row, so it is filled where the other pills are not,
    the same fill the phone bar's Filter pill has. Its hover and pressed states follow the primary
    button's. */
@@ -11699,6 +11704,10 @@ form.competition-edit-form {
 .topic-picker-chips {
   display: contents;
   list-style: none;
+}
+
+.topic-picker-chips .removable-chip {
+  padding-inline-start: var(--space-1);
 }
 
 /* A chip that can be removed: light, with its words and then the drawn close icon. The close button
