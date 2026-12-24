@@ -194,13 +194,13 @@ const lastRowOfSeededDecisionsTable = () => {
 /**
  * A live item's head line inside a `##` block's BODY, which is the population arm (b) created.
  *
- * LAUNCH-D69 sits in the body of `## Known Debt (Step 7.7 Block C Phase 2, 2026-09-13)` — no `###`
+ * LAUNCH-D65 sits in the body of `## Known Debt (Step 7.7 Block C Phase 2, 2026-09-13)` — no `###`
  * heading between it and the block — so before arm (b) existed this item was in no live population
- * at all. The anchor runs to the end of the line rather than to the end of the sentence, because a
+ * at all. The anchor is a prefix of the head line that stops before its quoted text, because a
  * prefix is what `substituteOnce` needs and this one is unique in the file.
  */
-const D69_BLOCK_BODY_HEAD =
-  "- **LAUNCH-D69 [LOW] → Step 7.7 Block C Phase 3. The routing census classifies, but only two";
+const D65_BLOCK_BODY_HEAD =
+  "- **LAUNCH-D65 [HIGH] → Phase 8 Test gauntlet and verification apparatus (re-anchored at C2.4 from Block C2,";
 
 /** The same defect, planted into that body. Id out of the register's range, as above. */
 const PLANTED_BLOCK_BODY_ITEM =
@@ -278,7 +278,7 @@ export const probes = [
     repo: DOC_LANE,
     appliedMarkers: ["LAUNCH-D9998"],
     mutate: () =>
-      substituteOnce(REGISTER, D69_BLOCK_BODY_HEAD, PLANTED_BLOCK_BODY_ITEM + D69_BLOCK_BODY_HEAD),
+      substituteOnce(REGISTER, D65_BLOCK_BODY_HEAD, PLANTED_BLOCK_BODY_ITEM + D65_BLOCK_BODY_HEAD),
     detect: () => gateRefused(/FAIL\s+no live item names a block without naming a step \(\d+\)/),
   },
   {
