@@ -72,6 +72,10 @@ const toRowValues = (contacts: CompetitionContactView[]): ContactRowValues[] =>
     roleLabel: contact.roleLabel,
   }));
 
+// Equal for two lists that differ only in the outer spaces of their fields, which the server drops.
+const outerTrimmedKeyOf = (rows: ContactRowValues[]): string =>
+  JSON.stringify(rows, (_key, value) => (typeof value === "string" ? value.trim() : value));
+
 // A draft that has no contact yet starts with one row holding the sign-up number, which is not
 // saved until the host saves it.
 const initialRowsOf = (loaded: ContactsLoad): ContactRowValues[] => {
@@ -200,8 +204,10 @@ export const CompetitionContactsEditor = ({
       return;
     }
     const storedRows = toRowValues(storedContacts);
-    if (isUnchangedSinceSent) return showRows(storedRows);
-    setBaselineKey(JSON.stringify(storedRows));
+    const isStoredAsSent = outerTrimmedKeyOf(storedRows) === outerTrimmedKeyOf(sentRows);
+    if (isUnchangedSinceSent && !isStoredAsSent) return showRows(storedRows);
+    // The rows on screen stay. Untouched ones are saved as they are, outer spaces included.
+    setBaselineKey(isUnchangedSinceSent ? sentKey : JSON.stringify(storedRows));
     setErrors({});
   };
 

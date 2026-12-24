@@ -475,6 +475,21 @@ describe("CompetitionContactsEditor while its save runs", () => {
     expect(lastReportedPart()?.isDirty).toBe(false);
   });
 
+  it("keeps typed outer spaces the server removed and counts nothing as unsaved", async () => {
+    const { held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
+    typeInto(NAME_LABEL, "Budi ");
+    typeInto(ROLE_LABEL, " Bendahara");
+    const pending = startSave(lastReportedPart);
+
+    await answerSave(held, pending, {
+      contacts: [{ ...STORED_BUDI, name: "Budi", roleLabel: "Bendahara" }],
+    });
+
+    expect(inputValuesOf(NAME_LABEL)).toEqual(["Budi "]);
+    expect(inputValuesOf(ROLE_LABEL)).toEqual([" Bendahara"]);
+    expect(lastReportedPart()?.isDirty).toBe(false);
+  });
+
   it("loads the list again for an answer without one when nothing was typed since", async () => {
     const { fetchSpy, held, lastReportedPart } = await mountAndHoldSave([STORED_BUDI]);
     const pending = startSave(lastReportedPart);
