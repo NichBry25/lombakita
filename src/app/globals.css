@@ -3208,6 +3208,20 @@ button.header-sheet-row {
   font-weight: 600;
 }
 
+/* The language switch stands on the bar above the phone width and in the sheet at and below it,
+   never in both. The selectors outrank the control's own `display`, declared later in this file. */
+@media (max-width: 640px) {
+  .header-actions > .segmented-choice {
+    display: none;
+  }
+}
+
+@media (min-width: 641px) {
+  .header-sheet-group:has(> .segmented-choice) {
+    display: none;
+  }
+}
+
 .header-dashboard-menu-root,
 .header-account-menu-root {
   position: relative;

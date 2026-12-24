@@ -1,0 +1,86 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+
+const cookieStore = vi.hoisted(() => ({ get: vi.fn() }));
+const environment = vi.hoisted(() => ({ appEnv: "preview" }));
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => cookieStore),
+}));
+vi.mock("@/config/env.server", () => ({ serverEnv: environment }));
+vi.mock("next/font/google", () => ({
+  DM_Sans: () => ({ variable: "dm-sans" }),
+  Young_Serif: () => ({ variable: "young-serif" }),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("next-auth/react", () => ({
+  SessionProvider: ({ children }: { children: unknown }) => children,
+  useSession: () => ({ data: null, status: "unauthenticated" }),
+  signOut: vi.fn(),
+}));
+// Render a real <a> so renderToStaticMarkup does not need a router context.
+vi.mock("next/link", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require("react");
+  return {
+    default: ({ children, href, ...rest }: { children: unknown; href: string }) =>
+      React.createElement("a", { href, ...rest }, children),
+    useLinkStatus: () => ({ pending: false }),
+  };
+});
+
+import RootLayout from "./layout";
+
+const radioGroupCountOf = (markup: string): number => markup.split('role="radiogroup"').length - 1;
+
+const barMarkupOf = (html: string): string =>
+  html.slice(html.indexOf('class="header-actions"'), html.indexOf('id="mobile-navigation"'));
+
+async function renderRootLayout(): Promise<string> {
+  const page = await RootLayout({ children: null });
+  return renderToStaticMarkup(page);
+}
+
+afterEach(() => {
+  cookieStore.get.mockReset();
+  environment.appEnv = "preview";
+});
+
+describe("the root layout", () => {
+  it("sends the page in the language of the cookie", async () => {
+    cookieStore.get.mockReturnValue({ value: "en" });
+
+    const html = await renderRootLayout();
+
+    expect(html).toContain('lang="en"');
+  });
+
+  it("sends the page in Indonesian without a cookie", async () => {
+    cookieStore.get.mockReturnValue(undefined);
+
+    const html = await renderRootLayout();
+
+    expect(html).toContain('lang="id"');
+  });
+
+  it("draws no language switch in production", async () => {
+    environment.appEnv = "production";
+
+    const html = await renderRootLayout();
+
+    expect(radioGroupCountOf(html)).toBe(0);
+  });
+
+  it("draws the language switch on a preview", async () => {
+    environment.appEnv = "preview";
+
+    const html = await renderRootLayout();
+
+    expect(radioGroupCountOf(barMarkupOf(html))).toBe(1);
+  });
+});

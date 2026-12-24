@@ -2,8 +2,10 @@
 
 import { SessionProvider } from "next-auth/react";
 import type { ReactNode } from "react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 
 // Root-level next-auth SessionProvider. Required so client components that call
 // `useSession()` (e.g. SkipForNowButton, VerifyRoleForm) can refresh the JWT via
@@ -15,12 +17,23 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 //
 // PageTransitionProvider owns the blocking full-page loading screen shown while an action
 // saves and then navigates. Surfaces consume usePageTransition from @/components/ui.
-export function AppProviders({ children }: { children: ReactNode }) {
+//
+// LanguageProvider hands the language of the request to client components, which read it through
+// useLanguage.
+export function AppProviders({
+  children,
+  language,
+}: {
+  children: ReactNode;
+  language: AppLanguage;
+}) {
   return (
-    <SessionProvider>
-      <UIPrimitivesProvider>
-        <PageTransitionProvider>{children}</PageTransitionProvider>
-      </UIPrimitivesProvider>
-    </SessionProvider>
+    <LanguageProvider language={language}>
+      <SessionProvider>
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>{children}</PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </SessionProvider>
+    </LanguageProvider>
   );
 }
