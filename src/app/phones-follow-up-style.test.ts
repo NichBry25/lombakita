@@ -164,3 +164,13 @@ describe("the footer line of a table that became cards", () => {
     expect(declarationOf(body ?? "", "background")).toBe("transparent");
   });
 });
+
+describe("a section that stands straight on a page of cards", () => {
+  it("sits 32 px under what stands above it, the 16 px gap plus the rest of the section space", () => {
+    const [body] = bodiesOf(".card-stack-page > .ui-page-section", []);
+
+    expect(declarationOf(body ?? "", "margin-block-start")).toBe(
+      "calc(var(--space-8) - var(--space-4))",
+    );
+  });
+});

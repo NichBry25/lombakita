@@ -9442,6 +9442,11 @@ input.form-input[type="file"]::file-selector-button {
   margin-block-end: var(--space-4);
 }
 
+/* A section that stands on the page between cards keeps the 32 px of a page without cards. */
+.card-stack-page > .ui-page-section {
+  margin-block-start: calc(var(--space-8) - var(--space-4));
+}
+
 .page-card {
   display: grid;
 }
