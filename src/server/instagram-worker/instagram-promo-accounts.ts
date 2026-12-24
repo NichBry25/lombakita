@@ -17,13 +17,13 @@ export type PromoInstagramAccount = (typeof PROMO_INSTAGRAM_ACCOUNTS)[number];
 // The house account is never an organiser either.
 const HOUSE_INSTAGRAM_ACCOUNT = "lombakita.app";
 
-const PROMO_ACCOUNT_NAMES: readonly string[] = PROMO_INSTAGRAM_ACCOUNTS;
 const HANDLE_PATTERN = /^[a-z0-9._]{1,30}$/;
 
 export const cleanAccountText = (text: string): string =>
   text.toLowerCase().replace(/[@._\s]/g, "");
 
 const CLEANED_PROMO_ACCOUNTS = PROMO_INSTAGRAM_ACCOUNTS.map(cleanAccountText);
+const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
 
 export const namesPromoAccount = (text: string): boolean => {
   const cleaned = cleanAccountText(text);
@@ -52,35 +52,25 @@ export const isPromoLink = (link: string): boolean => {
 };
 
 const WATERMARK_LINE_KIND = "watermark";
-const POSTER_VALUE_MARKER = "poster:";
 
-const accountOfWatermarkLine = (line: string): string | null => {
-  const [kind = ""] = line.split("|");
-  if (kind.trim().toLowerCase() !== WATERMARK_LINE_KIND) return null;
-  const markerAt = line.toLowerCase().indexOf(POSTER_VALUE_MARKER);
-  if (markerAt === -1) return null;
-  const value = line.slice(markerAt + POSTER_VALUE_MARKER.length).trim();
-  return namesPromoAccount(value) ? value : null;
+/** True when any watermark line of the reading's checks names a promo account. */
+export const showsPromoWatermark = (answer: unknown): boolean => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return false;
+  return answer.reading_checks.some((line) => {
+    if (typeof line !== "string") return false;
+    const lowered = line.trim().toLowerCase();
+    if (!lowered.startsWith(WATERMARK_LINE_KIND)) return false;
+    return namesPromoAccount(lowered.slice(WATERMARK_LINE_KIND.length));
+  });
 };
 
-/** The promo account the reading's first watermark line names, or null when none does. */
-export const watermarkAccountOf = (answer: unknown): string | null => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
-  for (const line of answer.reading_checks) {
-    if (typeof line !== "string") continue;
-    const account = accountOfWatermarkLine(line);
-    if (account !== null) return account;
-  }
-  return null;
-};
-
-// A promo account or the house account named as the organiser is no organiser, so its image is never fetched or stored.
+// A promo account or the house account named as the organiser is no organiser, so it is never named as the draft's source.
 export const organiserHandleOf = (answer: unknown): string | null => {
   if (!isBody(answer)) return null;
   const printed = textOf(answer.organizer_instagram_handle);
   const handle = printed.replace(/^@/, "").toLowerCase();
   if (!HANDLE_PATTERN.test(handle)) return null;
-  if (PROMO_ACCOUNT_NAMES.includes(handle)) return null;
-  if (handle === HOUSE_INSTAGRAM_ACCOUNT) return null;
+  if (isPromoName(handle)) return null;
+  if (cleanAccountText(handle) === CLEANED_HOUSE_ACCOUNT) return null;
   return handle;
 };

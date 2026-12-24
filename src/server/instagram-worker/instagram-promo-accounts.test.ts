@@ -4,14 +4,14 @@ import { describe, expect, it } from "vitest";
 import {
   isPromoLink,
   organiserHandleOf,
-  watermarkAccountOf,
+  showsPromoWatermark,
 } from "@/server/instagram-worker/instagram-promo-accounts";
 
 const answerWithHandle = (handle: string) => ({ organizer_instagram_handle: handle });
 
 const answerWithChecks = (...lines: string[]) => ({ reading_checks: lines });
 
-describe("watermarkAccountOf", () => {
+describe("showsPromoWatermark", () => {
   it("finds a promo account in a watermark line however it is written", () => {
     const lines = [
       "watermark | | | poster: Info Lomba",
@@ -19,12 +19,33 @@ describe("watermarkAccountOf", () => {
       "watermark | | | poster: info_lomba",
     ];
     for (const line of lines) {
-      expect(watermarkAccountOf(answerWithChecks(line))).not.toBeNull();
+      expect(showsPromoWatermark(answerWithChecks(line))).toBe(true);
+    }
+  });
+
+  it("finds a promo account in a watermark line without the poster marker", () => {
+    const lines = [
+      "watermark | | | @infolomba",
+      "watermark | | | poster 2: @infolomba",
+      "watermark | | | poster : @infolomba",
+      "watermark: @infolomba",
+      "watermark | | | slide 3: @infolomba",
+    ];
+    for (const line of lines) {
+      expect(showsPromoWatermark(answerWithChecks(line))).toBe(true);
     }
   });
 
   it("ignores a watermark line that names another account", () => {
-    expect(watermarkAccountOf(answerWithChecks("watermark | | | poster: @himatif_ui"))).toBeNull();
+    expect(showsPromoWatermark(answerWithChecks("watermark | | | poster: @himatif_ui"))).toBe(
+      false,
+    );
+  });
+
+  it("ignores a promo account named in a line of another form", () => {
+    expect(showsPromoWatermark(answerWithChecks("differ | | | @infolomba"))).toBe(false);
+    expect(showsPromoWatermark(answerWithChecks("missing | | | infolomba"))).toBe(false);
+    expect(showsPromoWatermark(answerWithChecks("watermark | | | @himatif_ui"))).toBe(false);
   });
 
   it("checks every line and ignores other kinds and malformed answers", () => {
@@ -33,10 +54,12 @@ describe("watermarkAccountOf", () => {
       "watermark | | | poster: @himatif_ui",
       "watermark | | | poster: @info_beasiswa",
     ];
-    expect(watermarkAccountOf(answerWithChecks(...lines))).toBe("@info_beasiswa");
-    expect(watermarkAccountOf(answerWithChecks("differ | | | poster: @infolomba"))).toBeNull();
-    expect(watermarkAccountOf({ reading_checks: "watermark | | | poster: @infolomba" })).toBeNull();
-    expect(watermarkAccountOf(null)).toBeNull();
+    expect(showsPromoWatermark(answerWithChecks(...lines))).toBe(true);
+    expect(showsPromoWatermark(answerWithChecks("differ | | | poster: @infolomba"))).toBe(false);
+    expect(showsPromoWatermark({ reading_checks: "watermark | | | poster: @infolomba" })).toBe(
+      false,
+    );
+    expect(showsPromoWatermark(null)).toBe(false);
   });
 });
 
@@ -67,6 +90,9 @@ describe("organiserHandleOf", () => {
       "lomba_mahasiswa",
       "info_beasiswa",
       "lombakita.app",
+      "infolomba.",
+      "@info_beasiswa.",
+      "lombakita.app.",
       "",
       "olim nas",
       "a".repeat(31),

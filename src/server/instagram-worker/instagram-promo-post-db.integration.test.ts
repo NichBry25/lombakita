@@ -1172,6 +1172,27 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("makes no draft when the watermark line has no poster marker", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.create.mockResolvedValue(
+        replyWithAnswer(
+          answerOf(suffix, { readingChecks: ["watermark | | | slide 3: @infolomba"] }),
+        ),
+      );
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "watermark", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("watermark");
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+      expect(state.storedObjects.size).toBe(0);
+      expect(state.fetchRecentMedia).not.toHaveBeenCalled();
+    });
+  });
+
   it("attaches only the images the reading saw", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

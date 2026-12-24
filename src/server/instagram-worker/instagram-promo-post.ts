@@ -33,7 +33,7 @@ import {
   isPromoLink,
   isPromoName,
   organiserHandleOf,
-  watermarkAccountOf,
+  showsPromoWatermark,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
 import { buildWorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
@@ -217,7 +217,7 @@ const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadS
   }
 };
 
-// The promo images are held in memory for one reading. A slide that fails to download is left out.
+// The slides are held in memory for the reading, only the slides the reading saw are attached to the draft, and a slide that fails to download is left out.
 const downloadSlides = async (post: InstagramMedia): Promise<DownloadedImage[]> => {
   const downloaded: DownloadedImage[] = [];
   for (const link of post.imageUrls) {
@@ -459,7 +459,7 @@ const makeDraftAndFinish = async (
 
 const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
   const { db, now } = run.context;
-  if (watermarkAccountOf(read.answer) !== null) return finishSkipped(run, "watermark");
+  if (showsPromoWatermark(read.answer)) return finishSkipped(run, "watermark");
 
   const withPosterDefaults = withPosterValuesAsDefault(read.reading);
   const skipReason = skipReasonOf(withPosterDefaults, now);
@@ -490,7 +490,7 @@ const endClaimedPost = async (run: PostRun): Promise<PromoPostResult> => {
 
 /**
  * Claims one promo post, reads it in memory, checks it and ends it as a worker draft, a recorded
- * skip or a stop for the run. It stores no caption and no promo image.
+ * skip or a stop for the run. It stores no caption, and keeps a promo image only as a poster of the draft it makes.
  */
 export const readAndRecordPromoPost = async (
   post: InstagramMedia,
