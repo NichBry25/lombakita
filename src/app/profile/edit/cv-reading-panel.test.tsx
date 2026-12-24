@@ -126,7 +126,7 @@ describe("CvReadingPanel", () => {
         .fn()
         .mockResolvedValueOnce(jsonResponse({ proposal: PROPOSAL_WITH_CERTIFICATIONS }))
         .mockResolvedValueOnce(
-          jsonResponse({ error: { code: "profile_collection_limit_reached", message: "x" } }, 422),
+          jsonResponse({ error: { code: "profile_collection_limit_reached", message: "x" } }, 409),
         ),
     );
     renderPanel();
