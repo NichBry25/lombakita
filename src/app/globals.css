@@ -13992,6 +13992,12 @@ form.competition-edit-form {
   border-radius: var(--radius-card);
 }
 
+/* The workspace bar scrolls away with the page: the pages under it have rows of their own that stick
+   under the header. */
+.admin-nav-unpinned {
+  position: static;
+}
+
 .admin-nav-brand {
   display: inline-flex;
   align-items: center;
