@@ -59,6 +59,22 @@ build-logs URL before redeploying, because a redeploy on top of a live build is 
 
 Build logs are still reachable at the URL `railway up` prints; only the streaming is gone.
 
+## What the worker checks at its start
+
+The gate reads what Vercel holds, so the worker checks its own settings after it has started
+(`src/worker/worker-self-check.ts`). It checks that the database, Redis, Meilisearch and R2 answer,
+and that the database connection is the expected database and role for `APP_ENV`. Resend and
+Anthropic are not asked. A service whose settings are absent is skipped. Local and test run no
+check.
+
+A failed check does not stop the worker or turn the deploy red. It shows in two places:
+
+- the Railway worker log, as `worker.self_check.failed` with the check and the kind of failure
+- Sentry, as `worker_self_check_<check>`
+
+When `runtime.start()` itself fails, for example on a wrong `REDIS_URL`, the checks do not run and
+the log carries `Worker bootstrap failed`.
+
 ## Running them by hand
 
 Against whatever is in `.env.local`:
