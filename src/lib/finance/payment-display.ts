@@ -1,7 +1,7 @@
 // How a payment's state is NAMED and TONED for a candidate.
 //
-// Client-safe: the only imports are types, erased at compile time, so this is importable from a
-// client component without pulling the database layer into the bundle.
+// Client-safe: the only imports are types, erased at compile time, and a pure constant, so this is
+// importable from a client component without pulling the database layer into the bundle.
 //
 // The display state is NOT the folded payment status, and collapsing the two would lose the
 // distinction the whole manual lane is built around. `foldPaymentEvents` answers "what does the
@@ -12,6 +12,7 @@
 // and needing a new one, or refused with no way forward.
 
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
 import type { PaymentDerivedStatus } from "@/lib/finance/payment-state";
 import type { StatusBadgeTone } from "@/lib/ui/status-badge-tone";
 
@@ -112,19 +113,42 @@ const WHOLE_CURRENCY_OPTIONS = {
   maximumFractionDigits: 0,
 } as const;
 
+const CURRENCY_FORMATS: Record<
+  AppLanguage,
+  { locale: string; symbolDisplay: "symbol" | "narrowSymbol" }
+> = {
+  id: { locale: "id-ID", symbolDisplay: "symbol" },
+  // The English locale writes rupiah as "IDR" unless the short sign is asked for.
+  en: { locale: "en-GB", symbolDisplay: "narrowSymbol" },
+};
+
 /**
- * The amount as Indonesian currency.
+ * The amount as currency: "Rp 150.000" in Indonesian, "Rp 150,000" in English.
  *
  * `minimumFractionDigits: 0` because IDR is quoted in whole rupiah and `Intl` would otherwise
  * render `Rp150.000,00`, two decimal places nobody uses, on a figure the candidate has to type
  * into a banking app.
  */
-export const formatRupiah = (amount: number, currency: string): string =>
-  new Intl.NumberFormat("id-ID", { ...WHOLE_CURRENCY_OPTIONS, currency }).format(amount);
+export const formatRupiah = (
+  amount: number,
+  currency: string,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string => {
+  const { locale, symbolDisplay } = CURRENCY_FORMATS[language];
+  return new Intl.NumberFormat(locale, {
+    ...WHOLE_CURRENCY_OPTIONS,
+    currency,
+    currencyDisplay: symbolDisplay,
+  }).format(amount);
+};
 
-/** The amount with its currency code, "IDR 150.000", as the finance pages write it. */
-export const formatCurrencyCode = (amount: number, currency: string): string =>
-  new Intl.NumberFormat("id-ID", {
+/** The amount with its currency code, as the finance pages write it: "IDR 150.000" in Indonesian. */
+export const formatCurrencyCode = (
+  amount: number,
+  currency: string,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string =>
+  new Intl.NumberFormat(CURRENCY_FORMATS[language].locale, {
     ...WHOLE_CURRENCY_OPTIONS,
     currency,
     currencyDisplay: "code",

@@ -4,8 +4,10 @@ import { ApplicationHeader } from "@/components/navigation/application-header";
 import { SiteFooter } from "@/components/navigation/site-footer";
 import { MAIN_CONTENT_ID } from "@/components/ui/main-content-id";
 import { publicEnv } from "@/config/env";
+import { serverEnv } from "@/config/env.server";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { resolveSiteOrigin } from "@/config/site-url";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { AppProviders } from "./providers";
 import "./globals.css";
 
@@ -45,25 +47,29 @@ export const metadata: Metadata = {
   robots: NON_INDEXABLE_ROBOTS,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const language = await readRequestLanguage();
+  // Production holds the switch back while the pages it would change are worded in Indonesian only.
+  const showsLanguageSwitch = serverEnv.appEnv !== "production";
+
   return (
     <html
-      lang="id"
+      lang={language}
       className={`${dmSans.variable} ${youngSerif.variable} h-full antialiased`}
       data-theme="light"
       suppressHydrationWarning
     >
       <body className="min-h-full">
-        <AppProviders>
+        <AppProviders language={language}>
           <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>
             Ke konten utama
           </a>
           <div className="site-layout">
-            <ApplicationHeader />
+            <ApplicationHeader showsLanguageSwitch={showsLanguageSwitch} />
             <div id={MAIN_CONTENT_ID} className="site-main" tabIndex={-1}>
               {children}
             </div>
