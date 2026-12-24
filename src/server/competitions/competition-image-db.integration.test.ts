@@ -25,7 +25,10 @@ const routeState = vi.hoisted(() => ({
   // Undefined sends the acting user's id in X-Expected-User-Id, as the form does. A string sends
   // that id instead, and null sends no header.
   expectedUserIdOverride: undefined as string | null | undefined,
-  storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  storedObjects: new Map<
+    string,
+    { sizeBytes: number; contentType: string | null; lastModified?: Date }
+  >(),
   presignedKeys: [] as string[],
   signedSizes: new Map<string, number | undefined>(),
   deletedKeys: [] as string[],
@@ -312,6 +315,19 @@ const storeImageObject = (competitionId: string): string => {
   return fileKey;
 };
 
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+const storeImageObjectOfAge = (competitionId: string, ageMs: number): string => {
+  const fileKey = storeImageObject(competitionId);
+  routeState.storedObjects.set(fileKey, {
+    sizeBytes: 2000,
+    contentType: "image/png",
+    lastModified: new Date(Date.now() - ageMs),
+  });
+  return fileKey;
+};
+
 // Grants, stores and attaches one image through the routes, the way the form does.
 const uploadAndAttachImage = async (competitionId: string): Promise<string> => {
   const grant = await requestImageUrl(competitionId);
@@ -358,6 +374,31 @@ describeDb("the posters of a hosted competition", () => {
 
       expect(grant.status).toBe(201);
       expect(routeState.signedSizes.get(grant.body.fileKey)).toBe(2000);
+    });
+  });
+
+  it("the attach refuses a file stored more than 23 hours ago and takes a younger one", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId, status: "draft" });
+      actAs(owner);
+      const oldKey = storeImageObjectOfAge(competitionId, 23 * HOUR_MS + MINUTE_MS);
+      const youngKey = storeImageObjectOfAge(competitionId, 23 * HOUR_MS - MINUTE_MS);
+
+      const refused = await attachImage(competitionId, oldKey);
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_invalid_value");
+      expect(refused.body.error.message).toBe(
+        "Gambar ini sudah terlalu lama diunggah. Unggah gambarnya lagi.",
+      );
+      expect(await imageRowsOf(tx, competitionId)).toEqual([]);
+
+      const taken = await attachImage(competitionId, youngKey);
+
+      expect(taken.status).toBe(201);
+      const rows = await imageRowsOf(tx, competitionId);
+      expect(rows.map((row) => row.r2Key)).toEqual([youngKey]);
     });
   });
 

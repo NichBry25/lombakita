@@ -12,6 +12,7 @@ const {
   mockPurgeRegistrantReminders,
   mockEraseRequesterEmails,
   mockPurgeReadingDocuments,
+  mockPurgePosterImages,
   mockPurgeUnnamedDrafts,
   mockAlertInstagramWorkerStale,
   mockExpireWorkerDrafts,
@@ -29,6 +30,7 @@ const {
   mockPurgeRegistrantReminders: vi.fn(),
   mockEraseRequesterEmails: vi.fn(),
   mockPurgeReadingDocuments: vi.fn(),
+  mockPurgePosterImages: vi.fn(),
   mockPurgeUnnamedDrafts: vi.fn(),
   mockAlertInstagramWorkerStale: vi.fn(),
   mockExpireWorkerDrafts: vi.fn(),
@@ -63,6 +65,9 @@ vi.mock("@/server/reposts/repost-takedown-email-erase", () => ({
 vi.mock("@/server/reposts/repost-reading-document-purge", () => ({
   purgeStaleReadingDocuments: mockPurgeReadingDocuments,
 }));
+vi.mock("@/server/reposts/repost-poster-purge", () => ({
+  purgeUnusedPosterImages: mockPurgePosterImages,
+}));
 vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
   purgeAbandonedUnnamedRepostDrafts: mockPurgeUnnamedDrafts,
 }));
@@ -95,6 +100,11 @@ beforeEach(() => {
   mockPurgeRegistrantReminders.mockResolvedValue(0);
   mockEraseRequesterEmails.mockResolvedValue(0);
   mockPurgeReadingDocuments.mockResolvedValue(0);
+  mockPurgePosterImages.mockResolvedValue({
+    imageRowsRemoved: 0,
+    filesDeleted: 0,
+    filesUnknown: 0,
+  });
   mockPurgeUnnamedDrafts.mockResolvedValue(0);
   mockAlertInstagramWorkerStale.mockResolvedValue(false);
   mockExpireWorkerDrafts.mockResolvedValue(0);
@@ -112,6 +122,37 @@ describe("processRetentionPurgeJob", () => {
 
     expect(mockPurgeUnnamedDrafts).toHaveBeenCalledTimes(1);
     expect(mockPurgeUnnamedDrafts.mock.calls[0]?.[0]).toBe(JOB_DB);
+  });
+
+  it("purges the unused poster images with the job's database and logs what it did", async () => {
+    const outcome = { imageRowsRemoved: 1, filesDeleted: 2, filesUnknown: 3 };
+    mockPurgePosterImages.mockResolvedValue(outcome);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgePosterImages).toHaveBeenCalledTimes(1);
+    expect(mockPurgePosterImages.mock.calls[0]?.[0]).toBe(JOB_DB);
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.poster_images_completed", outcome);
+  });
+
+  it("leaves the poster images alone without storage", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgePosterImages).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed poster image purge and goes on to the document purge", async () => {
+    mockPurgePosterImages.mockRejectedValue(new Error("r2_timeout"));
+    mockListDocumentsDue.mockResolvedValue(["comp_1"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.poster_images_failed", {
+      error: "r2_timeout",
+    });
+    expect(mockPurgeDocuments).toHaveBeenCalledWith("comp_1");
   });
 
   it("purges every competition the document due-list returns", async () => {

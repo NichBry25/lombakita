@@ -45,6 +45,9 @@ import {
 import { R2_PREFIX_REPOST_POSTERS } from "@/server/storage/r2-key-prefixes";
 
 const PREVIEW_URL_EXPIRY_SECONDS = 3600;
+// Under the age at which the daily purge deletes a file no image row names, so an attach and that
+// purge never act on the same file.
+const ATTACHABLE_IMAGE_MAX_AGE_MS = 23 * 60 * 60 * 1000;
 
 export type CompetitionImageUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 
@@ -221,10 +224,21 @@ const assertKeyBelongsToCompetition = (competitionId: string, fileKey: unknown):
   return fileKey;
 };
 
+// A file with no storage time is one the daily purge keeps too.
+const assertImageWasStoredRecently = (storedAt: Date | null): void => {
+  if (!storedAt) return;
+  if (Date.now() - storedAt.getTime() <= ATTACHABLE_IMAGE_MAX_AGE_MS) return;
+  throw invalidRepostValue(
+    "fileKey",
+    "Gambar ini sudah terlalu lama diunggah. Unggah gambarnya lagi.",
+  );
+};
+
 const assertObjectIsAnAllowedImage = async (fileKey: string): Promise<void> => {
   if (!isR2Available()) throw storageUnavailableError();
   const object = await headObject(fileKey);
   if (object === null) throw invalidRepostValue("fileKey", "Gambar belum selesai diunggah.");
+  assertImageWasStoredRecently(object.lastModified);
   if (object.sizeBytes > REPOST_IMAGE_RULES.maxBytes) {
     throw invalidRepostValue("fileKey", "Ukuran gambar melebihi 8 MB.");
   }
@@ -316,7 +330,7 @@ const assertMayChange = (mutation: ImageMutation): void => {
   if (mutation.repost !== null) assertRepostNotTakenDown(mutation.repost);
 };
 
-/** Attaches an uploaded object as the last image, after its key, size and type have been checked. */
+/** Attaches an uploaded object as the last image, after its key, age, size and type have been checked. */
 export const attachCompetitionImage = async (
   actor: CompetitionImageActor,
   competitionId: string,
@@ -358,8 +372,8 @@ export const rewriteImagesInOrder = async (
     .returning();
 };
 
-// A failed delete leaves an unreferenced object for the sweep of orphaned uploads, and never undoes
-// the removal that already committed.
+// A failed delete leaves an unreferenced object for the daily purge of unused poster images, and
+// never undoes the removal that already committed.
 export const deleteObjectAfterCommit = async (
   competitionId: string,
   r2Key: string,

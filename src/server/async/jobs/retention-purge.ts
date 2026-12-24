@@ -22,6 +22,7 @@ import {
   listCompetitionsDueForDocumentPurge,
   purgeDocumentsForCompetition,
 } from "@/server/registration-documents/registration-document-service";
+import { purgeUnusedPosterImages } from "@/server/reposts/repost-poster-purge";
 import { purgeStaleReadingDocuments } from "@/server/reposts/repost-reading-document-purge";
 import { eraseDecidedTakedownRequesterEmails } from "@/server/reposts/repost-takedown-email-erase";
 import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
@@ -187,6 +188,19 @@ const purgeStaleReadingDocumentsInStorage = async (): Promise<void> => {
   }
 };
 
+// The poster images sit in storage, so this step runs only where storage is available. A failure is
+// logged and never stops the other purges.
+const purgeUnusedPosterImagesInStorage = async (): Promise<void> => {
+  try {
+    const outcome = await purgeUnusedPosterImages(getDb(), new Date());
+    logger.info("retention.purge.poster_images_completed", outcome);
+  } catch (error: unknown) {
+    logger.error("retention.purge.poster_images_failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
 // The Instagram worker's deleted drafts keep posters in storage, so this step runs only where storage is available. A draft whose poster cannot be deleted is kept for the next run, and a failure is reported.
 const purgeDeletedInstagramWorkerDraftsWithPosters = async (): Promise<void> => {
   try {
@@ -223,8 +237,9 @@ const purgeDeletedInstagramWorkerDraftsWithPosters = async (): Promise<void> => 
  * worker's drafts still unpublished once every close has passed, or 30 days after they were made
  * when they state no close, and the worker's record of posts it saw more than 30 days ago. Once
  * storage is confirmed available, it also deletes the reader's documents left in storage
- * for more than an hour, and the Instagram worker's drafts deleted more than 7 days ago with their
- * posters, the posters first.
+ * for more than an hour, the image rows of deleted repost drafts, the poster files older than a day
+ * that no image row names, and the Instagram worker's drafts deleted more than 7 days ago with
+ * their posters, the posters first.
  *
  * Storage being unavailable skips the document sweep, not the run: retrying a purge against
  * absent storage would spin the queue for no benefit, and retention is not so time-critical that
@@ -248,6 +263,7 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
   }
 
   await purgeStaleReadingDocumentsInStorage();
+  await purgeUnusedPosterImagesInStorage();
   await purgeDeletedInstagramWorkerDraftsWithPosters();
 
   const documentsDue = await listCompetitionsDueForDocumentPurge();
