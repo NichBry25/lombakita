@@ -163,7 +163,7 @@ describe("the extend-deadline pop-up of a document request", () => {
 });
 
 describe("the file rows of a document request", () => {
-  const renderWithFile = (uploaderName: string | null) =>
+  const renderWithFile = (uploaderName: string | null, fileName = "surat.pdf") =>
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
@@ -176,7 +176,7 @@ describe("the file rows of a document request", () => {
               files: [
                 {
                   id: "file-1",
-                  originalFileName: "surat.pdf",
+                  originalFileName: fileName,
                   fileSizeBytes: 2048,
                   createdAt: "2026-11-20T03:00:00.000Z",
                   uploaderName,
@@ -200,6 +200,21 @@ describe("the file rows of a document request", () => {
     const row = viewButton.closest(".file-row");
     expect(row?.querySelector(".file-row-name")?.textContent).toBe("surat.pdf");
     expect(row?.querySelector(".file-row-actions")?.contains(viewButton)).toBe(true);
+  });
+
+  it("marks a file name wider than its row as hidden after the visible part", () => {
+    const longName = `${"surat-keterangan-aktif-kuliah-".repeat(6)}semester-ganjil.pdf`;
+    renderWithFile("Citra Dewi", longName);
+    const nameRow = screen.getByText(longName);
+    Object.defineProperty(nameRow, "scrollWidth", { configurable: true, value: 900 });
+    Object.defineProperty(nameRow, "clientWidth", { configurable: true, value: 240 });
+
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(nameRow.classList.contains("file-row-name")).toBe(true);
+    expect(nameRow.getAttribute("data-more-after")).toBe("true");
   });
 
   it("a file with no recorded uploader shows no uploader text", () => {

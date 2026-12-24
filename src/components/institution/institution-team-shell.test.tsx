@@ -2,8 +2,16 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { InstitutionTeamShell } from "./institution-team-shell";
+
+const motifTileHtml = (seedText: string): string => {
+  const { container, unmount } = render(<MotifTile seedText={seedText} />);
+  const html = container.querySelector(".motif-tile")!.outerHTML;
+  unmount();
+  return html;
+};
 
 const MEMBERS_URL = "/api/v1/institutions/academy/members";
 const INVITATIONS_URL = "/api/v1/institutions/academy/invitations";
@@ -75,10 +83,15 @@ const onlyWriteRequest = () => {
   return { url: String(url), init };
 };
 
-const renderTeamPageAsOwner = async () => {
+const renderTeamPageAsOwner = async (logoUrl: string | null = null) => {
   render(
     <UIPrimitivesProvider>
-      <InstitutionTeamShell institutionSlug="academy" actorUserId="user_owner" />
+      <InstitutionTeamShell
+        institutionSlug="academy"
+        actorUserId="user_owner"
+        institutionName="Akademi Lama"
+        logoUrl={logoUrl}
+      />
     </UIPrimitivesProvider>,
   );
   await screen.findByRole("button", { name: `Batalkan undangan untuk ${INVITED_EMAIL}` });
@@ -104,7 +117,57 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("the tile in the team page header", () => {
+  const headerOf = () => document.querySelector(".tile-header")!;
+
+  it("shows the institution's logo when it has one", async () => {
+    await renderTeamPageAsOwner("https://files.test/logo.png");
+
+    expect(headerOf().querySelector('img[src="https://files.test/logo.png"]')).not.toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).toBeNull();
+  });
+
+  it("shows the motif tile when the institution has no logo", async () => {
+    await renderTeamPageAsOwner(null);
+
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+    expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", async () => {
+    await renderTeamPageAsOwner(null);
+
+    const shownTile = headerOf().querySelector(".motif-tile")!.outerHTML;
+
+    expect(shownTile).toBe(motifTileHtml("Akademi Lama"));
+    expect(shownTile).not.toBe(motifTileHtml("Anggota institusi"));
+  });
+
+  it("gives way to the motif tile when the logo fails to load", async () => {
+    await renderTeamPageAsOwner("https://files.test/expired.png");
+
+    const logo = headerOf().querySelector("img");
+    expect(logo).not.toBeNull();
+    fireEvent.error(logo!);
+
+    expect(headerOf().querySelector("img")).toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+  });
+});
+
 describe("cancelling a pending invite from the team page", () => {
+  it("opens from a red icon-only button and ends in a red main button", async () => {
+    await renderTeamPageAsOwner();
+    const trash = screen.getByRole("button", { name: `Batalkan undangan untuk ${INVITED_EMAIL}` });
+
+    expect(trash.getAttribute("data-tone")).toBe("danger");
+
+    const dialog = await pressInviteTrash();
+    const mainButton = within(dialog).getByRole("button", { name: "Batalkan undangan" });
+
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+
   it("opens the pop-up titled with the invited email and sends no request", async () => {
     await renderTeamPageAsOwner();
 
@@ -115,11 +178,11 @@ describe("cancelling a pending invite from the team page", () => {
     expect(writeRequests()).toEqual([]);
   });
 
-  it("closes the pop-up on Kembali and sends no request", async () => {
+  it("closes the pop-up on Batal and sends no request", async () => {
     await renderTeamPageAsOwner();
     const dialog = await pressInviteTrash();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Kembali" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(writeRequests()).toEqual([]);
@@ -205,5 +268,65 @@ describe("the team page for a host whose trust staff removed", () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText("Peran gagal diperbarui. Coba lagi.")).toBeNull();
+  });
+});
+
+describe("the paging of the team page", () => {
+  const membersOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...MEMBERS[1]!,
+      membershipId: `mem_${index + 1}`,
+      userId: `user_${index + 1}`,
+      name: `Anggota ${index + 1}`,
+      email: `anggota${index + 1}@contoh.id`,
+    }));
+
+  const invitationsOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...INVITATIONS[0]!,
+      id: `inv_${index + 1}`,
+      invitedEmail: `undangan${index + 1}@contoh.id`,
+    }));
+
+  const mountWith = async (memberCount: number, invitationCount: number) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input) === MEMBERS_URL
+          ? jsonResponse(200, { members: membersOf(memberCount) })
+          : jsonResponse(200, { invitations: invitationsOf(invitationCount) }),
+      ),
+    );
+    render(
+      <UIPrimitivesProvider>
+        <InstitutionTeamShell
+          institutionSlug="academy"
+          actorUserId="user_owner"
+          institutionName="Akademi Lama"
+          logoUrl={null}
+        />
+      </UIPrimitivesProvider>,
+    );
+    await waitFor(() => expect(screen.queryByLabelText("Memuat anggota")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Memuat undangan")).toBeNull());
+  };
+
+  it("shows 10 of 11 members and 10 of 11 invitations, each with its paging label", async () => {
+    await mountWith(11, 11);
+
+    expect(screen.getByText("Anggota 10")).toBeTruthy();
+    expect(screen.queryByText("Anggota 11")).toBeNull();
+    expect(screen.getByText("undangan10@contoh.id")).toBeTruthy();
+    expect(screen.queryByText("undangan11@contoh.id")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Halaman anggota" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Halaman undangan" })).toBeTruthy();
+  });
+
+  it("shows no paging when there are no members and no invitations", async () => {
+    await mountWith(0, 0);
+
+    expect(screen.queryByRole("navigation", { name: "Halaman anggota" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Halaman undangan" })).toBeNull();
+    expect(screen.queryByText(/ dari /)).toBeNull();
   });
 });

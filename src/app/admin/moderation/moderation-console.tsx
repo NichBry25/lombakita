@@ -191,7 +191,7 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
           />
-          <Button loading={busy} onClick={() => void save()}>
+          <Button variant="outline" loading={busy} onClick={() => void save()}>
             Simpan
           </Button>
           <Button
@@ -401,6 +401,7 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
   return (
     <Button
       variant="outline"
+      tone="danger"
       onClick={() =>
         openModal({
           title: `Cabut status tepercaya @${account.username}?`,
@@ -408,7 +409,7 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
           alert: true,
           formId: HOST_TRUST_REMOVAL_FORM_ID,
           body: <HostTrustRemovalForm onSubmit={removeTrust} />,
-          actions: [{ label: "Batal" }, { label: "Cabut", variant: "primary" }],
+          actions: [{ label: "Batal" }, { label: "Cabut", variant: "primary", tone: "danger" }],
         })
       }
       aria-label="Cabut status tepercaya"
@@ -507,6 +508,7 @@ function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: ()
   return (
     <Button
       variant="outline"
+      tone="danger"
       aria-label="Hapus data akun"
       onClick={() =>
         openModal({
@@ -515,7 +517,10 @@ function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: ()
           alert: true,
           formId: DEIDENTIFY_FORM_ID,
           body: <DeidentifyForm account={account} onSubmit={deidentify} />,
-          actions: [{ label: "Batal" }, { label: "Hapus data akun", variant: "primary" }],
+          actions: [
+            { label: "Batal" },
+            { label: "Hapus data akun", variant: "primary", tone: "danger" },
+          ],
         })
       }
     >
@@ -677,7 +682,7 @@ function SuspensionStatusPill({
   const placeClassName = `moderation-status-${place}`;
   if (suspendedAt) {
     return (
-      <span className={`status-badge ${placeClassName}`} data-status="closed">
+      <span className={`status-badge ${placeClassName}`} data-status="closing">
         Ditangguhkan
       </span>
     );

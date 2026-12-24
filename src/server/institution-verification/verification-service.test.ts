@@ -63,6 +63,7 @@ const flattenCondition = (condition: unknown): string => {
 // issues the page query first, then the count query.
 const makeListDb = (rows: unknown[], count: number) => {
   const capturedWhere: unknown[] = [];
+  const capturedPageWindow: { limit?: unknown; offset?: unknown } = {};
 
   const node = (result: unknown[]): Record<string, unknown> => {
     const n: Record<string, unknown> = {};
@@ -72,8 +73,14 @@ const makeListDb = (rows: unknown[], count: number) => {
       return n;
     };
     n.orderBy = () => n;
-    n.limit = () => n;
-    n.offset = () => Promise.resolve(result);
+    n.limit = (limit: unknown) => {
+      capturedPageWindow.limit = limit;
+      return n;
+    };
+    n.offset = (offset: unknown) => {
+      capturedPageWindow.offset = offset;
+      return Promise.resolve(result);
+    };
     n.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve);
     return n;
   };
@@ -83,7 +90,7 @@ const makeListDb = (rows: unknown[], count: number) => {
     select: () => node(call++ === 0 ? rows : [{ count }]),
   } as never;
 
-  return { db, capturedWhere };
+  return { db, capturedWhere, capturedPageWindow };
 };
 
 const institutionRow = (overrides: Record<string, unknown> = {}) => ({
@@ -136,6 +143,28 @@ describe("listInstitutionsForPlatformOps lists every kind", () => {
     expect(pageWhere).not.toContain("personal");
     expect(pageWhere).toContain("verification_status");
     expect(pageWhere).toContain("verified");
+  });
+
+  it("asks the database for the 5 rows asked for, from the offset of its page, and the total is the count of the whole list", async () => {
+    const { db, capturedPageWindow } = makeListDb([institutionRow()], 12);
+
+    const result = await listInstitutionsForPlatformOps({
+      actorRole: "platform_ops",
+      page: 2,
+      pageSize: 5,
+      db,
+    });
+
+    expect(capturedPageWindow).toEqual({ limit: 5, offset: 5 });
+    expect(result.total).toBe(12);
+  });
+
+  it("asks for 20 rows when it is given no number", async () => {
+    const { db, capturedPageWindow } = makeListDb([], 0);
+
+    await listInstitutionsForPlatformOps({ actorRole: "platform_ops", db });
+
+    expect(capturedPageWindow).toEqual({ limit: 20, offset: 0 });
   });
 
   it("still refuses a non-platform_ops actor before touching the database", async () => {

@@ -15,12 +15,11 @@
 // Client-safe: pure, no server-only imports, no I/O. `now` is a parameter so the same function
 // serves a render and a test.
 
+import { DEADLINE_URGENT_WITHIN_MS } from "@/lib/ui/status-badge-tone";
+
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
-
-/** Inside this much time, the deadline stops being information and becomes a warning. */
-export const DEADLINE_URGENT_WITHIN_MS = DAY_MS;
 
 export type PaymentDeadlineState =
   /** No deadline was ever set on this payment. */
@@ -70,7 +69,7 @@ export const describePaymentDeadline = (
     kind: "remaining",
     dueAt,
     remainingMs,
-    urgent: remainingMs <= DEADLINE_URGENT_WITHIN_MS,
+    urgent: remainingMs < DEADLINE_URGENT_WITHIN_MS,
   };
 };
 

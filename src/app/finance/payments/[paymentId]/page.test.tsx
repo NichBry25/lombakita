@@ -71,6 +71,32 @@ beforeEach(() => {
   });
 });
 
+describe("the header of the finance payment page", () => {
+  const headerOf = (markup: string): string =>
+    markup.slice(markup.indexOf("<header"), markup.indexOf("</header>"));
+
+  it("is the plain header with no tile", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({}));
+
+    const header = headerOf(await renderPage());
+
+    expect(header).toContain('class="page-heading"');
+    expect(header).not.toContain("tile-header");
+    expect(header).not.toContain("motif-tile");
+  });
+
+  it("keeps the arrow to the dispute list and puts the competition in the description", async () => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({}));
+
+    const header = headerOf(await renderPage());
+
+    expect(header).toContain('href="/finance/payments"');
+    expect(header).toContain("Kembali ke Sengketa pembayaran");
+    expect(header).toContain(">Dimas Pratama</h1>");
+    expect(header).toContain('<p class="page-heading-description">Lomba Desain Poster</p>');
+  });
+});
+
 describe("the payment facts of the finance payment page", () => {
   it("shows the institution name with its address under it", async () => {
     mocks.loadDisputePaymentDetail.mockResolvedValue(detailOf({}));

@@ -283,11 +283,11 @@ describe("the phone styles of phone-ui-one", () => {
   it("an icon button on a heading row is drawn at 36px with a 16px glyph", () => {
     const rule = rules.find(
       (candidate) =>
-        candidate.inPhoneQuery &&
+        !candidate.inPhoneQuery &&
         HEADING_ICON_BUTTONS.every((selector) => candidate.selectors.includes(selector)),
     );
 
-    expect(rule, "no phone rule covers the three heading rows").toBeDefined();
+    expect(rule, "no all-width rule covers the three heading rows").toBeDefined();
     expect(declarationOf(rule?.body ?? "", "--icon-button-box")).toBe("var(--space-9)");
     expect(declarationOf(rule?.body ?? "", "--icon-button-glyph")).toBe("var(--space-4)");
   });
@@ -295,13 +295,13 @@ describe("the phone styles of phone-ui-one", () => {
   it("an icon button on a heading row keeps a 44px press band", () => {
     const rule = rules.find(
       (candidate) =>
-        candidate.inPhoneQuery &&
+        !candidate.inPhoneQuery &&
         HEADING_ICON_BUTTONS.every((selector) =>
           candidate.selectors.includes(`${selector}::before`),
         ),
     );
 
-    expect(rule, "no phone rule draws the press band").toBeDefined();
+    expect(rule, "no all-width rule draws the press band").toBeDefined();
     expect(declarationOf(rule?.body ?? "", "inline-size")).toBe("var(--touch-target)");
     expect(declarationOf(rule?.body ?? "", "block-size")).toBe("var(--touch-target)");
   });

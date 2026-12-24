@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Feedback } from "@/components/ui";
+import { Feedback, Icon } from "@/components/ui";
 import type { ChargingBlocker } from "@/server/finance/charging-readiness";
 
 /**
@@ -65,7 +65,7 @@ export function ChargingReadinessPanel({
             <strong>Pendaftaran berbayar belum dapat diaktifkan.</strong> Lomba yang terbit tetap
             tayang dan tidak diturunkan.
           </span>
-          <span className="reading-fold-chevron" aria-hidden="true" />
+          <Icon name="chevron-down" size="sm" className="reading-fold-chevron" aria-hidden="true" />
         </summary>
         <ul className="readiness-fold-reasons">
           {blockers.map((blocker) => (

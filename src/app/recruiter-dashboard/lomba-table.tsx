@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
-  DEFAULT_PAGE_SIZE,
   SegmentedCountFilter,
   TablePaging,
+  usePagedRows,
 } from "@/components/dashboard/table-parts";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
@@ -122,8 +122,6 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
   const now = new Date(nowIso);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [direction, setDirection] = useState<SortDirection>("ascending");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const counts: Record<StatusFilter, number> = {
     all: rows.length,
@@ -133,14 +131,11 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
   const ordered = rows
     .filter((row) => matchesStatus(row, filter))
     .sort(waitingFirstByDate(direction));
-  const totalPages = Math.max(1, Math.ceil(ordered.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const firstIndex = (currentPage - 1) * pageSize;
-  const pageRows = ordered.slice(firstIndex, firstIndex + pageSize);
+  const { pageRows, pagingProps, returnToFirstPage } = usePagedRows(ordered);
 
   const changeFilter = (next: StatusFilter) => {
     setFilter(next);
-    setPage(1);
+    returnToFirstPage();
   };
 
   const columns: TableColumn[] = [
@@ -164,20 +159,7 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
   const footer = (
     <div className="registration-table-footer">
       <div />
-      <TablePaging
-        label="Halaman lomba"
-        firstIndex={firstIndex}
-        shownCount={pageRows.length}
-        total={ordered.length}
-        page={currentPage}
-        totalPages={totalPages}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
+      <TablePaging label="Halaman lomba" {...pagingProps} />
       <div />
     </div>
   );

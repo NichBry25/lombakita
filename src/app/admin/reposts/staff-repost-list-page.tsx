@@ -136,7 +136,7 @@ export const renderStaffRepostListPage = async (
         ),
         close: repost.registrationEndAt ? (
           <time dateTime={repost.registrationEndAt.toISOString()}>
-            {formatWib(repost.registrationEndAt, "longDate")}
+            {formatWib(repost.registrationEndAt, "shortDate")}
           </time>
         ) : (
           ""
@@ -155,8 +155,6 @@ export const renderStaffRepostListPage = async (
       <PageHeader
         title="Repost lomba"
         description="Lomba dari postingan di platform lain yang Anda tayangkan atas nama Info Lomba."
-        backHref="/admin"
-        backName="Platform Operations"
         titleMark={
           <>
             <QueuePill

@@ -195,6 +195,9 @@ describe("where the role form goes once the role is added", () => {
     expect(screen.getByRole("link", { name: "Lanjut" }).getAttribute("href")).toBe(
       "/recruiter-dashboard",
     );
+    expect(screen.getByRole("link", { name: "Lanjut" }).querySelector("svg")?.dataset.size).toBe(
+      "sm",
+    );
     expect(screen.queryByRole("button", { name: "Mulai menyelenggarakan" })).toBeNull();
     await waitFor(() => expect(document.activeElement?.getAttribute("tabindex")).toBe("-1"));
   });

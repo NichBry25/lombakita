@@ -13,7 +13,7 @@ import {
   FormLabel,
   FormTextarea,
   Icon,
-  IconButton,
+  SideScrollRow,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ShortDateWithTime } from "@/components/ui/local-date";
@@ -281,7 +281,9 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                 <Icon name="file" />
               </span>
               <div className="file-row-text">
-                <p className="file-row-name">{proof.originalFileName}</p>
+                <SideScrollRow as="p" className="file-row-name">
+                  {proof.originalFileName}
+                </SideScrollRow>
                 <div className="file-row-actions">
                   <Button
                     type="button"
@@ -320,14 +322,15 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                 ) : null}
                 {reviewable ? (
                   <div className="proof-card-actions">
-                    <IconButton
+                    <Button
                       type="button"
-                      icon="close"
                       variant="outline"
-                      label="Tolak pembayaran"
-                      tooltip="Tolak"
+                      size="sm"
+                      aria-label="Tolak pembayaran"
                       onClick={() => openRejectForm(proof)}
-                    />
+                    >
+                      Tolak
+                    </Button>
                     <Button type="button" size="sm" onClick={() => confirmVerify(proof)}>
                       Verifikasi
                     </Button>

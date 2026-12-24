@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
 import { listHostChecksPage } from "@/server/host-trust/host-check-decision-service";
-import { queuePageOf } from "@/lib/pagination/queue-page";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { queuePageOf, queuePageSizeOf } from "@/lib/pagination/queue-page";
 
 // GET: one page of the staff host check queue, open checks on live drafts, oldest first, and how
 // many are open. platform_ops only, with
@@ -11,8 +12,10 @@ import { queuePageOf } from "@/lib/pagination/queue-page";
 export async function GET(request: Request): Promise<Response> {
   try {
     await requireSessionRole(["platform_ops"]);
-    const page = queuePageOf(new URL(request.url).searchParams.get("page"));
-    const { hostChecks, total } = await listHostChecksPage(page);
+    const { searchParams } = new URL(request.url);
+    const page = queuePageOf(searchParams.get("page"));
+    const pageSize = queuePageSizeOf(searchParams.get(ROWS_KEY));
+    const { hostChecks, total } = await listHostChecksPage(page, undefined, pageSize);
     return NextResponse.json({ hostChecks, total });
   } catch (error) {
     return toAccessDeniedResponse(error);

@@ -723,14 +723,17 @@ const readTrustedSubmitterKeys = async (
 // A list read in full, or one page of it. The reads per entry run only for the entries kept.
 type ListedPage<T> = { entries: T[]; total: number };
 
-const keepPage = <T>(rows: T[], page: number | undefined): ListedPage<T> =>
-  page === undefined ? { entries: rows, total: rows.length } : sliceToQueuePage(rows, page);
+const keepPage = <T>(rows: T[], page: number | undefined, pageSize?: number): ListedPage<T> =>
+  page === undefined
+    ? { entries: rows, total: rows.length }
+    : sliceToQueuePage(rows, page, pageSize);
 
 const listPendingRequests = async (
   tx: TransactionClient,
   now: Date,
   page?: number,
   onlyInstitutionSlug?: string,
+  pageSize?: number,
 ): Promise<ListedPage<TickQueueRequest>> => {
   const allRows = await tx
     .select({
@@ -758,7 +761,7 @@ const listPendingRequests = async (
       ),
     )
     .orderBy(asc(institutionVerificationSubmissions.submittedAt), asc(institutions.id));
-  const { entries: rows, total } = keepPage(allRows, page);
+  const { entries: rows, total } = keepPage(allRows, page, pageSize);
 
   const trustedKeys = await readTrustedSubmitterKeys(
     tx,
@@ -939,6 +942,7 @@ const listReportedNameChecks = async (tx: TransactionClient): Promise<NameCheckD
 const listNameChecksDue = async (
   tx: TransactionClient,
   page?: number,
+  pageSize?: number,
 ): Promise<ListedPage<TickQueueNameCheck>> => {
   const paidDraftChecks = await listPaidDraftNameChecks(tx);
   const reportedChecks = await listReportedNameChecks(tx);
@@ -954,7 +958,7 @@ const listNameChecksDue = async (
       left.institutionId.localeCompare(right.institutionId),
   );
 
-  const { entries: checksOnPage, total } = keepPage(dueChecks, page);
+  const { entries: checksOnPage, total } = keepPage(dueChecks, page, pageSize);
   const domainsByInstitution = await readOwnerEmailDomains(
     tx,
     checksOnPage.map((check) => check.institutionId),
@@ -974,6 +978,7 @@ const listNameChecksDue = async (
 const listRunningProofs = async (
   tx: TransactionClient,
   page?: number,
+  pageSize?: number,
 ): Promise<ListedPage<TickQueueProof>> => {
   const rows = await tx
     .select({
@@ -1006,7 +1011,7 @@ const listRunningProofs = async (
           },
         ],
   );
-  return keepPage(proofs, page);
+  return keepPage(proofs, page, pageSize);
 };
 
 // The staff read of the Centang queue. It reads only, and every list is built from the database at
@@ -1051,15 +1056,16 @@ export const listTickQueueSection = async (
   section: TickQueueSection,
   page: number,
   db: Database = getDb(),
+  pageSize?: number,
 ): Promise<{ tickQueue: TickQueue; total: number }> => {
   const now = new Date();
   return db.transaction(async (tx) => {
     const listed =
       section === "requests"
-        ? await listPendingRequests(tx, now, page)
+        ? await listPendingRequests(tx, now, page, undefined, pageSize)
         : section === "nameChecks"
-          ? await listNameChecksDue(tx, page)
-          : await listRunningProofs(tx, page);
+          ? await listNameChecksDue(tx, page, pageSize)
+          : await listRunningProofs(tx, page, pageSize);
     const tickQueue: TickQueue = { requests: [], nameChecks: [], runningProofs: [] };
     return { tickQueue: { ...tickQueue, [section]: listed.entries }, total: listed.total };
   });

@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
-import { Pagination, TileHeader } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { TileHeader } from "@/components/ui";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { parsePageParam } from "@/lib/pagination/page-param";
+import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { getCurrentSession } from "@/server/auth/session";
+import { getDb } from "@/server/db/client";
 import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import {
   getReviewSummary,
@@ -15,7 +19,7 @@ import { ReviewItem, ReviewScore, reviewsPagePathOf } from "../detail-reviews";
 
 type PageProps = {
   params: Promise<{ institutionSlug: string; slug: string }>;
-  searchParams: Promise<{ page?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export const metadata: Metadata = { title: "Ulasan · Lombakita", robots: NON_INDEXABLE_ROBOTS };
@@ -24,7 +28,9 @@ export const metadata: Metadata = { title: "Ulasan · Lombakita", robots: NON_IN
 export default async function CompetitionReviewsPage({ params, searchParams }: PageProps) {
   const { institutionSlug, slug } = await params;
   // A page number that is not a whole number from 1 up opens the first page (the developer's answer of 2026-12-14).
-  const page = parsePageParam((await searchParams).page);
+  const query = await searchParams;
+  const page = parsePageParam(query[PAGE_KEY]);
+  const pageSize = pageSizeOf(query[ROWS_KEY], PUBLIC_REVIEWS_PAGE_SIZE);
   if (page === null) redirect(reviewsPagePathOf(institutionSlug, slug));
 
   const [competition, session] = await Promise.all([
@@ -38,9 +44,9 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
   const viewerUserId = session?.user?.id ?? null;
   const [summary, { reviews, total }] = await Promise.all([
     getReviewSummary(competition.id),
-    listPublicReviewsPage(competition.id, viewerUserId, page),
+    listPublicReviewsPage(competition.id, viewerUserId, page, getDb(), pageSize),
   ]);
-  const totalPages = Math.max(1, Math.ceil(total / PUBLIC_REVIEWS_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   if (page > totalPages) notFound();
 
   const detailPath = `/competitions/${institutionSlug}/${slug}`;
@@ -75,14 +81,21 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
         ) : (
           <p className="page-card muted-copy">Belum ada ulasan.</p>
         )}
-        {totalPages > 1 ? (
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            label="Halaman ulasan"
-            hrefFor={(target) => `${pagePath}?page=${target}`}
-          />
-        ) : null}
+        <TablePaging
+          label="Halaman ulasan"
+          className="card-list-paging"
+          firstIndex={(page - 1) * pageSize}
+          shownCount={reviews.length}
+          total={total}
+          page={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          address={{
+            path: pagePath,
+            kept: keptAddressValues(query, [PAGE_KEY, ROWS_KEY]),
+            defaultPageSize: PUBLIC_REVIEWS_PAGE_SIZE,
+          }}
+        />
       </section>
     </main>
   );

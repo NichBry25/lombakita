@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Icon, IconButton, TextWithLinks } from "@/components/ui";
+import { Button, Icon, IconButton, SideScrollRow, TextWithLinks } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -82,7 +82,9 @@ export function OrganiserSubmissionPanel({
             <Icon name="file" />
           </span>
           <div className="file-row-text">
-            <p className="file-row-name">{submission.fileName}</p>
+            <SideScrollRow as="p" className="file-row-name">
+              {submission.fileName}
+            </SideScrollRow>
             <div className="file-row-actions">
               {submission.canRenderInline ? (
                 <Button

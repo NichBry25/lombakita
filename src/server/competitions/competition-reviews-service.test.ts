@@ -2,7 +2,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/server/db/client";
-import { setReviewStatus, upsertMyReview } from "@/server/competitions/competition-reviews-service";
+import {
+  listPublicReviewsPage,
+  setReviewStatus,
+  upsertMyReview,
+} from "@/server/competitions/competition-reviews-service";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 
 const NOW = new Date("2026-12-01T10:00:00Z");
@@ -215,5 +219,50 @@ describe("setReviewStatus operator integrity", () => {
       reason: "spam",
       metadata: { reviewId: "rev_1" },
     });
+  });
+});
+
+describe("listPublicReviewsPage", () => {
+  const makePageDb = (reviewRows: unknown[], total: number) => {
+    const pageChain = {
+      innerJoin: vi.fn(),
+      leftJoin: vi.fn(),
+      where: vi.fn(),
+      orderBy: vi.fn(),
+      limit: vi.fn(),
+      offset: vi.fn().mockResolvedValue(reviewRows),
+    };
+    pageChain.innerJoin.mockReturnValue(pageChain);
+    pageChain.leftJoin.mockReturnValue(pageChain);
+    pageChain.where.mockReturnValue(pageChain);
+    pageChain.orderBy.mockReturnValue(pageChain);
+    pageChain.limit.mockReturnValue(pageChain);
+    const countChain = { where: vi.fn().mockResolvedValue([{ total }]) };
+    let selectCall = 0;
+    const db = {
+      select: vi.fn(() => ({
+        from: () => (++selectCall === 1 ? pageChain : countChain),
+      })),
+    } as unknown as Database;
+    return { db, pageChain };
+  };
+
+  it("asks the database for the 5 rows asked for, from the offset of its page, and the total is the count of the whole list", async () => {
+    const { db, pageChain } = makePageDb([], 12);
+
+    const result = await listPublicReviewsPage("comp_1", null, 2, db, 5);
+
+    expect(pageChain.limit).toHaveBeenCalledWith(5);
+    expect(pageChain.offset).toHaveBeenCalledWith(5);
+    expect(result).toEqual({ reviews: [], total: 12 });
+  });
+
+  it("asks for 20 rows when it is given no number", async () => {
+    const { db, pageChain } = makePageDb([], 0);
+
+    await listPublicReviewsPage("comp_1", null, 1, db);
+
+    expect(pageChain.limit).toHaveBeenCalledWith(20);
+    expect(pageChain.offset).toHaveBeenCalledWith(0);
   });
 });

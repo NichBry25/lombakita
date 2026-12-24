@@ -69,3 +69,28 @@ describe("the finance payments table on a phone", () => {
     expect(markup).toContain('class="ui-table-frame" data-stacked="true"');
   });
 });
+
+describe("the finance payments paging", () => {
+  const paymentsOf = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      paymentOf({ paymentId: `pay-${index + 1}`, payerDisplayName: `Peserta ${index + 1}` }),
+    );
+
+  it("shows 10 of 11 payments with a paging control that has its label", async () => {
+    mockLoadDisputePayments.mockResolvedValue(paymentsOf(11));
+
+    const markup = await renderPage();
+
+    expect(markup).toContain("Peserta 10");
+    expect(markup).not.toContain("Peserta 11");
+    expect(markup).toContain('aria-label="Halaman bukti transfer"');
+  });
+
+  it("shows no paging when there are no payments", async () => {
+    mockLoadDisputePayments.mockResolvedValue([]);
+
+    const markup = await renderPage();
+
+    expect(markup).not.toContain("Halaman bukti transfer");
+  });
+});

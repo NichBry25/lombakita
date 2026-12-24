@@ -372,14 +372,19 @@ export function RepostCategoriesSection({
     onStructureChange(categories.filter((_, at) => at !== position));
   const confirmRemoval = (position: number) => {
     openModal({
-      title: `Hapus cabang ${position + 1}`,
+      title: `Hapus cabang ${position + 1}?`,
       body: isPublished
         ? "Cabang ini hilang dari halaman publik setelah Anda menekan Simpan."
         : "Semua isian cabang ini ikut terhapus.",
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus cabang", variant: "primary", onClick: () => removeCategory(position) },
+        {
+          label: "Hapus cabang",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => removeCategory(position),
+        },
       ],
     });
   };
@@ -402,6 +407,7 @@ export function RepostCategoriesSection({
       hint={categories.length === 1 ? undefined : CABANG_HINT}
       onAdd={addCategory}
       onRemove={confirmRemoval}
+      removeTone="danger"
       tabRowActionsOf={(openPosition) => (
         <MoveButtons
           position={openPosition}

@@ -253,6 +253,20 @@ describe("InstitutionCompetitionDetailShell guidelines panel", () => {
   });
 });
 
+describe("InstitutionCompetitionDetailShell edit control", () => {
+  it("edits the competition from a pen icon button that carries no word", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
+
+    mount("acme");
+    const pen = await screen.findByRole("link", { name: "Ubah informasi lomba" });
+
+    expect(pen.getAttribute("href")).toBe("/institution/acme/competitions/lomba-1/edit");
+    expect(pen.classList.contains("ui-icon-button")).toBe(true);
+    expect(pen.classList.contains("panel-icon-button")).toBe(true);
+    expect(pen.textContent).toBe("");
+  });
+});
+
 describe("InstitutionCompetitionDetailShell share panel", () => {
   const publicUrl = () => `${window.location.origin}/competitions/acme/lomba-1`;
 

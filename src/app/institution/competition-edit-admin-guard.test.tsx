@@ -76,7 +76,8 @@ const recruiterSession = (): Session => ({
 });
 
 const renderEditPage = async () => {
-  const page = await import("./[institutionSlug]/competitions/[competitionSlug]/edit/page");
+  const page =
+    await import("./[institutionSlug]/(workspace)/competitions/[competitionSlug]/edit/page");
   return page.default({
     params: Promise.resolve({ institutionSlug: "institution", competitionSlug: "competition" }),
   });

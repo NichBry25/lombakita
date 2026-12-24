@@ -194,12 +194,17 @@ export function CompetitionImageSection({
 
   const openRemove = (imageId: string, number: number) => {
     openModal({
-      title: `Hapus gambar ${number}`,
+      title: `Hapus gambar ${number}?`,
       body: "Gambar ini dilepas dari lomba dan berkasnya dihapus.",
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus gambar", variant: "primary", onClick: () => sendRemove(imageId) },
+        {
+          label: "Hapus gambar",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => sendRemove(imageId),
+        },
       ],
     });
   };
@@ -263,6 +268,7 @@ export function CompetitionImageSection({
                 ))}
                 <IconButton
                   variant="outline"
+                  tone="danger"
                   icon="trash"
                   label={`Hapus gambar ${index + 1}`}
                   disabled={isBusy}

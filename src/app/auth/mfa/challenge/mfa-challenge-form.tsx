@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
-import { Button, FormInput, FormLabel, usePageTransition } from "@/components/ui";
+import { Button, Feedback, FormInput, FormLabel, usePageTransition } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
   describeMfaLockout,
@@ -130,9 +130,9 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
       </header>
 
       {locked ? (
-        <div className="feedback" data-tone="error" role="alert">
+        <Feedback tone="error">
           <p>{describeMfaLockout(lockoutSeconds)}</p>
-        </div>
+        </Feedback>
       ) : null}
 
       {mode === "totp" ? (
@@ -177,7 +177,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
 
       {mode === "totp" ? (
         // A text link, not a `.ui-button`: the label is a 43-character question, over the
-        // §9 button cap, and `.ui-button > span` is `white-space: nowrap`, so a button carrying it
+        // button label length cap, and `.ui-button > span` is `white-space: nowrap`, so a button carrying it
         // would widen instead of wrap and push the form past the card at 360px. A plain button
         // wraps by default, which fixes the cause instead of trimming the sentence.
         //

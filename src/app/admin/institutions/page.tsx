@@ -13,20 +13,24 @@ import {
   FormTextarea,
   FormTextareaWithLimit,
   IconButton,
+  MenuButton,
   PageHeader,
-  Pagination,
   SearchSuggest,
   SelectField,
   useFetchedSuggestions,
   Skeleton,
   Table,
   TableClamp,
-  TableExpandToggle,
+  TableNameLink,
   focusFirstInvalidField,
+  type MenuButtonItem,
   type SearchSuggestion,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -54,11 +58,13 @@ const SORT_OPTIONS = [
 
 const listParamsOf = (
   page: number,
+  pageSize: number,
   statusFilter: string,
   sort: string,
   search: InstitutionSearch,
 ): URLSearchParams => {
   const params = new URLSearchParams({ page: String(page), sort });
+  if (pageSize !== QUEUE_PAGE_SIZE) params.set(ROWS_KEY, String(pageSize));
   if (statusFilter) params.set("status", statusFilter);
   if (search.kind === "text") params.set("q", search.query);
   if (search.kind === "institution") params.set("slug", search.slug);
@@ -178,7 +184,7 @@ const statusBadgesOf = (row: InstitutionRow): StatusBadge[] => {
     ...(row.verificationStatus === "rejected" ? [{ label: "Ditolak", tone: "closing" }] : []),
     ...(row.verificationStatus === "under_review" ? [{ label: "Ditinjau", tone: undefined }] : []),
     ...(row.isSuspended ? [{ label: "Ditangguhkan", tone: "closing" }] : []),
-    ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "awaiting" }]),
+    ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "closing" }]),
   ];
   if (badges.length > 0) return badges;
   return [{ label: shortStatusLabel("pending_verification"), tone: undefined }];
@@ -192,7 +198,7 @@ const actorLabelOf = (entry: AuditEntry): string => {
 };
 
 const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
-  { key: "from", header: "Dari", kind: "text" },
+  { key: "from", header: "Dari", kind: "name" },
   { key: "to", header: "Ke", kind: "text" },
   { key: "reason", header: "Alasan", kind: "wrap" },
   { key: "actor", header: "Aktor", kind: "text" },
@@ -225,6 +231,7 @@ function StatusHistory({
   return (
     <Table
       flat
+      stacked
       label={`Riwayat status ${institutionName}`}
       columns={STATUS_HISTORY_COLUMNS}
       rows={historyRows}
@@ -235,6 +242,38 @@ function StatusHistory({
 const TICK_DECISION_FORM_ID = "tick-decision-form";
 
 type TickDecision = "give" | "remove";
+
+const holdsTickAndWaitingOf = (row: InstitutionRow): boolean =>
+  row.verificationStatus === "verified" && row.waitingRequestId !== null;
+
+// Always renders its slot, so the pen and the menu sit at the same place in every row.
+function InstitutionMainAction({
+  row,
+  onDecide,
+}: {
+  row: InstitutionRow;
+  onDecide: (decision: TickDecision) => void;
+}) {
+  const hasWaitingRequest = row.waitingRequestId !== null;
+  const holdsTick = row.verificationStatus === "verified";
+  return (
+    <span className="institution-main-action">
+      {hasWaitingRequest ? (
+        <ButtonLink href={waitingRequestHrefOf(row)} variant="outline" size="sm">
+          Buka
+        </ButtonLink>
+      ) : holdsTick ? (
+        <Button variant="outline" size="sm" onClick={() => onDecide("remove")}>
+          Cabut centang
+        </Button>
+      ) : (
+        <Button size="sm" onClick={() => onDecide("give")}>
+          Beri centang
+        </Button>
+      )}
+    </span>
+  );
+}
 
 const TICK_DECISION_COPY: Record<
   TickDecision,
@@ -268,12 +307,10 @@ const TICK_DECISION_COPY: Record<
 // The pop-up footer submits this form. An empty reason shows the field error and sends nothing.
 function TickDecisionForm({
   institutionId,
-  displayName,
   decision,
   onSuccess,
 }: {
   institutionId: string;
-  displayName: string;
   decision: TickDecision;
   onSuccess: () => void;
 }) {
@@ -317,9 +354,6 @@ function TickDecisionForm({
 
   return (
     <form id={TICK_DECISION_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p className="muted-copy">
-        <strong>{displayName}</strong>
-      </p>
       {decision === "remove" ? (
         <Feedback tone="warning">
           <p>
@@ -465,7 +499,13 @@ export default function AdminInstitutionsPage() {
   const { addToast } = useToast();
   const [rows, setRows] = useState<InstitutionRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [hasReadFailed, setHasReadFailed] = useState(false);
+  const [rowsPage, setRowsPage] = useState<number | null>(null);
+  const { page, setPage, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    loading ? null : total,
+  );
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [sort, setSort] = useState("newest");
   const [typed, setTyped] = useState("");
@@ -473,10 +513,9 @@ export default function AdminInstitutionsPage() {
   const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
     typed,
     (query) =>
-      `/api/admin/institutions?${listParamsOf(1, statusFilter, "name", { kind: "text", query })}`,
+      `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
     institutionSuggestionsOf,
   );
-  const [loading, setLoading] = useState(false);
   // Rows each carry their own controls, so the key records which row-action is running.
   const [pendingRowAction, setPendingRowAction] = useState<string | null>(null);
 
@@ -486,38 +525,51 @@ export default function AdminInstitutionsPage() {
     setPage(1);
   };
 
+  // Reads can answer in any order, so only the newest read may set the rows, the total, the waiting
+  // state, the failure and a message.
+  const newestReadId = useRef(0);
+
   const fetchInstitutions = useCallback(async () => {
+    newestReadId.current += 1;
+    const readId = newestReadId.current;
+    const isNewestRead = () => readId === newestReadId.current;
+    const failRead = (message: string) => {
+      addToast({ type: "error", message });
+      setHasReadFailed(true);
+    };
     setLoading(true);
+    setHasReadFailed(false);
     try {
-      const params = listParamsOf(page, statusFilter, sort, search);
+      const params = listParamsOf(page, pageSize, statusFilter, sort, search);
       const res = await fetch(`/api/admin/institutions?${params}`);
+      if (!isNewestRead()) return;
       if (res.status === 403) {
-        addToast({
-          type: "error",
-          message: "Akses ditolak. Halaman ini hanya untuk tim Platform Operations.",
-        });
+        failRead("Akses ditolak. Halaman ini hanya untuk tim Platform Operations.");
         return;
       }
       if (!res.ok) {
-        addToast({ type: "error", message: "Gagal memuat data institusi." });
+        failRead("Gagal memuat data institusi.");
         return;
       }
       const data: ListResponse = await res.json();
+      if (!isNewestRead()) return;
       setRows(data.institutions.map((r) => ({ ...r, auditExpanded: false })));
       setTotal(data.total);
+      setRowsPage(page);
     } catch {
-      addToast({ type: "error", message: "Terjadi kesalahan saat memuat data." });
+      if (isNewestRead()) failRead("Terjadi kesalahan saat memuat data.");
     } finally {
-      setLoading(false);
+      if (isNewestRead()) setLoading(false);
     }
-  }, [page, statusFilter, sort, search, addToast]);
+  }, [page, pageSize, statusFilter, sort, search, addToast]);
 
   useEffect(() => {
     void fetchInstitutions();
   }, [fetchInstitutions]);
 
   const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
-    const { title } = TICK_DECISION_COPY[decision];
+    const { title: actionLabel } = TICK_DECISION_COPY[decision];
+    const title = `${actionLabel} ${row.displayName}?`;
     openModal({
       title,
       wide: true,
@@ -525,12 +577,18 @@ export default function AdminInstitutionsPage() {
       body: (
         <TickDecisionForm
           institutionId={row.id}
-          displayName={row.displayName}
           decision={decision}
           onSuccess={() => void fetchInstitutions()}
         />
       ),
-      actions: [{ label: "Batal" }, { label: title, variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        {
+          label: actionLabel,
+          variant: "primary",
+          tone: decision === "remove" ? "danger" : undefined,
+        },
+      ],
     });
   };
 
@@ -582,10 +640,26 @@ export default function AdminInstitutionsPage() {
     updateRow(rowId, { auditExpanded: false });
   };
 
-  const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
-    const holdsTick = row.verificationStatus === "verified";
-    const hasWaitingRequest = row.waitingRequestId !== null;
+  const moreActionsOf = (row: InstitutionRow): MenuButtonItem[] => {
+    const items: MenuButtonItem[] = [
+      { key: "moderation", label: "Moderasi", href: moderationHrefOf(row) },
+      {
+        key: "audit",
+        label: row.auditExpanded === true ? "Tutup log" : "Lihat log",
+        onSelect: () => onAuditOpenChange(row.id, row.auditExpanded !== true),
+      },
+    ];
+    if (holdsTickAndWaitingOf(row)) {
+      items.push({
+        key: "remove-tick",
+        label: "Cabut centang",
+        onSelect: () => openTickDecisionModal(row, "remove"),
+      });
+    }
+    return items;
+  };
 
+  const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
     return {
       key: row.id,
       open: row.auditExpanded === true,
@@ -593,7 +667,12 @@ export default function AdminInstitutionsPage() {
       cells: {
         name: (
           <>
-            {row.displayName}
+            <TableNameLink
+              href={`/institution/${row.slug}`}
+              aria-label={`Buka institusi ${row.displayName}`}
+            >
+              {row.displayName}
+            </TableNameLink>
             <span className="ui-table-sub data-text">{row.slug}</span>
           </>
         ),
@@ -621,37 +700,23 @@ export default function AdminInstitutionsPage() {
         createdAt: <LocalDate value={row.createdAt} format="shortDate" />,
         actions: (
           <div className="table-actions institution-row-actions">
-            {holdsTick ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => openTickDecisionModal(row, "remove")}
-              >
-                Cabut centang
-              </Button>
-            ) : null}
-            {!holdsTick && !hasWaitingRequest ? (
-              <Button size="sm" onClick={() => openTickDecisionModal(row, "give")}>
-                Beri centang
-              </Button>
-            ) : null}
-            {hasWaitingRequest ? (
-              <ButtonLink href={waitingRequestHrefOf(row)} variant="link" size="sm">
-                Buka
-              </ButtonLink>
-            ) : null}
-            <ButtonLink href={moderationHrefOf(row)} variant="link" size="sm">
-              Moderasi
-            </ButtonLink>
+            <InstitutionMainAction
+              row={row}
+              onDecide={(decision) => openTickDecisionModal(row, decision)}
+            />
             <IconButton
               icon="edit"
               variant="outline"
               label={`Ubah nama ${row.displayName}`}
               onClick={() => openRenameModal(row)}
             />
-            <TableExpandToggle loading={pendingRowAction === `audit:${row.id}`}>
-              Lihat log
-            </TableExpandToggle>
+            <MenuButton
+              icon="more"
+              label={`Aksi lainnya untuk ${row.displayName}`}
+              tooltip="Aksi lainnya"
+              loading={pendingRowAction === `audit:${row.id}`}
+              items={moreActionsOf(row)}
+            />
           </div>
         ),
       },
@@ -661,8 +726,16 @@ export default function AdminInstitutionsPage() {
 
   const institutionRows = rows.map(buildInstitutionRow);
 
-  const totalPages = Math.ceil(total / 20);
   const searchedFor = searchedForText(search);
+  const hasEmptyAnswerWithTotal = !loading && !hasReadFailed && rows.length === 0 && total > 0;
+  // An empty answer for a page the list is no longer on lies past the last page. The hook has
+  // stepped back from it and a new read follows, so no empty state is drawn from it. An empty
+  // answer for the page the list is on contradicts the total and is a failed read.
+  const isSteppingBackFromEmptyPage = hasEmptyAnswerWithTotal && rowsPage !== page;
+  const isWaiting = loading || isSteppingBackFromEmptyPage;
+  const isEmptyAnswerInsideRange = hasEmptyAnswerWithTotal && rowsPage === page;
+  const showsReadFailure = !loading && (hasReadFailed || isEmptyAnswerInsideRange);
+  const showsAnswer = !isWaiting && !showsReadFailure;
 
   return (
     <main className="page-shell app-page admin-page">
@@ -725,7 +798,7 @@ export default function AdminInstitutionsPage() {
         </div>
       </div>
 
-      {loading && (
+      {isWaiting && (
         <div className="content-section stack-sm" aria-label="Memuat institusi">
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -733,7 +806,16 @@ export default function AdminInstitutionsPage() {
         </div>
       )}
 
-      {searchedFor === null || loading ? null : (
+      {showsReadFailure && (
+        <EmptyState
+          kind="not-found"
+          title="Daftar institusi belum dapat dimuat"
+          description="Muat ulang untuk mencoba lagi."
+          action={{ label: "Muat ulang", onSelect: () => void fetchInstitutions() }}
+        />
+      )}
+
+      {searchedFor === null || !showsAnswer ? null : (
         <p className="search-result-line" role="status">
           {`${total} institusi untuk “${searchedFor}”`}
           <Button variant="link" size="sm" onClick={showAllInstitutions}>
@@ -742,7 +824,7 @@ export default function AdminInstitutionsPage() {
         </p>
       )}
 
-      {!loading && rows.length === 0 && statusFilter === "" && searchedFor === null && (
+      {showsAnswer && rows.length === 0 && statusFilter === "" && searchedFor === null && (
         <EmptyState
           kind="nothing-yet"
           title="Belum ada institusi"
@@ -750,13 +832,13 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!loading && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
+      {showsAnswer && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
         <EmptyState
           kind="no-match"
           title="Belum ada institusi yang cocok"
           description="Ubah pencarian atau filter status untuk melihat institusi lainnya."
           action={{
-            label: "Bersihkan pencarian dan filter",
+            label: "Bersihkan filter",
             onSelect: () => {
               setStatusFilter("");
               showAllInstitutions();
@@ -765,17 +847,18 @@ export default function AdminInstitutionsPage() {
         />
       )}
 
-      {!loading && rows.length > 0 && (
+      {showsAnswer && rows.length > 0 && (
         <Table label="Institusi" columns={INSTITUTION_COLUMNS} rows={institutionRows} stacked />
       )}
 
-      {/* Pagination */}
-      <Pagination
-        page={page}
-        totalPages={totalPages}
-        label="Halaman institusi"
-        onPageChange={setPage}
-      />
+      {showsReadFailure ? null : (
+        <TablePaging
+          label="Halaman institusi"
+          className="card-list-paging"
+          {...pagingPropsFor(rows.length)}
+          isReading={false}
+        />
+      )}
     </main>
   );
 }

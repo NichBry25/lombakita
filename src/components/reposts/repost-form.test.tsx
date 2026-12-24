@@ -614,7 +614,7 @@ describe("the session match header", () => {
 
     renderPosterForm({ status: "draft" });
     fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
-    expect(screen.getByRole("alertdialog", { name: "Hapus Draf" })).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "Hapus draf ini?" })).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus Draf" }),
     );
@@ -704,7 +704,7 @@ describe("the poster takedown", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turunkan" }));
 
     const dialog = screen.getByRole("alertdialog");
-    expect(within(dialog).getByRole("heading", { name: "Turunkan repost" })).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Turunkan repost ini?" })).toBeTruthy();
     expect(
       within(dialog).getByText(
         "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
@@ -942,7 +942,7 @@ describe("the Isian AI control", () => {
     expect(hint.closest(".record-actions")).not.toBeNull();
   });
 
-  it("ends the control with Isian AI after the Pilih button and the website field, in the primary variant", () => {
+  it("ends the control with Isian AI after the Unggah button and the website field, in the primary variant", () => {
     renderForm();
 
     const control = document.querySelector(".repost-reading-control") as HTMLElement;
@@ -950,7 +950,7 @@ describe("the Isian AI control", () => {
       control.querySelectorAll('.ui-button, input[type="url"]'),
     ).map((element) => (element.tagName === "INPUT" ? "url" : (element.textContent ?? "").trim()));
 
-    expect(controlsInOrder).toEqual(["Pilih", "url", READ_BUTTON_NAME]);
+    expect(controlsInOrder).toEqual(["Unggah", "url", READ_BUTTON_NAME]);
     expect(readButton().getAttribute("data-variant")).toBe("primary");
   });
 
@@ -2642,6 +2642,9 @@ describe("the back button of the repost form", () => {
 
     const backLink = screen.getByRole("link", { name: "Kembali ke daftar repost" });
     expect(backLink.getAttribute("href")).toBe("/admin/reposts");
+    expect(backLink.getAttribute("data-variant")).toBe("plain");
+    expect(backLink.getAttribute("data-size")).toBe("back");
+    expect(backLink.textContent).toBe("");
   });
 
   it("saves a typed new form as a draft and then leaves", async () => {

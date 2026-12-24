@@ -45,6 +45,29 @@ beforeEach(() => {
   mockCountUnreadInboxItems.mockResolvedValue(0);
 });
 
+describe("the header of the inbox page", () => {
+  const headerOf = (markup: string): string =>
+    markup.slice(markup.indexOf("<header"), markup.indexOf("</header>"));
+
+  it("is the plain header with the title and no tile", async () => {
+    const header = headerOf(await renderInboxWith([]));
+
+    expect(header).toContain('class="page-heading"');
+    expect(header).toContain("Kotak");
+    expect(header).not.toContain("tile-header");
+    expect(header).not.toContain("motif-tile");
+    expect(header).not.toContain("institution-logo-tile");
+  });
+
+  it("keeps the unread count pill after the title", async () => {
+    mockCountUnreadInboxItems.mockResolvedValue(3);
+
+    const header = headerOf(await renderInboxWith([]));
+
+    expect(header).toContain("3 belum dibaca");
+  });
+});
+
 describe("the inbox page", () => {
   it("says a team invite is open until registration closes, with the close", async () => {
     const markup = await renderInboxWith([
@@ -64,13 +87,19 @@ describe("the inbox page", () => {
         "Undangan ini berlaku sampai pendaftaran ditutup.",
       ),
       showsCloseDay: markup.includes(formatWib(CLOSE, "dayMonthShortNumeric")),
-      showsCloseTime: markup.includes(formatWib(CLOSE, "timeOfDay")),
+      showsCloseTime: markup.includes(formatWib(CLOSE, "clockTime")),
+      writesTimeAfterYearWithComma: markup
+        .replace(/<[^>]+>/g, "")
+        .includes(`${formatWib(CLOSE, "yearOnly")}, ${formatWib(CLOSE, "clockTime")}`),
+      writesNoPukul: markup.includes("pukul"),
       saysExpiry: markup.includes("Kedaluwarsa"),
     }).toEqual({
       saysOpenUntil: true,
       hintSaysRegistrationCloses: true,
       showsCloseDay: true,
       showsCloseTime: true,
+      writesTimeAfterYearWithComma: true,
+      writesNoPukul: false,
       saysExpiry: false,
     });
   });

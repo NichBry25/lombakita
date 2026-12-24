@@ -11,6 +11,7 @@ import {
   type SearchSuggestion,
 } from "@/components/ui";
 import { PageSection } from "@/components/ui/card";
+import { TablePagingFooter, usePagedRows } from "@/components/dashboard/table-parts";
 import { Table, type TableColumn, type TableRowData } from "@/components/ui/table";
 import { formatFeeRuleStartShort } from "@/lib/finance/fee-rule-start";
 import { fieldsMatchQuery } from "@/lib/text/search-match";
@@ -245,12 +246,22 @@ export function FeeRuleTables({
     ...(showsMissingGlobal ? [MISSING_GLOBAL_ROW] : []),
     ...shownActive.map(toTableRow),
   ];
+  const savedRows = shownSaved.map(toTableRow);
+  const activePaging = usePagedRows(activeRows);
+  const savedPaging = usePagedRows(savedRows);
 
-  const changeFilters = (change: Partial<RuleFilters>) =>
+  const returnBothTablesToFirstPage = () => {
+    activePaging.returnToFirstPage();
+    savedPaging.returnToFirstPage();
+  };
+  const changeFilters = (change: Partial<RuleFilters>) => {
     setFilters((current) => ({ ...current, ...change }));
+    returnBothTablesToFirstPage();
+  };
   const clearAll = () => {
     setTyped("");
     setFilters(NO_FILTERS);
+    returnBothTablesToFirstPage();
   };
 
   return (
@@ -330,7 +341,15 @@ export function FeeRuleTables({
 
       <PageSection title="Aturan aktif" action={<NewFeeRuleButton />}>
         {activeRows.length > 0 ? (
-          <Table label="Aturan aktif" columns={RULE_COLUMNS} rows={activeRows} />
+          <Table
+            label="Aturan aktif"
+            columns={RULE_COLUMNS}
+            rows={activePaging.pageRows}
+            stacked
+            footer={
+              <TablePagingFooter label="Halaman aturan aktif" {...activePaging.pagingProps} />
+            }
+          />
         ) : (
           <p className="muted-copy">Tidak ada aturan aktif yang cocok.</p>
         )}
@@ -352,7 +371,11 @@ export function FeeRuleTables({
           <Table
             label="Aturan tersimpan"
             columns={RULE_COLUMNS}
-            rows={shownSaved.map(toTableRow)}
+            rows={savedPaging.pageRows}
+            stacked
+            footer={
+              <TablePagingFooter label="Halaman aturan tersimpan" {...savedPaging.pagingProps} />
+            }
           />
         ) : null}
       </PageSection>

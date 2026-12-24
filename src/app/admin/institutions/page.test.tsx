@@ -5,7 +5,7 @@
 // the shapes their route tests pin.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
@@ -48,6 +48,11 @@ type SentRequest = { url: string; method: string; body: unknown };
 const sent: SentRequest[] = [];
 let rows: ReturnType<typeof rowFixture>[] = [];
 let answerIdentity: () => Response | Promise<Response> = () => jsonResponse({});
+let answerList: ((url: string) => { institutions: unknown[]; total: number; page: number }) | null =
+  null;
+let waitBeforeListAnswer: ((url: string) => Promise<void> | undefined) | null = null;
+// A read of the list that does not answer: the route refuses it, or the connection fails.
+let failListRead: ((url: string) => "refused" | "offline" | null) | null = null;
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -68,7 +73,11 @@ const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     body: rawBody === null ? null : JSON.parse(rawBody),
   });
   if (url.startsWith("/api/admin/institutions?")) {
-    return jsonResponse({ institutions: rows, total: rows.length, page: 1 });
+    await waitBeforeListAnswer?.(url);
+    const failure = failListRead?.(url);
+    if (failure === "offline") throw new TypeError("Failed to fetch");
+    if (failure === "refused") return refusal("internal_error", 500);
+    return jsonResponse(answerList?.(url) ?? { institutions: rows, total: rows.length, page: 1 });
   }
   return answerIdentity();
 });
@@ -80,6 +89,9 @@ afterEach(() => {
   sent.length = 0;
   rows = [];
   answerIdentity = () => jsonResponse({});
+  answerList = null;
+  waitBeforeListAnswer = null;
+  failListRead = null;
 });
 
 // jsdom does no layout, so it has no scrollIntoView, and focusFirstInvalidField scrolls the field into view.
@@ -103,6 +115,12 @@ const listReads = (): SentRequest[] => sent.filter((request) => request.url === 
 
 const identityRequests = (): SentRequest[] =>
   sent.filter((request) => request.url === IDENTITY_URL);
+
+const openMenuOfRow = (rowIndex: number): HTMLElement => {
+  const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
+  fireEvent.click(within(cell).getByRole("button", { name: /^Aksi lainnya untuk/ }));
+  return screen.getByRole("menu");
+};
 
 const openRenameDialog = (displayName: string): HTMLElement => {
   fireEvent.click(screen.getByRole("button", { name: `Ubah nama ${displayName}` }));
@@ -206,7 +224,7 @@ describe("the table", () => {
         ],
       });
 
-    fireEvent.click(screen.getByRole("button", { name: /Lihat log/ }));
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Lihat log" }));
 
     const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
     const actors = Array.from(history.querySelectorAll('td[data-label="Aktor"]')).map(
@@ -215,7 +233,34 @@ describe("the table", () => {
     expect(actors).toEqual(["Rina Staf", "Sistem", "seed_ops"]);
   });
 
-  it("keeps Lihat log in the Aksi cell and opens the history of its row", async () => {
+  it("builds the log of an institution as stacked, with its first column as the name", async () => {
+    await showPage([rowFixture()]);
+    answerIdentity = () =>
+      jsonResponse({
+        entries: [
+          {
+            id: "audit_1",
+            fromStatus: "pending_verification",
+            toStatus: "verified",
+            reason: null,
+            createdAt: "2026-11-02T03:00:00.000Z",
+            actorUserId: null,
+            actorName: null,
+            actorUsername: null,
+          },
+        ],
+      });
+
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Lihat log" }));
+
+    const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
+    const frame = history.closest(".ui-table-frame");
+    expect(frame?.getAttribute("data-stacked")).toBe("true");
+    expect(frame?.getAttribute("data-flat")).toBe("true");
+    expect(history.querySelector('td[data-kind="name"]')?.getAttribute("data-label")).toBe("Dari");
+  });
+
+  it("opens and closes the log from the menu", async () => {
     await showPage([rowFixture()]);
     answerIdentity = () =>
       jsonResponse({
@@ -231,16 +276,33 @@ describe("the table", () => {
         ],
       });
 
-    const toggle = screen.getByRole("button", { name: /Lihat log/ });
-    const row = toggle.closest("tr");
-    expect(row).not.toBeNull();
-    const cells = within(row as HTMLElement).getAllByRole("cell");
-    expect(cells[cells.length - 1]?.contains(toggle)).toBe(true);
-
-    fireEvent.click(toggle);
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Lihat log" }));
 
     const history = await screen.findByRole("table", { name: "Riwayat status Komunitas Lama" });
     expect(within(history).getByText("Menunggu Verifikasi")).toBeTruthy();
+
+    fireEvent.click(within(openMenuOfRow(0)).getByRole("menuitem", { name: "Tutup log" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("table", { name: "Riwayat status Komunitas Lama" })).toBeNull();
+    });
+  });
+
+  it("links the name to the institution's page", async () => {
+    await showPage([rowFixture()]);
+
+    const link = screen.getByRole("link", { name: "Buka institusi Komunitas Lama" });
+
+    expect(link.getAttribute("href")).toBe("/institution/komunitas-lama");
+  });
+
+  it("gives the waiting pill the closing tone", async () => {
+    await showPage([untickedRow({ waitingRequestId: "request_1" })]);
+
+    const pill = document.querySelector('td[data-label="Status"] .status-badge');
+
+    expect(pill?.textContent).toBe("Menunggu");
+    expect(pill?.getAttribute("data-status")).toBe("closing");
   });
 
   it("lists the short words in the filter", async () => {
@@ -260,7 +322,7 @@ describe("the table", () => {
 });
 
 describe("the actions of a directory row", () => {
-  const actionNamesOf = (rowIndex: number): string[] => {
+  const controlNamesOf = (rowIndex: number): string[] => {
     const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
     return within(cell)
       .queryAllByRole("button")
@@ -268,45 +330,60 @@ describe("the actions of a directory row", () => {
       .map((control) => control.textContent || control.getAttribute("aria-label") || "");
   };
 
-  it("offers Beri centang without a tick, Cabut centang with one, and Buka only while a request waits", async () => {
+  const mainActionOf = (rowIndex: number): string | undefined => {
+    const cell = document.querySelectorAll('td[data-label="Aksi"]')[rowIndex] as HTMLElement;
+    return cell.querySelector(".institution-main-action")?.textContent ?? undefined;
+  };
+
+  const menuItemNamesOf = (rowIndex: number): string[] => {
+    const menu = openMenuOfRow(rowIndex);
+    const names = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent ?? "");
+    fireEvent.keyDown(menu, { key: "Escape" });
+    return names;
+  };
+
+  it("shows one main button, the pen and the menu in every row", async () => {
     await showPage([
       untickedRow({ id: "inst_1" }),
       rowFixture({ id: "inst_2" }),
       untickedRow({ id: "inst_3", waitingRequestId: "request_3" }),
+      { ...rowFixture({ id: "inst_4" }), waitingRequestId: "request_4" },
     ]);
 
-    expect(actionNamesOf(0)).toEqual([
-      "Beri centang",
-      "Ubah nama Komunitas Lama",
-      "Lihat log",
-      "Moderasi",
-    ]);
-    expect(actionNamesOf(1)).toEqual([
-      "Cabut centang",
-      "Ubah nama Komunitas Lama",
-      "Lihat log",
-      "Moderasi",
-    ]);
-    expect(actionNamesOf(2)).toEqual(["Ubah nama Komunitas Lama", "Lihat log", "Buka", "Moderasi"]);
-    for (const removedButton of [
-      "Tinjau",
-      "Tolak",
-      "Verifikasi",
-      "Cabut verifikasi",
-      "Tinjau ulang",
-    ]) {
-      expect(screen.queryByRole("button", { name: removedButton })).toBeNull();
+    for (const rowIndex of [0, 1, 2, 3]) {
+      expect(controlNamesOf(rowIndex)).toHaveLength(3);
     }
+    expect([0, 1, 2, 3].map(mainActionOf)).toEqual([
+      "Beri centang",
+      "Cabut centang",
+      "Buka",
+      "Buka",
+    ]);
+    expect(menuItemNamesOf(0)).toEqual(["Moderasi", "Lihat log"]);
+    expect(menuItemNamesOf(1)).toEqual(["Moderasi", "Lihat log"]);
+    expect(menuItemNamesOf(2)).toEqual(["Moderasi", "Lihat log"]);
+    expect(menuItemNamesOf(3)).toEqual(["Moderasi", "Lihat log", "Cabut centang"]);
   });
 
-  it("links the waiting request in the Centang queue and the institution in Moderasi", async () => {
+  it("opens Moderasi and Lihat log from the menu", async () => {
+    await showPage([untickedRow({ waitingRequestId: "request_1" })]);
+
+    const menu = openMenuOfRow(0);
+
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Moderasi", "Lihat log"]);
+    expect(items[0]?.getAttribute("href")).toBe(
+      "/admin/moderation?cari=institusi&slug=komunitas-lama",
+    );
+  });
+
+  it("links the waiting request in the Centang queue", async () => {
     await showPage([untickedRow({ waitingRequestId: "request_1" })]);
 
     expect(screen.getByRole("link", { name: "Buka" }).getAttribute("href")).toBe(
       "/admin/host-checks/centang/permintaan?institusi=komunitas-lama",
-    );
-    expect(screen.getByRole("link", { name: "Moderasi" }).getAttribute("href")).toBe(
-      "/admin/moderation?cari=institusi&slug=komunitas-lama",
     );
   });
 });
@@ -314,7 +391,7 @@ describe("the actions of a directory row", () => {
 describe("the Beri centang dialog", () => {
   const openDialog = (): HTMLElement => {
     fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
-    return screen.getByRole("dialog", { name: "Beri centang" });
+    return screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" });
   };
 
   it("sends nothing without a reason and says the reason is required", async () => {
@@ -372,10 +449,10 @@ describe("the Beri centang dialog", () => {
 });
 
 describe("the Cabut centang dialog", () => {
-  it("removes the tick with its reason, and sends nothing without one", async () => {
+  it("asks before removing a tick, removes it with its reason, and sends nothing without one", async () => {
     await showPage([rowFixture()]);
     fireEvent.click(screen.getByRole("button", { name: "Cabut centang" }));
-    const dialog = screen.getByRole("dialog", { name: "Cabut centang" });
+    const dialog = screen.getByRole("dialog", { name: "Cabut centang Komunitas Lama?" });
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cabut centang" }));
     expect(await within(dialog).findByText("Alasan pencabutan wajib diisi.")).toBeTruthy();
@@ -393,6 +470,24 @@ describe("the Cabut centang dialog", () => {
         },
       ]);
     });
+  });
+});
+
+describe("the name in the tick dialogs", () => {
+  it("shows the name once in the remove dialog, in its title", async () => {
+    await showPage([rowFixture()]);
+    fireEvent.click(screen.getByRole("button", { name: "Cabut centang" }));
+    const dialog = screen.getByRole("dialog", { name: "Cabut centang Komunitas Lama?" });
+
+    expect(within(dialog).getAllByText(/Komunitas Lama/)).toHaveLength(1);
+  });
+
+  it("shows the name once in the give dialog, in its title", async () => {
+    await showPage([untickedRow()]);
+    fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
+    const dialog = screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" });
+
+    expect(within(dialog).getAllByText(/Komunitas Lama/)).toHaveLength(1);
   });
 });
 
@@ -561,5 +656,407 @@ describe("the search and the order of the list", () => {
         "1 institusi untuk “Komunitas Lama”Tampilkan semua",
       ),
     );
+  });
+});
+
+describe("the pages of the list", () => {
+  const pageOneRows = Array.from({ length: 20 }, (_, index) => ({
+    ...rowFixture({ id: `inst_p1_${index}`, slug: `satu-${index}` }),
+    displayName: `Satu ${index}`,
+  }));
+  const pageOf = (url: string): string | null =>
+    new URL(url, "http://localhost").searchParams.get("page");
+
+  it("shows page 1 when the last row of page 2 goes away", async () => {
+    let lastRowGone = false;
+    answerList = (url) => {
+      if (pageOf(url) === "2") {
+        return lastRowGone
+          ? { institutions: [], total: 20, page: 2 }
+          : { institutions: [untickedRow({ id: "inst_1" })], total: 21, page: 2 };
+      }
+      return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+    };
+    await showPage([]);
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await screen.findByRole("button", { name: "Beri centang" });
+    expect(screen.getByText("21–21 dari 21")).toBeTruthy();
+
+    lastRowGone = true;
+    fireEvent.click(screen.getByRole("button", { name: "Beri centang" }));
+    typeInto(
+      screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" }),
+      /^Alasan memberi centang/,
+      "Dikenal tim.",
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Beri centang Komunitas Lama?" })).getByRole(
+        "button",
+        { name: "Beri centang" },
+      ),
+    );
+
+    expect(await screen.findByText("Satu 0")).toBeTruthy();
+    expect(screen.getByText("1–20 dari 20")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Beri centang" })).toBeNull();
+    const reads = sent
+      .map((request) => request.url)
+      .filter((url) => url.startsWith("/api/admin/institutions?"))
+      .map(pageOf);
+    expect(reads).toEqual(["1", "2", "2", "1"]);
+  });
+
+  it("opens page 1 with the new rows when the rows choice changes on page 2", async () => {
+    answerList = (url) => ({
+      institutions: pageOf(url) === "2" ? [untickedRow()] : pageOneRows.slice(0, 5),
+      total: 21,
+      page: Number(pageOf(url)),
+    });
+    await showPage([]);
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await screen.findByRole("button", { name: "Beri centang" });
+
+    fireEvent.click(screen.getByRole("combobox", { name: /Baris per halaman/ }));
+    fireEvent.click(screen.getByRole("option", { name: "5 baris" }));
+
+    await waitFor(() =>
+      expect(sent.map((request) => request.url).at(-1)).toBe(
+        "/api/admin/institutions?page=1&sort=newest&baris=5",
+      ),
+    );
+  });
+
+  describe("while a page is being read", () => {
+    const holdPages = (pages: string[]): ((page: string) => void) => {
+      const releases = new Map<string, () => void>();
+      const held = new Map<string, Promise<void>>();
+      for (const page of pages) {
+        held.set(page, new Promise<void>((resolve) => releases.set(page, resolve)));
+      }
+      waitBeforeListAnswer = (url) => held.get(pageOf(url) ?? "");
+      return (page) => releases.get(page)?.();
+    };
+
+    const heldPage = (page: string) => {
+      const release = holdPages([page]);
+      return () => release(page);
+    };
+
+    const settleLateAnswers = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+    const rowNamed = (page: string): string => `Lembaga halaman ${page}`;
+
+    const answerWithOneRowOfEachPage = () => {
+      answerList = (url) => {
+        const page = pageOf(url) ?? "1";
+        const row = { ...rowFixture({ id: `inst_pg${page}`, slug: `hal-${page}` }) };
+        return {
+          institutions: [{ ...row, displayName: rowNamed(page) }],
+          total: 60,
+          page: Number(page),
+        };
+      };
+    };
+
+    const pressNextTwice = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+      await waitFor(() => expect(readPages()).toEqual(["1", "2"]));
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+      await waitFor(() => expect(readPages()).toEqual(["1", "2", "3"]));
+    };
+
+    // The search box asks for its suggestions at /api/admin/institutions with sort=name, after a
+    // delay, so on a slow machine that request is sent while a test is already running. Only the
+    // list asks with sort=newest.
+    const isListRead = (url: string): boolean =>
+      url.startsWith("/api/admin/institutions?") &&
+      new URL(url, "http://localhost").searchParams.get("sort") === "newest";
+
+    const readPages = (): (string | null)[] =>
+      sent
+        .map((request) => request.url)
+        .filter(isListRead)
+        .map(pageOf);
+
+    it("keeps the paging bar, with the arrow that was pressed focused, until the answer comes", async () => {
+      answerList = (url) => ({
+        institutions: pageOneRows,
+        total: 60,
+        page: Number(pageOf(url)),
+      });
+      await showPage([]);
+      const next = screen.getByRole("button", { name: /Selanjutnya/ });
+      next.focus();
+      const release = heldPage("2");
+
+      fireEvent.click(next);
+      await waitFor(() => expect(readPages()).toEqual(["1", "2"]));
+
+      expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
+      expect(document.activeElement).toBe(next);
+
+      release();
+      await waitFor(() => expect(screen.queryByLabelText("Memuat institusi")).toBeNull());
+      expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+      expect(document.activeElement).toBe(next);
+    });
+
+    it("steps back to the last page only after the answer shows the page is past it", async () => {
+      let rowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          rowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: rowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      const release = heldPage("2");
+
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+      await waitFor(() => expect(readPages()).toEqual(["1", "2"]));
+
+      expect(screen.getByText("Halaman 2 dari 2")).toBeTruthy();
+      expect(screen.getByText("21–21 dari 21")).toBeTruthy();
+      expect(readPages()).toEqual(["1", "2"]);
+
+      release();
+      await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
+      expect(await screen.findByText("1–20 dari 20")).toBeTruthy();
+    });
+
+    it("never draws an empty state on the step back from an empty page", async () => {
+      let lastRowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      let drewEmptyState = false;
+      const observer = new MutationObserver(() => {
+        if (screen.queryByText(/^Belum ada institusi/)) drewEmptyState = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const release = heldPage("1");
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+        await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
+        expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+        expect(screen.queryByText(/^Belum ada institusi/)).toBeNull();
+        release();
+        expect(await screen.findByText("Satu 0")).toBeTruthy();
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(drewEmptyState).toBe(false);
+    });
+
+    it("shows the rows of page 3 under page 3 when the answer of page 2 comes after it", async () => {
+      answerWithOneRowOfEachPage();
+      await showPage([]);
+      const release = holdPages(["2"]);
+
+      await pressNextTwice();
+      expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
+      release("2");
+      await settleLateAnswers();
+
+      expect(screen.getByText(rowNamed("3"))).toBeTruthy();
+      expect(screen.queryByText(rowNamed("2"))).toBeNull();
+      expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+    });
+
+    it("keeps the waiting state until the newest read answers, whatever an older read has answered", async () => {
+      answerWithOneRowOfEachPage();
+      await showPage([]);
+      const release = holdPages(["2", "3"]);
+
+      await pressNextTwice();
+      release("2");
+      await settleLateAnswers();
+
+      expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+      expect(screen.queryByText(rowNamed("2"))).toBeNull();
+      expect(screen.queryByText(rowNamed("3"))).toBeNull();
+
+      release("3");
+
+      expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+      expect(screen.queryByText(rowNamed("2"))).toBeNull();
+    });
+
+    const FAILED_TITLE = "Daftar institusi belum dapat dimuat";
+    const READ_REFUSED_MESSAGE = "Gagal memuat data institusi.";
+    const READ_OFFLINE_MESSAGE = "Terjadi kesalahan saat memuat data.";
+
+    const renderPage = () =>
+      render(
+        <UIPrimitivesProvider>
+          <AdminInstitutionsPage />
+        </UIPrimitivesProvider>,
+      );
+
+    it("ends the waiting and offers Muat ulang when page 2 comes back empty and the read of page 1 fails, and Muat ulang shows the rows", async () => {
+      let lastRowGone = false;
+      let pageOneFails = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          pageOneFails = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      failListRead = (url) => (pageOf(url) === "1" && pageOneFails ? "refused" : null);
+      await showPage([]);
+
+      fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+
+      expect(await screen.findByText(FAILED_TITLE)).toBeTruthy();
+      expect(screen.getByText(READ_REFUSED_MESSAGE)).toBeTruthy();
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+      expect(screen.queryByText("Satu 0")).toBeNull();
+      expect(readPages()).toEqual(["1", "2", "1"]);
+
+      pageOneFails = false;
+      fireEvent.click(screen.getByRole("button", { name: "Muat ulang" }));
+
+      expect(await screen.findByText("Satu 0")).toBeTruthy();
+      expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+      expect(screen.getByText("1–20 dari 20")).toBeTruthy();
+      expect(readPages()).toEqual(["1", "2", "1", "1"]);
+    });
+
+    it("shows the failed block and no waiting shape for an empty answer inside the range with a total above 0", async () => {
+      answerList = () => ({ institutions: [], total: 5, page: 1 });
+      renderPage();
+
+      expect(await screen.findByText(FAILED_TITLE)).toBeTruthy();
+      await settleLateAnswers();
+
+      expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+      expect(screen.queryByText(/^Belum ada institusi/)).toBeNull();
+      expect(screen.getByRole("button", { name: "Muat ulang" })).toBeTruthy();
+      expect(readPages()).toEqual(["1"]);
+    });
+
+    it("never draws the failed block and keeps the paging bar on the step back from an empty page", async () => {
+      let lastRowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      let drewFailedBlock = false;
+      let lostPagingBar = false;
+      const observer = new MutationObserver(() => {
+        if (screen.queryByText(FAILED_TITLE)) drewFailedBlock = true;
+        if (!screen.queryByRole("combobox", { name: /Baris per halaman/ })) lostPagingBar = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const release = heldPage("1");
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+        await waitFor(() => expect(readPages()).toEqual(["1", "2", "1"]));
+        expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+        expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+        expect(screen.getByRole("combobox", { name: /Baris per halaman/ })).toBeTruthy();
+        release();
+        expect(await screen.findByText("Satu 0")).toBeTruthy();
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(drewFailedBlock).toBe(false);
+      expect(lostPagingBar).toBe(false);
+    });
+
+    it.each([
+      ["an answer that is not ok", "refused", READ_REFUSED_MESSAGE],
+      ["a read that throws", "offline", READ_OFFLINE_MESSAGE],
+    ] as const)(
+      "shows no message and changes nothing when an older read fails after the newest read answered, for %s",
+      async (_kind, failure, message) => {
+        answerWithOneRowOfEachPage();
+        await showPage([]);
+        failListRead = (url) => (pageOf(url) === "2" ? failure : null);
+        const release = holdPages(["2"]);
+
+        await pressNextTwice();
+        expect(await screen.findByText(rowNamed("3"))).toBeTruthy();
+        release("2");
+        await settleLateAnswers();
+
+        expect(screen.queryByText(message)).toBeNull();
+        expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+        expect(screen.queryByLabelText("Memuat institusi")).toBeNull();
+        expect(screen.getByText(rowNamed("3"))).toBeTruthy();
+        expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+      },
+    );
+
+    const stepBackFromEmptyPageWithoutAnEmptyState = async (narrowTheList: () => void) => {
+      let lastRowGone = false;
+      answerList = (url) => {
+        if (pageOf(url) === "2") {
+          lastRowGone = true;
+          return { institutions: [], total: 20, page: 2 };
+        }
+        return { institutions: pageOneRows, total: lastRowGone ? 20 : 21, page: 1 };
+      };
+      await showPage([]);
+      narrowTheList();
+      await waitFor(() => expect(readPages()).toEqual(["1", "1"]));
+      await waitFor(() => expect(screen.queryByLabelText("Memuat institusi")).toBeNull());
+      let drewNoMatchState = false;
+      const observer = new MutationObserver(() => {
+        if (screen.queryByText("Belum ada institusi yang cocok")) drewNoMatchState = true;
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const release = heldPage("1");
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+        await waitFor(() => expect(readPages()).toEqual(["1", "1", "2", "1"]));
+        expect(screen.getByLabelText("Memuat institusi")).toBeTruthy();
+        expect(screen.queryByText("Belum ada institusi yang cocok")).toBeNull();
+        release();
+        expect(await screen.findByRole("link", { name: "Buka institusi Satu 0" })).toBeTruthy();
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(drewNoMatchState).toBe(false);
+    };
+
+    it("never draws Belum ada institusi yang cocok on the step back from an empty page under a search", async () => {
+      await stepBackFromEmptyPageWithoutAnEmptyState(() => {
+        const field = screen.getByRole("combobox", { name: "Cari institusi" });
+        fireEvent.change(field, { target: { value: "satu" } });
+        fireEvent.submit(field.closest("form") as HTMLFormElement);
+      });
+    });
+
+    it("never draws Belum ada institusi yang cocok on the step back from an empty page under a status filter", async () => {
+      await stepBackFromEmptyPageWithoutAnEmptyState(() => {
+        fireEvent.click(document.getElementById("institution-status-filter") as HTMLElement);
+        fireEvent.click(screen.getByRole("option", { name: "Terverifikasi" }));
+      });
+    });
   });
 });

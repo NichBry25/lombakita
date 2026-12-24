@@ -88,6 +88,21 @@ describe("ChargingReadinessPanel", () => {
     expect(fold?.querySelector("ul")?.textContent).toContain("Institusi ini belum terverifikasi.");
   });
 
+  it("ends its summary in the drawn chevron icon, after the words", () => {
+    const { container } = render(
+      <ChargingReadinessPanel
+        blockers={["institution_unverified"]}
+        institutionSlug={SLUG}
+        viewerIsOwner
+      />,
+    );
+
+    const summary = container.querySelector("details > summary");
+
+    expect(summary?.lastElementChild?.classList.contains("ui-icon")).toBe(true);
+    expect(summary?.lastElementChild?.classList.contains("reading-fold-chevron")).toBe(true);
+  });
+
   it("renders nothing without a blocker", () => {
     const { container } = render(
       <ChargingReadinessPanel blockers={[]} institutionSlug={SLUG} viewerIsOwner />,

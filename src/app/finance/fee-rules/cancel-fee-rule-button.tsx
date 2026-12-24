@@ -64,14 +64,14 @@ export function CancelFeeRuleButton({ ruleId }: { ruleId: string }) {
         </p>
       ),
       actions: [
-        { label: "Kembali" },
-        { label: "Batalkan aturan", variant: "primary", onClick: cancelRule },
+        { label: "Batal" },
+        { label: "Batalkan aturan", variant: "primary", tone: "danger", onClick: cancelRule },
       ],
     });
   };
 
   return (
-    <Button variant="link" size="sm" onClick={openConfirm}>
+    <Button variant="link" size="sm" className="danger-link" onClick={openConfirm}>
       Batalkan aturan
     </Button>
   );

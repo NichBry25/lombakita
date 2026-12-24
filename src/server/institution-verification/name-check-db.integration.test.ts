@@ -166,6 +166,7 @@ import { renameInstitutionAsStaff } from "@/server/institution-workspace/institu
 import {
   decideNameCheck,
   listTickQueue,
+  listTickQueueSection,
   sweepNameProofs,
   type NameCheckDecision,
 } from "./name-check-service";
@@ -1308,6 +1309,32 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
           expect.objectContaining({ toEmail: address.email, recipientId: address.id, title, body }),
         );
       }
+    });
+  });
+
+  it("holds one name check on a page of 1, the next one on page 2, and counts the whole list", async () => {
+    await inRollback(async (tx) => {
+      const dueOne = await buildPathATick(tx);
+      await createPaidDraft(tx, dueOne, "Lomba Berbayar Satu");
+      const dueTwo = await buildPathATick(tx);
+      await createPaidDraft(tx, dueTwo, "Lomba Berbayar Dua");
+      const whole = await listTickQueue(tx);
+
+      const first = await listTickQueueSection("nameChecks", 1, tx, 1);
+      const second = await listTickQueueSection("nameChecks", 2, tx, 1);
+
+      expect(whole.nameChecks.map((entry) => entry.institutionId)).toEqual(
+        expect.arrayContaining([dueOne.institutionId, dueTwo.institutionId]),
+      );
+      expect({
+        pages: [first, second].map((page) =>
+          page.tickQueue.nameChecks.map((entry) => entry.institutionId),
+        ),
+        total: first.total,
+      }).toEqual({
+        pages: [[whole.nameChecks[0]?.institutionId], [whole.nameChecks[1]?.institutionId]],
+        total: whole.nameChecks.length,
+      });
     });
   });
 });

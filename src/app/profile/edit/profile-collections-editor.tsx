@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Button, CheckboxField, Icon, IconButton, type IconName } from "@/components/ui";
+import {
+  Button,
+  CheckboxField,
+  Icon,
+  IconButton,
+  RemovableChip,
+  type IconName,
+} from "@/components/ui";
 import { FormField, FormInput, FormLabel, FormTextarea, SelectField } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ownerFetch, PROFILE_FILE_REMOVE_FALLBACK, uploadProfileFile } from "./profile-file-upload";
@@ -144,7 +151,12 @@ function useEditableCollection<T extends { id: string }>(
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: `Hapus ${noun}`, variant: "primary", onClick: () => requestRemove(id) },
+        {
+          label: `Hapus ${noun}`,
+          variant: "primary",
+          tone: "danger",
+          onClick: () => requestRemove(id),
+        },
       ],
     });
   };
@@ -238,7 +250,13 @@ function EntryPanel({
             <IconButton icon="edit" label={editLabel!} variant="outline" onClick={onEdit} />
           ) : null}
           {showDelete ? (
-            <IconButton icon="trash" label={deleteLabel!} variant="outline" onClick={onDelete} />
+            <IconButton
+              icon="trash"
+              label={deleteLabel!}
+              variant="outline"
+              tone="danger"
+              onClick={onDelete}
+            />
           ) : null}
         </div>
       ) : null}
@@ -749,24 +767,22 @@ function SkillRowEditor({
         {entry.links.length > 0 ? (
           <ul className="pf-skill-links" aria-label={`Terkait dengan ${entry.name}`}>
             {entry.links.map((link) => (
-              <li key={linkTargetKey(link)} className="pf-tag">
-                <Icon
-                  name={link.kind === "experience" ? "briefcase" : "award"}
-                  size="sm"
-                  aria-hidden="true"
-                />
-                <span className="pf-tag-text" title={link.title}>
-                  {link.title}
-                </span>
-                <button
-                  type="button"
-                  className="pf-tag-remove"
+              <li key={linkTargetKey(link)}>
+                <RemovableChip
+                  leading={
+                    <Icon
+                      name={link.kind === "experience" ? "briefcase" : "award"}
+                      size="sm"
+                      aria-hidden="true"
+                    />
+                  }
+                  title={link.title}
                   disabled={busy}
-                  onClick={() => onUnlink(entry, link)}
-                  aria-label={`Lepas ${link.title} dari ${entry.name}`}
+                  removeLabel={`Lepas ${link.title} dari ${entry.name}`}
+                  onRemove={() => onUnlink(entry, link)}
                 >
-                  ×
-                </button>
+                  {link.title}
+                </RemovableChip>
               </li>
             ))}
           </ul>
@@ -1153,13 +1169,14 @@ function CertFileControl({
         />
         <Button
           type="button"
-          variant="link"
+          variant="outline"
           size="sm"
           disabled={busy}
           leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+          aria-label={fileName ? "Unggah berkas pengganti" : undefined}
           onClick={() => inputRef.current?.click()}
         >
-          {fileName ? "Ganti berkas" : "Unggah"}
+          Unggah
         </Button>
         {fileName && (
           <Button

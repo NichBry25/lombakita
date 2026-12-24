@@ -1,14 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button, IconButton } from "./button";
 import { Icon, type IconName } from "./icon";
 
-export type MenuButtonItem = {
-  key: string;
-  label: string;
-  onSelect: () => void;
-};
+export type MenuButtonItem =
+  | { key: string; label: string; onSelect: () => void }
+  | { key: string; label: string; href: string };
 
 // A trigger with words: the icon leads them, in the given button style.
 export type MenuButtonTextTrigger = {
@@ -100,7 +99,7 @@ export function MenuButton({
     focusTrigger();
   };
 
-  const selectItem = (item: MenuButtonItem) => {
+  const selectItem = (item: Extract<MenuButtonItem, { onSelect: () => void }>) => {
     closeAndFocusTrigger();
     item.onSelect();
   };
@@ -183,19 +182,33 @@ export function MenuButton({
           style={placement}
           onKeyDown={onMenuKeyDown}
         >
-          {items.map((item, index) => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="header-dashboard-menuitem"
-              onClick={() => selectItem(item)}
-              onFocus={() => setActiveIndex(index)}
-            >
-              {item.label}
-            </button>
-          ))}
+          {items.map((item, index) =>
+            "href" in item ? (
+              <Link
+                key={item.key}
+                href={item.href}
+                role="menuitem"
+                tabIndex={-1}
+                className="header-dashboard-menuitem"
+                onClick={() => setPlacement(null)}
+                onFocus={() => setActiveIndex(index)}
+              >
+                {item.label}
+              </Link>
+            ) : (
+              <button
+                key={item.key}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                className="header-dashboard-menuitem"
+                onClick={() => selectItem(item)}
+                onFocus={() => setActiveIndex(index)}
+              >
+                {item.label}
+              </button>
+            ),
+          )}
         </div>
       ) : null}
     </span>

@@ -42,6 +42,7 @@ export type IconName =
   | "mail"
   | "menu"
   | "moon"
+  | "more"
   | "pause-circle"
   | "phone"
   | "pin"
@@ -374,6 +375,14 @@ function IconPaths({ name }: { name: IconName }) {
       return (
         <>
           <path d="M4 7h16M4 12h16M4 17h16" />
+        </>
+      );
+    case "more":
+      return (
+        <>
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="12" cy="12" r="1" />
+          <circle cx="19" cy="12" r="1" />
         </>
       );
     case "moon":

@@ -142,6 +142,25 @@ describe("InstitutionCompetitionCreateShell", () => {
     ).toBe(true);
   });
 
+  it("stands its three sections straight on the page, with no card", () => {
+    stubCreate();
+
+    mountAndTypeTitle();
+
+    const content = document.querySelector(".competition-edit-content");
+    expect(content?.getAttribute("data-sections")).toBe("bare");
+    const sections = [...(content?.querySelectorAll(":scope > section") ?? [])];
+    expect(sections.map((section) => section.id)).toEqual([
+      "informasi-utama",
+      "dokumen-kompetisi",
+      "kontak-peserta",
+    ]);
+    for (const section of sections) {
+      expect(section.classList.contains("ui-page-section")).toBe(true);
+      expect(section.classList.contains("content-section")).toBe(false);
+    }
+  });
+
   it("no longer offers Isi dari poster atau buku panduan, and keeps only Lanjut in the action bar", () => {
     stubCreate();
 
@@ -183,7 +202,7 @@ describe("InstitutionCompetitionCreateShell", () => {
     const button = screen.getByRole("button", { name: "Isi kontak panitia" });
     const headingRow = document
       .getElementById("create-contacts-heading")
-      ?.closest(".section-heading");
+      ?.closest(".ui-page-section-heading");
 
     expect(button.classList.contains("ui-icon-button")).toBe(true);
     expect(headingRow?.contains(button)).toBe(true);

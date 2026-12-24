@@ -4,7 +4,7 @@
  *
  *   overflow  — the document scrolls horizontally, which nothing on a phone should do
  *   wide      — an element extends past the viewport edge (the "too close to the border" report)
- *   target    — an interactive control smaller than the 44x44px minimum (ui-preferences §11)
+ *   target    — an interactive control smaller than the 44x44px minimum touch target
  *
  * Taste still needs eyes; this finds the things eyes miss and proves the fixes landed.
  *
@@ -70,7 +70,7 @@ const audit = async (page) =>
     }
 
     const small = [];
-    // §11's 44x44 minimum governs CONTROLS, not inline text links — a card title or a link inside a
+    // The 44x44 minimum governs CONTROLS, not inline text links — a card title or a link inside a
     // sentence is prose, and padding it to 44px would wreck the typography it lives in. Buttons,
     // icon buttons, and form controls are the set the rule is about.
     const controls =

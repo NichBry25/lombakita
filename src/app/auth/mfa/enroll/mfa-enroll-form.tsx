@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import {
   Button,
   CheckboxField,
+  Feedback,
   FormInput,
   FormLabel,
   Icon,
@@ -167,12 +168,12 @@ export function MfaEnrollForm({
         <header className="auth-entry-header">
           <h1>Simpan kode pemulihan Anda</h1>
         </header>
-        <div className="feedback" data-tone="warning" role="status">
+        <Feedback tone="warning">
           <p>
             Setiap kode hanya bisa dipakai satu kali dan tidak akan ditampilkan lagi setelah Anda
             melanjutkan.
           </p>
-        </div>
+        </Feedback>
         <pre className="diagnostic-code stack-xs" aria-label="Kode pemulihan">
           {recoveryCodes.map((recoveryCode) => (
             <div key={recoveryCode}>{recoveryCode}</div>
@@ -217,9 +218,9 @@ export function MfaEnrollForm({
       </p>
 
       {lockoutSeconds === null ? null : (
-        <div className="feedback" data-tone="error" role="alert">
+        <Feedback tone="error">
           <p>{describeMfaLockout(lockoutSeconds)}</p>
-        </div>
+        </Feedback>
       )}
 
       {/* Two ways to register the same key, presented as a labelled choice rather than a primary

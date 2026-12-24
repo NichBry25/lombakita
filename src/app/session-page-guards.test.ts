@@ -19,6 +19,8 @@ const SESSION_PAGES: Record<string, string> = {
     "Public ratings page reads the optional viewer session for the upvote state of each review.",
   "src/app/institution/[institutionSlug]/page.tsx":
     "Public institution hub reads membership before entering its existing recruiter guard.",
+  "src/app/institution/[institutionSlug]/(workspace)/layout.tsx":
+    "Institution workspace layout reads the optional viewer session only to decide whether the bar of sections shows and whether it holds Pengaturan. It admits and redirects nobody, and each page below it keeps its own guard.",
   "src/app/inbox/page.tsx": "Existing user inbox session gate is outside the four pages in P1d-2.",
   "src/app/profile/page.tsx":
     "Existing owner-profile session gate is outside the four pages in P1d-2.",

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { queuePageOf } from "@/lib/pagination/queue-page";
+import { ROWS_KEY } from "@/lib/pagination/page-size";
+import { queuePageOf, queuePageSizeOf } from "@/lib/pagination/queue-page";
 import { requireSessionRole } from "@/server/auth/session";
 import {
   isClaimQueueSection,
@@ -20,7 +21,10 @@ export async function GET(request: Request): Promise<Response> {
       return NextResponse.json({ claims: await listClaimQueue(session.user.id) });
     }
     const page = queuePageOf(searchParams.get("page"));
-    return NextResponse.json(await listClaimQueueSection(session.user.id, section, page));
+    const pageSize = queuePageSizeOf(searchParams.get(ROWS_KEY));
+    return NextResponse.json(
+      await listClaimQueueSection(session.user.id, section, page, undefined, pageSize),
+    );
   } catch (error) {
     return toRepostRouteErrorResponse(error);
   }

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
-  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -13,7 +12,7 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   Icon,
-  Pagination,
+  IconButtonLink,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -32,7 +31,8 @@ import { QueueCard } from "./queue-card";
 import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
 import { WaitingBadge } from "./waiting-badge";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // One report as the queue route answers it. JSON carries the dates as ISO strings.
 export type ReportQueueReport = {
@@ -448,15 +448,15 @@ function RepostGroupActions({
         Tutup laporan
       </Button>
       {canEdit ? (
-        <ButtonLink
+        <IconButtonLink
           href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
+          icon="edit"
           variant="outline"
-          size="sm"
-        >
-          Ubah
-        </ButtonLink>
+          label={`Ubah ${group.title}`}
+          className="panel-icon-button"
+        />
       ) : null}
-      <Button type="button" size="sm" onClick={onTakeDown}>
+      <Button type="button" variant="outline" tone="danger" size="sm" onClick={onTakeDown}>
         Turunkan repost
       </Button>
     </>
@@ -478,7 +478,7 @@ function HostedGroupActions({
         Tutup laporan
       </Button>
       {group.competitionState === "live" ? (
-        <Button type="button" size="sm" onClick={onFreeze}>
+        <Button type="button" variant="outline" tone="danger" size="sm" onClick={onFreeze}>
           Bekukan
         </Button>
       ) : null}
@@ -626,6 +626,7 @@ function FrozenCompetitionActions({
     <Button
       type="button"
       variant="outline"
+      tone="danger"
       size="sm"
       leadingIcon={<Icon name="close" />}
       onClick={onFraudCancel}
@@ -755,11 +756,14 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl =
     section === undefined
       ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   const fetchReportQueue = useCallback(async (): Promise<ReportQueuePage | null> => {
@@ -866,7 +870,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Bekukan", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Bekukan", variant: "primary", tone: "danger" }],
     });
   };
 
@@ -890,7 +894,10 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -947,7 +954,10 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Batalkan karena penipuan", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Batalkan karena penipuan", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -979,12 +989,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const { groups, frozen } = queue.items;
   const now = queue.loadedAt;
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
   const shownCount = section === undefined ? 1 : queue.items[section].length;
-  if (shownCount === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: ReportQueueSection): boolean => section === undefined || section === list;
 
@@ -1026,11 +1031,10 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         </ReportSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean laporan"
-          onPageChange={setPage}
+          className="card-list-paging"
+          {...pagingPropsFor(shownCount)}
         />
       )}
     </div>

@@ -11,7 +11,7 @@ import { MarkAllReadButton } from "./mark-all-read-button";
 import { MarkReadButton } from "./mark-read-button";
 import { DeleteNotificationButton } from "./delete-notification-button";
 import { InboxInviteActions } from "./invite-actions";
-import { EmptyState, InfoHint, TileHeader } from "@/components/ui";
+import { EmptyState, InfoHint, PageHeader } from "@/components/ui";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { LocalDate } from "@/components/ui/local-date";
 import { buildCaptainOfferInboxBody } from "@/server/teams/team-captain-offer-core";
@@ -40,9 +40,9 @@ export default async function InboxPage() {
 
   return (
     <main className="page-shell app-page inbox-page">
-      <TileHeader
+      <PageHeader
         title="Kotak masuk"
-        mark={
+        titleMark={
           unreadCount > 0 ? (
             <span className="status-badge data-text" data-status="closing">
               {unreadCount} belum dibaca
@@ -97,7 +97,7 @@ export default async function InboxPage() {
   );
 }
 
-// "27 Sep" large, with "2026 pukul 19.03" under it, and an optional caption above.
+// "27 Sep" large, with "2026, 19.03" under it, and an optional caption above.
 function InboxDate({
   value,
   caption,
@@ -122,7 +122,8 @@ function InboxDate({
         <LocalDate value={value} format="dayMonthShortNumeric" />
       </span>
       <span className="inbox-row-year">
-        <LocalDate value={value} format="yearOnly" /> <LocalDate value={value} format="timeOfDay" />
+        <LocalDate value={value} format="yearOnly" />,{" "}
+        <LocalDate value={value} format="clockTime" />
       </span>
     </div>
   );

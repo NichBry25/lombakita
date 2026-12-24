@@ -1,15 +1,12 @@
-import Link from "next/link";
-import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
+import { SavedCard } from "@/components/competitions/saved-card";
 import {
   ButtonLink,
-  Card,
   EmptyState,
   Icon,
   IconButtonLink,
   PageHeader,
   PageSection,
 } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
 import { greetingFirstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
@@ -23,14 +20,14 @@ import {
   deriveUpcomingDeadlines,
   type UpcomingDeadline,
 } from "@/server/candidate-registrations/deadline-utils";
-import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
+import { logoUrlOf, resolveLogoUrls } from "@/server/institution-workspace/institution-logo-urls";
 import {
   listSavedCompetitions,
   type SavedCompetitionItem,
 } from "@/server/saved-competitions/saved-competition-service";
 import { isSubmissionWindowOpen } from "@/server/submissions/submission-core";
 import { readAccountNameByUserId } from "@/server/user-profile/profile-service";
-import { countdownLabelOf, daysFromToday, isNearDeadline } from "./dashboard-dates";
+import { daysFromToday } from "./dashboard-dates";
 import { DeadlineTimeline, type TimelineDeadline } from "./deadline-timeline";
 import { NearestDeadline } from "./nearest-deadline";
 import { registrationActivityOf } from "./registration-activity";
@@ -73,16 +70,6 @@ const nextTimelineDateOf = (
 // A cancelled registration blocks every submission operation on the server, so it is never open.
 const isSubmissionOpenFor = (reg: IndividualRegistrationSummary): boolean =>
   reg.registrationStatus !== "cancelled" && isSubmissionWindowOpen(reg);
-
-// Each institution's logo key becomes one signed address, shared by every row that shows it.
-const resolveLogoUrls = async (keys: (string | null)[]): Promise<Map<string, string | null>> => {
-  const uniqueKeys = [...new Set(keys.filter((key): key is string => key !== null))];
-  const urls = await Promise.all(uniqueKeys.map((key) => resolveInstitutionMediaUrl(key)));
-  return new Map(uniqueKeys.map((key, index) => [key, urls[index] ?? null]));
-};
-
-const logoUrlOf = (logoUrls: Map<string, string | null>, key: string | null): string | null =>
-  key === null ? null : (logoUrls.get(key) ?? null);
 
 // Every own registration, read page by page so none is left out (DEC-0346: 10 to a page).
 const readEveryOwnRegistration = async (userId: string): Promise<CandidateRegistrationsPage> => {
@@ -166,67 +153,6 @@ const savedBySoonestClose =
       (first.registrationEndAt as Date).getTime() - (second.registrationEndAt as Date).getTime()
     );
   };
-
-function SavedCloseLine({ item, now }: { item: SavedCompetitionItem; now: Date }) {
-  if (!hasActiveDeadline(item, now)) {
-    return <span className="record-meta">Tanpa tenggat aktif</span>;
-  }
-  const closesAt = item.registrationEndAt as Date;
-  const days = daysFromToday(closesAt, now);
-  return (
-    <span className="record-meta">
-      Tutup <LocalDate value={closesAt} format="dayMonthShort" />
-      {" · "}
-      <strong className="saved-card-countdown" data-near={isNearDeadline(days) || undefined}>
-        {countdownLabelOf(days)}
-      </strong>
-    </span>
-  );
-}
-
-function SavedCard({
-  item,
-  logoUrl,
-  now,
-}: {
-  item: SavedCompetitionItem;
-  logoUrl: string | null;
-  now: Date;
-}) {
-  const body = (
-    <>
-      <InstitutionLogoTile logoUrl={logoUrl} />
-      <span className="saved-card-text">
-        <span className="saved-card-title">{item.title}</span>
-        <span className="record-meta">{item.institutionName}</span>
-        {item.savedStatus === "available" ? (
-          <SavedCloseLine item={item} now={now} />
-        ) : (
-          <span className="status-badge" data-status="closed">
-            Tidak tersedia
-          </span>
-        )}
-      </span>
-    </>
-  );
-  if (item.savedStatus !== "available") {
-    return (
-      <Card as="li" className="saved-card">
-        {body}
-      </Card>
-    );
-  }
-  return (
-    <li>
-      <Link
-        className="ui-card saved-card saved-card-link"
-        href={`/competitions/${item.institutionSlug}/${item.slug}`}
-      >
-        {body}
-      </Link>
-    </li>
-  );
-}
 
 export default async function CandidateDashboardPage() {
   const session = await requireRolePage("candidate", {

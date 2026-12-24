@@ -7,6 +7,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { OpsPaymentActions, type OpsCompetitionView } from "./ops-payment-actions";
 
+const PATH = "/finance/payments/tertahan";
+
 const COMPETITION: OpsCompetitionView = {
   competitionId: "comp_1",
   title: "Lomba Robotik",
@@ -49,7 +51,11 @@ describe("the institution of a held payment", () => {
   it("shows the institution name in the group head and in the barred card, with the address kept", () => {
     const { container } = render(
       <UIPrimitivesProvider>
-        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[BARRED]} />
+        <OpsPaymentActions
+          competitions={[COMPETITION]}
+          barredProofs={[BARRED]}
+          clearSearchHref={PATH}
+        />
       </UIPrimitivesProvider>,
     );
 
@@ -65,11 +71,45 @@ describe("the institution of a held payment", () => {
   });
 });
 
+describe("a search that finds no held payment", () => {
+  it("offers Bersihkan filter back to the list without the search", () => {
+    render(
+      <UIPrimitivesProvider>
+        <OpsPaymentActions
+          competitions={[]}
+          barredProofs={[]}
+          searchedFor="tidak ada"
+          clearSearchHref={PATH}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    const action = screen.getByRole("link", { name: "Bersihkan filter" });
+    expect(action.getAttribute("href")).toBe("/finance/payments/tertahan");
+  });
+
+  it("sends Bersihkan filter to the address the page gives, which keeps the rows", () => {
+    render(
+      <UIPrimitivesProvider>
+        <OpsPaymentActions
+          competitions={[]}
+          barredProofs={[]}
+          searchedFor="tidak ada"
+          clearSearchHref={`${PATH}?baris=5&barredBaris=10`}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    const action = screen.getByRole("link", { name: "Bersihkan filter" });
+    expect(action.getAttribute("href")).toBe(`${PATH}?baris=5&barredBaris=10`);
+  });
+});
+
 describe("what an operator can do on a blocked competition", () => {
   it("offers the bukti transfer void and no competition cancellation", () => {
     render(
       <UIPrimitivesProvider>
-        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[]} />
+        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[]} clearSearchHref={PATH} />
       </UIPrimitivesProvider>,
     );
 
@@ -80,7 +120,11 @@ describe("what an operator can do on a blocked competition", () => {
   it("offers no competition cancellation on a competition that is no longer published", () => {
     render(
       <UIPrimitivesProvider>
-        <OpsPaymentActions competitions={[{ ...COMPETITION, status: "draft" }]} barredProofs={[]} />
+        <OpsPaymentActions
+          competitions={[{ ...COMPETITION, status: "draft" }]}
+          barredProofs={[]}
+          clearSearchHref={PATH}
+        />
       </UIPrimitivesProvider>,
     );
 
@@ -91,7 +135,7 @@ describe("what an operator can do on a blocked competition", () => {
   it("folds a competition's proofs away and opens them again", () => {
     render(
       <UIPrimitivesProvider>
-        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[]} />
+        <OpsPaymentActions competitions={[COMPETITION]} barredProofs={[]} clearSearchHref={PATH} />
       </UIPrimitivesProvider>,
     );
 

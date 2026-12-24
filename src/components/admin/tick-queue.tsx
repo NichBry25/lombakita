@@ -16,7 +16,6 @@ import {
   Icon,
   IconButton,
   IconButtonLink,
-  Pagination,
   Skeleton,
   Table,
   focusFirstInvalidField,
@@ -39,7 +38,8 @@ import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verifica
 import { QueueCard } from "./queue-card";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The tick queue as its route answers it. JSON carries the dates as ISO strings.
 export type TickQueueClosureItem = { cause: "staff" | "automatic"; closedInstitutionId: string };
@@ -303,7 +303,7 @@ function ReviewPanelBody({
       {detail.documents.length > 0 && (
         <div className="stack-sm">
           <FormLabelText as="p">Dokumen</FormLabelText>
-          <Table label="Dokumen" columns={DOCUMENT_COLUMNS} rows={documentRows} />
+          <Table label="Dokumen" columns={DOCUMENT_COLUMNS} rows={documentRows} stacked />
         </div>
       )}
 
@@ -438,7 +438,7 @@ function LastLeftVerified({ entry }: { entry: NonNullable<TickRequestItem["lastL
     { label: "Ke", value: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.toStatus] },
     ...(entry.reason === null ? [] : [{ label: "Alasan", value: entry.reason }]),
     ...(entry.actorUserId === null ? [] : [{ label: "Aktor", value: entry.actorUserId }]),
-    { label: "Waktu", value: <LocalDate value={entry.createdAt} format="shortDateTime" /> },
+    { label: "Waktu", value: <LocalDate value={entry.createdAt} format="shortDateTimeAt" /> },
   ];
   return (
     <div className="stack-xs">
@@ -754,10 +754,11 @@ const ALL_REQUESTS_HREF = "/admin/host-checks/centang/permintaan";
 const queueUrlOf = (
   section: TickQueueSection | undefined,
   page: number,
+  pageSize: number,
   institutionSlug: string | undefined,
 ): string => {
   if (section === undefined) return QUEUE_URL;
-  const params = new URLSearchParams({ section, page: String(page) });
+  const params = new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) });
   if (institutionSlug !== undefined) params.set("institution", institutionSlug);
   return `${QUEUE_URL}?${params}`;
 };
@@ -779,11 +780,15 @@ export function TickQueue({
   const { openModal, closeModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
-  const queueUrl = queueUrlOf(section, page, institutionSlug);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
+  const queueUrl = queueUrlOf(section, page, pageSize, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
-  // It sets no state, so the mount effect and the reload can both await it.
+  // It sets no state, so the effect below, its only caller, can drop the answer of a read that is no
+  // longer current.
   const fetchTickQueue = useCallback(async (): Promise<TickQueuePage | null> => {
     try {
       const response = await fetch(queueUrl);
@@ -799,11 +804,13 @@ export function TickQueue({
     }
   }, [addToast, queueUrl]);
 
-  const reload = useCallback(async () => {
+  // A reload asks the effect below to read again, so it always reads the page that is open, even when
+  // a pop-up closed earlier calls it after the reviewer moved on.
+  const [reloadCount, setReloadCount] = useState(0);
+  const reload = useCallback(() => {
     setQueue({ status: "loading" });
-    const loaded = await fetchTickQueue();
-    setQueue(queueStateOf(loaded, queueUrl));
-  }, [fetchTickQueue, queueUrl]);
+    setReloadCount((count) => count + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -813,7 +820,7 @@ export function TickQueue({
     return () => {
       active = false;
     };
-  }, [fetchTickQueue, queueUrl]);
+  }, [fetchTickQueue, queueUrl, reloadCount]);
 
   const openReview = async (submissionId: string) => {
     setOpeningReviewId(submissionId);
@@ -830,7 +837,7 @@ export function TickQueue({
           <ReviewPanelBody
             detail={payload.submission}
             closeModal={closeModal}
-            onReviewed={() => void reload()}
+            onReviewed={reload}
           />
         ),
         wide: true,
@@ -857,7 +864,7 @@ export function TickQueue({
           return { ok: false, message: await refusalMessageOf(response, decision.fallback) };
         }
         addToast({ type: "success", message: decision.successMessage });
-        void reload();
+        reload();
         return { ok: true };
       } catch {
         return { ok: false, message: NETWORK_ERROR_MESSAGE };
@@ -881,7 +888,7 @@ export function TickQueue({
       });
     };
     openModal({
-      title: "Nama sesuai",
+      title: "Nama sesuai?",
       wide: true,
       formId: NAME_OK_FORM_ID,
       body: (
@@ -907,7 +914,7 @@ export function TickQueue({
         fallback: REQUIRE_PROOF_FALLBACK,
       });
     openModal({
-      title: "Minta bukti nama",
+      title: "Minta bukti nama?",
       wide: true,
       formId: REQUIRE_PROOF_FORM_ID,
       body: (
@@ -923,7 +930,13 @@ export function TickQueue({
     });
   };
 
-  const openRevoke = (institutionId: string) => {
+  const openRevoke = ({
+    institutionId,
+    institutionDisplayName,
+  }: {
+    institutionId: string;
+    institutionDisplayName: string;
+  }) => {
     const sendRevoke = (reason: string) =>
       sendDecision({
         url: `${VERIFY_URL}/${encodeURIComponent(institutionId)}/verify`,
@@ -933,7 +946,7 @@ export function TickQueue({
         fallback: REVOKE_FALLBACK,
       });
     openModal({
-      title: "Cabut centang",
+      title: `Cabut centang ${institutionDisplayName}?`,
       wide: true,
       formId: REVOKE_FORM_ID,
       body: (
@@ -945,7 +958,7 @@ export function TickQueue({
           onSubmit={sendRevoke}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Cabut centang", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Cabut centang", variant: "primary", tone: "danger" }],
     });
   };
 
@@ -970,19 +983,14 @@ export function TickQueue({
         kind="not-found"
         title="Antrean belum dapat dimuat"
         description="Muat ulang untuk mencoba lagi."
-        action={{ label: "Muat ulang", onSelect: () => void reload() }}
+        action={{ label: "Muat ulang", onSelect: reload }}
       />
     );
   }
 
   const { requests, nameChecks, runningProofs } = queue.items;
   const now = queue.loadedAt;
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
   const shownCount = section === undefined ? 1 : queue.items[section].length;
-  if (shownCount === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: TickQueueSection): boolean => section === undefined || section === list;
 
@@ -1016,7 +1024,7 @@ export function TickQueue({
               key={item.institutionId}
               item={item}
               now={now}
-              onRevoke={() => openRevoke(item.institutionId)}
+              onRevoke={() => openRevoke(item)}
               onRequireProof={() => openRequireProof(item.institutionId)}
               onNameOk={() => openNameOk(item.institutionId, false)}
             />
@@ -1029,18 +1037,17 @@ export function TickQueue({
             <TickProofCard
               key={item.institutionId}
               item={item}
-              onRevoke={() => openRevoke(item.institutionId)}
+              onRevoke={() => openRevoke(item)}
               onNameOk={() => openNameOk(item.institutionId, true)}
             />
           ))}
         </TickSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean centang"
-          onPageChange={setPage}
+          className="card-list-paging"
+          {...pagingPropsFor(shownCount)}
         />
       )}
     </div>

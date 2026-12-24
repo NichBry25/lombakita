@@ -14,6 +14,7 @@ import {
   PageSection,
   Skeleton,
 } from "@/components/ui";
+import { TablePaging, usePagedRows } from "@/components/dashboard/table-parts";
 import { useToast } from "@/components/ui/primitives";
 import { getCompetitionStatusLabel } from "@/lib/competitions/status-labels";
 import { COMPETITION_UNDER_REVIEW_LIST_LABEL } from "@/lib/competitions/competition-freeze-copy";
@@ -44,7 +45,7 @@ const hasFinished = (competition: Competition, now: number): boolean =>
   competition.eventEndAt !== null && new Date(competition.eventEndAt).getTime() < now;
 
 const statusToneOf = (competition: Competition, now: number): string => {
-  if (competition.frozenAt) return "closing";
+  if (competition.frozenAt) return "awaiting";
   if (hasFinished(competition, now)) return "closed";
   return competition.status === "published" ? "open" : "awaiting";
 };
@@ -117,15 +118,19 @@ export const InstitutionCompetitionsShell = ({
     [items, filter, loadedAt, appliedSearch],
   );
 
+  const { pageRows, pagingProps, returnToFirstPage } = usePagedRows(visibleItems);
+
   const applySearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAppliedSearch(searchText.trim());
+    returnToFirstPage();
   };
 
   const showEverything = () => {
     setFilter("all");
     setSearchText("");
     setAppliedSearch("");
+    returnToFirstPage();
   };
 
   const load = useCallback(async () => {
@@ -187,7 +192,10 @@ export const InstitutionCompetitionsShell = ({
               label="Status"
               options={FILTER_OPTIONS}
               value={filter}
-              onChange={(value) => setFilter(value as CompetitionListFilter)}
+              onChange={(value) => {
+                setFilter(value as CompetitionListFilter);
+                returnToFirstPage();
+              }}
             />
             <CountPill count={visibleItems.length} />
           </div>
@@ -236,47 +244,50 @@ export const InstitutionCompetitionsShell = ({
               description={
                 appliedSearch === "" ? "Coba pilih status lain." : "Coba kata atau status lain."
               }
-              action={{ label: "Tampilkan semua", onSelect: showEverything }}
+              action={{ label: "Bersihkan filter", onSelect: showEverything }}
             />
           )
         ) : (
-          <ul className="management-competition-list">
-            {visibleItems.map((c) => (
-              <LinkCard
-                key={c.id}
-                as="li"
-                href={`/institution/${institutionSlug}/competitions/${c.slug}`}
-                title={c.title}
-                trailing={
-                  <>
-                    <span className="status-badge" data-status={statusToneOf(c, loadedAt)}>
-                      {statusLabelOf(c, loadedAt)}
-                    </span>
-                    {c.status === "draft" ? (
-                      <ButtonLink
-                        href={`/institution/${institutionSlug}/competitions/${c.slug}/edit`}
-                        variant="outline"
-                        size="sm"
-                      >
-                        Lanjutkan
-                      </ButtonLink>
-                    ) : (
-                      <ButtonLink
-                        href={`/institution/${institutionSlug}/competitions/${c.slug}/participants`}
-                        variant="link"
-                        size="sm"
-                        leadingIcon={<Icon name="users" size="sm" />}
-                      >
-                        Peserta
-                      </ButtonLink>
-                    )}
-                  </>
-                }
-              >
-                <span className="record-meta data-text">/{c.slug}</span>
-              </LinkCard>
-            ))}
-          </ul>
+          <>
+            <ul className="management-competition-list">
+              {pageRows.map((c) => (
+                <LinkCard
+                  key={c.id}
+                  as="li"
+                  href={`/institution/${institutionSlug}/competitions/${c.slug}`}
+                  title={c.title}
+                  trailing={
+                    <>
+                      <span className="status-badge" data-status={statusToneOf(c, loadedAt)}>
+                        {statusLabelOf(c, loadedAt)}
+                      </span>
+                      {c.status === "draft" ? (
+                        <ButtonLink
+                          href={`/institution/${institutionSlug}/competitions/${c.slug}/edit`}
+                          variant="outline"
+                          size="sm"
+                        >
+                          Lanjutkan
+                        </ButtonLink>
+                      ) : (
+                        <ButtonLink
+                          href={`/institution/${institutionSlug}/competitions/${c.slug}/participants`}
+                          variant="link"
+                          size="sm"
+                          leadingIcon={<Icon name="users" size="sm" />}
+                        >
+                          Peserta
+                        </ButtonLink>
+                      )}
+                    </>
+                  }
+                >
+                  <span className="record-meta data-text">/{c.slug}</span>
+                </LinkCard>
+              ))}
+            </ul>
+            <TablePaging label="Halaman lomba" className="card-list-paging" {...pagingProps} />
+          </>
         )}
       </PageSection>
     </main>

@@ -134,6 +134,7 @@ import {
   closeCompetitionReports,
   hasViewerReportedCompetition,
   listReportQueue,
+  listReportQueueSection,
   type ReportQueue,
 } from "./competition-report-service";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
@@ -1206,3 +1207,68 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
     });
   });
 });
+
+describe.skipIf(skipWithoutDatabase)(
+  "one page of one list of the report queue (real database)",
+  () => {
+    it("holds one entry of each list on a page of 1, the next entry on page 2, and counts the whole list", async () => {
+      await inRollback(async (tx) => {
+        const staffId = await seedStaff(tx);
+        const now = new Date();
+        const competitionOne = await buildPublishedCompetition(tx, "Lomba Halaman Satu");
+        const competitionTwo = await buildPublishedCompetition(tx, "Lomba Halaman Dua");
+        const candidate = await signUpCandidate(tx);
+        for (const { competitionId } of [competitionOne, competitionTwo]) {
+          reportIdOf(
+            await reportThroughRoute(tx, candidate, competitionId, {
+              reason: "penipuan",
+              note: "Catatan halaman",
+            }),
+          );
+        }
+        // Planted directly: no freeze path exists yet.
+        for (const { competitionId } of [competitionOne, competitionTwo]) {
+          await tx
+            .update(schema.competitions)
+            .set({
+              frozenAt: new Date("2026-12-01T00:00:00.000Z"),
+              frozenReason: "Uji halaman.",
+              frozenByUserId: staffId,
+            })
+            .where(eq(schema.competitions.id, competitionId));
+        }
+        const whole = await listReportQueue(staffId, tx, now);
+
+        const readPage = (section: "groups" | "frozen", page: number) =>
+          listReportQueueSection(staffId, section, page, tx, now, 1);
+        const groupsFirst = await readPage("groups", 1);
+        const groupsSecond = await readPage("groups", 2);
+        const frozenFirst = await readPage("frozen", 1);
+        const frozenSecond = await readPage("frozen", 2);
+
+        const plantedIds = [competitionOne.competitionId, competitionTwo.competitionId];
+        expect(whole.groups.map((entry) => entry.competitionId)).toEqual(
+          expect.arrayContaining(plantedIds),
+        );
+        expect(whole.frozen.map((entry) => entry.competitionId)).toEqual(
+          expect.arrayContaining(plantedIds),
+        );
+        expect({
+          groups: [groupsFirst, groupsSecond].map((answer) =>
+            answer.reportQueue.groups.map((entry) => entry.competitionId),
+          ),
+          frozen: [frozenFirst, frozenSecond].map((answer) =>
+            answer.reportQueue.frozen.map((entry) => entry.competitionId),
+          ),
+        }).toEqual({
+          groups: [[whole.groups[0]?.competitionId], [whole.groups[1]?.competitionId]],
+          frozen: [[whole.frozen[0]?.competitionId], [whole.frozen[1]?.competitionId]],
+        });
+        expect([groupsFirst.total, frozenFirst.total]).toEqual([
+          whole.groups.length,
+          whole.frozen.length,
+        ]);
+      });
+    });
+  },
+);

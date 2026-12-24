@@ -1,6 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it, vi } from "vitest";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 const { mockGetDb } = vi.hoisted(() => {
   const mockGetDb = vi.fn();
@@ -133,6 +135,44 @@ describe("listSavedCompetitions", () => {
     expect(result.meta.page).toBe(1);
     expect(result.meta.limit).toBe(20);
     expect(result.meta.totalPages).toBe(0);
+  });
+
+  it("asks the database for the 5 rows asked for, from the offset of its page, ending the order with the competition, and the total is the count of the whole list", async () => {
+    const rowsChain = {
+      from: vi.fn(),
+      innerJoin: vi.fn(),
+      where: vi.fn(),
+      orderBy: vi.fn(),
+      limit: vi.fn(),
+      offset: vi.fn().mockResolvedValue([]),
+    };
+    rowsChain.from.mockReturnValue(rowsChain);
+    rowsChain.innerJoin.mockReturnValue(rowsChain);
+    rowsChain.where.mockReturnValue(rowsChain);
+    rowsChain.orderBy.mockReturnValue(rowsChain);
+    rowsChain.limit.mockReturnValue(rowsChain);
+    const countChain = {
+      from: vi.fn(),
+      innerJoin: vi.fn(),
+      where: vi.fn().mockResolvedValue([{ count: 12 }]),
+    };
+    countChain.from.mockReturnValue(countChain);
+    countChain.innerJoin.mockReturnValue(countChain);
+    let callCount = 0;
+    const db = {
+      select: vi.fn().mockImplementation(() => (++callCount === 1 ? rowsChain : countChain)),
+    };
+
+    const result = await listSavedCompetitions("user_1", { page: 2, limit: 5 }, db as never);
+
+    expect(rowsChain.limit).toHaveBeenCalledWith(5);
+    expect(rowsChain.offset).toHaveBeenCalledWith(5);
+    const orderArguments = rowsChain.orderBy.mock.calls[0] as SQL[];
+    expect(orderArguments.map((order) => new PgDialect().sqlToQuery(order).sql)).toEqual([
+      '"competition_saves"."saved_at" desc',
+      '"competition_saves"."competition_id" asc',
+    ]);
+    expect(result.meta).toEqual({ total: 12, page: 2, limit: 5, totalPages: 3 });
   });
 
   it("maps published status to available and draft to unavailable", async () => {

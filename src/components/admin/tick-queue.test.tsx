@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
@@ -203,9 +203,13 @@ const typeReason = (dialog: HTMLElement, reason: string) => {
   fireEvent.change(reasonFieldOf(dialog), { target: { value: reason } });
 };
 
-const openDialogFrom = (card: HTMLElement, buttonName: string): HTMLElement => {
+const openDialogFrom = (
+  card: HTMLElement,
+  buttonName: string,
+  dialogName: string = buttonName,
+): HTMLElement => {
   fireEvent.click(within(card).getByRole("button", { name: buttonName }));
-  return screen.getByRole("dialog", { name: buttonName });
+  return screen.getByRole("dialog", { name: dialogName });
 };
 
 const pressMainAction = (dialog: HTMLElement, name: string) => {
@@ -620,7 +624,7 @@ describe("the name decisions and the revocation", () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
     answerRequest = () => jsonResponse({ nameCheck: {} });
 
-    const blankDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
+    const blankDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai", "Nama sesuai?");
     expect(within(blankDialog).getByText(NAME_OK_SENTENCE)).toBeTruthy();
     pressMainAction(blankDialog, "Nama sesuai");
 
@@ -636,7 +640,7 @@ describe("the name decisions and the revocation", () => {
     });
 
     await screen.findByRole("heading", { level: 2, name: "Komunitas A" });
-    const reasonDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
+    const reasonDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai", "Nama sesuai?");
     typeReason(reasonDialog, "  Nama sudah sesuai.  ");
     pressMainAction(reasonDialog, "Nama sesuai");
 
@@ -654,13 +658,13 @@ describe("the name decisions and the revocation", () => {
   it("asks for a reason before Nama sesuai on a running proof, Minta bukti nama or Cabut centang", async () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()], runningProofs: [proofFixture()] }));
     const attempts = [
-      { card: "Komunitas B", action: "Nama sesuai" },
-      { card: "Komunitas A", action: "Minta bukti nama" },
-      { card: "Komunitas A", action: "Cabut centang" },
+      { card: "Komunitas B", action: "Nama sesuai", title: "Nama sesuai?" },
+      { card: "Komunitas A", action: "Minta bukti nama", title: "Minta bukti nama?" },
+      { card: "Komunitas A", action: "Cabut centang", title: "Cabut centang Komunitas A?" },
     ];
 
-    for (const { card, action } of attempts) {
-      const dialog = openDialogFrom(cardOf(card), action);
+    for (const { card, action, title } of attempts) {
+      const dialog = openDialogFrom(cardOf(card), action, title);
       typeReason(dialog, "   ");
       pressMainAction(dialog, action);
 
@@ -681,7 +685,11 @@ describe("the name decisions and the revocation", () => {
     await showQueue(queueOf({ nameChecks: [nameCheckFixture()] }));
     answerRequest = () => jsonResponse({});
 
-    const proofDialog = openDialogFrom(cardOf("Komunitas A"), "Minta bukti nama");
+    const proofDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Minta bukti nama",
+      "Minta bukti nama?",
+    );
     expect(within(proofDialog).getByText(REQUIRE_PROOF_SENTENCE)).toBeTruthy();
     typeReason(proofDialog, " Mohon kirim akta. ");
     pressMainAction(proofDialog, "Minta bukti nama");
@@ -701,7 +709,11 @@ describe("the name decisions and the revocation", () => {
     await waitForDialogToClose();
     await screen.findByRole("heading", { level: 2, name: "Komunitas A" });
 
-    const revokeDialog = openDialogFrom(cardOf("Komunitas A"), "Cabut centang");
+    const revokeDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Cabut centang",
+      "Cabut centang Komunitas A?",
+    );
     expect(within(revokeDialog).getByText(REVOKE_SENTENCE)).toBeTruthy();
     typeReason(revokeDialog, " Pengaduan. ");
     pressMainAction(revokeDialog, "Cabut centang");
@@ -751,6 +763,17 @@ describe("the review of a request", () => {
     answerRequest = (request) =>
       request.method === "GET" ? jsonResponse(detailOf(documents)) : decision.clone();
   };
+
+  it("builds the documents table as stacked, so it becomes cards on a phone", async () => {
+    await showQueue(queueOf({ requests: [requestFixture({ requestedPath: "documents" })] }));
+    answerReview([{ id: "doc_1", originalFileName: "akta.pdf" }], jsonResponse({}));
+
+    const dialog = await openReview();
+
+    const region = within(dialog).getByRole("region", { name: "Dokumen" });
+    expect(region.closest(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
+    expect(region.querySelector('td[data-kind="name"]')?.getAttribute("data-label")).toBe("Tipe");
+  });
 
   it("opens the review of a request and sends the decision with the notes", async () => {
     await showQueue(queueOf({ requests: [requestFixture({ requestedPath: "documents" })] }));
@@ -812,6 +835,61 @@ describe("the review of a request", () => {
     const instagramDialog = await openReview();
     expect(within(instagramDialog).queryByText("Dokumen")).toBeNull();
   });
+
+  it("shows the page that is open, with its bar, when a decision saved from a closed pop-up answers after the page changed", async () => {
+    const pageTwoUrl = `${QUEUE_URL}?section=requests&page=2`;
+    const pageTwoRequest = requestFixture({
+      submissionId: "sub_2",
+      institutionId: "inst_2",
+      institutionSlug: "komunitas-dua",
+      institutionDisplayName: "Komunitas Dua",
+    });
+    let answerDecision: () => void = () => {};
+    const decisionHeld = new Promise<void>((resolve) => {
+      answerDecision = resolve;
+    });
+    answerRequest = async (request) => {
+      if (request.url === pageTwoUrl) {
+        return jsonResponse({ tickQueue: queueOf({ requests: [pageTwoRequest] }), total: 41 });
+      }
+      if (request.url.startsWith(`${QUEUE_URL}?`)) {
+        return jsonResponse({ tickQueue: queueOf({ requests: [requestFixture()] }), total: 41 });
+      }
+      if (request.method === "PATCH") {
+        await decisionHeld;
+        return jsonResponse({ trustedSubmitter: false });
+      }
+      return jsonResponse(detailOf([]));
+    };
+    render(
+      <UIPrimitivesProvider>
+        <TickQueue section="requests" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Komunitas UI" });
+
+    const dialog = await openReview();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Setujui" }));
+    await waitFor(() => expect(requestsTo(SUBMISSION_URL, "PATCH")).toHaveLength(1));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitForDialogToClose();
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean centang" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+    await screen.findByRole("heading", { level: 2, name: "Komunitas Dua" });
+
+    answerDecision();
+    await waitFor(() => {
+      expect(toastOf("Disetujui. Institusi ini kini mendapat centang.")).toBeTruthy();
+    });
+
+    await waitFor(() => {
+      expect(sent.filter((request) => request.url === pageTwoUrl)).toHaveLength(2);
+    });
+    expect(await screen.findByRole("heading", { level: 2, name: "Komunitas Dua" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Komunitas UI" })).toBeNull();
+    expect(screen.queryByRole("status", { name: "Memuat antrean verifikasi" })).toBeNull();
+    expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+  });
 });
 
 describe("every refusal of the decision routes", () => {
@@ -828,7 +906,7 @@ describe("every refusal of the decision routes", () => {
     const copy = (code: string): string => VERIFICATION_REFUSAL_COPY[code] ?? "";
 
     // Nama sesuai on a name check, reason left blank.
-    const nameOkDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai");
+    const nameOkDialog = openDialogFrom(cardOf("Komunitas A"), "Nama sesuai", "Nama sesuai?");
     const nameOkAnswers: [Response, string][] = [
       [
         refusal("institution_name_check_reason_required", 422),
@@ -854,7 +932,11 @@ describe("every refusal of the decision routes", () => {
     await waitForDialogToClose();
 
     // Minta bukti nama.
-    const proofDialog = openDialogFrom(cardOf("Komunitas A"), "Minta bukti nama");
+    const proofDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Minta bukti nama",
+      "Minta bukti nama?",
+    );
     typeReason(proofDialog, "Mohon kirim akta.");
     const proofAnswers: [Response, string][] = [
       [
@@ -883,7 +965,11 @@ describe("every refusal of the decision routes", () => {
     await waitForDialogToClose();
 
     // Cabut centang.
-    const revokeDialog = openDialogFrom(cardOf("Komunitas A"), "Cabut centang");
+    const revokeDialog = openDialogFrom(
+      cardOf("Komunitas A"),
+      "Cabut centang",
+      "Cabut centang Komunitas A?",
+    );
     typeReason(revokeDialog, "Pengaduan.");
     const revokeAnswers: [Response, string][] = [
       [refusal("verification_reason_required", 400), "Alasan wajib diisi."],
@@ -985,6 +1071,59 @@ describe("one list of the queue on its own page", () => {
       headings: ["Bukti nama berjalan"],
       firstRead: `${QUEUE_URL}?section=runningProofs&page=1`,
     });
+  });
+});
+
+describe("a read that answers after the queue moved on", () => {
+  it("changes nothing when the answer of a read of page 1 comes after page 2 was opened", async () => {
+    const pageOneUrl = `${QUEUE_URL}?section=runningProofs&page=1`;
+    const pageOneName = "Komunitas halaman satu";
+    const pageOneLateName = "Komunitas halaman satu terlambat";
+    const pageTwoName = "Komunitas halaman dua";
+    let pageOneReads = 0;
+    let releaseLatePageOne = () => {};
+    const answerWith = (displayName: string) =>
+      jsonResponse({
+        tickQueue: queueOf({
+          runningProofs: [proofFixture({ institutionDisplayName: displayName })],
+        }),
+        total: 40,
+      });
+    answerRequest = (request) => {
+      if (request.url.includes("institution=")) return new Promise<Response>(() => {});
+      if (request.url === pageOneUrl) {
+        pageOneReads += 1;
+        if (pageOneReads === 1) return answerWith(pageOneName);
+        return new Promise<Response>((resolve) => {
+          releaseLatePageOne = () => resolve(answerWith(pageOneLateName));
+        });
+      }
+      return answerWith(pageTwoName);
+    };
+    const queueWith = (institutionSlug?: string) => (
+      <UIPrimitivesProvider>
+        <TickQueue section="runningProofs" institutionSlug={institutionSlug} />
+      </UIPrimitivesProvider>
+    );
+    const { rerender } = render(queueWith());
+    await screen.findByRole("heading", { level: 2, name: pageOneName });
+
+    // Narrowing and then widening again leaves page 1 on screen while its newer read is in flight.
+    rerender(queueWith("komunitas-b"));
+    await waitFor(() => expect(sent.some((r) => r.url.includes("institution="))).toBe(true));
+    rerender(queueWith());
+    await waitFor(() => expect(pageOneReads).toBe(2));
+    const pager = screen.getByRole("navigation", { name: "Halaman antrean centang" });
+    fireEvent.click(within(pager).getByRole("button", { name: "Selanjutnya" }));
+    await screen.findByRole("heading", { level: 2, name: pageTwoName });
+    await act(async () => {
+      releaseLatePageOne();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(screen.getByRole("heading", { level: 2, name: pageTwoName })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: pageOneLateName })).toBeNull();
+    expect(screen.queryByLabelText("Memuat antrean verifikasi")).toBeNull();
   });
 });
 

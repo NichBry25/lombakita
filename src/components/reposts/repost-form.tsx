@@ -507,7 +507,7 @@ export function RepostForm({
 
   const openStaffTakedown = () => {
     openModal({
-      title: "Turunkan repost",
+      title: "Turunkan repost ini?",
       wide: true,
       formId: TAKEDOWN_FORM_ID,
       body: (
@@ -516,18 +516,26 @@ export function RepostForm({
           onSubmit={(reason) => sendTakedown({ reason })}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
   const openPosterTakedown = () => {
     openModal({
-      title: "Turunkan repost",
+      title: "Turunkan repost ini?",
       body: "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Turunkan repost", variant: "primary", onClick: () => sendTakedown({}) },
+        {
+          label: "Turunkan repost",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => sendTakedown({}),
+        },
       ],
     });
   };
@@ -554,12 +562,12 @@ export function RepostForm({
 
   const openDelete = () => {
     openModal({
-      title: "Hapus Draf",
+      title: "Hapus draf ini?",
       body: "Draf ini dihapus dan tautannya bebas dipakai lagi.",
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Hapus Draf", variant: "primary", onClick: sendDelete },
+        { label: "Hapus Draf", variant: "primary", tone: "danger", onClick: sendDelete },
       ],
     });
   };
@@ -699,21 +707,28 @@ export function RepostForm({
             <IconButton
               label={backLabel}
               icon="arrow-left"
-              variant="outline"
+              variant="plain"
+              size="back"
               disabled={isSaving}
               onClick={savesOnLeave ? leave : leaveWithoutSaving}
             />
           ) : (
-            <IconButtonLink href={backHref} label={backLabel} icon="arrow-left" variant="outline" />
+            <IconButtonLink
+              href={backHref}
+              label={backLabel}
+              icon="arrow-left"
+              variant="plain"
+              size="back"
+            />
           )}
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (
-              <Button variant="outline" onClick={openDelete} disabled={isSaving}>
+              <Button variant="outline" tone="danger" onClick={openDelete} disabled={isSaving}>
                 Hapus Draf
               </Button>
             ) : null}
             {isPublished ? (
-              <Button variant="outline" onClick={openTakedown} disabled={isSaving}>
+              <Button variant="outline" tone="danger" onClick={openTakedown} disabled={isSaving}>
                 Turunkan
               </Button>
             ) : null}

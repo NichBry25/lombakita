@@ -87,6 +87,20 @@ const pressRemove = (dialog: HTMLElement) => {
 };
 
 describe("the removal dialog", () => {
+  it("opens from a red outline page button and ends in a red main button", () => {
+    renderPanel(INDIVIDUAL);
+    const opener = screen.getByRole("button", { name: "Hapus" });
+
+    expect(opener.getAttribute("data-variant")).toBe("outline");
+    expect(opener.getAttribute("data-tone")).toBe("danger");
+
+    fireEvent.click(opener);
+    const mainButton = within(screen.getByRole("dialog")).getByRole("button", { name: "Hapus" });
+
+    expect(mainButton.getAttribute("data-variant")).toBe("primary");
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+
   it("asks for the reason alone when the participant is an individual", () => {
     renderPanel(INDIVIDUAL);
     const dialog = openDialog();

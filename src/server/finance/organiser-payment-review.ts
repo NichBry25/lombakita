@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/finance/organiser-payment-review");
 
-import { and, desc, eq, inArray, lt, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import { paymentOwedAmountSql } from "@/server/finance/payment-owed-amount";
@@ -135,7 +135,7 @@ export const loadOrganiserPaymentQueue = async (
     .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(and(...conditions))
-    .orderBy(desc(financeManualPaymentProofs.submittedAt));
+    .orderBy(desc(financeManualPaymentProofs.submittedAt), asc(financeManualPaymentProofs.id));
 
   if (rows.length === 0) return [];
 

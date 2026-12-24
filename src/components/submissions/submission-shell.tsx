@@ -6,6 +6,7 @@ import {
   FormLabel,
   FormTextarea,
   Icon,
+  SideScrollRow,
   StepCard,
   StepCardNote,
   TextWithLinks,
@@ -45,7 +46,7 @@ const SUBMISSION_MAX_MEGABYTES = SUBMISSION_MAX_BYTES / (1024 * 1024);
 
 const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  submission_invalid_payload: "Data berkas tidak lengkap. Pilih berkas lagi lalu unggah ulang.",
+  submission_invalid_payload: "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
   submission_invalid_file_key:
     "Unggahan tidak cocok dengan pendaftaran ini. Muat ulang halaman lalu unggah ulang.",
   submission_registration_not_found: "Pendaftaran tidak ditemukan.",
@@ -272,7 +273,7 @@ export const SubmissionShell = ({
           type="button"
           onClick={() => void saveDescription()}
           loading={savingDescription}
-          variant="primary"
+          variant="outline"
           size="md"
         >
           Simpan
@@ -286,7 +287,7 @@ export const SubmissionShell = ({
           variant="primary"
           size="md"
         >
-          Unggah
+          Kirim
         </Button>
       )}
     </div>
@@ -320,7 +321,9 @@ export const SubmissionShell = ({
                 <Icon name="file" />
               </span>
               <div className="file-row-text">
-                <p className="file-row-name">{submission.fileName}</p>
+                <SideScrollRow as="p" className="file-row-name">
+                  {submission.fileName}
+                </SideScrollRow>
                 <div className="file-row-actions">
                   <Button
                     type="button"
@@ -385,7 +388,7 @@ export const SubmissionShell = ({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Pilih
+              Unggah
             </Button>
           </div>
           <input

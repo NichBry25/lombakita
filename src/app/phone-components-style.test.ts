@@ -33,6 +33,32 @@ const ruleBodiesIn = (block: string, selector: string): string[] => {
   }
 };
 
+const topLevelRuleBodyOf = (stylesheet: string, selector: string): string => {
+  const start = stylesheet.indexOf(`\n${selector} {`);
+  const bodyStart = stylesheet.indexOf("{", start);
+  const bodyEnd = stylesheet.indexOf("}", bodyStart);
+  return stylesheet.slice(bodyStart + 1, bodyEnd);
+};
+
+describe("the workspace bar does not stick", () => {
+  it("sets position static on .admin-nav-unpinned", () => {
+    const stylesheet = readStylesheet();
+
+    expect(stylesheet).toContain("\n.admin-nav-unpinned {");
+    expect(topLevelRuleBodyOf(stylesheet, ".admin-nav-unpinned")).toMatch(/position:\s*static;/);
+  });
+
+  it("states .admin-nav-unpinned after .admin-nav, because both rules weigh the same", () => {
+    const stylesheet = readStylesheet();
+
+    const pinnedRuleStart = stylesheet.lastIndexOf("\n.admin-nav {");
+    const unpinnedRuleStart = stylesheet.indexOf("\n.admin-nav-unpinned {");
+
+    expect(pinnedRuleStart).toBeGreaterThan(-1);
+    expect(unpinnedRuleStart).toBeGreaterThan(pinnedRuleStart);
+  });
+});
+
 describe("the phone styles of the shared components", () => {
   it("keeps the staff navigation in one scrolling row on a phone", () => {
     const phoneBlocks = phoneBlocksOf(readStylesheet());

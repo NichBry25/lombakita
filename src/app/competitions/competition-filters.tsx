@@ -7,6 +7,7 @@ import {
   Icon,
   IconButton,
   RangeSlider,
+  RemovableChip,
   SideScrollRow,
   Spinner,
   useToastLiftAbove,
@@ -134,22 +135,18 @@ type TopicChipsProps = {
   onRemove: (topic: string) => void;
 };
 
-/** One chip per picked topic, in the order picked. Pressing a chip takes its topic out of the filter. */
+/** One chip per picked topic, in the order picked. The close button of a chip takes its topic out of the filter. */
 export function TopicChips({ topics, onRemove }: TopicChipsProps) {
   return topics.map((topic) => {
     const label = getCompetitionTopicLabel(topic);
     return (
-      <button
+      <RemovableChip
         key={topic}
-        type="button"
-        className="action-chip"
-        data-selected="true"
-        aria-label={`Hapus topik ${label}`}
-        onClick={() => onRemove(topic)}
+        removeLabel={`Hapus topik ${label}`}
+        onRemove={() => onRemove(topic)}
       >
         {label}
-        <Icon name="close" />
-      </button>
+      </RemovableChip>
     );
   });
 }

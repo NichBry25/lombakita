@@ -51,8 +51,18 @@ describe("GET tick-queue", () => {
     const response = await GET(requestFor("?section=nameChecks&page=2"));
 
     expect(await response.json()).toEqual({ tickQueue: QUEUE, total: 21 });
-    expect(listTickQueueSection).toHaveBeenCalledWith("nameChecks", 2);
+    expect(listTickQueueSection).toHaveBeenCalledWith("nameChecks", 2, undefined, 20);
     expect(listTickQueue).not.toHaveBeenCalled();
+  });
+
+  it("reads the chosen number of rows, and the default for a number that is not one of the four choices", async () => {
+    await GET(requestFor("?section=requests&page=1&baris=10"));
+    await GET(requestFor("?section=requests&page=1&baris=100000"));
+
+    expect(listTickQueueSection.mock.calls).toEqual([
+      ["requests", 1, undefined, 10],
+      ["requests", 1, undefined, 20],
+    ]);
   });
 
   it("returns the one waiting request of an institution when the requests list is asked with its slug", async () => {
@@ -69,8 +79,8 @@ describe("GET tick-queue", () => {
 
     expect(listWaitingRequestOfInstitution).not.toHaveBeenCalled();
     expect(listTickQueueSection.mock.calls).toEqual([
-      ["nameChecks", 1],
-      ["requests", 1],
+      ["nameChecks", 1, undefined, 20],
+      ["requests", 1, undefined, 20],
     ]);
   });
 

@@ -4,6 +4,7 @@ import {
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_TONES,
   derivePaymentDisplayStatus,
+  formatCurrencyCode,
   formatRupiah,
   type PaymentDisplayStatus,
 } from "@/lib/finance/payment-display";
@@ -121,5 +122,16 @@ describe("PAYMENT_LEDGER_STATUS_LABELS", () => {
     for (const [key, label] of Object.entries(PAYMENT_LEDGER_STATUS_LABELS)) {
       expect(label.trim(), key).not.toBe("");
     }
+  });
+});
+
+describe("formatCurrencyCode", () => {
+  it("writes the currency code where formatRupiah writes Rp", () => {
+    expect(formatCurrencyCode(150_000, "IDR")).toBe("IDR\u00a0150.000");
+    expect(formatRupiah(150_000, "IDR")).toBe("Rp\u00a0150.000");
+  });
+
+  it("keeps the code and the amount together with a non-breaking space", () => {
+    expect(formatCurrencyCode(150_000, "IDR")).toContain("\u00a0");
   });
 });

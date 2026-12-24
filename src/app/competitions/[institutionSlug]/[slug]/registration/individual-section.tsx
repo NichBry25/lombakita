@@ -236,7 +236,10 @@ export function IndividualRegistrationSection({
       wide: true,
       formId: CANCEL_FORM_ID,
       body: <CancelReasonForm competitionTitle={competitionTitle} onConfirm={submitCancel} />,
-      actions: [{ label: "Kembali" }, { label: "Batalkan pendaftaran", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Batalkan pendaftaran", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -287,7 +290,13 @@ export function IndividualRegistrationSection({
 
       {isConfirmed && !cancelWithheld ? (
         <div className="registration-card-line">
-          <Button onClick={handleCancel} loading={loading} variant="link" size="sm">
+          <Button
+            onClick={handleCancel}
+            loading={loading}
+            variant="link"
+            size="sm"
+            className="danger-link"
+          >
             Batalkan pendaftaran
           </Button>
           <InfoHint text="Pembatalan tunduk pada kebijakan penyelenggara." />

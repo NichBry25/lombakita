@@ -331,9 +331,10 @@ function DocumentUpload({
           leadingIcon={<Icon name="upload" />}
           loading={isUploading}
           disabled={isFull}
+          aria-label="Unggah dokumen"
           onClick={() => fileInputRef.current?.click()}
         >
-          Unggah dokumen
+          Unggah
         </Button>
       </div>
       <p className="form-help">{`PDF, JPEG, atau PNG, maksimal ${limitText} per dokumen.`}</p>

@@ -3,9 +3,11 @@ import { sessionHasRole } from "@/lib/access/roles";
 import { getCurrentSession } from "@/server/auth/session";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import { getOwnerProfile } from "@/server/user-profile/profile-service";
-import { PageHeader } from "@/components/ui";
+import { HeaderPictureTile, TileHeader } from "@/components/ui";
 import type { PersonalDataValues } from "./personal-data-card";
 import { ProfileEditShell } from "./profile-edit-shell";
+
+const PAGE_TITLE = "Edit profil";
 
 // The private fields are offered only to an account that may save them: one that holds the
 // candidate role and has its candidate details.
@@ -41,11 +43,14 @@ export default async function ProfileEditPage() {
     readPersonalData(session.user.id, holdsCandidateRole),
   ]);
 
+  const avatarUrl = profile.avatarUrl.status === "populated" ? profile.avatarUrl.value : null;
+
   return (
     <main className="page-shell app-page card-stack-page profile-edit-page">
-      <PageHeader
-        title="Edit profil"
-        description="Perbarui identitas publik dan detail peran Anda. Bidang yang terkunci membutuhkan verifikasi peran terkait."
+      <TileHeader
+        tile={<HeaderPictureTile pictureUrl={avatarUrl} motifSeedText={PAGE_TITLE} />}
+        title={PAGE_TITLE}
+        subLine="Perbarui identitas publik dan detail peran Anda. Bidang yang terkunci membutuhkan verifikasi peran terkait."
       />
       <ProfileEditShell
         profile={profile}

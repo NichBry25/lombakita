@@ -1592,7 +1592,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(shown, `child of step ${childStep}`).toBe(childStep === 2);
     }
     expect(screen.queryByText(ALL_CHILDREN_TEXT)).toBeNull();
-    expect(screen.getByRole("button", { name: "Kembali" })).toBeTruthy();
+    const back = screen.getByRole("button", { name: /^Kembali ke / });
+    expect(back.getAttribute("data-variant")).toBe("plain");
+    expect(back.getAttribute("data-size")).toBe("back");
+    expect(back.textContent).toBe("");
     expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lanjut" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
@@ -1851,6 +1854,10 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
       const more = await screen.findByRole("button", { name: "Lihat selengkapnya" });
       expect(more.getAttribute("aria-expanded")).toBe("false");
+      expect(more.getAttribute("data-variant")).toBe("link");
+      expect(more.querySelector("span")?.lastElementChild?.classList.contains("ui-icon")).toBe(
+        true,
+      );
       const text = document.getElementById(more.getAttribute("aria-controls") ?? "");
       expect(text?.textContent).toBe("Baris satu\nBaris dua\nBaris tiga\nBaris empat");
       expect(text?.getAttribute("data-expanded")).toBe("false");
@@ -2006,7 +2013,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("button", { name: "Simpan" });
     for (const section of [1, 2, 3, 4] as const) {
       view.rerender(shellAt(section));
-      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke / }));
       expect(mockPush).toHaveBeenLastCalledWith(
         "/institution/institusi-contoh/competitions/lomba-contoh-2026",
       );
@@ -3001,7 +3008,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         await screen.findByRole("heading", { level: 1, name: /^Lomba Contoh Baru/ }),
       ).toBeTruthy();
       await waitFor(() => expect(unloadIsPrevented()).toBe(false));
-      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke / }));
 
       expect(mockPush).toHaveBeenCalledWith(
         "/institution/institusi-contoh/competitions/lomba-contoh-2026",
@@ -3024,7 +3031,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(
         await screen.findByText("Topik belum tersimpan. Pilih topik dari daftar yang tersedia."),
       ).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke / }));
       const dialog = await screen.findByRole("alertdialog");
       fireEvent.click(within(dialog).getByRole("button", { name: "Buang perubahan" }));
 
@@ -3135,7 +3142,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         ).map((input) => input.value),
       ).toEqual(["Penyisihan Daring"]);
       await waitFor(() => expect(unloadIsPrevented()).toBe(false));
-      fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Kembali ke / }));
 
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });

@@ -22,6 +22,7 @@ vi.mock("@/server/institution-workspace/institution-service", () => ({
 }));
 vi.mock("@/server/finance/charging-readiness", () => ({ resolveChargingReadiness: vi.fn() }));
 vi.mock("@/server/competitions/competition-public-service", () => ({
+  PUBLIC_LISTING_PAGE_SIZE: 20,
   listPublicCompetitions: async () => ({
     data: [],
     meta: { total: 0, page: 1, limit: 12, totalPages: 1 },

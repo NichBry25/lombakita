@@ -54,7 +54,7 @@ import {
   planStaffTakedown,
 } from "@/server/reposts/repost-takedown-kind";
 import { requestSearchSync } from "@/server/reposts/repost-write-steps";
-import { sliceToQueuePage } from "@/lib/pagination/queue-page";
+import { QUEUE_PAGE_SIZE, sliceToQueuePage } from "@/lib/pagination/queue-page";
 
 export const REPOST_MODERATION_AUDIT_EVENTS = {
   takedownRequestDecided: "platform_ops_repost_takedown_request_decided",
@@ -883,14 +883,19 @@ export const listTakedownQueueSection = async (
   section: TakedownQueueSection,
   page: number,
   db: Database = getDb(),
+  pageSize: number = QUEUE_PAGE_SIZE,
 ): Promise<{ queue: TakedownQueue; total: number }> =>
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     if (section === "takenDown") {
-      const { entries, total } = sliceToQueuePage(await selectTakenDownReposts(tx), page);
+      const { entries, total } = sliceToQueuePage(await selectTakenDownReposts(tx), page, pageSize);
       return { queue: { requests: [], takenDown: entries }, total };
     }
-    const { entries: rowsOnPage, total } = sliceToQueuePage(await selectOpenRequests(tx), page);
+    const { entries: rowsOnPage, total } = sliceToQueuePage(
+      await selectOpenRequests(tx),
+      page,
+      pageSize,
+    );
     const requests: TakedownQueueRequest[] = [];
     for (const row of rowsOnPage) requests.push(await toQueueRequest(tx, row));
     return { queue: { requests, takenDown: [] }, total };

@@ -146,4 +146,22 @@ describe("MenuButton", () => {
 
     expect(screen.queryByRole("menu")).toBeNull();
   });
+
+  it("renders a link item", () => {
+    render(
+      <MenuButton
+        label="Aksi lainnya"
+        icon="more"
+        items={[{ key: "moderation", label: "Moderasi", href: "/admin/moderation" }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Aksi lainnya" }));
+
+    const item = screen.getByRole("menuitem", { name: "Moderasi" });
+    expect(item.getAttribute("href")).toBe("/admin/moderation");
+
+    fireEvent.click(item);
+
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
 });

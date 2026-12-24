@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -11,7 +10,7 @@ import {
 } from "react";
 
 // Absorbs the scroll-snap rest offset from a rail's inline padding.
-const EDGE_TOLERANCE_PX = 12;
+const SNAP_RAIL_TOLERANCE_PX = 12;
 
 export type SideScrollEdges = {
   atStart: boolean;
@@ -20,34 +19,79 @@ export type SideScrollEdges = {
   isMeasured: boolean;
 };
 
-/** Where a sideways scrolling element rests, kept current on scroll and on window resize. */
-export function useSideScrollEdges(ref: RefObject<HTMLElement | null>): SideScrollEdges {
-  const [atStart, setAtStart] = useState(true);
-  const [atEnd, setAtEnd] = useState(false);
-  const [fitsWithoutScrolling, setFitsWithoutScrolling] = useState(false);
-  const [isMeasured, setIsMeasured] = useState(false);
+const UNMEASURED_EDGES: SideScrollEdges = {
+  atStart: true,
+  atEnd: false,
+  fitsWithoutScrolling: false,
+  isMeasured: false,
+};
 
-  const updateEdges = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    setFitsWithoutScrolling(el.scrollWidth <= el.clientWidth);
-    setAtStart(el.scrollLeft <= EDGE_TOLERANCE_PX);
-    setAtEnd(el.scrollLeft >= el.scrollWidth - el.clientWidth - EDGE_TOLERANCE_PX);
-    setIsMeasured(true);
-  }, [ref]);
+const readEdgesOf = (el: HTMLElement, tolerancePx: number): SideScrollEdges => ({
+  atStart: el.scrollLeft <= tolerancePx,
+  atEnd: el.scrollLeft >= el.scrollWidth - el.clientWidth - tolerancePx,
+  fitsWithoutScrolling: el.scrollWidth <= el.clientWidth,
+  isMeasured: true,
+});
+
+const areSameEdges = (a: SideScrollEdges, b: SideScrollEdges): boolean =>
+  a.atStart === b.atStart &&
+  a.atEnd === b.atEnd &&
+  a.fitsWithoutScrolling === b.fitsWithoutScrolling &&
+  a.isMeasured === b.isMeasured;
+
+/**
+ * Calls onChange when the row or what it holds changes width, and returns the function that stops
+ * it. Without ResizeObserver only a window resize is heard.
+ */
+function watchWidths(row: HTMLElement, onChange: () => void): () => void {
+  if (typeof ResizeObserver === "undefined") {
+    window.addEventListener("resize", onChange);
+    return () => window.removeEventListener("resize", onChange);
+  }
+  const widthObserver = new ResizeObserver(onChange);
+  const observeItems = () =>
+    Array.from(row.children).forEach((item) => widthObserver.observe(item));
+  widthObserver.observe(row);
+  observeItems();
+  // A new item changes what the row holds without resizing the items that were there.
+  const itemsObserver = new MutationObserver(() => {
+    observeItems();
+    onChange();
+  });
+  itemsObserver.observe(row, { childList: true });
+  return () => {
+    widthObserver.disconnect();
+    itemsObserver.disconnect();
+  };
+}
+
+/**
+ * Where a sideways scrolling element rests, kept current on scroll and when the element or what it
+ * holds changes width. An edge counts as reached within tolerancePx of it.
+ */
+export function useSideScrollEdges(
+  ref: RefObject<HTMLElement | null>,
+  tolerancePx = SNAP_RAIL_TOLERANCE_PX,
+): SideScrollEdges {
+  const [edges, setEdges] = useState(UNMEASURED_EDGES);
 
   useEffect(() => {
-    const el = ref.current;
-    updateEdges();
-    el?.addEventListener("scroll", updateEdges, { passive: true });
-    window.addEventListener("resize", updateEdges);
-    return () => {
-      el?.removeEventListener("scroll", updateEdges);
-      window.removeEventListener("resize", updateEdges);
+    const row = ref.current;
+    if (!row) return;
+    const updateEdges = () => {
+      const measured = readEdgesOf(row, tolerancePx);
+      setEdges((current) => (areSameEdges(current, measured) ? current : measured));
     };
-  }, [ref, updateEdges]);
+    updateEdges();
+    row.addEventListener("scroll", updateEdges, { passive: true });
+    const stopWatchingWidths = watchWidths(row, updateEdges);
+    return () => {
+      row.removeEventListener("scroll", updateEdges);
+      stopWatchingWidths();
+    };
+  }, [ref, tolerancePx]);
 
-  return { atStart, atEnd, fitsWithoutScrolling, isMeasured };
+  return edges;
 }
 
 type SideScrollRowProps = HTMLAttributes<HTMLElement> & {

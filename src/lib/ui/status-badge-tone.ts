@@ -29,6 +29,12 @@ export type StatusBadgeTone =
   | "expired"
   | "refunded";
 
+/**
+ * A task of the reader is green until its deadline is strictly less than this far away, and
+ * orange from then on.
+ */
+export const DEADLINE_URGENT_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** The same set at runtime, for assertions that need to enumerate it. */
 export const STATUS_BADGE_TONES: readonly StatusBadgeTone[] = [
   "open",

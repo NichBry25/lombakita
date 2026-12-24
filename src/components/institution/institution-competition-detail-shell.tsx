@@ -9,6 +9,7 @@ import {
   Feedback,
   Icon,
   IconButton,
+  IconButtonLink,
   InfoHint,
   Skeleton,
   TileHeader,
@@ -443,7 +444,10 @@ export const InstitutionCompetitionDetailShell = ({
       title: "Hapus draf lomba ini?",
       body: `“${competition.title}” akan dihapus dan tidak dapat dikembalikan.`,
       alert: true,
-      actions: [{ label: "Batal" }, { label: "Hapus", variant: "primary", onClick: requestDelete }],
+      actions: [
+        { label: "Batal" },
+        { label: "Hapus", variant: "primary", tone: "danger", onClick: requestDelete },
+      ],
     });
   };
 
@@ -455,7 +459,12 @@ export const InstitutionCompetitionDetailShell = ({
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Tarik", variant: "primary", onClick: () => requestAction("unpublish") },
+        {
+          label: "Tarik",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => requestAction("unpublish"),
+        },
       ],
     });
   };
@@ -481,10 +490,11 @@ export const InstitutionCompetitionDetailShell = ({
       body: "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
       alert: true,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         {
           label: "Batalkan",
           variant: "primary",
+          tone: "danger",
           onClick: () => requestParticipationDecision("cancel"),
         },
       ],
@@ -706,14 +716,13 @@ export const InstitutionCompetitionDetailShell = ({
             </p>
           ) : null}
           <div className="page-card-head-action">
-            <ButtonLink
+            <IconButtonLink
               href={editPath}
-              variant="link"
-              leadingIcon={<Icon name="edit" size="sm" />}
-              aria-label="Ubah informasi lomba"
-            >
-              Ubah
-            </ButtonLink>
+              icon="edit"
+              variant="outline"
+              label="Ubah informasi lomba"
+              className="panel-icon-button"
+            />
           </div>
         </div>
         {linimasaNodes.length > 0 ? (
@@ -733,12 +742,12 @@ export const InstitutionCompetitionDetailShell = ({
             Cabang lomba
           </h2>
           {isCancelled ? (
-            <p className="feedback" data-tone="error">
+            <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
               ) ?? "Lomba dibatalkan."}
-            </p>
+            </Feedback>
           ) : null}
           {cabang.map((card) => (
             <CabangDashboardCard
@@ -755,12 +764,12 @@ export const InstitutionCompetitionDetailShell = ({
       {cabang.length === 1 ? (
         <>
           {isCancelled ? (
-            <p className="feedback" data-tone="error">
+            <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
               ) ?? "Lomba dibatalkan."}
-            </p>
+            </Feedback>
           ) : null}
           <CabangDashboardCard
             card={cabang[0]!}
@@ -787,12 +796,12 @@ export const InstitutionCompetitionDetailShell = ({
             Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.
           </p>
           {isCancelled ? (
-            <p className="feedback" data-tone="error">
+            <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
               ) ?? "Lomba dibatalkan."}
-            </p>
+            </Feedback>
           ) : null}
           {participation.canCancel || participation.canConfirmProceed ? (
             <div className="record-actions">
@@ -809,6 +818,7 @@ export const InstitutionCompetitionDetailShell = ({
               {participation.canCancel ? (
                 <Button
                   variant="outline"
+                  tone="danger"
                   disabled={isSubmitting || isFrozen}
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmCancelForMinimum}
@@ -835,7 +845,8 @@ export const InstitutionCompetitionDetailShell = ({
                 <InfoHint id="unpublish-blocked-reason" text={withdrawBlockedReason} />
               ) : null}
               <Button
-                variant="primary"
+                variant="outline"
+                tone="danger"
                 onClick={confirmWithdrawPublication}
                 disabled={isSubmitting || !canWithdraw || isFrozen}
                 aria-describedby={withdrawBlockedReason ? "unpublish-blocked-reason" : undefined}
@@ -865,7 +876,12 @@ export const InstitutionCompetitionDetailShell = ({
                   onWithdrawn={() => void load()}
                 />
               ) : null}
-              <Button variant="primary" onClick={confirmDelete} disabled={isSubmitting}>
+              <Button
+                variant="outline"
+                tone="danger"
+                onClick={confirmDelete}
+                disabled={isSubmitting}
+              >
                 Hapus
               </Button>
             </div>
@@ -898,7 +914,7 @@ export const InstitutionCompetitionDetailShell = ({
               <div className="form-field-aside" id="publish-blocked-reason">
                 <ul className="stack-xs">
                   {publishBlockers.map((reason) => (
-                    <li key={reason.code}>
+                    <li key={reason.code} className="publish-reason">
                       {reason.text}
                       {reason.link ? (
                         <>

@@ -1,6 +1,6 @@
 "use client";
 
-import { IconButton } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { HOST_CHECK_WITHDRAWN_TOAST_TEXT } from "@/components/institution/competition-publish-messages";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -57,23 +57,24 @@ export const WithdrawHostCheckButton = ({
 
   const confirmWithdraw = () => {
     openModal({
-      title: "Tarik permintaan",
+      title: "Tarik permintaan ini?",
       body: CONFIRM_BODY,
       alert: true,
       actions: [
         { label: "Batal" },
-        { label: "Tarik Permintaan", variant: "primary", onClick: withdrawHostCheck },
+        {
+          label: "Tarik Permintaan",
+          variant: "primary",
+          tone: "danger",
+          onClick: withdrawHostCheck,
+        },
       ],
     });
   };
 
   return (
-    <IconButton
-      label="Tarik Permintaan"
-      icon="close"
-      variant="outline"
-      disabled={disabled}
-      onClick={confirmWithdraw}
-    />
+    <Button variant="outline" tone="danger" size="sm" disabled={disabled} onClick={confirmWithdraw}>
+      Tarik Permintaan
+    </Button>
   );
 };

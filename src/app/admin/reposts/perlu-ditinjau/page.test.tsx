@@ -103,6 +103,14 @@ describe("the review view of the staff repost list", () => {
     );
   });
 
+  it("has no tile and no control named Kembali, because it is a view of a staff menu page", async () => {
+    const html = renderToStaticMarkup(await AdminRepostsAwaitingReviewPage());
+
+    expect(html).not.toContain("tile-header");
+    expect(html).not.toContain("motif-tile");
+    expect(html).not.toContain("Kembali");
+  });
+
   it("lists only the drafts that wait for review, marks its own view current and names its table", async () => {
     listStaffRepostsAwaitingReview.mockResolvedValue([
       ROW("w1", "Olimpiade Sains Uji", "instagram_worker"),

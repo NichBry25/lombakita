@@ -145,10 +145,10 @@ const mount = () =>
   );
 
 const isDisabled = (element: HTMLElement) => element.matches(":disabled");
-const withdrawIconButton = () => screen.getByRole("button", { name: "Tarik Permintaan" });
+const withdrawButton = () => screen.getByRole("button", { name: "Tarik Permintaan" });
 
 const openWithdrawConfirm = async () => {
-  fireEvent.click(withdrawIconButton());
+  fireEvent.click(withdrawButton());
   return screen.findByRole("alertdialog");
 };
 
@@ -163,7 +163,19 @@ describe("the edit shell while the host check of the draft is pending", () => {
     expect(screen.getByText(HOST_CHECK_PENDING_LOCK_NOTE)).toBeTruthy();
     expect(isDisabled(screen.getByRole("button", { name: "Simpan" }))).toBe(true);
     expect(isDisabled(screen.getByLabelText(/Judul/))).toBe(true);
-    expect(isDisabled(withdrawIconButton())).toBe(false);
+    expect(isDisabled(withdrawButton())).toBe(false);
+  });
+
+  it("offers the withdraw as a word button in the error colour", async () => {
+    stubFetchSequence([() => loadOk(PENDING)]);
+
+    mount();
+    await screen.findByRole("button", { name: "Sedang diperiksa" });
+
+    const withdraw = withdrawButton();
+    expect(withdraw.getAttribute("data-variant")).toBe("outline");
+    expect(withdraw.getAttribute("data-tone")).toBe("danger");
+    expect(withdraw.textContent).toBe("Tarik Permintaan");
   });
 
   it("shows no lock line and no withdraw while no check is pending", async () => {
@@ -248,6 +260,6 @@ describe("the edit shell when the server refuses a save because the draft is loc
     expect(screen.getAllByText(HOST_CHECK_PENDING_LOCK_MESSAGE)).toHaveLength(1);
     fireEvent.click(within(dialog).getByRole("button", { name: "Mengerti" }));
     await screen.findByText(HOST_CHECK_PENDING_LOCK_NOTE);
-    expect(withdrawIconButton()).toBeTruthy();
+    expect(withdrawButton()).toBeTruthy();
   });
 });

@@ -259,4 +259,94 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       );
     });
   });
+
+  describe("pages of a log whose entries share one time", () => {
+    const SAME_TIME = new Date("2026-12-07T03:00:00Z");
+
+    const plantSixEntriesOfOneTime = async (tx: Tx): Promise<string> => {
+      const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const [institution] = await tx
+        .insert(institutions)
+        .values({
+          slug: `audit-tie-${suffix}`,
+          institutionType: "company",
+          displayName: `Audit Tie ${suffix}`,
+          status: NEW_INSTITUTION_DEFAULT_STATUS,
+        })
+        .returning({ id: institutions.id });
+      const [actor] = await tx
+        .insert(users)
+        .values({
+          email: `tie-${suffix}@audit.test`,
+          username: `tie_${suffix}`,
+          name: `Tie ${suffix}`,
+          candidateVerifiedAt: new Date(),
+        })
+        .returning({ id: users.id });
+      await tx.insert(institutionAuditLogs).values(
+        Array.from({ length: 6 }, () => ({
+          institutionId: institution!.id,
+          actorUserId: actor!.id,
+          action: "result_published",
+          createdAt: SAME_TIME,
+        })),
+      );
+      return institution!.id;
+    };
+
+    it("reads 5 rows of the six, and the total of all six", async () => {
+      await inRollback(async (tx) => {
+        const institutionId = await plantSixEntriesOfOneTime(tx);
+
+        const { rows, total } = await listAuditLogPage(
+          institutionId,
+          NO_QUERY,
+          { limit: 5, offset: 0 },
+          tx as unknown as Database,
+        );
+
+        expect({ shown: rows.length, total }).toEqual({ shown: 5, total: 6 });
+      });
+    });
+
+    it("holds each of the six entries once over the two pages of 5", async () => {
+      await inRollback(async (tx) => {
+        const institutionId = await plantSixEntriesOfOneTime(tx);
+        const database = tx as unknown as Database;
+
+        const first = await listAuditLogPage(
+          institutionId,
+          NO_QUERY,
+          { limit: 5, offset: 0 },
+          database,
+        );
+        const second = await listAuditLogPage(
+          institutionId,
+          NO_QUERY,
+          { limit: 5, offset: 5 },
+          database,
+        );
+
+        const ids = [...first.rows, ...second.rows].map((row) => row.id);
+        expect(ids).toHaveLength(6);
+        expect(new Set(ids).size).toBe(6);
+      });
+    });
+
+    it("orders the six entries by their id, the one order every page of the log shares", async () => {
+      await inRollback(async (tx) => {
+        const institutionId = await plantSixEntriesOfOneTime(tx);
+
+        const { rows } = await listAuditLogPage(
+          institutionId,
+          NO_QUERY,
+          { limit: 50, offset: 0 },
+          tx as unknown as Database,
+        );
+
+        const ids = rows.map((row) => row.id);
+        expect(ids).toEqual([...ids].sort());
+      });
+    });
+  });
 });

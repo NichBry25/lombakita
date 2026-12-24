@@ -302,15 +302,10 @@ export const listPublicReviewsPage = async (
   viewerUserId: string | null,
   page: number,
   db: Database = getDb(),
+  pageSize: number = PUBLIC_REVIEWS_PAGE_SIZE,
 ): Promise<{ reviews: PublicReviewRecord[]; total: number }> => {
-  const offset = (page - 1) * PUBLIC_REVIEWS_PAGE_SIZE;
-  const reviews = await selectPublicReviews(
-    competitionId,
-    viewerUserId,
-    PUBLIC_REVIEWS_PAGE_SIZE,
-    offset,
-    db,
-  );
+  const offset = (page - 1) * pageSize;
+  const reviews = await selectPublicReviews(competitionId, viewerUserId, pageSize, offset, db);
   const [counted] = await db
     .select({ total: sql<number>`count(*)::int` })
     .from(competitionReviews)
