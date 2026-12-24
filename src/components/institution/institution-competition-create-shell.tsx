@@ -300,13 +300,14 @@ export const InstitutionCompetitionCreateShell = ({
   };
 
   // The first poster saves the draft, and once it is stored the page goes on as the draft's own
-  // Langkah 1, the same screen with the reader open over the poster.
+  // Langkah 1, the same screen with the reader open over the poster. A press that already opens the
+  // draft stands, so a poster stored after it changes nothing.
   const openReaderOverPoster = () => {
-    if (createdRef.current === null) return;
+    if (createdRef.current === null || pendingDestination !== null) return;
     onCreate("documents");
   };
   // An upload keeps the callback of the render its file was picked in. It goes through this ref so
-  // that what is typed while the file uploads is saved too.
+  // that it sees what was typed and pressed while the file uploaded.
   const openReaderOverPosterRef = useRef(openReaderOverPoster);
   useLayoutEffect(() => {
     openReaderOverPosterRef.current = openReaderOverPoster;

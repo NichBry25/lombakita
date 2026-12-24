@@ -445,6 +445,29 @@ describe("InstitutionCompetitionCreateShell", () => {
       expect(requestBodies).toEqual([{ description: "Diketik selagi poster diunggah" }]);
     });
 
+    it("does nothing when the poster is stored after a card was pressed", async () => {
+      const heldUpload = heldAnswer();
+      stubPosterRoutes({ uploadAnswer: () => heldUpload.answer });
+      await failThePosterOnce();
+      pickPoster();
+      await waitFor(() => expect(requestLog).toContain(`PUT ${UPLOAD_URL}`));
+      fireEvent.click(screen.getByRole("button", { name: "Isi kontak panitia" }));
+      await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+
+      await act(async () => {
+        heldUpload.release(new Response(null, { status: 200 }));
+      });
+      // The upload is over once the stored poster can be removed again.
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Hapus gambar 1" })).toHaveProperty(
+          "disabled",
+          false,
+        ),
+      );
+
+      expect(mockReplace.mock.calls).toEqual([[`${STEP_URL}1#kontak-peserta`]]);
+    });
+
     it("stays on the page with the refusal and everything typed", async () => {
       stubPosterRoutes({
         patchAnswer: () => jsonResponse(400, { error: { code: "competition_invalid_value" } }),
