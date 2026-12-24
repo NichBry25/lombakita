@@ -43,8 +43,25 @@ describe("GET platform-ops reports", () => {
     const response = await GET(requestFor("?section=frozen&page=3"));
 
     expect(await response.json()).toEqual({ reportQueue: QUEUE, total: 21 });
-    expect(listReportQueueSection).toHaveBeenCalledWith("ops1", "frozen", 3);
+    expect(listReportQueueSection).toHaveBeenCalledWith(
+      "ops1",
+      "frozen",
+      3,
+      undefined,
+      undefined,
+      20,
+    );
     expect(listReportQueue).not.toHaveBeenCalled();
+  });
+
+  it("reads the chosen number of rows, and the default for a number that is not one of the four choices", async () => {
+    await GET(requestFor("?section=groups&page=1&baris=50"));
+    await GET(requestFor("?section=groups&page=1&baris=100000"));
+
+    expect(listReportQueueSection.mock.calls).toEqual([
+      ["ops1", "groups", 1, undefined, undefined, 50],
+      ["ops1", "groups", 1, undefined, undefined, 20],
+    ]);
   });
 
   it("returns the queue for platform_ops", async () => {

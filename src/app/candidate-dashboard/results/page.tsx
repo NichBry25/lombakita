@@ -1,3 +1,4 @@
+import { PagedList } from "@/components/dashboard/paged-list";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { registrationTabHrefOf } from "../registrations/[registrationId]/registration-tabs";
 import { EmptyState, Icon, LinkCard, PageHeader } from "@/components/ui";
@@ -37,8 +38,10 @@ export default async function CandidateResultsPage() {
           description="Keputusan final akan terlihat setelah penyelenggara mempublikasikannya."
         />
       ) : (
-        <ul className="record-list">
-          {results.map((result) => (
+        <PagedList
+          pagingLabel="Halaman riwayat lomba"
+          listClassName="record-list"
+          items={results.map((result) => (
             <LinkCard
               key={result.registrationId}
               as="li"
@@ -67,11 +70,11 @@ export default async function CandidateResultsPage() {
               }
             >
               <span className="record-meta data-text">
-                <LocalDate value={result.publishedAt} format="longDate" />
+                <LocalDate value={result.publishedAt} format="shortDate" />
               </span>
             </LinkCard>
           ))}
-        </ul>
+        />
       )}
     </main>
   );

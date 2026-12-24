@@ -98,6 +98,20 @@ const savedTable = () =>
     ).getByRole("table"),
   );
 
+describe("the fee rule tables on a phone", () => {
+  it("builds the active table and the saved table as stacked, each with its scope as the name", () => {
+    mount();
+
+    for (const name of ["Aturan aktif", "Aturan tersimpan"]) {
+      const region = screen.getAllByRole("region", { name }).at(-1) as HTMLElement;
+      expect(region.closest(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
+      expect(region.querySelector('td[data-kind="name"]')?.getAttribute("data-label")).toBe(
+        "Cakupan",
+      );
+    }
+  });
+});
+
 describe("the zone of this file", () => {
   it("runs in a zone that is not WIB", () => {
     expect(new Date("2027-01-03T15:00").toISOString()).toBe("2027-01-03T20:00:00.000Z");
@@ -248,5 +262,57 @@ describe("the fee rule search and order", () => {
       onDaysAndRate: ["2,5%"],
       cleared: ["5%", "1%", "2,5%", "0%"],
     });
+  });
+});
+
+describe("the paging of the fee rule tables", () => {
+  const manyRules = (count: number): FeeRuleRow[] =>
+    Array.from({ length: count }, (_, index) =>
+      rule({ id: `rule-${index + 1}`, basisPoints: 100 + index }),
+    );
+
+  const mountWithActive = (rules: FeeRuleRow[]) =>
+    render(
+      <UIPrimitivesProvider>
+        <FeeRuleTables rules={rules} activeRuleIds={rules.map((each) => each.id)} hasActiveGlobal />
+      </UIPrimitivesProvider>,
+    );
+
+  const rowCountIn = (tableName: string): number =>
+    within(
+      within(screen.getAllByRole("region", { name: tableName }).at(-1) as HTMLElement).getByRole(
+        "table",
+      ),
+    ).getAllByRole("row").length - 1;
+
+  it("shows 10 of 11 rules in each table with its own paging label", () => {
+    mountWithActive(manyRules(11));
+
+    expect(rowCountIn("Aturan aktif")).toBe(10);
+    expect(rowCountIn("Aturan tersimpan")).toBe(10);
+    expect(screen.getByRole("navigation", { name: "Halaman aturan aktif" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Halaman aturan tersimpan" })).toBeTruthy();
+  });
+
+  it("returns both tables to page 1 when a filter changes", () => {
+    const rules = [
+      ...manyRules(11),
+      ...manyRules(11).map((each) => ({ ...each, id: `other-${each.id}`, basisPoints: 200 })),
+    ];
+    mountWithActive(rules);
+    fireEvent.click(screen.getAllByRole("button", { name: "Selanjutnya" })[1] as HTMLElement);
+    expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Tarif (%)"), { target: { value: "2" } });
+
+    expect(screen.queryByText("Halaman 2 dari 2")).toBeNull();
+    expect(screen.getAllByText("Halaman 1 dari 2")).toHaveLength(2);
+  });
+
+  it("shows no paging when there are no rules", () => {
+    mountSavedRules([]);
+
+    expect(screen.queryByRole("navigation", { name: /Halaman aturan/ })).toBeNull();
+    expect(screen.queryByText(/ dari /)).toBeNull();
   });
 });

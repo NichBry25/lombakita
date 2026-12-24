@@ -326,7 +326,7 @@ export function EditBarLeaveControl({
   loading = false,
   disabled = false,
 }: {
-  icon: "door-open" | "arrow-left";
+  icon: "door-open";
   label: string;
   href?: string;
   onClick?: () => void;

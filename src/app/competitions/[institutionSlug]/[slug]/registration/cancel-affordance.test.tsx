@@ -140,6 +140,14 @@ describe("the team cancel affordance", () => {
     expect(screen.queryByText(WITHHELD_COPY)).toBeNull();
   });
 
+  it("draws the team cancel control as a text link in the error colour, like the individual card", () => {
+    renderTeam(false);
+    const control = screen.getByRole("button", { name: TEAM_CANCEL_LABEL });
+
+    expect(control.getAttribute("data-variant")).toBe("link");
+    expect(control.classList.contains("danger-link")).toBe(true);
+  });
+
   it("WITHHOLDS the control once the TEAM's bukti transfer exists, and says why", () => {
     renderTeam(true);
 

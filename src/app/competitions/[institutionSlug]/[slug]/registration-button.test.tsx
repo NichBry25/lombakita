@@ -31,6 +31,15 @@ describe("RegistrationButton", () => {
     expect(html).not.toContain("disabled");
   });
 
+  it("draws the arrow of Daftar at the small icon size", () => {
+    const html = renderToStaticMarkup(
+      <RegistrationButton {...base} ctaState="open" isSignedIn={true} isCandidate={true} />,
+    );
+
+    expect(html).toContain('data-size="sm"');
+    expect(html).not.toContain('class="ui-icon" data-size="md"');
+  });
+
   it("keeps the button disabled for a signed-in account that is not a candidate", () => {
     const html = renderToStaticMarkup(
       <RegistrationButton {...base} ctaState="open" isSignedIn={true} isCandidate={false} />,

@@ -364,8 +364,8 @@ export function ReadingRowView({
           <p className="repost-reading-note">Mengganti isian sekarang</p>
         ) : null}
         {row.needsCheck ? (
-          <span className="status-badge" data-status="awaiting">
-            Periksa
+          <span className="status-badge" data-status="closing">
+            Perlu dicek
           </span>
         ) : null}
         <ul className="repost-reading-list">

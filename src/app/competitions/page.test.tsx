@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 
-const { mockListPublicCompetitions } = vi.hoisted(() => ({
+const { mockListPublicCompetitions, mockRedirect } = vi.hoisted(() => ({
   mockListPublicCompetitions: vi.fn(),
+  mockRedirect: vi.fn((href: string) => {
+    throw new Error(`redirected to ${href}`);
+  }),
 }));
 
 // Render a real <a> so renderToStaticMarkup does not need a router context.
@@ -18,12 +21,33 @@ vi.mock("next/link", () => {
     useLinkStatus: () => ({ pending: false }),
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  redirect: mockRedirect,
+}));
 vi.mock("@/server/competitions/competition-public-service", () => ({
   listPublicCompetitions: mockListPublicCompetitions,
+  PUBLIC_LISTING_PAGE_SIZE: 20,
+}));
+vi.mock("./remember-listing-address", () => ({
+  RememberListingAddress: ({ href }: { href: string }) => <i data-remembered={href} />,
 }));
 
 import PublicCompetitionsPage from "./page";
+
+const competitionItemOf = () => ({
+  id: "comp_1",
+  slug: "lomba-uji",
+  title: "Lomba Uji",
+  institutionSlug: "acme",
+  institutionName: "Acme",
+  institutionVerified: false,
+  institutionLogoUrl: null,
+  topics: [],
+  mode: "individual",
+  status: "published",
+  registrationEndAt: null,
+});
 
 const renderPage = async () => {
   mockListPublicCompetitions.mockResolvedValue({
@@ -73,5 +97,96 @@ describe("the competition list page", () => {
 
     expect(countAt).toBeGreaterThan(-1);
     expect(rowAt).toBeGreaterThan(countAt);
+  });
+
+  describe("paging", () => {
+    const renderPagedPage = async (
+      searchParams: Record<string, string | string[]>,
+      meta: { total: number; page: number; limit: number; totalPages: number },
+    ): Promise<string> => {
+      mockListPublicCompetitions.mockResolvedValue({
+        data: meta.total === 0 ? [] : [competitionItemOf()],
+        meta,
+      });
+      const page = await PublicCompetitionsPage({ searchParams: Promise.resolve(searchParams) });
+      return renderToStaticMarkup(<UIPrimitivesProvider>{page}</UIPrimitivesProvider>);
+    };
+
+    it("shows the range pill, the arrows and the rows choice, and the next page keeps the filters and the rows", async () => {
+      const html = await renderPagedPage(
+        { q: "robot", topic: ["sains", "seni"], baris: "10" },
+        { total: 25, page: 1, limit: 10, totalPages: 3 },
+      );
+
+      expect(html).toContain("1–1 dari 25");
+      expect(html).toContain("Halaman 1 dari 3");
+      expect(html).toContain("10 baris");
+      expect(html).toContain(
+        'href="/competitions?q=robot&amp;topic=sains&amp;topic=seni&amp;baris=10&amp;page=2"',
+      );
+    });
+
+    it("reads the rows the address names, and 20 for a number that is not one of the four choices", async () => {
+      await renderPagedPage({ baris: "5" }, { total: 25, page: 1, limit: 5, totalPages: 5 });
+      await renderPagedPage({ baris: "100000" }, { total: 25, page: 1, limit: 20, totalPages: 2 });
+
+      expect(mockListPublicCompetitions.mock.calls.map((call) => call[0].limit)).toEqual([5, 20]);
+    });
+
+    it("shows no paging when the list has no rows", async () => {
+      const html = await renderPagedPage({}, { total: 0, page: 1, limit: 20, totalPages: 0 });
+
+      expect(html).not.toContain("Baris per halaman");
+    });
+
+    it("remembers the address of the page with the filters, the page and the rows, for the back arrow of a competition", async () => {
+      const html = await renderPagedPage(
+        { q: "robot", baris: "5", page: "2" },
+        { total: 25, page: 2, limit: 5, totalPages: 5 },
+      );
+
+      expect(html).toContain('data-remembered="/competitions?q=robot&amp;page=2&amp;baris=5"');
+    });
+
+    it("sends a page past the end to the last page with the filters and the rows kept", async () => {
+      await expect(
+        renderPagedPage(
+          { q: "robot", baris: "5", page: "9" },
+          { total: 12, page: 9, limit: 5, totalPages: 3 },
+        ),
+      ).rejects.toThrow("redirected to /competitions?q=robot&baris=5&page=3");
+    });
+
+    it("does not redirect a page that is the last page, nor an empty list", async () => {
+      await renderPagedPage(
+        { baris: "5", page: "3" },
+        { total: 12, page: 3, limit: 5, totalPages: 3 },
+      );
+      await renderPagedPage({ page: "4" }, { total: 0, page: 4, limit: 20, totalPages: 0 });
+
+      expect(mockRedirect).not.toHaveBeenCalled();
+    });
+
+    it("clears the search and the filters from the empty state, keeps the rows and opens page 1", async () => {
+      const html = await renderPagedPage(
+        { q: "tidak ada", topic: ["sains"], status: "open", baris: "5", page: "2" },
+        { total: 0, page: 2, limit: 5, totalPages: 0 },
+      );
+
+      const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+      const clearLink = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
+      expect(clearLink).toContain('href="/competitions?baris=5"');
+    });
+
+    it("clears to the bare listing when the address names no rows", async () => {
+      const html = await renderPagedPage(
+        { q: "tidak ada" },
+        { total: 0, page: 1, limit: 20, totalPages: 0 },
+      );
+
+      const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+      const clearLink = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
+      expect(clearLink).toContain('href="/competitions"');
+    });
   });
 });

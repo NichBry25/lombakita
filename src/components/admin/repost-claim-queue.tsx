@@ -12,7 +12,7 @@ import {
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
-  Pagination,
+  Icon,
   Skeleton,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -26,7 +26,8 @@ import {
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type ClaimMethod = "organization_email" | "instagram_bio" | "staff_check";
@@ -389,7 +390,7 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
     { label: "Pemohon", value: claimantLineOf(claim) },
     { label: "Cara bukti", value: METHOD_LINES[claim.method] },
     { label: "Tindakan", value: <ActionValue claim={claim} /> },
-    { label: "Dikirim", value: <LocalDate value={claim.createdAt} format="longDate" /> },
+    { label: "Dikirim", value: <LocalDate value={claim.createdAt} format="shortDate" /> },
   ];
   if (claim.method !== "staff_check" && claim.proofValue !== null) {
     rows.splice(2, 0, { label: PROOF_LABELS[claim.method], value: claim.proofValue });
@@ -422,7 +423,7 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
   if (claim.sourceChangedAfterPublishAt !== null) {
     rows.push({
       label: "Diubah setelah tayang",
-      value: <LocalDate value={claim.sourceChangedAfterPublishAt} format="longDate" />,
+      value: <LocalDate value={claim.sourceChangedAfterPublishAt} format="shortDate" />,
     });
   }
   if (claim.approvedClaim !== null) {
@@ -450,12 +451,14 @@ function DocumentButtons({
         <Button
           key={index}
           type="button"
-          variant="outline"
+          variant="link"
           size="sm"
           loading={openingKey === `${claim.id}:${index}`}
+          aria-label={claim.documentCount === 1 ? "Lihat dokumen" : `Lihat dokumen ${index + 1}`}
+          leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
           onClick={() => onOpen(claim.id, index)}
         >
-          {claim.documentCount === 1 ? "Buka dokumen" : `Buka dokumen ${index + 1}`}
+          {claim.documentCount === 1 ? "Lihat" : `Lihat ${index + 1}`}
         </Button>
       ))}
     </div>
@@ -492,7 +495,13 @@ function ClaimCard({
             <Button type="button" size="sm" onClick={actions.onKeep}>
               Pertahankan klaim pertama
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={actions.onOverturn}>
+            <Button
+              type="button"
+              variant="outline"
+              tone="danger"
+              size="sm"
+              onClick={actions.onOverturn}
+            >
               Batalkan klaim pertama
             </Button>
           </>
@@ -554,11 +563,14 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingKey, setOpeningKey] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl =
     section === undefined
       ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
 
   // Reads the claims, one page of one status when a section is shown, or answers null after a toast.
   const fetchQueue = useCallback(async (): Promise<ClaimQueuePage | null> => {
@@ -740,7 +752,10 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Batalkan klaim pertama", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Batalkan klaim pertama", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -772,11 +787,6 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
 
   const pending = queue.claims.filter((claim) => claim.status === "pending");
   const disputed = queue.claims.filter((claim) => claim.status === "disputed");
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
-  if (section !== undefined && queue.claims.length === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: RepostClaimQueueSection): boolean =>
     section === undefined || section === list;
@@ -816,11 +826,10 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         </QueueSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean klaim"
-          onPageChange={setPage}
+          className="card-list-paging"
+          {...pagingPropsFor(queue.claims.length)}
         />
       )}
     </div>

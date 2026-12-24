@@ -20,7 +20,7 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { LocalDate } from "@/components/ui/local-date";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
-  DOCUMENT_REQUEST_STATUS_TONES,
+  documentRequestTone,
   type RegistrationDocumentDisplayStatus,
 } from "@/lib/registration-documents/request-status";
 import {
@@ -236,7 +236,7 @@ export function OrganiserDocumentRequestPanel({
   // and legible may still be refused. The form owns its fields and the pop-up footer submits it.
   const confirmReject = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Tolak dokumen",
+      title: "Tolak dokumen ini?",
       wide: true,
       formId: rejectFormId(request.id),
       body: (
@@ -251,7 +251,7 @@ export function OrganiserDocumentRequestPanel({
 
   const confirmExtend = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Perpanjang tenggat",
+      title: "Perpanjang tenggat?",
       wide: true,
       formId: EXTEND_FORM_ID,
       body: (
@@ -271,7 +271,7 @@ export function OrganiserDocumentRequestPanel({
 
   const confirmCancel = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Tarik permintaan",
+      title: "Tarik permintaan ini?",
       body: `Permintaan "${request.title}" akan ditarik. Peserta tidak perlu lagi mengunggah dokumen.`,
       alert: true,
       actions: [
@@ -279,6 +279,7 @@ export function OrganiserDocumentRequestPanel({
         {
           label: "Tarik Permintaan",
           variant: "primary",
+          tone: "danger",
           onClick: () => sendRequestPatch(request.id, { action: "cancel" }, "Permintaan ditarik."),
         },
       ],
@@ -304,7 +305,12 @@ export function OrganiserDocumentRequestPanel({
                   <p className="document-request-row-title">{request.title}</p>
                   <span
                     className="status-badge"
-                    data-status={DOCUMENT_REQUEST_STATUS_TONES[request.displayStatus]}
+                    data-status={documentRequestTone({
+                      status: request.displayStatus,
+                      reader: "organiser",
+                      dueAt: new Date(request.dueAt),
+                      now: new Date(),
+                    })}
                   >
                     {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
                   </span>
@@ -338,7 +344,9 @@ export function OrganiserDocumentRequestPanel({
                           <Icon name="file" />
                         </span>
                         <div className="file-row-text">
-                          <p className="file-row-name">{file.originalFileName}</p>
+                          <SideScrollRow as="p" className="file-row-name">
+                            {file.originalFileName}
+                          </SideScrollRow>
                           <div className="file-row-actions">
                             <Button
                               type="button"
@@ -398,6 +406,7 @@ export function OrganiserDocumentRequestPanel({
                     <Button
                       type="button"
                       variant="outline"
+                      tone="danger"
                       aria-label={`Tarik Permintaan ${request.title}`}
                       onClick={() => confirmCancel(request)}
                     >

@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import {
+  TablePaging,
+  useServerPagedRows,
+  type TablePagingValues,
+} from "@/components/dashboard/table-parts";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import {
   EmptyState,
-  Pagination,
   Skeleton,
   Table,
   TableNameLink,
@@ -29,7 +33,13 @@ export type HostTrustWatchItem = {
 type WatchState =
   | { status: "loading" }
   | { status: "failed" }
-  | { status: "ready"; items: HostTrustWatchItem[]; total: number };
+  | {
+      status: "ready";
+      items: HostTrustWatchItem[];
+      total: number;
+      url: string;
+      isReading: boolean;
+    };
 
 type WatchPage = { items: HostTrustWatchItem[]; total: number };
 
@@ -58,9 +68,9 @@ const WATCH_COLUMNS: readonly TableColumn[] = [
 ];
 
 // Reads one page of the watch, or answers null when the route refuses or the connection fails.
-const fetchWatchList = async (page: number): Promise<WatchPage | null> => {
+const fetchWatchList = async (url: string): Promise<WatchPage | null> => {
   try {
-    const response = await fetch(`${WATCH_URL}?page=${page}`);
+    const response = await fetch(url);
     if (!response.ok) return null;
     const payload = (await response.json()) as {
       watchList: HostTrustWatchItem[];
@@ -72,9 +82,9 @@ const fetchWatchList = async (page: number): Promise<WatchPage | null> => {
   }
 };
 
-const watchStateOf = (loaded: WatchPage | null): WatchState => {
+const watchStateOf = (loaded: WatchPage | null, url: string): WatchState => {
   if (loaded === null) return { status: "failed" };
-  return { status: "ready", ...loaded };
+  return { status: "ready", ...loaded, url, isReading: false };
 };
 
 // The moderation console opens an account from its sign-in email, and staff act on it there.
@@ -101,24 +111,30 @@ const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
   },
 });
 
+function WatchSkeleton() {
+  return (
+    <div className="stack-sm" role="status" aria-busy="true" aria-label={WATCH_LOADING_LABEL}>
+      <Skeleton />
+      <Skeleton />
+      <Skeleton />
+    </div>
+  );
+}
+
+// A page with no entries although the total is above 0 lies past the last page. The hook steps
+// back from it and a new read follows.
+const isEmptyPastLastPage = (state: Extract<WatchState, { status: "ready" }>): boolean =>
+  state.items.length === 0 && state.total > 0;
+
 function WatchListBody({
   state,
-  page,
-  onPageChange,
+  pagingPropsFor,
 }: {
   state: WatchState;
-  page: number;
-  onPageChange: (page: number) => void;
+  pagingPropsFor: (shownCount: number) => TablePagingValues;
 }) {
-  if (state.status === "loading") {
-    return (
-      <div className="stack-sm" role="status" aria-busy="true" aria-label={WATCH_LOADING_LABEL}>
-        <Skeleton />
-        <Skeleton />
-        <Skeleton />
-      </div>
-    );
-  }
+  if (state.status === "loading") return <WatchSkeleton />;
+  if (state.status === "ready" && isEmptyPastLastPage(state)) return <WatchSkeleton />;
   if (state.status === "failed") {
     return (
       <EmptyState
@@ -140,18 +156,17 @@ function WatchListBody({
     );
   }
   return (
-    <div className="stack-md">
+    <div className="stack-md" aria-busy={state.isReading}>
       <Table
         label={WATCH_HEADING}
         columns={WATCH_COLUMNS}
         rows={state.items.map(watchRowOf)}
         stacked
       />
-      <Pagination
-        page={page}
-        totalPages={queuePageCountOf(state.total)}
+      <TablePaging
         label="Halaman pantauan domain"
-        onPageChange={onPageChange}
+        className="card-list-paging"
+        {...pagingPropsFor(state.items.length)}
       />
     </div>
   );
@@ -163,19 +178,30 @@ function WatchListBody({
 export function HostTrustWatchList() {
   const { addToast } = useToast();
   const [state, setState] = useState<WatchState>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    state.status === "ready" && !state.isReading ? state.total : null,
+  );
+
+  const watchUrl = `${WATCH_URL}?${new URLSearchParams(queuePageParamsOf(page, pageSize))}`;
+
+  // The hook runs before the address of the page is known, so a read of another page is marked
+  // here and the hook holds the total and the range from the next render on.
+  if (state.status === "ready" && !state.isReading && state.url !== watchUrl) {
+    setState({ ...state, isReading: true });
+  }
 
   useEffect(() => {
     let active = true;
-    void fetchWatchList(page).then((loaded) => {
+    void fetchWatchList(watchUrl).then((loaded) => {
       if (!active) return;
       if (loaded === null) addToast({ type: "error", message: WATCH_FAILED_MESSAGE });
-      setState(watchStateOf(loaded));
+      setState(watchStateOf(loaded, watchUrl));
     });
     return () => {
       active = false;
     };
-  }, [addToast, page]);
+  }, [addToast, watchUrl]);
 
   return (
     <section className="content-section">
@@ -185,7 +211,7 @@ export function HostTrustWatchList() {
           <p className="muted-copy">{WATCH_DESCRIPTION}</p>
         </div>
       </div>
-      <WatchListBody state={state} page={page} onPageChange={setPage} />
+      <WatchListBody state={state} pagingPropsFor={pagingPropsFor} />
     </section>
   );
 }

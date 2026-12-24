@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const PARTICIPANTS_PAGE =
-  "src/app/institution/[institutionSlug]/competitions/[competitionSlug]/participants/page.tsx";
+  "src/app/institution/[institutionSlug]/(workspace)/competitions/[competitionSlug]/participants/page.tsx";
 
 describe("organiser participant summary — no pending column", () => {
   it("the aggregate counts query selects no pending count", () => {

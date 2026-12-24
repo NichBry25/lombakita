@@ -4,7 +4,7 @@
 // ones. fetch is the only stub: it answers in the shape the watch route answers.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { HostTrustWatchList, type HostTrustWatchItem } from "./host-trust-watch-list";
 
@@ -170,5 +170,136 @@ describe("the staff domain watch", () => {
       "true",
     );
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("shows page 1 when a read of page 2 finds the list has become one page", async () => {
+    const pageOneItems = Array.from({ length: 20 }, (_, index) => ({
+      ...citra,
+      userId: `user_${index}`,
+      name: `Akun ${index}`,
+    }));
+    watchResponses = [
+      () => jsonResponse({ watchList: pageOneItems, total: 21 }),
+      () => jsonResponse({ watchList: [], total: 20 }),
+      () => jsonResponse({ watchList: pageOneItems, total: 20 }),
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+
+    expect(await screen.findByText("1–20 dari 20")).toBeTruthy();
+    expect(screen.getByText("Akun 0")).toBeTruthy();
+    expect(sent.map((request) => request.url)).toEqual([
+      "/api/platform-ops/host-trust-watch?page=1",
+      "/api/platform-ops/host-trust-watch?page=2",
+      "/api/platform-ops/host-trust-watch?page=1",
+    ]);
+  });
+
+  it("keeps the table, the paging bar and the focus on the pressed arrow while an ordinary press is read", async () => {
+    const itemsOfPage = (name: string) =>
+      Array.from({ length: 20 }, (_, index) => ({
+        ...citra,
+        userId: `user_${name}_${index}`,
+        name: `${name} ${index}`,
+      }));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    watchResponses = [
+      () => jsonResponse({ watchList: itemsOfPage("Akun"), total: 40 }),
+      async () => {
+        await held;
+        return jsonResponse({ watchList: itemsOfPage("Lanjut"), total: 40 });
+      },
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+    const next = screen.getByRole("button", { name: /Selanjutnya/ });
+    next.focus();
+
+    fireEvent.click(next);
+    await waitFor(() => expect(sent).toHaveLength(2));
+
+    expect(screen.queryByRole("status", { name: LOADING_LABEL })).toBeNull();
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByText("Halaman 2 dari 2")).toBeTruthy();
+    expect(screen.getByText("21–40 dari 40")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
+    expect(document.activeElement).toBe(next);
+
+    release();
+    expect(await screen.findByText("Lanjut 0")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
+    expect(document.activeElement).toBe(next);
+  });
+
+  it("says the range of the page being read when Sebelumnya leaves a last page that is not full", async () => {
+    const itemsOf = (name: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        ...citra,
+        userId: `user_${name}_${index}`,
+        name: `${name} ${index}`,
+      }));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    watchResponses = [
+      () => jsonResponse({ watchList: itemsOf("Akun", 20), total: 25 }),
+      () => jsonResponse({ watchList: itemsOf("Sisa", 5), total: 25 }),
+      async () => {
+        await held;
+        return jsonResponse({ watchList: itemsOf("Akun", 20), total: 25 });
+      },
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await screen.findByText("21–25 dari 25");
+
+    fireEvent.click(screen.getByRole("button", { name: /Sebelumnya/ }));
+    await waitFor(() => expect(sent).toHaveLength(3));
+
+    expect(screen.getByText("1–20 dari 25")).toBeTruthy();
+    expect(screen.queryByText("1–5 dari 25")).toBeNull();
+    expect(screen.getByText("Halaman 1 dari 2")).toBeTruthy();
+
+    release();
+    expect(await screen.findByText("Akun 0")).toBeTruthy();
+    expect(screen.getByText("1–20 dari 25")).toBeTruthy();
+  });
+
+  it("shows the waiting shape, not the empty watch, while it steps back to the last page", async () => {
+    const pageOneItems = Array.from({ length: 20 }, (_, index) => ({
+      ...citra,
+      userId: `user_${index}`,
+      name: `Akun ${index}`,
+    }));
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    watchResponses = [
+      () => jsonResponse({ watchList: pageOneItems, total: 21 }),
+      () => jsonResponse({ watchList: [], total: 20 }),
+      async () => {
+        await held;
+        return jsonResponse({ watchList: pageOneItems, total: 20 });
+      },
+    ];
+    renderWatchList();
+    await screen.findByText("Akun 0");
+
+    fireEvent.click(screen.getByRole("button", { name: /Selanjutnya/ }));
+    await waitFor(() => expect(sent).toHaveLength(3));
+
+    expect(screen.getByRole("status", { name: LOADING_LABEL })).toBeTruthy();
+    expect(screen.queryByText(EMPTY_TITLE)).toBeNull();
+
+    release();
+    expect(await screen.findByText("Akun 0")).toBeTruthy();
   });
 });

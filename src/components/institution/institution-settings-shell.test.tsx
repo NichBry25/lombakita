@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import type { TickPath } from "@/server/institution-verification/tick-transition";
@@ -11,6 +12,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/institution/academy/settings",
 }));
+
+const motifTileHtml = (seedText: string): string => {
+  const { container, unmount } = render(<MotifTile seedText={seedText} />);
+  const html = container.querySelector(".motif-tile")!.outerHTML;
+  unmount();
+  return html;
+};
 
 const SETTINGS_URL = "/api/v1/institutions/academy/settings";
 const PROFILE_URL = "/api/v1/institutions/academy/profile";
@@ -72,6 +80,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // The payment instructions section mounts when the shell's own reads settle, which can be after a
+  // test has ended. Unmounting first keeps it from calling the real fetch once the stub is gone.
+  cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -93,6 +104,8 @@ describe("the identity section of settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -105,6 +118,67 @@ describe("the identity section of settings", () => {
   });
 });
 
+describe("the tile in the settings page header", () => {
+  const renderWithLogo = (logoUrl: string | null) =>
+    render(
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionSettingsShell
+            institutionSlug="academy"
+            expectedUserId="user-42"
+            tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={logoUrl}
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>,
+    );
+  const headerOf = () => document.querySelector(".tile-header")!;
+
+  it("shows the institution's logo when it has one", async () => {
+    renderWithLogo("https://files.test/logo.png");
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(headerOf().querySelector('img[src="https://files.test/logo.png"]')).not.toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).toBeNull();
+  });
+
+  it("shows the motif tile when the institution has no logo", async () => {
+    renderWithLogo(null);
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+    expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", async () => {
+    renderWithLogo(null);
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    const shownTile = headerOf().querySelector(".motif-tile")!.outerHTML;
+
+    expect(shownTile).toBe(motifTileHtml("Akademi Lama"));
+    expect(shownTile).not.toBe(motifTileHtml("Pengaturan institusi"));
+  });
+
+  it("gives way to the motif tile when the logo fails to load", async () => {
+    renderWithLogo("https://files.test/expired.png");
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    fireEvent.error(headerOf().querySelector("img")!);
+
+    expect(headerOf().querySelector("img")).toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+  });
+
+  it("keeps the type pill after the title", async () => {
+    renderWithLogo(null);
+    await screen.findByLabelText(/^Nama institusi(?: \* \(wajib\)| \(opsional\))?$/);
+
+    expect(headerOf().querySelector("h1 .status-badge")).not.toBeNull();
+  });
+});
+
 describe("the account the settings save is bound to", () => {
   it("sends the expected user id with the settings save", async () => {
     render(
@@ -114,6 +188,8 @@ describe("the account the settings save is bound to", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -153,6 +229,8 @@ describe("the account the settings save is bound to", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -192,6 +270,8 @@ describe("InstitutionSettingsShell payment instructions refusals", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -233,6 +313,8 @@ describe("the bar's one Simpan", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -276,6 +358,8 @@ describe("a personal workspace's identity in settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -316,6 +400,8 @@ describe("the organizer profile section of settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -328,15 +414,13 @@ describe("the organizer profile section of settings", () => {
   });
 
   it("keeps the organizer profile section hidden when the profile read fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        if ((init?.method ?? "GET") === "GET" && String(input) === PROFILE_URL) {
-          return jsonResponse(500, {});
-        }
-        return answerByUrlAndMethod(input, init);
-      }),
-    );
+    const answerWithFailingProfile = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET" && String(input) === PROFILE_URL) {
+        return jsonResponse(500, {});
+      }
+      return answerByUrlAndMethod(input, init);
+    });
+    vi.stubGlobal("fetch", answerWithFailingProfile);
     render(
       <UIPrimitivesProvider>
         <PageTransitionProvider>
@@ -344,6 +428,8 @@ describe("the organizer profile section of settings", () => {
             institutionSlug="academy"
             expectedUserId="user-42"
             tickPath={null}
+            institutionName="Akademi Lama"
+            logoUrl={null}
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>,
@@ -351,6 +437,14 @@ describe("the organizer profile section of settings", () => {
 
     expect(await screen.findByText("Gagal memuat profil penyelenggara.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Profil penyelenggara" })).toBeNull();
+    // The payment instructions section loads on its own once the institution is read. The test
+    // waits for that request to be answered by this stub, so it cannot fire after the stub is gone.
+    await waitFor(() =>
+      expect(answerWithFailingProfile).toHaveBeenCalledWith(
+        PAYMENT_INSTRUCTIONS_URL,
+        expect.anything(),
+      ),
+    );
   });
 });
 
@@ -377,6 +471,8 @@ const renderShellWithTick = (tickPath: TickPath | null) =>
           institutionSlug="academy"
           expectedUserId="user-42"
           tickPath={tickPath}
+          institutionName="Akademi Lama"
+          logoUrl={null}
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>,

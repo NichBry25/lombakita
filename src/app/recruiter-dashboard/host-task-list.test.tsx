@@ -70,6 +70,15 @@ describe("Perlu tindakan", () => {
     expect(screen.getByRole("button", { name: "Tampilkan lebih sedikit" })).toBeTruthy();
   });
 
+  it("opens the rest with its words first and the chevron after them", () => {
+    render(<HostTaskList tasks={manyTasks(8)} nowIso={NOW} />);
+
+    const more = screen.getByRole("button", { name: "Tampilkan 2 lainnya" });
+
+    expect(more.firstElementChild?.textContent).toBe("Tampilkan 2 lainnya");
+    expect(more.lastElementChild?.getAttribute("class")).toContain("ui-table-chevron");
+  });
+
   it("offers no control to show more when six or fewer tasks wait", () => {
     render(<HostTaskList tasks={manyTasks(6)} nowIso={NOW} />);
 

@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  DEADLINE_URGENT_WITHIN_MS,
-  describePaymentDeadline,
-  formatTimeRemaining,
-} from "./payment-deadline";
+import { DEADLINE_URGENT_WITHIN_MS } from "@/lib/ui/status-badge-tone";
+import { describePaymentDeadline, formatTimeRemaining } from "./payment-deadline";
 
 const NOW = new Date("2026-08-10T00:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
@@ -16,26 +13,29 @@ describe("describePaymentDeadline", () => {
   });
 
   it("counts down while the deadline is in the future", () => {
-    expect(describePaymentDeadline(at(3 * DAY), { suspended: false, now: NOW })).toMatchObject({
+    expect(describePaymentDeadline(at(10 * DAY), { suspended: false, now: NOW })).toMatchObject({
       kind: "remaining",
       urgent: false,
     });
   });
 
-  it("marks the last day urgent", () => {
+  it("marks a deadline under seven days away urgent", () => {
     expect(describePaymentDeadline(at(5 * HOUR), { suspended: false, now: NOW })).toMatchObject({
       kind: "remaining",
       urgent: true,
     });
   });
 
-  it("treats the urgency boundary as inclusive", () => {
-    expect(
-      describePaymentDeadline(at(DEADLINE_URGENT_WITHIN_MS), { suspended: false, now: NOW }),
-    ).toMatchObject({ urgent: true });
-    expect(
-      describePaymentDeadline(at(DEADLINE_URGENT_WITHIN_MS + 1), { suspended: false, now: NOW }),
-    ).toMatchObject({ urgent: false });
+  it("is not urgent at exactly seven days and is urgent one millisecond under", () => {
+    expect(DEADLINE_URGENT_WITHIN_MS).toBe(7 * DAY);
+    expect(describePaymentDeadline(at(7 * DAY), { suspended: false, now: NOW })).toMatchObject({
+      kind: "remaining",
+      urgent: false,
+    });
+    expect(describePaymentDeadline(at(7 * DAY - 1), { suspended: false, now: NOW })).toMatchObject({
+      kind: "remaining",
+      urgent: true,
+    });
   });
 
   it("reports the deadline passed once the instant is reached", () => {

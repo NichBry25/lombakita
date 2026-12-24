@@ -182,7 +182,7 @@ export const detailLinimasaNodes = (competition: Detail, now: Date): LinimasaNod
 
 export type FactCell = { label: string; value: ReactNode };
 
-/** The figures under the hero: three large ones, then the smaller ones in a row. */
+/** The figures under the hero: three large ones, then the smaller ones as stacked label and value pairs. */
 export function DetailFacts({ main, more }: { main: FactCell[]; more: FactCell[] }) {
   return (
     <section className="detail-facts" aria-label="Ringkasan lomba">
@@ -195,14 +195,7 @@ export function DetailFacts({ main, more }: { main: FactCell[]; more: FactCell[]
         ))}
       </dl>
       {more.length > 0 ? (
-        <dl className="detail-facts-more">
-          {more.map((cell) => (
-            <div key={cell.label}>
-              <dt>{cell.label}</dt>
-              <dd>{cell.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailList className="detail-facts-more" layout="stacked" rows={more} />
       ) : null}
     </section>
   );

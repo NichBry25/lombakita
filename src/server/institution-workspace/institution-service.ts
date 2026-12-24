@@ -976,10 +976,12 @@ export type InstitutionVerificationSummary = {
   nameProofDueAt: Date | null;
   displayName: string;
   suspendedAt: Date | null;
+  logoR2Key: string | null;
 };
 
-// What the owner pages need to know about a workspace's tick: its status, the path that won it, and
-// whether its name was checked or is under proof. Returns null for a slug that does not resolve.
+// What the workspace pages read about an institution in one query: its id, type, display name,
+// suspension, tick status, the path that won the tick, whether its name was checked or is under
+// proof, and the storage key of its logo. Returns null for a slug that does not resolve.
 export const loadInstitutionVerificationSummaryBySlug = async (
   institutionSlug: string,
   db: Database = getDb(),
@@ -998,6 +1000,7 @@ export const loadInstitutionVerificationSummaryBySlug = async (
       nameProofDueAt: institutions.nameProofDueAt,
       displayName: institutions.displayName,
       suspendedAt: institutions.suspendedAt,
+      logoR2Key: institutions.logoR2Key,
     })
     .from(institutions)
     .where(eq(institutions.slug, normalized))

@@ -148,11 +148,10 @@ describe("the phone styles of phone-ui-two", () => {
     expect(declarationOf(body, "overflow-x")).toBe("auto");
   });
 
-  it(".institution-row-actions starts at the left with an 8px token gap", () => {
+  it(".institution-row-actions starts at the left on a phone", () => {
     const body = lastRuleBodyIn(PHONE_QUERY, ".institution-row-actions");
 
     expect(declarationOf(body, "justify-content")).toBe("flex-start");
-    expect(declarationOf(body, "gap")).toBe("var(--space-2)");
   });
 
   it(".institution-row-actions .ui-button takes one outline style and text size", () => {
@@ -162,16 +161,6 @@ describe("the phone styles of phone-ui-two", () => {
     expect(declarationOf(body, "min-block-size")).toBe("var(--touch-target)");
     expect(declarationOf(body, "background")).toBe("transparent");
     expect(declarationOf(body, "border")).toBe("var(--border-thin) solid var(--color-ink)");
-  });
-
-  it(".institution-row-actions .ui-table-link has no phone rule, so Lihat log keeps its link look", () => {
-    const linkRules = rules.filter(
-      (rule) =>
-        rule.queries.includes(PHONE_QUERY) &&
-        rule.selectors.includes(".institution-row-actions .ui-table-link"),
-    );
-
-    expect(linkRules).toHaveLength(0);
   });
 
   it(".moderation-meta is a row that gives the email its own line on a phone", () => {

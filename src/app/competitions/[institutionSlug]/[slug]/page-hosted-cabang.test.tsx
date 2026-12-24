@@ -373,6 +373,19 @@ describe("the cabang lomba of a hosted competition's page", () => {
     expect(ketentuan).not.toContain("<dt>Deskripsi cabang</dt>");
   });
 
+  it("puts the label above the value for the smaller facts, in a stacked detail list", async () => {
+    const html = await renderPage(
+      hostedWith([], { mode: "team", minTeamSize: 2, maxTeamSize: 4, cabangFeeFacts: null }),
+    );
+
+    const facts = sectionOf(html, 'class="detail-facts"');
+    expect(facts).toContain('<dl class="ui-detail-list detail-facts-more" data-layout="stacked">');
+    expect(facts).toContain(
+      '<div class="ui-detail-row"><dt>Ukuran tim</dt><dd>2–4 orang</dd></div>',
+    );
+    expect(facts).not.toContain('<dl class="detail-facts-more">');
+  });
+
   it("leaves the prize section, audience and team size to the cabang", async () => {
     const html = await renderPage(
       hostedWith([BIOLOGI, FISIKA], {

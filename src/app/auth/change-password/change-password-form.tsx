@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { signOut } from "next-auth/react";
-import { Button, FormLabel, PasswordField, usePageTransition } from "@/components/ui";
+import { Button, Feedback, FormLabel, PasswordField, usePageTransition } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { NewPasswordFields, validateNewPassword } from "@/components/auth/new-password-fields";
 import {
@@ -109,9 +109,9 @@ export function ChangePasswordForm({ expectedUserId }: ChangePasswordFormProps) 
       </header>
 
       {lockout ? (
-        <div className="feedback" data-tone="error" role="alert">
+        <Feedback tone="error">
           <p>{describeLockout(lockout)}</p>
-        </div>
+        </Feedback>
       ) : null}
 
       <div className="form-field">

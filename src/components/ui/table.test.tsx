@@ -281,6 +281,18 @@ describe("Table", () => {
     expect(container.querySelector(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
   });
 
+  it("marks a flat table as stacked inside a bare frame, with no region", () => {
+    const { container } = render(
+      <Table flat stacked label="Riwayat status Kampus" columns={columns} rows={buildRows()} />,
+    );
+
+    const frame = container.querySelector(".ui-table-frame");
+    expect(frame?.getAttribute("data-stacked")).toBe("true");
+    expect(frame?.getAttribute("data-flat")).toBe("true");
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.getByRole("table", { name: "Riwayat status Kampus" })).toBeTruthy();
+  });
+
   it("draws a flat table with its own name and no frame or region", () => {
     render(<Table flat label="Riwayat status Kampus" columns={columns} rows={buildRows()} />);
 

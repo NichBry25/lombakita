@@ -64,7 +64,7 @@ const pages = [
   {
     name: "fees",
     failure: state.admin,
-    run: async () => (await import("./[institutionSlug]/fees/page")).default(props()),
+    run: async () => (await import("./[institutionSlug]/(workspace)/fees/page")).default(props()),
     destination: "redirect",
   },
   {
@@ -72,7 +72,7 @@ const pages = [
     failure: state.admin,
     run: async () =>
       (
-        await import("./[institutionSlug]/competitions/[competitionSlug]/participants/[registrationId]/page")
+        await import("./[institutionSlug]/(workspace)/competitions/[competitionSlug]/participants/[registrationId]/page")
       ).default(props()),
     destination: "redirect",
   },
@@ -81,7 +81,7 @@ const pages = [
     failure: state.admin,
     run: async () =>
       (
-        await import("./[institutionSlug]/competitions/[competitionSlug]/participants/page")
+        await import("./[institutionSlug]/(workspace)/competitions/[competitionSlug]/participants/page")
       ).default(props()),
     destination: "redirect",
   },
@@ -89,31 +89,34 @@ const pages = [
     name: "payments",
     failure: state.admin,
     run: async () =>
-      (await import("./[institutionSlug]/competitions/[competitionSlug]/payments/page")).default(
-        props(),
-      ),
+      (
+        await import("./[institutionSlug]/(workspace)/competitions/[competitionSlug]/payments/page")
+      ).default(props()),
     destination: "redirect",
   },
   {
     name: "audit log",
     failure: state.admin,
-    run: async () => (await import("./[institutionSlug]/audit-log/page")).default(props()),
+    run: async () =>
+      (await import("./[institutionSlug]/(workspace)/audit-log/page")).default(props()),
     destination: "redirect",
   },
   {
     name: "competition edit",
     failure: state.competitionId,
     run: async () =>
-      (await import("./[institutionSlug]/competitions/[competitionSlug]/edit/page")).default(
-        props(),
-      ),
+      (
+        await import("./[institutionSlug]/(workspace)/competitions/[competitionSlug]/edit/page")
+      ).default(props()),
     destination: "notFound",
   },
   {
     name: "competition detail",
     failure: state.competitionId,
     run: async () =>
-      (await import("./[institutionSlug]/competitions/[competitionSlug]/page")).default(props()),
+      (await import("./[institutionSlug]/(workspace)/competitions/[competitionSlug]/page")).default(
+        props(),
+      ),
     destination: "notFound",
   },
 ];

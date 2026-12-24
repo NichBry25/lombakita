@@ -271,11 +271,14 @@ function useParticipantRemovalDialogs({
 
   const openRemoval = (removable: RemovableState) => {
     openModal({
-      title: "Hapus peserta",
+      title: "Hapus peserta ini?",
       wide: true,
       formId: REMOVE_FORM_ID,
       body: <RemovalForm state={removable} onSubmit={sendRemoval} />,
-      actions: [{ label: "Batal" }, { label: REMOVE_ONE_LABEL, variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: REMOVE_ONE_LABEL, variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -336,7 +339,7 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
         membatalkan penghapusan dalam 24 jam, selama pendaftaran belum ditutup.
       </p>
       <div className="card-actions">
-        <Button variant="primary" onClick={() => openRemoval(state)}>
+        <Button variant="outline" tone="danger" onClick={() => openRemoval(state)}>
           Hapus
         </Button>
       </div>

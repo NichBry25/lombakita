@@ -184,6 +184,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
         </Button>
         <Button
           type="button"
+          variant="outline"
           size="sm"
           loading={saving}
           disabled={nothingChecked}

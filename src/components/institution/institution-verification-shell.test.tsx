@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatDateIn } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
@@ -10,6 +11,13 @@ import type { TickPageState } from "@/server/institution-verification/tick-servi
 import { InstitutionVerificationShell } from "./institution-verification-shell";
 
 type ShellProps = ComponentProps<typeof InstitutionVerificationShell>;
+
+const motifTileHtml = (seedText: string): string => {
+  const { container, unmount } = render(<MotifTile seedText={seedText} />);
+  const html = container.querySelector(".motif-tile")!.outerHTML;
+  unmount();
+  return html;
+};
 
 const { mockPush, mockRefresh, mockSessionFetch } = vi.hoisted(() => ({
   mockPush: vi.fn(),
@@ -46,6 +54,7 @@ const BASE_PROPS: ShellProps = {
   institutionId: "inst-1",
   institutionType: "university",
   displayName: "Institusi Contoh",
+  logoUrl: null,
   pageUrl: "http://localhost:3000/institution/institusi-contoh",
   isVerified: false,
   rejectionReason: null,
@@ -75,6 +84,33 @@ const attachDocumentAndSubmit = async () => {
   fireEvent.change(input, { target: { files: [file] } });
   fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
 };
+
+describe("the picker of a verification document", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("is an outline button with the upload word that opens the file field of its document", async () => {
+    mount();
+    const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+    const opensPicker = vi.spyOn(input as HTMLInputElement, "click");
+
+    const picker = screen.getByRole("button", { name: "Unggah berkas SK pendirian" });
+    fireEvent.click(picker);
+
+    expect(picker.getAttribute("data-variant")).toBe("outline");
+    expect(picker.textContent).toBe("Unggah");
+    expect(opensPicker).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("InstitutionVerificationShell submit", () => {
   beforeEach(() => {
@@ -208,6 +244,42 @@ const jsonAnswer = (status: number, body: unknown) =>
 const waitForPathCards = () => screen.findByRole("heading", { name: "Dokumen" });
 
 const openFailureDialog = () => screen.findByRole("alertdialog", { name: "Pengajuan gagal" });
+
+describe("the tile in the verification page header", () => {
+  const headerOf = () => document.querySelector(".tile-header")!;
+
+  it("shows the institution's logo when it has one", () => {
+    mount({ logoUrl: "https://files.test/logo.png" });
+
+    expect(headerOf().querySelector('img[src="https://files.test/logo.png"]')).not.toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).toBeNull();
+  });
+
+  it("shows the motif tile when the institution has no logo", () => {
+    mount({ logoUrl: null });
+
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+    expect(headerOf().querySelector("img")).toBeNull();
+  });
+
+  it("seeds the motif tile with the institution's name and not with the page title", () => {
+    mount({ logoUrl: null });
+
+    const shownTile = headerOf().querySelector(".motif-tile")!.outerHTML;
+
+    expect(shownTile).toBe(motifTileHtml("Institusi Contoh"));
+    expect(shownTile).not.toBe(motifTileHtml("Centang terverifikasi"));
+  });
+
+  it("gives way to the motif tile when the logo fails to load", () => {
+    mount({ logoUrl: "https://files.test/expired.png" });
+
+    fireEvent.error(headerOf().querySelector("img")!);
+
+    expect(headerOf().querySelector("img")).toBeNull();
+    expect(headerOf().querySelector(".motif-tile")).not.toBeNull();
+  });
+});
 
 describe("the owner tick page", () => {
   beforeEach(() => {
@@ -633,6 +705,16 @@ describe("the staff row of the history", () => {
 
   beforeEach(() => {
     stubHistory();
+  });
+
+  it("stands the history table on the page under its heading, not inside a card", async () => {
+    mount({ isVerified: true, tickPath: "staff", verifiedAt: VERIFIED_AT });
+
+    const table = (await screen.findByText(STAFF_ROW_TEXT)).closest("table") as HTMLElement;
+    const section = table.closest("section") as HTMLElement;
+    expect(section.classList.contains("ui-page-section")).toBe(true);
+    expect(section.classList.contains("page-card")).toBe(false);
+    expect(within(section).getByRole("heading", { name: "Riwayat verifikasi" })).toBeTruthy();
   });
 
   it("shows one row Diverifikasi oleh staf Lombakita with its date for a staff tick and counts 1", async () => {

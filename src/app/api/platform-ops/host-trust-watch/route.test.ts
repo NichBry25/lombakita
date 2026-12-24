@@ -48,6 +48,18 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("GET host-trust-watch", () => {
+  it("cuts the list to the chosen number of rows, and to the default for a number that is not one of the four choices", async () => {
+    const entries = Array.from({ length: 30 }, (_, index) => ({ userId: `u${index}` }));
+    listHostTrustWatch.mockResolvedValue(entries);
+
+    const chosen = await (await GET(requestFor("?page=1&baris=5"))).json();
+    const refused = await (await GET(requestFor("?page=1&baris=100000"))).json();
+
+    expect(chosen.watchList).toHaveLength(5);
+    expect(chosen.total).toBe(30);
+    expect(refused.watchList).toHaveLength(20);
+  });
+
   it("returns the watch list for platform_ops", async () => {
     const response = await GET(requestFor());
 

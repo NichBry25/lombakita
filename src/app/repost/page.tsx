@@ -61,7 +61,7 @@ export default async function MyRepostsPage() {
         reason: reasonCellOf(repost),
         close: repost.registrationEndAt ? (
           <time dateTime={repost.registrationEndAt.toISOString()}>
-            {formatWib(repost.registrationEndAt, "longDate")}
+            {formatWib(repost.registrationEndAt, "shortDate")}
           </time>
         ) : (
           ""

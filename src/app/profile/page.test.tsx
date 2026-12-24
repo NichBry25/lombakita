@@ -169,13 +169,16 @@ describe("the owner profile resume download", () => {
     return renderToStaticMarkup(await OwnerProfilePage());
   };
 
-  it("shows the download icon while the resume is public", async () => {
+  it("shows the download link while the resume is public", async () => {
     const html = await renderWithResume(true);
 
     expect(html).toContain('aria-label="Unduh resume"');
+    const downloadTag = html.match(/<a [^>]*aria-label="Unduh resume"[^>]*>/)?.[0];
+    expect(downloadTag).toContain('data-variant="link"');
+    expect(html).toContain("<span>Unduh</span>");
   });
 
-  it("shows no download icon while the resume is private, as a visitor would see it", async () => {
+  it("shows no download link while the resume is private, as a visitor would see it", async () => {
     const html = await renderWithResume(false);
 
     expect(html).not.toContain("Unduh resume");

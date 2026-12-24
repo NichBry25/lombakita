@@ -93,7 +93,7 @@ export default async function LoginPage(props: {
             <div className="stack-xs">
               <h1>Sesi pendaftaran tidak valid</h1>
             </div>
-            <ButtonLink variant="primary" size="md" href="/auth/login">
+            <ButtonLink variant="outline" size="md" href="/auth/login">
               Kembali ke halaman masuk
             </ButtonLink>
           </div>

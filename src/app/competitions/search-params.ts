@@ -9,6 +9,7 @@ import {
   type FeeRange,
 } from "@/lib/competitions/fee-range";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { chosenRowsText } from "@/lib/pagination/page-size";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 import type { CompetitionAudience, CompetitionTopic } from "@/server/db/schema";
 import {
@@ -41,6 +42,8 @@ export type CompetitionSearchParams = {
   feeMax?: string;
   sort?: string;
   page?: string;
+  // The rows a page shows. A search or a filter keeps it and drops the page.
+  baris?: string;
 };
 
 /**
@@ -50,7 +53,7 @@ export type CompetitionSearchParams = {
  * type system says so unless the page says so: declaring the fields as `string` compiles and then
  * hands an array to code that calls `.trim()` on it. The route handler at `/api/v1/competitions`
  * never had this problem because `URLSearchParams.get` returns the first value and drops the rest.
- * This is the same shape `institution/[institutionSlug]/audit-log/page.tsx` already declares.
+ * This is the same shape `institution/[institutionSlug]/(workspace)/audit-log/page.tsx` already declares.
  */
 export type RawCompetitionSearchParams = Record<string, string | string[] | undefined>;
 
@@ -87,9 +90,10 @@ export const readCompetitionSearchParams = (
   feeMax: firstValue(raw.feeMax),
   sort: firstValue(raw.sort),
   page: firstValue(raw.page),
+  baris: chosenRowsText(raw.baris) || undefined,
 });
 
-/** Every filter except the search term, which the search form owns through its own input. */
+/** Every value a search carries except the search term, which the search form owns through its own input. */
 export const CARRIED_FILTERS = [
   "topic",
   "mode",
@@ -102,6 +106,7 @@ export const CARRIED_FILTERS = [
   "feeMin",
   "feeMax",
   "sort",
+  "baris",
 ] as const;
 
 /**
@@ -147,6 +152,12 @@ export const competitionsHref = (
   const serialized = competitionsQuery(params, overrides, listing.fixedParams ?? {});
   return serialized ? `${listing.path}?${serialized}` : listing.path;
 };
+
+/** The listing URL with the search and every filter cleared. The rows the reader chose stay, the page goes. */
+export const clearedListingHref = (
+  params: CompetitionSearchParams,
+  listing: ListingAddress = COMPETITIONS_LISTING,
+): string => competitionsHref({ baris: params.baris }, {}, listing);
 
 /** What the listing service is asked for by an address: every filter, and the page it names. */
 export const listingFiltersOf = (params: CompetitionSearchParams): PublicListingFilters => ({

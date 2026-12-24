@@ -10,6 +10,7 @@ import {
   SelectField,
   Tabs,
 } from "@/components/ui";
+import type { ButtonTone } from "@/components/ui/button";
 import { GroupLinkList } from "@/components/institution/cabang-group-link-list";
 import type { HostedCabangValues } from "@/components/institution/competition-cabang-values";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
@@ -610,6 +611,7 @@ export function CabangCard<T extends RepostCategoryValues>({
   lockReason,
   onAdd,
   onRemove,
+  removeTone,
   fieldsOf,
   tabRowActionsOf,
 }: {
@@ -623,6 +625,8 @@ export function CabangCard<T extends RepostCategoryValues>({
   lockReason?: string;
   onAdd: () => void;
   onRemove: (position: number) => void;
+  // Set by a caller whose onRemove opens a destructive confirm dialog.
+  removeTone?: ButtonTone;
   fieldsOf: (entry: T, position: number, showsName: boolean) => ReactNode;
   // Controls at the end of the tab row that act on the open cabang, such as its order.
   tabRowActionsOf?: (openPosition: number) => ReactNode;
@@ -698,6 +702,7 @@ export function CabangCard<T extends RepostCategoryValues>({
                     <span className="cabang-card-actions">
                       <IconButton
                         variant="outline"
+                        tone={removeTone}
                         icon="trash"
                         label={`Hapus cabang ${position + 1}`}
                         onClick={() => onRemove(position)}

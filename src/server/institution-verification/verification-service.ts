@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { searchWordsOf } from "@/lib/text/search-match";
 import { containsPattern } from "@/server/db/like-pattern";
 import { AccessError } from "@/server/auth/access-core";
@@ -79,7 +80,7 @@ export type VerifyResult = {
   auditEntry: VerificationAuditEntry;
 };
 
-const PAGE_SIZE = 20;
+export const INSTITUTION_LIST_PAGE_SIZE = QUEUE_PAGE_SIZE;
 
 export type InstitutionListSort = "newest" | "name";
 
@@ -114,13 +115,15 @@ export const listInstitutionsForPlatformOps = async (options: {
   slug?: string;
   sort?: string;
   page?: number;
+  pageSize?: number;
   db?: Database;
 }): Promise<{ institutions: InstitutionListItem[]; total: number; page: number }> => {
   requirePlatformOps(options.actorRole);
 
   const db = options.db ?? getDb();
   const page = Math.max(1, options.page ?? 1);
-  const offset = (page - 1) * PAGE_SIZE;
+  const pageSize = options.pageSize ?? INSTITUTION_LIST_PAGE_SIZE;
+  const offset = (page - 1) * pageSize;
 
   const statusFilter =
     typeof options.statusFilter === "string" && isVerificationStatus(options.statusFilter)
@@ -171,7 +174,7 @@ export const listInstitutionsForPlatformOps = async (options: {
     .from(institutions)
     .where(statusWhere)
     .orderBy(...orderOf(sort))
-    .limit(PAGE_SIZE)
+    .limit(pageSize)
     .offset(offset);
 
   // Count total for pagination (separate query to keep main query simple)

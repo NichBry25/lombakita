@@ -73,7 +73,8 @@ type TableProps = {
   rows: readonly TableRowData[];
   // Below 760 px each row becomes a card. For tables whose rows hold controls.
   stacked?: boolean;
-  // A table inside a detail band: no frame, no header fill.
+  // A table inside a detail band: no frame, no header fill. With stacked it still becomes cards on
+  // a phone.
   flat?: boolean;
   // A bar inside the frame under the rows, such as the pagination of the rows.
   footer?: ReactNode;
@@ -325,6 +326,14 @@ export function Table({ label, columns, rows, stacked = false, flat = false, foo
       </tbody>
     </table>
   );
+
+  if (flat && stacked) {
+    return (
+      <div className="ui-table-frame" data-flat="true" data-stacked="true">
+        <div className="ui-table-scroll">{table}</div>
+      </div>
+    );
+  }
 
   if (flat) return table;
 

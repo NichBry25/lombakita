@@ -367,15 +367,15 @@ describe("the reading panel", () => {
     expect(screen.getByText("Centang setidaknya satu isian untuk memakainya.")).toBeTruthy();
   });
 
-  it("marks a link row Periksa and shows the link's domain", () => {
+  it("marks a link row Perlu dicek and shows the link's domain", () => {
     renderPanel({ proposal: { registrationUrl: "https://daftar.example.org/esai?ref=ig" } });
 
-    expect(screen.getByText("Periksa")).toBeTruthy();
+    expect(screen.getByText("Perlu dicek")).toBeTruthy();
     expect(screen.getByText("Domain daftar.example.org")).toBeTruthy();
     expect(screen.getByText("https://daftar.example.org/esai?ref=ig")).toBeTruthy();
   });
 
-  it("marks the contacts row Periksa and shows each contact on a line", () => {
+  it("marks the contacts row Perlu dicek and shows each contact on a line", () => {
     renderPanel({
       proposal: {
         contacts: [
@@ -385,16 +385,16 @@ describe("the reading panel", () => {
       },
     });
 
-    expect(screen.getByText("Periksa")).toBeTruthy();
+    expect(screen.getByText("Perlu dicek")).toBeTruthy();
     expect(rowCheckbox("Kontak (2)")).toBeTruthy();
     expect(screen.getByText("Rani · Panitia · 6281234567890")).toBeTruthy();
     expect(screen.getByText("Dimas")).toBeTruthy();
   });
 
-  it("gives a row with neither a link nor a contact no Periksa mark", () => {
+  it("gives a row with neither a link nor a contact no Perlu dicek mark", () => {
     renderPanel({ proposal: { title: "Lomba Esai Nasional", locationCity: "Bandung" } });
 
-    expect(screen.queryByText("Periksa")).toBeNull();
+    expect(screen.queryByText("Perlu dicek")).toBeNull();
   });
 
   it("shows a cabang with its close time and its fee waves", () => {

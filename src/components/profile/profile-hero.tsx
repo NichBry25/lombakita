@@ -1,5 +1,5 @@
 import { IdentityBanner } from "@/components/media/identity-banner";
-import { Icon, IconButtonLink, type IconName } from "@/components/ui";
+import { ButtonLink, Icon, IconButtonLink, type IconName } from "@/components/ui";
 
 // Renders a validated http(s) URL as its bare host for compact display.
 function displayUrl(url: string): string {
@@ -91,16 +91,19 @@ export function ProfileHero({
           <p className="profile-hero-handle">
             <span className="pf-handle">@{username}</span>
             {resumeDownloadUrl ? (
-              <IconButtonLink
+              <ButtonLink
                 href={resumeDownloadUrl}
-                icon="download"
-                label="Unduh resume"
-                variant="outline"
+                variant="link"
+                size="sm"
+                leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
+                aria-label="Unduh resume"
                 className="profile-hero-resume"
                 target="_blank"
                 rel="noopener noreferrer"
                 prefetch={false}
-              />
+              >
+                Unduh
+              </ButtonLink>
             ) : null}
           </p>
           {bio ? <p className="pf-headline">{bio}</p> : null}

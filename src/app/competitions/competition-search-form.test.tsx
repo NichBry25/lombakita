@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { CompetitionSearchForm } from "./competition-search-form";
+import { readCompetitionSearchParams } from "./search-params";
 
 const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
 
@@ -21,6 +22,40 @@ describe("the listing search form", () => {
 
     expect(screen.getByRole("button", { name: "Cari" })).toBeTruthy();
     expect(document.getElementById("competition-search")).not.toBeNull();
+  });
+});
+
+describe("a search on the listing", () => {
+  it("keeps the rows the reader chose and opens page 1", () => {
+    const params = readCompetitionSearchParams({ q: "lama", baris: "5", page: "4" });
+    render(<CompetitionSearchForm params={params} />);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
+      target: { value: "robot" },
+    });
+    fireEvent.submit(screen.getByRole("search"));
+
+    expect(mockPush).toHaveBeenCalledWith("/competitions?q=robot&baris=5");
+  });
+
+  it("keeps the rows on the public page of an institution", () => {
+    const params = readCompetitionSearchParams({ baris: "10", page: "2" });
+    render(<CompetitionSearchForm params={params} listing={{ path: "/institution/acme" }} />);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Cari lomba" }), {
+      target: { value: "robot" },
+    });
+    fireEvent.submit(screen.getByRole("search"));
+
+    expect(mockPush).toHaveBeenCalledWith("/institution/acme?q=robot&baris=10");
+  });
+
+  it("carries the rows in a hidden field for a search sent without scripting", () => {
+    const params = readCompetitionSearchParams({ baris: "5" });
+    render(<CompetitionSearchForm params={params} />);
+
+    const hidden = document.querySelector<HTMLInputElement>('input[type="hidden"][name="baris"]');
+    expect(hidden?.value).toBe("5");
   });
 });
 

@@ -13,7 +13,6 @@ import {
   FormLabel,
   FormTextareaWithLimit,
   FormError,
-  Pagination,
   SelectField,
   Skeleton,
   focusFirstInvalidField,
@@ -23,7 +22,8 @@ import { LocalDate } from "@/components/ui/local-date";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TAKEDOWN_KIND_LINES } from "@/lib/reposts/takedown-kind-lines";
-import { queuePageCountOf } from "@/lib/pagination/queue-page";
+import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
 // The queue as its route answers it. JSON carries the dates as ISO strings.
 type RepostChannel = "hosted" | "staff_repost" | "manual_repost";
@@ -501,7 +501,7 @@ function RequestCard({
     { label: "Yang diminta", value: SCOPE_LINES[request.scope] },
     { label: "Email pemohon", value: request.requesterEmail },
     { label: "Alasan", value: request.reason },
-    { label: "Dikirim", value: <LocalDate value={request.createdAt} format="longDate" /> },
+    { label: "Dikirim", value: <LocalDate value={request.createdAt} format="shortDate" /> },
   ];
   if (request.scope === "own_contact_only") {
     rows.splice(1, 0, { label: "Kontak", value: <ContactValue request={request} /> });
@@ -513,11 +513,11 @@ function RequestCard({
       <RequestHeading request={request} />
       <DetailList rows={rows} />
       <div className="record-actions">
-        <Button type="button" size="sm" onClick={onTakeDown}>
+        <Button type="button" variant="outline" tone="danger" size="sm" onClick={onTakeDown}>
           Turunkan repost
         </Button>
         {canRemoveContact ? (
-          <Button type="button" variant="outline" size="sm" onClick={onRemoveContact}>
+          <Button type="button" variant="outline" tone="danger" size="sm" onClick={onRemoveContact}>
             Hapus kontak
           </Button>
         ) : null}
@@ -545,12 +545,12 @@ function TakenDownCard({
 }) {
   const rows: { label: string; value: ReactNode }[] = [
     { label: "Diturunkan", value: TAKEDOWN_KIND_LINES[repost.takenDownKind] },
-    { label: "Tanggal", value: <LocalDate value={repost.takenDownAt} format="longDate" /> },
+    { label: "Tanggal", value: <LocalDate value={repost.takenDownAt} format="shortDate" /> },
   ];
   if (repost.linksReleasedAt !== null) {
     rows.push({
       label: "Tautan dibebaskan",
-      value: <LocalDate value={repost.linksReleasedAt} format="longDate" />,
+      value: <LocalDate value={repost.linksReleasedAt} format="shortDate" />,
     });
   }
   const canReleaseLinks = repost.linksReleasedAt === null;
@@ -624,11 +624,14 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
   const { addToast } = useToast();
   const { openModal } = useModal();
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const [page, setPage] = useState(1);
+  const { page, pageSize, pagingPropsFor } = useServerPagedRows(
+    QUEUE_PAGE_SIZE,
+    queue.status === "ready" ? queue.total : null,
+  );
   const queueUrl =
     section === undefined
       ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, page: String(page) })}`;
+      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   const fetchQueue = useCallback(async (): Promise<TakedownQueuePage | null> => {
@@ -702,7 +705,10 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Turunkan repost", variant: "primary" }],
+      actions: [
+        { label: "Batal" },
+        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -726,7 +732,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Hapus kontak", variant: "primary" }],
+      actions: [{ label: "Batal" }, { label: "Hapus kontak", variant: "primary", tone: "danger" }],
     });
   };
 
@@ -820,12 +826,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
   }
 
   const { requests, takenDown } = queue.items;
-  // A decision can empty the last page of a list, so the list steps back to the page before it.
   const shownCount = section === undefined ? 1 : queue.items[section].length;
-  if (shownCount === 0 && page > 1) {
-    setPage(page - 1);
-    return null;
-  }
   // Without a section the queue shows every list, as a test of one card needs it.
   const shows = (list: RepostTakedownQueueSection): boolean =>
     section === undefined || section === list;
@@ -866,11 +867,10 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
         </QueueSection>
       ) : null}
       {section === undefined ? null : (
-        <Pagination
-          page={page}
-          totalPages={queuePageCountOf(queue.total)}
+        <TablePaging
           label="Halaman antrean penurunan"
-          onPageChange={setPage}
+          className="card-list-paging"
+          {...pagingPropsFor(shownCount)}
         />
       )}
     </div>

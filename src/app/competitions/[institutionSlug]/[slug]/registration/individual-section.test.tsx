@@ -306,6 +306,36 @@ describe("the register button of a competition with cabang", () => {
 });
 
 describe("the cancel pop-up", () => {
+  it("opens from a red text link and ends in a red main button", () => {
+    render(
+      <UIPrimitivesProvider>
+        <IndividualRegistrationSection
+          competitionId="comp-1"
+          competitionTitle="Seed Hackathon Nusantara"
+          ctaState="open"
+          initialRegistration={{ id: "reg-1", status: "confirmed" }}
+          expectedUserId="user-1"
+          modeLabel="Daftar"
+          cancellationClosedByPaymentProof={false}
+          cancellationClosedForTeamRow={false}
+          registrationWithheld={false}
+          registerAgainClosedByPaymentProof={false}
+        />
+      </UIPrimitivesProvider>,
+    );
+    const opener = screen.getByRole("button", { name: "Batalkan pendaftaran" });
+
+    expect(opener.getAttribute("data-variant")).toBe("link");
+    expect(opener.classList.contains("danger-link")).toBe(true);
+
+    fireEvent.click(opener);
+    const confirmButtons = screen.getAllByRole("button", { name: "Batalkan pendaftaran" });
+    const mainButton = confirmButtons[confirmButtons.length - 1]!;
+
+    expect(mainButton.getAttribute("data-variant")).toBe("primary");
+    expect(mainButton.getAttribute("data-tone")).toBe("danger");
+  });
+
   it("names the competition, counts the reason, and an empty reason shows the field error and sends nothing", async () => {
     vi.mocked(sessionFetch).mockClear();
     render(

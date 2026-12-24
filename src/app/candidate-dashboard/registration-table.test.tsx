@@ -278,6 +278,18 @@ describe("the registration card on a phone", () => {
     expect(historyLink.textContent).toBe("Riwayat");
   });
 
+  it("puts the chevron of the cancelled toggle after its words", () => {
+    renderTable([
+      rowFixture({ id: "a", competitionTitle: "Aktif" }),
+      rowFixture({ id: "b", competitionTitle: "Batal", cancelled: true }),
+    ]);
+
+    const toggle = screen.getByRole("button", { name: "Tampilkan 1 pendaftaran yang dibatalkan" });
+
+    expect(toggle.firstElementChild?.tagName).toBe("SPAN");
+    expect(toggle.lastElementChild?.classList.contains("ui-table-chevron")).toBe(true);
+  });
+
   it("shows each fact of the date cell with its own label", () => {
     renderTable([
       rowFixture({

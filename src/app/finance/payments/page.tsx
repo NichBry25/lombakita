@@ -1,8 +1,8 @@
+import { PagedTable } from "@/components/dashboard/paged-table";
 import {
   EmptyState,
   Feedback,
   PageHeader,
-  Table,
   TableNameLink,
   type TableColumn,
   type TableRowData,
@@ -97,7 +97,13 @@ export default async function FinanceDisputePaymentsPage() {
           description="Bukti transfer akan muncul di sini setelah peserta mengunggahnya."
         />
       ) : (
-        <Table label="Bukti transfer" columns={PAYMENT_COLUMNS} rows={paymentRows} stacked />
+        <PagedTable
+          label="Bukti transfer"
+          pagingLabel="Halaman bukti transfer"
+          columns={PAYMENT_COLUMNS}
+          rows={paymentRows}
+          stacked
+        />
       )}
     </main>
   );

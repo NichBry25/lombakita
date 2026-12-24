@@ -1,8 +1,8 @@
 // Display state for a participant document request.
 //
-// Client-safe: the only import is a type, which is erased at compile time, so this module is
-// importable from both the organizer console and the candidate dashboard without pulling the
-// database layer into a client bundle.
+// Client-safe: the only imports are a type, which is erased at compile time, and a pure constant
+// module, so this module is importable from both the organizer console and the candidate dashboard
+// without pulling the database layer into a client bundle.
 //
 // `unfulfilled` exists only here. It is never stored: a request whose deadline has passed with
 // nothing uploaded is still `requested` in the database, and the lapsed state is computed against
@@ -10,7 +10,7 @@
 // column would be wrong for exactly as long as that job was late.
 
 import type { RegistrationDocumentRequestStatus } from "@/server/db/schema";
-import type { StatusBadgeTone } from "@/lib/ui/status-badge-tone";
+import { DEADLINE_URGENT_WITHIN_MS, type StatusBadgeTone } from "@/lib/ui/status-badge-tone";
 
 export type RegistrationDocumentDisplayStatus =
   | "requested"
@@ -60,22 +60,48 @@ export const DOCUMENT_REQUEST_STATUS_LABELS: Record<RegistrationDocumentDisplayS
   cancelled: "Dibatalkan",
 };
 
-// Maps a display status onto the shared `.status-badge` vocabulary in globals.css. Reuses the
-// existing tokens rather than introducing a parallel set, so a document badge reads the same as
-// every other badge in the app. Values must be tones `.status-badge` styles;
-// `status-badge-tone.test.ts` enforces it against globals.css.
-export const DOCUMENT_REQUEST_STATUS_TONES: Record<
-  RegistrationDocumentDisplayStatus,
-  StatusBadgeTone
-> = {
-  requested: "open",
-  // Urgent rather than failed: the deadline has passed, but the candidate may still upload and the
-  // organizer has not yet decided anything.
+export type DocumentRequestReader = "candidate" | "organiser";
+
+const ORGANISER_TONES: Record<RegistrationDocumentDisplayStatus, StatusBadgeTone> = {
+  requested: "awaiting",
   unfulfilled: "closing",
   submitted: "open",
   accepted: "announced",
+  rejected: "cancelled",
+  cancelled: "cancelled",
+};
+
+// `requested` is missing here because the candidate's tone for it depends on the due date.
+const CANDIDATE_TONES: Record<
+  Exclude<RegistrationDocumentDisplayStatus, "requested">,
+  StatusBadgeTone
+> = {
+  unfulfilled: "closing",
+  submitted: "awaiting",
+  accepted: "announced",
   rejected: "closing",
-  cancelled: "closed",
+  cancelled: "cancelled",
+};
+
+// The tone of a request's status pill, one of the tones `.status-badge` styles
+// (`status-badge-tone.test.ts` checks it against globals.css). The same status is the candidate's
+// turn for one reader and a wait for the other, so the tone depends on who reads the pill.
+//
+// `dueAt` is null where the caller has no due date. Only the candidate's `requested` reads it, so
+// the organiser's reading never needs one.
+export const documentRequestTone = (input: {
+  status: RegistrationDocumentDisplayStatus;
+  reader: DocumentRequestReader;
+  dueAt: Date | null;
+  now: Date;
+}): StatusBadgeTone => {
+  const { status, reader, dueAt, now } = input;
+
+  if (reader === "organiser") return ORGANISER_TONES[status];
+  if (status !== "requested") return CANDIDATE_TONES[status];
+  if (dueAt === null) return "open";
+  const remainingMs = dueAt.getTime() - now.getTime();
+  return remainingMs < DEADLINE_URGENT_WITHIN_MS ? "closing" : "open";
 };
 
 // The statuses each verdict may act on.

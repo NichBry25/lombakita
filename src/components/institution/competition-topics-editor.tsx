@@ -17,6 +17,7 @@ import {
   TagChoiceChip,
   nextActiveIndex,
   optionMatchesQuery,
+  RemovableChip,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
@@ -203,19 +204,18 @@ export const TopicPicker = ({
               {picked.map((topic, index) => {
                 const label = getCompetitionTopicLabel(topic);
                 return (
-                  <li key={topic} className="topic-picker-chip">
-                    <span className="topic-picker-order" aria-hidden="true">
-                      {index + 1}
-                    </span>
-                    {label}
-                    <button
-                      type="button"
-                      className="topic-picker-remove"
-                      aria-label={`Hapus topik ${label}`}
-                      onClick={() => toggle(topic)}
+                  <li key={topic}>
+                    <RemovableChip
+                      leading={
+                        <span className="topic-picker-order" aria-hidden="true">
+                          {index + 1}
+                        </span>
+                      }
+                      removeLabel={`Hapus topik ${label}`}
+                      onRemove={() => toggle(topic)}
                     >
-                      <Icon name="close" size="sm" />
-                    </button>
+                      {label}
+                    </RemovableChip>
                   </li>
                 );
               })}

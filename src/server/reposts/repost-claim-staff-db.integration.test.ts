@@ -101,6 +101,8 @@ import { GET as documentRoute } from "@/app/api/platform-ops/reposts/claims/[cla
 import {
   CLAIM_STAFF_AUDIT_EVENTS,
   countPendingClaims,
+  listClaimQueue,
+  listClaimQueueSection,
 } from "@/server/reposts/repost-claim-staff-service";
 import { findRedirectTarget } from "@/server/reposts/repost-public-read";
 
@@ -1631,6 +1633,48 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         if (eventType !== CLAIM_STAFF_AUDIT_EVENTS.documentOpened) {
           expect(rows[0]?.reason, eventType).toBe(STAFF_NOTE);
         }
+      }
+    });
+  });
+});
+
+describeDb("one page of one list of the claim queue (real database)", () => {
+  it("holds one claim of that status on a page of 1, the next claim on page 2, and counts the whole list", async () => {
+    await inRollback(async (tx) => {
+      const waitingOne = await fileWaitingMove(
+        tx,
+        (await createManualRepost(tx)).competitionId,
+        "satu",
+      );
+      const waitingTwo = await fileWaitingMove(
+        tx,
+        (await createManualRepost(tx)).competitionId,
+        "dua",
+      );
+      const disputeOne = await buildMovedThenDisputed(tx);
+      const disputeTwo = await buildMovedThenDisputed(tx);
+      const staff = await seedStaff(tx);
+      const whole = await listClaimQueue(staff.id, tx);
+      const plantedIdsOf = {
+        pending: [waitingOne.claimId, waitingTwo.claimId],
+        disputed: [disputeOne.secondClaimId, disputeTwo.secondClaimId],
+      };
+
+      for (const section of ["pending", "disputed"] as const) {
+        const ofStatus = whole.filter((claim) => claim.status === section);
+        const first = await listClaimQueueSection(staff.id, section, 1, tx, 1);
+        const second = await listClaimQueueSection(staff.id, section, 2, tx, 1);
+
+        expect(ofStatus.map((claim) => claim.id)).toEqual(
+          expect.arrayContaining(plantedIdsOf[section]),
+        );
+        expect({
+          ids: [first, second].map((page) => page.claims.map((claim) => claim.id)),
+          total: first.total,
+        }).toEqual({
+          ids: [[ofStatus[0]?.id], [ofStatus[1]?.id]],
+          total: ofStatus.length,
+        });
       }
     });
   });

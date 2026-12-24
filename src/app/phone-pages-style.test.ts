@@ -52,20 +52,6 @@ describe("the organiser pages on a phone", () => {
     expect(body).toMatch(/min-inline-size:\s*var\(--touch-target\);/);
   });
 
-  it("gives the card title link a tap area over the whole card on a phone", () => {
-    const stylesheet = readStylesheet();
-
-    const layerBody = findRuleBody(stylesheet, ".saved-card .record-row-title::after");
-    const otherControlsBody = findRuleBody(
-      stylesheet,
-      ".saved-card :is(a, button):not(.record-row-title)",
-    );
-
-    expect(layerBody).toMatch(/position:\s*absolute;/);
-    expect(layerBody).toMatch(/inset:\s*0;/);
-    expect(otherControlsBody).toMatch(/z-index:\s*var\(--z-content\);/);
-  });
-
   it("keeps wrapped topic chips a 44px press area apart on a phone", () => {
     const body = findRuleBody(readStylesheet(), ".topic-picker-entry", 2);
 

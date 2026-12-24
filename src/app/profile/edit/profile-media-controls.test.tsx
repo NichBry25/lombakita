@@ -100,6 +100,23 @@ describe("the stored resume row", () => {
   });
 });
 
+describe("the control that opens the resume picker", () => {
+  it.each([
+    ["a stored resume", STORED_RESUME],
+    ["no resume yet", null],
+  ])("is an outline button with the resume word for %s", (_case, resume) => {
+    const input = renderSection(resume);
+    const opensPicker = vi.spyOn(input, "click");
+
+    const button = screen.getByRole("button", { name: "Resume" });
+    fireEvent.click(button);
+
+    expect(button.getAttribute("data-variant")).toBe("outline");
+    expect(button.textContent).toBe("Resume");
+    expect(opensPicker).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the first resume", () => {
   it("uploads at once without a pop-up", async () => {
     mocks.uploadProfileFile.mockResolvedValue({ ok: true });

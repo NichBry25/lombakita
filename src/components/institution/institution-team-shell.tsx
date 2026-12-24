@@ -6,15 +6,17 @@ import {
   EmptyState,
   FormInput,
   FormLabel,
+  HeaderPictureTile,
   IconButton,
   MenuButton,
-  PageHeader,
   SelectField,
   Skeleton,
   Table,
+  TileHeader,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { TablePagingFooter, usePagedRows } from "@/components/dashboard/table-parts";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
@@ -127,9 +129,16 @@ const invitationsUrl = (institutionSlug: string) =>
 type Props = {
   institutionSlug: string;
   actorUserId: string;
+  institutionName: string;
+  logoUrl: string | null;
 };
 
-export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) => {
+export const InstitutionTeamShell = ({
+  institutionSlug,
+  actorUserId,
+  institutionName,
+  logoUrl,
+}: Props) => {
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(true);
@@ -242,6 +251,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
         {
           label: "Hapus anggota",
           variant: "primary",
+          tone: "danger",
           onClick: () => removeMember(member.membershipId),
         },
       ],
@@ -300,10 +310,11 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
       body: "Undangan ini tidak berlaku lagi. Anda bisa mengirim undangan baru kapan saja.",
       alert: true,
       actions: [
-        { label: "Kembali" },
+        { label: "Batal" },
         {
           label: "Batalkan undangan",
           variant: "primary",
+          tone: "danger",
           onClick: () => cancelInvitation(invitation.id),
         },
       ],
@@ -347,6 +358,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
               icon="trash"
               label={`Hapus anggota ${displayName}`}
               variant="outline"
+              tone="danger"
               disabled={isActing}
               onClick={() => confirmRemoveMember(member)}
             />
@@ -367,6 +379,7 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
           icon="trash"
           label={`Batalkan undangan untuk ${invitation.invitedEmail}`}
           variant="outline"
+          tone="danger"
           disabled={pendingAction !== null}
           onClick={() => confirmCancelInvitation(invitation)}
         />
@@ -376,10 +389,16 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
 
   const memberRows = members.map(buildMemberRow);
   const invitationRows = invitations.map(buildInvitationRow);
+  const memberPaging = usePagedRows(memberRows);
+  const invitationPaging = usePagedRows(invitationRows);
 
   return (
     <main className="page-shell app-page institution-team-page">
-      <PageHeader title="Anggota institusi" backHref={`/institution/${institutionSlug}`} />
+      <TileHeader
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
+        title="Anggota institusi"
+        backHref={`/institution/${institutionSlug}`}
+      />
 
       <section className="content-section">
         <div className="section-heading">
@@ -403,8 +422,9 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
           <Table
             label="Daftar akses institusi"
             columns={MEMBER_COLUMNS}
-            rows={memberRows}
+            rows={memberPaging.pageRows}
             stacked
+            footer={<TablePagingFooter label="Halaman anggota" {...memberPaging.pagingProps} />}
           />
         )}
       </section>
@@ -466,8 +486,11 @@ export const InstitutionTeamShell = ({ institutionSlug, actorUserId }: Props) =>
           <Table
             label="Undangan terkirim"
             columns={INVITATION_COLUMNS}
-            rows={invitationRows}
+            rows={invitationPaging.pageRows}
             stacked
+            footer={
+              <TablePagingFooter label="Halaman undangan" {...invitationPaging.pagingProps} />
+            }
           />
         )}
       </section>

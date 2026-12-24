@@ -199,14 +199,14 @@ describe("the hosted reading panel", () => {
     expect(screen.getByLabelText(/Tautan situs lomba/)).toBeTruthy();
   });
 
-  it("ends the panel with the main Baca button, after the Pilih button and the website field", () => {
+  it("ends the panel with the main Baca button, after the Unggah button and the website field", () => {
     const { container } = mountPanel();
 
     const controls = [...container.querySelectorAll(".ui-button, input[type='url']")];
     const names = controls.map((control) => control.textContent || control.getAttribute("type"));
     const read = screen.getByRole("button", { name: "Isian AI" });
     expect({ names, variant: read.getAttribute("data-variant") }).toEqual({
-      names: ["Pilih", "url", "Isian AI"],
+      names: ["Unggah", "url", "Isian AI"],
       variant: "primary",
     });
   });

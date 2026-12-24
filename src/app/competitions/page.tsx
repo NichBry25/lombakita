@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
-import { EmptyState, IconButtonLink, Pagination } from "@/components/ui";
+import { TablePaging } from "@/components/dashboard/table-parts";
+import { EmptyState, IconButtonLink } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
-import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
+import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
+import {
+  listPublicCompetitions,
+  PUBLIC_LISTING_PAGE_SIZE,
+} from "@/server/competitions/competition-public-service";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
 import {
+  clearedListingHref,
   competitionsHref,
   listingFiltersOf,
   readCompetitionSearchParams,
@@ -52,11 +60,20 @@ export default async function PublicCompetitionsPage({
 }: {
   searchParams: Promise<RawCompetitionSearchParams>;
 }) {
-  const params = readCompetitionSearchParams(await searchParams);
+  const rawParams = await searchParams;
+  const params = readCompetitionSearchParams(rawParams);
+  const pageSize = pageSizeOf(rawParams[ROWS_KEY], PUBLIC_LISTING_PAGE_SIZE);
 
-  const result = await listPublicCompetitions(listingFiltersOf(params));
+  const result = await listPublicCompetitions({ ...listingFiltersOf(params), limit: pageSize });
 
   const { data: competitions, meta } = result;
+
+  const pagingAddress: PagingAddress = {
+    path: "/competitions",
+    kept: keptAddressValues(rawParams, [PAGE_KEY, ROWS_KEY]),
+    defaultPageSize: PUBLIC_LISTING_PAGE_SIZE,
+  };
+  redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
 
   return (
     <main>
@@ -93,7 +110,7 @@ export default async function PublicCompetitionsPage({
               kind="no-match"
               title="Belum ada hasil yang cocok"
               description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua lomba."
-              action={{ label: "Bersihkan filter", href: "/competitions" }}
+              action={{ label: "Bersihkan filter", href: clearedListingHref(params) }}
             />
           ) : (
             <div className="competition-grid competition-grid--four">
@@ -103,11 +120,16 @@ export default async function PublicCompetitionsPage({
             </div>
           )}
 
-          <Pagination
+          <TablePaging
+            label="Halaman hasil lomba"
+            className="card-list-paging"
+            firstIndex={(meta.page - 1) * meta.limit}
+            shownCount={competitions.length}
+            total={meta.total}
             page={meta.page}
             totalPages={meta.totalPages}
-            label="Halaman hasil lomba"
-            hrefFor={(target) => competitionsHref(params, { page: String(target) })}
+            pageSize={meta.limit}
+            address={pagingAddress}
           />
         </section>
       </div>

@@ -8,6 +8,7 @@ import {
   FormLabel,
   Icon,
   IconButton,
+  SideScrollRow,
   StepCard,
   StepCardNote,
 } from "@/components/ui";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/recruiter-verification/verification-document";
 import {
   DOCUMENT_REQUEST_STATUS_LABELS,
-  DOCUMENT_REQUEST_STATUS_TONES,
+  documentRequestTone,
   type RegistrationDocumentDisplayStatus,
 } from "@/lib/registration-documents/request-status";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -58,7 +59,7 @@ const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
   document_uploads_closed: UPLOADS_CLOSED_AT_START_MESSAGE,
   document_registration_cancelled: "Pendaftaran ini sudah dibatalkan.",
   forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  document_request_invalid_value: "Data berkas tidak lengkap. Pilih berkas lagi lalu unggah ulang.",
+  document_request_invalid_value: "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
   document_request_file_type_not_allowed: "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.",
   document_request_file_invalid: "Berkas ditolak saat verifikasi. Coba berkas lain.",
   document_request_file_too_large: "Ukuran berkas melebihi batas 10 MB.",
@@ -412,15 +413,21 @@ function DocumentRequestRows({
                     <Icon name="file" />
                   </span>
                   <div className="file-row-text">
-                    <p className="file-row-name">{file.originalFileName}</p>
+                    <SideScrollRow as="p" className="file-row-name">
+                      {file.originalFileName}
+                    </SideScrollRow>
                     <div className="file-row-actions">
-                      <IconButton
-                        label={`Lihat ${file.originalFileName}`}
-                        icon="eye"
-                        variant="plain"
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
                         loading={openingFileId === file.id}
+                        aria-label={`Lihat ${file.originalFileName}`}
+                        leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                         onClick={() => void openFile(file.id)}
-                      />
+                      >
+                        Lihat
+                      </Button>
                       {removable ? (
                         <IconButton
                           label={`Hapus ${file.originalFileName}`}
@@ -441,7 +448,12 @@ function DocumentRequestRows({
         <td className="document-table-status">
           <span
             className="status-badge"
-            data-status={DOCUMENT_REQUEST_STATUS_TONES[request.displayStatus]}
+            data-status={documentRequestTone({
+              status: request.displayStatus,
+              reader: "candidate",
+              dueAt: new Date(request.dueAt),
+              now: new Date(),
+            })}
           >
             {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
           </span>
@@ -495,7 +507,7 @@ function DocumentRequestRows({
                       onClick={() => fileInputRef.current?.click()}
                       leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
                     >
-                      Pilih
+                      Unggah
                     </Button>
                     <Button
                       type="button"
@@ -504,7 +516,7 @@ function DocumentRequestRows({
                       loading={uploadBusy}
                       onClick={() => void uploadFile()}
                     >
-                      Unggah
+                      Kirim
                     </Button>
                   </div>
                   <input

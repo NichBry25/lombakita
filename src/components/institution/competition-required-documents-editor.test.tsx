@@ -72,6 +72,24 @@ describe("CompetitionRequiredDocumentsEditor", () => {
     expect(scopeSwitch.getAttribute("aria-label")).toContain("Setiap anggota tim");
   });
 
+  it("opens the note of a document from a + icon button named after the document", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => okJson(storedDocuments(false))),
+    );
+
+    renderEditor();
+
+    const opener = await screen.findByRole("button", { name: "Tambah catatan dokumen 1" });
+    expect(opener.textContent).toBe("");
+    expect(screen.queryByLabelText("Catatan untuk peserta")).toBeNull();
+
+    fireEvent.click(opener);
+
+    expect(screen.getByLabelText("Catatan untuk peserta")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tambah catatan dokumen 1" })).toBeNull();
+  });
+
   it("locks a row that was already asked for and says why", async () => {
     vi.stubGlobal(
       "fetch",

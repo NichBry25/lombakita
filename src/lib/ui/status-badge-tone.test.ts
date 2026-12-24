@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest";
 import { STATUS_BADGE_TONES, type StatusBadgeTone } from "@/lib/ui/status-badge-tone";
 import { PAYMENT_STATUS_TONES } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
-import { DOCUMENT_REQUEST_STATUS_TONES } from "@/lib/registration-documents/request-status";
+import {
+  documentRequestTone,
+  type DocumentRequestReader,
+  type RegistrationDocumentDisplayStatus,
+} from "@/lib/registration-documents/request-status";
 
 const CSS = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 
@@ -91,15 +95,36 @@ describe("payment lane tone maps", () => {
   });
 });
 
-describe("document request tone map", () => {
-  it("renders every document request display status with a tone the badge actually styles", () => {
+describe("document request tone function", () => {
+  const DISPLAY_STATUSES: RegistrationDocumentDisplayStatus[] = [
+    "requested",
+    "unfulfilled",
+    "submitted",
+    "accepted",
+    "rejected",
+    "cancelled",
+  ];
+  const READERS: DocumentRequestReader[] = ["candidate", "organiser"];
+  const NOW = new Date("2026-08-10T00:00:00.000Z");
+  const DUE_DATES = [
+    null,
+    new Date("2026-08-11T00:00:00.000Z"),
+    new Date("2026-09-30T00:00:00.000Z"),
+  ];
+
+  it("returns a tone the badge actually styles for every status, reader and due date", () => {
     const inCss = tonesDefinedForStatusBadge();
 
-    for (const [status, tone] of Object.entries(DOCUMENT_REQUEST_STATUS_TONES)) {
-      expect(
-        inCss.has(tone),
-        `DOCUMENT_REQUEST_STATUS_TONES.${status} = "${tone}", which .status-badge does not style`,
-      ).toBe(true);
+    for (const status of DISPLAY_STATUSES) {
+      for (const reader of READERS) {
+        for (const dueAt of DUE_DATES) {
+          const tone = documentRequestTone({ status, reader, dueAt, now: NOW });
+          expect(
+            inCss.has(tone),
+            `documentRequestTone(${status}, ${reader}) = "${tone}", which .status-badge does not style`,
+          ).toBe(true);
+        }
+      }
     }
   });
 });

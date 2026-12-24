@@ -651,13 +651,15 @@ const ClampedSummaryText = ({ text }: { text: string }) => {
       </div>
       {isOverflowing ? (
         <Button
-          variant="outline"
+          variant="link"
           size="sm"
+          className="fold-toggle"
           aria-expanded={isExpanded}
           aria-controls={textId}
           onClick={() => setIsExpanded((expanded) => !expanded)}
         >
           {isExpanded ? "Tampilkan lebih sedikit" : "Lihat selengkapnya"}
+          <Icon name="chevron-down" size="sm" aria-hidden="true" />
         </Button>
       ) : null}
     </dd>
@@ -1733,7 +1735,7 @@ export const InstitutionCompetitionEditShell = ({
       {serverPublishReasons.length > 0 ? (
         <ul className="stack-xs">
           {serverPublishReasons.map((reason) => (
-            <li key={reason.code}>
+            <li key={reason.code} className="publish-reason">
               {reason.text}
               {reason.link ? (
                 <>
@@ -1941,7 +1943,13 @@ export const InstitutionCompetitionEditShell = ({
   // A published competition has no publish control, and the server names no publish reason for it.
   const savedEditorBar = (
     <FormActionBar variant={activeStep === null ? "form" : "page"}>
-      <EditBarLeaveControl icon="arrow-left" label="Kembali" onClick={handleBack} />
+      <IconButton
+        icon="arrow-left"
+        variant="plain"
+        size="back"
+        label={`Kembali ke ${competition.title}`}
+        onClick={handleBack}
+      />
       {isEditable ? (
         <div className="form-action-bar-end">
           <Button

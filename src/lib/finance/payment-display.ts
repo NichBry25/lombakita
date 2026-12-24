@@ -99,11 +99,18 @@ export const PAYMENT_STATUS_TONES: Record<PaymentDisplayStatus, StatusBadgeTone>
   awaiting_review: "awaiting",
   // Urgent rather than failed: the candidate can still act, and the deadline is still running.
   rejected_resubmittable: "closing",
-  rejected_final: "closing",
+  // Neutral: the rejection is final, so the candidate cannot send again.
+  rejected_final: "cancelled",
   paid: "paid",
   expired: "expired",
   refunded: "refunded",
 };
+
+const WHOLE_CURRENCY_OPTIONS = {
+  style: "currency",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+} as const;
 
 /**
  * The amount as Indonesian currency.
@@ -113,11 +120,14 @@ export const PAYMENT_STATUS_TONES: Record<PaymentDisplayStatus, StatusBadgeTone>
  * into a banking app.
  */
 export const formatRupiah = (amount: number, currency: string): string =>
+  new Intl.NumberFormat("id-ID", { ...WHOLE_CURRENCY_OPTIONS, currency }).format(amount);
+
+/** The amount with its currency code, "IDR 150.000", as the finance pages write it. */
+export const formatCurrencyCode = (amount: number, currency: string): string =>
   new Intl.NumberFormat("id-ID", {
-    style: "currency",
+    ...WHOLE_CURRENCY_OPTIONS,
     currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    currencyDisplay: "code",
   }).format(amount);
 
 /**

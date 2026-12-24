@@ -1514,6 +1514,30 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
     });
   });
 
+  it("reads one page of the queue with the number of rows asked for, and the count of open checks is unchanged", async () => {
+    await inRollback(async (tx) => {
+      const hostA = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      await openCheckBy(tx, hostA, FIRST_TITLE);
+      const hostB = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
+      await openCheckBy(tx, hostB, SECOND_TITLE);
+
+      const whole = (await listHostChecks(tx)).map((entry) => entry.id);
+      const firstPage = await listHostChecksPage(1, tx, 1);
+      const secondPage = await listHostChecksPage(2, tx, 1);
+
+      expect(whole.length).toBeGreaterThanOrEqual(2);
+      expect({
+        firstPage: firstPage.hostChecks.map((entry) => entry.id),
+        secondPage: secondPage.hostChecks.map((entry) => entry.id),
+        totals: [firstPage.total, secondPage.total],
+      }).toEqual({
+        firstPage: whole.slice(0, 1),
+        secondPage: whole.slice(1, 2),
+        totals: [whole.length, whole.length],
+      });
+    });
+  });
+
   it("shows staff the prizes and the documents the draft asks, as the editor saved them", async () => {
     await inRollback(async (tx) => {
       const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);

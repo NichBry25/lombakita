@@ -332,3 +332,26 @@ describe("a filter selection", () => {
     expect(href).toBe("/competitions?topic=debate");
   });
 });
+
+describe("the rows of a page in the address", () => {
+  it("reads one of the four choices and nothing else", () => {
+    const readRows = (baris: string | string[] | undefined) =>
+      readCompetitionSearchParams({ baris }).baris;
+
+    expect([readRows("5"), readRows("50"), readRows(["10", "5"])]).toEqual(["5", "50", "10"]);
+    expect([readRows("7"), readRows("100000"), readRows(""), readRows(undefined)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("stays in the address when a filter changes and the page is dropped", () => {
+    const params = readCompetitionSearchParams({ q: "robot", baris: "5", page: "3" });
+
+    expect(competitionsHref(params, { status: "open", page: undefined })).toBe(
+      "/competitions?q=robot&status=open&baris=5",
+    );
+  });
+});

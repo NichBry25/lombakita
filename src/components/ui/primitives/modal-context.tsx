@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import type { ButtonTone } from "@/components/ui/button";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 
 // What a main action reports when it has finished. Returning nothing means it worked.
@@ -15,6 +16,8 @@ export type ModalTaskResult = ModalOutcome | void;
 type MainModalAction = {
   label: string;
   variant: "primary";
+  // "danger" fills the main button in the error colour, for an action that deletes or ends something.
+  tone?: ButtonTone;
   onClick?: () => ModalTaskResult | Promise<ModalTaskResult>;
 };
 
@@ -30,6 +33,7 @@ export type ModalAction = MainModalAction | SafeModalAction;
 type FormSubmitModalAction = {
   label: string;
   variant: "primary";
+  tone?: ButtonTone;
   onClick?: never;
 };
 

@@ -113,6 +113,8 @@ import {
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import {
   countOpenTakedownRequests,
+  listTakedownQueue,
+  listTakedownQueueSection,
   releaseRepostLinks,
   REPOST_MODERATION_AUDIT_EVENTS,
   takedownRepostForReports,
@@ -2010,6 +2012,63 @@ describeDb("the audit rows of the staff decisions (real database)", () => {
         const metadata = JSON.stringify(rows[0]?.metadata);
         for (const text of personalText) expect(metadata).not.toContain(text);
       }
+    });
+  });
+});
+
+describeDb("one page of one list of the takedown queue (real database)", () => {
+  it("holds one entry of each list on a page of 1, the next entry on page 2, and counts the whole list", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedStaff(tx);
+      const askForWholeTakedown = async (competitionId: string): Promise<string> => {
+        const requesterEmail = `pemohon.${freshPart()}@pemohon.local`;
+        const request = await requestTakedown(
+          competitionId,
+          { scope: "whole_listing" },
+          REQUESTER_IP,
+          requesterEmail,
+        );
+        expect(request.status).toBe(201);
+        return request.body.id;
+      };
+      const openRequestIds: string[] = [];
+      const takenDownIds: string[] = [];
+      for (let index = 0; index < 2; index += 1) {
+        const open = await createPublishedBase(staffLane);
+        openRequestIds.push(await askForWholeTakedown(open.competitionId));
+        const down = await createPublishedBase(staffLane);
+        const downRequestId = await askForWholeTakedown(down.competitionId);
+        await decide(downRequestId, { action: "take_down", note: STAFF_NOTE });
+        takenDownIds.push(down.competitionId);
+      }
+      const whole = await listTakedownQueue(staff.id, tx);
+
+      const readPage = (section: "requests" | "takenDown", page: number) =>
+        listTakedownQueueSection(staff.id, section, page, tx, 1);
+      const requestsFirst = await readPage("requests", 1);
+      const requestsSecond = await readPage("requests", 2);
+      const takenDownFirst = await readPage("takenDown", 1);
+      const takenDownSecond = await readPage("takenDown", 2);
+
+      expect(whole.requests.map((entry) => entry.id)).toEqual(
+        expect.arrayContaining(openRequestIds),
+      );
+      expect(whole.takenDown.map((entry) => entry.competitionId)).toEqual(
+        expect.arrayContaining(takenDownIds),
+      );
+      expect({
+        requests: [requestsFirst, requestsSecond].map((page) =>
+          page.queue.requests.map((entry) => entry.id),
+        ),
+        takenDown: [takenDownFirst, takenDownSecond].map((page) =>
+          page.queue.takenDown.map((entry) => entry.competitionId),
+        ),
+        totals: [requestsFirst.total, takenDownFirst.total],
+      }).toEqual({
+        requests: [[whole.requests[0]?.id], [whole.requests[1]?.id]],
+        takenDown: [[whole.takenDown[0]?.competitionId], [whole.takenDown[1]?.competitionId]],
+        totals: [whole.requests.length, whole.takenDown.length],
+      });
     });
   });
 });

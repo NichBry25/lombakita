@@ -88,7 +88,7 @@ export function FeaturedRowForm({
         aria-label="Urutan unggulan"
         className="featured-order-input"
       />
-      <Button type="submit" loading={saving} size="sm">
+      <Button type="submit" variant="outline" loading={saving} size="sm">
         Simpan
       </Button>
     </form>

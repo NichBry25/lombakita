@@ -59,7 +59,7 @@ function SignInAction({
   return (
     <ButtonLink href={signInPath} variant="primary" size="lg" fullWidth>
       Masuk untuk mendaftar
-      <Icon name="arrow-right" size="md" />
+      <Icon name="arrow-right" size="sm" />
     </ButtonLink>
   );
 }

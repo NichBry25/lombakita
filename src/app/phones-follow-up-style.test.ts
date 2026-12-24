@@ -135,3 +135,170 @@ describe("the timeline arrows on a phone", () => {
     expect(declarationOf(body ?? "", "border-radius")).toBe("var(--radius-feature)");
   });
 });
+
+describe("a pinned table cell that holds an open menu", () => {
+  it("rises to var(--z-dropdown) above the pinned cells of the rows below", () => {
+    const selector =
+      '.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"]:has(.menu-button-panel)';
+    const [body] = bodiesOf(selector, []);
+
+    expect(declarationOf(body ?? "", "z-index")).toBe("var(--z-dropdown)");
+  });
+});
+
+describe("the footer line of a table that became cards", () => {
+  it("turns transparent below 760 px and keeps its width", () => {
+    const [body] = bodiesOf('.ui-table-frame[data-stacked="true"] .ui-table-footer', [
+      "@media (max-width: 760px)",
+    ]);
+
+    expect(declarationOf(body ?? "", "border-block-start-color")).toBe("transparent");
+    expect(body ?? "").not.toContain("border-block-start-width");
+    expect(body ?? "").not.toContain("border-block-start:");
+  });
+
+  it("a flat stacked table draws no frame of its own", () => {
+    const [body] = bodiesOf('.ui-table-frame[data-flat="true"]', []);
+
+    expect(declarationOf(body ?? "", "border")).toBe("0");
+    expect(declarationOf(body ?? "", "background")).toBe("transparent");
+  });
+});
+
+describe("a section that stands straight on a page of cards", () => {
+  it("sits 32 px under what stands above it, the 16 px gap plus the rest of the section space", () => {
+    const [body] = bodiesOf(".card-stack-page > .ui-page-section", []);
+
+    expect(declarationOf(body ?? "", "margin-block-start")).toBe(
+      "calc(var(--space-8) - var(--space-4))",
+    );
+  });
+});
+
+describe("an icon button inside a panel", () => {
+  const declaringBodyOf = (selector: string, property: string): string | undefined =>
+    allBodiesOf(selector).find((body) => declarationOf(body, property) !== null);
+
+  const panelButtonSelectors = [
+    ".remove-row-button",
+    ".section-heading > .ui-icon-button",
+    ".moderation-note-content > .ui-icon-button",
+  ];
+
+  it.each(panelButtonSelectors)("%s is drawn 36 px square at every width", (selector) => {
+    const body = declaringBodyOf(selector, "--icon-button-box");
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-9)");
+  });
+
+  it.each(panelButtonSelectors)("%s keeps a 44 px press area band", (selector) => {
+    const body = declaringBodyOf(`${selector}::before`, "inline-size");
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+
+  it("the row button of an editor list keeps the 44 px it lays out, on a phone too", () => {
+    const body = declaringBodyOf(".remove-row-button", "margin");
+
+    expect(declarationOf(body ?? "", "margin")).toBe("var(--icon-button-inset)");
+  });
+
+  it("the pen of the staff institutions table is not part of the rule", () => {
+    const selectors = rules.flatMap((rule) => rule.selectors);
+
+    expect(
+      selectors.some(
+        (selector) =>
+          selector.includes("institution-row-actions") && selector.includes("icon-button-box"),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("the arrows of a timeline", () => {
+  it("are drawn 32 px, as the arrows of the candidate dashboard are", () => {
+    const body = allBodiesOf(".arrow-track-arrow").find((candidate) =>
+      candidate.includes("--icon-button-box"),
+    );
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-8)");
+  });
+
+  it("keep a 44 px press area band", () => {
+    const [body] = bodiesOf(".arrow-track-arrow::before", []);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+});
+
+describe("an icon button that takes the place of a word control", () => {
+  it("is drawn 36 px square and keeps the layout box of the control it replaced", () => {
+    const [body] = bodiesOf(".panel-icon-button", []);
+
+    expect(declarationOf(body ?? "", "--icon-button-box")).toBe("var(--space-9)");
+    expect(declarationOf(body ?? "", "margin")).toBe("var(--icon-button-inset)");
+    expect(declarationOf(body ?? "", "--icon-button-inset")).toBe(
+      "calc((var(--touch-target) - var(--space-9)) / 2)",
+    );
+  });
+
+  it("is pressed over 44 px", () => {
+    const [body] = bodiesOf(".panel-icon-button::before", []);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+});
+
+describe("a chip that can be removed", () => {
+  it("is light, drawn with the label tone", () => {
+    const [body] = bodiesOf(".removable-chip", []);
+
+    expect(declarationOf(body ?? "", "background")).toBe("var(--tone-label-fill)");
+    expect(declarationOf(body ?? "", "color")).toBe("var(--tone-label-ink)");
+  });
+
+  it("takes the width of the chip it replaced in each place it stands", () => {
+    const chip = allBodiesOf(".removable-chip").join(";");
+    const topicField = allBodiesOf(".topic-picker-chips .removable-chip").join(";");
+    const filterList = allBodiesOf(".filter-active-chips > .removable-chip").join(";");
+    const phoneRow = allBodiesOf(".filter-phone-row > .removable-chip").join(";");
+
+    expect(declarationOf(chip, "padding-inline")).toBe("var(--space-3) var(--space-1)");
+    expect(declarationOf(topicField, "padding-inline-start")).toBe("var(--space-1)");
+    expect(declarationOf(filterList, "padding-inline-end")).toBe("var(--space-2)");
+    expect(declarationOf(phoneRow, "padding-inline")).toBe("var(--space-4) var(--space-3)");
+  });
+
+  it("adds no height of its own through the list item of the topic field", () => {
+    const item = allBodiesOf(".topic-picker-chips > li").join(";");
+
+    expect(declarationOf(item, "display")).toBe("flex");
+  });
+
+  it("keeps a 44 px press area band on its close button", () => {
+    const [body] = bodiesOf(".removable-chip-remove::after", []);
+
+    expect(declarationOf(body ?? "", "inline-size")).toBe("var(--touch-target)");
+    expect(declarationOf(body ?? "", "block-size")).toBe("var(--touch-target)");
+  });
+});
+
+describe("the stylesheet", () => {
+  it("writes a label in capitals only for the Baru label of the dashboard tables", () => {
+    const capitalRules = rules.filter((rule) => /text-transform:\s*uppercase/.test(rule.body));
+    const selectors = capitalRules.flatMap((rule) => rule.selectors);
+
+    expect(selectors).toEqual([".registration-table-new"]);
+  });
+});
+
+describe("the sign that a page of a list is being read", () => {
+  it("stands out of the flow of the paging bar, so nothing beside it moves", () => {
+    const [body] = bodiesOf(".registration-table-paging-wait", []);
+
+    expect(declarationOf(body ?? "", "position")).toBe("absolute");
+  });
+});

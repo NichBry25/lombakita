@@ -98,6 +98,16 @@ describe("OrganiserPaymentQueue", () => {
     expect(screen.getByRole("button", { name: "Tolak pembayaran" })).toBeTruthy();
   });
 
+  it("draws the reject verdict as the outline word Tolak beside Verifikasi", () => {
+    renderQueue([proof()]);
+
+    const reject = screen.getByRole("button", { name: "Tolak pembayaran" });
+
+    expect(reject.getAttribute("data-variant")).toBe("outline");
+    expect(reject.textContent).toBe("Tolak");
+    expect(reject.nextElementSibling?.textContent).toBe("Verifikasi");
+  });
+
   it("WITHHOLDS both verdicts on a verified proof", () => {
     // Withheld, not disabled. Reversing a verification writes a compensating ledger event, which is
     // a finance_ops correction. Rendering a greyed-out control here would advertise an action

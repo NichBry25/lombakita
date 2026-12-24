@@ -99,10 +99,6 @@ describe("pressed look of whole-card links", () => {
     expectPressedFill(".ui-card:has(.record-row-title:active)");
   });
 
-  it(".saved-card shows the pressed fill while its stretched title link is pressed", () => {
-    expectPressedFill(".saved-card:has(.record-row-title:active)");
-  });
-
   it(".page-card shows the pressed fill on a participant's card while its name link is pressed", () => {
     const stylesheet = readStylesheet();
     const selector = '.ui-table-frame[data-stacked="true"]';

@@ -18,6 +18,6 @@ export function NewFeeRuleButton() {
   };
 
   return (
-    <IconButton icon="plus" variant="outline" label="Buat aturan baru" onClick={openNewRuleModal} />
+    <IconButton icon="plus" variant="fill" label="Buat aturan baru" onClick={openNewRuleModal} />
   );
 }

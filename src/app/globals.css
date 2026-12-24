@@ -76,6 +76,17 @@ a {
   }
 }
 
+/*
+ * The reset strips the underline from every link, so a link inside a sentence takes it back here.
+ * A sentence is a paragraph, a feedback body or a publish reason, which is a list item that ends in
+ * its link. A link with a class is a card, a tile, a menu item, a button or a logo and styles
+ * itself, and a link inside a heading, a menu, a fact list or a table cell is not part of a
+ * sentence.
+ */
+:is(p, .feedback-body, .publish-reason) a:not([class]) {
+  text-decoration: underline;
+}
+
 h1,
 h2,
 h3,
@@ -697,10 +708,6 @@ a.ui-card:active {
   background: var(--color-link-card-pressed);
 }
 
-.saved-card:has(.record-row-title:active) {
-  background: var(--color-link-card-pressed);
-}
-
 .ui-link-card:has(.ui-link-card-title:focus-visible) {
   outline: var(--focus-width) solid var(--focus-color);
   outline-offset: var(--focus-offset);
@@ -995,7 +1002,7 @@ a.ui-card:active {
   }
 }
 
-/* ui-preferences section 16: a phone draws no blur. */
+/* A phone draws no blur. */
 @media (max-width: 640px) {
   .glass-chrome {
     background: var(--glass-chrome-fallback);
@@ -1071,8 +1078,7 @@ a.ui-card:active {
  * Button/ButtonLink wrap their children in one <span>. Because the global reset sets
  * `svg { display: block }`, a trailing <Icon> inside that span would break onto its own line
  * (nowrap can't hold a block element inline). Making the span a single-line flex row keeps the
- * label and its icon together on one line — buttons never wrap to two rows. See the button-label
- * length rule in docs/product/ui-preferences.md §9.
+ * label and its icon together on one line — buttons never wrap to two rows.
  */
 .ui-button > span {
   display: inline-flex;
@@ -1166,6 +1172,55 @@ a.ui-card:active {
 @media (hover: hover) and (pointer: fine) {
   .ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--color-hover-surface);
+  }
+}
+
+/*
+ * A destructive action: an outline button in the error colour on a page, a filled one as the main
+ * action of a confirm dialog. Only colours change, so the box is the box of the same variant.
+ * The dark fill is light, so its label is the dark error surface: white on it fails 4.5 to 1.
+ */
+.ui-button[data-variant="outline"][data-tone="danger"] {
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+.ui-button[data-variant="outline"][data-tone="danger"]:active:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  background: var(--color-error-surface);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button[data-variant="outline"][data-tone="danger"]:hover:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    background: var(--color-error-surface);
+  }
+}
+
+.ui-button[data-variant="primary"][data-tone="danger"] {
+  background: var(--color-error-text);
+  color: var(--color-action-ink);
+}
+
+:where([data-theme="dark"]) .ui-button[data-variant="primary"][data-tone="danger"] {
+  color: var(--color-error-surface);
+}
+
+.ui-button[data-variant="primary"][data-tone="danger"]:active:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  background: var(--color-error-text);
+  filter: brightness(0.82);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-button[data-variant="primary"][data-tone="danger"]:hover:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    background: var(--color-error-text);
+    filter: brightness(0.9);
   }
 }
 
@@ -1797,6 +1852,13 @@ a.status-badge::after {
   background: var(--color-surface);
 }
 
+.ui-table-frame[data-flat="true"] {
+  overflow: visible;
+  border: 0;
+  border-radius: var(--space-0);
+  background: transparent;
+}
+
 .ui-table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -1921,6 +1983,11 @@ a.status-badge::after {
 
 .ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"] {
   background: var(--color-surface);
+}
+
+/* A pinned cell holding an open menu rises above the pinned cells of the rows below it. */
+.ui-table > tbody > tr:not([data-band-row]) > td[data-pin="end"]:has(.menu-button-panel) {
+  z-index: var(--z-dropdown);
 }
 
 /* The pinned cells of a highlighted row carry its tint too, over the same opaque fill. */
@@ -2210,6 +2277,10 @@ a.ui-table-link,
 
   .ui-table-frame[data-stacked="true"]::after {
     display: none;
+  }
+
+  .ui-table-frame[data-stacked="true"] .ui-table-footer {
+    border-block-start-color: transparent;
   }
 
   .ui-table-frame[data-stacked="true"] .ui-table-scroll {
@@ -2519,6 +2590,13 @@ a.ui-table-link,
   height: var(--control-height-md);
 }
 
+/* The tile square of a tile header, so the title does not move when the page arrives. */
+.skeleton[data-variant="tile"] {
+  flex: none;
+  width: var(--edit-tile-size);
+  height: var(--edit-tile-size);
+}
+
 .skeleton[data-width="full"] {
   width: 100%;
 }
@@ -2573,6 +2651,18 @@ a.ui-table-link,
 .skeleton-filter-row {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The box of the back arrow, with the arrow's own rules for size and place, that does nothing. */
+.skeleton-back-arrow {
+  pointer-events: none;
+}
+
+.skeleton-tile-header-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
   gap: var(--space-2);
 }
 
@@ -3381,7 +3471,7 @@ button.header-sheet-row {
   border-radius: var(--radius-pill);
   /*
    * The unread count is a number the user has to read, so it is a filled control carrying a
-   * label, not ornament — brand book §11's rule applies: paper on tangerine is 2.92:1, terracotta
+   * label, not ornament, so it needs full text contrast: paper on tangerine is 2.92:1, terracotta
    * with a white label is 4.81:1. Pure tangerine stays on the dot-only indicators.
    */
   background: var(--color-action);
@@ -3784,9 +3874,9 @@ button.header-sheet-row {
   align-items: center;
   overflow: hidden;
   /*
-   * The palm strip with lime text of brand book §5. It was previously palm on tangerine, which is
-   * 3.42:1 at this size — no ink in the palette clears 4.5:1 on tangerine, so the ground is what
-   * had to move. Palm is dark in both themes, so one pairing serves both.
+   * The palm strip with lime text. Tangerine as the ground gives 3.42:1 at this size, and no ink
+   * in the palette clears 4.5:1 on tangerine, so the ground is palm. Palm is dark in both themes,
+   * so one pairing serves both.
    */
   background: var(--brand-palm);
 }
@@ -4005,28 +4095,17 @@ button.header-sheet-row {
   gap: var(--space-2);
 }
 
-/* Picked topics are small tags under the filter pills, drawn shorter than the 44 px press area,
-   which stays as an invisible band. */
-.filter-active-chips > .action-chip {
-  position: relative;
-  min-height: var(--space-8);
-  gap: var(--space-1-5);
-  padding-inline: var(--space-3);
-  font-size: var(--text-meta);
+/* Picked topics are small tags under the filter pills, 32 px tall. */
+.filter-active-chips > .removable-chip {
+  height: var(--space-8);
 }
 
-.filter-active-chips > .action-chip::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 50%;
-  block-size: var(--touch-target);
-  transform: translateY(-50%);
+.filter-active-chips > .removable-chip {
+  padding-inline-end: var(--space-2);
 }
 
-.filter-active-chips > .action-chip > .ui-icon {
-  width: var(--space-3-5);
-  height: var(--space-3-5);
+.filter-phone-row > .removable-chip {
+  padding-inline: var(--space-4) var(--space-3);
 }
 
 /* The Filter pill is the main control of the row, so it is filled where the other pills are not,
@@ -4348,6 +4427,7 @@ button.header-sheet-row {
 }
 
 .filter-phone-row > .action-chip,
+.filter-phone-row > .removable-chip,
 .filter-phone-row > .ui-icon-button {
   flex: none;
 }
@@ -4790,6 +4870,20 @@ input.form-input[type="file"]::file-selector-button {
   border-color: var(--color-ink);
 }
 
+/* An icon-only control that opens a destructive dialog: the colours of the danger outline button. */
+.ui-icon-button[data-variant="outline"][data-tone="danger"] {
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button[data-variant="outline"][data-tone="danger"]:hover:not(:disabled):not(
+      [aria-disabled="true"]
+    ) {
+    background: var(--color-error-surface);
+  }
+}
+
 .ui-icon-button[data-variant="fill"] {
   border-color: transparent;
   background: var(--color-action);
@@ -4809,7 +4903,7 @@ input.form-input[type="file"]::file-selector-button {
 /* Anchors have no :disabled, and IconButtonLink is the only icon control that can be
    inert while still focusable, so the disabled look keys off aria-disabled too. */
 .ui-icon-button:disabled:not([data-loading="true"]),
-.ui-icon-button[aria-disabled="true"] {
+.ui-icon-button[aria-disabled="true"]:not([data-loading="true"]) {
   border-color: var(--color-disabled-border);
   background: var(--color-disabled-surface);
   color: var(--color-disabled-text);
@@ -6137,28 +6231,8 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 .detail-facts-more {
-  display: flex;
-  flex-wrap: wrap;
-  border-block-start: var(--border-thin) solid var(--color-line);
-}
-
-.detail-facts-more > div {
-  display: flex;
-  flex: 1 1 0;
-  align-items: baseline;
-  gap: var(--space-2);
   padding: var(--space-4);
-  white-space: nowrap;
-}
-
-.detail-facts-more > div + div {
-  border-inline-start: var(--border-thin) solid var(--color-line);
-}
-
-.detail-facts-more dd {
-  color: var(--color-ink);
-  font-size: var(--text-body-sm);
-  font-weight: 600;
+  border-block-start: var(--border-thin) solid var(--color-line);
 }
 
 /* Linimasa: one line of dates, the dot of each on the line. Done dates are filled, the date to act
@@ -6176,8 +6250,27 @@ input.form-input[type="file"]::file-selector-button {
   column-gap: var(--space-3);
 }
 
+/* Drawn at 32 px, pressed over 44 px. ::after is the tooltip, so the band is ::before. The margin
+   keeps the 44 px the track lays out, and the drawn arrow stays centred on the line. */
 .arrow-track-arrow {
-  margin-block-start: calc(var(--arrow-track-line) - var(--touch-target) / 2);
+  --icon-button-box: var(--space-8);
+  --icon-button-glyph: var(--icon-sm);
+  --arrow-track-inset: calc((var(--touch-target) - var(--space-8)) / 2);
+
+  margin: var(--arrow-track-inset);
+  margin-block-start: calc(
+    var(--arrow-track-line) - var(--touch-target) / 2 + var(--arrow-track-inset)
+  );
+}
+
+.arrow-track-arrow::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 .detail-linimasa-frame {
@@ -6699,15 +6792,6 @@ input.form-input[type="file"]::file-selector-button {
     border-block-start: var(--border-thin) solid var(--color-line);
   }
 
-  .detail-facts-more > div {
-    flex-basis: 100%;
-  }
-
-  .detail-facts-more > div + div {
-    border-inline-start: 0;
-    border-block-start: var(--border-thin) solid var(--color-line);
-  }
-
   .detail-linimasa-track {
     overflow: visible;
   }
@@ -6890,7 +6974,7 @@ input.form-input[type="file"]::file-selector-button {
  * challenge` did: `.auth-form`'s track measured 312px inside a 274px card, and its four children
  * were all 312px wide. Clamping the track at the container is the half of the fix that stops one
  * over-long child becoming four wide elements; the other half is the child itself not being
- * over-long, which is the §9 button-label cap.
+ * over-long, which is the button-label length cap.
  */
 .auth-method-list,
 .auth-role-list,
@@ -7635,8 +7719,7 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
-.candidate-summary-icon,
-.saved-card-icon {
+.candidate-summary-icon {
   display: inline-grid;
   width: var(--touch-target);
   height: var(--touch-target);
@@ -8065,7 +8148,15 @@ input.form-input[type="file"]::file-selector-button {
 
 .form-action-bar .ui-button.team-disband-link {
   padding-inline: 0;
-  color: var(--color-warning-text);
+}
+
+/* The link keeps the height of the large button it replaced, so the bar does not shrink. */
+.form-action-bar .ui-button.team-cancel-link {
+  min-height: var(--control-height-lg);
+}
+
+.form-action-bar .ui-button.team-disband-link:not(:disabled):not([aria-disabled="true"]) {
+  color: var(--color-error-text);
 }
 
 /* The team's bottom bar runs the full width like the edit pages' bar, and its contents line up
@@ -8390,37 +8481,6 @@ input.form-input[type="file"]::file-selector-button {
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
-}
-
-.pf-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-inset);
-  color: var(--color-ink);
-  font-size: var(--text-body-sm);
-}
-
-.pf-tag-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-0);
-  min-width: 44px;
-  border: none;
-  background: none;
-  color: var(--color-ink-faint);
-  font-size: var(--text-body);
-  line-height: 1;
-  cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .pf-tag-remove:hover {
-    color: var(--color-ink);
-  }
 }
 
 .pf-links {
@@ -9095,6 +9155,21 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-3);
 }
 
+/* The three controls of a staff institutions row. The main slot keeps one width for every label,
+   so the pen and the menu land at the same place in every row. */
+.institution-row-actions {
+  gap: var(--space-2);
+}
+
+.institution-main-action {
+  display: inline-flex;
+  inline-size: var(--row-main-action-width);
+}
+
+.institution-main-action > .ui-button {
+  inline-size: 100%;
+}
+
 .form-file {
   width: 100%;
   min-height: var(--touch-target);
@@ -9344,8 +9419,14 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
 }
 
-.card-stack-page > .tile-header {
+.card-stack-page > .tile-header,
+.finance-payment-detail-page > .page-heading {
   margin-block-end: var(--space-4);
+}
+
+/* A section that stands on the page between cards keeps the 32 px of a page without cards. */
+.card-stack-page > .ui-page-section {
+  margin-block-start: calc(var(--space-8) - var(--space-4));
 }
 
 .page-card {
@@ -10251,9 +10332,10 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-warning-border);
 }
 
-/* A link that removes something: orange, still underlined. */
-.ui-button[data-variant="link"].danger-link {
-  color: var(--color-warning-border);
+/* A link that removes or ends something: the error colour, still underlined. While it is disabled
+   the disabled look of .ui-button keeps its colour. */
+.ui-button[data-variant="link"].danger-link:not(:disabled):not([aria-disabled="true"]) {
+  color: var(--color-error-text);
 }
 
 /* Unmet documents: one row per participant, name | documents with status | Hapus. */
@@ -10686,21 +10768,6 @@ input.form-input[type="file"]::file-selector-button {
   gap: var(--space-4);
   padding-block-start: var(--space-4);
   border-block-start: var(--border-thin) solid var(--color-line);
-}
-
-.pf-tag {
-  max-width: 100%;
-}
-
-.pf-tags-editable .pf-tag {
-  padding-inline-end: var(--space-0);
-}
-
-.pf-tag-text {
-  min-width: var(--space-0);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pf-skill-add > .form-input {
@@ -11250,6 +11317,24 @@ input.form-input[type="file"]::file-selector-button {
   height: 100%;
 }
 
+/* The picture of a page about one thing, in the tile square of the tile header. */
+.header-picture-tile {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  width: var(--edit-tile-size);
+  height: var(--edit-tile-size);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+}
+
+.header-picture-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .competition-edit-tile {
   position: relative;
   display: block;
@@ -11297,6 +11382,14 @@ input.form-input[type="file"]::file-selector-button {
   display: grid;
   min-width: 0;
   gap: var(--space-4);
+}
+
+.competition-edit-content[data-sections="bare"] {
+  gap: var(--space-8);
+}
+
+.competition-edit-content[data-sections="bare"] > .ui-page-section {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* Same reason as `.app-page`: an implicit track grows to its widest item's min-content width, so
@@ -11620,39 +11713,45 @@ form.competition-edit-form {
   list-style: none;
 }
 
-/* A picked topic is a small tag, about 28 px tall, so it sits inside the field with room around it. */
-.topic-picker-chip {
+.topic-picker-chips > li {
+  display: flex;
+}
+
+.topic-picker-chips .removable-chip {
+  padding-inline-start: var(--space-1);
+}
+
+/* A chip that can be removed: light, with its words and then the drawn close icon. The close button
+   is drawn at 20 px and keeps a 44 px press area as an invisible band. */
+.removable-chip {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-1);
   height: var(--pill-height);
-  padding: var(--space-0) var(--space-1);
+  padding-block: var(--space-0);
+  padding-inline: var(--space-3) var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--brand-palm);
-  color: var(--brand-paper);
+  background: var(--tone-label-fill);
+  color: var(--tone-label-ink);
   font-size: var(--text-meta);
   font-weight: 600;
   line-height: 1.2;
 }
 
-.topic-picker-order {
-  display: inline-grid;
-  width: var(--space-4);
-  height: var(--space-4);
-  place-items: center;
-  border-radius: var(--radius-circle);
-  background: var(--brand-lime);
-  color: var(--brand-palm);
-  font-size: var(--text-micro);
+.removable-chip-text {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Drawn at 20 px, and the arrow at 32 px. Each keeps a 44 px press area as an invisible band. */
-.topic-picker-remove {
+.removable-chip-remove {
   position: relative;
   display: inline-grid;
+  flex: none;
   width: var(--space-5);
   height: var(--space-5);
-  min-height: var(--space-5);
   place-items: center;
   padding: var(--space-0);
   border: 0;
@@ -11662,8 +11761,12 @@ form.competition-edit-form {
   cursor: pointer;
 }
 
-.topic-picker-remove::after,
-.topic-picker-toggle::after {
+.removable-chip-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.removable-chip-remove::after {
   content: "";
   position: absolute;
   inset-inline-start: 50%;
@@ -11673,9 +11776,37 @@ form.competition-edit-form {
   transform: translate(-50%, -50%);
 }
 
-.topic-picker-remove > .ui-icon {
+.removable-chip-remove > .ui-icon {
   width: var(--space-3-5);
   height: var(--space-3-5);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .removable-chip-remove:not(:disabled):hover {
+    background: var(--color-hover-surface);
+  }
+}
+
+.topic-picker-order {
+  display: inline-grid;
+  width: var(--space-4);
+  height: var(--space-4);
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--brand-palm);
+  color: var(--brand-paper);
+  font-size: var(--text-micro);
+}
+
+/* The arrow is drawn at 32 px and keeps a 44 px press area as an invisible band. */
+.topic-picker-toggle::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 
 /* The field takes a 44 px press height while the row keeps the pill's height. */
@@ -12004,7 +12135,7 @@ form.competition-edit-form {
 
 .edit-prize-entry > .remove-row-button,
 .edit-contact-entry > .remove-row-button {
-  margin-block-start: var(--space-6);
+  margin-block-start: calc(var(--space-6) + var(--icon-button-inset));
 }
 
 .edit-prize-list,
@@ -12551,22 +12682,20 @@ form.competition-edit-form {
   display: none;
 }
 
-.reading-fold-chevron::after {
-  content: "";
-  width: var(--space-2);
-  height: var(--space-2);
-  border-block-end: var(--border-strong) solid currentColor;
-  border-inline-end: var(--border-strong) solid currentColor;
-  transform: translateY(-25%) rotate(45deg);
-}
-
-.reading-fold[open] .reading-fold-chevron::after {
-  transform: translateY(25%) rotate(-135deg);
-}
-
 .reading-fold-chevron {
-  display: inline-flex;
+  flex: none;
   color: var(--color-ink);
+  transition: transform var(--duration-fast) ease;
+}
+
+.reading-fold[open] .reading-fold-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-fold-chevron {
+    transition: none;
+  }
 }
 
 @media (max-width: 640px) {
@@ -13863,6 +13992,12 @@ form.competition-edit-form {
   border-radius: var(--radius-card);
 }
 
+/* The workspace bar scrolls away with the page: the pages under it have rows of their own that stick
+   under the header. */
+.admin-nav-unpinned {
+  position: static;
+}
+
 .admin-nav-brand {
   display: inline-flex;
   align-items: center;
@@ -14740,14 +14875,25 @@ form.competition-edit-form {
 }
 
 .registration-table-paging {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
   white-space: nowrap;
 }
 
-/* The saved list's count, pages and page size sit at the end of the list, to the right. */
-.saved-paging {
+/* The sign that another page is being read sits beside the bar, outside its flow, so the range, the
+   arrows and the rows control keep their place while it shows. */
+.registration-table-paging-wait {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 100%;
+  margin-inline-end: var(--space-2);
+  translate: 0 -50%;
+}
+
+/* The count, pages and page size of a list of cards sit at the end of the list, to the right. */
+.card-list-paging {
   justify-content: flex-end;
 }
 
@@ -14837,32 +14983,6 @@ form.competition-edit-form {
   min-width: 0;
   justify-items: start;
   gap: var(--space-1);
-}
-
-/* The title link covers the whole card, and any other control in the card sits above that layer. */
-.saved-card {
-  position: relative;
-}
-
-.saved-card .record-row-title::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.saved-card .record-row-title:focus-visible {
-  outline: none;
-}
-
-.saved-card:has(.record-row-title:focus-visible) {
-  outline: var(--focus-width) solid var(--focus-color);
-  outline-offset: var(--focus-offset);
-}
-
-.saved-card :is(a, button):not(.record-row-title) {
-  position: relative;
-  z-index: var(--z-content);
 }
 
 .saved-card-title {
@@ -15126,8 +15246,8 @@ form.competition-edit-form {
   text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
 }
 
-/* A text link standing in for a button whose label is a sentence, not a label (§9's own escape
-   hatch: "use a text link instead"). Deliberately a plain button, not `.ui-button` — that class is
+/* A text link standing in for a button whose label is a sentence, not a label (a text link
+   is the way out for a long label). Deliberately a plain button, not `.ui-button` — that class is
    `white-space: nowrap`, which is the rule that widened this exact control before. Left unset here,
    `white-space` defaults to `normal`, so a two-line question wraps instead of stretching its
    container. `min-height` alone holds the 44px target on the wrapped two-line case; width is not
@@ -15967,6 +16087,14 @@ form.competition-edit-form {
     content: "";
   }
 
+  /* Under the page group the corner of the bar is free, so the sign stands there. */
+  .registration-table-paging-wait {
+    inset-block-start: var(--space-3);
+    inset-inline: var(--space-0) auto;
+    margin-inline-end: var(--space-0);
+    translate: none;
+  }
+
   /* The page group comes first, centred as one group, and the pill sits under it. */
   .registration-table-paging > .pagination {
     order: 0;
@@ -16387,21 +16515,6 @@ form.competition-edit-form {
   line-height: 1;
 }
 
-/* What a skill is linked to: thin pills, the height of a status pill. */
-.pf-skill-links .pf-tag {
-  box-sizing: border-box;
-  height: var(--pill-height);
-  padding-block: var(--space-0);
-  font-size: var(--text-meta);
-  line-height: 1;
-}
-
-.pf-skill-links .pf-tag-remove {
-  min-width: 24px;
-  height: 100%;
-  font-size: var(--text-body-sm);
-}
-
 /* Once open, the toggle moves under the rest of the skills, where the list now ends. */
 .pf-skill-more[open] {
   display: flex;
@@ -16544,13 +16657,13 @@ form.competition-edit-form {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Dates and times never break inside themselves (ui-preferences section 16). */
+/* Dates and times never break inside themselves. */
 time {
   white-space: nowrap;
 }
 
 /* Phone: neighbouring targets keep 8px between them, an icon beside a wrapped title lines up with
-   the title's first line, and the bottom bars stay one row (ui-preferences section 16). */
+   the title's first line, and the bottom bars stay one row. */
 @media (max-width: 640px) {
   .header-actions {
     gap: var(--space-2);
@@ -16723,14 +16836,95 @@ time {
     > .ui-table-scroll
     > .ui-table
     > tbody
+    > tr:not([data-band-row]):has(.ui-table-link:active),
+  .participants-card
+    .ui-table-frame[data-stacked="true"]
+    > .ui-table-scroll
+    > .ui-table
+    > tbody
     > tr:not([data-band-row]):has(.ui-table-link:active) {
     background: var(--color-link-card-pressed);
   }
 }
 
 /* Phone: tap labels stay inside the screen, toasts fit their text, info icons sit on the first line
-   of the text beside them, and a heading's action sits on the heading's row (ui-preferences
-   section 16). */
+   of the text beside them, and a heading's action sits on the heading's row. */
+/* An icon button inside a panel is drawn 36 px square with a 16 px glyph, and a 44 px band around
+   it is the press area. The margin keeps the 44 px the row lays out. On a phone the controls of
+   the first group are laid out at 36 px already. */
+.section-heading > .ui-icon-button,
+.page-card-head > .ui-icon-button,
+.cabang-card-actions > .ui-icon-button,
+.list-editor-add > .ui-icon-button,
+.repost-image-tile-actions > .ui-icon-button,
+.public-link-row .ui-icon-button,
+.remove-row-button,
+.group-link-row > .ui-icon-button,
+.moderation-note-content > .ui-icon-button {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+  --icon-button-inset: calc((var(--touch-target) - var(--space-9)) / 2);
+}
+
+.section-heading > .ui-icon-button::before,
+.page-card-head > .ui-icon-button::before,
+.cabang-card-actions > .ui-icon-button::before,
+.list-editor-add > .ui-icon-button::before,
+.repost-image-tile-actions > .ui-icon-button::before,
+.public-link-row .ui-icon-button::before,
+.remove-row-button::before,
+.group-link-row > .ui-icon-button::before,
+.moderation-note-content > .ui-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
+.remove-row-button,
+.group-link-row > .ui-icon-button,
+.moderation-note-content > .ui-icon-button {
+  margin: var(--icon-button-inset);
+}
+
+@media (min-width: 641px) {
+  .section-heading > .ui-icon-button,
+  .page-card-head > .ui-icon-button,
+  .cabang-card-actions > .ui-icon-button,
+  .list-editor-add > .ui-icon-button,
+  .repost-image-tile-actions > .ui-icon-button,
+  .public-link-row .ui-icon-button {
+    margin: var(--icon-button-inset);
+  }
+}
+
+/* An icon button that takes the place of a word control: drawn 36 px square, pressed over 44 px,
+   and it lays out the same height as the control it replaced at every width. */
+.panel-icon-button {
+  --icon-button-box: var(--space-9);
+  --icon-button-glyph: var(--space-4);
+  --icon-button-inset: calc((var(--touch-target) - var(--space-9)) / 2);
+
+  margin: var(--icon-button-inset);
+}
+
+.panel-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  transform: translate(-50%, -50%);
+}
+
+.queue-card-actions > .panel-icon-button {
+  --icon-button-inset: calc((var(--space-10) - var(--space-9)) / 2);
+}
+
 @media (max-width: 640px) {
   .ui-icon-button[data-tooltip]::after {
     inline-size: max-content;
@@ -16783,6 +16977,10 @@ time {
   :is(h1, h2, h3).form-label-row,
   .heading-with-hint {
     --hint-line: 1lh;
+  }
+
+  .ui-page-section-heading .form-label-row:has(> :is(h2, .section-title)) {
+    --hint-line: calc(var(--text-bagian) * var(--leading-heading));
   }
 
   .page-card-head {
@@ -16863,33 +17061,6 @@ time {
   .profile-entries:has(> li > .profile-link-row) {
     gap: var(--space-2);
   }
-
-  /* An icon button on a heading row is one size, as in the profile editor: drawn at 36px with a
-     16px glyph, its 44px press area kept as an invisible band. */
-  .section-heading > .ui-icon-button,
-  .page-card-head > .ui-icon-button,
-  .cabang-card-actions > .ui-icon-button,
-  .list-editor-add > .ui-icon-button,
-  .repost-image-tile-actions > .ui-icon-button,
-  .public-link-row .ui-icon-button {
-    --icon-button-box: var(--space-9);
-    --icon-button-glyph: var(--space-4);
-  }
-
-  .section-heading > .ui-icon-button::before,
-  .page-card-head > .ui-icon-button::before,
-  .cabang-card-actions > .ui-icon-button::before,
-  .list-editor-add > .ui-icon-button::before,
-  .repost-image-tile-actions > .ui-icon-button::before,
-  .public-link-row .ui-icon-button::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 50%;
-    inset-block-start: 50%;
-    inline-size: var(--touch-target);
-    block-size: var(--touch-target);
-    transform: translate(-50%, -50%);
-  }
 }
 
 /* Platform Operations on a phone. The featured row controls take their own row under the title
@@ -16965,7 +17136,6 @@ time {
   }
 
   .institution-row-actions {
-    gap: var(--space-2);
     justify-content: flex-start;
   }
 

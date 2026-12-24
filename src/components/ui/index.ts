@@ -2,6 +2,8 @@ export { Button, ButtonLink, IconButton, IconButtonLink } from "./button";
 export type { ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant } from "./button";
 export { FormActionBar } from "./form-action-bar";
 export { TileHeader } from "./tile-header";
+export { HeaderPictureTile } from "./header-picture-tile";
+export { usePictureFallback } from "./use-picture-fallback";
 export { useToastLiftAbove } from "./use-toast-lift-above";
 export { BarNote } from "./bar-note";
 export { findInvalidFields, focusFirstInvalidField } from "./invalid-fields";
@@ -33,6 +35,7 @@ export { ColumnFilter } from "./column-filter";
 export { MenuButton } from "./menu-button";
 export { SideScrollRow, useSideScrollEdges } from "./side-scroll";
 export type { MenuButtonItem } from "./menu-button";
+export { RemovableChip } from "./removable-chip";
 export { Icon } from "./icon";
 export type { IconName } from "./icon";
 export { Skeleton, SkeletonCard } from "./skeleton";
@@ -41,7 +44,7 @@ export { Table, TableClamp, TableDataList, TableExpandToggle, TableNameLink } fr
 export type { TableColumn, TableColumnKind, TableRowData } from "./table";
 export { Spinner } from "./spinner";
 export type { SpinnerSize } from "./spinner";
-// Exported because §14's "page change only" signal is the route skeleton, and an indexable route
+// Exported because the pending signal of a page change is the route skeleton, and an indexable route
 // cannot have one — a `loading.tsx` puts a Suspense boundary on the segment, which makes the page
 // stream into a hidden container and serve chrome to a crawler. The signal moves to the entering
 // link, and this is the primitive that carries it there. It was internal to ButtonLink, which was

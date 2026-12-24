@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useModal, useToast } from "@/components/ui/primitives";
-import { MotifTile } from "@/components/brand/motif-tile";
 import { LocalDate } from "@/components/ui/local-date";
 import {
   Button,
@@ -14,6 +13,7 @@ import {
   FormHelp,
   FormInput,
   FormLabel,
+  HeaderPictureTile,
   Icon,
   IconButton,
   TileHeader,
@@ -114,6 +114,7 @@ type InstitutionVerificationShellProps = {
   // decides whether the Dokumen card offers the form and which closure sentence the page reads.
   institutionType: InstitutionType;
   displayName: string;
+  logoUrl: string | null;
   pageUrl: string;
   // Read server-side from the institution's own verification_status. A verified workspace gets no
   // Email organisasi card, and gets the Instagram and Dokumen cards only while its tick path is
@@ -519,13 +520,16 @@ const DocumentsCard = ({
                     onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
                     className="sr-only"
                   />
-                  <IconButton
+                  <Button
                     type="button"
-                    icon="upload"
                     variant="outline"
-                    label={`Pilih berkas ${documentLabel}`}
+                    size="sm"
+                    leadingIcon={<Icon name="upload" size="sm" />}
+                    aria-label={`Unggah berkas ${documentLabel}`}
                     onClick={() => document.getElementById(inputId)?.click()}
-                  />
+                  >
+                    Unggah
+                  </Button>
                 </span>
               </div>
             );
@@ -552,6 +556,7 @@ export const InstitutionVerificationShell = ({
   institutionId,
   institutionType,
   displayName,
+  logoUrl,
   pageUrl,
   isVerified,
   rejectionReason,
@@ -806,7 +811,7 @@ export const InstitutionVerificationShell = ({
   return (
     <main className="page-shell app-page card-stack-page institution-verification-page">
       <TileHeader
-        tile={<MotifTile seedText="Centang terverifikasi" />}
+        tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={displayName} />}
         title="Centang terverifikasi"
         subLine={PAGE_SUB_LINE}
         backHref={`/institution/${institutionSlug}`}
@@ -904,7 +909,7 @@ export const InstitutionVerificationShell = ({
         </>
       )}
 
-      <section className="page-card verification-history-card">
+      <section className="ui-page-section verification-history-card">
         <div className="page-card-head">
           <h2>Riwayat verifikasi</h2>
           <span className="page-card-head-action">

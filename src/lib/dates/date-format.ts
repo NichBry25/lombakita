@@ -24,6 +24,18 @@ const DATE_FORMATS = {
     },
     withTime: true,
   },
+  // A list, table or card writes "20 Nov 2026, 23.30". A sentence or a detail row writes "pukul".
+  shortDateTimeAt: {
+    options: {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    },
+    withTime: true,
+    finish: (text) => text.replace(", ", " pukul "),
+  },
   // The audit log keeps seconds so that events inside one minute stay in order.
   shortDateTimeSeconds: {
     options: {
@@ -48,6 +60,8 @@ const DATE_FORMATS = {
     withTime: true,
     finish: (text) => `pukul ${text}`,
   },
+  // "03.11" on its own, after a comma in a list row.
+  clockTime: { options: { hour: "2-digit", minute: "2-digit" }, withTime: true },
   dayMonthShort: { options: { day: "2-digit", month: "short" }, withTime: false },
   dayMonthShortNumeric: { options: { day: "numeric", month: "short" }, withTime: false },
   yearOnly: { options: { year: "numeric" }, withTime: false },
