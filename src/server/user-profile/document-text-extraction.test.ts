@@ -432,7 +432,8 @@ describe("the .docx zip reader", () => {
     expect(await extractDocumentText(docx)).toBe("");
   });
 
-  // Local headers of empty entries named "a", as many as fit in `size` bytes.
+  // Local headers of empty entries named "a", as many as fit in `size` bytes, then a document, so
+  // that a reader which passes over all of them has a text to give.
   const buildTinyEntries = (size: number): Uint8Array => {
     const header = new Uint8Array(31);
     const view = new DataView(header.buffer);
@@ -440,7 +441,9 @@ describe("the .docx zip reader", () => {
     view.setUint16(26, 1, true);
     header.set(strToU8("a"), 30);
     const count = Math.floor(size / header.length);
-    return new Uint8Array(Buffer.concat(Array(count).fill(header)));
+    const headers: Uint8Array[] = Array(count).fill(header);
+    const document = buildDocx(documentXml(PARAGRAPHS));
+    return new Uint8Array(Buffer.concat([...headers, document]));
   };
 
   it(
