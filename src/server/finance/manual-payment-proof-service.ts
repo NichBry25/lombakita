@@ -91,6 +91,8 @@ export type ManualProofErrorCode =
   | "manual_proof_not_rejected"
   | "manual_proof_reason_required"
   | "manual_proof_object_key_invalid"
+  | "manual_proof_file_size_invalid"
+  | "manual_proof_file_too_large"
   // The request named an action the verdict route does not implement. A malformed request, not a
   // judgement about the proof, which is why it does not borrow `manual_proof_not_pending`, a code
   // that asserts something specific and false about the row's state.
@@ -134,6 +136,23 @@ export class ManualProofError extends Error {
  */
 export const buildManualProofObjectPrefix = (competitionId: string, paymentId: string): string =>
   `payment-proofs/${competitionId}/${paymentId}/`;
+
+const proofFileSizeInvalidError = (): ManualProofError =>
+  new ManualProofError(
+    "manual_proof_file_size_invalid",
+    "Ukuran berkas bukti transfer tidak valid",
+  );
+
+const proofFileTooLargeError = (): ManualProofError =>
+  new ManualProofError("manual_proof_file_too_large", "Ukuran berkas melebihi 10 MB");
+
+const assertDeclaredProofSize = (sizeBytes: unknown): number => {
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw proofFileSizeInvalidError();
+  }
+  if (sizeBytes > PAYMENT_PROOF_MAX_BYTES) throw proofFileTooLargeError();
+  return sizeBytes;
+};
 
 /** What the row records about the file, derived from the name and confirmed against storage. */
 type ConfirmedProofObject = { contentType: string; fileSizeBytes: number };
@@ -189,10 +208,7 @@ const confirmUploadedProofObject = async (
     // Removed rather than left behind: it is unreferenced from this moment on, and nothing sweeps
     // this prefix, because the retention job is deliberately excluded from it.
     await deleteObject(r2Key);
-    throw new ManualProofError(
-      "manual_proof_object_key_invalid",
-      "Ukuran berkas bukti transfer tidak valid",
-    );
+    throw head.sizeBytes <= 0 ? proofFileSizeInvalidError() : proofFileTooLargeError();
   }
 
   return { contentType, fileSizeBytes: head.sizeBytes };
@@ -578,8 +594,10 @@ const assertProofSlotIsOpenToCaller = async (
  * payer actually owns is what makes the prefix rule a boundary rather than a late check.
  *
  * A fresh UUID per call, so a re-presign never overwrites the object a previous attempt uploaded.
- * The old object is orphaned rather than replaced; it is unreferenced by any row and is swept by
- * retention on the same prefix.
+ * The old object is orphaned rather than replaced; no row references it, and nothing deletes it
+ * because the retention job never reaches this prefix.
+ *
+ * The declared size is signed into the address, so storage refuses a PUT of any other size.
  *
  * The caller must belong to the payment's group (its payer, or an active member of its team):
  * another person's payment id reads as no payment at all rather than as a refusal that confirms it
@@ -588,7 +606,7 @@ const assertProofSlotIsOpenToCaller = async (
 export const generateManualProofUploadUrl = async (
   paymentId: string,
   userId: string,
-  input: { fileName: string },
+  input: { fileName: string; sizeBytes: unknown },
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<ManualProofUploadGrant> => {
@@ -618,6 +636,8 @@ export const generateManualProofUploadUrl = async (
     );
   }
 
+  const sizeBytes = assertDeclaredProofSize(input.sizeBytes);
+
   if (!isR2Available()) {
     throw new ManualProofError(
       "manual_proof_upload_unavailable",
@@ -632,6 +652,7 @@ export const generateManualProofUploadUrl = async (
     r2Key,
     contentType,
     MANUAL_PROOF_UPLOAD_EXPIRY_SECONDS,
+    sizeBytes,
   );
 
   return {

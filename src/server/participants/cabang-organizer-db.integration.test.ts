@@ -818,7 +818,7 @@ const fileProofOf = async (
   const grant = await generateManualProofUploadUrl(
     paymentId,
     payer.id,
-    { fileName: "bukti.jpg" },
+    { fileName: "bukti.jpg", sizeBytes: 2048 },
     tx,
   );
   const proof = await submitManualPaymentProof(

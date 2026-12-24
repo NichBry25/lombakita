@@ -806,7 +806,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
       const grant = await generateManualProofUploadUrl(
         paymentId,
         world.memberCId,
-        { fileName: "bukti.jpg" },
+        { fileName: "bukti.jpg", sizeBytes: 2048 },
         tx as never,
       );
       expect(grant.uploadUrl).toBeTruthy();
@@ -823,7 +823,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         generateManualProofUploadUrl(
           paymentId,
           world.memberBId,
-          { fileName: "bukti.jpg" },
+          { fileName: "bukti.jpg", sizeBytes: 2048 },
           tx as never,
         ),
       );

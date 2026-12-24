@@ -92,14 +92,19 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 // reads the process environment once, at import, so a test that asserts what it returns is asserting
 // what the DEVELOPER'S MACHINE is configured with. `realIsR2Available` keeps the default answer
 // identical to the unmocked one, so the seam changes nothing for any test that does not set it.
-const { mockHeadObject, mockDeleteObject, mockIsR2Available, realIsR2Available } = vi.hoisted(
-  () => ({
-    mockHeadObject: vi.fn(),
-    mockDeleteObject: vi.fn(),
-    mockIsR2Available: vi.fn(),
-    realIsR2Available: { current: undefined as undefined | (() => boolean) },
-  }),
-);
+const {
+  mockHeadObject,
+  mockDeleteObject,
+  mockGeneratePresignedPutUrl,
+  mockIsR2Available,
+  realIsR2Available,
+} = vi.hoisted(() => ({
+  mockHeadObject: vi.fn(),
+  mockDeleteObject: vi.fn(),
+  mockGeneratePresignedPutUrl: vi.fn(),
+  mockIsR2Available: vi.fn(),
+  realIsR2Available: { current: undefined as undefined | (() => boolean) },
+}));
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/storage/r2.client")>();
@@ -109,6 +114,7 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => {
     ...actual,
     headObject: mockHeadObject,
     deleteObject: mockDeleteObject,
+    generatePresignedPutUrl: mockGeneratePresignedPutUrl,
     isR2Available: mockIsR2Available,
   };
 });
@@ -120,6 +126,8 @@ beforeEach(() => {
   mockHeadObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
   mockDeleteObject.mockReset();
   mockDeleteObject.mockResolvedValue(undefined);
+  mockGeneratePresignedPutUrl.mockReset();
+  mockGeneratePresignedPutUrl.mockResolvedValue("https://r2.test/put");
   mockIsR2Available.mockReset();
   mockIsR2Available.mockImplementation(() => realIsR2Available.current?.() ?? false);
 });
@@ -1538,7 +1546,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
       mockHeadObject.mockResolvedValue({ sizeBytes: 99_000_000, contentType: "image/jpeg" });
 
       await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
-        code: "manual_proof_object_key_invalid",
+        code: "manual_proof_file_too_large",
       });
 
       // Nothing sweeps this prefix (the retention job is excluded from it) so an object refused
@@ -1546,6 +1554,67 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
       expect(mockDeleteObject).toHaveBeenCalledWith(
         `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
       );
+    });
+  });
+
+  it("refuses a stored object of no bytes with the size code", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedManualPayment(tx, fixture);
+      mockHeadObject.mockResolvedValue({ sizeBytes: 0, contentType: "image/jpeg" });
+
+      await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
+        code: "manual_proof_file_size_invalid",
+      });
+    });
+  });
+
+  const requestUploadAddress = async (
+    tx: Tx,
+    fixture: Fixture,
+    paymentId: string,
+    sizeBytes: unknown,
+  ) => {
+    const { generateManualProofUploadUrl } =
+      await import("@/server/finance/manual-payment-proof-service");
+    mockIsR2Available.mockReturnValue(true);
+    return generateManualProofUploadUrl(
+      paymentId,
+      fixture.userId,
+      { fileName: "bukti.jpg", sizeBytes },
+      tx as never,
+    );
+  };
+
+  it("signs the declared size into the upload address", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedManualPayment(tx, fixture);
+
+      await requestUploadAddress(tx, fixture, paymentId, 4096);
+
+      const [, , , signedByteLength] = mockGeneratePresignedPutUrl.mock.calls[0]!;
+      expect(signedByteLength).toBe(4096);
+    });
+  });
+
+  it.each([
+    ["missing", undefined, "manual_proof_file_size_invalid"],
+    ["a text", "4096", "manual_proof_file_size_invalid"],
+    ["not whole", 10.5, "manual_proof_file_size_invalid"],
+    ["zero", 0, "manual_proof_file_size_invalid"],
+    ["negative", -1, "manual_proof_file_size_invalid"],
+    ["over 10 MB", 10 * 1024 * 1024 + 1, "manual_proof_file_too_large"],
+  ])("signs no address for a declared size that is %s", async (_label, sizeBytes, code) => {
+    await inRollback(async (tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedManualPayment(tx, fixture);
+
+      await expect(requestUploadAddress(tx, fixture, paymentId, sizeBytes)).rejects.toMatchObject({
+        code,
+      });
+
+      expect(mockGeneratePresignedPutUrl).not.toHaveBeenCalled();
     });
   });
 

@@ -27,6 +27,7 @@ const routeState = vi.hoisted(() => ({
   expectedUserIdOverride: undefined as string | null | undefined,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   presignedKeys: [] as string[],
+  signedSizes: new Map<string, number | undefined>(),
   deletedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
 }));
@@ -43,8 +44,14 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => {
+  generatePresignedPutUrl: async (
+    fileKey: string,
+    _contentType: string,
+    _expirySeconds: number,
+    declaredByteLength?: number,
+  ) => {
     routeState.presignedKeys.push(fileKey);
+    routeState.signedSizes.set(fileKey, declaredByteLength);
     return `https://r2.test/${fileKey}?signed=1`;
   },
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
@@ -121,6 +128,7 @@ beforeEach(() => {
   routeState.expectedUserIdOverride = undefined;
   routeState.storedObjects.clear();
   routeState.presignedKeys.length = 0;
+  routeState.signedSizes.clear();
   routeState.deletedKeys.length = 0;
   routeState.windowCounts.clear();
 });
@@ -337,6 +345,19 @@ describeDb("the posters of a hosted competition", () => {
       expect(removed.status).toBe(200);
       const rows = await imageRowsOf(tx, competitionId);
       expect(rows.map((row) => [row.id, row.position])).toEqual([[firstId, 0]]);
+    });
+  });
+
+  it("the upload address of a poster is signed with the declared size", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId, status: "draft" });
+      actAs(owner);
+
+      const grant = await requestImageUrl(competitionId);
+
+      expect(grant.status).toBe(201);
+      expect(routeState.signedSizes.get(grant.body.fileKey)).toBe(2000);
     });
   });
 

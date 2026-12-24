@@ -74,7 +74,10 @@ const imageNotFoundError = (): RepostError =>
 const imageExtensionOf = (contentType: string): string | undefined =>
   (REPOST_IMAGE_EXTENSIONS as Record<string, string>)[contentType];
 
-const assertImageFileAllowed = (file: { contentType: unknown; sizeBytes: unknown }): string => {
+const assertImageFileAllowed = (file: {
+  contentType: unknown;
+  sizeBytes: unknown;
+}): { contentType: string; sizeBytes: number } => {
   const { contentType, sizeBytes } = file;
   const allowedTypes: readonly unknown[] = REPOST_IMAGE_RULES.mimeTypes;
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
@@ -86,7 +89,7 @@ const assertImageFileAllowed = (file: { contentType: unknown; sizeBytes: unknown
   if (sizeBytes > REPOST_IMAGE_RULES.maxBytes) {
     throw invalidRepostValue("sizeBytes", "Ukuran gambar melebihi 8 MB.");
   }
-  return contentType;
+  return { contentType, sizeBytes };
 };
 
 const countImages = async (
@@ -176,9 +179,8 @@ const assertMayUploadTo = async (
 
 /**
  * Presigns a direct-to-storage PUT for one image. It writes nothing: the key reaches the competition
- * only when the editor attaches it, so an abandoned upload points at nothing. The size is declared by
- * the client and bounds what a well-behaved client sends, not what the bucket receives, which is why
- * the attach reads the stored object again.
+ * only when the editor attaches it, so an abandoned upload points at nothing. The declared size is
+ * signed into the address, so storage refuses a PUT of any other size.
  */
 export const createCompetitionImageUploadGrant = async (
   actor: RepostEditor | HostImageActor,
@@ -188,13 +190,18 @@ export const createCompetitionImageUploadGrant = async (
   now: Date = new Date(),
 ): Promise<CompetitionImageUploadGrant> => {
   await assertMayUploadTo(actor, competitionId, db);
-  const contentType = assertImageFileAllowed(file);
+  const { contentType, sizeBytes } = assertImageFileAllowed(file);
   if ((await countImages(db, competitionId)) >= MAX_REPOST_IMAGES) throw imageLimitError();
   if (!isR2Available()) throw storageUnavailableError();
 
   const extension = imageExtensionOf(contentType);
   const fileKey = `${competitionImageKeyPrefix(competitionId)}${randomUUID()}.${extension}`;
-  const uploadUrl = await generatePresignedPutUrl(fileKey, contentType, UPLOAD_URL_EXPIRY_SECONDS);
+  const uploadUrl = await generatePresignedPutUrl(
+    fileKey,
+    contentType,
+    UPLOAD_URL_EXPIRY_SECONDS,
+    sizeBytes,
+  );
   return {
     uploadUrl,
     fileKey,
