@@ -3,9 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Pagination, SelectField, Spinner } from "@/components/ui";
-import { PAGE_SIZE_CHOICES } from "@/lib/pagination/page-size";
+import { PAGE_SIZE_CHOICES, pageCountOf } from "@/lib/pagination/page-size";
 import { pagingHref, type PagingAddress } from "@/lib/pagination/paging-address";
-import { pageCountOf } from "@/lib/pagination/page-size";
 
 export const DEFAULT_PAGE_SIZE = 10;
 
@@ -170,10 +169,11 @@ export function TablePagingFooter(props: TablePagingProps) {
 
 /**
  * The page and the rows a page of a list the server pages, and the paging values of the list once
- * a total is known. Changing the rows returns to page 1. A read in progress passes null: the bar
- * keeps the last total it was given and the page is held where it is. When an answered read shows
- * that the page is past the last one, the page steps back to the last page before anything is
- * drawn from it.
+ * a total is known. Changing the rows returns to page 1. A caller whose read is running passes
+ * null as the loaded total. The bar then keeps the last total it was given, holds the page where
+ * it is and counts the range from the page and the rows a page, because the rows on screen are
+ * not the rows of that page. When an answered read shows that the page is past the last one, the
+ * page steps back to the last page before anything is drawn from it.
  */
 export function useServerPagedRows(initialPageSize: number, loadedTotal: number | null = null) {
   const [requestedPage, setPage] = useState(1);
@@ -184,7 +184,8 @@ export function useServerPagedRows(initialPageSize: number, loadedTotal: number 
   const total = loadedTotal ?? lastKnownTotal;
   const totalPages = pageCountOf(total, pageSize);
   const lastPage = Math.max(1, totalPages);
-  const page = loadedTotal === null ? requestedPage : Math.min(requestedPage, lastPage);
+  const isReading = loadedTotal === null;
+  const page = isReading ? requestedPage : Math.min(requestedPage, lastPage);
   if (page !== requestedPage) setPage(page);
 
   const changePageSize = (size: number) => {
@@ -194,9 +195,11 @@ export function useServerPagedRows(initialPageSize: number, loadedTotal: number 
 
   const pagingPropsFor = (shownCount: number): TablePagingValues => {
     const firstIndex = (page - 1) * pageSize;
+    const rowsLeftFromFirst = Math.max(0, total - firstIndex);
+    const rowsOfThisPage = isReading ? pageSize : shownCount;
     return {
       firstIndex,
-      shownCount: Math.min(shownCount, Math.max(0, total - firstIndex)),
+      shownCount: Math.min(rowsOfThisPage, rowsLeftFromFirst),
       total,
       page,
       totalPages,
@@ -218,7 +221,7 @@ export function usePagedRows<Row>(allRows: readonly Row[], initialPageSize = DEF
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
 
-  const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize));
+  const totalPages = Math.max(1, pageCountOf(allRows.length, pageSize));
   const currentPage = Math.min(page, totalPages);
   const firstIndex = (currentPage - 1) * pageSize;
   const pageRows = allRows.slice(firstIndex, firstIndex + pageSize);

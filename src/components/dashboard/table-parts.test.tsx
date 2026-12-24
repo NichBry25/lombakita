@@ -148,6 +148,9 @@ function ServerPagedHarness({ loadedTotal }: { loadedTotal: number | null }) {
       <button type="button" onClick={() => setPage(3)}>
         ke halaman 3
       </button>
+      <button type="button" onClick={() => setPage(2)}>
+        ke halaman 2
+      </button>
     </>
   );
 }
@@ -192,7 +195,22 @@ describe("the paged rows of a list the server pages", () => {
     rerender(<ServerPagedHarness loadedTotal={null} />);
 
     expect(stateText()).toBe("page 3 of 5 from 40");
-    expect(rangeText()).toBe("41-43 of 100");
+    expect(rangeText()).toBe("41-60 of 100");
+  });
+
+  it("counts the range of the page that is being read, not of the rows still on screen, and says what it said before once the read answers", () => {
+    const { rerender } = render(<ServerPagedHarness loadedTotal={41} />);
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 3" }));
+    rerender(<ServerPagedHarness loadedTotal={null} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "ke halaman 2" }));
+
+    expect(stateText()).toBe("page 2 of 3 from 20");
+    expect(rangeText()).toBe("21-40 of 41");
+
+    rerender(<ServerPagedHarness loadedTotal={41} />);
+
+    expect(rangeText()).toBe("21-23 of 41");
   });
 
   it("holds back the step to the last page while a read is in progress and takes it when the read answers", () => {
