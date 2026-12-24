@@ -263,6 +263,26 @@ const assertFreeTeamSeatsWithinSize = (
   }
 };
 
+const assertPaidTeamMembersWithinSize = (
+  memberCount: number,
+  sizes: { minTeamSize: number | null; maxTeamSize: number | null },
+): void => {
+  if (sizes.minTeamSize !== null && memberCount < sizes.minTeamSize) {
+    throw new TeamError(
+      "team_size_insufficient",
+      `Team has ${memberCount} active member(s); minimum is ${sizes.minTeamSize}`,
+      { activeMemberCount: memberCount, minTeamSize: sizes.minTeamSize },
+    );
+  }
+  if (sizes.maxTeamSize !== null && memberCount > sizes.maxTeamSize) {
+    throw new TeamError(
+      "team_size_exceeded",
+      `Team has ${memberCount} active member(s); maximum is ${sizes.maxTeamSize}`,
+      { activeMemberCount: memberCount, maxTeamSize: sizes.maxTeamSize },
+    );
+  }
+};
+
 // Whether a payment proof was ever sent for this team's money, in any status (DEC-0174: the
 // proof, not the competition's price). Asked only of a forming team, whose registrations are all
 // cancelled: one cancelled row stands for the team, because hasSubmittedPaymentProof reads every
@@ -407,27 +427,13 @@ export const submitTeamRegistration = async (
   // of a paid cabang still needs every member joined.
   const countsOpenInvitations = !cabang.isPaid;
 
-  // (f) load active members. Must include the captain — captain has an active membership row
-  // by construction of createTeam.
+  // (f) load active members for the fast refusals below. A join or a leave can commit after this
+  // read, so the members who get registered are read again under the lock.
   const members = await loadActiveMemberUserIds(teamId, db);
-  const memberCount = members.length;
 
   // (g) team size bounds. Both bounds optional; only enforced when set on the cabang.
   if (!countsOpenInvitations) {
-    if (cabang.minTeamSize !== null && memberCount < cabang.minTeamSize) {
-      throw new TeamError(
-        "team_size_insufficient",
-        `Team has ${memberCount} active member(s); minimum is ${cabang.minTeamSize}`,
-        { activeMemberCount: memberCount, minTeamSize: cabang.minTeamSize },
-      );
-    }
-    if (cabang.maxTeamSize !== null && memberCount > cabang.maxTeamSize) {
-      throw new TeamError(
-        "team_size_exceeded",
-        `Team has ${memberCount} active member(s); maximum is ${cabang.maxTeamSize}`,
-        { activeMemberCount: memberCount, maxTeamSize: cabang.maxTeamSize },
-      );
-    }
+    assertPaidTeamMembersWithinSize(members.length, cabang);
   }
 
   const memberUserIds = members.map((m) => m.userId);
@@ -497,16 +503,18 @@ export const submitTeamRegistration = async (
         );
       }
 
-      let registrationUserIds = memberUserIds;
-      let registrationMembers = members;
+      // Read under the participation lock, which every accept and every leave also takes. A join or
+      // a leave commits before this read and counts here, or waits and meets a registered team.
+      const registrationMembers = await loadActiveMemberUserIds(teamId, tx);
+      const registrationUserIds = registrationMembers.map((member) => member.userId);
       if (countsOpenInvitations) {
-        // Read under the participation lock, which every accept also takes, so a teammate joining at this
-        // moment is either registered here or joins the registered team with their own registration.
-        const lockedMembers = await loadActiveMemberUserIds(teamId, tx);
         const openInvitationCount = await countOpenTeamInvitations(tx, teamId, mutationAt);
-        assertFreeTeamSeatsWithinSize(lockedMembers.length + openInvitationCount, lockedCabang);
-        registrationUserIds = lockedMembers.map((member) => member.userId);
-        registrationMembers = lockedMembers;
+        assertFreeTeamSeatsWithinSize(
+          registrationMembers.length + openInvitationCount,
+          lockedCabang,
+        );
+      } else {
+        assertPaidTeamMembersWithinSize(registrationMembers.length, lockedCabang);
       }
 
       await assertFormingTeamSentNoPaymentProof(teamId, competitionId, tx);
