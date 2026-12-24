@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_SIZE_CHOICES, pageSizeOf } from "./page-size";
+import { PAGE_SIZE_CHOICES, chosenRowsText, pageSizeOf } from "./page-size";
 
 describe("pageSizeOf", () => {
   it("returns each of the four choices as written in the address", () => {
@@ -18,5 +18,23 @@ describe("pageSizeOf", () => {
 
   it("reads the first value of a repeated key", () => {
     expect([pageSizeOf(["5", "50"], 20), pageSizeOf(["7", "50"], 20)]).toEqual([5, 20]);
+  });
+});
+
+describe("chosenRowsText", () => {
+  it("gives a choice as text and nothing for anything else", () => {
+    expect(["5", "50", ["10", "5"], " 20 "].map((raw) => chosenRowsText(raw))).toEqual([
+      "5",
+      "50",
+      "10",
+      "20",
+    ]);
+    expect(["7", "100000", "", undefined, null].map((raw) => chosenRowsText(raw))).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+    ]);
   });
 });

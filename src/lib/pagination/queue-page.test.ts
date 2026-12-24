@@ -12,6 +12,12 @@ describe("queue pages", () => {
     expect([null, "", "0", "-2", "abc", "1", "3"].map(queuePageOf)).toEqual([1, 1, 1, 1, 1, 1, 3]);
   });
 
+  it("reads page 1 for a page number that is too long to be a page, and for one with text after its digits", () => {
+    expect(
+      ["12345678901234567890", "1234567890", "2abc", "2.5"].map((raw) => queuePageOf(raw)),
+    ).toEqual([1, 1, 1, 1]);
+  });
+
   it("cuts a list into pages of 20 and counts them", () => {
     const list = Array.from({ length: 45 }, (_, index) => index);
 

@@ -11,3 +11,9 @@ export const pageSizeOf = (raw: RawRows, fallback: number): number => {
   const choice = PAGE_SIZE_CHOICES.find((size) => String(size) === value);
   return choice ?? fallback;
 };
+
+/** The raw value of an address when it is one of the four choices, as text, and "" for anything else. */
+export const chosenRowsText = (raw: RawRows): string => {
+  const size = pageSizeOf(raw, 0);
+  return size === 0 ? "" : String(size);
+};
