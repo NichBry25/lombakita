@@ -889,7 +889,7 @@ describe("the pages of the list", () => {
       expect(screen.queryByText(rowNamed("2"))).toBeNull();
     });
 
-    const FAILED_TITLE = "Antrean belum dapat dimuat";
+    const FAILED_TITLE = "Daftar institusi belum dapat dimuat";
     const READ_REFUSED_MESSAGE = "Gagal memuat data institusi.";
     const READ_OFFLINE_MESSAGE = "Terjadi kesalahan saat memuat data.";
 

@@ -809,7 +809,7 @@ export default function AdminInstitutionsPage() {
       {showsReadFailure && (
         <EmptyState
           kind="not-found"
-          title="Antrean belum dapat dimuat"
+          title="Daftar institusi belum dapat dimuat"
           description="Muat ulang untuk mencoba lagi."
           action={{ label: "Muat ulang", onSelect: () => void fetchInstitutions() }}
         />
