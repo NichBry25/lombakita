@@ -372,6 +372,41 @@ describe("PUT …/competitions/[competitionId]/fee", () => {
     });
   });
 
+  it.each([
+    ["no feeAmount", {}],
+    ["a null feeAmount", { feeAmount: null, feeCurrency: null }],
+    ["a feeAmount that is text", { feeAmount: "150000", feeCurrency: "IDR" }],
+  ])("refuses %s and does not call the service", async (_, body) => {
+    requireAuthenticatedSession.mockResolvedValue(ORGANISER);
+
+    const response = await PUT(feeRequest(body), context);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "competition_invalid_value",
+        message: "feeAmount must be a number",
+        details: { fields: ["feeAmount"] },
+      },
+    });
+    expect(setCompetitionFee).not.toHaveBeenCalled();
+  });
+
+  it("passes a feeAmount of 0, which means free", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ORGANISER);
+    setCompetitionFee.mockResolvedValue(undefined);
+
+    const response = await PUT(feeRequest({ feeAmount: 0, feeCurrency: null }), context);
+
+    expect(response.status).toBe(200);
+    expect(setCompetitionFee).toHaveBeenCalledWith(
+      "org_1",
+      "comp_1",
+      expect.objectContaining({ feeAmount: 0 }),
+      {},
+    );
+  });
+
   it("WRITES NOTHING for an unauthenticated caller", async () => {
     requireAuthenticatedSession.mockRejectedValue(new AccessError("unauthenticated", 401, "no"));
 
