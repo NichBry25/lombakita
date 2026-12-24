@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const {
   mockRedirect,
   mockIsInstitutionAdminBySlug,
+  mockIsInstitutionOwnerBySlug,
   mockLoadVerificationSummary,
   mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const {
     throw new Error("NEXT_REDIRECT");
   }),
   mockIsInstitutionAdminBySlug: vi.fn(),
+  mockIsInstitutionOwnerBySlug: vi.fn(),
   mockLoadVerificationSummary: vi.fn(),
   mockResolveInstitutionMediaUrl: vi.fn(),
 }));
@@ -22,6 +24,7 @@ vi.mock("@/server/auth/page-guard", () => ({
 }));
 vi.mock("@/server/institution-members/member-service", () => ({
   isInstitutionAdminBySlug: mockIsInstitutionAdminBySlug,
+  isInstitutionOwnerBySlug: mockIsInstitutionOwnerBySlug,
 }));
 vi.mock("@/server/institution-workspace/institution-service", () => ({
   loadInstitutionVerificationSummaryBySlug: mockLoadVerificationSummary,
@@ -43,6 +46,7 @@ describe("the workspace team page", () => {
 
   it("passes the institution's name and logo to the team shell", async () => {
     mockIsInstitutionAdminBySlug.mockResolvedValue(true);
+    mockIsInstitutionOwnerBySlug.mockResolvedValue(true);
     mockLoadVerificationSummary.mockResolvedValue({
       institutionId: "inst_1",
       displayName: "Academy",
@@ -57,8 +61,24 @@ describe("the workspace team page", () => {
       actorUserId: "user_owner",
       institutionName: "Academy",
       logoUrl: "https://files.test/logo.png",
+      actorIsOwner: true,
     });
   });
+
+  it.each([true, false])(
+    "tells the team shell whether the viewer is an owner when the answer is %s",
+    async (isOwner) => {
+      mockIsInstitutionAdminBySlug.mockResolvedValue(true);
+      mockIsInstitutionOwnerBySlug.mockResolvedValue(isOwner);
+      mockLoadVerificationSummary.mockResolvedValue(null);
+      mockResolveInstitutionMediaUrl.mockResolvedValue(null);
+
+      const element = (await callPage()) as { props: { actorIsOwner: boolean } };
+
+      expect(element.props.actorIsOwner).toBe(isOwner);
+      expect(mockIsInstitutionOwnerBySlug).toHaveBeenCalledWith("user_owner", "academy");
+    },
+  );
 
   it("turns the logo key of its summary into the address", async () => {
     mockIsInstitutionAdminBySlug.mockResolvedValue(true);

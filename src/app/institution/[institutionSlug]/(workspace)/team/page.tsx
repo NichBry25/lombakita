@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { InstitutionTeamShell } from "@/components/institution/institution-team-shell";
 import { requireRolePage } from "@/server/auth/page-guard";
-import { isInstitutionAdminBySlug } from "@/server/institution-members/member-service";
+import {
+  isInstitutionAdminBySlug,
+  isInstitutionOwnerBySlug,
+} from "@/server/institution-members/member-service";
 import { loadInstitutionVerificationSummaryBySlug } from "@/server/institution-workspace/institution-service";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
 
@@ -23,6 +26,7 @@ export default async function InstitutionTeamPage({ params }: InstitutionTeamPag
     redirect("/");
   }
 
+  const actorIsOwner = await isInstitutionOwnerBySlug(session.user.id, institutionSlug);
   const summary = await loadInstitutionVerificationSummaryBySlug(institutionSlug);
   const logoUrl = await resolveInstitutionMediaUrl(summary?.logoR2Key ?? null);
 
@@ -32,6 +36,7 @@ export default async function InstitutionTeamPage({ params }: InstitutionTeamPag
       actorUserId={session.user.id}
       institutionName={summary?.displayName || institutionSlug}
       logoUrl={logoUrl}
+      actorIsOwner={actorIsOwner}
     />
   );
 }
