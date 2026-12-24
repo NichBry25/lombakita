@@ -150,6 +150,12 @@ describe("the workspace bar — the open section", () => {
     route.pathname = `/institution/${SLUG}/team`;
   });
 
+  it("carries the class that keeps the bar from sticking", async () => {
+    const html = await renderLayout(OWNER_ID);
+
+    expect(html).toMatch(/<nav class="[^"]*\badmin-nav-unpinned\b[^"]*"/);
+  });
+
   it("marks the section that is open with aria-current", async () => {
     route.pathname = `/institution/${SLUG}/team`;
 
