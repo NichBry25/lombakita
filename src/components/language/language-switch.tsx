@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
-import { Spinner } from "@/components/ui";
+import { useOptimistic, useTransition } from "react";
+import { Icon, Spinner } from "@/components/ui";
 import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
 import {
   LANGUAGE_COOKIE_MAX_AGE_SECONDS,
@@ -25,21 +25,31 @@ function saveLanguageCookie(language: AppLanguage) {
 
 export function LanguageSwitch() {
   const router = useRouter();
-  const language = useLanguage();
+  const pageLanguage = useLanguage();
   const words = useWords(LANGUAGE_SWITCH_WORDS);
   const [isRebuildingPage, startRebuildingPage] = useTransition();
+  // The pressed option counts as chosen while the page is rebuilt, then the page's language does.
+  const [shownLanguage, showLanguage] = useOptimistic(pageLanguage);
+  const chosenMark = isRebuildingPage ? (
+    <Spinner size="sm" />
+  ) : (
+    <Icon name="check" size="sm" aria-hidden="true" />
+  );
 
   function chooseLanguage(choice: AppLanguage) {
-    if (choice === language) return;
+    if (choice === shownLanguage) return;
     saveLanguageCookie(choice);
-    startRebuildingPage(() => router.refresh());
+    startRebuildingPage(() => {
+      showLanguage(choice);
+      router.refresh();
+    });
   }
 
   return (
     <div role="radiogroup" aria-label={words.controlName} className="segmented-choice">
       {APP_LANGUAGES.map((option) => {
-        const isChosen = option === language;
-        const isAwaited = isRebuildingPage && !isChosen;
+        const isChosen = option === shownLanguage;
+        const isAwaited = isChosen && isRebuildingPage;
         return (
           <button
             key={option}
@@ -51,7 +61,7 @@ export function LanguageSwitch() {
             className="segmented-choice-option"
             onClick={() => chooseLanguage(option)}
           >
-            {isAwaited ? <Spinner size="sm" /> : null}
+            {isChosen ? chosenMark : null}
             {OPTION_LETTERS[option]}
           </button>
         );

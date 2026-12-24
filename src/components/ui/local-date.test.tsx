@@ -68,6 +68,15 @@ describe("LocalDate in an English page", () => {
     expect(container.querySelector("time")?.textContent).toBe("4 January 2027");
   });
 
+  it("writes English in the server HTML inside an English page", () => {
+    const html = renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <LocalDate value="2027-01-04T03:45:00Z" format="longDate" />
+      </LanguageProvider>,
+    );
+    expect(html).toContain("4 January 2027");
+  });
+
   it("writes Indonesian outside a provider", () => {
     const { container } = render(<LocalDate value="2027-01-04T03:45:00Z" format="longDate" />);
     expect(container.querySelector("time")?.textContent).toBe("4 Januari 2027");

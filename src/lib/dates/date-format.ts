@@ -13,6 +13,10 @@ type DateFormat = {
 
 const DATE_LOCALES: Record<AppLanguage, string> = { id: "id-ID", en: "en-GB" };
 
+// The English locale can write "Sept" where every other short month has three letters. The word
+// boundary leaves "September" whole.
+const cutShortSeptember = (text: string) => text.replace(/\bSept\b/, "Sep");
+
 // The shapes the app shows dates in. A server component can hand a client component a name,
 // never a function, so a site picks one of these instead of passing its own options.
 const DATE_FORMATS = {
@@ -101,8 +105,9 @@ export const formatDateIn = (
   const text = withTime
     ? date.toLocaleString(locale, zoned)
     : date.toLocaleDateString(locale, zoned);
+  const spelled = language === "en" ? cutShortSeptember(text) : text;
   const finishInLanguage = finish?.[language];
-  return finishInLanguage ? finishInLanguage(text) : text;
+  return finishInLanguage ? finishInLanguage(spelled) : spelled;
 };
 
 // Emails, background jobs and file names have no reader's device to ask, so they use WIB.

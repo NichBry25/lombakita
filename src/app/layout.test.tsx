@@ -83,4 +83,12 @@ describe("the root layout", () => {
 
     expect(radioGroupCountOf(barMarkupOf(html))).toBe(1);
   });
+
+  it("hands the language of the cookie to client components", async () => {
+    cookieStore.get.mockReturnValue({ value: "en" });
+
+    const html = await renderRootLayout();
+
+    expect(barMarkupOf(html)).toContain('role="radiogroup" aria-label="Language"');
+  });
 });

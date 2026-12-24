@@ -118,3 +118,22 @@ describe("formatWib without a language", () => {
     expect(formatWib("not a date", "shortDate", "en")).toBe(formatWib("not a date", "shortDate"));
   });
 });
+
+describe("English short months", () => {
+  const september = "2027-09-04T03:45:00Z";
+
+  it("cuts September to three letters", () => {
+    expect(formatWib(september, "shortDate", "en")).toBe("4 Sep 2027");
+    expect(formatWib(september, "shortDateTimeAt", "en")).toBe("4 Sep 2027 at 10:45");
+    expect(formatWib(september, "dayMonthShort", "en")).toBe("04 Sep");
+    expect(formatWib(september, "dayMonthShortNumeric", "en")).toBe("4 Sep");
+  });
+
+  it("keeps the long month whole", () => {
+    expect(formatWib(september, "longDate", "en")).toBe("4 September 2027");
+  });
+
+  it("leaves Indonesian as it is", () => {
+    expect(formatWib(september, "shortDate")).toBe("4 Sep 2027");
+  });
+});
