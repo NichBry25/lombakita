@@ -14,6 +14,7 @@ import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
 import {
+  clearedListingHref,
   competitionsHref,
   listingFiltersOf,
   readCompetitionSearchParams,
@@ -109,7 +110,7 @@ export default async function PublicCompetitionsPage({
               kind="no-match"
               title="Belum ada hasil yang cocok"
               description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua lomba."
-              action={{ label: "Bersihkan filter", href: "/competitions" }}
+              action={{ label: "Bersihkan filter", href: clearedListingHref(params) }}
             />
           ) : (
             <div className="competition-grid competition-grid--four">

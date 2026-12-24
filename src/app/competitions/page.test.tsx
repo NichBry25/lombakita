@@ -166,5 +166,27 @@ describe("the competition list page", () => {
 
       expect(mockRedirect).not.toHaveBeenCalled();
     });
+
+    it("clears the search and the filters from the empty state, keeps the rows and opens page 1", async () => {
+      const html = await renderPagedPage(
+        { q: "tidak ada", topic: ["sains"], status: "open", baris: "5", page: "2" },
+        { total: 0, page: 2, limit: 5, totalPages: 0 },
+      );
+
+      const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+      const clearLink = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
+      expect(clearLink).toContain('href="/competitions?baris=5"');
+    });
+
+    it("clears to the bare listing when the address names no rows", async () => {
+      const html = await renderPagedPage(
+        { q: "tidak ada" },
+        { total: 0, page: 1, limit: 20, totalPages: 0 },
+      );
+
+      const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+      const clearLink = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
+      expect(clearLink).toContain('href="/competitions"');
+    });
   });
 });

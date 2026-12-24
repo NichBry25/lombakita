@@ -351,6 +351,15 @@ describe("InstitutionHubPage — which surface the URL segment selects", () => {
     expect(html).toContain("CLEAR:none");
   });
 
+  it("offers a clear link that keeps the rows and the preview and drops the page and the filters", async () => {
+    const html = await renderPage("user_owner", {
+      searchParams: { tampilan: "publik", q: "sains", status: "closed", baris: "5", page: "2" },
+      listing: { shown: 5, total: 25, limit: 5 },
+    });
+
+    expect(html).toContain(`CLEAR:/institution/${NORMALISED_SLUG}?tampilan=publik&amp;baris=5 `);
+  });
+
   it("sends a page past the end to the last page with the filters, the preview and the rows kept", async () => {
     await renderPage("user_owner", {
       searchParams: { tampilan: "publik", q: "sains", baris: "5", page: "9" },

@@ -9,6 +9,7 @@ import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/paginatio
 import { CompetitionFilterBar } from "@/app/competitions/competition-filter-bar";
 import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
 import {
+  clearedListingHref,
   competitionsHref,
   listingFiltersOf,
   readCompetitionSearchParams,
@@ -289,15 +290,14 @@ async function renderPublicView(
     defaultPageSize: PUBLIC_LISTING_PAGE_SIZE,
   };
   redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
-  const unfilteredHref = competitionsHref({}, {}, listing);
-  const isNarrowed =
-    competitionsHref(params, { page: undefined, baris: undefined }, listing) !== unfilteredHref;
+  const clearedHref = clearedListingHref(params, listing);
+  const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== clearedHref;
 
   return (
     <InstitutionPublicView
       institution={institution}
       competitions={competitions}
-      clearFiltersHref={isNarrowed ? unfilteredHref : undefined}
+      clearFiltersHref={isNarrowed ? clearedHref : undefined}
       listingControls={
         <>
           <CompetitionSearchForm params={params} listing={listing} />

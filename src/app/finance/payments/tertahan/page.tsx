@@ -1,7 +1,7 @@
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { parsePageParam } from "@/lib/pagination/page-param";
-import { chosenRowsText, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
+import { chosenRowsText, pageCountOf, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import {
@@ -11,6 +11,7 @@ import {
   loadOpsBlockedCompetitions,
   OPS_LIST_PAGE_SIZE,
 } from "@/server/finance/ops-payment-review";
+import { heldPaymentsHref } from "./held-payments-href";
 import { OpsPaymentActions } from "./ops-payment-actions";
 import { OpsPaymentSearch } from "./ops-payment-search";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -47,8 +48,6 @@ type PaymentsSearchParams = {
 const BLOCKED_KEYS = { pageKey: PAGE_KEY, rowsKey: ROWS_KEY } as const;
 const BARRED_KEYS = { pageKey: "barredPage", rowsKey: "barredBaris" } as const;
 const TERTAHAN_PATH = "/finance/payments/tertahan";
-
-const pageCountOf = (total: number, pageSize: number): number => Math.ceil(total / pageSize);
 
 export default async function FinanceHeldPaymentsPage({
   searchParams,
@@ -98,6 +97,7 @@ export default async function FinanceHeldPaymentsPage({
     const text = chosenRowsText(params[key]);
     return text ? [[key, text] as const] : [];
   });
+  const clearSearchHref = heldPaymentsHref("", chosenRows);
 
   return (
     <main className="page-shell app-page admin-page">
@@ -125,7 +125,7 @@ export default async function FinanceHeldPaymentsPage({
       {query === "" ? null : (
         <p className="search-result-line" role="status">
           {`${foundBlocked.competitions} lomba tertahan dan ${foundBarred} peserta terhalang untuk “${query}”`}
-          <ButtonLink variant="link" size="sm" href="/finance/payments/tertahan">
+          <ButtonLink variant="link" size="sm" href={clearSearchHref}>
             Tampilkan semua
           </ButtonLink>
         </p>
@@ -133,6 +133,7 @@ export default async function FinanceHeldPaymentsPage({
 
       <OpsPaymentActions
         searchedFor={query === "" ? null : query}
+        clearSearchHref={clearSearchHref}
         blockedPager={
           <TablePaging
             label="Halaman lomba tertahan"

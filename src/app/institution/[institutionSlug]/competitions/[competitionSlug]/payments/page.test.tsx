@@ -209,6 +209,24 @@ describe("the organizer payments page filters", () => {
     expect(html).toContain("Tidak ada bukti transfer yang cocok");
     expect(html).not.toContain("Belum ada bukti transfer");
   });
+
+  const clearLinkOf = (html: string): string | undefined => {
+    const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    const clearAnchor = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
+    return clearAnchor?.match(/href="([^"]*)"/)?.[1]?.replaceAll("&amp;", "&");
+  };
+
+  it("clears the search and the status from the empty state, keeps the rows and opens page 1", async () => {
+    const html = await renderPage({ q: "zzz", status: "rejected", baris: "5", page: "2" });
+
+    expect(clearLinkOf(html)).toBe(`${COMPETITION_PATH}/payments?baris=5`);
+  });
+
+  it("clears to the bare page when the address names no rows", async () => {
+    const html = await renderPage({ q: "zzz" });
+
+    expect(clearLinkOf(html)).toBe(`${COMPETITION_PATH}/payments`);
+  });
 });
 
 describe("the organizer payments paging", () => {

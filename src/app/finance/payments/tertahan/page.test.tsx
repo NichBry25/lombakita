@@ -44,11 +44,13 @@ vi.mock("./ops-payment-actions", () => ({
   OpsPaymentActions: ({
     blockedPager,
     barredPager,
+    clearSearchHref,
   }: {
     blockedPager: ReactNode;
     barredPager: ReactNode;
+    clearSearchHref: string;
   }) => (
-    <div>
+    <div data-clear-search-href={clearSearchHref}>
       <section data-list="blocked">{blockedPager}</section>
       <section data-list="barred">{barredPager}</section>
     </div>
@@ -163,5 +165,43 @@ describe("the held payments page paging", () => {
 
     expect(mockLoadBlocked.mock.calls[0]?.[1].page).toBe(1);
     expect(mockLoadBarred.mock.calls[0]?.[1].page).toBe(1);
+  });
+});
+
+describe("the held payments page clearing the search", () => {
+  const hrefOfLink = (html: string, text: string): string | undefined => {
+    const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    const anchor = anchors.find((candidate) => candidate.includes(text));
+    return anchor?.match(/href="([^"]*)"/)?.[1]?.replaceAll("&amp;", "&");
+  };
+
+  const clearSearchHrefOf = (html: string): string | undefined =>
+    html.match(/data-clear-search-href="([^"]*)"/)?.[1]?.replaceAll("&amp;", "&");
+
+  it("keeps both numbers of rows and opens both lists at page 1 from Tampilkan semua and from the empty state", async () => {
+    const html = await renderPage({
+      q: "rina",
+      baris: "5",
+      barredBaris: "10",
+      page: "2",
+      barredPage: "3",
+    });
+
+    expect(hrefOfLink(html, "Tampilkan semua")).toBe(`${PATH}?baris=5&barredBaris=10`);
+    expect(clearSearchHrefOf(html)).toBe(`${PATH}?baris=5&barredBaris=10`);
+  });
+
+  it("keeps only the rows the address names", async () => {
+    const html = await renderPage({ q: "rina", barredBaris: "50" });
+
+    expect(hrefOfLink(html, "Tampilkan semua")).toBe(`${PATH}?barredBaris=50`);
+    expect(clearSearchHrefOf(html)).toBe(`${PATH}?barredBaris=50`);
+  });
+
+  it("clears to the bare page when the address names no rows", async () => {
+    const html = await renderPage({ q: "rina", baris: "7" });
+
+    expect(hrefOfLink(html, "Tampilkan semua")).toBe(PATH);
+    expect(clearSearchHrefOf(html)).toBe(PATH);
   });
 });

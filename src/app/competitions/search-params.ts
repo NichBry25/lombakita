@@ -153,6 +153,12 @@ export const competitionsHref = (
   return serialized ? `${listing.path}?${serialized}` : listing.path;
 };
 
+/** The listing URL with the search and every filter cleared. The rows the reader chose stay, the page goes. */
+export const clearedListingHref = (
+  params: CompetitionSearchParams,
+  listing: ListingAddress = COMPETITIONS_LISTING,
+): string => competitionsHref({ baris: params.baris }, {}, listing);
+
 /** What the listing service is asked for by an address: every filter, and the page it names. */
 export const listingFiltersOf = (params: CompetitionSearchParams): PublicListingFilters => ({
   q: params.q,

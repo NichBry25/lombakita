@@ -727,6 +727,42 @@ describe("the organizer participants paging", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  const clearLinkOf = (html: string): string | undefined => {
+    const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    const clearAnchor = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
+    return clearAnchor?.match(/href="([^"]*)"/)?.[1]?.replaceAll("&amp;", "&");
+  };
+
+  it("clears the search and the filters from the empty state, keeps the rows and opens page 1", async () => {
+    const html = await renderPage({ q: "tidak ada", status: "cancelled", baris: "5", page: "2" });
+
+    expect(clearLinkOf(html)).toBe(
+      "/institution/komunitas-pena/competitions/lomba-puisi-2027/participants?baris=5",
+    );
+  });
+
+  it("clears to the bare page when the address names no rows", async () => {
+    const html = await renderPage({ q: "tidak ada" });
+
+    expect(clearLinkOf(html)).toBe(
+      "/institution/komunitas-pena/competitions/lomba-puisi-2027/participants",
+    );
+  });
+
+  it("keeps the cabang and the rows through the clear link of a competition of several cabang", async () => {
+    mockLoadHostedCategories.mockResolvedValue([
+      { id: "cat_1", title: "Biologi", position: 0, registrationEnd: null, feeWaves: [] },
+      { id: "cat_2", title: "Fisika", position: 1, registrationEnd: null, feeWaves: [] },
+    ]);
+    mockResolveRequestedCabang.mockResolvedValue({ kind: "cabang", categoryId: "cat_1" });
+
+    const html = await renderPage({ cabang: "cat_1", q: "tidak ada", baris: "10", page: "3" });
+
+    expect(clearLinkOf(html)).toBe(
+      "/institution/komunitas-pena/competitions/lomba-puisi-2027/participants?cabang=cat_1&baris=10",
+    );
+  });
+
   it("opens page 1 for a page number of twenty digits", async () => {
     await renderPage({ page: "12345678901234567890" });
 

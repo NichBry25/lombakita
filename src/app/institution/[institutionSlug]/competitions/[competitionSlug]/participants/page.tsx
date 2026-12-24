@@ -355,7 +355,12 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   const exportQuery = categoryId ? `?categoryId=${encodeURIComponent(categoryId)}` : "";
   const exportBasePath = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/export`;
-  const clearFiltersHref = cabangParam ? `${path}?cabang=${encodeURIComponent(cabangParam)}` : path;
+  const clearedQuery = new URLSearchParams();
+  if (cabangParam) clearedQuery.set("cabang", cabangParam);
+  const chosenRows = chosenRowsText(sp[ROWS_KEY]);
+  if (chosenRows) clearedQuery.set(ROWS_KEY, chosenRows);
+  const clearedQueryText = clearedQuery.toString();
+  const clearFiltersHref = clearedQueryText ? `${path}?${clearedQueryText}` : path;
   const cabangSummary = cabang
     ? await getCabangParticipationSummary(competitionId, cabang.id, db)
     : null;
@@ -497,7 +502,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           payment={payment}
           documents={documents}
           reviewStatus={reviewStatus}
-          rows={chosenRowsText(sp[ROWS_KEY])}
+          rows={chosenRows}
           cabangIsPaid={cabangIsPaid}
         />
 

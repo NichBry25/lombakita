@@ -158,7 +158,12 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
             description="Coba nama lain atau pilih status lain."
             action={{
               label: "Bersihkan filter",
-              href: paymentQueueHref(path, cabangParam, { q: "", status: null, page: 1 }),
+              href: paymentQueueHref(path, cabangParam, {
+                q: "",
+                status: null,
+                page: 1,
+                rows: filters.rows,
+              }),
             }}
           />
         </section>

@@ -34,8 +34,6 @@ const OPS_PAYMENT_ERROR_COPY: Partial<Record<string, string>> = {
   operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
 };
 
-const HELD_PAYMENTS_PATH = "/finance/payments/tertahan";
-
 const OPS_REASON_FORM_ID = "ops-reason-form";
 
 const VOID_PROOF_FALLBACK = "Bukti transfer gagal dibatalkan. Coba lagi.";
@@ -90,6 +88,7 @@ export function OpsPaymentActions({
   competitions,
   barredProofs,
   searchedFor = null,
+  clearSearchHref,
   blockedPager = null,
   barredPager = null,
 }: {
@@ -97,6 +96,8 @@ export function OpsPaymentActions({
   barredProofs: OpsBarredProofView[];
   // The words the lists were narrowed to, or null when they show everything.
   searchedFor?: string | null;
+  // The address with the search cleared and the rows of both lists kept.
+  clearSearchHref: string;
   blockedPager?: ReactNode;
   barredPager?: ReactNode;
 }) {
@@ -203,7 +204,7 @@ export function OpsPaymentActions({
           size="compact"
           title="Tidak ada lomba tertahan yang cocok"
           description={`Tidak ada pembayaran tertahan untuk “${searchedFor}”.`}
-          action={{ label: "Bersihkan filter", href: HELD_PAYMENTS_PATH }}
+          action={{ label: "Bersihkan filter", href: clearSearchHref }}
         />
       ) : null}
       {competitions.length === 0 && searchedFor === null ? (
