@@ -63,7 +63,7 @@ let teamCount = 0;
 const seedTeam = async (
   connection: Connection,
   cabang: { competitionId: string; categoryId: string },
-  status: "forming" | "submitted",
+  status: "forming" | "submitted" | "cancelled",
   memberIds: readonly string[],
   captainId: string,
 ): Promise<string> => {
@@ -104,7 +104,8 @@ const seedRemovedMembership = async (
 
 // Two rows for each of the first two numbers and one for each arm of the third, beside teams and
 // members that must not be counted: a free team, a paid one with no confirmed row, a forming one, a
-// deleted account with no row and a removed member whose only row is cancelled.
+// cancelled one in a cancelled cabang, a deleted account with no row and a removed member whose only
+// row is cancelled.
 const plantCountedRows = async (connection: Connection): Promise<void> => {
   const [institution] = await connection.db
     .insert(schema.institutions)
@@ -149,6 +150,7 @@ const plantCountedRows = async (connection: Connection): Promise<void> => {
     set cancelled_at = now(), cancellation_reason = 'insufficient_participants'
     where id = ${cancelledCabang.categoryId}`;
   await seedTeam(connection, cancelledCabang, "submitted", [], captain);
+  await seedTeam(connection, cancelledCabang, "cancelled", [], captain);
 
   const cancelledLomba = await seedCompetition(connection, institutionId, "lomba", null);
   await connection.sql`
