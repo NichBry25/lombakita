@@ -93,8 +93,11 @@ const deleteUnreferencedPosterFiles = async (
     try {
       await deleteObject(key);
       filesDeleted += 1;
-    } catch {
-      logger.error("repost.poster.purge-delete-failed", { fileKey: key });
+    } catch (error) {
+      logger.error("repost.poster.purge-delete-failed", {
+        fileKey: key,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
   return { filesDeleted, filesUnknown };

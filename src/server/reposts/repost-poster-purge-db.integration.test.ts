@@ -389,6 +389,7 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused poster images"
       expect(state.objects.has(next)).toBe(false);
       expect(loggerSpies.error).toHaveBeenCalledWith("repost.poster.purge-delete-failed", {
         fileKey: stuck,
+        error: "storage refused the delete",
       });
       expect(posterPurgeOutcome()).toMatchObject({ filesDeleted: 1 });
     });
