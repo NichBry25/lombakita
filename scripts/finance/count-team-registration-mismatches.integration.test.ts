@@ -281,6 +281,10 @@ describe("a DATABASE_URL the team registration mismatch count refuses", () => {
       "with its user part percent-encoded into the host",
       `postgres://user%3A${PLANTED_PASSWORD}%40db.example.test:5432/lombakita`,
     ],
+    [
+      "with an @ and then a comma in the password",
+      "postgres://role_x:front@piece,rest@real-db.example:1/db",
+    ],
   ])("%s", async (_, databaseUrl) => {
     const run = promisify(execFile)(
       "npm",
