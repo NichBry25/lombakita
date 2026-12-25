@@ -98,7 +98,7 @@ const CONTROL_NAMES = {
     inviteField: "Username or email",
     invite: "Invite",
     cancelInvitation: "Cancel invitation",
-    handOver: "Hand over captain role to Sari",
+    handOver: "Hand over the captain role to Sari",
     takeBack: "Take back offer",
     remove: "Remove Sari from the team",
     disband: "Disband team",
@@ -731,6 +731,20 @@ describe("the failure of each action", () => {
   );
 });
 
+describe("the button that hands over the captain role", () => {
+  it.each([
+    { language: "id" as const, shownText: "Serahkan peran kapten" },
+    { language: "en" as const, shownText: "Hand over the captain role" },
+  ])("is announced with the words it shows in $language", ({ language, shownText }) => {
+    renderCard(language);
+
+    const button = screen.getByText(shownText).closest("button")!;
+    const spokenName = button.getAttribute("aria-label")!;
+
+    expect(spokenName.slice(0, shownText.length)).toBe(shownText);
+  });
+});
+
 const registerButton = () =>
   screen.getByRole("button", { name: "Register team" }) as HTMLButtonElement;
 
@@ -746,9 +760,9 @@ describe("the team card in English", () => {
     expect(screen.getByRole("heading", { name: "Members" })).toBeTruthy();
     expect(screen.getByText("Captain")).toBeTruthy();
     expect(screen.getByText("Member")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Hand over captain role to Sari" }).textContent).toBe(
-      "Hand over the captain role",
-    );
+    expect(
+      screen.getByRole("button", { name: "Hand over the captain role to Sari" }).textContent,
+    ).toBe("Hand over the captain role");
     expect(screen.getByRole("button", { name: "Remove Sari from the team" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Invitations sent" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancel invitation" })).toBeTruthy();

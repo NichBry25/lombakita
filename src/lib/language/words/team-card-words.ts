@@ -223,7 +223,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     takeBackOffer: "Take back offer",
     membersHeading: "Members",
     handOverCaptain: "Hand over the captain role",
-    handOverCaptainTo: (name) => `Hand over captain role to ${name}`,
+    handOverCaptainTo: (name) => `Hand over the captain role to ${name}`,
     removeFromTeam: (name) => `Remove ${name} from the team`,
     leave: "Leave",
     sentHeading: "Invitations sent",
