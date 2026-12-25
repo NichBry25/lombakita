@@ -69,22 +69,40 @@ describe("familyMatchesFileName", () => {
 
 describe("preValidateSubmissionFile", () => {
   it("passes an accepted format within the ceiling", () => {
-    expect(preValidateSubmissionFile({ name: "entry.pdf", size: 1024 })).toBeNull();
+    expect(preValidateSubmissionFile({ name: "entry.pdf", size: 1024 }, "id")).toBeNull();
   });
 
   it("rejects an unsupported format and names the ZIP escape hatch", () => {
-    const message = preValidateSubmissionFile({ name: "index.html", size: 1024 });
+    const message = preValidateSubmissionFile({ name: "index.html", size: 1024 }, "id");
     expect(message).toContain("ZIP");
   });
 
   it("rejects a file over the ceiling", () => {
     expect(
-      preValidateSubmissionFile({ name: "entry.pdf", size: SUBMISSION_MAX_BYTES + 1 }),
+      preValidateSubmissionFile({ name: "entry.pdf", size: SUBMISSION_MAX_BYTES + 1 }, "id"),
     ).toContain("50 MB");
   });
 
   it("rejects an empty file", () => {
-    expect(preValidateSubmissionFile({ name: "entry.pdf", size: 0 })).not.toBeNull();
+    expect(preValidateSubmissionFile({ name: "entry.pdf", size: 0 }, "id")).not.toBeNull();
+  });
+});
+
+describe("preValidateSubmissionFile in English", () => {
+  it.each([
+    [
+      "an unsupported format",
+      { name: "index.html", size: 1024 },
+      "This format is not supported. Upload PDF, ZIP, DOCX, PPTX, XLSX, JPG, JPEG, PNG, WEBP, GIF, MP4, or pack your file as a ZIP.",
+    ],
+    [
+      "a file over the ceiling",
+      { name: "entry.pdf", size: SUBMISSION_MAX_BYTES + 1 },
+      "The file is larger than 50 MB.",
+    ],
+    ["an empty file", { name: "entry.pdf", size: 0 }, "The file is empty. Choose another file."],
+  ])("says why %s is refused", (_case, file, sentence) => {
+    expect(preValidateSubmissionFile(file, "en")).toBe(sentence);
   });
 });
 

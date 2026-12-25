@@ -1,7 +1,7 @@
 // Display state for a participant document request.
 //
-// Client-safe: the only imports are a type, which is erased at compile time, and a pure constant
-// module, so this module is importable from both the organizer console and the candidate dashboard
+// Client-safe: the only imports are types, which are erased at compile time, and pure constant
+// modules, so this module is importable from both the organizer console and the candidate dashboard
 // without pulling the database layer into a client bundle.
 //
 // `unfulfilled` exists only here. It is never stored: a request whose deadline has passed with
@@ -10,6 +10,9 @@
 // column would be wrong for exactly as long as that job was late.
 
 import type { RegistrationDocumentRequestStatus } from "@/server/db/schema";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { DOCUMENT_REQUEST_WORDS } from "@/lib/language/words/document-request-words";
 import { DEADLINE_URGENT_WITHIN_MS, type StatusBadgeTone } from "@/lib/ui/status-badge-tone";
 
 export type RegistrationDocumentDisplayStatus =
@@ -49,16 +52,13 @@ export const deriveRequestDisplayStatus = (
   return { status: request.status, isOverdue: false, isLate };
 };
 
-// Indonesian labels. Single-word values are capitalized and multi-word values are sentence case,
-// per the form and control standards.
-export const DOCUMENT_REQUEST_STATUS_LABELS: Record<RegistrationDocumentDisplayStatus, string> = {
-  requested: "Diminta",
-  unfulfilled: "Tidak dipenuhi",
-  submitted: "Menunggu peninjauan",
-  accepted: "Diterima",
-  rejected: "Ditolak",
-  cancelled: "Dibatalkan",
-};
+export const documentRequestStatusLabelsOf = (
+  language: AppLanguage,
+): Record<RegistrationDocumentDisplayStatus, string> =>
+  wordsIn(DOCUMENT_REQUEST_WORDS, language).statuses;
+
+// The organiser pages are written in Indonesian only, so they read the names of that side.
+export const DOCUMENT_REQUEST_STATUS_LABELS = documentRequestStatusLabelsOf("id");
 
 export type DocumentRequestReader = "candidate" | "organiser";
 

@@ -5,7 +5,7 @@
 // panels, the registration cards, the tab bar and the page header are doubles. Each double prints
 // the value the page handed it, and the tab bar double prints every panel under its tab's id.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -47,13 +47,19 @@ vi.mock("@/components/ui", async (importOriginal) => ({
     title,
     description,
     action,
+    backName,
+    language,
   }: {
     title: string;
     description?: string;
     action?: { href: string; label: string };
+    backName?: string;
+    language?: string;
   }) => (
     <>
       <p>{`TITLE:${title}`}</p>
+      <p>{`BACK:${backName}`}</p>
+      <p>{`HEADER-LANGUAGE:${language}`}</p>
       <p>{`HEADER:${description}`}</p>
       <p>{`ACTION:${action ? `${action.label}=${action.href}` : "none"}`}</p>
     </>
@@ -88,10 +94,23 @@ vi.mock("@/server/participants/result-service", () => ({
 }));
 vi.mock("@/app/competitions/[institutionSlug]/[slug]/registration/registration-cards", () => ({
   loadRegistrationCardsState: mocks.loadCards,
-  RegistrationWindowNotice: () => <div>WINDOW-NOTICE</div>,
-  RegistrationAdvisories: () => <div>ADVISORIES</div>,
-  RegistrationSections: ({ state }: { state: { marker: string } }) => (
-    <div>{`CARDS:${state.marker}`}</div>
+  RegistrationWindowNotice: ({ language }: { language: string }) => (
+    <>
+      <div>WINDOW-NOTICE</div>
+      <p>{`NOTICE-LANGUAGE:${language}`}</p>
+    </>
+  ),
+  RegistrationAdvisories: ({ language }: { language: string }) => (
+    <>
+      <div>ADVISORIES</div>
+      <p>{`ADVISORIES-LANGUAGE:${language}`}</p>
+    </>
+  ),
+  RegistrationSections: ({ state, language }: { state: { marker: string }; language: string }) => (
+    <>
+      <div>{`CARDS:${state.marker}`}</div>
+      <p>{`CARDS-LANGUAGE:${language}`}</p>
+    </>
   ),
 }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.requireRolePage }));
@@ -131,6 +150,7 @@ vi.mock("@/components/submissions/submission-shell", () => ({
 
 import RegistrationPage from "./page";
 import { formatWib } from "@/lib/dates/date-format";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 type SubmissionDates = { eventStartAt: Date | null; submissionClosesAt: Date | null };
 
@@ -699,5 +719,162 @@ describe("the closed-window sentence the registration page hands the Karya card"
     const html = await renderPage();
 
     expect(html).toContain("MESSAGE:null");
+  });
+});
+
+const HANDED_LANGUAGE_PREFIXES = [
+  "HEADER-LANGUAGE",
+  "NOTICE-LANGUAGE",
+  "ADVISORIES-LANGUAGE",
+  "CARDS-LANGUAGE",
+];
+
+const handedLanguagesOf = (html: string) =>
+  HANDED_LANGUAGE_PREFIXES.map((prefix) => lineOf(html, prefix));
+
+describe("the registration-detail page in English", () => {
+  beforeEach(() => {
+    vi.mocked(readRequestLanguage).mockResolvedValue("en");
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.mocked(readRequestLanguage).mockResolvedValue("id");
+  });
+
+  it("is titled by the competition and links its English public page", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), cabangTitle: "Fisika" });
+
+    const html = await renderPage();
+
+    expect(lineOf(html, "TITLE")).toBe("Registration for Lomba Desain Poster");
+    expect(lineOf(html, "HEADER")).toBe("Branch Fisika.");
+    expect(lineOf(html, "BACK")).toBe("Candidate dashboard");
+    expect(lineOf(html, "ACTION")).toBe(
+      "View competition=/en/competitions/acme/lomba-desain-poster",
+    );
+  });
+
+  it("names the four tabs and opens the one the address names as before", async () => {
+    const html = await renderPage("karya");
+
+    expect(lineOf(html, "TABS")).toBe(
+      "pendaftaran=Registration|pembayaran-dokumen=Payment and documents|karya=Submission|hasil=Result",
+    );
+    expect(lineOf(html, "OPEN")).toBe("karya KEY:tab");
+  });
+
+  it("says in both empty tabs what will come there", async () => {
+    const html = await renderPage();
+
+    const paymentPanel = panelOf(html, "pembayaran-dokumen");
+    expect(paymentPanel).toContain("No payments or documents yet");
+    expect(paymentPanel).toContain(
+      "Bills and document requests from the organizer will appear here.",
+    );
+    const resultPanel = panelOf(html, "hasil");
+    expect(resultPanel).toContain("No result yet");
+    expect(resultPanel).toContain(
+      "The result of this competition will appear here after the organizer publishes it.",
+    );
+  });
+
+  it("writes a published result in English", async () => {
+    mocks.getPublishedResult.mockResolvedValue({ resultLabel: "Juara 1", resultNotes: "Rapi." });
+
+    const resultPanel = panelOf(await renderPage(), "hasil");
+
+    expect(resultPanel).toContain(">Result</p>");
+    expect(resultPanel).toContain(">Notes from the organizer</p>");
+  });
+
+  it("says what to do next", async () => {
+    const html = await renderPage();
+
+    expect(noticesOfTone(html, "info").join(" ")).toContain(
+      "Check the tabs Payment and documents and Submission for what to do next.",
+    );
+  });
+
+  it("says that the competition is not published", async () => {
+    mocks.getPublicDetail.mockResolvedValue(null);
+
+    const panel = panelOf(await renderPage(), "pendaftaran");
+
+    expect(panel).toContain(
+      "This competition is no longer published, so the registration cannot be changed from here.",
+    );
+  });
+
+  it("points to the newer registration", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "cancelled" });
+    mocks.held.registrationId = "reg-2";
+
+    const panel = panelOf(await renderPage(), "pendaftaran");
+
+    expect(panel).toContain(
+      "This registration has been canceled, and you have registered for this competition again.",
+    );
+    expect(panel).toContain("Open the active registration");
+    expect(panel).toContain('href="/candidate-dashboard/registrations/reg-2"');
+  });
+
+  it("titles the group card", async () => {
+    mocks.getGroupLinks.mockResolvedValue([{ url: "https://t.me/Pengumuman", description: null }]);
+
+    expect(panelOf(await renderPage(), "pendaftaran")).toContain("Participant group");
+  });
+
+  it("says that the organizer removed the participant, with the reason as typed", async () => {
+    mocks.getView.mockResolvedValue({ ...viewOf(false), registrationStatus: "cancelled" });
+    mocks.findOpenRemovalReason.mockResolvedValue("Karya bukan buatan sendiri");
+
+    const html = await renderPage();
+
+    expect(noticesOfTone(html, "warning").join(" ")).toContain(
+      "You were removed from this competition by the organizer. Reason: Karya bukan buatan sendiri",
+    );
+  });
+
+  it("says that the competition is under review", async () => {
+    mocks.getView.mockResolvedValue(viewOf(true));
+
+    const warnings = noticesOfTone(await renderPage(), "warning").join(" ");
+
+    expect(warnings).toContain("Under review");
+    expect(warnings).toContain(
+      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+    );
+  });
+
+  it("hands the Submission card the sentence of a closed window", async () => {
+    mocks.getView.mockResolvedValue(
+      viewOf(false, {
+        eventStartAt: new Date("2026-11-02T10:00:00.000Z"),
+        submissionClosesAt: new Date("2026-11-20T16:30:00.000Z"),
+      }),
+    );
+
+    const html = await renderPage();
+
+    expect(html).toContain("MESSAGE:Submissions closed on 20 November 2026 at 23:30.");
+  });
+
+  it("hands its language to the header and to the registration cards", async () => {
+    const html = await renderPage();
+
+    expect(handedLanguagesOf(html)).toEqual(["en", "en", "en", "en"]);
+  });
+});
+
+describe("the language the registration-detail page hands on an Indonesian page", () => {
+  it("is Indonesian for the header and for the registration cards", async () => {
+    mocks.getView.mockResolvedValue(viewOf(false));
+    mocks.loadPayment.mockResolvedValue(null);
+
+    const html = await renderPage();
+
+    expect(handedLanguagesOf(html)).toEqual(["id", "id", "id", "id"]);
   });
 });
