@@ -1,7 +1,7 @@
 // How a payment's state is NAMED and TONED for a candidate.
 //
-// Client-safe: the only imports are types, erased at compile time, and a pure constant, so this is
-// importable from a client component without pulling the database layer into the bundle.
+// Client-safe: the only imports are types, erased at compile time, and pure constants and words, so
+// this is importable from a client component without pulling the database layer into the bundle.
 //
 // The display state is NOT the folded payment status, and collapsing the two would lose the
 // distinction the whole manual lane is built around. `foldPaymentEvents` answers "what does the
@@ -13,6 +13,8 @@
 
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_PAYMENT_WORDS } from "@/lib/language/words/candidate-payment-words";
 import type { PaymentDerivedStatus } from "@/lib/finance/payment-state";
 import type { StatusBadgeTone } from "@/lib/ui/status-badge-tone";
 
@@ -61,19 +63,12 @@ export const derivePaymentDisplayStatus = (payment: {
   }
 };
 
-// Single-word values capitalized, multi-word sentence case, per the form and control standards.
-export const PAYMENT_STATUS_LABELS: Record<PaymentDisplayStatus, string> = {
-  awaiting_transfer: "Menunggu pembayaran",
-  awaiting_review: "Menunggu verifikasi",
-  rejected_resubmittable: "Perlu bukti baru",
-  rejected_final: "Ditolak",
-  paid: "Lunas",
-  expired: "Kedaluwarsa",
-  refunded: "Dikembalikan",
-};
+export const paymentStatusLabelsOf = (
+  language: AppLanguage,
+): Record<PaymentDisplayStatus, string> => wordsIn(CANDIDATE_PAYMENT_WORDS, language).statuses;
 
 // What the LEDGER says about the money, named for an operator rather than for a payer. Deliberately
-// not `PAYMENT_STATUS_LABELS`: that map answers "what do I have to do next", which is a question a
+// not `paymentStatusLabelsOf`: that map answers "what do I have to do next", which is a question a
 // payer has and a finance_ops reader does not. `expired` and `refunded` carry the same words here,
 // because those two names mean the same thing to either reader; the others do not,
 // `awaiting_transfer` and `pending` being the clearest case.
