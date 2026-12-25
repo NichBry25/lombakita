@@ -544,6 +544,13 @@ const deflatedEntry = (name: string, content: string): ZipEntry => {
 
 describe("the forms of a .docx zip", () => {
   const PARAGRAPHS = ["PENDIDIKAN", LONG_LINE];
+
+  it("gives no text for a stored document that declares 4 KB and holds more than 5 MB", async () => {
+    const data = strToU8(documentXml(PARAGRAPHS) + " ".repeat(6 * 1024 * 1024));
+    const stored = { name: "word/document.xml", data, declaredBytes: 4 * 1024, method: 0 };
+
+    expect(await extractDocumentText(buildZip([stored]), USER_ID)).toBe("");
+  });
   const DOCUMENT_TEXT = PARAGRAPHS.join("\n");
   const contentTypes = deflatedEntry("[Content_Types].xml", "<Types/>");
   const document = deflatedEntry("word/document.xml", documentXml(PARAGRAPHS));
