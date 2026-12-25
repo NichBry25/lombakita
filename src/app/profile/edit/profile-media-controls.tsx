@@ -12,6 +12,9 @@ import {
   UploadProgressBar,
 } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { PROFILE_FILE_WORDS } from "@/lib/language/words/profile-file-words";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
 import { useUploadProgress } from "@/lib/media/upload-progress";
@@ -22,22 +25,10 @@ import {
 } from "@/server/user-profile/profile-files-core";
 import type { OwnerResume } from "@/server/user-profile/profile-collections-core";
 import { CvReadingPanel } from "./cv-reading-panel";
-import {
-  ownerFetch,
-  PROFILE_FILE_REMOVE_FALLBACK,
-  RESUME_VISIBILITY_FALLBACK,
-  uploadProfileFile,
-} from "./profile-file-upload";
+import { ownerFetch, uploadProfileFile } from "./profile-file-upload";
 
 const PROFILE_UPLOAD_BASE = "/api/v1/users/me/profile";
 const RESUME_ACCEPT = `${RESUME_PDF_MIME_TYPE},${RESUME_DOCX_MIME_TYPE},.pdf,.docx`;
-
-export const AVATAR_HINT = "JPG, PNG, atau WebP · maks 5 MB";
-export const BANNER_HINT = `JPG, PNG, atau WebP · maks 8 MB · dipotong ke ${BANNER_FRAME.outputWidth}×${BANNER_FRAME.outputHeight}`;
-const RESUME_OVERWRITE_NOTE =
-  "Membaca CV mengganti bagian profil yang ditemukan di dalamnya: pendidikan, pengalaman, keahlian, sertifikasi, ringkasan diri, dan tautan. Unggah CV lebih dulu, lalu sunting profil Anda.";
-const RESUME_PRIVACY_NOTE =
-  "CV akan tampil publik di profil Anda. Hapus nomor telepon dan alamat jika tidak ingin terlihat.";
 
 type ResumeAction = "upload" | "remove" | "visibility";
 
@@ -56,6 +47,7 @@ export function AvatarUpload({
   expectedUserId: string;
   currentUrl: string | null;
 }) {
+  const { media: words } = useWords(PROFILE_FILE_WORDS);
   return (
     <div className="pf-media pf-media-photo">
       <CroppedImageUpload
@@ -67,13 +59,13 @@ export function AvatarUpload({
           shape: "blob",
           rules: PROFILE_FILE_RULES.avatar,
           basePath: `${PROFILE_UPLOAD_BASE}/uploads/avatar`,
-          modalTitle: "Sesuaikan foto profil",
-          saveLabel: "Simpan",
-          uploadLabel: "Ganti foto",
-          removeLabel: "Hapus foto profil",
-          uploadedMessage: "Foto profil diperbarui.",
-          removedMessage: "Foto profil dihapus.",
-          hint: AVATAR_HINT,
+          modalTitle: words.avatarCropTitle,
+          saveLabel: words.saveButton,
+          uploadLabel: words.avatarChangeButton,
+          removeLabel: words.avatarRemoveName,
+          uploadedMessage: words.avatarUploaded,
+          removedMessage: words.avatarRemoved,
+          hint: words.avatarHint,
         }}
         preview={
           <span className="pf-media-avatar">
@@ -99,6 +91,7 @@ export function BannerUpload({
   expectedUserId: string;
   currentUrl: string | null;
 }) {
+  const { media: words } = useWords(PROFILE_FILE_WORDS);
   return (
     <div className="pf-media pf-media-cover">
       <CroppedImageUpload
@@ -110,13 +103,13 @@ export function BannerUpload({
           shape: "rect",
           rules: PROFILE_FILE_RULES.banner,
           basePath: `${PROFILE_UPLOAD_BASE}/uploads/banner`,
-          modalTitle: "Sesuaikan sampul profil",
-          saveLabel: "Simpan",
-          uploadLabel: "Ganti sampul",
-          removeLabel: "Hapus sampul profil",
-          uploadedMessage: "Sampul profil diperbarui.",
-          removedMessage: "Sampul profil dihapus.",
-          hint: BANNER_HINT,
+          modalTitle: words.bannerCropTitle,
+          saveLabel: words.saveButton,
+          uploadLabel: words.bannerChangeButton,
+          removeLabel: words.bannerRemoveName,
+          uploadedMessage: words.bannerUploaded,
+          removedMessage: words.bannerRemoved,
+          hint: words.bannerHint(BANNER_FRAME),
         }}
         preview={
           <span className="pf-media-banner">
@@ -145,6 +138,9 @@ export function ResumeSection({
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const fileWords = useWords(PROFILE_FILE_WORDS);
+  const words = fileWords.resume;
   const inputRef = useRef<HTMLInputElement>(null);
   const [runningAction, setRunningAction] = useState<ResumeAction | null>(null);
   const uploadProgress = useUploadProgress();
@@ -166,9 +162,10 @@ export function ResumeSection({
         { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
         file,
         uploadProgress,
+        language,
       );
       if (!result.ok) return result;
-      addToast({ type: "success", message: "Resume diunggah." });
+      addToast({ type: "success", message: words.uploaded });
       setReadingCount((count) => count + 1);
       setIsReadingOpen(true);
       refresh();
@@ -187,18 +184,16 @@ export function ResumeSection({
   // The stored resume is gone once the new one is saved, so replacing it asks first.
   const confirmReplacingResume = (current: OwnerResume, file: File) => {
     openModal({
-      title: "Ganti resume?",
+      title: words.replaceTitle,
       body: (
         <div className="stack-sm">
-          <p>
-            {current.fileName} akan diganti dengan {file.name}. Resume lama tidak bisa dikembalikan.
-          </p>
+          <p>{words.replaceBody(current.fileName, file.name)}</p>
           <UploadProgressBar progress={uploadProgress} />
         </div>
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Ganti", variant: "primary", onClick: () => uploadResume(file) },
+        { label: words.cancelButton },
+        { label: words.replaceButton, variant: "primary", onClick: () => uploadResume(file) },
       ],
     });
   };
@@ -219,14 +214,15 @@ export function ResumeSection({
       expectedUserId,
       "/uploads/resume",
       { method: "DELETE" },
-      PROFILE_FILE_REMOVE_FALLBACK,
+      fileWords.removeFailed,
+      language,
     );
     setRunningAction(null);
     if (!result.ok) {
       addToast({ type: "error", message: result.message });
       return;
     }
-    addToast({ type: "success", message: "Resume dihapus." });
+    addToast({ type: "success", message: words.removed });
     refresh();
   };
 
@@ -240,7 +236,8 @@ export function ResumeSection({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isPublic }),
       },
-      RESUME_VISIBILITY_FALLBACK,
+      fileWords.visibilityFailed,
+      language,
     );
     setRunningAction(null);
     if (!result.ok) {
@@ -254,12 +251,8 @@ export function ResumeSection({
     <section className="page-card">
       <div className="page-card-head">
         <h2 className="heading-with-hint">
-          Resume
-          <InfoHint
-            text={RESUME_OVERWRITE_NOTE}
-            label="Peringatan tentang membaca CV"
-            tone="warning"
-          />
+          {words.heading}
+          <InfoHint text={words.overwriteNote} label={words.overwriteHintName} tone="warning" />
         </h2>
       </div>
 
@@ -284,7 +277,7 @@ export function ResumeSection({
                     rel="noopener noreferrer"
                   >
                     <Icon name="eye" size="sm" aria-hidden="true" />
-                    <span>Lihat</span>
+                    <span>{words.viewLink}</span>
                   </a>
                 ) : null}
                 <span className="record-meta">{formatBytes(resume.sizeBytes)}</span>
@@ -300,11 +293,11 @@ export function ResumeSection({
                 onClick={() => inputRef.current?.click()}
                 leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
               >
-                Resume
+                {words.pickButton}
               </Button>
               <IconButton
                 icon="trash"
-                label="Hapus resume"
+                label={words.removeName}
                 variant="outline"
                 loading={runningAction === "remove"}
                 disabled={isBusy && runningAction !== "remove"}
@@ -319,9 +312,9 @@ export function ResumeSection({
               disabled={isBusy}
               onChange={(e) => onToggleVisibility(e.target.checked)}
             >
-              Tampilkan resume di profil publik
+              {words.publicCheckbox}
             </CheckboxField>
-            <InfoHint text={RESUME_PRIVACY_NOTE} label="Info tentang resume publik" />
+            <InfoHint text={words.privacyNote} label={words.privacyHintName} />
           </div>
         </>
       ) : (
@@ -335,10 +328,10 @@ export function ResumeSection({
             onClick={() => inputRef.current?.click()}
             leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
           >
-            Resume
+            {words.pickButton}
           </Button>
           <UploadProgressBar progress={uploadProgress} />
-          <p className="pf-media-hint">PDF atau .docx · maks 10 MB</p>
+          <p className="pf-media-hint">{words.fileRule}</p>
         </div>
       )}
 

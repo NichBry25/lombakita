@@ -72,7 +72,7 @@ function DateCell({ row, now }: { row: DashboardLombaRow; now: Date }) {
     <span className="registration-table-stack">
       <LocalDate value={row.nextDate} format="shortDate" />
       <span className="registration-table-countdown" data-near={isNearDeadline(days) || undefined}>
-        {countdownLabelOf(days)}
+        {countdownLabelOf(days, "id")}
       </span>
     </span>
   );
@@ -106,7 +106,7 @@ const tableRowOf = (row: DashboardLombaRow, now: Date): TableRowData => ({
     date: <DateCell row={row} now={now} />,
     participants: <span className="data-text">{row.participantCount.toLocaleString("id-ID")}</span>,
     activity: row.activity === null ? null : <ActivityCell row={row} />,
-    manage: (
+    open: (
       <IconButtonLink
         href={row.manageHref}
         icon="chevron-right"
@@ -153,7 +153,7 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
     },
     { key: "participants", header: "Peserta" },
     { key: "activity", header: "Aktivitas terkini" },
-    { key: "manage", header: "Buka", kind: "control", hideHeader: true },
+    { key: "open", header: "Buka", kind: "control", hideHeader: true },
   ];
 
   const footer = (

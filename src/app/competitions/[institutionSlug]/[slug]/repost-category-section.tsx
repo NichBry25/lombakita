@@ -20,11 +20,7 @@ import { PrizeList } from "./prize-list";
 import { formatTeamSizeText } from "./team-size-utils";
 import { WinnerTeamMembers } from "./winner-team-members";
 
-export const NOT_STATED_TEXT = COMPETITION_PAGE_WORDS.id.notStated;
-
 export type CategoryKind = "repost" | "hosted";
-
-export const FEE_BASIS_TEXT = COMPETITION_PAGE_WORDS.id.feeBasis;
 
 // A calendar day such as a fee wave end or the day a source was read. It is shown as that day in
 // WIB for every reader, where LocalDate would move it with the reader's time zone.

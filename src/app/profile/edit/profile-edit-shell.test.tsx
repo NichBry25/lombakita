@@ -10,8 +10,6 @@ const { refresh, push } = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() })
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 vi.mock("./profile-collections-editor", () => ({ ProfileCollectionsEditor: () => null }));
 vi.mock("./profile-media-controls", () => ({
-  AVATAR_HINT: "Foto profil",
-  BANNER_HINT: "Sampul profil",
   AvatarUpload: () => null,
   BannerUpload: () => null,
   ResumeSection: () => null,

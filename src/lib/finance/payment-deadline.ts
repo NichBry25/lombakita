@@ -15,6 +15,9 @@
 // Client-safe: pure, no server-only imports, no I/O. `now` is a parameter so the same function
 // serves a render and a test.
 
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_PAYMENT_WORDS } from "@/lib/language/words/candidate-payment-words";
 import { DEADLINE_URGENT_WITHIN_MS } from "@/lib/ui/status-badge-tone";
 
 const MINUTE_MS = 60 * 1000;
@@ -79,9 +82,10 @@ export const describePaymentDeadline = (
  * Rounded DOWN, always. "2 hari lagi" on something with 2 days and 23 hours left is safe; rounding
  * that up to 3 days would promise time the candidate does not have.
  */
-export const formatTimeRemaining = (remainingMs: number): string => {
-  if (remainingMs >= DAY_MS) return `${Math.floor(remainingMs / DAY_MS)} hari lagi`;
-  if (remainingMs >= HOUR_MS) return `${Math.floor(remainingMs / HOUR_MS)} jam lagi`;
-  if (remainingMs >= MINUTE_MS) return `${Math.floor(remainingMs / MINUTE_MS)} menit lagi`;
-  return "kurang dari semenit lagi";
+export const formatTimeRemaining = (remainingMs: number, language: AppLanguage): string => {
+  const { timeLeft } = wordsIn(CANDIDATE_PAYMENT_WORDS, language);
+  if (remainingMs >= DAY_MS) return timeLeft.days(Math.floor(remainingMs / DAY_MS));
+  if (remainingMs >= HOUR_MS) return timeLeft.hours(Math.floor(remainingMs / HOUR_MS));
+  if (remainingMs >= MINUTE_MS) return timeLeft.minutes(Math.floor(remainingMs / MINUTE_MS));
+  return timeLeft.underAMinute;
 };

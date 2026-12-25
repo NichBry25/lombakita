@@ -1,4 +1,7 @@
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { IMAGE_UPLOAD_WORDS } from "@/lib/language/words/image-upload-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import type { UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -16,25 +19,14 @@ export type UploadRules = { maxBytes: number; mimeTypes: readonly string[] };
 
 export type UploadOutcome = { ok: true } | { ok: false; message: string };
 
-const TYPE_NOT_ALLOWED = "Tipe berkas tidak didukung.";
-const TOO_LARGE = "Ukuran berkas melebihi batas.";
-export const UPLOAD_FALLBACK = "Gagal mengunggah gambar. Coba lagi.";
-const DELETE_FALLBACK = "Gagal menghapus gambar. Coba lagi.";
-
-const MESSAGES: Partial<Record<string, string>> = {
-  profile_file_type_not_allowed: TYPE_NOT_ALLOWED,
-  profile_file_too_large: TOO_LARGE,
-  profile_file_invalid_key: "Unggahan tidak cocok dengan akun ini. Unggah ulang berkas Anda.",
-  profile_file_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  institution_profile_invalid_value: "Berkas tidak valid.",
-  institution_profile_storage_unavailable:
-    "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  forbidden: "Hanya pemilik institusi yang dapat mengubah gambar institusi.",
-  rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
+const messageFor = (
+  data: { error?: { code?: string } },
+  fallback: string,
+  language: AppLanguage,
+): string => {
+  const { refusals } = wordsIn(IMAGE_UPLOAD_WORDS, language);
+  return errorMessageFor(data.error?.code, refusals, fallback);
 };
-
-const messageFor = (data: { error?: { code?: string } }, fallback: string): string =>
-  errorMessageFor(data.error?.code, MESSAGES, fallback);
 
 const readJson = async (
   res: Response,
@@ -48,9 +40,14 @@ const readJson = async (
 
 // Client-side pre-check so an oversize/wrong-type file fails fast without a wasted round-trip. The
 // server re-validates regardless (this is convenience, not the security boundary).
-const localValidationError = (rules: UploadRules, file: File): string | null => {
-  if (!rules.mimeTypes.includes(file.type)) return TYPE_NOT_ALLOWED;
-  if (file.size > rules.maxBytes) return TOO_LARGE;
+const localValidationError = (
+  rules: UploadRules,
+  file: File,
+  language: AppLanguage,
+): string | null => {
+  const { refusals } = wordsIn(IMAGE_UPLOAD_WORDS, language);
+  if (!rules.mimeTypes.includes(file.type)) return refusals.profile_file_type_not_allowed;
+  if (file.size > rules.maxBytes) return refusals.profile_file_too_large;
   return null;
 };
 
@@ -60,8 +57,10 @@ export async function uploadCroppedImage(
   rules: UploadRules,
   file: File,
   progress: UploadProgress,
+  language: AppLanguage,
 ): Promise<UploadOutcome> {
-  const localError = localValidationError(rules, file);
+  const words = wordsIn(IMAGE_UPLOAD_WORDS, language);
+  const localError = localValidationError(rules, file, language);
   if (localError) return { ok: false, message: localError };
 
   const urlRes = await sessionFetch(expectedUserId, `${basePath}/upload-url`, {
@@ -69,13 +68,15 @@ export async function uploadCroppedImage(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ fileName: file.name, mimeType: file.type }),
   }).catch(() => null);
-  if (!urlRes) return { ok: false, message: "Gagal terhubung ke server." };
+  if (!urlRes) return { ok: false, message: words.connectionFailed };
   const urlData = await readJson(urlRes);
-  if (!urlRes.ok) return { ok: false, message: messageFor(urlData, UPLOAD_FALLBACK) };
+  if (!urlRes.ok) {
+    return { ok: false, message: messageFor(urlData, words.uploadFailed, language) };
+  }
 
   const uploadUrl = urlData.uploadUrl as string | undefined;
   const fileKey = urlData.fileKey as string | undefined;
-  if (!uploadUrl || !fileKey) return { ok: false, message: "Respons unggahan tidak valid." };
+  if (!uploadUrl || !fileKey) return { ok: false, message: words.invalidUploadAnswer };
 
   const putRes = await sendFileToStorage({
     uploadUrl,
@@ -84,7 +85,7 @@ export async function uploadCroppedImage(
     progress,
   }).catch(() => null);
   if (!putRes || !putRes.ok) {
-    return { ok: false, message: "Gagal mengunggah berkas ke penyimpanan." };
+    return { ok: false, message: words.storageUploadFailed };
   }
 
   const recordRes = await sessionFetch(expectedUserId, basePath, {
@@ -97,9 +98,10 @@ export async function uploadCroppedImage(
       mimeType: file.type,
     }),
   }).catch(() => null);
-  if (!recordRes) return { ok: false, message: "Gagal terhubung ke server." };
+  if (!recordRes) return { ok: false, message: words.connectionFailed };
   if (!recordRes.ok) {
-    return { ok: false, message: messageFor(await readJson(recordRes), UPLOAD_FALLBACK) };
+    const recordData = await readJson(recordRes);
+    return { ok: false, message: messageFor(recordData, words.uploadFailed, language) };
   }
 
   return { ok: true };
@@ -108,9 +110,13 @@ export async function uploadCroppedImage(
 export async function deleteUploadedImage(
   expectedUserId: string,
   basePath: string,
+  language: AppLanguage,
 ): Promise<UploadOutcome> {
+  const words = wordsIn(IMAGE_UPLOAD_WORDS, language);
   const res = await sessionFetch(expectedUserId, basePath, { method: "DELETE" }).catch(() => null);
-  if (!res) return { ok: false, message: "Gagal terhubung ke server." };
-  if (!res.ok) return { ok: false, message: messageFor(await readJson(res), DELETE_FALLBACK) };
+  if (!res) return { ok: false, message: words.connectionFailed };
+  if (!res.ok) {
+    return { ok: false, message: messageFor(await readJson(res), words.deleteFailed, language) };
+  }
   return { ok: true };
 }
