@@ -4,58 +4,60 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, CheckboxField, Panel, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PROFILE_FILE_WORDS } from "@/lib/language/words/profile-file-words";
 import type { CvProposal } from "@/server/user-profile/cv-reader-core";
 import { PLATFORM_LABELS } from "./profile-collections-editor";
-import { CV_IMPORT_FALLBACK, ownerFetch, readStoredResume } from "./profile-file-upload";
+import { ownerFetch, readStoredResume } from "./profile-file-upload";
 
 type SectionKey = keyof CvProposal;
 
 type SectionView = { key: SectionKey; label: string; lines: string[] };
 
-const NOTHING_FOUND_MESSAGE = "CV ini tidak bisa dibaca otomatis. Isi profil secara manual.";
-const IMPORTED_MESSAGE = "Profil diperbarui dari CV.";
-const KEPT_CERTIFICATE_FILES_SENTENCE = "Sertifikasi yang sudah memiliki berkas tetap disimpan.";
-
 const joinParts = (...parts: Array<string | null>): string =>
   parts.filter((part): part is string => Boolean(part)).join(" · ");
 
-const sectionViewsOf = (proposal: CvProposal): SectionView[] => {
+const sectionViewsOf = (proposal: CvProposal, language: AppLanguage): SectionView[] => {
+  const words = wordsIn(PROFILE_FILE_WORDS, language).cvReading;
   const views: SectionView[] = [];
   if (proposal.bio) {
-    views.push({ key: "bio", label: "Ringkasan diri", lines: [proposal.bio] });
+    views.push({ key: "bio", label: words.bioSection, lines: [proposal.bio] });
   }
   if (proposal.experiences) {
     views.push({
       key: "experiences",
-      label: `Pengalaman (${proposal.experiences.length})`,
+      label: words.experiencesSection(proposal.experiences.length),
       lines: proposal.experiences.map((item) => joinParts(item.title, item.organizationName)),
     });
   }
   if (proposal.educations) {
     views.push({
       key: "educations",
-      label: `Pendidikan (${proposal.educations.length})`,
+      label: words.educationsSection(proposal.educations.length),
       lines: proposal.educations.map((item) => joinParts(item.school, item.degree)),
     });
   }
   if (proposal.skills) {
     views.push({
       key: "skills",
-      label: `Keahlian (${proposal.skills.length})`,
+      label: words.skillsSection(proposal.skills.length),
       lines: [proposal.skills.map((item) => item.name).join(", ")],
     });
   }
   if (proposal.certifications) {
     views.push({
       key: "certifications",
-      label: `Sertifikasi (${proposal.certifications.length})`,
+      label: words.certificationsSection(proposal.certifications.length),
       lines: proposal.certifications.map((item) => joinParts(item.name, item.issuer)),
     });
   }
   if (proposal.socialLinks) {
     views.push({
       key: "socialLinks",
-      label: `Tautan (${proposal.socialLinks.length})`,
+      label: words.socialLinksSection(proposal.socialLinks.length),
       lines: proposal.socialLinks.map((item) =>
         joinParts(PLATFORM_LABELS[item.platform], item.url),
       ),
@@ -89,6 +91,9 @@ type Props = {
 export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const fileWords = useWords(PROFILE_FILE_WORDS);
+  const words = fileWords.cvReading;
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const hasStartedReading = useRef(false);
@@ -102,15 +107,15 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
     hasStartedReading.current = true;
 
     const readResume = async () => {
-      const result = await readStoredResume(expectedUserId);
+      const result = await readStoredResume(expectedUserId, language);
       if (!result.ok) {
         addToast({ type: "error", message: result.message });
         onFinished();
         return;
       }
-      const found = sectionViewsOf(result.proposal);
+      const found = sectionViewsOf(result.proposal, language);
       if (found.length === 0) {
-        addToast({ type: "info", message: NOTHING_FOUND_MESSAGE });
+        addToast({ type: "info", message: words.nothingFound });
         onFinished();
         return;
       }
@@ -118,7 +123,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
       setProposal(result.proposal);
     };
     void readResume();
-  }, [expectedUserId, addToast, onFinished]);
+  }, [expectedUserId, addToast, onFinished, language, words]);
 
   const hasProposal = proposal !== null;
   useEffect(() => {
@@ -129,12 +134,12 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
     return (
       <p className="cv-reading-pending" role="status">
         <Spinner size="sm" />
-        Membaca CV...
+        {words.pending}
       </p>
     );
   }
 
-  const views = sectionViewsOf(proposal);
+  const views = sectionViewsOf(proposal, language);
   const nothingChecked = views.every((view) => !checked[view.key]);
   const listsCertifications = views.some((view) => view.key === "certifications");
 
@@ -149,14 +154,15 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(sections),
       },
-      CV_IMPORT_FALLBACK,
+      fileWords.cvImportFailed,
+      language,
     );
     setSaving(false);
     if (!result.ok) {
       addToast({ type: "error", message: result.message });
       return;
     }
-    addToast({ type: "success", message: IMPORTED_MESSAGE });
+    addToast({ type: "success", message: words.imported });
     onImported(sections.bio);
     router.refresh();
     onFinished();
@@ -165,11 +171,11 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
   return (
     <Panel className="cv-reading" role="region" aria-labelledby={headingId}>
       <h3 id={headingId} ref={headingRef} tabIndex={-1}>
-        CV
+        {words.heading}
       </h3>
       <p className="pf-entry-sub">
-        Bagian di bawah ini akan menggantikan isi profil Anda. Hapus centang pada bagian yang tidak
-        ingin diganti.{listsCertifications ? ` ${KEPT_CERTIFICATE_FILES_SENTENCE}` : null}
+        {words.intro}
+        {listsCertifications ? ` ${words.keptCertificateFiles}` : null}
       </p>
       {views.map((view) => (
         <CvReadingSection
@@ -182,7 +188,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
       ))}
       <div className="pf-editor-form-actions cv-reading-actions">
         <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onFinished}>
-          Abaikan
+          {words.dismissButton}
         </Button>
         <Button
           type="button"
@@ -193,12 +199,12 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
           onClick={save}
           aria-describedby={nothingChecked ? `${headingId}-hint` : undefined}
         >
-          Simpan
+          {words.saveButton}
         </Button>
       </div>
       {nothingChecked ? (
         <p className="pf-media-hint" id={`${headingId}-hint`}>
-          Centang setidaknya satu bagian untuk menyimpan.
+          {words.nothingChecked}
         </p>
       ) : null}
     </Panel>

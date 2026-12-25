@@ -2,6 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MotifTile } from "@/components/brand/motif-tile";
+import { LanguageProvider } from "@/components/language/language-context";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const { redirect, getCurrentSession, getOwnerProfile, getCandidateProfile, shellProps } =
   vi.hoisted(() => ({
@@ -134,5 +138,39 @@ describe("the profile edit page for a signed-out visitor", () => {
     );
     expect(getOwnerProfile).not.toHaveBeenCalled();
     expect(getCandidateProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("the profile edit page in English", () => {
+  const headerIn = async (language: AppLanguage): Promise<string> => {
+    signIn("candidate", ["candidate"]);
+    getCandidateProfile.mockResolvedValue(null);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    const html = renderToStaticMarkup(
+      <LanguageProvider language={language}>{await ProfileEditPage()}</LanguageProvider>,
+    );
+    return html.slice(html.indexOf('<header class="tile-header">'), html.indexOf("</header>"));
+  };
+
+  const tileOf = (header: string): string => header.slice(0, header.indexOf("<h1>"));
+
+  it("has the English title and the line under it", async () => {
+    const header = await headerIn("en");
+
+    expect(header).toContain("<h1>Edit profile</h1>");
+    expect(header).toContain(
+      ">Update your public identity and the details of your roles. A locked field needs the verification of its role.<",
+    );
+  });
+
+  it("draws the tile picture from the same text in both languages", async () => {
+    const englishTile = tileOf(await headerIn("en"));
+    const indonesianTile = tileOf(await headerIn("id"));
+    const tileOfIndonesianTitle = renderToStaticMarkup(<MotifTile seedText="Edit profil" />);
+    const tileOfEnglishTitle = renderToStaticMarkup(<MotifTile seedText="Edit profile" />);
+
+    expect(tileOfEnglishTitle).not.toBe(tileOfIndonesianTitle);
+    expect(englishTile).toContain(tileOfIndonesianTitle);
+    expect(englishTile).toBe(indonesianTile);
   });
 });

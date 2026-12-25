@@ -2,8 +2,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createUploadProgress } from "@/lib/media/upload-progress";
-import { stubStorageUploads } from "@/test/fake-storage-upload";
-import { uploadProfileFile } from "./profile-file-upload";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { answerStorageUploadsWithFetch, stubStorageUploads } from "@/test/fake-storage-upload";
+import { ownerFetch, readStoredResume, uploadProfileFile } from "./profile-file-upload";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -28,6 +29,7 @@ const startUploadingAResume = async () => {
     { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
     file,
     progress,
+    "id",
   );
   await vi.waitFor(() => expect(uploads).toHaveLength(1));
   return { upload: uploads[0]!, progress, outcome, fetchMock };
@@ -62,4 +64,220 @@ describe("uploading a profile file", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+const jsonResponse = (status: number, body: unknown = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+// An answer of null stands for a connection that cannot be made.
+const answerInTurn = (...answers: Array<Response | null>) => {
+  const fetchMock = vi.fn();
+  for (const answer of answers) {
+    if (answer) fetchMock.mockResolvedValueOnce(answer);
+    else fetchMock.mockRejectedValueOnce(new Error("offline"));
+  }
+  vi.stubGlobal("fetch", fetchMock);
+};
+
+const granted = () =>
+  jsonResponse(200, { uploadUrl: "https://storage.example.test/put", fileKey: "resume-1" });
+
+const RESUME = new File(["0123456789"], "cv.pdf", { type: "application/pdf" });
+
+const uploadResumeIn = (language: AppLanguage, file: File = RESUME) =>
+  uploadProfileFile(
+    "user-1",
+    "resume",
+    { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
+    file,
+    createUploadProgress(),
+    language,
+  );
+
+describe("the sentence of each refusal code of a profile file, in both languages", () => {
+  it.each([
+    [
+      "profile_resume_doc_unsupported",
+      "Simpan ulang sebagai .docx atau PDF.",
+      "Save it again as .docx or PDF.",
+    ],
+    [
+      "profile_resume_signature_mismatch",
+      "Berkas CV tidak sesuai dengan jenisnya.",
+      "The CV file does not match its type.",
+    ],
+    [
+      "profile_resume_not_found",
+      "CV tidak ditemukan. Unggah ulang CV Anda.",
+      "The CV was not found. Upload your CV again.",
+    ],
+    [
+      "profile_file_type_not_allowed",
+      "Tipe berkas tidak didukung.",
+      "This file type is not supported.",
+    ],
+    [
+      "profile_file_too_large",
+      "Ukuran berkas melebihi batas.",
+      "The file is larger than the limit.",
+    ],
+    [
+      "profile_file_unavailable",
+      "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+      "File uploads are not available right now. Try again later.",
+    ],
+    [
+      "profile_file_invalid_key",
+      "Unggahan tidak cocok dengan akun ini. Unggah ulang berkas Anda.",
+      "The upload does not match this account. Upload your file again.",
+    ],
+    [
+      "profile_file_not_found",
+      "Sertifikat ini sudah tidak ada. Muat ulang halaman.",
+      "This certificate no longer exists. Reload the page.",
+    ],
+    [
+      "profile_collection_limit_reached",
+      "Satu bagian paling banyak berisi 50 entri.",
+      "One section holds 50 entries at most.",
+    ],
+    [
+      "rate_limited",
+      "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
+      "Too many upload requests. Try again in a few minutes.",
+    ],
+  ])("says the sentence of %s", async (code, indonesian, english) => {
+    for (const [language, message] of [
+      ["id", indonesian],
+      ["en", english],
+    ] as const) {
+      answerInTurn(jsonResponse(409, { error: { code } }));
+
+      const outcome = await ownerFetch("user-1", "/uploads/resume", {}, "fallback", language);
+
+      expect(outcome).toEqual({ ok: false, message });
+    }
+  });
+});
+
+describe("a failure of a profile file that has no code, in both languages", () => {
+  it.each([
+    [
+      "no connection for the address",
+      [null],
+      "Gagal terhubung ke server.",
+      "Could not reach the server.",
+    ],
+    [
+      "a refused address",
+      [500],
+      "Gagal mengunggah berkas. Coba lagi.",
+      "Could not upload the file. Try again.",
+    ],
+    [
+      "an answer without an address",
+      [200],
+      "Respons unggahan tidak valid.",
+      "The answer to the upload is not valid.",
+    ],
+  ])("names %s", async (_case, statuses, indonesian, english) => {
+    for (const [language, message] of [
+      ["id", indonesian],
+      ["en", english],
+    ] as const) {
+      answerInTurn(...statuses.map((status) => (status ? jsonResponse(status) : null)));
+
+      expect(await uploadResumeIn(language)).toEqual({ ok: false, message });
+    }
+  });
+
+  it.each([
+    [
+      "storage that refuses the bytes",
+      [403],
+      "Gagal mengunggah berkas ke penyimpanan.",
+      "Could not upload the file to storage.",
+    ],
+    [
+      "no connection for the record",
+      [200, null],
+      "Gagal terhubung ke server.",
+      "Could not reach the server.",
+    ],
+    [
+      "a refused record",
+      [200, 500],
+      "Gagal mengunggah berkas. Coba lagi.",
+      "Could not upload the file. Try again.",
+    ],
+  ])("names %s", async (_case, statuses, indonesian, english) => {
+    for (const [language, message] of [
+      ["id", indonesian],
+      ["en", english],
+    ] as const) {
+      answerInTurn(granted(), ...statuses.map((status) => (status ? jsonResponse(status) : null)));
+      answerStorageUploadsWithFetch();
+
+      expect(await uploadResumeIn(language)).toEqual({ ok: false, message });
+    }
+  });
+
+  it.each([
+    [
+      "a .doc file",
+      new File(["x"], "cv.doc", { type: "application/msword" }),
+      "Simpan ulang sebagai .docx atau PDF.",
+      "Save it again as .docx or PDF.",
+    ],
+    [
+      "a file of another type",
+      new File(["x"], "cv.txt", { type: "text/plain" }),
+      "Tipe berkas tidak didukung.",
+      "This file type is not supported.",
+    ],
+    [
+      "a file over the limit",
+      new File([new Uint8Array(10 * 1024 * 1024 + 1)], "cv.pdf", { type: "application/pdf" }),
+      "Ukuran berkas melebihi batas.",
+      "The file is larger than the limit.",
+    ],
+  ])("refuses %s before any request", async (_case, file, indonesian, english) => {
+    answerInTurn();
+
+    expect(await uploadResumeIn("id", file)).toEqual({ ok: false, message: indonesian });
+    expect(await uploadResumeIn("en", file)).toEqual({ ok: false, message: english });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no connection", null, "Gagal terhubung ke server.", "Could not reach the server."],
+    [
+      "a failed reading",
+      500,
+      "Gagal membaca CV. Isi profil secara manual.",
+      "Could not read the CV. Fill in your profile yourself.",
+    ],
+  ])("names %s of a CV", async (_case, status, indonesian, english) => {
+    for (const [language, message] of [
+      ["id", indonesian],
+      ["en", english],
+    ] as const) {
+      answerInTurn(status ? jsonResponse(status) : null);
+
+      expect(await readStoredResume("user-1", language)).toEqual({ ok: false, message });
+    }
+  });
+
+  it("names no connection of an owner request", async () => {
+    for (const [language, message] of [
+      ["id", "Gagal terhubung ke server."],
+      ["en", "Could not reach the server."],
+    ] as const) {
+      answerInTurn(null);
+
+      const outcome = await ownerFetch("user-1", "/uploads/resume", {}, "fallback", language);
+
+      expect(outcome).toEqual({ ok: false, message });
+    }
+  });
 });
