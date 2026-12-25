@@ -3,92 +3,19 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/user-profile/document-text-extraction");
 
 import { Unzip, UnzipInflate, type UnzipFile } from "fflate";
-import { getDocumentProxy } from "unpdf";
 import { detectFileFamily } from "@/server/storage/file-signature";
+import { MAX_TEXT_CHARACTERS, readPdfText } from "@/server/user-profile/pdf-text-reader";
 import { logger } from "@/lib/logger";
 
-const MAX_PDF_PAGES = 10;
-const PDF_READ_TIMEOUT_MS = 30_000;
 // Unpacking holds the server, and a crafted .docx within the size limits can take a minute of it.
 const DOCX_READ_TIMEOUT_MS = 1_000;
 const MAX_DOCUMENT_XML_BYTES = 5 * 1024 * 1024;
-const MAX_TEXT_CHARACTERS = 100_000;
 const MIN_NON_SPACE_CHARACTERS = 40;
 const DOCX_DOCUMENT_ENTRY = "word/document.xml";
 // The zip reader's time grows with the square of the entries it passes, so tiny ones hold the server.
 const MAX_ENTRIES_UP_TO_DOCUMENT = 10_000;
 const ZIP_PIECE_BYTES = 16 * 1024;
 const NO_TEXT = "";
-
-type PdfTextItem = { str?: string; hasEOL?: boolean };
-
-type PdfDocument = Awaited<ReturnType<typeof getDocumentProxy>>;
-
-// A read that outlives its limit and the abandoned read that later finishes both end by destroying
-// the document, so the destroy is made once per document.
-const destroyedPdfDocuments = new WeakSet<PdfDocument>();
-
-const destroyPdfDocumentOnce = async (pdf: PdfDocument): Promise<void> => {
-  if (destroyedPdfDocuments.has(pdf)) return;
-  destroyedPdfDocuments.add(pdf);
-  await pdf.loadingTask.destroy();
-};
-
-const readPdfPages = async (pdf: PdfDocument, deadline: number): Promise<string | null> => {
-  const pageCount = Math.min(pdf.numPages, MAX_PDF_PAGES);
-  const pageTexts: string[] = [];
-  for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-    if (Date.now() >= deadline) return null;
-    const page = await pdf.getPage(pageNumber);
-    const content = await page.getTextContent();
-    const items = content.items as PdfTextItem[];
-    const pageText = items
-      .filter((item) => typeof item.str === "string")
-      .map((item) => `${item.str}${item.hasEOL ? "\n" : ""}`)
-      .join("");
-    pageTexts.push(pageText);
-  }
-  return pageTexts.join("\n");
-};
-
-const readOpenedPdfText = async (
-  opening: Promise<PdfDocument>,
-  deadline: number,
-): Promise<string | null> => {
-  const pdf = await opening;
-  try {
-    return await readPdfPages(pdf, deadline);
-  } finally {
-    await destroyPdfDocumentOnce(pdf);
-  }
-};
-
-// Gives up after PDF_READ_TIMEOUT_MS with no text, so a slow server or a file pdf.js cannot finish
-// leaves the caller with no text, which each caller answers with its manual-fill message, instead
-// of a request that never answers.
-const extractPdfText = async (bytes: Uint8Array): Promise<string> => {
-  const deadline = Date.now() + PDF_READ_TIMEOUT_MS;
-  // pdf.js takes ownership of the buffer it is given, so it gets a copy.
-  const opening = getDocumentProxy(new Uint8Array(bytes));
-  const reading = readOpenedPdfText(opening, deadline);
-  // A read that lost the race keeps running. Consume its eventual rejection without awaiting it.
-  void reading.catch(() => {});
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), PDF_READ_TIMEOUT_MS);
-  });
-  try {
-    const text = await Promise.race([reading, timeout]);
-    if (text !== null) return text;
-
-    logger.warn("document.text-extraction.timed_out", {});
-    void opening.then(destroyPdfDocumentOnce, () => {});
-    return NO_TEXT;
-  } finally {
-    clearTimeout(timer);
-  }
-};
 
 const XML_ENTITY = /&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g;
 const NAMED_ENTITIES: Record<string, string> = {
@@ -203,18 +130,18 @@ const extractDocxText = (bytes: Uint8Array): string => {
 const hasEnoughText = (text: string): boolean =>
   text.replace(/\s+/g, "").length >= MIN_NON_SPACE_CHARACTERS;
 
-const extractRawText = async (bytes: Uint8Array): Promise<string> => {
+const extractRawText = async (bytes: Uint8Array, userId: string): Promise<string> => {
   const family = detectFileFamily(bytes);
-  if (family === "application/pdf") return extractPdfText(bytes);
+  if (family === "application/pdf") return readPdfText(bytes, userId);
   if (family === "application/zip") return extractDocxText(bytes);
   return NO_TEXT;
 };
 
 // Reads the text of a PDF or .docx held in memory. Never throws: a file that cannot be read, has
 // no text or holds under 40 characters of it gives the empty string.
-export const extractDocumentText = async (bytes: Uint8Array): Promise<string> => {
+export const extractDocumentText = async (bytes: Uint8Array, userId: string): Promise<string> => {
   try {
-    const rawText = await extractRawText(bytes);
+    const rawText = await extractRawText(bytes, userId);
     const text = rawText.slice(0, MAX_TEXT_CHARACTERS);
     return hasEnoughText(text) ? text : NO_TEXT;
   } catch (error) {

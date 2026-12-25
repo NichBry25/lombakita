@@ -60,7 +60,7 @@ export const readResumeProposal = async (
   const bytes = await readObjectHead(row.fileKey, PROFILE_FILE_RULES.resume.maxBytes);
   assertResumeBytesMatchMime(bytes, row.mimeType);
 
-  const text = await extractDocumentText(bytes);
+  const text = await extractDocumentText(bytes, userId);
   if (text === "") return {};
   return readCvSections(text);
 };
