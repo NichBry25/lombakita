@@ -974,7 +974,7 @@ describe.skipIf(skipWithoutDatabase)("an Email organisasi on a free provider at 
     await inRollback(async (tx) => {
       // The confirmed address is planted: the confirmation no longer sends a code to this domain.
       const hostId = await signUpHost(tx, "rina.free@gmail.com");
-      await plantOrganizationEmail(tx, hostId, "rina@gmx.fr");
+      await plantOrganizationEmail(tx, hostId, "rina.free@yahoo.fr");
       const { institutionSlug, competitionId } = await publishableDraft(tx, hostId);
       mocks.routeTransaction = tx;
       mocks.routeSession = { user: { id: hostId, role: "recruiter" } } as unknown as Session;
