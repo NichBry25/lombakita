@@ -64,9 +64,12 @@ export class SubmissionError extends Error {
 export type DocumentInput = {
   documentType: string;
   originalFileName: string;
-  fileSizeBytes: number;
+  // As the request sent it: the service refuses any value that is not a size.
+  fileSizeBytes: unknown;
   contentType: string;
 };
+
+type SizedDocument = DocumentInput & { fileSizeBytes: number };
 
 export type SubmissionWithUploadUrls = {
   submissionId: string;
@@ -361,7 +364,7 @@ const writeApprovedTick = async (
   }
 };
 
-const assertDeclaredDocumentSize = (sizeBytes: unknown): void => {
+const readDeclaredDocumentSize = (sizeBytes: unknown): number => {
   if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
     throw new SubmissionError(
       "invalid_payload",
@@ -376,18 +379,20 @@ const assertDeclaredDocumentSize = (sizeBytes: unknown): void => {
       "Documents must be at most 50 MB",
     );
   }
+  return sizeBytes;
 };
 
 // Each document must be one the institution's type requires, sent once, in an allowed file type and
 // of an allowed size.
-const assertSubmittedDocumentsAllowed = (
+const readAllowedDocuments = (
   institutionType: InstitutionType,
   documents: DocumentInput[],
-): void => {
+): SizedDocument[] => {
   const requiredTypes = getRequiredDocumentsForType(institutionType);
   const seenTypes = new Set<string>();
 
-  for (const { documentType, contentType, fileSizeBytes } of documents) {
+  return documents.map((document) => {
+    const { documentType, contentType } = document;
     if (!requiredTypes.includes(documentType)) {
       throw new SubmissionError(
         "verification_document_type_not_required",
@@ -409,9 +414,10 @@ const assertSubmittedDocumentsAllowed = (
         "Documents must be PDF, JPEG, PNG or WebP files",
       );
     }
-    assertDeclaredDocumentSize(fileSizeBytes);
+    const fileSizeBytes = readDeclaredDocumentSize(document.fileSizeBytes);
     seenTypes.add(documentType);
-  }
+    return { ...document, fileSizeBytes };
+  });
 };
 
 // Submits a document verification request for a full institution. Verification is credibility-only:
@@ -486,7 +492,7 @@ export const createVerificationSubmission = async (
     );
   }
 
-  assertSubmittedDocumentsAllowed(institutionType, documents);
+  const allowedDocuments = readAllowedDocuments(institutionType, documents);
 
   const emailDomainFlag = await deriveSubmitterEmailDomainFlag(institutionType, actorUserId, db);
 
@@ -528,7 +534,7 @@ export const createVerificationSubmission = async (
     // Generate R2 keys and presigned PUT URLs for each document, then insert document rows.
     const createdDocuments: SubmissionWithUploadUrls["documents"] = [];
 
-    for (const doc of documents) {
+    for (const doc of allowedDocuments) {
       const r2Key = `verification/${institutionId}/${createdSubmissionId}/${doc.documentType}`;
       const uploadUrl = await generatePresignedPutUrl(
         r2Key,
