@@ -10,10 +10,13 @@ import {
   StepCard,
   StepCardNote,
   TextWithLinks,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
   preValidateSubmissionFile,
@@ -111,6 +114,7 @@ export const SubmissionShell = ({
   const [submission, setSubmission] = useState<ClientSubmission>(initialSubmission);
   const { addToast } = useToast();
   const [uploading, setUploading] = useState(false);
+  const uploadProgress = useUploadProgress();
 
   useEffect(() => {
     if (registrationCancelled) {
@@ -162,6 +166,7 @@ export const SubmissionShell = ({
     if (!selectedFile || uploading) return;
 
     setUploading(true);
+    uploadProgress.begin([selectedFile]);
     try {
       const presign = await sessionFetch(expectedUserId, `${url}/upload-url`, {
         method: "POST",
@@ -179,10 +184,11 @@ export const SubmissionShell = ({
       };
 
       // The content type must match the one bound into the signed URL or R2 rejects the signature.
-      const put = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": contentType },
-        body: selectedFile,
+      const put = await sendFileToStorage({
+        uploadUrl,
+        contentType,
+        file: selectedFile,
+        progress: uploadProgress,
       });
       if (!put.ok) {
         addToast({ type: "error", message: "Unggahan ke penyimpanan gagal. Coba lagi." });
@@ -212,6 +218,7 @@ export const SubmissionShell = ({
     } catch {
       addToast({ type: "error", message: "Gangguan koneksi. Coba lagi." });
     } finally {
+      uploadProgress.end();
       setUploading(false);
     }
   };
@@ -267,29 +274,32 @@ export const SubmissionShell = ({
   const showsPausedNote = uploadsPaused && !registrationCancelled && windowOpen;
 
   const footer = canUpload ? (
-    <div className="step-card-actions">
-      {savesDescriptionOnly ? (
-        <Button
-          type="button"
-          onClick={() => void saveDescription()}
-          loading={savingDescription}
-          variant="outline"
-          size="md"
-        >
-          Simpan
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          onClick={() => void uploadFile()}
-          loading={uploading}
-          disabled={!selectedFile}
-          variant="primary"
-          size="md"
-        >
-          Kirim
-        </Button>
-      )}
+    <div className="stack-xs">
+      <div className="step-card-actions">
+        {savesDescriptionOnly ? (
+          <Button
+            type="button"
+            onClick={() => void saveDescription()}
+            loading={savingDescription}
+            variant="outline"
+            size="md"
+          >
+            Simpan
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={() => void uploadFile()}
+            loading={uploading}
+            disabled={!selectedFile}
+            variant="primary"
+            size="md"
+          >
+            Kirim
+          </Button>
+        )}
+      </div>
+      <UploadProgressBar progress={uploadProgress} />
     </div>
   ) : showsClosedNote || showsPausedNote ? (
     <div className="stack-xs">

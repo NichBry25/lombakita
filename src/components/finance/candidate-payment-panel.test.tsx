@@ -13,7 +13,7 @@
 // urgency, because expiry cannot reach that candidate at all.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import {
@@ -21,6 +21,7 @@ import {
   PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { CandidatePaymentPanel, type CandidatePaymentPanelProps } from "./candidate-payment-panel";
+import { answerStorageUploadsWithFetch, stubStorageUploads } from "@/test/fake-storage-upload";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -671,6 +672,7 @@ describe("a payment of a competition under staff review", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => answerFor(String(input))),
     );
+    answerStorageUploadsWithFetch();
     renderPanel(null, false, { competitionUnderReview: false, canSubmitProof: true });
     const input = document.getElementById("payment-panel-proof-file") as HTMLInputElement;
     const file = new File(["isi"], "bukti.jpg", { type: "image/jpeg" });
@@ -794,9 +796,53 @@ describe("sending a bukti transfer", () => {
         return refusal(code);
       }),
     );
+    answerStorageUploadsWithFetch();
 
     await chooseAndSend(receipt());
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("the progress of sending a bukti transfer", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const startSending = async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/upload-url")
+          ? new Response(
+              JSON.stringify({ uploadUrl: "https://storage.example.test/put", r2Key: "proof-1" }),
+            )
+          : new Response("{}"),
+      ),
+    );
+    const uploads = stubStorageUploads();
+    renderPanel(null, false, { canSubmitProof: true });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["0123456789"], "bukti.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const send = screen.getByRole("button", { name: "Kirim bukti transfer" });
+    fireEvent.click(send);
+    await vi.waitFor(() => expect(uploads).toHaveLength(1));
+    return { upload: uploads[0]!, send };
+  };
+
+  it.each([
+    [200, "Bukti transfer terkirim. Menunggu verifikasi penyelenggara."],
+    [403, "Unggahan ke penyimpanan gagal. Coba lagi."],
+  ])("shows one bar until the upload answered %i is over", async (status, sentence) => {
+    const { upload, send } = await startSending();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(send.getAttribute("aria-busy")).toBe("true");
+
+    act(() => upload.answer(status));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

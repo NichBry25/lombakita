@@ -1,4 +1,6 @@
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import type { UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 // The browser half of the presign → PUT → record upload, shared by profile and institution imagery.
@@ -57,6 +59,7 @@ export async function uploadCroppedImage(
   basePath: string,
   rules: UploadRules,
   file: File,
+  progress: UploadProgress,
 ): Promise<UploadOutcome> {
   const localError = localValidationError(rules, file);
   if (localError) return { ok: false, message: localError };
@@ -74,11 +77,11 @@ export async function uploadCroppedImage(
   const fileKey = urlData.fileKey as string | undefined;
   if (!uploadUrl || !fileKey) return { ok: false, message: "Respons unggahan tidak valid." };
 
-  // No session header here — this is a cross-origin signed request to R2.
-  const putRes = await fetch(uploadUrl, {
-    method: "PUT",
-    headers: { "Content-Type": file.type },
-    body: file,
+  const putRes = await sendFileToStorage({
+    uploadUrl,
+    contentType: file.type,
+    file,
+    progress,
   }).catch(() => null);
   if (!putRes || !putRes.ok) {
     return { ok: false, message: "Gagal mengunggah berkas ke penyimpanan." };

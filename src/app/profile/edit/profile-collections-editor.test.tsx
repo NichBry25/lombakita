@@ -7,6 +7,7 @@ import {
   emptyProfileCollections,
   type ProfileCollections,
 } from "@/server/user-profile/profile-collections-core";
+import { stubStorageUploads } from "@/test/fake-storage-upload";
 import { ProfileCollectionsEditor } from "./profile-collections-editor";
 
 const USER_ID = "user-1";
@@ -306,5 +307,95 @@ describe("the actions of a saved profile entry", () => {
     expect(group).not.toBeNull();
     expect(group?.contains(trash)).toBe(true);
     expect(group?.parentElement?.classList.contains("pf-entry-row")).toBe(true);
+  });
+});
+
+describe("the file of a certificate", () => {
+  const renderCertificate = () =>
+    render(
+      <UIPrimitivesProvider>
+        <ProfileCollectionsEditor
+          expectedUserId={USER_ID}
+          initial={{
+            ...emptyProfileCollections(),
+            certifications: [
+              {
+                id: "cert-1",
+                name: "Sertifikat Data",
+                issuer: null,
+                issueDate: null,
+                expiryDate: null,
+                credentialId: null,
+                credentialUrl: null,
+                fileName: "lama.pdf",
+                fileUrl: null,
+              },
+            ],
+          }}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+  const uploadButton = () => screen.getByRole("button", { name: "Unggah berkas pengganti" });
+  const removeButton = () => screen.getByRole("button", { name: "Hapus berkas" });
+
+  const startUploading = async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/upload-url")
+          ? new Response(
+              JSON.stringify({ uploadUrl: "https://storage.example.test/put", fileKey: "c-1" }),
+            )
+          : new Response("{}"),
+      ),
+    );
+    const uploads = stubStorageUploads();
+    renderCertificate();
+    const file = new File(["%PDF-1.4"], "baru.pdf", { type: "application/pdf" });
+    const input = document.querySelector('.pf-cert-file input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    return uploads[0]!;
+  };
+
+  it("shows one bar and marks Unggah as busy and Hapus berkas as only disabled", async () => {
+    const upload = await startUploading();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(uploadButton().getAttribute("aria-busy")).toBe("true");
+    expect(removeButton()).toHaveProperty("disabled", true);
+    expect(removeButton().getAttribute("aria-busy")).toBeNull();
+
+    act(() => upload.answer(200));
+
+    expect(await screen.findByText("Berkas sertifikat diunggah.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(uploadButton().getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("shows no bar after a refused upload and names the refusal", async () => {
+    const upload = await startUploading();
+
+    act(() => upload.answer(403));
+
+    expect(await screen.findByText("Gagal mengunggah berkas ke penyimpanan.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("marks Hapus berkas as busy and Unggah as only disabled while the file is removed", async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    );
+    renderCertificate();
+
+    fireEvent.click(removeButton());
+
+    expect(removeButton().getAttribute("aria-busy")).toBe("true");
+    expect(uploadButton()).toHaveProperty("disabled", true);
+    expect(uploadButton().getAttribute("aria-busy")).toBeNull();
+    await act(async () => answer(new Response("{}")));
   });
 });

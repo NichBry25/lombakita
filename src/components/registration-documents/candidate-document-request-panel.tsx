@@ -11,11 +11,14 @@ import {
   SideScrollRow,
   StepCard,
   StepCardNote,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import {
   getFileExtension,
@@ -193,6 +196,7 @@ function DocumentRequestRows({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const uploadProgress = useUploadProgress();
   // Keyed by file id so the spinner stays on the control that was pressed rather than every row.
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [openingFileId, setOpeningFileId] = useState<string | null>(null);
@@ -238,6 +242,7 @@ function DocumentRequestRows({
     }
 
     setUploadBusy(true);
+    uploadProgress.begin([selectedFile]);
     try {
       const presign = await sessionFetch(
         expectedUserId,
@@ -267,10 +272,11 @@ function DocumentRequestRows({
 
       const { uploadUrl, r2Key } = (await presign.json()) as { uploadUrl: string; r2Key: string };
 
-      const put = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": contentType },
-        body: selectedFile,
+      const put = await sendFileToStorage({
+        uploadUrl,
+        contentType,
+        file: selectedFile,
+        progress: uploadProgress,
       });
 
       if (!put.ok) {
@@ -307,6 +313,7 @@ function DocumentRequestRows({
     } catch {
       addToast({ type: "error", message: "Unggahan gagal karena gangguan koneksi." });
     } finally {
+      uploadProgress.end();
       setUploadBusy(false);
     }
   };
@@ -530,6 +537,7 @@ function DocumentRequestRows({
                   />
                 </div>
               ) : null}
+              <UploadProgressBar progress={uploadProgress} />
             </div>
           </td>
         </tr>

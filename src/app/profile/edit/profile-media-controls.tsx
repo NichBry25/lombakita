@@ -2,10 +2,19 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, CheckboxField, Icon, IconButton, InfoHint, SideScrollRow } from "@/components/ui";
+import {
+  Button,
+  CheckboxField,
+  Icon,
+  IconButton,
+  InfoHint,
+  SideScrollRow,
+  UploadProgressBar,
+} from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import {
   PROFILE_FILE_RULES,
   RESUME_DOCX_MIME_TYPE,
@@ -29,6 +38,8 @@ const RESUME_OVERWRITE_NOTE =
   "Membaca CV mengganti bagian profil yang ditemukan di dalamnya: pendidikan, pengalaman, keahlian, sertifikasi, ringkasan diri, dan tautan. Unggah CV lebih dulu, lalu sunting profil Anda.";
 const RESUME_PRIVACY_NOTE =
   "CV akan tampil publik di profil Anda. Hapus nomor telepon dan alamat jika tidak ingin terlihat.";
+
+type ResumeAction = "upload" | "remove" | "visibility";
 
 function formatBytes(bytes: number | null): string {
   if (!bytes) return "";
@@ -135,7 +146,9 @@ export function ResumeSection({
   const { addToast } = useToast();
   const { openModal } = useModal();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [runningAction, setRunningAction] = useState<ResumeAction | null>(null);
+  const uploadProgress = useUploadProgress();
+  const isBusy = runningAction !== null;
   // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
   const [readingCount, setReadingCount] = useState(0);
   const [isReadingOpen, setIsReadingOpen] = useState(false);
@@ -144,20 +157,26 @@ export function ResumeSection({
   const closeReading = useCallback(() => setIsReadingOpen(false), []);
 
   const uploadResume = async (file: File): Promise<ModalOutcome> => {
-    setBusy(true);
-    const result = await uploadProfileFile(
-      expectedUserId,
-      "resume",
-      { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
-      file,
-    );
-    setBusy(false);
-    if (!result.ok) return result;
-    addToast({ type: "success", message: "Resume diunggah." });
-    setReadingCount((count) => count + 1);
-    setIsReadingOpen(true);
-    refresh();
-    return { ok: true };
+    setRunningAction("upload");
+    uploadProgress.begin([file]);
+    try {
+      const result = await uploadProfileFile(
+        expectedUserId,
+        "resume",
+        { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
+        file,
+        uploadProgress,
+      );
+      if (!result.ok) return result;
+      addToast({ type: "success", message: "Resume diunggah." });
+      setReadingCount((count) => count + 1);
+      setIsReadingOpen(true);
+      refresh();
+      return { ok: true };
+    } finally {
+      uploadProgress.end();
+      setRunningAction(null);
+    }
   };
 
   const uploadFirstResume = async (file: File) => {
@@ -170,9 +189,12 @@ export function ResumeSection({
     openModal({
       title: "Ganti resume?",
       body: (
-        <p>
-          {current.fileName} akan diganti dengan {file.name}. Resume lama tidak bisa dikembalikan.
-        </p>
+        <>
+          <p>
+            {current.fileName} akan diganti dengan {file.name}. Resume lama tidak bisa dikembalikan.
+          </p>
+          <UploadProgressBar progress={uploadProgress} />
+        </>
       ),
       actions: [
         { label: "Batal" },
@@ -192,14 +214,14 @@ export function ResumeSection({
   };
 
   const onRemove = async () => {
-    setBusy(true);
+    setRunningAction("remove");
     const result = await ownerFetch(
       expectedUserId,
       "/uploads/resume",
       { method: "DELETE" },
       PROFILE_FILE_REMOVE_FALLBACK,
     );
-    setBusy(false);
+    setRunningAction(null);
     if (!result.ok) {
       addToast({ type: "error", message: result.message });
       return;
@@ -209,7 +231,7 @@ export function ResumeSection({
   };
 
   const onToggleVisibility = async (isPublic: boolean) => {
-    setBusy(true);
+    setRunningAction("visibility");
     const result = await ownerFetch(
       expectedUserId,
       "/uploads/resume",
@@ -220,7 +242,7 @@ export function ResumeSection({
       },
       RESUME_VISIBILITY_FALLBACK,
     );
-    setBusy(false);
+    setRunningAction(null);
     if (!result.ok) {
       addToast({ type: "error", message: result.message });
       return;
@@ -273,7 +295,8 @@ export function ResumeSection({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy}
+                loading={runningAction === "upload"}
+                disabled={isBusy && runningAction !== "upload"}
                 onClick={() => inputRef.current?.click()}
                 leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
               >
@@ -283,7 +306,8 @@ export function ResumeSection({
                 icon="trash"
                 label="Hapus resume"
                 variant="outline"
-                disabled={busy}
+                loading={runningAction === "remove"}
+                disabled={isBusy && runningAction !== "remove"}
                 onClick={onRemove}
               />
             </div>
@@ -292,7 +316,7 @@ export function ResumeSection({
             <CheckboxField
               className="pf-editor-check"
               checked={resume.isPublic}
-              disabled={busy}
+              disabled={isBusy}
               onChange={(e) => onToggleVisibility(e.target.checked)}
             >
               Tampilkan resume di profil publik
@@ -306,12 +330,14 @@ export function ResumeSection({
             type="button"
             variant="outline"
             size="sm"
-            disabled={busy}
+            loading={runningAction === "upload"}
+            disabled={isBusy && runningAction !== "upload"}
             onClick={() => inputRef.current?.click()}
             leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
           >
             Resume
           </Button>
+          <UploadProgressBar progress={uploadProgress} />
           <p className="pf-media-hint">PDF atau .docx · maks 10 MB</p>
         </div>
       )}
