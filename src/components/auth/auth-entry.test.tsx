@@ -7,6 +7,8 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { LanguageProvider } from "@/components/language/language-context";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { CANDIDATE_ONBOARDING_WORDS } from "@/lib/language/words/candidate-onboarding-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { AuthEntry } from "./auth-entry";
 
 vi.mock("next-auth/react", () => ({ signIn: vi.fn() }));
@@ -616,5 +618,51 @@ describe("the wrong password message names the buttons a reader sees", () => {
     const message = await screen.findByText(expectedMessage);
     expect(message.textContent).toContain(`'${changeMethodButtonName}'`);
     expect(message.textContent).toContain(`'${googleButtonName}'`);
+  });
+});
+
+describe("the message of an unsent verification email names the button", () => {
+  it.each([
+    [
+      "id" as const,
+      "Akun sudah dibuat, tetapi kode verifikasi belum terkirim. Tekan Selesai sekali lagi, lalu kirim kode verifikasi.",
+    ],
+    [
+      "en" as const,
+      "Your account was created, but the verification code was not sent. Press Finish once more, then send the verification code.",
+    ],
+  ])("in %s", async (language, expectedMessage) => {
+    const { continueButton } = SIGN_IN_WORDS[language];
+    const candidateWords = CANDIDATE_ONBOARDING_WORDS[language];
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith(REGISTER_URL)) {
+        return jsonResponse(502, { error: { code: "verification_email_failed", message: "x" } });
+      }
+      return answerByUrl(url);
+    });
+    const { container } = renderEntryIn(language, false);
+    const fill = (inputId: string, value: string) => {
+      fireEvent.change(container.querySelector(`#${inputId}`) as Element, { target: { value } });
+    };
+    fireEvent.click(container.querySelector(".auth-method-button") as Element);
+    fill("auth-email", EMAIL);
+    fill("auth-password", PASSWORD);
+    fireEvent.click(screen.getByRole("button", { name: continueButton }));
+    await waitFor(() => expect(container.querySelector("#auth-confirm-password")).toBeTruthy());
+    fill("auth-confirm-password", PASSWORD);
+    fireEvent.click(screen.getByRole("button", { name: continueButton }));
+    await waitFor(() => expect(container.querySelector("#candidate-phone")).toBeTruthy());
+    fill("candidate-full-name", "Andi Saputra");
+    fill("candidate-phone", PHONE);
+    fireEvent.click(container.querySelector("#candidate-occupation") as Element);
+    fireEvent.click(
+      screen.getByRole("option", { name: candidateWords.occupationNames.college_student }),
+    );
+    fill("candidate-dob", "2000-01-31");
+
+    fireEvent.click(screen.getByRole("button", { name: candidateWords.finishButton }));
+
+    const message = await screen.findByText(expectedMessage);
+    expect(message.textContent).toContain(candidateWords.finishButton);
   });
 });

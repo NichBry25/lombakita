@@ -75,7 +75,7 @@ type SignInWords = {
   passwordLength: string;
   candidateDetailsRefused: string;
   accountExists: string;
-  verificationEmailFailed: string;
+  verificationEmailFailed: (finishButtonName: string) => string;
   accountNotCreatedYet: string;
   signUpFailed: string;
 
@@ -190,8 +190,8 @@ export const SIGN_IN_WORDS: WordsByLanguage<SignInWords> = {
     passwordLength: "Password harus 8 sampai 72 karakter.",
     candidateDetailsRefused: "Periksa data kandidat Anda lalu coba lagi.",
     accountExists: "Akun untuk email ini sudah ada. Silakan masuk, bukan mendaftar.",
-    verificationEmailFailed:
-      "Akun sudah dibuat, tetapi kode verifikasi belum terkirim. Tekan Selesai sekali lagi, lalu kirim kode verifikasi.",
+    verificationEmailFailed: (finishButtonName) =>
+      `Akun sudah dibuat, tetapi kode verifikasi belum terkirim. Tekan ${finishButtonName} sekali lagi, lalu kirim kode verifikasi.`,
     accountNotCreatedYet: "Akun belum dapat dibuat saat ini. Coba lagi beberapa saat.",
     signUpFailed: "Pendaftaran gagal. Coba lagi beberapa saat.",
 
@@ -312,8 +312,8 @@ export const SIGN_IN_WORDS: WordsByLanguage<SignInWords> = {
     passwordLength: "The password must be 8 to 72 characters.",
     candidateDetailsRefused: "Check your candidate details, then try again.",
     accountExists: "An account for this email already exists. Sign in instead of signing up.",
-    verificationEmailFailed:
-      "Your account was created, but the verification code was not sent. Press Finish once more, then send the verification code.",
+    verificationEmailFailed: (finishButtonName) =>
+      `Your account was created, but the verification code was not sent. Press ${finishButtonName} once more, then send the verification code.`,
     accountNotCreatedYet: "The account cannot be created right now. Try again in a moment.",
     signUpFailed: "Sign-up failed. Try again in a moment.",
 

@@ -1,8 +1,4 @@
 import { describe, expect, it } from "vitest";
-import {
-  GOOGLE_EMAIL_UNVERIFIED_MESSAGE,
-  ONBOARDING_FIELD_REFUSAL_COPY,
-} from "@/lib/errors/error-copy";
 import { ASSENT_WORDS } from "./assent-words";
 import {
   CANDIDATE_ONBOARDING_WORDS,
@@ -79,11 +75,19 @@ describe("the Indonesian side", () => {
     expect(actualText).toBe(expectedText);
   });
 
-  it("keeps the field refusals equal to the shared ones", () => {
-    expect(candidateFieldRefusalCopy("id")).toEqual(ONBOARDING_FIELD_REFUSAL_COPY);
+  it("keeps the field refusals", () => {
+    expect(candidateFieldRefusalCopy("id")).toEqual({
+      "candidate_profile_invalid_value.fullName": "Isi nama lengkap (minimal 2 karakter).",
+      "candidate_profile_invalid_value.phoneNumber":
+        "Isi nomor telepon yang valid (minimal 8 digit).",
+      "candidate_profile_invalid_value.occupation": "Pilih status Anda saat ini.",
+      "candidate_profile_invalid_value.dateOfBirth": "Isi tanggal lahir Anda.",
+    });
   });
 
-  it("keeps the unverified Google sentence equal to the shared one", () => {
-    expect(signIn.googleEmailUnverified).toBe(GOOGLE_EMAIL_UNVERIFIED_MESSAGE);
+  it("keeps the unverified Google sentence", () => {
+    expect(signIn.googleEmailUnverified).toBe(
+      "Google belum memverifikasi email ini, sehingga akun tidak dapat dibuat dengan Google. Daftar dengan email dan password, lalu masukkan kode verifikasi yang kami kirim ke email Anda.",
+    );
   });
 });

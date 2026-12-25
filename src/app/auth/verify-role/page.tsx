@@ -3,23 +3,21 @@ import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { ButtonLink, Feedback } from "@/components/ui";
 import { isSelfServiceRole } from "@/lib/access/roles";
+import { wordsIn } from "@/lib/language/words";
+import { ROLE_STEP_WORDS } from "@/lib/language/words/role-step-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { sameSitePathOr } from "@/lib/session/return-path";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 import {
   dashboardPathForRole,
   getUnverifiedRoles,
   isVerifiableRole,
-  type VerifiableRole,
 } from "@/server/auth/role-verification";
 import { VerifyRoleForm, type RegisteredContact } from "./verify-role-form";
 
 export const metadata: Metadata = { title: "Verifikasi peran · Lombakita" };
-
-const ROLE_HEADLINE: Record<VerifiableRole, string> = {
-  candidate: "Daftar sebagai kandidat",
-  recruiter: "Mulai menyelenggarakan lomba",
-};
 
 // The host step shows only the name and phone from sign-up, so no other profile field reaches the
 // browser.
@@ -52,6 +50,9 @@ export default async function VerifyRolePage(props: {
   const checkedReturnPath = sameSitePathOr(searchParams?.callbackUrl, "");
   const returnPath = checkedReturnPath === "" ? null : checkedReturnPath;
   const backHref = returnPath ?? "/";
+  const language = await readRequestLanguage();
+  const words = wordsIn(ROLE_STEP_WORDS, language);
+  const { backButton } = wordsIn(SIGN_IN_WORDS, language);
 
   if (!isVerifiableRole(asParam)) {
     return (
@@ -61,14 +62,18 @@ export default async function VerifyRolePage(props: {
             !
           </span>
           <div className="stack-xs">
-            <h1>Verifikasi peran</h1>
+            <h1>{words.roleCheckHeading}</h1>
             <Feedback tone="error">
-              Parameter <code>?as=</code> tidak valid. Gunakan <code>?as=candidate</code> atau{" "}
+              {words.unknownRole.beforeParameter}
+              <code>?as=</code>
+              {words.unknownRole.beforeChoices}
+              <code>?as=candidate</code>
+              {words.unknownRole.betweenChoices}
               <code>?as=recruiter</code>.
             </Feedback>
           </div>
           <ButtonLink href={backHref} variant="outline">
-            Kembali
+            {backButton}
           </ButtonLink>
         </div>
       </AuthPageFrame>
@@ -91,7 +96,7 @@ export default async function VerifyRolePage(props: {
     <AuthPageFrame>
       <div className="stack-md">
         <header className="auth-entry-header">
-          <h1>{ROLE_HEADLINE[role]}</h1>
+          <h1>{words.roleHeadings[role]}</h1>
         </header>
 
         <VerifyRoleForm
@@ -101,7 +106,7 @@ export default async function VerifyRolePage(props: {
           registeredContact={registeredContact}
         />
         <ButtonLink href={backHref} variant="link" size="sm">
-          Kembali
+          {backButton}
         </ButtonLink>
       </div>
     </AuthPageFrame>

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { LanguageProvider } from "@/components/language/language-context";
 import { VerifyRoleForm } from "./verify-role-form";
 
 vi.mock("next-auth/react", () => ({ useSession: () => ({ update: vi.fn() }) }));
@@ -323,5 +324,76 @@ describe("the host step form", () => {
 
     const hostButton = screen.getByRole("button", { name: "Mulai menyelenggarakan" });
     await waitFor(() => expect(hostButton.getAttribute("aria-busy")).toBe("true"));
+  });
+});
+
+describe("the role step in English", () => {
+  const STAFF_CHECK_HELP =
+    "Use an email with an organization domain so that your competitions go live right away, without waiting for a staff check. Without a confirmed organization email, staff check your first competition before it goes live. ";
+
+  const renderEnglishHostStep = () =>
+    renderForm(
+      <LanguageProvider language="en">
+        <VerifyRoleForm
+          role="recruiter"
+          expectedUserId="user-42"
+          returnPath={null}
+          registeredContact={REGISTERED_CONTACT}
+        />
+      </LanguageProvider>,
+    );
+
+  const helpText = () =>
+    screen.getByRole("link", { name: "how trusted status works" }).closest("p")?.textContent;
+
+  it("reads the host step in English", () => {
+    renderEnglishHostStep();
+
+    expect(
+      screen.getByText("Your name and phone number come from your sign-up details."),
+    ).toBeTruthy();
+    expect(helpText()).toBe(`${STAFF_CHECK_HELP}Read how trusted status works.`);
+    expect(screen.getByRole("button", { name: "Start organizing" })).toBeTruthy();
+  });
+
+  it("refuses an already verified role in English", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === VERIFY_ROLE_URL) {
+        return jsonResponse(409, { error: { code: "role_already_verified", message: "x" } });
+      }
+      throw new Error(`unexpected request: ${String(input)}`);
+    });
+    renderEnglishHostStep();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start organizing" }));
+
+    expect(await screen.findByText("Your account is already verified for this role.")).toBeTruthy();
+  });
+
+  it("keeps only the guide link once the organization email is confirmed", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === CODE_URL) {
+        return jsonResponse(200, {
+          organizationEmailCode: { email: ADDRESS, expiresAt: "2026-11-25T10:10:00.000Z" },
+        });
+      }
+      if (String(input) === CONFIRM_URL) {
+        return jsonResponse(200, { organizationEmail: { email: ADDRESS, trustSource: null } });
+      }
+      throw new Error(`unexpected request: ${String(input)}`);
+    });
+    renderEnglishHostStep();
+    fireEvent.change(screen.getByLabelText(/^Organization email(?: \(optional\))?$/), {
+      target: { value: ADDRESS },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.change(await screen.findByLabelText(/^6-digit code/), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+
+    await screen.findByText("The organization email sekretaris@kampus.example is confirmed.");
+
+    expect(helpText()).toBe("Read how trusted status works.");
   });
 });

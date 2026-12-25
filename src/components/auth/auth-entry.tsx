@@ -88,6 +88,7 @@ const signupRefusalMessage = (
   language: AppLanguage,
 ): string => {
   const words = wordsIn(SIGN_IN_WORDS, language);
+  const { finishButton } = wordsIn(CANDIDATE_ONBOARDING_WORDS, language);
   const refusalCopy: Partial<Record<string, string>> = {
     ...candidateFieldRefusalCopy(language),
     rate_limited: words.tooManyAttempts,
@@ -96,7 +97,7 @@ const signupRefusalMessage = (
     invalid_password: words.passwordLength,
     candidate_profile_invalid_value: words.candidateDetailsRefused,
     email_exists: words.accountExists,
-    verification_email_failed: words.verificationEmailFailed,
+    verification_email_failed: words.verificationEmailFailed(finishButton),
     username_generation_failed: words.accountNotCreatedYet,
   };
   const copyKey = refusalCopyKey(code, field, refusalCopy);
