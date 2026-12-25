@@ -144,6 +144,12 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
   },
 }));
 
+// The real reader, watched so that a test can see which account asked for the read.
+vi.mock("@/server/user-profile/pdf-text-reader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/user-profile/pdf-text-reader")>();
+  return { ...actual, readPdfText: vi.fn(actual.readPdfText) };
+});
+
 import Anthropic from "@anthropic-ai/sdk";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
@@ -166,6 +172,7 @@ import {
   READING_SCHEMA,
 } from "@/server/reposts/repost-reading-schema";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
+import { readPdfText } from "@/server/user-profile/pdf-text-reader";
 
 const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
 const CAPTION = "Pendaftaran Olimpiade Sains Contoh dibuka, rahasia-caption-7731";
@@ -406,6 +413,21 @@ const docxWithText = (text: string): Uint8Array =>
       `<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`,
     ),
   });
+
+const grantAndStorePdfDocument = async (competitionId: string): Promise<string> => {
+  const grant = await reply(
+    await manualDocumentGrantRoute(
+      jsonRequest({ mimeType: "application/pdf", sizeBytes: 3000 }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(grant.status).toBe(201);
+  const fileKey = grant.body.fileKey as string;
+  const bytes = strToU8("%PDF-1.7\n");
+  state.storedObjects.set(fileKey, { sizeBytes: bytes.length, contentType: null });
+  state.objectBytes.set(fileKey, bytes);
+  return fileKey;
+};
 
 // Grants, stores and returns the key of one document, the way the form does.
 const grantAndStoreDocument = async (competitionId: string): Promise<string> => {
@@ -668,6 +690,20 @@ describeDb("the manual reading route (real database)", () => {
 });
 
 describeDb("the document of a reading (real database)", () => {
+  it("hands the PDF reader the account that asked for the reading", async () => {
+    await inRollback(async (tx) => {
+      const user = await seedUser(tx, "pengunggah");
+      stageAs(user);
+      const competitionId = await createManualDraft();
+      const documentKey = await grantAndStorePdfDocument(competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      await readManual(competitionId, { caption: CAPTION, documentKey });
+
+      expect(readPdfText).toHaveBeenCalledWith(expect.any(Uint8Array), user.id);
+    });
+  });
+
   it("reads the document, sends its text and deletes it after a reading that succeeded", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
