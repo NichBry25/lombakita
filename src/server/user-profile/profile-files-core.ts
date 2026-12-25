@@ -67,7 +67,8 @@ export type ProfileFileErrorCode =
   | "profile_file_unavailable"
   | "profile_resume_doc_unsupported"
   | "profile_resume_signature_mismatch"
-  | "profile_resume_not_found";
+  | "profile_resume_not_found"
+  | "account_deactivated";
 
 export const RESUME_DOC_UNSUPPORTED_MESSAGE = "Simpan ulang sebagai .docx atau PDF.";
 export const RESUME_SIGNATURE_MISMATCH_MESSAGE = "Berkas CV tidak sesuai dengan jenisnya.";
@@ -84,6 +85,7 @@ export class ProfileFileError extends Error {
 export const profileFileErrorStatus = (code: ProfileFileErrorCode): number => {
   if (code === "profile_file_not_found" || code === "profile_resume_not_found") return 404;
   if (code === "profile_file_unavailable") return 503;
+  if (code === "account_deactivated") return 409;
   if (
     code === "profile_file_type_not_allowed" ||
     code === "profile_file_too_large" ||

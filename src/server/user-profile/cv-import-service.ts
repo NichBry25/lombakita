@@ -3,6 +3,10 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/user-profile/cv-import-service");
 
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import {
+  ACCOUNT_DEACTIVATED_CODE,
+  ACCOUNT_DEACTIVATED_MESSAGE,
+} from "@/server/accounts/deactivated-account";
 import { getDb, type Database } from "@/server/db/client";
 import {
   profileCertifications,
@@ -11,6 +15,7 @@ import {
   profileSkills,
   profileSocialLinks,
   userProfiles,
+  users,
 } from "@/server/db/schema";
 import { readObjectHead } from "@/server/storage/r2.client";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
@@ -239,29 +244,61 @@ const certificationsNotAlreadyKept = (
   );
 };
 
+const hasSameNameIssuerAndDate = (
+  held: CertificationIdentity,
+  fromCv: CertificationIdentity,
+): boolean =>
+  comparableText(held.name) === comparableText(fromCv.name) &&
+  comparableText(held.issuer) === comparableText(fromCv.issuer) &&
+  hasSameIssueDate(held, fromCv);
+
+// The CV entries to write: those no kept one stands for, and those a kept one stands for only
+// loosely that were just deleted under the same name, issuer and date. Each deleted one stands for at
+// most one entry of the CV.
+const certificationsToWrite = (
+  kept: CertificationIdentity[],
+  deleted: CertificationIdentity[],
+  fromCv: CertificationInput[],
+): CertificationInput[] => {
+  const added = certificationsNotAlreadyKept(kept, fromCv);
+  const notYetWrittenAgain = [...deleted];
+  const takeDeleted = (certification: CertificationInput): boolean =>
+    takeFirstMatch(notYetWrittenAgain, (gone) => hasSameNameIssuerAndDate(gone, certification));
+  added.forEach(takeDeleted);
+
+  return fromCv.filter((certification) => {
+    if (added.includes(certification)) return true;
+    if (kept.some((held) => hasSameNameIssuerAndDate(held, certification))) return false;
+    return takeDeleted(certification);
+  });
+};
+
+const CERTIFICATION_IDENTITY_COLUMNS = {
+  name: profileCertifications.name,
+  issuer: profileCertifications.issuer,
+  issueDate: profileCertifications.issueDate,
+};
+
 // A certification that holds an uploaded file is never changed or deleted. The others are deleted,
-// then those of the CV that no kept one stands for are added. The delete comes first, so the read
-// after it is the list that stays.
+// then the CV entries to write are added. The delete comes first, so the read after it is the list
+// that stays.
 const replaceCertificationsWithoutFile = async (
   tx: Transaction,
   userId: string,
   certifications: CertificationInput[],
 ): Promise<void> => {
-  await tx
+  const deleted = await tx
     .delete(profileCertifications)
-    .where(and(eq(profileCertifications.userId, userId), isNull(profileCertifications.fileR2Key)));
+    .where(and(eq(profileCertifications.userId, userId), isNull(profileCertifications.fileR2Key)))
+    .returning(CERTIFICATION_IDENTITY_COLUMNS);
   // Ordered so that the same stored list always matches the same way. An empty issuer or date comes
   // last, so a CV entry that fits several takes one that says more.
   const kept = await tx
-    .select({
-      name: profileCertifications.name,
-      issuer: profileCertifications.issuer,
-      issueDate: profileCertifications.issueDate,
-    })
+    .select(CERTIFICATION_IDENTITY_COLUMNS)
     .from(profileCertifications)
     .where(eq(profileCertifications.userId, userId))
     .orderBy(asc(profileCertifications.issuer), asc(profileCertifications.issueDate));
-  const added = certificationsNotAlreadyKept(kept, certifications);
+  const added = certificationsToWrite(kept, deleted, certifications);
   if (added.length === 0) return;
   if (kept.length + added.length > MAX_ENTRIES_PER_COLLECTION) {
     throw new ProfileCollectionError(
@@ -313,6 +350,19 @@ const replaceSections = async (
   }
 };
 
+// The lock is held to the end of the transaction, so a second import of the same account waits and
+// then replaces what the first wrote. "no key update" lets other rows of the account still be added.
+const lockActiveAccount = async (tx: Transaction, userId: string): Promise<void> => {
+  const [account] = await tx
+    .select({ status: users.status })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("no key update");
+  if (account?.status === "deactivated") {
+    throw new ProfileFileError(ACCOUNT_DEACTIVATED_CODE, ACCOUNT_DEACTIVATED_MESSAGE);
+  }
+};
+
 // Imports, in one transaction, every section present in `payload`. Skills keep the ones whose names match,
 // with their order and links, and add the rest at the end. Certifications that hold a file are kept and
 // the others are replaced. Every other section is replaced. Any item an input parser refuses, or a
@@ -324,5 +374,8 @@ export const importCvSections = async (
   db: Database = getDb(),
 ): Promise<void> => {
   const sections = parseImportPayload(payload);
-  await db.transaction((tx) => replaceSections(tx, userId, sections));
+  await db.transaction(async (tx) => {
+    await lockActiveAccount(tx, userId);
+    await replaceSections(tx, userId, sections);
+  });
 };
