@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -148,8 +148,11 @@ export function ResumeSection({
   const { openModal } = useModal();
   const inputRef = useRef<HTMLInputElement>(null);
   const [runningAction, setRunningAction] = useState<ResumeAction | null>(null);
+  // Pending until the page rendered again by the server, with the saved value, is on screen.
+  const [isShowingSavedVisibility, startShowingSavedVisibility] = useTransition();
   const uploadProgress = useUploadProgress();
-  const isBusy = runningAction !== null;
+  const isSavingVisibility = runningAction === "visibility" || isShowingSavedVisibility;
+  const isBusy = runningAction !== null || isShowingSavedVisibility;
   // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
   const [readingCount, setReadingCount] = useState(0);
   const [isReadingOpen, setIsReadingOpen] = useState(false);
@@ -248,7 +251,7 @@ export function ResumeSection({
       addToast({ type: "error", message: result.message });
       return;
     }
-    refresh();
+    startShowingSavedVisibility(refresh);
   };
 
   return (
@@ -318,13 +321,17 @@ export function ResumeSection({
               className="pf-editor-check"
               checked={resume.isPublic}
               disabled={isBusy}
-              aria-busy={runningAction === "visibility" || undefined}
+              aria-busy={isSavingVisibility || undefined}
               onChange={(e) => onToggleVisibility(e.target.checked)}
             >
               Tampilkan resume di profil publik
             </CheckboxField>
-            <InfoHint text={RESUME_PRIVACY_NOTE} label="Info tentang resume publik" />
-            {runningAction === "visibility" ? <Spinner size="sm" /> : null}
+            {/* The spinner takes the place of the ⓘ so that the label does not wrap on a phone. */}
+            {isSavingVisibility ? (
+              <Spinner size="sm" />
+            ) : (
+              <InfoHint text={RESUME_PRIVACY_NOTE} label="Info tentang resume publik" />
+            )}
           </div>
         </>
       ) : (
