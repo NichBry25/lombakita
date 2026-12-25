@@ -152,18 +152,27 @@ describe("addressInLanguage", () => {
 });
 
 describe("the top-level folders of src/app", () => {
-  // groupedFolders holds the folders of a route group, and is empty for any other folder.
-  type AppFolder = { name: string; groupedFolders: AppFolder[] };
+  type AppFolder = { name: string; fileNames: string[]; folders: AppFolder[] };
 
   const isRouteGroup = (name: string) => name.startsWith("(");
+
+  const readFileNames = (path: string): string[] =>
+    readdirSync(path, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name);
 
   const readFolders = (path: string): AppFolder[] =>
     readdirSync(path, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map(({ name }) => ({
-        name,
-        groupedFolders: isRouteGroup(name) ? readFolders(join(path, name)) : [],
-      }));
+      .map(({ name }) => {
+        const folderPath = join(path, name);
+        return { name, fileNames: readFileNames(folderPath), folders: readFolders(folderPath) };
+      });
+
+  const isPageOrRouteFile = (fileName: string) => /^(page|route)\.tsx?$/.test(fileName);
+
+  const makesAddress = ({ fileNames, folders }: AppFolder): boolean =>
+    fileNames.some(isPageOrRouteFile) || folders.some(makesAddress);
 
   const isClassified = (name: string) =>
     name === "[username]" ||
@@ -174,24 +183,40 @@ describe("the top-level folders of src/app", () => {
   // A route group adds no part to an address: a page at its own root is the home page, which is of
   // a public family, and each folder inside it is a top-level one.
   const unclassifiedNamesIn = (folders: AppFolder[]): string[] =>
-    folders.flatMap(({ name, groupedFolders }) => {
-      if (isRouteGroup(name)) return unclassifiedNamesIn(groupedFolders);
-      return isClassified(name) ? [] : [name];
+    folders.flatMap((folder) => {
+      if (isRouteGroup(folder.name)) return unclassifiedNamesIn(folder.folders);
+      if (!makesAddress(folder)) return [];
+      return isClassified(folder.name) ? [] : [folder.name];
     });
 
-  it("are each a public family, a part that is not public or a page without English", () => {
+  it("are each, when they make an address, a public family, a part that is not public or a page without English", () => {
     const folders = readFolders(join(process.cwd(), "src/app"));
+    const addressFolderNames = folders.filter(makesAddress).map((folder) => folder.name);
 
-    expect(folders.map((folder) => folder.name)).toContain("competitions");
+    expect(addressFolderNames).toContain("competitions");
     expect(unclassifiedNamesIn(folders)).toEqual([]);
   });
 
   it("fail the rule for an unclassified folder inside a route group", () => {
     const groupedFolders = [
-      { name: "tentang", groupedFolders: [] },
-      { name: "lomba-baru", groupedFolders: [] },
+      { name: "tentang", fileNames: ["page.tsx"], folders: [] },
+      { name: "lomba-baru", fileNames: ["page.tsx"], folders: [] },
     ];
+    const routeGroup = { name: "(umum)", fileNames: [], folders: groupedFolders };
 
-    expect(unclassifiedNamesIn([{ name: "(umum)", groupedFolders }])).toEqual(["lomba-baru"]);
+    expect(unclassifiedNamesIn([routeGroup])).toEqual(["lomba-baru"]);
+  });
+
+  it("pass the rule for an unclassified folder that makes no address", () => {
+    const assetFolder = { name: "huruf", fileNames: ["huruf.woff2"], folders: [] };
+
+    expect(unclassifiedNamesIn([assetFolder])).toEqual([]);
+  });
+
+  it("fail the rule for an unclassified folder whose only page is in a folder inside it", () => {
+    const innerFolder = { name: "[lombaId]", fileNames: ["page.tsx"], folders: [] };
+    const outerFolder = { name: "lomba-baru", fileNames: [], folders: [innerFolder] };
+
+    expect(unclassifiedNamesIn([outerFolder])).toEqual(["lomba-baru"]);
   });
 });
