@@ -10,6 +10,7 @@ import {
   IconButton,
   StepCard,
   StepCardNote,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -19,6 +20,8 @@ import {
   PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import { formatWib } from "@/lib/dates/date-format";
 import { TEAM_ONE_TRANSFER_NOTICE, teamProofSentByNotice } from "@/lib/finance/team-payment-copy";
@@ -150,6 +153,7 @@ export function CandidatePaymentPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const uploadProgress = useUploadProgress();
 
   const displayStatus = derivePaymentDisplayStatus(payment);
   const uploadable = payment.canSubmitProof || payment.canResubmitProof;
@@ -200,6 +204,7 @@ export function CandidatePaymentPanel({
 
     const base = `/api/v1/competitions/${competitionId}/registrations/${registrationId}/payment`;
     setUploadBusy(true);
+    uploadProgress.begin([selectedFile]);
 
     try {
       const presign = await sessionFetch(expectedUserId, `${base}/upload-url`, {
@@ -222,10 +227,11 @@ export function CandidatePaymentPanel({
 
       const grant = (await presign.json()) as { uploadUrl: string; r2Key: string };
 
-      const put = await fetch(grant.uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": contentType },
-        body: selectedFile,
+      const put = await sendFileToStorage({
+        uploadUrl: grant.uploadUrl,
+        contentType,
+        file: selectedFile,
+        progress: uploadProgress,
       });
 
       if (!put.ok) {
@@ -269,6 +275,7 @@ export function CandidatePaymentPanel({
     } catch {
       addToast({ type: "error", message: "Pengiriman gagal karena gangguan koneksi." });
     } finally {
+      uploadProgress.end();
       setUploadBusy(false);
     }
   };
@@ -313,20 +320,23 @@ export function CandidatePaymentPanel({
   const pendingReviewNote = proofPendingReview && !payment.competitionUnderReview;
 
   const footer = uploadable ? (
-    <div className="step-card-actions">
-      {/* BESIDE the send control. This is the last thing a candidate reads before committing
-          money they cannot get back on their own initiative, so it has to be on screen at the
-          moment they decide. */}
-      <AssentNotice withPaymentTerms />
-      <Button
-        type="button"
-        disabled={!selectedFile}
-        loading={uploadBusy}
-        onClick={() => void uploadProof()}
-        aria-label="Kirim bukti transfer"
-      >
-        Kirim
-      </Button>
+    <div className="stack-xs">
+      <div className="step-card-actions">
+        {/* BESIDE the send control. This is the last thing a candidate reads before committing
+            money they cannot get back on their own initiative, so it has to be on screen at the
+            moment they decide. */}
+        <AssentNotice withPaymentTerms />
+        <Button
+          type="button"
+          disabled={!selectedFile}
+          loading={uploadBusy}
+          onClick={() => void uploadProof()}
+          aria-label="Kirim bukti transfer"
+        >
+          Kirim
+        </Button>
+      </div>
+      <UploadProgressBar progress={uploadProgress} />
     </div>
   ) : payment.competitionUnderReview && showsTransferHold ? (
     <StepCardNote icon="alert-triangle">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>

@@ -8,7 +8,15 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Button, FormError, Icon, IconButton, InfoHint, Spinner } from "@/components/ui";
+import {
+  Button,
+  FormError,
+  Icon,
+  IconButton,
+  InfoHint,
+  Spinner,
+  UploadProgressBar,
+} from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import {
@@ -22,6 +30,8 @@ import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
 import { READER_PART_HEADING } from "@/components/institution/dokumen-lomba-texts";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
 
@@ -78,6 +88,7 @@ export const documentRefusalOf = (file: File): string | null => {
 export const uploadReadingDocument = async (
   route: ReadingRoute,
   file: File,
+  progress: UploadProgress,
 ): Promise<ReadingOutcome<string>> => {
   const mimeType = documentMimeTypeOf(file);
   const grantResponse = await repostApiFetch(
@@ -89,10 +100,11 @@ export const uploadReadingDocument = async (
     return { refusal: (await toRefusal(grantResponse, DOCUMENT_UPLOAD_FALLBACK)).message };
   }
   const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
-  const put = await fetch(grant.uploadUrl, {
-    method: "PUT",
-    headers: { "content-type": mimeType },
-    body: file,
+  const put = await sendFileToStorage({
+    uploadUrl: grant.uploadUrl,
+    contentType: mimeType,
+    file,
+    progress,
   });
   if (!put.ok) return { refusal: DOCUMENT_UPLOAD_FALLBACK };
   return { value: grant.fileKey };
@@ -243,6 +255,7 @@ export function RepostReadingControl({
   const documentInputRef = useRef<HTMLInputElement>(null);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [isReading, setIsReading] = useState(false);
+  const documentProgress = useUploadProgress();
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [fieldErrors, setFieldErrors] = useState<RepostFieldErrors>({});
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -298,13 +311,15 @@ export function RepostReadingControl({
     setFieldErrors({});
     setOpenReading(null);
     setIsReading(true);
+    if (documentFile !== null) documentProgress.begin([documentFile]);
     try {
       const competitionId = await resolveCompetitionId();
       if (competitionId === null) return;
       const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
       let documentKey: string | undefined;
       if (documentFile !== null) {
-        const upload = await uploadReadingDocument(route, documentFile);
+        const upload = await uploadReadingDocument(route, documentFile, documentProgress);
+        documentProgress.end();
         if ("refusal" in upload) {
           setRefusal(upload.refusal);
           return;
@@ -325,6 +340,7 @@ export function RepostReadingControl({
     } catch {
       setRefusal(NETWORK_ERROR_MESSAGE);
     } finally {
+      documentProgress.end();
       setIsReading(false);
     }
   };
@@ -387,6 +403,7 @@ export function RepostReadingControl({
           Isian AI
         </Button>
       </ReadingStartRow>
+      <UploadProgressBar progress={documentProgress} />
       {openReading ? (
         <RepostReadingPanel
           key={readingNumber}

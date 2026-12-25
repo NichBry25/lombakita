@@ -38,6 +38,7 @@ import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
+import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
 
 const routerPush = vi.fn();
 const routerReplace = vi.fn();
@@ -53,6 +54,7 @@ const fetchMock = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
+  answerStorageUploadsWithFetch();
   // jsdom has no layout, so it has no scrollIntoView, which the focus on a refused field calls.
   Element.prototype.scrollIntoView = vi.fn();
 });

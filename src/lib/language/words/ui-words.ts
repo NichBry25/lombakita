@@ -81,6 +81,9 @@ type UiWords = {
     auth: string;
     reviews: string;
   };
+  uploadProgress: {
+    barName: string;
+  };
 };
 
 export const UI_WORDS: WordsByLanguage<UiWords> = {
@@ -162,6 +165,9 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       auth: "Memuat autentikasi",
       reviews: "Memuat ulasan",
     },
+    uploadProgress: {
+      barName: "Berkas sedang diunggah",
+    },
   },
   en: {
     backArrow: {
@@ -240,6 +246,9 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       page: "Loading page",
       auth: "Loading sign-in",
       reviews: "Loading reviews",
+    },
+    uploadProgress: {
+      barName: "File is uploading",
     },
   },
 };

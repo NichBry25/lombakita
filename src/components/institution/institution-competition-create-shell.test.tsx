@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { InstitutionCompetitionCreateShell } from "./institution-competition-create-shell";
+import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
 
 const CREATED = { id: "comp_new", slug: "lomba-baru-2026" };
 const NEEDS_TITLE_AND_TOPIC = "Isi Judul dan pilih minimal satu topik terlebih dahulu.";
@@ -69,6 +70,7 @@ describe("InstitutionCompetitionCreateShell", () => {
     mockReplace.mockClear();
     requestLog.length = 0;
     requestBodies.length = 0;
+    answerStorageUploadsWithFetch();
   });
 
   it("creates the draft with its topics in the order picked, then opens step 2", async () => {

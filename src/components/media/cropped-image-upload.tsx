@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Icon, IconButton } from "@/components/ui";
+import { Button, Icon, IconButton, UploadProgressBar } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { IMAGE_UPLOAD_MIME_TYPES, type ImageFrame } from "@/lib/media/image-frames";
 import {
@@ -11,6 +11,7 @@ import {
   uploadCroppedImage,
   type UploadRules,
 } from "@/lib/media/upload-cropped-image";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { ImageCropEditor, type ImageCropApi } from "@/components/media/image-crop-editor";
 
 const ACCEPT = IMAGE_UPLOAD_MIME_TYPES.join(",");
@@ -55,17 +56,29 @@ export function CroppedImageUpload({
   const inputRef = useRef<HTMLInputElement>(null);
   const cropApiRef = useRef<ImageCropApi | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
+  const uploadProgress = useUploadProgress();
 
   // The crop pop-up owns the waiting and failure states, so a failed upload leaves it open with the
   // image still in place for another try.
   const uploadCroppedFrame = async (): Promise<ModalOutcome> => {
     const cropped = await cropApiRef.current?.getCropped();
     if (!cropped) return { ok: false, message: UPLOAD_FALLBACK };
-    const result = await uploadCroppedImage(expectedUserId, copy.basePath, copy.rules, cropped);
-    if (!result.ok) return result;
-    addToast({ type: "success", message: copy.uploadedMessage });
-    router.refresh();
-    return { ok: true };
+    uploadProgress.begin([cropped]);
+    try {
+      const result = await uploadCroppedImage(
+        expectedUserId,
+        copy.basePath,
+        copy.rules,
+        cropped,
+        uploadProgress,
+      );
+      if (!result.ok) return result;
+      addToast({ type: "success", message: copy.uploadedMessage });
+      router.refresh();
+      return { ok: true };
+    } finally {
+      uploadProgress.end();
+    }
   };
 
   // Picking a file opens the crop modal; the cropped frame is what actually uploads.
@@ -82,13 +95,16 @@ export function CroppedImageUpload({
       wide: true,
       initialFocus: "field",
       body: (
-        <ImageCropEditor
-          src={objectUrl}
-          fileName={file.name}
-          frame={copy.frame}
-          shape={copy.shape}
-          apiRef={cropApiRef}
-        />
+        <div className="stack-sm">
+          <ImageCropEditor
+            src={objectUrl}
+            fileName={file.name}
+            frame={copy.frame}
+            shape={copy.shape}
+            apiRef={cropApiRef}
+          />
+          <UploadProgressBar progress={uploadProgress} />
+        </div>
       ),
       onClose: () => URL.revokeObjectURL(objectUrl),
       actions: [
