@@ -157,6 +157,38 @@ describe("escapeCell formula guard", () => {
     expect(escapeCell("Datang tepat waktu\nBawa kartu")).toBe('"Datang tepat waktu\nBawa kartu"');
   });
 
+  it("puts an apostrophe before a formula that follows a typed double quote after a break", () => {
+    expect(escapeCell('x;"=1+1;y')).toBe(`"x;'""=1+1;y"`);
+    expect(escapeCell('x\t"=1+1\ty')).toBe(`"x\t'""=1+1\ty"`);
+    expect(escapeCell('x\n"=1+1;y')).toBe(`"x\n'""=1+1;y"`);
+    expect(escapeCell('x;"-1+A1;y')).toBe(`"x;'""-1+A1;y"`);
+    expect(escapeCell('x;"@SUM(A1);y')).toBe(`"x;'""@SUM(A1);y"`);
+  });
+
+  it("puts an apostrophe before a formula that follows double quotes and spaces at the start", () => {
+    expect(escapeCell('"=1+1')).toBe(`"'""=1+1"`);
+    expect(escapeCell(' " "" =1+1')).toBe(`"' "" """" =1+1"`);
+  });
+
+  it("puts an apostrophe before a formula that follows a no-break or an ideographic space", () => {
+    expect(escapeCell("\u00A0=1+1")).toBe("'\u00A0=1+1");
+    expect(escapeCell("\u3000=1+1")).toBe("'\u3000=1+1");
+  });
+
+  it("adds no apostrophe to a quoted name or a note line that starts with a quoted word", () => {
+    expect(escapeCell('"Budi"')).toBe('"""Budi"""');
+    expect(escapeCell('Catatan\n"Juara" diumumkan besok')).toBe(
+      '"Catatan\n""Juara"" diumumkan besok"',
+    );
+  });
+
+  it("puts an apostrophe before a + or - piece after a break, even one that reads as a number", () => {
+    expect(escapeCell("x;+")).toBe(`"x;'+"`);
+    expect(escapeCell("x\n-")).toBe(`"x\n'-"`);
+    expect(escapeCell("x\t-5")).toBe(`"x\t'-5"`);
+    expect(escapeCell("12;+62 812")).toBe(`"12;'+62 812"`);
+  });
+
   it("quotes a value that holds a semicolon or a tab and doubles a quote inside it", () => {
     expect(escapeCell("a;b")).toBe('"a;b"');
     expect(escapeCell("a\tb")).toBe('"a\tb"');
