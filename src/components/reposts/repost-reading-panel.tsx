@@ -263,7 +263,7 @@ export function RepostReadingPanel({
   };
 
   // A passive effect can still be waiting when Abaikan is pressed, and would then take the focus
-  // back from the button that closes the panel.
+  // from the Isian AI button, which closing the panel focuses.
   useLayoutEffect(() => {
     headingRef.current?.focus();
   }, []);
