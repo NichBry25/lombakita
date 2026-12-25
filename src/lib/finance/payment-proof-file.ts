@@ -10,6 +10,8 @@
 // pre-validation with localized copy) so a reader who knows one knows the other. They share no
 // data, because their answers differ.
 
+import { EMPTY_FILE_MESSAGE } from "@/lib/errors/error-copy";
+
 type PaymentProofFormat = {
   mimeType: string;
 };
@@ -89,7 +91,7 @@ export const preValidatePaymentProofFile = (file: {
     return `Ukuran berkas melebihi ${formatMegabytes(PAYMENT_PROOF_MAX_BYTES)}.`;
   }
   if (file.size === 0) {
-    return "Berkas kosong. Pilih berkas lain.";
+    return EMPTY_FILE_MESSAGE;
   }
   return null;
 };

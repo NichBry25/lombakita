@@ -14,7 +14,11 @@ import {
   UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  EMPTY_FILE_MESSAGE,
+  errorMessageFor,
+  RELOAD_THEN_UPLOAD_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -175,10 +179,14 @@ export function PaymentInstructionsSection({
   };
 
   const uploadQris = async (file: File) => {
-    // Both checks are repeated on the server. They run here as well so the organiser is told before
+    // These checks are repeated on the server. They run here as well so the organiser is told before
     // a file leaves their machine, rather than after an upload that was always going to be refused.
     if (qrisMimeTypeForFileName(file.name) === null) {
       addToast({ type: "error", message: `Format tidak didukung. Gunakan ${QRIS_FORMAT_HINT}.` });
+      return;
+    }
+    if (file.size === 0) {
+      addToast({ type: "error", message: EMPTY_FILE_MESSAGE });
       return;
     }
     if (file.size > QRIS_MAX_BYTES) {

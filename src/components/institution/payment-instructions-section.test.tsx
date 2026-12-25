@@ -111,3 +111,25 @@ describe("asking for the upload address of a QRIS", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("choosing an empty QRIS file", () => {
+  it("refuses it before any request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ instructions: null }))),
+    );
+    renderSection();
+    await screen.findByRole("button", { name: "Unggah" });
+    const file = new File([], "qris.png", { type: "image/png" });
+
+    fireEvent.change(document.getElementById("pi-qris")!, { target: { files: [file] } });
+    await act(async () => {});
+
+    const askedAddresses = vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => String(url))
+      .filter((url) => url.endsWith("/qris-upload-url"));
+    expect(askedAddresses).toEqual([]);
+    expect(screen.getByText("Berkas kosong. Pilih berkas lain.")).toBeTruthy();
+  });
+});

@@ -11,6 +11,8 @@
 // is only ever a scan. It is not a superset in spirit — the same rule holds, that every accepted
 // format has a magic-byte signature the server can confirm.
 
+import { EMPTY_FILE_MESSAGE } from "@/lib/errors/error-copy";
+
 export const SUBMISSION_MAX_BYTES = 50 * 1024 * 1024;
 
 // The byte-level format a file actually is. Several accepted extensions share one of these —
@@ -116,7 +118,7 @@ export const preValidateSubmissionFile = (file: { name: string; size: number }):
     return `Ukuran berkas melebihi ${formatMegabytes(SUBMISSION_MAX_BYTES)}.`;
   }
   if (file.size === 0) {
-    return "Berkas kosong. Pilih berkas lain.";
+    return EMPTY_FILE_MESSAGE;
   }
   return null;
 };

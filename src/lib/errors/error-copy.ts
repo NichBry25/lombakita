@@ -26,6 +26,8 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";
 
+export const EMPTY_FILE_MESSAGE = "Berkas kosong. Pilih berkas lain.";
+
 // What a surface says when an upload request is refused for a payload its own page cannot send.
 export const RELOAD_THEN_UPLOAD_MESSAGE = "Muat ulang halaman, lalu unggah berkas sekali lagi.";
 

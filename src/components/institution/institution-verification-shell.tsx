@@ -40,6 +40,7 @@ import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import {
+  EMPTY_FILE_MESSAGE,
   errorMessageFor,
   NETWORK_ERROR_MESSAGE,
   RELOAD_THEN_UPLOAD_MESSAGE,
@@ -788,6 +789,10 @@ export const InstitutionVerificationShell = ({
           body: `Unggah dokumen ${DOCUMENT_TYPE_LABELS[field.documentType] ?? formatDisplayToken(field.documentType)} sebelum melanjutkan.`,
           actions: [{ label: "Mengerti", variant: "primary" }],
         });
+        return;
+      }
+      if (field.file.size === 0) {
+        showSubmissionFailure(EMPTY_FILE_MESSAGE);
         return;
       }
       if (field.file.size > VERIFICATION_FILE_MAX_BYTES) {

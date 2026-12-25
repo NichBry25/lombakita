@@ -106,3 +106,26 @@ describe("asking for the upload address of a profile file", () => {
     });
   });
 });
+
+describe("choosing an empty profile file", () => {
+  it.each([
+    ["avatar", "image/png", "me.png"],
+    ["banner", "image/png", "cover.png"],
+    ["resume", "application/pdf", "cv.pdf"],
+    ["certification", "application/pdf", "proof.pdf"],
+  ] as const)("refuses it for the %s before any request", async (kind, mimeType, fileName) => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const outcome = await uploadProfileFile(
+      "user-1",
+      kind,
+      { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
+      new File([], fileName, { type: mimeType }),
+      createUploadProgress(),
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ ok: false, message: "Berkas kosong. Pilih berkas lain." });
+  });
+});

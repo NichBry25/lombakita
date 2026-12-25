@@ -1,4 +1,8 @@
-import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  EMPTY_FILE_MESSAGE,
+  errorMessageFor,
+  RELOAD_THEN_UPLOAD_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import type { UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -46,7 +50,7 @@ const readJson = async (
   }
 };
 
-// Client-side pre-check so an oversize/wrong-type file fails fast without a wasted R2 round-trip.
+// Client-side pre-check so an empty, oversize or wrong-type file fails fast, with no request sent.
 // The server re-validates regardless (this is convenience, not the security boundary).
 const localValidationError = (kind: ProfileFileKind, file: File): string | null => {
   if (kind === "resume" && isLegacyWordDocument(file.name, file.type)) {
@@ -54,6 +58,7 @@ const localValidationError = (kind: ProfileFileKind, file: File): string | null 
   }
   const rules = PROFILE_FILE_RULES[kind];
   if (!rules.mimeTypes.includes(file.type)) return MESSAGES.profile_file_type_not_allowed;
+  if (file.size === 0) return EMPTY_FILE_MESSAGE;
   if (file.size > rules.maxBytes) return MESSAGES.profile_file_too_large;
   return null;
 };

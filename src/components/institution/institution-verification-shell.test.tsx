@@ -993,3 +993,32 @@ describe("the size limit of a verification document", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("choosing an empty verification document", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("refuses it before any request", async () => {
+    mockSessionFetch.mockResolvedValue(new Response("{}", { status: 400 }));
+    mount();
+    const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+    const file = new File([], "sk-pendirian.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    await act(async () => {});
+
+    expect(mockSessionFetch).not.toHaveBeenCalled();
+    const dialog = await openFailureDialog();
+    expect(dialog.textContent).toContain("Berkas kosong. Pilih berkas lain.");
+  });
+});
