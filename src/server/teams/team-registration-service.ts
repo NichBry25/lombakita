@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-registration-service");
 
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
@@ -14,6 +14,7 @@ import {
   teamInvitations,
   teamMemberships,
   teams,
+  users,
   type CompetitionRegistrationStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
@@ -215,7 +216,9 @@ const assertTeamCancellationWindowOpen = (
   }
 };
 
-const loadActiveMemberUserIds = async (
+// A deleted account keeps its membership, so a deletion that has committed is left out here: that
+// account is neither counted nor registered. A suspended account stays in.
+const loadRegistrableMembers = async (
   teamId: string,
   db: DbOrTx,
 ): Promise<{ membershipId: string; userId: string; legalVersion: string | null }[]> => {
@@ -226,7 +229,14 @@ const loadActiveMemberUserIds = async (
       legalVersion: teamMemberships.legalVersion,
     })
     .from(teamMemberships)
-    .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "active")));
+    .innerJoin(users, eq(users.id, teamMemberships.userId))
+    .where(
+      and(
+        eq(teamMemberships.teamId, teamId),
+        eq(teamMemberships.status, "active"),
+        ne(users.status, "deactivated"),
+      ),
+    );
 };
 
 const countOpenTeamInvitations = async (db: DbOrTx, teamId: string, now: Date): Promise<number> => {
@@ -259,6 +269,26 @@ const assertFreeTeamSeatsWithinSize = (
       "team_size_exceeded",
       `Team has ${seatCount} member(s) and open invitation(s); maximum is ${sizes.maxTeamSize}`,
       { seatCount, maxTeamSize: sizes.maxTeamSize },
+    );
+  }
+};
+
+const assertPaidTeamMembersWithinSize = (
+  memberCount: number,
+  sizes: { minTeamSize: number | null; maxTeamSize: number | null },
+): void => {
+  if (sizes.minTeamSize !== null && memberCount < sizes.minTeamSize) {
+    throw new TeamError(
+      "team_size_insufficient",
+      `Team has ${memberCount} active member(s); minimum is ${sizes.minTeamSize}`,
+      { activeMemberCount: memberCount, minTeamSize: sizes.minTeamSize },
+    );
+  }
+  if (sizes.maxTeamSize !== null && memberCount > sizes.maxTeamSize) {
+    throw new TeamError(
+      "team_size_exceeded",
+      `Team has ${memberCount} active member(s); maximum is ${sizes.maxTeamSize}`,
+      { activeMemberCount: memberCount, maxTeamSize: sizes.maxTeamSize },
     );
   }
 };
@@ -407,35 +437,21 @@ export const submitTeamRegistration = async (
   // of a paid cabang still needs every member joined.
   const countsOpenInvitations = !cabang.isPaid;
 
-  // (f) load active members. Must include the captain — captain has an active membership row
-  // by construction of createTeam.
-  const members = await loadActiveMemberUserIds(teamId, db);
-  const memberCount = members.length;
+  // (f) load active members for the fast refusals below. A join or a leave can commit after this
+  // read, so the members who get registered are read again under the lock.
+  const membersBeforeLock = await loadRegistrableMembers(teamId, db);
 
   // (g) team size bounds. Both bounds optional; only enforced when set on the cabang.
   if (!countsOpenInvitations) {
-    if (cabang.minTeamSize !== null && memberCount < cabang.minTeamSize) {
-      throw new TeamError(
-        "team_size_insufficient",
-        `Team has ${memberCount} active member(s); minimum is ${cabang.minTeamSize}`,
-        { activeMemberCount: memberCount, minTeamSize: cabang.minTeamSize },
-      );
-    }
-    if (cabang.maxTeamSize !== null && memberCount > cabang.maxTeamSize) {
-      throw new TeamError(
-        "team_size_exceeded",
-        `Team has ${memberCount} active member(s); maximum is ${cabang.maxTeamSize}`,
-        { activeMemberCount: memberCount, maxTeamSize: cabang.maxTeamSize },
-      );
-    }
+    assertPaidTeamMembersWithinSize(membersBeforeLock.length, cabang);
   }
 
-  const memberUserIds = members.map((m) => m.userId);
+  const memberUserIdsBeforeLock = membersBeforeLock.map((m) => m.userId);
 
   // (h) pre-check existing non-cancelled registrations for any member in the team's cabang. The
   // partial unique index is the safety net; this pre-check produces a clean 409 with the
   // conflicting member ids rather than relying on the index to surface the violation.
-  const existingRegs = memberUserIds.length
+  const existingRegs = memberUserIdsBeforeLock.length
     ? await db
         .select({
           studentId: competitionRegistrations.studentId,
@@ -446,7 +462,7 @@ export const submitTeamRegistration = async (
           and(
             eq(competitionRegistrations.competitionId, competitionId),
             eq(competitionRegistrations.categoryId, team.categoryId),
-            inArray(competitionRegistrations.studentId, memberUserIds),
+            inArray(competitionRegistrations.studentId, memberUserIdsBeforeLock),
           ),
         )
     : [];
@@ -461,9 +477,10 @@ export const submitTeamRegistration = async (
     );
   }
 
-  // Atomic write: insert one registration per active member with type='team', flip the team
-  // status to submitted. The team UPDATE WHERE clause re-checks status='forming' (TOCTOU
-  // backstop) — zero rows changed means a concurrent disband/submit landed first.
+  // Atomic write: insert one registration with type='team' per active member whose account is not
+  // deleted, flip the team status to submitted. The team UPDATE WHERE clause re-checks
+  // status='forming' (TOCTOU backstop) — zero rows changed means a concurrent disband/submit
+  // landed first.
   let submitted: { result: TeamRegistrationResult; askedDocuments: AskRequiredDocumentsResult };
   try {
     submitted = await db.transaction(async (tx) => {
@@ -497,16 +514,18 @@ export const submitTeamRegistration = async (
         );
       }
 
-      let registrationUserIds = memberUserIds;
-      let registrationMembers = members;
+      // Read under the participation lock, which every accept and every leave also takes. A join or
+      // a leave commits before this read and counts here, or waits and meets a registered team.
+      const registrationMembers = await loadRegistrableMembers(teamId, tx);
+      const registrationUserIds = registrationMembers.map((member) => member.userId);
       if (countsOpenInvitations) {
-        // Read under the participation lock, which every accept also takes, so a teammate joining at this
-        // moment is either registered here or joins the registered team with their own registration.
-        const lockedMembers = await loadActiveMemberUserIds(teamId, tx);
         const openInvitationCount = await countOpenTeamInvitations(tx, teamId, mutationAt);
-        assertFreeTeamSeatsWithinSize(lockedMembers.length + openInvitationCount, lockedCabang);
-        registrationUserIds = lockedMembers.map((member) => member.userId);
-        registrationMembers = lockedMembers;
+        assertFreeTeamSeatsWithinSize(
+          registrationMembers.length + openInvitationCount,
+          lockedCabang,
+        );
+      } else {
+        assertPaidTeamMembersWithinSize(registrationMembers.length, lockedCabang);
       }
 
       await assertFormingTeamSentNoPaymentProof(teamId, competitionId, tx);

@@ -928,8 +928,8 @@ export const hasSentAProofOfPayment = async (
  * verdict is true for every member. The reviewer is therefore refused when they are that
  * registration's candidate, an active member of its team, or the sender of the payment's proof or
  * of any earlier attempt, whether or not they are still a member. The team is read through team
- * memberships and not through registration rows, because a teammate who joined while the team
- * registered has no row of their own.
+ * memberships and not through registration rows, because the membership is the record of who is on
+ * the team.
  *
  * A candidate resubmitting their own proof is not a verdict, so reopen does not call this. Verify,
  * reject and the void path all do.
