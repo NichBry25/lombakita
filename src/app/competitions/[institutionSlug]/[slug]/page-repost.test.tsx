@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   getCompetitionPhaseBadgeStatus,
@@ -22,6 +23,7 @@ import type {
   RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
 import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { formatCalendarDate } from "./repost-category-section";
 import { SIGN_IN_PLACEHOLDER_FILLER } from "./sign-in-placeholder";
 import { formatTeamSizeText } from "./team-size-utils";
@@ -977,7 +979,7 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
     expect(html).toContain("<dt>Situs penyelenggara</dt><dd>Tidak disebut</dd>");
     const instagram = REPOST_SOURCE_PLATFORM_OPTIONS.find((option) => option.value === "instagram");
     expect(html).toContain(
-      `<dt>Sumber info</dt><dd>Info dari ${instagram?.label} @himpunanuji, diambil ${formatCalendarDate("2026-12-01")}</dd>`,
+      `<dt>Sumber info</dt><dd>Info dari ${instagram?.label} @himpunanuji, diambil ${formatCalendarDate("2026-12-01", "id")}</dd>`,
     );
     const originalPostTags = anchorTagsNamed(html, "Buka unggahan asli");
     expect(originalPostTags).toHaveLength(1);
@@ -1271,7 +1273,7 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
       "Deskripsi cabang rahasia",
       "Piala Rahasia",
       formatRupiah(4444444, "IDR"),
-      formatTeamSizeText(2, 9),
+      formatTeamSizeText(2, 9, "id"),
     ];
     for (const value of hidden) expect(html).not.toContain(value);
   });
@@ -1472,5 +1474,106 @@ describe("an address with no live competition", () => {
     mocks.competition.mockResolvedValue(null);
 
     await expect(renderPage()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+const renderEnglishPage = async (
+  session: unknown,
+  listCompetitions: (query: {
+    institutionSlug?: string;
+  }) => Promise<{ data: unknown[] }> = async () => ({ data: [RAIL_ITEM] }),
+): Promise<string> => {
+  vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+  mocks.session.mockResolvedValueOnce(session);
+  mocks.listCompetitions.mockImplementation(listCompetitions);
+  const element = await CompetitionDetailPage({
+    params: Promise.resolve({ institutionSlug: "lombakita", slug: "lomba-uji" }),
+  });
+  return renderToStaticMarkup(
+    <LanguageProvider language="en">
+      <UIPrimitivesProvider>{element}</UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+};
+
+describe("the repost page in English", () => {
+  it("names its band, rows, register button, claim link and rail in English", async () => {
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      claimedAt: new Date("2026-12-02T00:00:00.000Z"),
+      categories: [{ ...CATEGORY, description: "Rincian uji." }],
+    });
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html).toContain("Organized by <");
+    expect(html).toContain('aria-label="Competition summary"');
+    expect(html).toContain('<h2 id="linimasa-heading" class="section-title">Timeline</h2>');
+    expect(html).toContain("<dt>Competition details</dt><dd>Rincian uji.</dd>");
+    expect(html).toContain(
+      "<dt>Info source</dt><dd>Info from Instagram @himpunanuji, retrieved on 1 December 2026</dd>",
+    );
+    expect(anchorTagsNamed(html, "Register with the organizer").length).toBeGreaterThan(0);
+    expect(anchorTagsNamed(html, "This is my competition")).toHaveLength(1);
+    expect(html).toContain('<h2 class="section-title">More from Himpunan Uji</h2>');
+    expect(html).toContain(
+      "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes. Always check the organizer&#x27;s official links.</p>",
+    );
+  });
+
+  it("names the basis of a fee before the date its price ends", async () => {
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      categories: [{ ...PAID_CATEGORY, feeBasis: "per_person" }],
+    });
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html.replaceAll("<!-- -->", "")).toContain(
+      `${formatRupiah(50000, "IDR", "en")} per person until <time dateTime="2099-01-31">31 January 2099</time>`,
+    );
+  });
+
+  it("says in English that a repost has no registration link", async () => {
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, registrationUrl: null });
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html).toContain(
+      "No registration link is available. Ask the organizer directly how to register.",
+    );
+  });
+
+  it("answers a taken-down repost in English", async () => {
+    mocks.competition.mockResolvedValue(null);
+    mocks.isTakenDown.mockResolvedValue(true);
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html).toContain("<h1>This competition info has been taken down.</h1>");
+    expect(anchorTagsNamed(html, "See other competitions")).toHaveLength(1);
+  });
+});
+
+describe("the repost page for a signed-out reader in English", () => {
+  it("names the sign-in places, the blurred poster and the rail in English", async () => {
+    // Only the rail by topic has an item, because a rail item is never drawn twice.
+    const topicRailOnly = async (query: { institutionSlug?: string }) => ({
+      data: query.institutionSlug ? [] : [RAIL_ITEM],
+    });
+    const html = await renderEnglishPage(null, topicRailOnly);
+
+    expect(anchorTagsNamed(html, "Sign in to register")).toHaveLength(1);
+    expect(anchorTagsNamed(html, "Sign in to see")).toHaveLength(1);
+    expect(html).toContain(
+      "the registration link, contact details, guidebook and full details of this competition.",
+    );
+    expect(html).toContain('alt="Poster of Lomba Uji Cabang, blurred until you sign in"');
+    expect(html).toContain('aria-hidden="true">Available after you sign in to Lombakita<');
+    expect(html).toContain("<dt>Info source</dt>");
+    expect(html).toContain('<h2 class="section-title">Similar competitions</h2>');
+    expect(html).toContain(
+      "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes.</p>",
+    );
   });
 });

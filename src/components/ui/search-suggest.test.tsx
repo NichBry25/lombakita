@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { SearchSuggest, type SearchSuggestion } from "./search-suggest";
 
 afterEach(cleanup);
@@ -134,5 +135,28 @@ describe("SearchSuggest", () => {
       hiddenAfterEscape: true,
       value: "",
     });
+  });
+});
+
+describe("SearchSuggest in English", () => {
+  it("names its clear and search buttons and says nothing matches", () => {
+    render(
+      <LanguageProvider language="en">
+        <SearchSuggest
+          label="Search institutions"
+          value="un"
+          onValueChange={() => {}}
+          suggestions={[]}
+          onSearch={() => {}}
+          onPick={() => {}}
+          onClear={() => {}}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.focus(screen.getByRole("combobox", { name: "Search institutions" }));
+
+    expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Search" })).toBeTruthy();
+    expect(screen.getByText("No matches.")).toBeTruthy();
   });
 });

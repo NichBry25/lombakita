@@ -26,6 +26,10 @@ import {
   isInstitutionOwnerBySlug,
 } from "@/server/institution-members/member-service";
 import { getCurrentSession } from "@/server/auth/session";
+import { readRequestLanguage } from "@/server/language/request-language";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
+import { ORGANIZER_PUBLIC_WORDS } from "@/lib/language/words/organizer-public-words";
 import { resolveChargingReadiness } from "@/server/finance/charging-readiness";
 import { ChargingReadinessPanel } from "@/components/institution/charging-readiness-panel";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
@@ -231,9 +235,13 @@ async function renderPublicView(
   redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
   const clearedHref = clearedListingHref(params, listing);
   const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== clearedHref;
+  const language = await readRequestLanguage();
+  const words = wordsIn(ORGANIZER_PUBLIC_WORDS, language);
+  const listWords = wordsIn(COMPETITION_LIST_WORDS, language);
 
   return (
     <InstitutionPublicView
+      language={language}
       institution={institution}
       competitions={competitions}
       clearFiltersHref={isNarrowed ? clearedHref : undefined}
@@ -245,7 +253,7 @@ async function renderPublicView(
             listing={listing}
             resultCount={
               <p className="filter-result-title">
-                <span role="status">{meta.total} lomba ditemukan</span>
+                <span role="status">{listWords.resultCount(meta.total)}</span>
               </p>
             }
           />
@@ -253,7 +261,7 @@ async function renderPublicView(
       }
       listingPagination={
         <TablePaging
-          label="Halaman lomba penyelenggara"
+          label={words.pagingName}
           className="card-list-paging"
           firstIndex={(meta.page - 1) * meta.limit}
           shownCount={competitions.length}

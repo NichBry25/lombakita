@@ -6,6 +6,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { SESSION_MISMATCH_MESSAGE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
@@ -314,5 +315,28 @@ describe("an account that already reported", () => {
     await screen.findByText("Anda sudah melaporkan lomba ini.");
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("the report dialog in English", () => {
+  it("names the dialog, a reason and both buttons", () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <ReportCompetitionButton
+            competitionId="comp_1"
+            expectedUserId="user_1"
+            initialReported={false}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Report" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Report this competition" });
+    expect(within(dialog).getByRole("radio", { name: "Fraud" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Send" })).toBeTruthy();
   });
 });

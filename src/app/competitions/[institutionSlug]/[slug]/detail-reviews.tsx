@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StarRating, formatStars } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import type {
   PublicReviewRecord,
   ReviewSummary,
@@ -15,13 +18,14 @@ type ReviewItemProps = {
   competitionId: string;
   // Null for a visitor who is not signed in.
   expectedUserId: string | null;
+  language: AppLanguage;
 };
 
 /** One review: its stars, its writer, its text and its upvote. */
-export function ReviewItem({ review, competitionId, expectedUserId }: ReviewItemProps) {
+export function ReviewItem({ review, competitionId, expectedUserId, language }: ReviewItemProps) {
   return (
     <li className="detail-review-item">
-      <StarRating stars={review.stars} />
+      <StarRating stars={review.stars} language={language} />
       <strong>{review.authorName}</strong>
       {review.body ? <p>{review.body}</p> : null}
       <ReviewUpvoteButton
@@ -37,13 +41,20 @@ export function ReviewItem({ review, competitionId, expectedUserId }: ReviewItem
 }
 
 /** The average rating, its stars and how many reviews it counts. */
-export function ReviewScore({ summary }: { summary: ReviewSummary }) {
+export function ReviewScore({
+  summary,
+  language,
+}: {
+  summary: ReviewSummary;
+  language: AppLanguage;
+}) {
   if (summary.averageStars === null) return null;
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <div className="detail-review-score">
       <strong className="data-text">{formatStars(summary.averageStars)}</strong>
-      <StarRating stars={summary.averageStars} />
-      <span className="record-meta">{`${summary.count} ulasan`}</span>
+      <StarRating stars={summary.averageStars} language={language} />
+      <span className="record-meta">{words.reviewCount(summary.count)}</span>
     </div>
   );
 }
@@ -61,6 +72,7 @@ export function DetailReviews({
   allReviewsHref,
   notice,
   form,
+  language,
 }: {
   summary: ReviewSummary;
   reviews: PublicReviewRecord[];
@@ -69,17 +81,19 @@ export function DetailReviews({
   allReviewsHref: string;
   notice: ReactNode;
   form: ReactNode;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const hasReviews = summary.count > 0 && summary.averageStars !== null;
   const hasMoreReviews = summary.count > reviews.length;
   return (
     <section className="stack-md" aria-labelledby="reviews-heading">
       <h2 id="reviews-heading" className="section-title">
-        Ulasan
+        {words.reviewsHeading}
       </h2>
       {hasReviews ? (
         <div className="detail-review-summary">
-          <ReviewScore summary={summary} />
+          <ReviewScore summary={summary} language={language} />
           <div className="detail-review-list">
             <ul>
               {reviews.map((review) => (
@@ -88,18 +102,19 @@ export function DetailReviews({
                   review={review}
                   competitionId={competitionId}
                   expectedUserId={expectedUserId}
+                  language={language}
                 />
               ))}
             </ul>
             {hasMoreReviews ? (
               <Link className="ui-table-link detail-review-more" href={allReviewsHref}>
-                {`Lihat semua ulasan (${summary.count})`}
+                {words.seeAllReviews(summary.count)}
               </Link>
             ) : null}
           </div>
         </div>
       ) : (
-        <p className="muted-copy">Belum ada ulasan.</p>
+        <p className="muted-copy">{words.noReviews}</p>
       )}
       {form}
       {notice}

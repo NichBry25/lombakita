@@ -12,9 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { Spinner } from "./spinner";
-
-const DEFAULT_MESSAGE = "Memproses…";
 
 /**
  * Failsafe for an action that resolves without ever navigating. The overlay blocks the whole
@@ -55,14 +55,18 @@ export function usePageTransition() {
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<string | null>(null);
   const pathname = usePathname();
+  const { defaultMessage } = useWords(UI_WORDS).pageTransition;
 
   const end = useCallback(() => {
     setMessage(null);
   }, []);
 
-  const begin = useCallback((nextMessage: string = DEFAULT_MESSAGE) => {
-    setMessage(nextMessage);
-  }, []);
+  const begin = useCallback(
+    (nextMessage: string = defaultMessage) => {
+      setMessage(nextMessage);
+    },
+    [defaultMessage],
+  );
 
   /**
    * Runs a mutation that ends in a navigation. When the action does not navigate — it failed, or

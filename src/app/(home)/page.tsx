@@ -5,6 +5,9 @@ import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { MemphisHeroArt } from "@/components/home/memphis-hero-art";
 import { FeaturedCarousel } from "@/components/home/featured-carousel";
 import { listFeaturedCompetitions } from "@/server/competitions/competition-public-service";
+import { readRequestLanguage } from "@/server/language/request-language";
+import { wordsIn } from "@/lib/language/words";
+import { HOME_WORDS } from "@/lib/language/words/home-words";
 import { logger } from "@/lib/logger";
 import type { PublicCompetitionItem } from "@/server/competitions/competition-public-service";
 
@@ -25,11 +28,12 @@ export const metadata: Metadata = {
 
 const HERO_ART_START_LAYOUT_SEED = 0x9e3779b1;
 
-const MARQUEE_WORDS = ["Temukan", "Daftar", "Berkarya", "Menang"] as const;
 // One half, repeated enough to overflow the ribbon even on a wide monitor, then doubled
 // so the translateX(-50%) loop lands the second half exactly over the first — no blank run.
-const MARQUEE_HALF = Array.from({ length: 9 }, () => MARQUEE_WORDS).flat();
-const MARQUEE_ITEMS = [...MARQUEE_HALF, ...MARQUEE_HALF];
+const repeatAcrossMarquee = (ribbonWords: readonly string[]): string[] => {
+  const marqueeHalf = Array.from({ length: 9 }, () => ribbonWords).flat();
+  return [...marqueeHalf, ...marqueeHalf];
+};
 
 // Featured placement is a decorative rail, not core to the page. A fetch failure (e.g. the DB
 // is unreachable) degrades to no rail rather than taking down the whole public homepage — but
@@ -46,6 +50,9 @@ const loadFeaturedCompetitionsOrEmpty = async (): Promise<PublicCompetitionItem[
 };
 
 export default async function HomePage() {
+  const language = await readRequestLanguage();
+  const words = wordsIn(HOME_WORDS, language);
+  const marqueeItems = repeatAcrossMarquee(words.ribbonWords);
   const featuredCompetitions = await loadFeaturedCompetitionsOrEmpty();
 
   return (
@@ -57,8 +64,7 @@ export default async function HomePage() {
           <div className="home-hero-main" data-hero-clearing>
             <div className="home-hero-copy stack-md">
               <h1>
-                Cari lomba, cek tenggat, dan daftar dari{" "}
-                <span className="lime-marker">satu tempat</span>
+                {words.headingLead} <span className="lime-marker">{words.headingMarked}</span>
               </h1>
             </div>
 
@@ -69,7 +75,7 @@ export default async function HomePage() {
 
       <div className="home-marquee" aria-hidden="true">
         <div className="home-marquee-track">
-          {MARQUEE_ITEMS.map((word, index) => (
+          {marqueeItems.map((word, index) => (
             <span key={index}>{word}</span>
           ))}
         </div>
@@ -87,10 +93,10 @@ export default async function HomePage() {
         <div className="content-shell">
           <div className="brand-band home-organizer-cta">
             <div className="stack-sm">
-              <h2>Tambahkan lomba yang Anda kelola atau temukan</h2>
+              <h2>{words.addCompetitionHeading}</h2>
             </div>
             <ButtonLink href="/tambah-lomba" variant="primary" size="lg" prefetch={false}>
-              Tambah lomba
+              {words.addCompetitionButton}
               <Icon name="arrow-right" size="md" />
             </ButtonLink>
           </div>

@@ -15,6 +15,8 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { IconButton } from "./button";
 import { joinClassNames } from "./class-names";
 import { Icon } from "./icon";
@@ -28,21 +30,23 @@ type FieldMarkerProps = {
   optional: boolean;
 };
 
-// A required field reads "(wajib)" to a screen reader, the same words SelectField announces, and
-// the asterisk is only for the eye.
+// A screen reader hears the same marker words SelectField announces, and the asterisk of a
+// required field is only for the eye.
 function FieldMarker({ required, optional }: FieldMarkerProps) {
+  const words = useWords(UI_WORDS).fieldMarker;
+
   if (required) {
     return (
       <>
         <span className="form-label-marker" aria-hidden="true">
           {" *"}
         </span>
-        <span className="sr-only"> (wajib)</span>
+        <span className="sr-only">{words.required}</span>
       </>
     );
   }
   if (optional) {
-    return <span className="form-label-optional">{" (opsional)"}</span>;
+    return <span className="form-label-optional">{words.optional}</span>;
   }
   return null;
 }
@@ -94,13 +98,7 @@ export function FormLabelText({
   );
 }
 
-const CLEAR_BUTTON_LABELS = {
-  date: "Kosongkan tanggal",
-  time: "Kosongkan jam",
-  "datetime-local": "Kosongkan tanggal dan jam",
-} as const;
-
-type ClearableInputType = keyof typeof CLEAR_BUTTON_LABELS;
+type ClearableInputType = "date" | "time" | "datetime-local";
 
 function isClearableInputType(type: string | undefined): type is ClearableInputType {
   return type === "date" || type === "time" || type === "datetime-local";
@@ -159,6 +157,7 @@ function ClearableTemporalInput({
 }: ClearableTemporalInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [typedContent, setTypedContent] = useState<TypedContent>(NO_TYPED_CONTENT);
+  const clearButtonNames = useWords(UI_WORDS).clearButtonNames;
 
   const rememberTypedContent = useCallback((input: HTMLInputElement) => {
     setTypedContent(keepIfUnchanged(readTypedContent(input)));
@@ -224,7 +223,7 @@ function ClearableTemporalInput({
         <IconButton
           variant="plain"
           icon="close"
-          label={CLEAR_BUTTON_LABELS[type]}
+          label={clearButtonNames[type]}
           className="form-input-clear"
           onClick={clearInput}
         />
@@ -263,7 +262,8 @@ type PasswordFieldProps = Omit<ComponentProps<"input">, "type">;
 // toggle never submits the form.
 export function PasswordField({ className, ...inputProps }: PasswordFieldProps) {
   const [isShown, setIsShown] = useState(false);
-  const toggleLabel = isShown ? "Sembunyikan password" : "Tampilkan password";
+  const words = useWords(UI_WORDS).passwordField;
+  const toggleLabel = isShown ? words.hideButtonName : words.showButtonName;
 
   return (
     <div className="form-password-wrap">
@@ -301,11 +301,17 @@ export function FormTextarea({
 // the limit, never on every key. The text is fixed per threshold so it does not change between them.
 const ANNOUNCE_AT_FRACTIONS = [0.9, 0.8];
 
-function limitAnnouncementFor(length: number, maxLength: number): string {
-  if (length >= maxLength) return `Batas ${maxLength} karakter tercapai.`;
+type CharacterLimitWords = (typeof UI_WORDS)["id"]["characterLimit"];
+
+function limitAnnouncementFor(
+  length: number,
+  maxLength: number,
+  words: CharacterLimitWords,
+): string {
+  if (length >= maxLength) return words.reached(maxLength);
   for (const fraction of ANNOUNCE_AT_FRACTIONS) {
     const threshold = Math.ceil(maxLength * fraction);
-    if (length >= threshold) return `Sisa ${maxLength - threshold} karakter`;
+    if (length >= threshold) return words.charactersLeft(maxLength - threshold);
   }
   return "";
 }
@@ -327,6 +333,7 @@ export function FormInputWithLimit({
   ...inputProps
 }: FormInputWithLimitProps) {
   const counterId = useId();
+  const words = useWords(UI_WORDS).characterLimit;
   const atLimit = value.length >= maxLength;
   const describedByIds = [describedBy, counterId].filter(Boolean).join(" ");
   return (
@@ -342,7 +349,7 @@ export function FormInputWithLimit({
         {`${value.length}/${maxLength}`}
       </span>
       <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {limitAnnouncementFor(value.length, maxLength)}
+        {limitAnnouncementFor(value.length, maxLength, words)}
       </span>
     </span>
   );
@@ -387,6 +394,7 @@ export function FormTextareaWithLimit({
 }: FormTextareaWithLimitProps) {
   const counterId = useId();
   const errorId = useId();
+  const words = useWords(UI_WORDS).characterLimit;
   const atLimit = value.length >= maxLength;
   const describedByIds = [describedBy, error ? errorId : undefined, counterId]
     .filter(Boolean)
@@ -406,7 +414,7 @@ export function FormTextareaWithLimit({
         {error ? (
           <FormError id={errorId}>{error}</FormError>
         ) : atLimit ? (
-          <p className="form-limit-message">{`Batas ${maxLength} karakter tercapai.`}</p>
+          <p className="form-limit-message">{words.reached(maxLength)}</p>
         ) : (
           <span />
         )}
@@ -415,7 +423,7 @@ export function FormTextareaWithLimit({
         </span>
       </div>
       <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {limitAnnouncementFor(value.length, maxLength)}
+        {limitAnnouncementFor(value.length, maxLength, words)}
       </span>
     </>
   );

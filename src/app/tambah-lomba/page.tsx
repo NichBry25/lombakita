@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink, Icon, PageHeader } from "@/components/ui";
 import { isSelfServiceRole } from "@/lib/access/roles";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
+import { INFO_PAGE_WORDS } from "@/lib/language/words/info-page-words";
 import { getCurrentSession } from "@/server/auth/session";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 export const metadata: Metadata = { title: "Tambah lomba · Lombakita" };
 
@@ -12,10 +17,18 @@ export const metadata: Metadata = { title: "Tambah lomba · Lombakita" };
 export default async function AddCompetitionPage() {
   const session = await getCurrentSession();
   const isStaffAccount = session?.user !== undefined && !isSelfServiceRole(session.user.role);
+  const language = await readRequestLanguage();
+  const words = wordsIn(INFO_PAGE_WORDS, language).addCompetition;
+  const headerWords = wordsIn(HEADER_WORDS, language);
 
   return (
     <main className="page-shell app-page add-competition-page">
-      <PageHeader title="Mau menambahkan lomba?" backHref="/competitions" backName="Jelajahi" />
+      <PageHeader
+        title={words.title}
+        backHref="/competitions"
+        backName={headerWords.exploreLink}
+        language={language}
+      />
 
       <div className="add-competition-choices">
         <Link
@@ -30,29 +43,31 @@ export default async function AddCompetitionPage() {
               <Icon name="arrow-right" size="sm" />
             </span>
           </span>
-          <h2 id="showcase-choice-heading">Repost</h2>
-          <p id="showcase-choice-line">
-            Anda bagikan info lomba dari luar. Pendaftaran tetap di situs penyelenggara.
-          </p>
+          <h2 id="showcase-choice-heading">{words.repostHeading}</h2>
+          <p id="showcase-choice-line">{words.repostLine}</p>
         </Link>
-        {isStaffAccount ? null : <OwnRepostsLink />}
-        {isStaffAccount ? null : <ManageChoice />}
+        {isStaffAccount ? null : <OwnRepostsLink language={language} />}
+        {isStaffAccount ? null : <ManageChoice language={language} />}
       </div>
     </main>
   );
 }
 
-function OwnRepostsLink() {
+function OwnRepostsLink({ language }: { language: AppLanguage }) {
+  const words = wordsIn(INFO_PAGE_WORDS, language).addCompetition;
+
   return (
     <div className="add-competition-own-reposts">
       <ButtonLink href="/repost" variant="link" size="sm">
-        Lihat repost saya
+        {words.ownRepostsLink}
       </ButtonLink>
     </div>
   );
 }
 
-function ManageChoice() {
+function ManageChoice({ language }: { language: AppLanguage }) {
+  const words = wordsIn(INFO_PAGE_WORDS, language).addCompetition;
+
   return (
     <Link
       href="/recruiter-dashboard"
@@ -67,8 +82,8 @@ function ManageChoice() {
           <Icon name="arrow-right" size="sm" />
         </span>
       </span>
-      <h2 id="manage-choice-heading">Buat dan Kelola</h2>
-      <p id="manage-choice-line">Pendaftaran, tim dan pembayaran berjalan di Lombakita.</p>
+      <h2 id="manage-choice-heading">{words.manageHeading}</h2>
+      <p id="manage-choice-line">{words.manageLine}</p>
     </Link>
   );
 }

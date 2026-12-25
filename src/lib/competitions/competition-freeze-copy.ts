@@ -1,3 +1,6 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_REQUEST_WORDS } from "@/lib/language/words/competition-request-words";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
 
 // One module for what a competition under staff review says, so the detail, registration and
@@ -23,12 +26,13 @@ export const COMPETITION_FREEZE_REFUSAL_COPY: Record<
   competition_registration_paused: "Pendaftaran belum dibuka kembali. Coba lagi nanti.",
 };
 
-export const COMPETITION_REPORT_REASON_LABELS: Record<CompetitionReportReason, string> = {
-  penipuan: "Penipuan",
-  informasi_palsu: "Informasi palsu",
-  konten_tidak_pantas: "Konten tidak pantas",
-  lainnya: "Lainnya",
-};
+export const COMPETITION_REPORT_REASON_LABELS: Record<CompetitionReportReason, string> =
+  COMPETITION_REQUEST_WORDS.id.report.reasons;
+
+export const competitionReportReasonLabelsOf = (
+  language: AppLanguage,
+): Record<CompetitionReportReason, string> =>
+  wordsIn(COMPETITION_REQUEST_WORDS, language).report.reasons;
 
 export const ORGANIZER_FREEZE_BANNER_TITLE = "Lomba sedang diperiksa staf";
 

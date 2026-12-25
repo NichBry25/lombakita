@@ -36,6 +36,7 @@ vi.mock("next/link", () => {
   };
 });
 
+import { LanguageProvider } from "@/components/language/language-context";
 import { HeaderDashboardMenu } from "./header-dashboard-menu";
 
 const BOTH_PROFILES = { candidate: true, recruiter: true };
@@ -74,6 +75,21 @@ describe("HeaderDashboardMenu profiles", () => {
     expect(
       screen.getByRole("menuitem", { name: /^Penyelenggara/ }).getAttribute("aria-current"),
     ).toBeNull();
+  });
+});
+
+describe("the dashboard menu in English", () => {
+  it("names its rows in English and marks the unopened one Activate", () => {
+    render(
+      <LanguageProvider language="en">
+        <HeaderDashboardMenu pathname="/" profiles={{ candidate: true, recruiter: false }} />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Dashboard" }));
+
+    const rowTexts = screen.getAllByRole("menuitem").map((row) => row.textContent);
+    expect(rowTexts).toEqual(["Candidate", "OrganizerActivate", "My Reposts"]);
   });
 });
 

@@ -264,7 +264,7 @@ const cabangRowsOf = (cabang: HostedCategoryInput, position: number): ProposedRo
   const fee = feeOf(values);
   if (fee !== null) rows.push(cabangRowOf(position, "fee", labels.feeState, [fee]));
   if (cabang.topics.length > 0) {
-    const topicNames = cabang.topics.map(getCompetitionTopicLabel).join(", ");
+    const topicNames = cabang.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
     rows.push(cabangRowOf(position, "topics", labels.topics, [topicNames]));
   }
   if (cabang.description !== null && cabang.description !== "") {

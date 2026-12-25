@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ProfileHero } from "@/components/profile/profile-hero";
 import { ProfileDetailSections } from "@/components/profile/profile-detail-sections";
 import { getCurrentSession } from "@/server/auth/session";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { deriveProfileHeader } from "@/server/user-profile/profile-collections-core";
 import { getPublicProfile, isUsernameOwnedBy } from "@/server/user-profile/profile-service";
 
@@ -45,6 +46,7 @@ export default async function PublicProfilePage({
 
   const displayName = profile.displayName ?? `@${profile.username}`;
   const { affiliation, websiteUrl } = deriveProfileHeader(profile.collections);
+  const language = await readRequestLanguage();
 
   return (
     <main className="page-shell app-page pf-page">
@@ -60,8 +62,13 @@ export default async function PublicProfilePage({
         candidateVerified={profile.candidateVerified}
         trustedRecruiter={profile.trustedRecruiter}
         resumeDownloadUrl={profile.resume?.downloadUrl ?? null}
+        language={language}
       />
-      <ProfileDetailSections collections={profile.collections} variant="public" />
+      <ProfileDetailSections
+        collections={profile.collections}
+        variant="public"
+        language={language}
+      />
     </main>
   );
 }

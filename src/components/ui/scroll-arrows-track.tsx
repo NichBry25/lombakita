@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { IconButton } from "./button";
 import { joinClassNames } from "./class-names";
 import { useScrollArrows } from "./use-scroll-arrows";
@@ -26,6 +28,7 @@ export function ScrollArrowsTrack({
     (track) => track.querySelector(startSelector)?.previousElementSibling,
   );
   const showsArrows = canGoBack || canGoOn;
+  const words = useWords(UI_WORDS).scrollArrows;
 
   return (
     <div
@@ -37,7 +40,7 @@ export function ScrollArrowsTrack({
           className="arrow-track-arrow"
           icon="arrow-left"
           variant="outline"
-          label="Tanggal sebelumnya"
+          label={words.backName}
           disabled={!canGoBack}
           onClick={() => shift(-1)}
         />
@@ -50,7 +53,7 @@ export function ScrollArrowsTrack({
           className="arrow-track-arrow"
           icon="arrow-right"
           variant="outline"
-          label="Tanggal berikutnya"
+          label={words.forwardName}
           disabled={!canGoOn}
           onClick={() => shift(1)}
         />

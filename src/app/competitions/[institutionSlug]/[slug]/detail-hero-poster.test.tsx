@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { DetailHeroPoster } from "./detail-hero-poster";
 
@@ -233,5 +234,28 @@ describe("the detail poster with posters", () => {
     expect(container.querySelector('[aria-label="Lihat poster di tab baru"]')).toBeNull();
     expect(container.innerHTML).not.toContain(TWO_POSTERS[0]!.viewPath!);
     expect(screen.getByText("1/2")).toBeTruthy();
+  });
+});
+
+describe("the poster in English", () => {
+  const posters = [1, 2].map((number) => ({
+    id: `p${number}`,
+    url: `https://files.test/p${number}.png`,
+    number,
+    viewPath: `/api/v1/competitions/c1/poster/p${number}`,
+  }));
+
+  it("names its view link and its next arrow in English", () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <DetailHeroPoster title="Lomba Esai" posters={posters} tintSourcePath={null} />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    const link = screen.getByRole("link", { name: "View poster in a new tab" });
+    expect(link.getAttribute("data-tooltip")).toBe("View poster");
+    expect(screen.getByRole("button", { name: "Next poster" })).toBeTruthy();
   });
 });

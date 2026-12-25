@@ -16,13 +16,14 @@ vi.mock("next/link", () => {
 
 import ContactPage, { metadata } from "@/app/kontak/page";
 import { COMPANY } from "@/config/company";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // The support email is the one fact this page states, and it is read from the single source of
 // truth. This pins the RENDERED page, not the module — a future page rewrite that stops reading
 // COMPANY would fail here even if the module itself stayed correct.
 describe("ContactPage", () => {
-  it("names the support email, once, as a mailto link in the opening sentence", () => {
-    const html = renderToStaticMarkup(ContactPage());
+  it("names the support email, once, as a mailto link in the opening sentence", async () => {
+    const html = renderToStaticMarkup(await ContactPage());
 
     expect(html).toContain(
       `Gunakan email <a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a> untuk pertanyaan, keluhan, atau sengketa terkait layanan.`,
@@ -34,8 +35,8 @@ describe("ContactPage", () => {
 
   // The page names no company name, address, telephone number or registration number: no row for
   // them, and no mobile-number or 13-digit shape left anywhere in the markup.
-  it("renders no company identity row and no mobile number", () => {
-    const html = renderToStaticMarkup(ContactPage());
+  it("renders no company identity row and no mobile number", async () => {
+    const html = renderToStaticMarkup(await ContactPage());
 
     expect(html).not.toContain("<dt>Nama badan usaha</dt>");
     expect(html).not.toContain("<dt>Alamat terdaftar</dt>");
@@ -56,8 +57,8 @@ describe("ContactPage", () => {
     expect(metadata.openGraph?.description).toBe(metadata.description);
   });
 
-  it("names no PT prefix or Perseroan/Perorangan suffix on the entity name", () => {
-    const html = renderToStaticMarkup(ContactPage());
+  it("names no PT prefix or Perseroan/Perorangan suffix on the entity name", async () => {
+    const html = renderToStaticMarkup(await ContactPage());
 
     expect(html).not.toMatch(/\bPT\s+KARYA/i);
     expect(html).not.toMatch(/Perseroan|Perorangan/i);
@@ -66,10 +67,23 @@ describe("ContactPage", () => {
   // NPWP is deliberately omitted from COMPANY and must never surface here, by literal or by
   // shape: the legacy 15-digit format is written NN.NNN.NNN.N-NNN.NNN wherever a company's NPWP
   // is quoted, so a check on the word alone would miss a value pasted in without its label.
-  it("never renders an NPWP, by name or by shape", () => {
-    const html = renderToStaticMarkup(ContactPage());
+  it("never renders an NPWP, by name or by shape", async () => {
+    const html = renderToStaticMarkup(await ContactPage());
 
     expect(html).not.toMatch(/npwp/i);
     expect(html).not.toMatch(/\d{2}\.\d{3}\.\d{3}\.\d-\d{3}\.\d{3}/);
+  });
+});
+
+describe("the contact page in English", () => {
+  it("reads its heading, section, button and email link in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = renderToStaticMarkup(await ContactPage());
+
+    expect(html).toContain("<h1>Contact</h1>");
+    expect(html).toContain('<h2 class="section-title">What competition organizers handle</h2>');
+    expect(html).toContain(">Back</span>");
+    expect(html).toContain(`<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`);
   });
 });

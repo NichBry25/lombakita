@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   CheckboxField,
   FilterDropdown,
@@ -13,9 +15,15 @@ import {
   useToastLiftAbove,
   type FilterOption,
 } from "@/components/ui";
-import { COMPETITION_AUDIENCE_OPTIONS, formatAudienceLabels } from "@/lib/competitions/audiences";
-import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
-import { COMPETITION_TOPIC_OPTIONS, getCompetitionTopicLabel } from "@/lib/competitions/topics";
+import { competitionAudienceOptionsIn, formatAudienceLabels } from "@/lib/competitions/audiences";
+import {
+  competitionLocationOptionsIn,
+  getCompetitionLocationLabel,
+} from "@/lib/competitions/locations";
+import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import type { CompetitionAudience } from "@/server/db/schema";
 import type { FilterSheetSection } from "./competition-filter-sheet";
 import {
@@ -34,33 +42,36 @@ import {
   type FilterSelection,
 } from "./search-params";
 
-export const TOPIC_OPTIONS: FilterOption[] = COMPETITION_TOPIC_OPTIONS.map((option) => ({
-  value: option.value,
-  label: option.label,
-}));
-
-export const LOCATION_OPTIONS: FilterOption[] = [
-  { value: "", label: "Semua lokasi" },
-  ...COMPETITION_LOCATION_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
-];
+export const locationFilterOptionsIn = (language: AppLanguage): FilterOption[] => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  return [{ value: "", label: words.allLocations }, ...competitionLocationOptionsIn(language)];
+};
 
 // The default ("") hides competitions whose registration deadline has passed, so it is labelled
 // for what it actually shows. "all" is the explicit opt-in that also surfaces finished
 // competitions — their pages stay published, so they remain findable rather than disappearing.
-export const STATUS_OPTIONS: FilterOption[] = [
-  { value: "", label: "Masih berjalan" },
-  { value: "upcoming", label: "Akan datang" },
-  { value: "open", label: "Dibuka" },
-  { value: "closing", label: "Segera ditutup" },
-  { value: "closed", label: "Ditutup" },
-  { value: "all", label: "Semua termasuk selesai" },
-];
+export const statusFilterOptionsIn = (language: AppLanguage): FilterOption[] => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  return [
+    { value: "", label: words.statusStillRunning },
+    { value: "upcoming", label: words.statusUpcoming },
+    { value: "open", label: words.statusOpen },
+    { value: "closing", label: words.statusClosingSoon },
+    { value: "closed", label: words.statusClosed },
+    { value: "all", label: words.statusAll },
+  ];
+};
 
-export const SORT_OPTIONS: FilterOption[] = [
-  { value: "created_desc", label: "Terbaru" },
-  { value: "deadline_asc", label: "Deadline terdekat" },
-  { value: "deadline_desc", label: "Deadline terjauh" },
-];
+const SORT_CHOICES = [
+  { value: "created_desc", wordKey: "sortNewest" },
+  { value: "deadline_asc", wordKey: "sortNearestDeadline" },
+  { value: "deadline_desc", wordKey: "sortFarthestDeadline" },
+] as const;
+
+export const sortFilterOptionsIn = (language: AppLanguage): FilterOption[] => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  return SORT_CHOICES.map(({ value, wordKey }) => ({ value, label: words[wordKey] }));
+};
 
 const OPEN_STATUS = "open";
 const ONLINE_LOCATION = "online";
@@ -73,9 +84,11 @@ type AudienceChecklistProps = {
 
 /** Umum ticked and fixed, then one tick box per level. Used by the filter panel. */
 export function AudienceChecklist({ idPrefix, ticked, onToggle }: AudienceChecklistProps) {
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
   return (
-    <div role="group" aria-label="Untuk" className="filter-checks">
-      {COMPETITION_AUDIENCE_OPTIONS.map((option) =>
+    <div role="group" aria-label={words.audience} className="filter-checks">
+      {competitionAudienceOptionsIn(language).map((option) =>
         option.value === "umum" ? (
           <CheckboxField key={option.value} id={`${idPrefix}-${option.value}`} checked disabled>
             {option.label}
@@ -102,6 +115,8 @@ type FeeFilterControlsProps = {
 
 /** The fee slider, from Gratis to Rp 250.000+. Used by the filter panel. */
 export function FeeFilterControls({ value, onChange }: FeeFilterControlsProps) {
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
   return (
     <RangeSlider
       floor={FEE_LOWEST}
@@ -109,11 +124,11 @@ export function FeeFilterControls({ value, onChange }: FeeFilterControlsProps) {
       step={FEE_STEP}
       value={value}
       onChange={onChange}
-      label="Biaya"
-      minHandleLabel="Biaya minimum"
-      maxHandleLabel="Biaya maksimum"
-      summary={describeFeeRange(value)}
-      describeValue={describeFeeForSpeech}
+      label={words.fee}
+      minHandleLabel={words.minimumFeeName}
+      maxHandleLabel={words.maximumFeeName}
+      summary={describeFeeRange(value, language)}
+      describeValue={(amount) => describeFeeForSpeech(amount, language)}
     />
   );
 }
@@ -127,8 +142,8 @@ export type SetFilter = {
 const labelOfOption = (options: FilterOption[], value: string): string =>
   options.find((option) => option.value === value)?.label ?? value;
 
-const describePickedTopics = (topics: readonly string[]): string =>
-  topics.map(getCompetitionTopicLabel).join(", ");
+const describePickedTopics = (topics: readonly string[], language: AppLanguage): string =>
+  topics.map((topic) => getCompetitionTopicLabel(topic, language)).join(", ");
 
 type TopicChipsProps = {
   topics: readonly string[];
@@ -137,12 +152,14 @@ type TopicChipsProps = {
 
 /** One chip per picked topic, in the order picked. The close button of a chip takes its topic out of the filter. */
 export function TopicChips({ topics, onRemove }: TopicChipsProps) {
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
   return topics.map((topic) => {
-    const label = getCompetitionTopicLabel(topic);
+    const label = getCompetitionTopicLabel(topic, language);
     return (
       <RemovableChip
         key={topic}
-        removeLabel={`Hapus topik ${label}`}
+        removeLabel={words.removeTopicName(label)}
         onRemove={() => onRemove(topic)}
       >
         {label}
@@ -155,49 +172,58 @@ export function TopicChips({ topics, onRemove }: TopicChipsProps) {
  * One entry per filter that is set, in the order of the panel's sections. Sort is a way of
  * ordering and not a filter, so it has no entry.
  */
-export const listSetFilters = (selection: FilterSelection): SetFilter[] => {
+export const listSetFilters = (selection: FilterSelection, language: AppLanguage): SetFilter[] => {
   const filters: SetFilter[] = [];
   if (selection.topic.length > 0) {
-    filters.push({ section: "topic", value: describePickedTopics(selection.topic) });
+    filters.push({ section: "topic", value: describePickedTopics(selection.topic, language) });
   }
   if (isTeamRangeNarrowed(selection.teamRange)) {
-    filters.push({ section: "team", value: describeTeamRange(selection.teamRange) });
+    filters.push({ section: "team", value: describeTeamRange(selection.teamRange, language) });
   }
   if (selection.location !== "") {
     filters.push({
       section: "location",
-      value: labelOfOption(LOCATION_OPTIONS, selection.location),
+      value: labelOfOption(locationFilterOptionsIn(language), selection.location),
     });
   }
   if (selection.audience.length > 0) {
-    filters.push({ section: "audience", value: formatAudienceLabels(selection.audience) });
+    filters.push({
+      section: "audience",
+      value: formatAudienceLabels(selection.audience, language),
+    });
   }
   if (isFeeRangeNarrowed(selection.feeRange)) {
-    filters.push({ section: "fee", value: describeFeeRange(selection.feeRange) });
+    filters.push({ section: "fee", value: describeFeeRange(selection.feeRange, language) });
   }
   if (selection.status !== "") {
-    filters.push({ section: "status", value: labelOfOption(STATUS_OPTIONS, selection.status) });
+    const statusOptions = statusFilterOptionsIn(language);
+    filters.push({ section: "status", value: labelOfOption(statusOptions, selection.status) });
   }
   return filters;
 };
 
 // A sort the list does not know is shown, and counted, as the default, like the Urutkan menu does.
 const knownSort = (sort: string): string =>
-  SORT_OPTIONS.some((option) => option.value === sort) ? sort : DEFAULT_SORT;
+  SORT_CHOICES.some((choice) => choice.value === sort) ? sort : DEFAULT_SORT;
 
 /** The sort in words when it is not the default, else undefined. Sort has no entry in the list above. */
-export const describeNonDefaultSort = (sort: string): string | undefined => {
+export const describeNonDefaultSort = (sort: string, language: AppLanguage): string | undefined => {
   const shownSort = knownSort(sort);
-  return shownSort === DEFAULT_SORT ? undefined : labelOfOption(SORT_OPTIONS, shownSort);
+  if (shownSort === DEFAULT_SORT) return undefined;
+  return labelOfOption(sortFilterOptionsIn(language), shownSort);
 };
 
 /** The phone bar's Urutkan button name: "Urutkan: " and the label of the sort in force. */
-const describeSortButton = (sort: string): string =>
-  `Urutkan: ${labelOfOption(SORT_OPTIONS, knownSort(sort))}`;
+const describeSortButton = (sort: string, language: AppLanguage): string => {
+  const sortLabel = labelOfOption(sortFilterOptionsIn(language), knownSort(sort));
+  return wordsIn(COMPETITION_LIST_WORDS, language).sortButtonName(sortLabel);
+};
 
 /** The section the Filter pill opens the panel on: the first with a filter set, else Topik. */
-export const sectionToOpenForFilterPill = (selection: FilterSelection): FilterSheetSection =>
-  listSetFilters(selection)[0]?.section ?? "topic";
+export const sectionToOpenForFilterPill = (
+  selection: FilterSelection,
+  language: AppLanguage,
+): FilterSheetSection => listSetFilters(selection, language)[0]?.section ?? "topic";
 
 type FilterPillProps = {
   count: number;
@@ -208,6 +234,7 @@ type FilterPillProps = {
 // The Filter pill of the desktop row and of the phone bar. The number is how many filters are set,
 // and the accessible name carries it so a screen reader does not hear a bare digit after "Filter".
 function FilterPill({ count, className, onClick }: FilterPillProps) {
+  const words = useWords(COMPETITION_LIST_WORDS);
   const hasSetFilters = count > 0;
   return (
     <button
@@ -215,11 +242,11 @@ function FilterPill({ count, className, onClick }: FilterPillProps) {
       className={className}
       data-active={hasSetFilters ? "true" : undefined}
       aria-haspopup="dialog"
-      aria-label={hasSetFilters ? `Filter (${count})` : undefined}
+      aria-label={hasSetFilters ? words.filterWithCount(count) : undefined}
       onClick={onClick}
     >
       <Icon name="sliders" />
-      Filter
+      {words.filter}
       {hasSetFilters ? (
         <span className="filter-count-badge" aria-hidden="true">
           {count}
@@ -259,10 +286,12 @@ export function CompetitionFilters({
   onOpenPanel,
   onClearAll,
 }: CompetitionFiltersProps) {
-  const setFilterCount = listSetFilters(selection).length;
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
+  const setFilterCount = listSetFilters(selection, language).length;
 
   return (
-    <div className="filter-toolbar-filters" aria-label="Filter lomba" aria-busy={isPending}>
+    <div className="filter-toolbar-filters" aria-label={words.filtersName} aria-busy={isPending}>
       <FilterPill
         count={setFilterCount}
         className="filter-dropdown-trigger filter-toolbar-pill"
@@ -276,19 +305,19 @@ export function CompetitionFilters({
         onClick={() => onOpenSection("topic")}
       >
         <span className="filter-dropdown-trigger-label">
-          {selection.topic.length > 0 ? `Topik (${selection.topic.length})` : "Topik"}
+          {selection.topic.length > 0 ? words.topicWithCount(selection.topic.length) : words.topic}
         </span>
         <Icon name="chevron-down" className="filter-dropdown-chevron" />
       </button>
       <FilterDropdown
-        label="Status"
-        options={STATUS_OPTIONS}
+        label={words.status}
+        options={statusFilterOptionsIn(language)}
         value={selection.status}
         onChange={onStatus}
       />
       <FilterDropdown
-        label="Lokasi"
-        options={LOCATION_OPTIONS}
+        label={words.location}
+        options={locationFilterOptionsIn(language)}
         value={selection.location}
         onChange={onLocation}
       />
@@ -296,14 +325,14 @@ export function CompetitionFilters({
         <IconButton
           variant="outline"
           icon="trash"
-          label="Hapus semua filter"
+          label={words.clearAllFiltersButton}
           onClick={onClearAll}
         />
       ) : null}
       <div className="filter-toolbar-sort">
         <FilterDropdown
-          label="Urutkan"
-          options={SORT_OPTIONS}
+          label={words.sort}
+          options={sortFilterOptionsIn(language)}
           value={selection.sort}
           onChange={onSort}
           align="end"
@@ -342,12 +371,14 @@ export function CompetitionPhoneFilters({
   const isOnlineLocationOn = selection.location === ONLINE_LOCATION;
   const isSortSet = knownSort(selection.sort) !== DEFAULT_SORT;
   const barRef = useRef<HTMLDivElement>(null);
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
   useToastLiftAbove(barRef, true);
 
   return (
     <div ref={barRef} className="filter-phone glass-chrome" aria-busy={isPending}>
       <FilterPill
-        count={listSetFilters(selection).length}
+        count={listSetFilters(selection, language).length}
         className="action-chip filter-phone-pill"
         onClick={onOpenPanel}
       />
@@ -355,13 +386,13 @@ export function CompetitionPhoneFilters({
         <IconButton
           variant="outline"
           icon="arrow-up-down"
-          label={describeSortButton(selection.sort)}
+          label={describeSortButton(selection.sort, language)}
           data-active={isSortSet ? "true" : undefined}
           aria-haspopup="dialog"
           onClick={() => onOpenSection("sort")}
         />
         <button type="button" className="action-chip" onClick={() => onOpenSection("topic")}>
-          Topik
+          {words.topic}
         </button>
         <TopicChips topics={selection.topic} onRemove={onRemoveTopic} />
         <button
@@ -371,7 +402,7 @@ export function CompetitionPhoneFilters({
           data-selected={isOpenStatusOn ? "true" : undefined}
           onClick={onToggleOpenStatus}
         >
-          Dibuka
+          {words.statusOpen}
         </button>
         <button
           type="button"
@@ -380,7 +411,7 @@ export function CompetitionPhoneFilters({
           data-selected={isOnlineLocationOn ? "true" : undefined}
           onClick={onToggleOnlineLocation}
         >
-          Online
+          {getCompetitionLocationLabel(ONLINE_LOCATION, language)}
         </button>
       </SideScrollRow>
       {isPending ? <Spinner size="sm" /> : null}

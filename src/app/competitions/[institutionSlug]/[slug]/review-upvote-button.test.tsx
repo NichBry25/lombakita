@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@/components/language/language-context";
 
 const mocks = vi.hoisted(() => ({ sessionFetch: vi.fn(), addToast: vi.fn() }));
 
@@ -81,5 +82,25 @@ describe("ReviewUpvoteButton", () => {
     );
     const button = screen.getByRole("button", { name: "Membantu, 2 orang" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("the helpful button in English", () => {
+  it.each([
+    [5, "Helpful, 5 people"],
+    [1, "Helpful, 1 person"],
+  ])("names a count of %i", (upvoteCount, buttonName) => {
+    render(
+      <LanguageProvider language="en">
+        <ReviewUpvoteButton
+          {...BASE}
+          upvoteCount={upvoteCount}
+          expectedUserId="user-1"
+          writtenByMe={false}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: buttonName })).toBeTruthy();
   });
 });

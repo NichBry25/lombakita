@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
 import { ButtonLink, IconButtonLink } from "./button";
 import { Icon, type IconName } from "./icon";
 import { getBackLabel } from "./page-header";
@@ -12,8 +13,10 @@ type TileHeaderProps = {
   // One line under the title, beside the tile.
   subLine?: ReactNode;
   backHref?: string;
-  // The destination page's own title. Without it the arrow is named "Kembali".
+  // The destination page's own title. Without it the arrow's name holds no destination.
   backName?: string;
+  // The language of the back arrow's name. A server page hands the language of its request.
+  language?: AppLanguage;
   // One text link at the right end of the title row.
   endLink?: { href: string; label: string; icon: IconName };
 };
@@ -26,6 +29,7 @@ export function TileHeader({
   subLine,
   backHref,
   backName,
+  language = DEFAULT_APP_LANGUAGE,
   endLink,
 }: TileHeaderProps) {
   return (
@@ -36,7 +40,7 @@ export function TileHeader({
           icon="arrow-left"
           variant="plain"
           size="back"
-          label={getBackLabel(backName)}
+          label={getBackLabel(backName, language)}
         />
       ) : null}
       <div className="tile-header-row">

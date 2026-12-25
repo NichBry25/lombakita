@@ -6,6 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 const cookieStore = vi.hoisted(() => ({ get: vi.fn() }));
 const environment = vi.hoisted(() => ({ appEnv: "preview" }));
 
+// The setup file answers Indonesian for every test. These tests read the cookie for real.
+vi.unmock("@/server/language/request-language");
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => cookieStore),
 }));

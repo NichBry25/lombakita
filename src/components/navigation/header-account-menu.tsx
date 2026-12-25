@@ -4,6 +4,8 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { IconButton } from "@/components/ui";
 import { useHeaderMenu } from "@/components/navigation/use-header-menu";
+import { useWords } from "@/components/language/use-words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const MENU_PANEL_ID = "header-account-menu-panel";
 const ACCOUNT_ROW_COUNT = 3;
@@ -26,6 +28,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
     onTriggerKeyDown,
     onMenuKeyDown,
   } = useHeaderMenu(ACCOUNT_ROW_COUNT);
+  const words = useWords(HEADER_WORDS);
   const isOnProfile = pathname.startsWith("/profile");
   const isOnChangePassword = pathname.startsWith(CHANGE_PASSWORD_PATH);
 
@@ -33,7 +36,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
     <div className="header-account-menu-root" ref={rootRef}>
       <IconButton
         icon="user"
-        label="Akun"
+        label={words.accountControlName}
         variant="plain"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -47,7 +50,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
           id={MENU_PANEL_ID}
           className="header-dashboard-panel header-account-panel"
           role="menu"
-          aria-label="Akun"
+          aria-label={words.accountControlName}
           ref={menuRef}
           onKeyDown={onMenuKeyDown}
         >
@@ -60,7 +63,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
             onClick={() => setOpen(false)}
             onFocus={() => setActiveIndex(0)}
           >
-            Profil
+            {words.profileLink}
           </Link>
           <Link
             href={CHANGE_PASSWORD_PATH}
@@ -71,7 +74,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
             onClick={() => setOpen(false)}
             onFocus={() => setActiveIndex(1)}
           >
-            Ubah Password
+            {words.changePasswordLink}
           </Link>
           <div className="header-menu-separator" role="separator" />
           <button
@@ -82,7 +85,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
             onFocus={() => setActiveIndex(2)}
             onClick={() => void signOut({ callbackUrl: "/" })}
           >
-            Keluar
+            {words.signOutButton}
           </button>
         </div>
       ) : null}

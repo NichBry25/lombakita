@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Button, Icon } from "@/components/ui";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import {
   CARRIED_FILTERS,
   COMPETITIONS_LISTING,
@@ -34,6 +36,7 @@ export function CompetitionSearchForm({
 }) {
   const router = useRouter();
   const [isSearching, startSearching] = useTransition();
+  const words = useWords(COMPETITION_LIST_WORDS);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -54,12 +57,12 @@ export function CompetitionSearchForm({
       id={fieldId}
       name="q"
       type="search"
-      placeholder="Cari judul atau kata kunci…"
+      placeholder={words.searchPlaceholder}
       // Keyed on the applied term so a navigation resets the box to what the server actually
       // searched for, while typing between submits stays untouched.
       key={params.q ?? ""}
       defaultValue={params.q ?? ""}
-      aria-label="Cari lomba"
+      aria-label={words.searchName}
     />
   );
 
@@ -89,7 +92,7 @@ export function CompetitionSearchForm({
         <span className="home-search-copy">{field}</span>
         {carriedFilterInputs}
         <Button type="submit" variant="primary" size="lg" loading={isSearching}>
-          Mulai mencari
+          {words.startSearchButton}
           <Icon name="arrow-right" size="md" />
         </Button>
       </form>
@@ -105,12 +108,12 @@ export function CompetitionSearchForm({
     >
       <Icon name="search" size="lg" />
       <label className="sr-only" htmlFor={fieldId}>
-        Cari lomba
+        {words.searchName}
       </label>
       {field}
       {carriedFilterInputs}
       <Button type="submit" variant="primary" size="lg" loading={isSearching}>
-        Cari
+        {words.searchButton}
       </Button>
     </form>
   );

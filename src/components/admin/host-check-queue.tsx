@@ -199,7 +199,7 @@ const cabangModeLabelOf = (cabang: HostCheckDraftCabang): string =>
   getCompetitionModeLabel(cabang.mode) || EMPTY_TEXT;
 
 const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang): string =>
-  cabang.topics.map(getCompetitionTopicLabel).join(", ") || EMPTY_TEXT;
+  cabang.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ") || EMPTY_TEXT;
 
 // A draft with several cabang names each one. A single cabang is the competition itself, so its
 // title is left out.

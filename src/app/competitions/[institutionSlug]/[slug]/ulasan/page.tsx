@@ -4,11 +4,14 @@ import { CompetitionTopicTile } from "@/components/institution/competition-edit-
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { TileHeader } from "@/components/ui";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { parsePageParam } from "@/lib/pagination/page-param";
 import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
 import { getCurrentSession } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import {
   getReviewSummary,
@@ -51,20 +54,23 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
 
   const detailPath = `/competitions/${institutionSlug}/${slug}`;
   const pagePath = reviewsPagePathOf(institutionSlug, slug);
+  const language = await readRequestLanguage();
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
 
   return (
     <main className="page-shell app-page card-stack-page reviews-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={competition.topics[0] ?? null} />}
-        title="Ulasan"
+        title={words.reviewsHeading}
         subLine={competition.title}
         backHref={detailPath}
         backName={competition.title}
+        language={language}
       />
-      <section className="reviews-page-section" aria-label="Semua ulasan">
+      <section className="reviews-page-section" aria-label={words.allReviews}>
         {reviews.length > 0 ? (
           <>
-            <ReviewScore summary={summary} />
+            <ReviewScore summary={summary} language={language} />
             <div className="detail-review-list">
               <ul>
                 {reviews.map((review) => (
@@ -73,16 +79,17 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
                     review={review}
                     competitionId={competition.id}
                     expectedUserId={viewerUserId}
+                    language={language}
                   />
                 ))}
               </ul>
             </div>
           </>
         ) : (
-          <p className="page-card muted-copy">Belum ada ulasan.</p>
+          <p className="page-card muted-copy">{words.noReviews}</p>
         )}
         <TablePaging
-          label="Halaman ulasan"
+          label={words.reviewPagesName}
           className="card-list-paging"
           firstIndex={(page - 1) * pageSize}
           shownCount={reviews.length}

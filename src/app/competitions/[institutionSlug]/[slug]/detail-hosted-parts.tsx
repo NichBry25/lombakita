@@ -8,16 +8,19 @@ import {
   resolveResultAnnouncement,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
 import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { DetailPrizeCards } from "./detail-prize-cards";
-import { LINIMASA_LABELS, type LinimasaNode } from "./linimasa-nodes";
+import type { LinimasaNode } from "./linimasa-nodes";
 import {
   buildCategoryRows,
   cabangCloseBadgeOf,
   CancelledBadge,
-  NOT_STATED_TEXT,
   WinnerList,
   type CategoryKind,
 } from "./repost-category-section";
@@ -55,20 +58,24 @@ const roundNodesOf = (competition: Detail): DatedNode[] =>
     }),
   );
 
-const eventNodesOf = (competition: Detail): DatedNode[] => [
-  node("event-start", LINIMASA_LABELS.eventStart, competition.eventStartAt),
-  node("event-end", LINIMASA_LABELS.eventEnd, competition.eventEndAt),
-];
+const eventNodesOf = (competition: Detail, language: AppLanguage): DatedNode[] => {
+  const labels = wordsIn(COMPETITION_TIMELINE_WORDS, language).nodes;
+  return [
+    node("event-start", labels.eventStart, competition.eventStartAt),
+    node("event-end", labels.eventEnd, competition.eventEndAt),
+  ];
+};
 
 const closeNodeOf = (
   competition: Detail,
   onlyCabang: RepostCategoryView | null,
   nearestClose: Date | null,
   now: Date,
+  language: AppLanguage,
 ): DatedNode => {
   const at = onlyCabang?.registrationEndAt ?? nearestClose ?? competition.registrationEndAt;
-  const label =
-    nearestClose !== null ? "Cabang terdekat ditutup" : LINIMASA_LABELS.registrationClose;
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
+  const label = nearestClose !== null ? words.nearestCabangClose : words.nodes.registrationClose;
   const hasTime = onlyCabang ? onlyCabang.registrationEndHasTime === true : true;
   const isAhead = at !== null && at.getTime() > now.getTime();
   return node("registration-close", label, at, {
@@ -92,20 +99,24 @@ export function linimasaNodesOf(
   competition: Detail,
   nearestClose: Date | null,
   now: Date,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): LinimasaNode[] {
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
   const onlyCabang = competition.cabang.length === 1 ? (competition.cabang[0] ?? null) : null;
   const nodes: DatedNode[] = [
-    node("registration-start", LINIMASA_LABELS.registrationStart, competition.registrationStartAt, {
+    node("registration-start", words.nodes.registrationStart, competition.registrationStartAt, {
       hasTime: true,
     }),
-    closeNodeOf(competition, onlyCabang, nearestClose, now),
-    ...(competition.rounds.length > 0 ? roundNodesOf(competition) : eventNodesOf(competition)),
-    node("submission", "Batas karya", onlyCabang?.submissionDeadlineAt ?? null, {
+    closeNodeOf(competition, onlyCabang, nearestClose, now, language),
+    ...(competition.rounds.length > 0
+      ? roundNodesOf(competition)
+      : eventNodesOf(competition, language)),
+    node("submission", words.submissionDeadline, onlyCabang?.submissionDeadlineAt ?? null, {
       hasTime: onlyCabang?.submissionDeadlineHasTime === true,
     }),
     node(
       "results",
-      LINIMASA_LABELS.results,
+      words.nodes.results,
       onlyCabang?.resultAnnouncementAt ?? competition.resultAnnouncementAt,
       { isLate: competition.phase === "results_overdue" },
     ),
@@ -171,11 +182,15 @@ export function getCompetitionPhaseDate(
 }
 
 /** The Linimasa of a competition as its public page shows it, the nearest close included. */
-export const detailLinimasaNodes = (competition: Detail, now: Date): LinimasaNode[] => {
+export const detailLinimasaNodes = (
+  competition: Detail,
+  now: Date,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): LinimasaNode[] => {
   const nearestClose = holdsCabangWithDifferentCloses(competition.cabang)
     ? earliestCloseAhead(competition.cabang, now)
     : null;
-  return linimasaNodesOf(competition, nearestClose, now);
+  return linimasaNodesOf(competition, nearestClose, now, language);
 };
 
 // ------------------------------------------------------------------------------ Facts card
@@ -183,9 +198,18 @@ export const detailLinimasaNodes = (competition: Detail, now: Date): LinimasaNod
 export type FactCell = { label: string; value: ReactNode };
 
 /** The figures under the hero: three large ones, then the smaller ones as stacked label and value pairs. */
-export function DetailFacts({ main, more }: { main: FactCell[]; more: FactCell[] }) {
+export function DetailFacts({
+  main,
+  more,
+  language,
+}: {
+  main: FactCell[];
+  more: FactCell[];
+  language: AppLanguage;
+}) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
-    <section className="detail-facts" aria-label="Ringkasan lomba">
+    <section className="detail-facts" aria-label={words.factsName}>
       <dl className="detail-facts-main">
         {main.map((cell) => (
           <div key={cell.label}>
@@ -203,12 +227,19 @@ export function DetailFacts({ main, more }: { main: FactCell[]; more: FactCell[]
 
 // ------------------------------------------------------------------------------ Ketentuan
 
-export function KetentuanSection({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+export function KetentuanSection({
+  rows,
+  language,
+}: {
+  rows: { label: string; value: ReactNode }[];
+  language: AppLanguage;
+}) {
   if (rows.length === 0) return null;
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <section className="stack-md detail-ketentuan" aria-labelledby="ketentuan-heading">
       <h2 id="ketentuan-heading" className="section-title">
-        Ketentuan
+        {words.termsHeading}
       </h2>
       <DetailList rows={rows} />
     </section>
@@ -218,15 +249,22 @@ export function KetentuanSection({ rows }: { rows: { label: string; value: React
 /** The Ketentuan rows a single cabang carries: who may join, its description and a cancellation. */
 export const singleCabangKetentuanRows = (
   cabang: RepostCategoryView,
+  language: AppLanguage,
 ): { label: string; value: ReactNode }[] => {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const rows: { label: string; value: ReactNode }[] = [
-    { label: "Peserta", value: formatAudienceLabels(cabang.audience) || NOT_STATED_TEXT },
+    {
+      label: words.participants,
+      value: formatAudienceLabels(cabang.audience, language) || words.notStated,
+    },
   ];
   if (cabang.cancelledAt !== null) {
-    rows.unshift({
-      label: "Pembatalan",
-      value: getCompetitionCancellationReasonLabel(cabang.cancellationReason) ?? NOT_STATED_TEXT,
-    });
+    const reason = getCompetitionCancellationReasonLabel(
+      cabang.cancellationReason,
+      undefined,
+      language,
+    );
+    rows.unshift({ label: words.cancellation, value: reason ?? words.notStated });
   }
   return rows;
 };
@@ -239,27 +277,30 @@ function CabangPanel({
   now,
   winners,
   kind,
+  language,
 }: {
   cabang: RepostCategoryView;
   isLombaClosed: boolean;
   now: Date;
   winners: PublicWinnerLine[];
   kind: CategoryKind;
+  language: AppLanguage;
 }) {
-  const closeBadge = cabangCloseBadgeOf(cabang, isLombaClosed, now);
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const closeBadge = cabangCloseBadgeOf(cabang, isLombaClosed, now, language);
   return (
     <div className="stack-md">
-      {cabang.cancelledAt !== null ? <CancelledBadge /> : null}
-      <DetailList rows={buildCategoryRows(cabang, closeBadge, kind)} />
+      {cabang.cancelledAt !== null ? <CancelledBadge language={language} /> : null}
+      <DetailList rows={buildCategoryRows(cabang, closeBadge, kind, language)} />
       {cabang.prizes.length > 0 ? (
         <div className="stack-sm">
-          <h3 className="detail-subheading">Hadiah</h3>
-          <DetailPrizeCards prizes={cabang.prizes} />
+          <h3 className="detail-subheading">{words.prizes}</h3>
+          <DetailPrizeCards prizes={cabang.prizes} language={language} />
         </div>
       ) : null}
       {winners.length > 0 ? (
         <div className="stack-sm">
-          <h3 className="detail-subheading">Pemenang</h3>
+          <h3 className="detail-subheading">{words.winners}</h3>
           <WinnerList winners={winners} />
         </div>
       ) : null}
@@ -270,16 +311,23 @@ function CabangPanel({
 type CabangTab = { id: string; label: string; panel: ReactNode };
 
 /** The Cabang lomba heading over one tab per cabang, so several cabang do not stack up. */
-export function CabangTabsSection({ tabs }: { tabs: CabangTab[] }) {
+export function CabangTabsSection({
+  tabs,
+  language,
+}: {
+  tabs: CabangTab[];
+  language: AppLanguage;
+}) {
   const [first] = tabs;
   if (!first) return null;
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <section className="stack-md" aria-labelledby="cabang-heading">
       <h2 id="cabang-heading" className="section-title">
-        Cabang lomba
+        {words.cabangHeading}
       </h2>
       <Tabs
-        label="Cabang lomba"
+        label={words.cabangHeading}
         queryKey="cabang"
         selectedId={first.id}
         keepsHiddenPanels
@@ -296,12 +344,14 @@ export function CabangLombaTabs({
   now,
   winnerLinesByCategoryId,
   kind = "hosted",
+  language,
 }: {
   cabang: RepostCategoryView[];
   isLombaClosed: boolean;
   now: Date;
   winnerLinesByCategoryId: Record<string, PublicWinnerLine[]>;
   kind?: CategoryKind;
+  language: AppLanguage;
 }) {
   const tabs = cabang.map((entry) => ({
     id: entry.id,
@@ -313,22 +363,30 @@ export function CabangLombaTabs({
         now={now}
         winners={winnerLinesByCategoryId[entry.id] ?? []}
         kind={kind}
+        language={language}
       />
     ),
   }));
-  return <CabangTabsSection tabs={tabs} />;
+  return <CabangTabsSection tabs={tabs} language={language} />;
 }
 
 // -------------------------------------------------------------------------------- Prize section
 
 /** The Hadiah heading over the prize cards. */
-export function PrizesSection({ prizes }: { prizes: PublicPrizeView[] }) {
+export function PrizesSection({
+  prizes,
+  language,
+}: {
+  prizes: PublicPrizeView[];
+  language: AppLanguage;
+}) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <section className="stack-md" aria-labelledby="prizes-heading">
       <h2 id="prizes-heading" className="section-title">
-        Hadiah
+        {words.prizes}
       </h2>
-      <DetailPrizeCards prizes={prizes} />
+      <DetailPrizeCards prizes={prizes} language={language} />
     </section>
   );
 }
@@ -339,15 +397,18 @@ type SideDate = { label: string; at: Date | null; hasTime: boolean };
 
 type SideDateSource = Pick<Detail, "resultAnnouncementAt" | "eventEndAt">;
 
-const resultSideDateOf = (competition: SideDateSource): SideDate => {
+const resultSideDateOf = (competition: SideDateSource, language: AppLanguage): SideDate => {
   const announcement = resolveResultAnnouncement(competition);
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
   // A date the organizer typed is a commitment; one inferred from the event end is an estimate.
-  const label = announcement.source === "declared" ? "Pengumuman hasil" : "Perkiraan hasil";
+  const label = announcement.source === "declared" ? words.nodes.results : words.expectedResults;
   return { label, at: announcement.at ? new Date(announcement.at) : null, hasTime: false };
 };
 
-const closeLabelOf = (hasSeveralCloses: boolean): string =>
-  hasSeveralCloses ? "Cabang terdekat ditutup" : "Batas pendaftaran";
+const closeLabelOf = (hasSeveralCloses: boolean, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
+  return hasSeveralCloses ? words.nearestCabangClose : words.nodes.registrationClose;
+};
 
 /** The one date the side card leads with, by where the competition is in its lifecycle. */
 export function sideDateOf(
@@ -355,27 +416,32 @@ export function sideDateOf(
   phase: CompetitionPhase,
   phaseDate: Date | string | null,
   hasSeveralCloses: boolean,
+  language: AppLanguage,
 ): SideDate {
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
   const phaseMoment = phaseDate ? new Date(phaseDate) : null;
-  if (phase === "cancelled") return { label: "Dibatalkan", at: phaseMoment, hasTime: false };
-  if (phase === "upcoming") return { label: "Pendaftaran dibuka", at: phaseMoment, hasTime: true };
+  if (phase === "cancelled") return { label: words.canceled, at: phaseMoment, hasTime: false };
+  if (phase === "upcoming") {
+    return { label: words.nodes.registrationStart, at: phaseMoment, hasTime: true };
+  }
   if (phase === "registration_open" || phase === "registration_closing") {
-    return { label: closeLabelOf(hasSeveralCloses), at: phaseMoment, hasTime: true };
+    return { label: closeLabelOf(hasSeveralCloses, language), at: phaseMoment, hasTime: true };
   }
   if (phase === "registration_closed") {
-    return { label: "Batas pendaftaran", at: phaseMoment, hasTime: true };
+    return { label: words.nodes.registrationClose, at: phaseMoment, hasTime: true };
   }
   if (phase === "results_announced") {
     const at = competition.resultAnnouncementAt ?? competition.eventEndAt;
-    return { label: "Pengumuman hasil", at, hasTime: false };
+    return { label: words.nodes.results, at, hasTime: false };
   }
-  return resultSideDateOf(competition);
+  return resultSideDateOf(competition, language);
 }
 
-const daysLeftLabelOf = (days: number): string => {
-  if (days <= 0) return "Hari ini";
-  if (days === 1) return "Besok";
-  return `${days} hari lagi`;
+const daysLeftLabelOf = (days: number, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
+  if (days <= 0) return words.today;
+  if (days === 1) return words.tomorrow;
+  return words.daysLeft(days);
 };
 
 /** The side card's date: what it is, the day large, then the time and how far away it is. */
@@ -383,27 +449,30 @@ export function SideCardDate({
   date,
   now,
   isLate,
+  language,
 }: {
   date: SideDate;
   now: Date;
   isLate: boolean;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_TIMELINE_WORDS, language);
   const isAhead = date.at !== null && date.at.getTime() > now.getTime();
   return (
     <div className="detail-side-date">
       <p className="detail-side-label">{date.label}</p>
       <p className="detail-side-day">
-        {date.at ? <LocalDate value={date.at} format="shortDate" /> : "Belum dijadwalkan"}
+        {date.at ? <LocalDate value={date.at} format="shortDate" /> : words.notScheduled}
       </p>
       {date.at ? (
         <p className="detail-side-meta">
           {date.hasTime ? <LocalDate value={date.at} format="timeOfDay" /> : null}
           {isAhead ? (
             <strong className="detail-side-countdown">
-              {daysLeftLabelOf(daysFromToday(date.at, now))}
+              {daysLeftLabelOf(daysFromToday(date.at, now), language)}
             </strong>
           ) : null}
-          {isLate ? <strong className="detail-side-late">Belum diumumkan</strong> : null}
+          {isLate ? <strong className="detail-side-late">{words.notAnnounced}</strong> : null}
         </p>
       ) : null}
     </div>

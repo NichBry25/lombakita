@@ -1,12 +1,15 @@
-import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
+import { competitionGuidelinesIn } from "@/lib/competitions/competition-guidelines";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { COMPETITION_GUIDELINE_WORDS } from "@/lib/language/words/competition-guideline-words";
 
-export const COMPETITION_GUIDELINES_INTRO =
-  "Setiap lomba yang tayang di Lombakita harus memenuhi pedoman berikut. Staf memakai pedoman ini saat memeriksa lomba pertama penyelenggara dan saat menindaklanjuti laporan.";
+export const COMPETITION_GUIDELINES_INTRO = COMPETITION_GUIDELINE_WORDS.id.intro;
 
-export function CompetitionGuidelinesList() {
+export function CompetitionGuidelinesList({ language }: { language: AppLanguage }) {
+  const guidelines = competitionGuidelinesIn(language);
+
   return (
     <ol className="document-list prose-list">
-      {COMPETITION_GUIDELINES.map((guideline) => (
+      {guidelines.map((guideline) => (
         <li key={guideline.code}>{guideline.text}</li>
       ))}
     </ol>

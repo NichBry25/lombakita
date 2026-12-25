@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Button, Icon, MenuButton, type MenuButtonItem } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { COMPETITION_ACTION_WORDS } from "@/lib/language/words/competition-action-words";
 
 type Props = {
   competitionId: string;
@@ -54,22 +56,22 @@ const buildIcs = ({
 };
 
 // The file takes the competition's name, so it reads as that event in the Downloads folder.
-const calendarFileNameOf = (title: string): string => {
+const calendarFileNameOf = (title: string, untitledName: string): string => {
   const slug = title
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${slug || "kompetisi"}.ics`;
+  return `${slug || untitledName}.ics`;
 };
 
-function downloadCalendarFile(props: Props) {
+function downloadCalendarFile(props: Props, untitledName: string) {
   const ics = buildIcs(props);
   const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = calendarFileNameOf(props.title);
+  anchor.download = calendarFileNameOf(props.title, untitledName);
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -93,9 +95,11 @@ function openGoogleCalendar(props: Props) {
   window.open(googleCalendarUrlOf(props), "_blank", "noopener,noreferrer");
 }
 
-const CALENDAR_MENU_LABEL = "Tambahkan ke kalender";
-
-const calendarMenuItemsOf = (props: Props, onAdded: () => void): MenuButtonItem[] => [
+const calendarMenuItemsOf = (
+  props: Props,
+  untitledName: string,
+  onAdded: () => void,
+): MenuButtonItem[] => [
   {
     key: "google",
     label: "Google Calendar",
@@ -108,7 +112,7 @@ const calendarMenuItemsOf = (props: Props, onAdded: () => void): MenuButtonItem[
     key: "ics",
     label: "Apple / Outlook (.ics)",
     onSelect: () => {
-      downloadCalendarFile(props);
+      downloadCalendarFile(props, untitledName);
       onAdded();
     },
   },
@@ -119,18 +123,21 @@ export type CalendarEventProps = Props;
 // The full-width calendar action that stands in for the disabled "Belum dibuka" button. It opens
 // the choice of calendar.
 export function AddToCalendarButton(props: Props) {
+  const words = useWords(COMPETITION_ACTION_WORDS).share;
+
   return (
     <MenuButton
-      label={CALENDAR_MENU_LABEL}
+      label={words.addToCalendar}
       icon="calendar"
-      items={calendarMenuItemsOf(props, () => {})}
-      textTrigger={{ text: CALENDAR_MENU_LABEL, variant: "outline", size: "lg", fullWidth: true }}
+      items={calendarMenuItemsOf(props, words.untitledCalendarFileName, () => {})}
+      textTrigger={{ text: words.addToCalendar, variant: "outline", size: "lg", fullWidth: true }}
     />
   );
 }
 
 export function DetailActions({ withCalendar, ...props }: Props & { withCalendar: boolean }) {
   const { addToast } = useToast();
+  const words = useWords(COMPETITION_ACTION_WORDS).share;
   const { title, eventStartAt } = props;
 
   const handleShare = async () => {
@@ -145,15 +152,17 @@ export function DetailActions({ withCalendar, ...props }: Props & { withCalendar
     }
     try {
       await navigator.clipboard.writeText(url);
-      addToast({ type: "success", message: "Tautan disalin ke papan klip." });
+      addToast({ type: "success", message: words.linkCopied });
     } catch {
-      addToast({ type: "error", message: "Gagal menyalin tautan. Coba lagi." });
+      addToast({ type: "error", message: words.linkCopyFailed });
     }
   };
 
   // After a calendar is chosen the cell shrinks to a tick. A press offers the choice again.
   const [isInCalendar, setIsInCalendar] = useState(false);
-  const calendarItems = calendarMenuItemsOf(props, () => setIsInCalendar(true));
+  const calendarItems = calendarMenuItemsOf(props, words.untitledCalendarFileName, () =>
+    setIsInCalendar(true),
+  );
 
   // A fragment: the caller lays these out in one row with its own report control.
   return (
@@ -165,16 +174,14 @@ export function DetailActions({ withCalendar, ...props }: Props & { withCalendar
         leadingIcon={<Icon name="link" size="sm" />}
         onClick={handleShare}
       >
-        Bagikan
+        {words.shareAction}
       </Button>
       {withCalendar && eventStartAt ? (
         <MenuButton
-          label={
-            isInCalendar ? "Sudah ditambahkan ke kalender. Tambahkan lagi" : CALENDAR_MENU_LABEL
-          }
+          label={isInCalendar ? words.addedToCalendar : words.addToCalendar}
           icon={isInCalendar ? "check" : "calendar"}
           items={calendarItems}
-          textTrigger={{ text: isInCalendar ? "" : "Kalender", variant: "link", size: "sm" }}
+          textTrigger={{ text: isInCalendar ? "" : words.calendar, variant: "link", size: "sm" }}
         />
       ) : null}
     </>

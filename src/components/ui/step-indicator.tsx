@@ -1,3 +1,6 @@
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { IconButton } from "./button";
 import { joinClassNames } from "./class-names";
 
@@ -9,6 +12,8 @@ type StepIndicatorProps = {
   // arrow at the left of the line.
   onBackToPreviousStep?: () => void;
   className?: string;
+  // The language of the control's own words. A server page hands the language of its request.
+  language?: AppLanguage;
 };
 
 type SegmentState = "done" | "current" | "todo";
@@ -32,7 +37,9 @@ export function StepIndicator({
   stepName,
   onBackToPreviousStep,
   className,
+  language = DEFAULT_APP_LANGUAGE,
 }: StepIndicatorProps) {
+  const words = wordsIn(UI_WORDS, language).stepIndicator;
   const steps = Array.from({ length: totalSteps }, (_, index) => index + 1);
 
   return (
@@ -43,12 +50,12 @@ export function StepIndicator({
             icon="arrow-left"
             variant="plain"
             size="back"
-            label="Kembali ke langkah sebelumnya"
+            label={words.backButtonName}
             onClick={onBackToPreviousStep}
           />
         ) : null}
         <p className="step-indicator-text">
-          {`Langkah ${currentStep} dari ${totalSteps}: `}
+          {words.positionLead(currentStep, totalSteps)}
           <strong>{stepName}</strong>
         </p>
       </div>

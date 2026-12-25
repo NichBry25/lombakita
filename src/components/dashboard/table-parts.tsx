@@ -2,7 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Pagination, SelectField, Spinner } from "@/components/ui";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { PAGE_SIZE_CHOICES, pageCountOf } from "@/lib/pagination/page-size";
 import { pagingHref, type PagingAddress } from "@/lib/pagination/paging-address";
 
@@ -75,11 +78,16 @@ function PageSizeChoice({
   pageSize: number;
   onChange: (pageSize: number) => void;
 }) {
+  const words = useWords(UI_WORDS).tablePaging;
+
   return (
     <SelectField
       className="registration-table-page-size"
-      label="Baris per halaman"
-      options={PAGE_SIZE_CHOICES.map((size) => ({ value: String(size), label: `${size} baris` }))}
+      label={words.rowsPerPageLabel}
+      options={PAGE_SIZE_CHOICES.map((size) => ({
+        value: String(size),
+        label: words.rowsChoice(size),
+      }))}
       value={String(pageSize)}
       onChange={(value) => onChange(Number(value))}
     />
@@ -88,11 +96,13 @@ function PageSizeChoice({
 
 // Out of the flow of the bar, so that showing it moves nothing beside it.
 function PagingWait() {
+  const words = useWords(UI_WORDS).tablePaging;
+
   return (
     <span className="registration-table-paging-wait">
       <Spinner size="sm" />
       <span className="sr-only" role="status">
-        Memuat daftar...
+        {words.readingStatus}
       </span>
     </span>
   );
@@ -136,6 +146,9 @@ export function TablePaging({
   onPageChange,
   onPageSizeChange,
 }: TablePagingProps) {
+  const language = useLanguage();
+  const words = useWords(UI_WORDS).tablePaging;
+
   if (total === 0) return null;
 
   return (
@@ -143,17 +156,24 @@ export function TablePaging({
       className={className ? `registration-table-paging ${className}` : "registration-table-paging"}
     >
       <span className="record-meta data-text">
-        {`${firstIndex + 1}–${firstIndex + shownCount} dari ${total}`}
+        {words.shownRange(firstIndex + 1, firstIndex + shownCount, total)}
       </span>
       {address ? (
         <Pagination
           page={page}
           totalPages={totalPages}
           label={label}
+          language={language}
           hrefFor={(target) => pagingHref(address, target, pageSize)}
         />
       ) : (
-        <Pagination page={page} totalPages={totalPages} label={label} onPageChange={onPageChange} />
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          label={label}
+          language={language}
+          onPageChange={onPageChange}
+        />
       )}
       {address ? (
         <AddressPageSizeChoice address={address} pageSize={pageSize} />

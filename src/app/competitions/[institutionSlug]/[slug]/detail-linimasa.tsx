@@ -1,7 +1,13 @@
 "use client";
 
 import { Fragment } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { ScrollArrowsTrack } from "@/components/ui";
+import { DATE_LOCALES, spellShortMonth } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
 
 export type { LinimasaNode } from "./linimasa-nodes";
 import type { LinimasaNode } from "./linimasa-nodes";
@@ -9,44 +15,36 @@ import type { LinimasaNode } from "./linimasa-nodes";
 type NodeState = "done" | "key" | "next" | "late" | "ahead";
 
 const WIB = "Asia/Jakarta";
-const dayMonthYear = new Intl.DateTimeFormat("id-ID", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: WIB,
-});
-const dayMonth = new Intl.DateTimeFormat("id-ID", {
-  day: "numeric",
-  month: "short",
-  timeZone: WIB,
-});
-const dayOnly = new Intl.DateTimeFormat("id-ID", { day: "numeric", timeZone: WIB });
-const monthYear = new Intl.DateTimeFormat("id-ID", {
-  month: "short",
-  year: "numeric",
-  timeZone: WIB,
-});
-const clock = new Intl.DateTimeFormat("id-ID", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-  timeZone: WIB,
+const dateWriterOf = (language: AppLanguage, options: Intl.DateTimeFormatOptions) => {
+  const format = new Intl.DateTimeFormat(DATE_LOCALES[language], { ...options, timeZone: WIB });
+  return (date: Date): string => spellShortMonth(format.format(date), language);
+};
+
+const dateWritersOf = (language: AppLanguage) => ({
+  dayMonthYear: dateWriterOf(language, { day: "numeric", month: "short", year: "numeric" }),
+  dayMonth: dateWriterOf(language, { day: "numeric", month: "short" }),
+  dayOnly: dateWriterOf(language, { day: "numeric" }),
+  monthYear: dateWriterOf(language, { month: "short", year: "numeric" }),
+  clock: dateWriterOf(language, { hour: "2-digit", minute: "2-digit", hour12: false }),
 });
 
-const sameDay = (first: Date, second: Date): boolean =>
-  dayMonthYear.format(first) === dayMonthYear.format(second);
+const DATE_WRITERS: Record<AppLanguage, ReturnType<typeof dateWritersOf>> = {
+  id: dateWritersOf("id"),
+  en: dateWritersOf("en"),
+};
 
 // "22 Des 2026", "23–26 Des 2026" within one month, "31 Des – 2 Jan" across months.
-const dateTextOf = (node: LinimasaNode): string => {
-  if (node.at === null) return "Tidak disebut";
+const dateTextOf = (node: LinimasaNode, language: AppLanguage): string => {
+  if (node.at === null) return wordsIn(COMPETITION_TIMELINE_WORDS, language).dateNotStated;
+  const { dayMonthYear, dayMonth, dayOnly, monthYear } = DATE_WRITERS[language];
   const start = new Date(node.at);
-  if (node.endsAt === null) return dayMonthYear.format(start);
+  if (node.endsAt === null) return dayMonthYear(start);
   const end = new Date(node.endsAt);
-  if (sameDay(start, end)) return dayMonthYear.format(start);
-  if (monthYear.format(start) === monthYear.format(end)) {
-    return `${dayOnly.format(start)}–${dayMonthYear.format(end)}`;
+  if (dayMonthYear(start) === dayMonthYear(end)) return dayMonthYear(start);
+  if (monthYear(start) === monthYear(end)) {
+    return `${dayOnly(start)}–${dayMonthYear(end)}`;
   }
-  return `${dayMonth.format(start)} – ${dayMonth.format(end)}`;
+  return `${dayMonth(start)} – ${dayMonth(end)}`;
 };
 
 // A node without a date never counts as passed.
@@ -64,26 +62,36 @@ const statesOf = (nodes: LinimasaNode[], now: number): NodeState[] => {
 };
 
 function TodayMarker({ now }: { now: Date }) {
+  const language = useLanguage();
+  const words = useWords(COMPETITION_TIMELINE_WORDS);
   return (
     <li className="detail-linimasa-today" aria-hidden="true">
       <span>
-        Hari ini · <time dateTime={now.toISOString()}>{dayMonth.format(now)}</time>
+        {`${words.todayMarker} · `}
+        <time dateTime={now.toISOString()}>{DATE_WRITERS[language].dayMonth(now)}</time>
       </span>
     </li>
   );
 }
 
 function NodeItem({ node, state }: { node: LinimasaNode; state: NodeState }) {
+  const language = useLanguage();
+  const words = useWords(COMPETITION_TIMELINE_WORDS);
   return (
     <li className="detail-linimasa-node" data-state={state}>
       <span className="detail-linimasa-dot" aria-hidden="true" />
       <span className="detail-linimasa-label">{node.label}</span>
       <strong className="detail-linimasa-date data-text">
-        {node.at === null ? dateTextOf(node) : <time dateTime={node.at}>{dateTextOf(node)}</time>}
+        {node.at === null ? (
+          dateTextOf(node, language)
+        ) : (
+          <time dateTime={node.at}>{dateTextOf(node, language)}</time>
+        )}
       </strong>
       {node.hasTime && node.at !== null ? (
         <span className="detail-linimasa-meta data-text">
-          pukul <time dateTime={node.at}>{clock.format(new Date(node.at))}</time>
+          {`${words.timeLead} `}
+          <time dateTime={node.at}>{DATE_WRITERS[language].clock(new Date(node.at))}</time>
         </span>
       ) : null}
       {node.badge ? <span className="status-badge">{node.badge}</span> : null}
@@ -107,6 +115,7 @@ export function DetailLinimasa({
   // The id of a heading the page already shows; the strip then draws no heading of its own.
   labelledBy?: string;
 }) {
+  const words = useWords(COMPETITION_TIMELINE_WORDS);
   const now = new Date(nowIso);
   const states = statesOf(nodes, now.getTime());
   const todayIndex = nodes.findIndex(
@@ -117,7 +126,7 @@ export function DetailLinimasa({
     <section className="stack-md" aria-labelledby={labelledBy ?? "linimasa-heading"}>
       {labelledBy ? null : (
         <h2 id="linimasa-heading" className="section-title">
-          Linimasa
+          {words.heading}
         </h2>
       )}
       {/* The strip opens on the last date before today, so today is in view with its past beside it. */}
