@@ -175,6 +175,11 @@ describe("escapeCell formula guard", () => {
     expect(escapeCell("\u3000=1+1")).toBe("'\u3000=1+1");
   });
 
+  it("puts an apostrophe before a minus and text that follow a no-break space", () => {
+    expect(escapeCell("\u00A0-1+A1")).toBe("'\u00A0-1+A1");
+    expect(escapeCell("\u00A0+HYPERLINK(A1)")).toBe("'\u00A0+HYPERLINK(A1)");
+  });
+
   it("adds no apostrophe to a quoted name or a note line that starts with a quoted word", () => {
     expect(escapeCell('"Budi"')).toBe('"""Budi"""');
     expect(escapeCell('Catatan\n"Juara" diumumkan besok')).toBe(

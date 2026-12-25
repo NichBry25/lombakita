@@ -55,19 +55,16 @@ export class ExportOwnershipError extends Error {
 // Leading spaces of any kind and double quotes do not hide a start character, because a spreadsheet
 // can drop them when it reads the file.
 // \uFF1D, \uFF20, \uFF0B and \uFF0D are the full-width forms of = @ + and -.
-const FORMULA_START = /^[\s"]*[=@\t\r\uFF1D\uFF20]/;
-const SIGN_START = /^[\s"]*[+\-\uFF0B\uFF0D]/;
+const FORMULA_START = /^[\s"]*[=@+\-\t\r\uFF1D\uFF20\uFF0B\uFF0D]/;
 // A value that is one signed number or phone number, on one line with no tab or semicolon, stays as
 // typed.
 const NUMBER_OR_PHONE_ONLY = /^[0-9 .,()+-]*$/;
 // A spreadsheet can split a value at any of these breaks, so each piece can become its own cell.
 const PIECE_BETWEEN_CELL_BREAKS = /[^;\t\r\n]+/g;
 
-const startsAsFormula = (text: string): boolean =>
-  FORMULA_START.test(text) || SIGN_START.test(text);
-
 // A spreadsheet runs a formula from a typed value; a leading apostrophe makes it read as text.
-const markFormulaAsText = (text: string): string => (startsAsFormula(text) ? `'${text}` : text);
+const markFormulaAsText = (text: string): string =>
+  FORMULA_START.test(text) ? `'${text}` : text;
 
 const markFormulasInPiecesAndWholeAsText = (value: string): string => {
   // The exemption is for the whole value only: a reader can join the rest of the row to a piece
