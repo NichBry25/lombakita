@@ -293,7 +293,8 @@ export const users = pgTable(
       withTimezone: true,
     }),
     hostTrustRemovedAt: timestamp("host_trust_removed_at", { mode: "date", withTimezone: true }),
-    // The language this account's owner reads the site, its emails and its inbox notices in. An account that never chose holds the default.
+    // An account whose owner never chose holds the default, so the value does not say whether it
+    // was chosen.
     language: appLanguageEnum("language").notNull().default(DEFAULT_APP_LANGUAGE),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
