@@ -39,7 +39,7 @@ const makeRequest = () =>
   new Request("http://localhost/api/v1/users/me/profile/uploads/avatar/upload-url", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ fileName: "foto.png", mimeType: "image/png" }),
+    body: JSON.stringify({ fileName: "foto.png", mimeType: "image/png", sizeBytes: 1024 }),
   });
 
 beforeEach(() => {
