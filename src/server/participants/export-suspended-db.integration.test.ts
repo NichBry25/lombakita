@@ -598,7 +598,7 @@ const buildExportWorkspace = async (tx: Database): Promise<ExportWorkspace> => {
   const proofGrant = await generateManualProofUploadUrl(
     paymentId,
     rina.userId,
-    { fileName: "bukti.jpg" },
+    { fileName: "bukti.jpg", sizeBytes: 2048 },
     tx,
     registrationAt,
   );

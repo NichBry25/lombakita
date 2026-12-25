@@ -678,7 +678,7 @@ const fileProof = async (tx: Database, payer: Payer, fileName: string, now: Date
   const grant = await generateManualProofUploadUrl(
     payer.paymentId,
     payer.candidateId,
-    { fileName },
+    { fileName, sizeBytes: 2048 },
     tx,
     now,
   );
@@ -770,7 +770,7 @@ describe.skipIf(skipWithoutDatabase)("the money lane under a freeze (real databa
       const resendGrant = await generateManualProofUploadUrl(
         first.paymentId,
         first.candidateId,
-        { fileName: "bukti-2.jpg" },
+        { fileName: "bukti-2.jpg", sizeBytes: 2048 },
         tx,
         at,
       );
@@ -789,7 +789,7 @@ describe.skipIf(skipWithoutDatabase)("the money lane under a freeze (real databa
       const newGrant = await generateManualProofUploadUrl(
         second.paymentId,
         second.candidateId,
-        { fileName: "bukti.jpg" },
+        { fileName: "bukti.jpg", sizeBytes: 2048 },
         tx,
         at,
       );

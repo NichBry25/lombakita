@@ -723,3 +723,80 @@ describe("the amount row", () => {
     expect(screen.queryByText("Harga berikutnya", { selector: "dt" })).toBeNull();
   });
 });
+
+// The upload refusals a candidate can meet, each with its own sentence on this panel.
+describe("sending a bukti transfer", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const PUT_URL = "https://storage.example.test/put";
+
+  const chooseAndSend = async (file: File) => {
+    renderPanel(null, false, { canSubmitProof: true });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim bukti transfer" }));
+  };
+
+  const refusal = (code: string) =>
+    new Response(JSON.stringify({ error: { code, message: "server text" } }), { status: 422 });
+
+  const receipt = () => new File(["0123456789"], "bukti.jpg", { type: "image/jpeg" });
+
+  it("asks for the upload address with the name and the size of the file", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => refusal("forbidden"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await chooseAndSend(receipt());
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url.endsWith("/upload-url")).toBe(true);
+    expect(JSON.parse(String(init?.body))).toEqual({ fileName: "bukti.jpg", sizeBytes: 10 });
+  });
+
+  it.each([
+    [
+      "manual_proof_file_size_invalid",
+      "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
+    ],
+    ["manual_proof_file_too_large", "Ukuran berkas melebihi 10 MB."],
+  ])("names the refusal %s of the upload address", async (code, sentence) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => refusal(code)),
+    );
+
+    await chooseAndSend(receipt());
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "manual_proof_file_size_invalid",
+      "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
+    ],
+    ["manual_proof_file_too_large", "Ukuran berkas melebihi 10 MB."],
+    [
+      "manual_proof_file_content_invalid",
+      "Isi berkas bukan PDF, JPG, JPEG, PNG, WEBP. Coba unggah tangkapan layar (screenshot) bukti transfer.",
+    ],
+  ])("names the refusal %s of the sent file", async (code, sentence) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/upload-url")) {
+          return new Response(JSON.stringify({ uploadUrl: PUT_URL, r2Key: "proof-key-1" }));
+        }
+        if (url === PUT_URL) return new Response(null, { status: 200 });
+        return refusal(code);
+      }),
+    );
+
+    await chooseAndSend(receipt());
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});

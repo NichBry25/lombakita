@@ -2080,7 +2080,9 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     scope: "competition",
     module: "src/server/competitions/competition-image-service.ts",
     keyColumns: ["competition_images.r2_key"],
-    reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
+    reachedBy:
+      "no user's deletion; the daily retention job deletes a file older than 24 hours that no " +
+      "competition_images row names, after it removed the image rows of deleted repost drafts",
     reason: "repost images; keyed by the competition, not by the uploader",
   },
   {

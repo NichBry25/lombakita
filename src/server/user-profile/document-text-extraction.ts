@@ -2,17 +2,22 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/user-profile/document-text-extraction");
 
-import { unzipSync } from "fflate";
+import { Unzip, UnzipInflate, type UnzipFile } from "fflate";
 import { getDocumentProxy } from "unpdf";
 import { detectFileFamily } from "@/server/storage/file-signature";
 import { logger } from "@/lib/logger";
 
 const MAX_PDF_PAGES = 10;
 const PDF_READ_TIMEOUT_MS = 30_000;
+// Unpacking holds the server, and a crafted .docx within the size limits can take a minute of it.
+const DOCX_READ_TIMEOUT_MS = 1_000;
 const MAX_DOCUMENT_XML_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARACTERS = 100_000;
 const MIN_NON_SPACE_CHARACTERS = 40;
 const DOCX_DOCUMENT_ENTRY = "word/document.xml";
+// The zip reader's time grows with the square of the entries it passes, so tiny ones hold the server.
+const MAX_ENTRIES_UP_TO_DOCUMENT = 10_000;
+const ZIP_PIECE_BYTES = 16 * 1024;
 const NO_TEXT = "";
 
 type PdfTextItem = { str?: string; hasEOL?: boolean };
@@ -104,9 +109,10 @@ const decodeXmlEntities = (text: string): string =>
   });
 
 // One match per element that shapes the text: a run of text, a tab, a line break, an empty
-// paragraph, or the end of a paragraph.
+// paragraph, or the end of a paragraph. So that a crafted file costs no more than its length, a tag
+// is not read past the next "<", and a run of text not past the next run or its close.
 const DOCX_TOKEN =
-  /<w:t(?:\s[^>/]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\b[^>]*\/>|<w:p\b[^>]*\/>|<\/w:p>/g;
+  /<w:t(?:\s[^<>/]*)?>([^<]*(?:<(?!\/?w:t[\s>])[^<]*)*)<\/w:t>|<w:tab\s*\/>|<w:br\b[^<>]*\/>|<w:p\b[^<>]*\/>|<\/w:p>/g;
 
 const documentXmlToLines = (xml: string): string => {
   const lines: string[] = [];
@@ -129,15 +135,62 @@ const documentXmlToLines = (xml: string): string => {
   return lines.join("\n");
 };
 
-// The size of word/document.xml is read from the zip directory by the filter, which runs before
-// any entry is inflated, so an oversize or absent document is refused without inflating anything.
+type UnpackedEntry = {
+  pieces: Uint8Array[];
+  unpackedBytes: number;
+  isTooLarge: boolean;
+  isEnded: boolean;
+};
+
+// A declared size over the limit is refused unread. A declared size can be false or absent, so the
+// bytes are also counted as they come out, and none are kept once the count passes the limit.
+const unpackWithinLimit = (file: UnzipFile): UnpackedEntry => {
+  const declaredBytes = file.originalSize ?? 0;
+  const isTooLarge = declaredBytes > MAX_DOCUMENT_XML_BYTES;
+  const entry: UnpackedEntry = { pieces: [], unpackedBytes: 0, isTooLarge, isEnded: false };
+  if (entry.isTooLarge) return entry;
+
+  file.ondata = (error, piece, isLast) => {
+    if (error) throw error;
+    entry.unpackedBytes += piece.length;
+    entry.isTooLarge = entry.unpackedBytes > MAX_DOCUMENT_XML_BYTES;
+    if (entry.isTooLarge) return;
+    entry.pieces.push(piece);
+    entry.isEnded = isLast;
+  };
+  file.start();
+  return entry;
+};
+
+// Reads the zip from its start and unpacks only the first entry named word/document.xml, so
+// records in the zip directory that repeat the name cost no further unpacking. The file is fed in
+// small pieces, which bounds what is unpacked before the size limit is checked again. Only a whole
+// document within the limit is returned, and anything else gives null or throws.
 const readDocxDocumentXml = (bytes: Uint8Array): string | null => {
-  const files = unzipSync(bytes, {
-    filter: (file) =>
-      file.name === DOCX_DOCUMENT_ENTRY && file.originalSize <= MAX_DOCUMENT_XML_BYTES,
+  const deadline = Date.now() + DOCX_READ_TIMEOUT_MS;
+  let documentEntry: UnpackedEntry | undefined;
+  let entriesMet = 0;
+  const unzip = new Unzip((file) => {
+    if (documentEntry) return;
+    entriesMet += 1;
+    if (entriesMet > MAX_ENTRIES_UP_TO_DOCUMENT) throw new Error("too many zip entries");
+    if (file.name !== DOCX_DOCUMENT_ENTRY) return;
+    documentEntry = unpackWithinLimit(file);
   });
-  const documentXml = files[DOCX_DOCUMENT_ENTRY];
-  if (!documentXml) return null;
+  unzip.register(UnzipInflate);
+
+  const isSettled = () => documentEntry?.isEnded || documentEntry?.isTooLarge;
+  for (let start = 0; start < bytes.length && !isSettled(); start += ZIP_PIECE_BYTES) {
+    if (Date.now() >= deadline) {
+      logger.warn("document.text-extraction.timed_out", {});
+      return null;
+    }
+    const end = start + ZIP_PIECE_BYTES;
+    unzip.push(bytes.subarray(start, end), end >= bytes.length);
+  }
+
+  if (!documentEntry?.isEnded) return null;
+  const documentXml = Buffer.concat(documentEntry.pieces);
   return new TextDecoder("utf-8").decode(documentXml);
 };
 

@@ -146,3 +146,27 @@ describe("generatePresignedPutUrl", () => {
     );
   });
 });
+
+describe("headObject", () => {
+  const send = vi.fn();
+
+  afterEach(() => {
+    globalThis.__lombakitaR2 = undefined;
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("returns the size, the type and the time the object was stored", async () => {
+    applyEnv({});
+    const storedAt = new Date("2026-12-20T03:00:00.000Z");
+    send.mockResolvedValue({ ContentLength: 3, ContentType: "image/png", LastModified: storedAt });
+    globalThis.__lombakitaR2 = { send } as never;
+    const { headObject } = await import("@/server/storage/r2.client");
+
+    await expect(headObject("poster-uji-key.png")).resolves.toEqual({
+      sizeBytes: 3,
+      contentType: "image/png",
+      lastModified: storedAt,
+    });
+  });
+});

@@ -28,6 +28,12 @@ const routeState = vi.hoisted(() => ({
   actorRole: "platform_ops" as string,
 }));
 
+// after() needs the request scope of the framework, so its task runs at once here.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => void task(),
+}));
+
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
   const spiedEnqueues = Object.fromEntries(

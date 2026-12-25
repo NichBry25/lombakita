@@ -10,6 +10,8 @@ import {
   isPersonalEmailDomain,
   PERSONAL_EMAIL_DOMAINS,
   validateSubmissionDocuments,
+  VERIFICATION_FILE_ACCEPT_ATTRIBUTE,
+  verificationContentTypeOf,
 } from "./verification-requirements";
 import type { InstitutionType } from "@/server/db/schema";
 
@@ -182,5 +184,40 @@ describe("isPersonalEmailDomain", () => {
     for (const domain of PERSONAL_EMAIL_DOMAINS) {
       expect(isPersonalEmailDomain(domain)).toBe(true);
     }
+  });
+});
+
+describe("the file types of a verification document", () => {
+  it("offers PDF, JPEG, PNG and WebP to the picker", () => {
+    expect(VERIFICATION_FILE_ACCEPT_ATTRIBUTE).toBe(".pdf,.jpg,.jpeg,.png,.webp");
+  });
+
+  it.each([
+    ["akta.PDF", "application/pdf"],
+    ["foto.jpg", "image/jpeg"],
+    ["foto.jpeg", "image/jpeg"],
+    ["foto.png", "image/png"],
+    ["foto.webp", "image/webp"],
+    ["foto.heic", ""],
+    ["pdf", ""],
+    ["berkas.constructor", ""],
+  ])("takes the type of %s from its name when the browser gives none", (name, contentType) => {
+    expect(verificationContentTypeOf({ name, type: "" })).toBe(contentType);
+  });
+
+  it.each([
+    ["akta.pdf", "application/octet-stream", "application/pdf"],
+    ["foto.jpg", "image/jpg", "image/jpeg"],
+    ["foto.pdf", "image/heic", "application/pdf"],
+  ])("takes the type of %s from its name when the browser says %s", (name, type, contentType) => {
+    expect(verificationContentTypeOf({ name, type })).toBe(contentType);
+  });
+
+  it("keeps an allowed type the browser gives over the name", () => {
+    expect(verificationContentTypeOf({ name: "foto.pdf", type: "image/png" })).toBe("image/png");
+  });
+
+  it("keeps the type the browser gives when the name says nothing", () => {
+    expect(verificationContentTypeOf({ name: "foto.heic", type: "image/heic" })).toBe("image/heic");
   });
 });

@@ -32,7 +32,6 @@ import {
   createDraftWithFreeSlug,
   loadRepostContacts,
   publishRepostDraft,
-  requestSearchSync,
   writeRepostInput,
   type RepostEditDetail,
 } from "@/server/reposts/repost-write-steps";
@@ -176,7 +175,10 @@ export const clearWorkerMissingImages = (
     return workerMissingFields;
   });
 
-/** Saves fields of a draft or a published repost, and the whole cabang list when the request has one. */
+/**
+ * Saves fields of a draft or a published repost, and the whole cabang list when the request has one.
+ * The caller asks for the search update after this returns.
+ */
 export const updateRepost = (
   actorUserId: string,
   competitionId: string,
@@ -187,11 +189,13 @@ export const updateRepost = (
     assertRepostNotTakenDown(context.repost);
     const { saved, auditMetadata } = await writeRepostInput(context.tx, context.repost, input);
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, { metadata: auditMetadata });
-    if (saved.status === "published") requestSearchSync(saved.id, "upsert");
     return saved;
   });
 
-/** Publishes a complete draft under the link check of the write steps. */
+/**
+ * Publishes a complete draft under the link check of the write steps.
+ * The caller asks for the search update after this returns.
+ */
 export const publishStaffRepost = (
   actorUserId: string,
   competitionId: string,
@@ -201,7 +205,6 @@ export const publishStaffRepost = (
   runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
     const published = await publishRepostDraft(context.tx, context.repost, now);
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.published);
-    requestSearchSync(published.id, "upsert");
     return published;
   });
 
@@ -218,6 +221,7 @@ const parseTakedownReason = (reason: unknown): string => {
  * Takes a published repost down as staff and deletes the contacts it listed. The links are freed
  * unless the organiser's own request is open, as planStaffTakedown decides.
  * An open request stays open for staff to decide.
+ * The caller asks for the search update after this returns.
  */
 export const takedownRepostAsStaff = (
   actorUserId: string,
@@ -262,7 +266,6 @@ export const takedownRepostAsStaff = (
       reason,
       metadata: { kind: plan.kind, linksReleased: plan.releaseLinks },
     });
-    requestSearchSync(taken.id, "remove");
     return taken;
   });
 };

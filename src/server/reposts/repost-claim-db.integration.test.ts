@@ -28,6 +28,13 @@ const routeState = vi.hoisted(() => ({
   // that id instead, and null sends no header.
   expectedUserIdOverride: undefined as string | null | undefined,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  signedSizes: new Map<string, number | undefined>(),
+}));
+
+// after() needs the request scope of the framework, so its task runs at once here.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => void task(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -42,7 +49,15 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: async (
+    fileKey: string,
+    _contentType: string,
+    _expirySeconds: number,
+    declaredByteLength?: number,
+  ) => {
+    routeState.signedSizes.set(fileKey, declaredByteLength);
+    return `https://r2.test/${fileKey}?signed=1`;
+  },
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   deleteObject: async () => undefined,
@@ -126,6 +141,7 @@ beforeEach(() => {
   routeState.actorRole = "candidate";
   routeState.expectedUserIdOverride = undefined;
   routeState.storedObjects.clear();
+  routeState.signedSizes.clear();
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -1156,6 +1172,7 @@ describeDb("the documents of a claim (real database)", () => {
         expect(grant.body.fileKey.startsWith(`repost-claims/${claimant.user.id}/${claimId}/`)).toBe(
           true,
         );
+        expect(routeState.signedSizes.get(grant.body.fileKey)).toBe(2000);
         storePdf(grant.body.fileKey);
         const added = await attachDocument(competitionId, claimId, grant.body.fileKey);
         expect(added.status).toBe(201);

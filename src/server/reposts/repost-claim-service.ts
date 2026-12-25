@@ -517,7 +517,10 @@ const readOwnOpenClaim = async (
   return claim;
 };
 
-const assertDocumentFileAllowed = (file: { contentType: unknown; sizeBytes: unknown }): string => {
+const assertDocumentFileAllowed = (file: {
+  contentType: unknown;
+  sizeBytes: unknown;
+}): { contentType: string; sizeBytes: number } => {
   const { contentType, sizeBytes } = file;
   const allowedTypes: readonly unknown[] = CLAIM_DOCUMENT_RULES.mimeTypes;
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
@@ -529,7 +532,7 @@ const assertDocumentFileAllowed = (file: { contentType: unknown; sizeBytes: unkn
   if (sizeBytes > CLAIM_DOCUMENT_RULES.maxBytes) {
     throw invalidRepostValue("sizeBytes", "Ukuran dokumen melebihi 10 MB.");
   }
-  return contentType;
+  return { contentType, sizeBytes };
 };
 
 /**
@@ -545,7 +548,7 @@ export const createClaimDocumentUploadGrant = async (
   now: Date = new Date(),
 ): Promise<ClaimDocumentUploadGrant> => {
   const claim = await readOwnOpenClaim(db, claimant.userId, competitionId, claimId);
-  const contentType = assertDocumentFileAllowed(file);
+  const { contentType, sizeBytes } = assertDocumentFileAllowed(file);
   if (claim.documentR2Keys.length >= CLAIM_DOCUMENT_RULES.maxDocuments) throw documentLimitError();
   if (!isR2Available()) throw storageUnavailableError();
 
@@ -555,6 +558,7 @@ export const createClaimDocumentUploadGrant = async (
     fileKey,
     contentType,
     DOCUMENT_UPLOAD_URL_EXPIRY_SECONDS,
+    sizeBytes,
   );
   return {
     uploadUrl,

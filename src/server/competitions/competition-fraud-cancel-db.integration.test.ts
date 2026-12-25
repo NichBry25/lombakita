@@ -922,7 +922,7 @@ const fileProof = async (tx: Database, payer: Payer, fileName: string, now: Date
   const grant = await generateManualProofUploadUrl(
     payer.paymentId,
     payer.candidateId,
-    { fileName },
+    { fileName, sizeBytes: 2048 },
     tx,
     now,
   );
