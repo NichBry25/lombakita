@@ -2881,6 +2881,27 @@ a.ui-table-link,
 }
 
 /*
+ * Upload progress bar. It waits like a route skeleton does, so a small file shows no flash. The
+ * fill is as wide as the rail and slides in from the left, which keeps its rounded end.
+ */
+.upload-progress-bar {
+  overflow: hidden;
+  inline-size: 100%;
+  block-size: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-field-ring);
+  animation: skeleton-page-reveal 0s linear var(--skeleton-reveal-delay) both;
+}
+
+.upload-progress-bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  transition: transform var(--duration-fast) var(--ease-primary);
+}
+
+/*
  * Page-transition screen — the blocking signal for "your action is saving and you are being
  * taken somewhere". Opaque rather than a scrim: it replaces the page you are leaving, so a
  * half-visible stale form never reads as still-editable.
