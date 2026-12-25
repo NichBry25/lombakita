@@ -14,7 +14,7 @@ import {
   UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -28,6 +28,7 @@ const PAYMENT_INSTRUCTIONS_ERROR_COPY: Partial<Record<string, string>> = {
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
   forbidden: "Hanya pemilik institusi yang dapat mengatur informasi pembayaran.",
   payment_instructions_qris_format_unsupported: `Format tidak didukung. Gunakan ${QRIS_FORMAT_HINT}.`,
+  payment_instructions_qris_size_invalid: RELOAD_THEN_UPLOAD_MESSAGE,
   payment_instructions_upload_unavailable:
     "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   payment_instructions_qris_missing: "Belum ada QRIS yang tersimpan.",
@@ -38,6 +39,9 @@ const PAYMENT_INSTRUCTIONS_ERROR_COPY: Partial<Record<string, string>> = {
   payment_instructions_blocked_trust_removed:
     "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di institusi ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
 };
+
+const qrisTooLargeMessage = (sizeBytes: number): string =>
+  `Berkas terlalu besar (${formatFileSize(sizeBytes)}). Maksimal ${formatFileSize(QRIS_MAX_BYTES)}.`;
 
 const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
   grant: "QRIS gagal diunggah. Coba lagi.",
@@ -178,10 +182,7 @@ export function PaymentInstructionsSection({
       return;
     }
     if (file.size > QRIS_MAX_BYTES) {
-      addToast({
-        type: "error",
-        message: `Berkas terlalu besar (${formatFileSize(file.size)}). Maksimal ${formatFileSize(QRIS_MAX_BYTES)}.`,
-      });
+      addToast({ type: "error", message: qrisTooLargeMessage(file.size) });
       return;
     }
 
@@ -191,14 +192,18 @@ export function PaymentInstructionsSection({
       const grantResponse = await sessionFetch(expectedUserId, `${base}/qris-upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: file.name }),
+        body: JSON.stringify({ fileName: file.name, sizeBytes: file.size }),
       });
 
       if (!grantResponse.ok) {
         const code = await readErrorCode(grantResponse);
+        const grantErrorCopy = {
+          ...PAYMENT_INSTRUCTIONS_ERROR_COPY,
+          payment_instructions_qris_too_large: qrisTooLargeMessage(file.size),
+        };
         addToast({
           type: "error",
-          message: errorMessageFor(code, PAYMENT_INSTRUCTIONS_ERROR_COPY, REFUSAL_FALLBACK.grant),
+          message: errorMessageFor(code, grantErrorCopy, REFUSAL_FALLBACK.grant),
         });
         return;
       }

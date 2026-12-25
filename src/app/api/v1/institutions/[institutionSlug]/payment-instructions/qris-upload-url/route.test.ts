@@ -3,9 +3,9 @@
 // The upload grant. Class C again (the gate precedes a service that opens no transaction) so
 // "the grant was never minted" is a sufficient detector for both removal and move.
 //
-// The claim that matters beyond access: the caller supplies a FILE NAME and nothing else. There is
-// no request field naming a key, a prefix or an institution, so no request can aim an upload at
-// another institution's storage even before the service's own prefix check runs.
+// The claim that matters beyond access: the caller supplies a FILE NAME and a size. There is no
+// request field naming a key, a prefix or an institution, so no request can aim an upload at another
+// institution's storage even before the service's own prefix check runs.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";

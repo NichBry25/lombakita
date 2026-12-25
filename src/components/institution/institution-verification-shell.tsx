@@ -27,6 +27,7 @@ import {
   DOCUMENT_TYPE_LABELS,
   REQUIRED_DOCUMENTS_BY_TYPE,
   VERIFICATION_FILE_ACCEPT_ATTRIBUTE,
+  VERIFICATION_FILE_MAX_BYTES,
   verificationContentTypeOf,
 } from "@/server/institution-verification/verification-requirements";
 import type {
@@ -38,7 +39,11 @@ import type { InstitutionType } from "@/server/db/schema";
 import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import { formatDisplayToken } from "@/lib/text/capitalize";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  errorMessageFor,
+  NETWORK_ERROR_MESSAGE,
+  RELOAD_THEN_UPLOAD_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -162,10 +167,13 @@ const DOMAIN_MISMATCH_SENTENCE =
 const NOT_APPLICABLE_SENTENCE =
   "Institusi pribadi mendapat centang lewat email organisasi atau media sosial.";
 
+const DOCUMENT_TOO_LARGE_SENTENCE = "Ukuran berkas melebihi 50 MB.";
+
 const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Hanya akun penyelenggara yang dapat mengajukan verifikasi institusi.",
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
-  invalid_payload: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
+  invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
+  verification_document_too_large: DOCUMENT_TOO_LARGE_SENTENCE,
   verification_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   institution_not_found: "Institusi tidak ditemukan, atau Anda bukan pemiliknya.",
   institution_verification_not_applicable: NOT_APPLICABLE_SENTENCE,
@@ -780,6 +788,10 @@ export const InstitutionVerificationShell = ({
           body: `Unggah dokumen ${DOCUMENT_TYPE_LABELS[field.documentType] ?? formatDisplayToken(field.documentType)} sebelum melanjutkan.`,
           actions: [{ label: "Mengerti", variant: "primary" }],
         });
+        return;
+      }
+      if (field.file.size > VERIFICATION_FILE_MAX_BYTES) {
+        showSubmissionFailure(DOCUMENT_TOO_LARGE_SENTENCE);
         return;
       }
     }

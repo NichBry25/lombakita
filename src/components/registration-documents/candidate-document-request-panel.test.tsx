@@ -218,8 +218,20 @@ describe("the progress of sending a document", () => {
     const send = screen.getByRole("button", { name: "Kirim" });
     fireEvent.click(send);
     await vi.waitFor(() => expect(uploads).toHaveLength(1));
-    return { upload: uploads[0]!, send };
+    return { upload: uploads[0]!, send, file };
   };
+
+  it("names the size of the very file that goes to storage", async () => {
+    const { upload, file } = await startSending();
+    const [, init] = vi.mocked(fetch).mock.calls[0]!;
+
+    expect(JSON.parse(String(init?.body))).toEqual({
+      originalFileName: "ktp.pdf",
+      contentType: "application/pdf",
+      fileSizeBytes: 3,
+    });
+    expect(upload.body).toBe(file);
+  });
 
   it.each([
     [200, "Dokumen berhasil diunggah."],

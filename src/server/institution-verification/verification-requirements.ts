@@ -45,6 +45,8 @@ export const VERIFICATION_FILE_ACCEPT_ATTRIBUTE = Array.from(CONTENT_TYPE_BY_EXT
   .map((extension) => `.${extension}`)
   .join(",");
 
+export const VERIFICATION_FILE_MAX_BYTES = 50 * 1024 * 1024;
+
 export const isAllowedVerificationContentType = (contentType: string): boolean =>
   ALLOWED_VERIFICATION_CONTENT_TYPES.has(contentType);
 

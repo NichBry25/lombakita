@@ -39,6 +39,7 @@ import {
   getMissingDocuments,
   getRequiredDocumentsForType,
   isAllowedVerificationContentType,
+  VERIFICATION_FILE_MAX_BYTES,
 } from "./verification-requirements";
 import { enqueueTickNoticeAfterCommit } from "./name-check-service";
 
@@ -360,7 +361,25 @@ const writeApprovedTick = async (
   }
 };
 
-// Each document must be one the institution's type requires, sent once, in an allowed file type.
+const assertDeclaredDocumentSize = (sizeBytes: unknown): void => {
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw new SubmissionError(
+      "invalid_payload",
+      400,
+      "fileSizeBytes must be a positive whole number",
+    );
+  }
+  if (sizeBytes > VERIFICATION_FILE_MAX_BYTES) {
+    throw new SubmissionError(
+      "verification_document_too_large",
+      422,
+      "Documents must be at most 50 MB",
+    );
+  }
+};
+
+// Each document must be one the institution's type requires, sent once, in an allowed file type and
+// of an allowed size.
 const assertSubmittedDocumentsAllowed = (
   institutionType: InstitutionType,
   documents: DocumentInput[],
@@ -368,7 +387,7 @@ const assertSubmittedDocumentsAllowed = (
   const requiredTypes = getRequiredDocumentsForType(institutionType);
   const seenTypes = new Set<string>();
 
-  for (const { documentType, contentType } of documents) {
+  for (const { documentType, contentType, fileSizeBytes } of documents) {
     if (!requiredTypes.includes(documentType)) {
       throw new SubmissionError(
         "verification_document_type_not_required",
@@ -390,6 +409,7 @@ const assertSubmittedDocumentsAllowed = (
         "Documents must be PDF, JPEG, PNG or WebP files",
       );
     }
+    assertDeclaredDocumentSize(fileSizeBytes);
     seenTypes.add(documentType);
   }
 };
@@ -514,6 +534,7 @@ export const createVerificationSubmission = async (
         r2Key,
         doc.contentType,
         PRESIGNED_URL_EXPIRY_SECONDS,
+        doc.fileSizeBytes,
       );
 
       await tx.insert(institutionVerificationDocuments).values({

@@ -13,6 +13,7 @@ import {
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import {
   QRIS_FORMAT_HINT,
+  QRIS_MAX_BYTES,
   qrisMimeTypeForFileName,
   type QrisMimeType,
 } from "@/lib/finance/qris-file";
@@ -93,6 +94,8 @@ export type PaymentInstructionsErrorCode =
   | "payment_instructions_missing"
   | "payment_instructions_qris_key_invalid"
   | "payment_instructions_qris_format_unsupported"
+  | "payment_instructions_qris_size_invalid"
+  | "payment_instructions_qris_too_large"
   | "payment_instructions_qris_missing"
   | "payment_instructions_view_unavailable"
   | "payment_instructions_upload_unavailable"
@@ -323,6 +326,22 @@ export type QrisUploadGrant = {
   expiresAt: Date;
 };
 
+const assertDeclaredQrisSize = (sizeBytes: unknown): number => {
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw new PaymentInstructionsError(
+      "payment_instructions_qris_size_invalid",
+      "Ukuran berkas QRIS tidak valid",
+    );
+  }
+  if (sizeBytes > QRIS_MAX_BYTES) {
+    throw new PaymentInstructionsError(
+      "payment_instructions_qris_too_large",
+      "Ukuran berkas melebihi 5 MB",
+    );
+  }
+  return sizeBytes;
+};
+
 /**
  * A short-lived URL for uploading this institution's QRIS image.
  *
@@ -337,7 +356,7 @@ export type QrisUploadGrant = {
  */
 export const generateQrisUploadUrl = async (
   institutionId: string,
-  input: { fileName: string },
+  input: { fileName: string; sizeBytes: unknown },
   now: Date = new Date(),
 ): Promise<QrisUploadGrant> => {
   const contentType = qrisMimeTypeForFileName(input.fileName);
@@ -349,6 +368,8 @@ export const generateQrisUploadUrl = async (
     );
   }
 
+  const sizeBytes = assertDeclaredQrisSize(input.sizeBytes);
+
   if (!isR2Available()) {
     throw new PaymentInstructionsError(
       "payment_instructions_upload_unavailable",
@@ -358,7 +379,12 @@ export const generateQrisUploadUrl = async (
   }
 
   const r2Key = `${buildQrisObjectPrefix(institutionId)}${randomUUID()}`;
-  const uploadUrl = await generatePresignedPutUrl(r2Key, contentType, QRIS_UPLOAD_EXPIRY_SECONDS);
+  const uploadUrl = await generatePresignedPutUrl(
+    r2Key,
+    contentType,
+    QRIS_UPLOAD_EXPIRY_SECONDS,
+    sizeBytes,
+  );
 
   return {
     uploadUrl,
