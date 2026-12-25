@@ -348,7 +348,7 @@ export const InstitutionTeamShell = ({
           </>
         ),
         email: member.email,
-        role: getInstitutionRoleLabel(member.role),
+        role: getInstitutionRoleLabel(member.role, "id"),
         joinedAt: <LocalDate value={member.joinedAt} format="shortDate" />,
         actions: hasNoActions ? null : (
           <div className="table-actions">
@@ -360,7 +360,7 @@ export const InstitutionTeamShell = ({
               disabled={isActing}
               items={otherRoles.map((role) => ({
                 key: role,
-                label: `Jadikan ${getInstitutionRoleLabel(role).toLowerCase()}`,
+                label: `Jadikan ${getInstitutionRoleLabel(role, "id").toLowerCase()}`,
                 onSelect: () => void onRoleChange(member.membershipId, role),
               }))}
             />
@@ -382,7 +382,7 @@ export const InstitutionTeamShell = ({
     key: invitation.id,
     cells: {
       email: invitation.invitedEmail,
-      role: getInstitutionRoleLabel(invitation.invitedRole),
+      role: getInstitutionRoleLabel(invitation.invitedRole, "id"),
       expiresAt: <LocalDate value={invitation.expiresAt} format="shortDate" />,
       actions: (
         <IconButton
@@ -465,7 +465,7 @@ export const InstitutionTeamShell = ({
             onChange={(value) => setInviteRole(value as MemberRole)}
             options={offeredRoles.map((role) => ({
               value: role,
-              label: getInstitutionRoleLabel(role),
+              label: getInstitutionRoleLabel(role, "id"),
             }))}
           />
           <Button type="submit" loading={isInviting}>

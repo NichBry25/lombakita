@@ -143,17 +143,26 @@ describe("the notices", () => {
 
   it("a team named Tim Uji Lokal reads once", () => {
     expect(
-      buildCaptainOfferInboxBody({
-        captainName: "Citra Dewi",
-        teamName: "Tim Uji Lokal",
-        competitionTitle: "Uji Tim Berbayar Lokal",
-      }),
+      buildCaptainOfferInboxBody(
+        {
+          captainName: "Citra Dewi",
+          teamName: "Tim Uji Lokal",
+          competitionTitle: "Uji Tim Berbayar Lokal",
+        },
+        "id",
+      ),
     ).toBe("Citra Dewi menawarkan peran kapten Tim Uji Lokal di Uji Tim Berbayar Lokal.");
   });
 
   it("words the inbox item without the pointer to the inbox", () => {
-    expect(buildCaptainOfferInboxBody(input)).toBe(
+    expect(buildCaptainOfferInboxBody(input, "id")).toBe(
       "Andi menawarkan peran kapten Tim Elang di Lomba Robot.",
+    );
+  });
+
+  it("words the inbox item in English with the team as it is typed", () => {
+    expect(buildCaptainOfferInboxBody(input, "en")).toBe(
+      "Andi offers you the captain role of the team Tim Elang in Lomba Robot.",
     );
   });
 

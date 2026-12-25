@@ -11,19 +11,13 @@ const APP_ROLE_LABELS: Record<string, string> = {
   finance_ops: "Finance ops",
 };
 
-const INSTITUTION_ROLE_LABELS: Record<string, string> = {
-  institution_owner: "Pemilik",
-  institution_staff: "Staf",
-  institution_member: "Anggota",
-};
-
 const resolveLabel = (labels: Record<string, string>, value: string): string =>
   labels[value] ?? formatDisplayToken(value);
 
 export const getAppRoleLabel = (role: string): string => resolveLabel(APP_ROLE_LABELS, role);
 
-export const getInstitutionRoleLabel = (role: string): string =>
-  resolveLabel(INSTITUTION_ROLE_LABELS, role);
+export const getInstitutionRoleLabel = (role: string, language: AppLanguage): string =>
+  resolveLabel(wordsIn(ROLE_LABEL_WORDS, language).institution, role);
 
 export const getTeamRoleLabel = (role: string, language: AppLanguage): string =>
   resolveLabel(wordsIn(ROLE_LABEL_WORDS, language).team, role);
