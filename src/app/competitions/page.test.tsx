@@ -4,14 +4,38 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-const { mockListPublicCompetitions, mockRedirect } = vi.hoisted(() => ({
-  mockListPublicCompetitions: vi.fn(),
-  mockRedirect: vi.fn((href: string) => {
-    throw new Error(`redirected to ${href}`);
-  }),
-}));
+const { mockListPublicCompetitions, mockRedirect, mockFilterBarListing, mockSearchFormListing } =
+  vi.hoisted(() => ({
+    mockListPublicCompetitions: vi.fn(),
+    mockRedirect: vi.fn((href: string) => {
+      throw new Error(`redirected to ${href}`);
+    }),
+    mockFilterBarListing: vi.fn(),
+    mockSearchFormListing: vi.fn(),
+  }));
+
+// The two controls are drawn for real. Each only notes the listing it was handed.
+vi.mock("./competition-filter-bar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./competition-filter-bar")>();
+  return {
+    CompetitionFilterBar: (props: Parameters<typeof actual.CompetitionFilterBar>[0]) => {
+      mockFilterBarListing(props.listing);
+      return <actual.CompetitionFilterBar {...props} />;
+    },
+  };
+});
+vi.mock("./competition-search-form", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./competition-search-form")>();
+  return {
+    CompetitionSearchForm: (props: Parameters<typeof actual.CompetitionSearchForm>[0]) => {
+      mockSearchFormListing(props.listing);
+      return <actual.CompetitionSearchForm {...props} />;
+    },
+  };
+});
 
 // Render a real <a> so renderToStaticMarkup does not need a router context.
 vi.mock("next/link", () => {
@@ -35,7 +59,7 @@ vi.mock("./remember-listing-address", () => ({
   RememberListingAddress: ({ href }: { href: string }) => <i data-remembered={href} />,
 }));
 
-import PublicCompetitionsPage from "./page";
+import PublicCompetitionsPage, { generateMetadata } from "./page";
 
 const competitionItemOf = () => ({
   id: "comp_1",
@@ -196,13 +220,17 @@ describe("the competition list page", () => {
 describe("the competition list in English", () => {
   afterEach(() => vi.clearAllMocks());
 
-  const renderEnglishPage = async (total: number): Promise<string> => {
+  const renderEnglishPage = async (
+    total: number,
+    searchParams: Record<string, string> = {},
+    paging: { page?: number; limit?: number; totalPages?: number } = {},
+  ): Promise<string> => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
     mockListPublicCompetitions.mockResolvedValue({
       data: total === 0 ? [] : [competitionItemOf()],
-      meta: { total, page: 1, limit: 20, totalPages: total === 0 ? 0 : 1 },
+      meta: { total, page: 1, limit: 20, totalPages: total === 0 ? 0 : 1, ...paging },
     });
-    const page = await PublicCompetitionsPage({ searchParams: Promise.resolve({}) });
+    const page = await PublicCompetitionsPage({ searchParams: Promise.resolve(searchParams) });
     return renderToStaticMarkup(
       <LanguageProvider language="en">
         <UIPrimitivesProvider>{page}</UIPrimitivesProvider>
@@ -230,5 +258,97 @@ describe("the competition list in English", () => {
     const linkTexts = anchors.map((anchor) => anchor.replace(/<[^>]+>/g, ""));
     expect(html).toContain(">No matching results yet<");
     expect(linkTexts).toContain("Clear filters");
+  });
+
+  const clearLinkOf = (html: string): string | undefined => {
+    const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    return anchors.find((anchor) => anchor.includes("Clear filters"));
+  };
+
+  it("links page 2 at the English address of the list, with the search and the rows kept", async () => {
+    const html = await renderEnglishPage(
+      25,
+      { q: "robot", baris: "10" },
+      { limit: 10, totalPages: 3 },
+    );
+
+    expect(html).toContain('href="/en/competitions?q=robot&amp;baris=10&amp;page=2"');
+  });
+
+  it("clears the filters to the English address of the list and keeps the rows", async () => {
+    const html = await renderEnglishPage(0, { q: "tidak ada", baris: "5" }, { limit: 5 });
+
+    expect(clearLinkOf(html)).toContain('href="/en/competitions?baris=5"');
+  });
+
+  it("clears to the bare English listing when the address names no rows", async () => {
+    const html = await renderEnglishPage(0, { q: "tidak ada" });
+
+    expect(clearLinkOf(html)).toContain('href="/en/competitions"');
+  });
+
+  it("sends its search form to the English address of the list", async () => {
+    const html = await renderEnglishPage(1);
+
+    expect(html.match(/<form\b[^>]*action="([^"]*)"/)?.[1]).toBe("/en/competitions");
+  });
+
+  it("hands its filter bar and its search form the English address of the list", async () => {
+    await renderEnglishPage(1);
+
+    expect(mockFilterBarListing).toHaveBeenCalledWith({ path: "/en/competitions" });
+    expect(mockSearchFormListing).toHaveBeenCalledWith({ path: "/en/competitions" });
+  });
+
+  it("stores the plain address for the back arrow of a competition", async () => {
+    const html = await renderEnglishPage(
+      25,
+      { q: "robot", baris: "5", page: "2" },
+      { page: 2, limit: 5, totalPages: 5 },
+    );
+
+    expect(html).toContain('data-remembered="/competitions?q=robot&amp;page=2&amp;baris=5"');
+  });
+});
+
+describe("the competition list's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = { id: "/competitions", en: "/en/competitions", "x-default": "/competitions" };
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/en/competitions", languages });
+    expect(metadata.openGraph?.url).toBe("/en/competitions");
+    expect(metadata.title).toBe("Competitions · Lombakita");
+    expect(metadata.description).toBe(
+      "Browse competitions that are open in Indonesia. Filter by topic, status and team size.",
+    );
+    expect(metadata.openGraph).toMatchObject({
+      title: "Competitions · Lombakita",
+      description:
+        "Browse competitions that are open in Indonesia. Filter by topic, status and team size.",
+    });
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/competitions", languages });
+    expect(metadata.openGraph?.url).toBe("/competitions");
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/competitions" });
+    expect(metadata.openGraph?.url).toBe("/competitions");
   });
 });

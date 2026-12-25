@@ -90,6 +90,9 @@ type UiWords = {
     twoStepEnrolment: string;
     twoStepChallenge: string;
   };
+  uploadProgress: {
+    barName: string;
+  };
 };
 
 export const UI_WORDS: WordsByLanguage<UiWords> = {
@@ -180,6 +183,9 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       twoStepEnrolment: "Memuat pengaktifan verifikasi dua langkah",
       twoStepChallenge: "Memuat verifikasi dua langkah",
     },
+    uploadProgress: {
+      barName: "Berkas sedang diunggah",
+    },
   },
   en: {
     backArrow: {
@@ -267,6 +273,9 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       changePasswordPage: "Loading change password page",
       twoStepEnrolment: "Loading two-step verification setup",
       twoStepChallenge: "Loading two-step verification",
+    },
+    uploadProgress: {
+      barName: "File is uploading",
     },
   },
 };

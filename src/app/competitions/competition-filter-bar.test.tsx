@@ -1219,6 +1219,25 @@ describe("the filters in English", () => {
     expect(screen.getByRole("option", { name: "Closing soon" })).toBeTruthy();
   });
 
+  it("applies a filter at the English address of the listing it was handed", () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <CompetitionFilterBar
+            params={{}}
+            listing={{ path: "/en/competitions" }}
+            resultCount={<h2>40 competitions found</h2>}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(pillRow().getByRole("button", { name: "Status" }));
+
+    fireEvent.click(screen.getByRole("option", { name: "Closing soon" }));
+
+    expect(mockPush).toHaveBeenLastCalledWith("/en/competitions?status=closing");
+  });
+
   it("offers Nearest deadline among the sorts", () => {
     renderEnglishBar();
     fireEvent.click(pillRow().getByRole("button", { name: "Sort: Newest" }));

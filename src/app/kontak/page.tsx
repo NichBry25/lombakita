@@ -2,21 +2,26 @@ import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { INFO_PAGE_WORDS } from "@/lib/language/words/info-page-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-const TITLE = "Kontak · Lombakita";
-const DESCRIPTION =
-  "Cara menghubungi tim Lombakita melalui email dukungan untuk pertanyaan, keluhan, atau sengketa terkait layanan.";
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(PAGE_TITLE_WORDS, language).contact;
+  const alternates = searchAlternatesOf("/kontak", language);
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  robots: INDEXABLE_ROBOTS,
-  alternates: { canonical: "/kontak" },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: "/kontak", type: "website" },
-};
+  return {
+    title,
+    description,
+    robots: INDEXABLE_ROBOTS,
+    alternates,
+    openGraph: { title, description, url: alternates.canonical, type: "website" },
+  };
+}
 
 /**
  * How to reach Lombakita: the support email, named in the first sentence where a visitor looks for
@@ -50,7 +55,7 @@ export default async function ContactPage() {
           </div>
         </section>
 
-        <ButtonLink href="/" variant="outline">
+        <ButtonLink href={addressInLanguage(language, "/")} variant="outline">
           {words.backButton}
         </ButtonLink>
       </div>

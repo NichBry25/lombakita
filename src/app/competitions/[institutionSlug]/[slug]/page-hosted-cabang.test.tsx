@@ -854,6 +854,27 @@ describe("the hosted competition page in English", () => {
     expect(html).toContain('<aside class="detail-side" aria-label="Registration summary">');
   });
 
+  it("links the organizer and the reviews page at their English addresses", async () => {
+    mocks.reviewSummary.mockResolvedValue({ count: 5, averageStars: 4.5 });
+    mocks.reviews.mockResolvedValue([
+      {
+        id: "review-1",
+        stars: 5,
+        body: "Ulasan 1",
+        authorName: "Peserta 1",
+        createdAt: new Date("2027-01-01T00:00:00.000Z"),
+        upvoteCount: 3,
+        upvotedByMe: false,
+        writtenByMe: false,
+      },
+    ]);
+
+    const html = await renderEnglishPage(hostedWith([BIOLOGI]));
+
+    expect(html).toContain('href="/en/institution/acme"');
+    expect(html).toContain('href="/en/competitions/acme/lomba-uji/ulasan"');
+  });
+
   it("tells the organizer's own owner and staff in English why they cannot register", async () => {
     mocks.isHost.mockResolvedValue(true);
     const hostSession = {

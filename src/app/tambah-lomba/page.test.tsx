@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readRequestLanguage } from "@/server/language/request-language";
-import AddCompetitionPage, { metadata } from "./page";
+import AddCompetitionPage, { generateMetadata } from "./page";
 
 const mocks = vi.hoisted(() => ({ getCurrentSession: vi.fn() }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.getCurrentSession }));
@@ -30,7 +30,7 @@ describe("the add competition page", () => {
   it("is titled and headed as the choice", async () => {
     const html = await renderPage();
 
-    expect(metadata.title).toBe("Tambah lomba · Lombakita");
+    expect((await generateMetadata()).title).toBe("Tambah lomba · Lombakita");
     expect(html).toContain("<h1");
     expect(html).toContain("Mau menambahkan lomba?");
   });
@@ -106,5 +106,21 @@ describe("the add page in English", () => {
     expect(html).toContain("Registration, teams and payment run on Lombakita.");
     const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("See my reposts"));
     expect(ownReposts).toContain('href="/repost"');
+  });
+
+  it("titles its tab in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const metadata = await generateMetadata();
+
+    expect(metadata).toStrictEqual({ title: "Add a competition · Lombakita" });
+  });
+
+  it("leads back to the competition list at its English address", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage();
+
+    expect(anchorsOf(html)[0]).toContain('href="/en/competitions"');
   });
 });

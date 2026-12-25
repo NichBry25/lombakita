@@ -2,20 +2,26 @@ import type { Metadata } from "next";
 import type { ComponentType } from "react";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
+import { wordsIn } from "@/lib/language/words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { AboutInEnglish } from "./about-in-english";
 import { AboutInIndonesian } from "./about-in-indonesian";
 
-const TITLE = "Tentang · Lombakita";
-const DESCRIPTION = "Apa itu Lombakita, cara mendaftar lomba, dan biayanya.";
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(PAGE_TITLE_WORDS, language).about;
+  const alternates = searchAlternatesOf("/tentang", language);
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  robots: INDEXABLE_ROBOTS,
-  alternates: { canonical: "/tentang" },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: "/tentang", type: "website" },
-};
+  return {
+    title,
+    description,
+    robots: INDEXABLE_ROBOTS,
+    alternates,
+    openGraph: { title, description, url: alternates.canonical, type: "website" },
+  };
+}
 
 const ABOUT_BY_LANGUAGE: Record<AppLanguage, ComponentType> = {
   id: AboutInIndonesian,

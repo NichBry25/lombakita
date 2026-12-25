@@ -255,7 +255,7 @@ function useParticipantRemovalDialogs({
         method: "POST",
         headers: { "content-type": "application/json" },
         credentials: "include",
-        body: "{}",
+        body: JSON.stringify({}),
       });
       if (!response.ok) {
         const refusal = await readRefusal(response, UNDO_FALLBACK);

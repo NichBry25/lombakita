@@ -187,10 +187,11 @@ describe("the competition under review in English", () => {
   const renderPageIn = async (
     language: AppLanguage,
     competition: PublicCompetitionDetail,
+    session: unknown = CANDIDATE_SESSION,
   ): Promise<string> => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     mocks.competition.mockResolvedValue(competition);
-    mocks.session.mockResolvedValueOnce(CANDIDATE_SESSION);
+    mocks.session.mockResolvedValueOnce(session);
     const element = await CompetitionDetailPage({
       params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-1" }),
     });
@@ -216,6 +217,27 @@ describe("the competition under review in English", () => {
       "<p>Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.</p>",
     );
     expect(pausedHtml).toContain("Registration has not reopened yet.");
+  });
+
+  it("links the guide at its English address", async () => {
+    const html = await renderPageIn("en", frozen);
+
+    expect(html).toMatch(/<a [^>]*href="\/en\/panduan#pemeriksaan"/);
+  });
+
+  it("returns a signed-out reader to the English address after sign in", async () => {
+    const html = await renderPageIn("en", COMPETITION, null);
+
+    expect(anchorsNamed(html, "Report")).toEqual([
+      "/auth/login?callbackUrl=%2Fen%2Fcompetitions%2Facme%2Flomba-1&amp;sendiri=1",
+    ]);
+  });
+
+  it("keeps the plain registration address for a candidate", async () => {
+    const html = await renderPageIn("en", COMPETITION);
+
+    expect(html).toContain('href="/competitions/acme/lomba-1/registration"');
+    expect(html).not.toContain('href="/en/competitions/acme/lomba-1/registration"');
   });
 
   it("shows the three Indonesian constants in Indonesian", async () => {

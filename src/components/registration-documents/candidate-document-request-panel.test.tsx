@@ -12,6 +12,7 @@ import {
   CandidateDocumentRequestPanel,
   type CandidateDocumentRequest,
 } from "./candidate-document-request-panel";
+import { stubStorageUploads } from "@/test/fake-storage-upload";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -194,5 +195,44 @@ describe("the candidate's own document files", () => {
     );
     const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string];
     expect(calledUrl).toBe("/api/v1/me/document-requests/req-1/files/file-1");
+  });
+});
+
+describe("the progress of sending a document", () => {
+  const startSending = async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/files")
+          ? new Response(
+              JSON.stringify({ uploadUrl: "https://storage.example.test/put", r2Key: "doc-1" }),
+            )
+          : new Response("{}"),
+      ),
+    );
+    const uploads = stubStorageUploads();
+    renderPanel(false);
+    const input = document.getElementById("document-request-req-1-file") as HTMLInputElement;
+    const file = new File(["isi"], "ktp.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const send = screen.getByRole("button", { name: "Kirim" });
+    fireEvent.click(send);
+    await vi.waitFor(() => expect(uploads).toHaveLength(1));
+    return { upload: uploads[0]!, send };
+  };
+
+  it.each([
+    [200, "Dokumen berhasil diunggah."],
+    [403, "Unggahan ke penyimpanan gagal. Coba lagi."],
+  ])("shows one bar until the upload answered %i is over", async (status, sentence) => {
+    const { upload, send } = await startSending();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(send.getAttribute("aria-busy")).toBe("true");
+
+    act(() => upload.answer(status));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

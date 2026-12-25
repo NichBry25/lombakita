@@ -7,12 +7,14 @@ import {
   Icon,
   IconButton,
   RemovableChip,
+  UploadProgressBar,
   type IconName,
 } from "@/components/ui";
 import { FormField, FormInput, FormLabel, FormTextarea, SelectField } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ownerFetch, PROFILE_FILE_REMOVE_FALLBACK, uploadProfileFile } from "./profile-file-upload";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import {
   SOCIAL_PLATFORMS,
@@ -1081,6 +1083,8 @@ function CertificationForm({
   );
 }
 
+type CertFileAction = "upload" | "remove";
+
 // Per-certification file control. Manages its own local file state (the parent editor seeds its
 // item list once on mount, so a router.refresh would not update it — local state is authoritative
 // here). After an upload the download link is unavailable until the next full page load; the file
@@ -1101,39 +1105,47 @@ function CertFileControl({
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(initialFileName);
   const [fileUrl] = useState<string | null>(initialFileUrl);
-  const [busy, setBusy] = useState(false);
+  const [runningAction, setRunningAction] = useState<CertFileAction | null>(null);
+  const uploadProgress = useUploadProgress();
+  const isBusy = runningAction !== null;
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
-    setBusy(true);
-    const result = await uploadProfileFile(
-      expectedUserId,
-      "certification",
-      {
-        uploadUrlPath: `/uploads/certifications/${certId}/upload-url`,
-        recordPath: `/uploads/certifications/${certId}`,
-      },
-      file,
-    );
-    setBusy(false);
-    if (inputRef.current) inputRef.current.value = "";
-    if (!result.ok) {
-      addToast({ type: "error", message: result.message });
-      return;
+    setRunningAction("upload");
+    uploadProgress.begin([file]);
+    try {
+      const result = await uploadProfileFile(
+        expectedUserId,
+        "certification",
+        {
+          uploadUrlPath: `/uploads/certifications/${certId}/upload-url`,
+          recordPath: `/uploads/certifications/${certId}`,
+        },
+        file,
+        uploadProgress,
+      );
+      if (inputRef.current) inputRef.current.value = "";
+      if (!result.ok) {
+        addToast({ type: "error", message: result.message });
+        return;
+      }
+      setFileName(file.name);
+      addToast({ type: "success", message: "Berkas sertifikat diunggah." });
+    } finally {
+      uploadProgress.end();
+      setRunningAction(null);
     }
-    setFileName(file.name);
-    addToast({ type: "success", message: "Berkas sertifikat diunggah." });
   };
 
   const onRemove = async () => {
-    setBusy(true);
+    setRunningAction("remove");
     const result = await ownerFetch(
       expectedUserId,
       `/uploads/certifications/${certId}`,
       { method: "DELETE" },
       PROFILE_FILE_REMOVE_FALLBACK,
     );
-    setBusy(false);
+    setRunningAction(null);
     if (!result.ok) {
       addToast({ type: "error", message: result.message });
       return;
@@ -1159,37 +1171,42 @@ function CertFileControl({
       ) : (
         <span className="pf-entry-meta">Belum ada berkas</span>
       )}
-      <div className="pf-cert-file-actions">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="application/pdf,image/jpeg,image/png"
-          className="pf-visually-hidden"
-          onChange={(e) => onFile(e.target.files?.[0])}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
-          aria-label={fileName ? "Unggah berkas pengganti" : undefined}
-          onClick={() => inputRef.current?.click()}
-        >
-          Unggah
-        </Button>
-        {fileName && (
+      <div className="stack-xs">
+        <div className="pf-cert-file-actions">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="application/pdf,image/jpeg,image/png"
+            className="pf-visually-hidden"
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
           <Button
             type="button"
-            variant="link"
+            variant="outline"
             size="sm"
-            className="danger-link"
-            disabled={busy}
-            onClick={onRemove}
+            loading={runningAction === "upload"}
+            disabled={isBusy && runningAction !== "upload"}
+            leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
+            aria-label={fileName ? "Unggah berkas pengganti" : undefined}
+            onClick={() => inputRef.current?.click()}
           >
-            Hapus berkas
+            Unggah
           </Button>
-        )}
+          {fileName && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="danger-link"
+              loading={runningAction === "remove"}
+              disabled={isBusy && runningAction !== "remove"}
+              onClick={onRemove}
+            >
+              Hapus berkas
+            </Button>
+          )}
+        </div>
+        <UploadProgressBar progress={uploadProgress} />
       </div>
     </div>
   );

@@ -11,10 +11,13 @@ import {
   FormLabelText,
   Icon,
   SelectField,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 type ClaimAction = "move" | "take_down";
@@ -239,6 +242,7 @@ function DocumentUpload({
   const [count, setCount] = useState(initialCount);
   const [error, setError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const uploadProgress = useUploadProgress();
   const isFull = count >= rules.maxDocuments;
   const claimPath = `/api/v1/reposts/${competitionId}/claims/${claimId}`;
   const limitText = `${megabytesOf(rules.maxBytes)} MB`;
@@ -260,10 +264,11 @@ function DocumentUpload({
       return null;
     }
     const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
-    const put = await fetch(grant.uploadUrl, {
-      method: "PUT",
-      headers: { "content-type": file.type },
-      body: file,
+    const put = await sendFileToStorage({
+      uploadUrl: grant.uploadUrl,
+      contentType: file.type,
+      file,
+      progress: uploadProgress,
     });
     if (!put.ok) {
       setError(UPLOAD_FALLBACK);
@@ -285,6 +290,7 @@ function DocumentUpload({
   const uploadFiles = async (files: File[]) => {
     setError(null);
     setIsUploading(true);
+    uploadProgress.begin(files);
     try {
       for (const file of files) {
         const refusal = fileRefusalOf(file);
@@ -300,6 +306,7 @@ function DocumentUpload({
     } catch {
       setError(NETWORK_ERROR_MESSAGE);
     } finally {
+      uploadProgress.end();
       setIsUploading(false);
     }
   };
@@ -337,6 +344,7 @@ function DocumentUpload({
           Unggah
         </Button>
       </div>
+      <UploadProgressBar progress={uploadProgress} />
       <p className="form-help">{`PDF, JPEG, atau PNG, maksimal ${limitText} per dokumen.`}</p>
       {error ? <FormError id="repost-claim-document-error">{error}</FormError> : null}
     </section>

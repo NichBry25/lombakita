@@ -1,20 +1,18 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const cookieStore = vi.hoisted(() => ({ get: vi.fn() }));
-const environment = vi.hoisted(() => ({ appEnv: "preview" }));
 
 // The setup file answers Indonesian for every test. These tests read the cookie for real.
 vi.unmock("@/server/language/request-language");
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => cookieStore),
+  headers: vi.fn(async () => new Headers()),
 }));
-vi.mock("@/config/env.server", () => ({ serverEnv: environment }));
-vi.mock("next/font/google", () => ({
-  DM_Sans: () => ({ variable: "dm-sans" }),
-  Young_Serif: () => ({ variable: "young-serif" }),
+vi.mock("next/font/local", () => ({
+  default: ({ variable }: { variable: string }) => ({ variable: variable.slice(2) }),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -36,7 +34,7 @@ vi.mock("next/link", () => {
   };
 });
 
-import RootLayout from "./layout";
+import RootLayout, { generateMetadata } from "./layout";
 
 const radioGroupCountOf = (markup: string): number => markup.split('role="radiogroup"').length - 1;
 
@@ -48,9 +46,13 @@ async function renderRootLayout(): Promise<string> {
   return renderToStaticMarkup(page);
 }
 
+beforeEach(() => {
+  vi.stubEnv("APP_ENV", "preview");
+});
+
 afterEach(() => {
   cookieStore.get.mockReset();
-  environment.appEnv = "preview";
+  vi.unstubAllEnvs();
 });
 
 describe("the root layout", () => {
@@ -71,7 +73,7 @@ describe("the root layout", () => {
   });
 
   it("draws no language switch in production", async () => {
-    environment.appEnv = "production";
+    vi.stubEnv("APP_ENV", "production");
 
     const html = await renderRootLayout();
 
@@ -79,7 +81,7 @@ describe("the root layout", () => {
   });
 
   it("draws the language switch on a preview", async () => {
-    environment.appEnv = "preview";
+    vi.stubEnv("APP_ENV", "preview");
 
     const html = await renderRootLayout();
 
@@ -92,5 +94,42 @@ describe("the root layout", () => {
     const html = await renderRootLayout();
 
     expect(barMarkupOf(html)).toContain('role="radiogroup" aria-label="Language"');
+  });
+
+  it("puts the four font variable classes on the html element", async () => {
+    const html = await renderRootLayout();
+
+    const classAttribute = /<html[^>]* class="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(classAttribute.split(" ")).toEqual(
+      expect.arrayContaining([
+        "font-dm-sans",
+        "font-dm-sans-ext",
+        "font-young-serif",
+        "font-young-serif-ext",
+      ]),
+    );
+  });
+});
+
+describe("the site description", () => {
+  it("is in English for a reader in English", async () => {
+    cookieStore.get.mockReturnValue({ value: "en" });
+
+    const metadata = await generateMetadata();
+
+    expect(metadata.description).toBe(
+      "Find competitions, scholarships and internships in Indonesia. Open to school students, university students, new graduates and professionals.",
+    );
+  });
+
+  it("is in Indonesian without a cookie", async () => {
+    cookieStore.get.mockReturnValue(undefined);
+
+    const metadata = await generateMetadata();
+
+    expect(metadata.description).toBe(
+      "Temukan lomba, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
+    );
+    expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 });

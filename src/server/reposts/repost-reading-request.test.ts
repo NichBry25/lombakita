@@ -353,20 +353,105 @@ describe("buildWorkerReadingParams", () => {
     return [{ ...params.messages[0], content: [tagged, ...content.slice(1)] }];
   };
 
+  const SHARED_DESCRIPTION_RULE =
+    "Write in description only what the lomba is, never a fee, a prize or a date, and quote a theme only when the post labels it as the theme. ";
+  const WORKER_DESCRIPTION_RULE =
+    "Write description in your own plain sentences, in the language of the post: first what the lomba is, then the useful information of the post that no other field of this answer holds, such as the conditions for an entry, how an entry is sent, and what winners or every participant receive when no field holds it. Never repeat in description a value that another field of this answer holds, never copy a sentence of the caption, use no emoji and no list marks, and keep description under 500 characters, the most useful first. Quote a theme only when the post labels it as the theme. Leave description empty when the post states neither. ";
+  const IMAGE_LABEL_SENTENCE =
+    "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark line is the number of that label.";
   const PROMO_ACCOUNT_SENTENCE =
-    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles and links out of every description, and write nothing about leaving them out. The watermark line of reading_checks is still required when a poster image shows one of these accounts.";
+    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles and links out of every description, and write nothing about leaving them out.";
+  const WATERMARK_SENTENCE =
+    "A watermark line of reading_checks is required for every image that shows one of these accounts or that shows a poster placed inside another design.";
+  const OPEN_NOW_SENTENCE =
+    "An open_now line of reading_checks is required when the post says that registration is open now and prints no date for the opening.";
+
+  const withWorkerDescriptionRule = (
+    params: Anthropic.MessageCreateParamsNonStreaming,
+  ): Anthropic.MessageCreateParamsNonStreaming => {
+    const content = params.messages[0]?.content as Anthropic.ContentBlockParam[];
+    const text = textOfFirstBlock(params).replace(SHARED_DESCRIPTION_RULE, WORKER_DESCRIPTION_RULE);
+    const replaced = { ...content[0], text } as Anthropic.TextBlockParam;
+    return { ...params, messages: [{ role: "user", content: [replaced, ...content.slice(1)] }] };
+  };
 
   it("the worker request is the reading request with thinking disabled", () => {
     const workerParams = buildWorkerReadingParams(inputs);
     const personParams = buildReadingParams(inputs);
+    const workerSentences = [
+      IMAGE_LABEL_SENTENCE,
+      PROMO_ACCOUNT_SENTENCE,
+      WATERMARK_SENTENCE,
+      OPEN_NOW_SENTENCE,
+    ];
 
     expect(workerParams.thinking).toEqual({ type: "disabled" });
     expect(workerParams.model).toBe("claude-haiku-5-5");
     expect(workerParams.max_tokens).toBe(16000);
     expect(workerParams.output_config?.format?.type).toBe(personParams.output_config?.format?.type);
     expect(withTagReplaced(workerParams)).toEqual(
-      withTagReplaced(personParams, ` ${PROMO_ACCOUNT_SENTENCE}`),
+      withTagReplaced(withWorkerDescriptionRule(personParams), ` ${workerSentences.join(" ")}`),
     );
+  });
+
+  const imageBlockOf = (data: string): Anthropic.ImageBlockParam => ({
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data },
+  });
+
+  const contentOf = (
+    params: Anthropic.MessageCreateParamsNonStreaming,
+  ): Anthropic.ContentBlockParam[] => params.messages[0]?.content as Anthropic.ContentBlockParam[];
+
+  it("the worker's request labels each image", () => {
+    const imageBlocks = [imageBlockOf("AAAA"), imageBlockOf("BBBB")];
+
+    const content = contentOf(buildWorkerReadingParams({ ...inputs, imageBlocks }));
+    const contentWithoutImages = contentOf(buildWorkerReadingParams(inputs));
+
+    expect(content.map((block) => block.type)).toEqual(["text", "image", "text", "image", "text"]);
+    expect(content[0]).toEqual({ type: "text", text: "Image 1:" });
+    expect(content[2]).toEqual({ type: "text", text: "Image 2:" });
+    expect([content[1], content[3]]).toEqual(imageBlocks);
+    expect((content[4] as Anthropic.TextBlockParam).text).toContain(IMAGE_LABEL_SENTENCE);
+    expect(contentWithoutImages.map((block) => block.type)).toEqual(["text"]);
+  });
+
+  it("the person's request carries no image label", () => {
+    const imageBlocks = [imageBlockOf("AAAA"), imageBlockOf("BBBB")];
+
+    const content = contentOf(buildReadingParams({ ...inputs, imageBlocks }));
+
+    expect(content.map((block) => block.type)).toEqual(["image", "image", "text"]);
+  });
+
+  it("the worker's request carries the image numbering, the six forms and its own description rule", () => {
+    const workerParams = buildWorkerReadingParams(inputs);
+    const watermarkForm =
+      "watermark | | | image N, one line for each image, with N the number of the image, that shows the logo, the watermark or the handle of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, or that shows a competition poster placed inside another design, such as a frame, a border or a background template that is not part of the poster itself. The logo or the name of the organiser of the competition on its own poster is no reason for a line. ";
+    const openNowForm =
+      "open_now | registration_open | cabang |, when the post says that registration is open now and prints no date for it, for example sekarang, hari ini, mulai hari ini or sudah dibuka. ";
+    const closing = "Leave the array empty when there is nothing to list.";
+
+    const text = textOfFirstBlock(workerParams);
+
+    expect(READING_INSTRUCTION).toContain(SHARED_DESCRIPTION_RULE);
+    expect(text).toContain(WORKER_DESCRIPTION_RULE);
+    expect(text).toContain(IMAGE_LABEL_SENTENCE);
+    expect(text).not.toContain(SHARED_DESCRIPTION_RULE);
+    expect(checksDescriptionOf(workerParams)).toBe(
+      READING_CHECKS_DESCRIPTION.replace("in one of four forms", "in one of six forms").replace(
+        closing,
+        `${watermarkForm}${openNowForm}${closing}`,
+      ),
+    );
+  });
+
+  it("the person's request keeps its instruction and its checks description", () => {
+    const params = buildReadingParams(inputs);
+
+    expect(textOfFirstBlock(params).endsWith(`\n\n${READING_INSTRUCTION}`)).toBe(true);
+    expect(checksDescriptionOf(params)).toBe(READING_CHECKS_DESCRIPTION);
   });
 
   it("the reading request of a person sets no thinking", () => {
@@ -394,10 +479,11 @@ describe("buildWorkerReadingParams", () => {
 
   it("the worker's request lists the watermark form and names the four promo accounts", () => {
     const description = checksDescriptionOf(buildWorkerReadingParams(inputs));
-    const watermarkForm = "watermark | | | poster: @account, when a poster image shows the logo";
+    const watermarkForm =
+      "watermark | | | image N, one line for each image, with N the number of the image, that shows the logo, the watermark or the handle of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, or that shows a competition poster placed inside another design, such as a frame, a border or a background template that is not part of the poster itself. The logo or the name of the organiser of the competition on its own poster is no reason for a line. ";
     const closing = "Leave the array empty when there is nothing to list.";
 
-    expect(description).toContain("in one of five forms");
+    expect(description).toContain("in one of six forms");
     expect(description).not.toContain("in one of four forms");
     expect(description.indexOf(watermarkForm)).toBeGreaterThan(-1);
     expect(description.indexOf(watermarkForm)).toBeLessThan(description.indexOf(closing));
