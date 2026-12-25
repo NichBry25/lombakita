@@ -12,11 +12,12 @@ import { sameSiteReturnPathOr } from "@/lib/session/return-path";
 import { SIGN_IN_CHOSEN_PARAM } from "@/lib/auth/signInLinkOf";
 import { isInAppBrowserUserAgent } from "@/lib/auth/in-app-browser";
 import { serverEnv } from "@/config/env.server";
-import { GOOGLE_EMAIL_UNVERIFIED_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 export const metadata: Metadata = { title: "Masuk · Lombakita" };
-
-const SIGN_IN_REASON_LINE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
 
 // Single method-first auth entry. `/auth/login` is the one canonical entry point;
 // `/auth/register`, `/auth/signup`, and `/auth/sign-in` all redirect here. Auth.js `pages.signIn`
@@ -26,40 +27,41 @@ const SIGN_IN_REASON_LINE = "Masuk dulu untuk membuka halaman yang Anda tuju.";
 //   - default            → method-first entry (Google + email/password), all paths handled by
 //                          <AuthEntry/>.
 //   - ?error / ?verified → notices (e.g. oauth_link_denied deny notice; email-verified success).
-const mapSignInPageError = (error: string): string => {
+const mapSignInPageError = (error: string, language: AppLanguage): string => {
+  const words = wordsIn(SIGN_IN_WORDS, language);
   // Safe-link fail-closed deny notice. Deliberately non-leaking: it does NOT reveal
   // whether an account exists for the Google email or why linking was refused.
   if (error === "oauth_link_denied") {
-    return "Masuk dengan Google tidak dapat diselesaikan untuk email ini. Jika Anda sudah punya akun, masuk dengan metode yang terdaftar (mis. email & password).";
+    return words.googleLinkDenied;
   }
   if (error === "oauth_session_mismatch") {
-    return "Anda sudah masuk dengan akun lain. Keluar dulu lalu coba lagi masuk dengan Google.";
+    return words.googleSessionMismatch;
   }
   if (error === "oauth_email_unverified") {
-    return GOOGLE_EMAIL_UNVERIFIED_MESSAGE;
+    return words.googleEmailUnverified;
   }
   // Single-use OAuth carrier. The role picker maps this code itself and next-auth sends a
   // failed authorize to its own error page, so only a typed URL reaches this branch.
   if (error === "carrier_replayed") {
-    return "Sesi pendaftaran Google ini tidak dapat digunakan lagi. Silakan mulai lagi masuk dengan Google.";
+    return words.googleSignUpSessionUsed;
   }
   // Failed-login lockout.
   if (error.includes("RATE_LIMITED")) {
-    return "Terlalu banyak percobaan login gagal. Tunggu beberapa menit sebelum mencoba lagi.";
+    return words.tooManyFailedSignIns;
   }
   if (error.includes("EMAIL_NOT_VERIFIED")) {
-    return "Login ditolak karena email belum diverifikasi. Masuk dengan email dan password Anda, lalu minta kode verifikasi.";
+    return words.emailNotVerifiedRefusal;
   }
   if (error.includes("INVALID_CREDENTIALS") || error === "CredentialsSignin") {
-    return "Login gagal karena email atau password tidak cocok. Periksa kembali data login Anda.";
+    return words.credentialsMismatch;
   }
   if (error === "AccessDenied") {
-    return "Akses ditolak karena sesi Anda tidak valid. Login ulang dengan akun yang benar.";
+    return words.accessDenied;
   }
   if (error === "Configuration") {
-    return "Login gagal karena konfigurasi autentikasi belum lengkap. Hubungi admin sistem.";
+    return words.signInNotConfigured;
   }
-  return "Login gagal. Coba ulang atau hubungi admin jika masalah berlanjut.";
+  return words.signInFailed;
 };
 
 export default async function LoginPage(props: {
@@ -76,6 +78,8 @@ export default async function LoginPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const oauthCarrier = searchParams?.oauth;
+  const language = await readRequestLanguage();
+  const words = wordsIn(SIGN_IN_WORDS, language);
 
   // Brand-new-Google-user landing. Verify the HMAC carrier
   // server-side; valid → role picker (account created only on role selection); invalid/expired →
@@ -91,10 +95,10 @@ export default async function LoginPage(props: {
               !
             </span>
             <div className="stack-xs">
-              <h1>Sesi pendaftaran tidak valid</h1>
+              <h1>{words.invalidSignUpSessionHeading}</h1>
             </div>
             <ButtonLink variant="outline" size="md" href="/auth/login">
-              Kembali ke halaman masuk
+              {words.backToSignInButton}
             </ButtonLink>
           </div>
         </AuthPageFrame>
@@ -125,7 +129,7 @@ export default async function LoginPage(props: {
   // A sign-in link a person presses (signInLinkOf) carries the marker: that visitor chose to sign in, no page sent them.
   const choseToSignIn = searchParams?.[SIGN_IN_CHOSEN_PARAM] !== undefined;
   const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/" && !choseToSignIn;
-  const reasonLine = sentHereFromAnotherPage ? SIGN_IN_REASON_LINE : undefined;
+  const reasonLine = sentHereFromAnotherPage ? words.reasonLine : undefined;
 
   const requestHeaders = await headers();
   const inAppBrowser = isInAppBrowserUserAgent(requestHeaders.get("user-agent"));
@@ -142,7 +146,7 @@ export default async function LoginPage(props: {
           initialEmail={email}
           verifiedNotice={verified}
           passwordChangedNotice={passwordChanged}
-          initialErrorMessage={error ? mapSignInPageError(error) : undefined}
+          initialErrorMessage={error ? mapSignInPageError(error, language) : undefined}
         />
       </div>
     </AuthPageFrame>

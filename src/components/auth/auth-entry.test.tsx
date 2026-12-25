@@ -5,6 +5,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { signIn, type SignInResponse } from "next-auth/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { LanguageProvider } from "@/components/language/language-context";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { AuthEntry } from "./auth-entry";
 
 vi.mock("next-auth/react", () => ({ signIn: vi.fn() }));
@@ -501,5 +503,118 @@ describe("the in-app browser note of the sign-in page", () => {
 
     expect(header?.textContent).toContain(IN_APP_NOTE);
     expect(screen.queryByRole("button", { name: /Lanjut dengan Google/ })).toBeNull();
+  });
+});
+
+const renderEntryIn = (language: AppLanguage, googleEnabled: boolean) =>
+  render(
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <AuthEntry googleEnabled={googleEnabled} verificationEnabled />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+
+const ENGLISH_EMAIL_LABEL = /^Email(?: \* \(required\))?$/;
+const ENGLISH_PASSWORD_LABEL = /^Password(?: \* \(required\))?$/;
+
+const submitEnglishEmailStep = () => {
+  fireEvent.change(screen.getByLabelText(ENGLISH_EMAIL_LABEL), { target: { value: EMAIL } });
+  fireEvent.change(screen.getByLabelText(ENGLISH_PASSWORD_LABEL), {
+    target: { value: PASSWORD },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+};
+
+describe("the entry in English, first screen", () => {
+  it("names the heading, the two methods and the email step in English", () => {
+    renderEntryIn("en", true);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Sign in or sign up" })).toBeTruthy();
+    expect(screen.getByText("Continue with Google").closest("button")).toBeTruthy();
+    const emailMethod = screen.getByText("Continue with email & password").closest("button");
+    fireEvent.click(emailMethod as HTMLButtonElement);
+
+    expect(screen.getByLabelText(ENGLISH_PASSWORD_LABEL)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "No account yet? Enter an email & password, then complete your details in the next step.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("a sign-up in English", () => {
+  it("reads the candidate step and its refusal in English", async () => {
+    const { container } = renderEntryIn("en", false);
+    fireEvent.click(screen.getByRole("button", { name: /Continue with email/ }));
+    submitEnglishEmailStep();
+    fireEvent.change(await screen.findByLabelText(/^Confirm password/), {
+      target: { value: PASSWORD },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByLabelText(/^Full name(?: \* \(required\))?$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Phone number(?: \* \(required\))?$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Date of birth(?: \* \(required\))?$/)).toBeTruthy();
+    expect(container.querySelector(".step-indicator-text")?.textContent).toBe(
+      "Step 3 of 3: Profile",
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Current status (required)" }));
+    expect(screen.getByRole("option", { name: "University student" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+
+    expect(await screen.findByText("Enter your full name (at least 2 characters).")).toBeTruthy();
+    expect(registerCalls()).toHaveLength(0);
+  });
+});
+
+describe("the wrong password message names the buttons a reader sees", () => {
+  it.each([
+    [
+      "id" as const,
+      "Lanjut",
+      "Login gagal karena email atau password salah. Apakah Anda pernah masuk dengan Google? Jika ya, klik 'Ganti metode' lalu pilih 'Lanjut dengan Google'.",
+    ],
+    [
+      "en" as const,
+      "Continue",
+      "Sign-in failed because the email or password is wrong. Have you signed in with Google before? If so, click 'Change method', then choose 'Continue with Google'.",
+    ],
+  ])("in %s", async (language, continueName, expectedMessage) => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === IDENTIFY_URL) {
+        return jsonResponse(200, { state: "verified" });
+      }
+      return answerByUrl(url);
+    });
+    vi.mocked(signIn).mockResolvedValueOnce({
+      ok: false,
+      url: null,
+      status: 401,
+      error: "CredentialsSignin",
+    } as unknown as SignInResponse);
+    const { container } = renderEntryIn(language, true);
+    const methodButtons = container.querySelectorAll(".auth-method-button strong");
+    const googleButtonName = methodButtons[0]?.textContent;
+    fireEvent.click(methodButtons[1] as Element);
+    const changeMethodButton = container.querySelector(".auth-entry-back");
+    const changeMethodButtonName = changeMethodButton?.getAttribute("aria-label");
+    fireEvent.change(container.querySelector("#auth-email") as Element, {
+      target: { value: EMAIL },
+    });
+    fireEvent.change(container.querySelector("#auth-password") as Element, {
+      target: { value: PASSWORD },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: continueName }));
+
+    const message = await screen.findByText(expectedMessage);
+    expect(message.textContent).toContain(`'${changeMethodButtonName}'`);
+    expect(message.textContent).toContain(`'${googleButtonName}'`);
   });
 });

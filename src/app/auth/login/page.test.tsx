@@ -24,6 +24,7 @@ vi.mock("@/config/env.server", () => ({ serverEnv: { authUrl: "https://lombakita
 
 import LoginPage from "@/app/auth/login/page";
 import { signInLinkOf } from "@/lib/auth/signInLinkOf";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const authEntryPropsFor = async (searchParams: Record<string, string>) => {
   renderToStaticMarkup(await LoginPage({ searchParams: Promise.resolve(searchParams) }));
@@ -172,6 +173,26 @@ describe("the sign-in page refusal notices", () => {
 
     expect(props?.initialErrorMessage).toBe(
       "Google belum memverifikasi email ini, sehingga akun tidak dapat dibuat dengan Google. Daftar dengan email dan password, lalu masukkan kode verifikasi yang kami kirim ke email Anda.",
+    );
+  });
+});
+
+describe("the sign-in page in English", () => {
+  it("hands the entry the English reason line", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const props = await authEntryPropsFor({ callbackUrl: "/saved" });
+
+    expect(props?.reasonLine).toBe("Sign in first to open the page you were heading to.");
+  });
+
+  it("hands the entry the English notice for an email Google has not verified", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const props = await authEntryPropsFor({ error: "oauth_email_unverified" });
+
+    expect(props?.initialErrorMessage).toBe(
+      "Google has not verified this email, so an account cannot be created with Google. Sign up with email and password, then enter the verification code we send to your email.",
     );
   });
 });

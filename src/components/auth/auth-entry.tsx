@@ -18,12 +18,18 @@ import {
 } from "@/components/ui";
 import { AssentNotice } from "@/components/legal/assent-notice";
 import { useToast } from "@/components/ui/primitives";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { rememberGoogleReturnPath } from "@/components/auth/google-return-path";
+import { errorMessageFor, refusalCopyKey } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
 import {
-  errorMessageFor,
-  ONBOARDING_FIELD_REFUSAL_COPY,
-  refusalCopyKey,
-} from "@/lib/errors/error-copy";
+  CANDIDATE_ONBOARDING_WORDS,
+  candidateFieldRefusalCopy,
+} from "@/lib/language/words/candidate-onboarding-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
+import type { CandidateOccupation } from "@/server/db/schema";
 
 // Method-first single-page auth entry. Replaces the earlier two-page login/register
 // toggle. The user first picks a sign-in method; then:
@@ -68,52 +74,63 @@ type Method = "choose" | "credentials";
 type CredentialStage = "entry" | "verifyNotice" | "verifyCode" | "signup" | "candidateOnboarding";
 
 // Candidate onboarding option list. Values must match the `candidate_occupation` DB enum exactly.
-const OCCUPATION_OPTIONS = [
-  { value: "school_student", label: "Pelajar (SMA/SMK/sederajat)" },
-  { value: "college_student", label: "Mahasiswa" },
-  { value: "new_graduate", label: "Lulusan baru" },
-  { value: "professional", label: "Profesional / bekerja" },
-  { value: "other", label: "Lainnya" },
-] as const;
+const OCCUPATION_VALUES: readonly CandidateOccupation[] = [
+  "school_student",
+  "college_student",
+  "new_graduate",
+  "professional",
+  "other",
+];
 
-const SIGNUP_ERROR_COPY: Partial<Record<string, string>> = {
-  ...ONBOARDING_FIELD_REFUSAL_COPY,
-  rate_limited: "Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.",
-  invalid_name: "Isi nama lengkap (minimal 2 karakter) untuk mendaftar.",
-  invalid_email: "Format email tidak valid. Gunakan format seperti nama@email.com.",
-  invalid_password: "Password harus 8 sampai 72 karakter.",
-  candidate_profile_invalid_value: "Periksa data kandidat Anda lalu coba lagi.",
-  email_exists: "Akun untuk email ini sudah ada. Silakan masuk, bukan mendaftar.",
-  verification_email_failed:
-    "Akun sudah dibuat, tetapi kode verifikasi belum terkirim. Tekan Selesai sekali lagi, lalu kirim kode verifikasi.",
-  username_generation_failed: "Akun belum dapat dibuat saat ini. Coba lagi beberapa saat.",
+const signupRefusalMessage = (
+  code: string | undefined,
+  field: string | undefined,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(SIGN_IN_WORDS, language);
+  const refusalCopy: Partial<Record<string, string>> = {
+    ...candidateFieldRefusalCopy(language),
+    rate_limited: words.tooManyAttempts,
+    invalid_name: words.signUpNameRequired,
+    invalid_email: words.invalidEmail,
+    invalid_password: words.passwordLength,
+    candidate_profile_invalid_value: words.candidateDetailsRefused,
+    email_exists: words.accountExists,
+    verification_email_failed: words.verificationEmailFailed,
+    username_generation_failed: words.accountNotCreatedYet,
+  };
+  const copyKey = refusalCopyKey(code, field, refusalCopy);
+  return errorMessageFor(copyKey, refusalCopy, words.signUpFailed);
 };
 
-const SIGNUP_FALLBACK = "Pendaftaran gagal. Coba lagi beberapa saat.";
-
-const verificationFailureMessage = (status: number, errorCode: string | undefined): string => {
+const verificationFailureMessage = (
+  status: number,
+  errorCode: string | undefined,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(SIGN_IN_WORDS, language);
   if (errorCode === "verification_code_invalid") {
-    return "Kode salah atau sudah tidak berlaku. Periksa kode di email Anda, atau kirim ulang kode.";
+    return words.wrongCode;
   }
   if (errorCode === "verification_code_daily_limit") {
-    return "Terlalu banyak percobaan kode yang salah untuk email ini. Coba lagi dalam 24 jam.";
+    return words.codeDailyLimit;
   }
   if (errorCode === "verification_code_attempts_exceeded") {
-    return "Terlalu banyak percobaan kode yang salah. Kirim ulang kode, atau coba lagi nanti.";
+    return words.codeAttemptsExceeded;
   }
   if (status === 429) {
-    return "Terlalu banyak permintaan dari jaringan ini. Tunggu beberapa menit lalu coba lagi.";
+    return words.tooManyNetworkRequests;
   }
   if (errorCode === "email_exists") {
-    return "Email ini sudah terverifikasi. Silakan masuk dengan password Anda.";
+    return words.emailAlreadyVerified;
   }
   if (errorCode === "invalid_password") {
-    return "Password harus 8 sampai 72 karakter. Kembali, lalu masukkan password yang memenuhi syarat.";
+    return words.passwordLengthGoBack;
   }
   if (status === 503) {
-    return "Verifikasi sedang tidak tersedia. Coba lagi beberapa saat.";
+    return words.verificationUnavailable;
   }
-  return "Verifikasi gagal. Coba lagi beberapa saat.";
+  return words.verificationFailed;
 };
 
 // The server first checks the details at the code stage on the unverified path, so a refusal
@@ -162,19 +179,20 @@ export const AuthEntry = ({
   const verificationCodeInputRef = useRef<HTMLInputElement>(null);
   const { begin: beginPageTransition } = usePageTransition();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(SIGN_IN_WORDS);
+  const candidateWords = useWords(CANDIDATE_ONBOARDING_WORDS);
+  const occupationOptions = OCCUPATION_VALUES.map((value) => ({
+    value,
+    label: candidateWords.occupationNames[value],
+  }));
 
   useEffect(() => {
     if (verifiedNotice) {
-      addToast({
-        type: "success",
-        message: "Email berhasil diverifikasi. Silakan masuk dengan password Anda.",
-      });
+      addToast({ type: "success", message: words.emailVerified });
     }
     if (passwordChangedNotice) {
-      addToast({
-        type: "success",
-        message: "Password berhasil diubah. Silakan masuk dengan password baru.",
-      });
+      addToast({ type: "success", message: words.passwordChanged });
     }
     if (initialErrorMessage) {
       addToast({ type: "error", message: initialErrorMessage });
@@ -197,12 +215,12 @@ export const AuthEntry = ({
     rememberGoogleReturnPath(callbackUrl);
     // Hands off to Google's consent screen. That is a full document navigation, so the blocking
     // screen stays up until the browser leaves this page.
-    beginPageTransition("Menghubungkan ke Google…");
+    beginPageTransition(words.connectingToGoogle);
     void signIn("google", { callbackUrl: callbackUrl ?? "/" });
   };
 
   const finishLogin = (url: string) => {
-    beginPageTransition("Menyiapkan akun Anda…");
+    beginPageTransition(candidateWords.accountSetupMessage);
     window.location.assign(url);
   };
 
@@ -217,7 +235,7 @@ export const AuthEntry = ({
     // Suspended accounts are blocked in `authorize`; route the distinct signal to the
     // public /suspended page.
     if (result?.error?.toUpperCase().includes("ACCOUNT_SUSPENDED")) {
-      beginPageTransition("Mengalihkan…");
+      beginPageTransition(words.redirecting);
       window.location.assign("/suspended");
       return;
     }
@@ -225,11 +243,7 @@ export const AuthEntry = ({
     // Failed-attempt lockout. `authorize` throws RATE_LIMITED once too many failed
     // logins for this IP+email accumulate; surface a distinct, non-enumerating message.
     if (result?.error?.toUpperCase().includes("RATE_LIMITED")) {
-      addToast({
-        type: "error",
-        message:
-          "Terlalu banyak percobaan login gagal. Tunggu beberapa menit sebelum mencoba lagi.",
-      });
+      addToast({ type: "error", message: words.tooManyFailedSignIns });
       return;
     }
 
@@ -250,8 +264,8 @@ export const AuthEntry = ({
     addToast({
       type: "error",
       message: googleEnabled
-        ? "Login gagal karena email atau password salah. Apakah Anda pernah masuk dengan Google? Jika ya, klik 'Ganti metode' lalu pilih 'Lanjut dengan Google'."
-        : "Login gagal karena email atau password salah. Periksa kembali data Anda.",
+        ? words.wrongPasswordWithGoogle(words.changeMethodButton, words.googleButton)
+        : words.wrongPassword,
     });
   };
 
@@ -274,18 +288,12 @@ export const AuthEntry = ({
       // The identify endpoint is per-IP rate-limited; a 429 is distinct from a
       // validation failure and must not be reported as a bad email format.
       if (response.status === 429) {
-        addToast({
-          type: "error",
-          message: "Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.",
-        });
+        addToast({ type: "error", message: words.tooManyAttempts });
         return;
       }
 
       if (!response.ok) {
-        addToast({
-          type: "error",
-          message: "Format email tidak valid. Gunakan format seperti nama@email.com.",
-        });
+        addToast({ type: "error", message: words.invalidEmail });
         return;
       }
 
@@ -304,7 +312,7 @@ export const AuthEntry = ({
       // state === "none": no account for this email, so the sign-up asks for the details.
       setStage("signup");
     } catch {
-      addToast({ type: "error", message: "Terjadi gangguan koneksi. Coba lagi beberapa saat." });
+      addToast({ type: "error", message: words.connectionProblem });
     } finally {
       setIsSubmitting(false);
     }
@@ -324,32 +332,20 @@ export const AuthEntry = ({
       });
 
       if (response.status === 429) {
-        addToast({
-          type: "error",
-          message: "Terlalu banyak permintaan kode. Tunggu beberapa menit lalu coba lagi.",
-        });
+        addToast({ type: "error", message: words.tooManyCodeRequests });
         return;
       }
 
       if (!response.ok) {
-        addToast({
-          type: "error",
-          message: "Gagal mengirim kode verifikasi. Coba lagi beberapa saat.",
-        });
+        addToast({ type: "error", message: words.codeNotSent });
         return;
       }
 
       setVerificationCode("");
       setStage("verifyCode");
-      addToast({
-        type: "success",
-        message: "Kode verifikasi telah dikirim. Buka inbox/spam Anda.",
-      });
+      addToast({ type: "success", message: words.codeSent });
     } catch {
-      addToast({
-        type: "error",
-        message: "Gagal mengirim kode verifikasi karena gangguan koneksi.",
-      });
+      addToast({ type: "error", message: words.codeNotSentOffline });
     } finally {
       setIsResending(false);
     }
@@ -358,11 +354,7 @@ export const AuthEntry = ({
   // The code verification sets this password, so a password the server would refuse must not spend a code.
   const sendCodeForUnverifiedAddress = (details: Record<string, unknown>) => {
     if (password.trim().length < 8 || password.trim().length > 72) {
-      addToast({
-        type: "error",
-        message:
-          "Password harus 8 sampai 72 karakter. Kembali, lalu masukkan password yang memenuhi syarat.",
-      });
+      addToast({ type: "error", message: words.passwordLengthGoBack });
       return;
     }
     setSignupDetails(details);
@@ -399,24 +391,14 @@ export const AuthEntry = ({
           return;
         }
 
-        addToast({
-          type: "error",
-          message: errorMessageFor(
-            refusalCopyKey(code, firstField, SIGNUP_ERROR_COPY),
-            SIGNUP_ERROR_COPY,
-            SIGNUP_FALLBACK,
-          ),
-        });
+        addToast({ type: "error", message: signupRefusalMessage(code, firstField, language) });
         return;
       }
 
       setVerificationCode("");
       setStage("verifyCode");
     } catch {
-      addToast({
-        type: "error",
-        message: "Pendaftaran gagal karena gangguan koneksi. Coba lagi beberapa saat.",
-      });
+      addToast({ type: "error", message: words.signUpFailedOffline });
     } finally {
       setIsSubmitting(false);
     }
@@ -450,17 +432,13 @@ export const AuthEntry = ({
         } | null;
         const errorCode = payload?.error?.code;
         if (errorCode && SIGNUP_DETAILS_ERROR_CODES.has(errorCode)) {
-          addToast({
-            type: "error",
-            message:
-              "Data pendaftaran belum sesuai. Periksa kembali isian Anda, lalu lanjutkan lagi.",
-          });
+          addToast({ type: "error", message: words.signUpDetailsRefused });
           setStage("candidateOnboarding");
           return;
         }
         addToast({
           type: "error",
-          message: verificationFailureMessage(response.status, errorCode),
+          message: verificationFailureMessage(response.status, errorCode, language),
         });
         if (errorCode === "email_exists") {
           clearSignupForm();
@@ -474,18 +452,12 @@ export const AuthEntry = ({
       try {
         await attemptCredentialSignIn();
       } catch {
-        addToast({
-          type: "success",
-          message: "Email berhasil diverifikasi. Silakan masuk dengan password Anda.",
-        });
+        addToast({ type: "success", message: words.emailVerified });
         clearSignupForm();
         setStage("entry");
       }
     } catch {
-      addToast({
-        type: "error",
-        message: "Verifikasi gagal karena gangguan koneksi. Coba lagi beberapa saat.",
-      });
+      addToast({ type: "error", message: words.verificationFailedOffline });
     } finally {
       setIsVerifying(false);
     }
@@ -495,17 +467,11 @@ export const AuthEntry = ({
   const onSubmitSignupPassword = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!verificationEnabled) {
-      addToast({
-        type: "error",
-        message: "Pendaftaran email sedang tidak tersedia. Coba lagi nanti.",
-      });
+      addToast({ type: "error", message: words.signUpUnavailable });
       return;
     }
     if (password !== confirmPassword) {
-      addToast({
-        type: "error",
-        message: "Password dan konfirmasi password tidak cocok. Coba lagi.",
-      });
+      addToast({ type: "error", message: words.passwordMismatch });
       return;
     }
     setStage("candidateOnboarding");
@@ -515,19 +481,19 @@ export const AuthEntry = ({
     event.preventDefault();
 
     if (fullName.trim().length < 2) {
-      addToast({ type: "error", message: "Isi nama lengkap (minimal 2 karakter)." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.fullName });
       return;
     }
     if (phoneNumber.replace(/\D/g, "").length < 8) {
-      addToast({ type: "error", message: "Isi nomor telepon yang valid (minimal 8 digit)." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.phoneNumber });
       return;
     }
     if (!occupation) {
-      addToast({ type: "error", message: "Pilih status Anda saat ini." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.occupation });
       return;
     }
     if (!dateOfBirth) {
-      addToast({ type: "error", message: "Isi tanggal lahir Anda." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.dateOfBirth });
       return;
     }
 
@@ -581,20 +547,15 @@ export const AuthEntry = ({
           icon="arrow-left"
           variant="plain"
           size="back"
-          label="Ganti metode"
+          label={words.changeMethodButton}
           className="auth-entry-back"
           onClick={backToChoose}
         />
       ) : null}
       <header className="auth-entry-header" data-align="center">
-        <h1>Masuk atau daftar</h1>
+        <h1>{words.heading}</h1>
         {reasonLine ? <p>{reasonLine}</p> : null}
-        {inAppBrowserNotice ? (
-          <p>
-            Masuk dengan Google tidak bisa dipakai di dalam aplikasi ini. Masuk dengan email dan
-            password, atau buka halaman ini di browser lewat menu aplikasi.
-          </p>
-        ) : null}
+        {inAppBrowserNotice ? <p>{words.inAppBrowserNote}</p> : null}
       </header>
 
       {method === "choose" ? (
@@ -605,8 +566,8 @@ export const AuthEntry = ({
                 <Image src="/brand/google-g.svg" alt="" width={20} height={20} />
               </span>
               <span>
-                <strong>Lanjut dengan Google</strong>
-                <small>Gunakan akun Google yang terhubung dengan email Anda.</small>
+                <strong>{words.googleButton}</strong>
+                <small>{words.googleButtonHint}</small>
               </span>
               <Icon name="chevron-down" className="auth-method-button-chevron" />
             </button>
@@ -622,8 +583,8 @@ export const AuthEntry = ({
               @
             </span>
             <span>
-              <strong>Lanjut dengan email &amp; password</strong>
-              <small>Masuk atau buat akun dengan alamat email Anda.</small>
+              <strong>{words.emailMethodButton}</strong>
+              <small>{words.emailMethodHint}</small>
             </span>
             <Icon name="chevron-down" className="auth-method-button-chevron" />
           </button>
@@ -643,7 +604,7 @@ export const AuthEntry = ({
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="nama@email.com"
+              placeholder={words.emailPlaceholder}
             />
           </div>
 
@@ -657,7 +618,7 @@ export const AuthEntry = ({
                 size="sm"
                 href={`/auth/forgot-password?email=${encodeURIComponent(email.trim().toLowerCase())}`}
               >
-                Lupa password?
+                {words.forgotPasswordLink}
               </ButtonLink>
             </div>
             <PasswordField
@@ -666,36 +627,34 @@ export const AuthEntry = ({
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Masukkan password"
+              placeholder={words.passwordPlaceholder}
               aria-describedby="auth-password-help"
             />
             <p id="auth-password-help" className="form-help">
-              Password minimal 8 karakter.
+              {words.passwordRule}
             </p>
           </div>
 
           <div className="auth-form-actions">
             <Button type="submit" loading={isSubmitting} variant="primary" size="lg" fullWidth>
-              Lanjut
+              {words.continueButton}
               <Icon name="arrow-right" size="md" />
             </Button>
           </div>
-          <p className="form-help">
-            Belum punya akun? Masukkan email &amp; password, lalu lengkapi data Anda di langkah
-            berikutnya.
-          </p>
+          <p className="form-help">{words.noAccountHint}</p>
         </form>
       ) : null}
 
       {method === "credentials" && stage === "verifyNotice" && signupDetails ? (
         <div className="auth-stage-panel" ref={stagePanelRef} tabIndex={-1} role="status">
           <p>
-            Email <span className="font-medium">{email}</span> belum diverifikasi. Kirim kode
-            verifikasi ke email ini, lalu masukkan kodenya di langkah berikutnya.
+            {words.unverifiedSendCode.beforeEmail}
+            <span className="font-medium">{email}</span>
+            {words.unverifiedSendCode.afterEmail}
           </p>
           <div className="auth-form-actions">
             <Button type="button" onClick={backToEntry} variant="outline" size="sm">
-              Kembali
+              {words.backButton}
             </Button>
             <Button
               type="button"
@@ -707,7 +666,7 @@ export const AuthEntry = ({
               variant="primary"
               size="sm"
             >
-              Kirim kode verifikasi
+              {words.sendCodeButton}
             </Button>
           </div>
         </div>
@@ -722,12 +681,13 @@ export const AuthEntry = ({
           role="status"
         >
           <p>
-            Email <span className="font-medium">{email}</span> belum diverifikasi. Lengkapi data
-            pendaftaran Anda, lalu kami kirim kode verifikasi ke email ini.
+            {words.unverifiedCompleteDetails.beforeEmail}
+            <span className="font-medium">{email}</span>
+            {words.unverifiedCompleteDetails.afterEmail}
           </p>
           <div className="auth-form-actions" data-layout="together">
             <Button type="button" onClick={backToEntry} variant="outline" size="sm">
-              Kembali
+              {words.backButton}
             </Button>
             <Button
               type="button"
@@ -739,7 +699,7 @@ export const AuthEntry = ({
               variant="primary"
               size="sm"
             >
-              Lengkapi
+              {words.completeButton}
             </Button>
           </div>
         </div>
@@ -748,13 +708,14 @@ export const AuthEntry = ({
       {method === "credentials" && stage === "verifyCode" ? (
         <form onSubmit={onSubmitVerificationCode} className="auth-form">
           <p id="auth-verification-code-status" role="status">
-            Kami sudah mengirim kode 6 digit ke <span className="font-medium">{email}</span>.
-            Masukkan kode tersebut untuk mengaktifkan akun Anda. Kode berlaku 10 menit.
+            {words.codeSentNotice.beforeEmail}
+            <span className="font-medium">{email}</span>
+            {words.codeSentNotice.afterEmail}
           </p>
 
           <div className="form-field">
             <FormLabel htmlFor="auth-verification-code" required>
-              Kode verifikasi
+              {words.verificationCodeLabel}
             </FormLabel>
             <div className="field-with-action">
               <FormInput
@@ -775,7 +736,7 @@ export const AuthEntry = ({
                 type="button"
                 icon="refresh"
                 variant="plain"
-                label="Kirim ulang kode"
+                label={words.resendCodeButton}
                 loading={isResending}
                 disabled={isVerifying}
                 onClick={() => {
@@ -787,7 +748,7 @@ export const AuthEntry = ({
 
           <div className="auth-form-actions">
             <Button type="button" onClick={backToEntry} variant="outline" size="sm">
-              Kembali
+              {words.backButton}
             </Button>
             <Button
               type="submit"
@@ -796,7 +757,7 @@ export const AuthEntry = ({
               variant="primary"
               size="md"
             >
-              Verifikasi
+              {words.verifyButton}
             </Button>
           </div>
         </form>
@@ -804,27 +765,32 @@ export const AuthEntry = ({
 
       {method === "credentials" && stage === "signup" ? (
         <form onSubmit={onSubmitSignupPassword} className="auth-form">
-          <StepIndicator currentStep={2} totalSteps={3} stepName="Konfirmasi" />
+          <StepIndicator
+            currentStep={2}
+            totalSteps={3}
+            stepName={words.confirmStepName}
+            language={language}
+          />
           {!verificationEnabled ? (
-            <Feedback tone="warning">
-              Pendaftaran email sedang tidak tersedia. Coba lagi nanti.
-            </Feedback>
+            <Feedback tone="warning">{words.signUpUnavailable}</Feedback>
           ) : null}
           {completingUnverified ? (
             <p>
-              Email <span className="font-medium">{email}</span> belum diverifikasi. Ulangi password
-              Anda. Setelah data Anda lengkap, kami kirim kode verifikasi ke email ini.
+              {words.unverifiedRepeatPassword.beforeEmail}
+              <span className="font-medium">{email}</span>
+              {words.unverifiedRepeatPassword.afterEmail}
             </p>
           ) : (
             <p>
-              Belum ada akun untuk <span className="font-medium">{email}</span>. Ulangi password
-              Anda untuk mendaftar.
+              {words.noAccountRepeatPassword.beforeEmail}
+              <span className="font-medium">{email}</span>
+              {words.noAccountRepeatPassword.afterEmail}
             </p>
           )}
 
           <div className="form-field">
             <FormLabel htmlFor="auth-confirm-password" required>
-              Konfirmasi password
+              {words.confirmPasswordLabel}
             </FormLabel>
             <PasswordField
               id="auth-confirm-password"
@@ -832,7 +798,7 @@ export const AuthEntry = ({
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Ulangi password Anda"
+              placeholder={words.confirmPasswordPlaceholder}
             />
           </div>
 
@@ -840,10 +806,10 @@ export const AuthEntry = ({
 
           <div className="auth-form-actions">
             <Button type="button" onClick={backToEntry} variant="outline" size="sm">
-              Kembali
+              {words.backButton}
             </Button>
             <Button type="submit" variant="primary" size="md">
-              Lanjut
+              {words.continueButton}
             </Button>
           </div>
         </form>
@@ -851,12 +817,17 @@ export const AuthEntry = ({
 
       {method === "credentials" && stage === "candidateOnboarding" ? (
         <form onSubmit={onSubmitCandidateOnboarding} className="auth-form">
-          <StepIndicator currentStep={3} totalSteps={3} stepName="Profil" />
-          <p>Lengkapi data kandidat Anda. Data ini bisa diubah nanti di dasbor Anda.</p>
+          <StepIndicator
+            currentStep={3}
+            totalSteps={3}
+            stepName={words.profileStepName}
+            language={language}
+          />
+          <p>{candidateWords.intro}</p>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-full-name" required>
-              Nama lengkap
+              {candidateWords.fullNameLabel}
             </FormLabel>
             <FormInput
               id="candidate-full-name"
@@ -864,45 +835,45 @@ export const AuthEntry = ({
               autoComplete="name"
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
-              placeholder="Nama lengkap sesuai identitas"
+              placeholder={candidateWords.fullNamePlaceholder}
               aria-describedby="candidate-full-name-help"
             />
             <p className="form-help" id="candidate-full-name-help">
-              Nama ini juga tampil di profil publik Anda dan dapat diubah di halaman profil.
+              {words.publicNameHint}
             </p>
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-phone" required>
-              Nomor telepon
+              {candidateWords.phoneNumberLabel}
             </FormLabel>
             <FormInput
               id="candidate-phone"
               type="tel"
               value={phoneNumber}
               onChange={(event) => setPhoneNumber(event.target.value)}
-              placeholder="Contoh: 0812xxxxxxx"
+              placeholder={candidateWords.phoneNumberPlaceholder}
             />
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-occupation" required>
-              Status saat ini
+              {candidateWords.occupationLabel}
             </FormLabel>
             <SelectField
               id="candidate-occupation"
-              label="Status saat ini"
+              label={candidateWords.occupationLabel}
               required
               value={occupation}
-              placeholder="Pilih status Anda"
-              options={[...OCCUPATION_OPTIONS]}
+              placeholder={candidateWords.occupationPlaceholder}
+              options={occupationOptions}
               onChange={setOccupation}
             />
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-dob" required>
-              Tanggal lahir
+              {candidateWords.dateOfBirthLabel}
             </FormLabel>
             <FormInput
               id="candidate-dob"
@@ -914,10 +885,10 @@ export const AuthEntry = ({
 
           <div className="auth-form-actions">
             <Button type="button" onClick={backToSignup} variant="outline" size="sm">
-              Kembali
+              {words.backButton}
             </Button>
             <Button type="submit" loading={isSubmitting || isResending} variant="primary" size="md">
-              Selesai
+              {candidateWords.finishButton}
             </Button>
           </div>
         </form>
