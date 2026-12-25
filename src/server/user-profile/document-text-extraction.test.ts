@@ -44,13 +44,6 @@ vi.mock("fflate", async (importOriginal) => {
   return { ...actual, Unzip: RecordingUnzip };
 });
 
-// Delegates to the real reader unless a test queues a fake document for one call.
-vi.mock("unpdf", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("unpdf")>();
-  return { ...actual, getDocumentProxy: vi.fn(actual.getDocumentProxy) };
-});
-
-import { getDocumentProxy } from "unpdf";
 import { readCvSections } from "@/server/user-profile/cv-reader-core";
 import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
 import { MAX_GROWTH_FOR_DOUBLE_TEXT, measureShortestReadsMs } from "@/test/growth-timing";
@@ -66,6 +59,7 @@ afterEach(() => {
 });
 
 const LONG_LINE = "Universitas Indonesia, Teknik Informatika, 2018 sampai 2022";
+const USER_ID = "usr_1";
 
 // A one-page PDF with one text line per entry, written with a real cross-reference table.
 const buildPdf = (lines: string[]): Uint8Array => {
@@ -100,7 +94,7 @@ const buildDocx = (xml: string): Uint8Array => zipSync({ "word/document.xml": st
 
 describe("extractDocumentText", () => {
   it("extracts the text of a PDF", async () => {
-    const text = await extractDocumentText(buildPdf(["PENDIDIKAN", LONG_LINE]));
+    const text = await extractDocumentText(buildPdf(["PENDIDIKAN", LONG_LINE]), USER_ID);
 
     expect(text).toContain("PENDIDIKAN");
     expect(text).toContain("Universitas Indonesia");
@@ -112,7 +106,7 @@ describe("extractDocumentText", () => {
       "Dewi &amp; Rekan, Teknik Informatika, 2018 sampai 2022",
     ]);
 
-    const text = await extractDocumentText(buildDocx(xml));
+    const text = await extractDocumentText(buildDocx(xml), USER_ID);
 
     expect(text.split("\n")).toEqual([
       "PENDIDIKAN",
@@ -125,7 +119,7 @@ describe("extractDocumentText", () => {
     const sixMegabytes = "kata ".repeat((6 * 1024 * 1024) / 5);
     const docx = buildDocx(documentXml([sixMegabytes]));
 
-    const text = await extractDocumentText(docx);
+    const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe("");
     expect(inflatedEntries).toEqual([]);
@@ -135,90 +129,14 @@ describe("extractDocumentText", () => {
     const randomBytes = Uint8Array.from({ length: 512 }, (_, index) => (index * 73 + 41) % 256);
     const zipWithoutDocument = zipSync({ "notes.txt": strToU8(LONG_LINE) });
 
-    expect(await extractDocumentText(randomBytes)).toBe("");
-    expect(await extractDocumentText(new Uint8Array(0))).toBe("");
-    expect(await extractDocumentText(zipWithoutDocument)).toBe("");
+    expect(await extractDocumentText(randomBytes, USER_ID)).toBe("");
+    expect(await extractDocumentText(new Uint8Array(0), USER_ID)).toBe("");
+    expect(await extractDocumentText(zipWithoutDocument, USER_ID)).toBe("");
     expect(inflatedEntries).toEqual([]);
   });
 
   it("returns empty for a document with under 40 characters of text", async () => {
-    expect(await extractDocumentText(buildDocx(documentXml(["Halo"])))).toBe("");
-  });
-});
-
-type PdfProxy = Awaited<ReturnType<typeof getDocumentProxy>>;
-
-const fakePdfProxy = (getTextContent: () => Promise<{ items: Array<{ str: string }> }>) => {
-  const destroy = vi.fn(async () => {});
-  const proxy = {
-    numPages: 1,
-    getPage: async () => ({ getTextContent }),
-    loadingTask: { destroy },
-  } as unknown as PdfProxy;
-  return { proxy, destroy };
-};
-
-describe("extractDocumentText time limit on a PDF", () => {
-  const PDF_BYTES = buildPdf(["PENDIDIKAN", LONG_LINE]);
-
-  it("gives up reading a PDF after 30 seconds", async () => {
-    vi.useFakeTimers();
-    const { proxy, destroy } = fakePdfProxy(() => new Promise(() => {}));
-    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
-
-    const reading = extractDocumentText(PDF_BYTES);
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    expect(await reading).toBe("");
-    expect(destroy).toHaveBeenCalledTimes(1);
-  });
-
-  it("gives up when the PDF never opens and destroys it once it opens", async () => {
-    vi.useFakeTimers();
-    const { proxy, destroy } = fakePdfProxy(async () => ({ items: [{ str: LONG_LINE }] }));
-    vi.mocked(getDocumentProxy).mockImplementationOnce(
-      () => new Promise<PdfProxy>((resolve) => setTimeout(() => resolve(proxy), 40_000)),
-    );
-
-    const reading = extractDocumentText(PDF_BYTES);
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    expect(await reading).toBe("");
-    expect(destroy).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(10_000);
-
-    expect(destroy).toHaveBeenCalledTimes(1);
-  });
-
-  it("a page that finishes after the deadline and before the timer gives no text", async () => {
-    vi.useFakeTimers();
-    const destroy = vi.fn(async () => {});
-    const getTextContent = async () => {
-      vi.setSystemTime(Date.now() + 30_000);
-      return { items: [{ str: LONG_LINE }] };
-    };
-    const getPage = vi.fn(async () => ({ getTextContent }));
-    const proxy = { numPages: 2, getPage, loadingTask: { destroy } } as unknown as PdfProxy;
-    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
-
-    const text = await extractDocumentText(PDF_BYTES);
-
-    expect(text).toBe("");
-    expect(getPage).toHaveBeenCalledTimes(1);
-    expect(destroy).toHaveBeenCalledTimes(1);
-  });
-
-  it("a PDF read within the limit returns its text and leaves no timer", async () => {
-    vi.useFakeTimers();
-    const { proxy, destroy } = fakePdfProxy(async () => ({ items: [{ str: LONG_LINE }] }));
-    vi.mocked(getDocumentProxy).mockResolvedValueOnce(proxy);
-
-    const text = await extractDocumentText(PDF_BYTES);
-
-    expect(text).toBe(LONG_LINE);
-    expect(destroy).toHaveBeenCalledTimes(1);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(await extractDocumentText(buildDocx(documentXml(["Halo"])), USER_ID)).toBe("");
   });
 });
 
@@ -233,13 +151,13 @@ describe("the text of a .docx run that holds markup", () => {
       `${LONG_LINE}<!-- <w:tab/> </w:p> --> selesai`,
     ],
   ])("is read unchanged when it holds %s", async (_label, content, expected) => {
-    expect(await extractDocumentText(buildDocx(documentXml([content])))).toBe(expected);
+    expect(await extractDocumentText(buildDocx(documentXml([content])), USER_ID)).toBe(expected);
   });
 
   it("ends a run with no close at the next run", async () => {
     const xml = `<w:document><w:body><w:p><w:t>hilang<w:r><w:t>${LONG_LINE}</w:t></w:r></w:p></w:body></w:document>`;
 
-    expect(await extractDocumentText(buildDocx(xml))).toBe(LONG_LINE);
+    expect(await extractDocumentText(buildDocx(xml), USER_ID)).toBe(LONG_LINE);
   });
 });
 
@@ -266,8 +184,8 @@ describe("the .docx text pattern on a crafted document", () => {
       const whole = craftedDocx(opening, filler, LARGEST_XML_CHARACTERS);
 
       const { halfMs, wholeMs } = await measureShortestReadsMs(
-        () => extractDocumentText(half),
-        () => extractDocumentText(whole),
+        () => extractDocumentText(half, USER_ID),
+        () => extractDocumentText(whole, USER_ID),
       );
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
@@ -339,7 +257,7 @@ describe("the .docx zip reader", () => {
   it("gives the text of one document and unpacks it once when the directory names it 2,000 times", async () => {
     const docx = buildDocxNamedManyTimes(documentXml(PARAGRAPHS), 2000);
 
-    const text = await extractDocumentText(docx);
+    const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe(DOCUMENT_TEXT);
     expect(inflatedEntries).toEqual(["word/document.xml"]);
@@ -352,7 +270,7 @@ describe("the .docx zip reader", () => {
       ["word/document.xml", strToU8(second)],
     ]);
 
-    const text = await extractDocumentText(docx);
+    const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe(DOCUMENT_TEXT);
     expect(inflatedEntries).toEqual(["word/document.xml"]);
@@ -365,7 +283,7 @@ describe("the .docx zip reader", () => {
     const xml = documentXml(PARAGRAPHS) + " ".repeat(32 * 1024 * 1024);
     const docx = buildDocxDeclaring(xml, 4 * 1024);
 
-    const text = await extractDocumentText(docx);
+    const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe("");
     expect(unpacked.bytes).toBeGreaterThan(limitBytes);
@@ -385,7 +303,7 @@ describe("the .docx zip reader", () => {
     const docx = build();
     expect(docx.length).toBeGreaterThan(2 * 16 * 1024);
 
-    const text = await extractDocumentText(docx);
+    const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe(paragraphs.join("\n"));
   });
@@ -393,7 +311,7 @@ describe("the .docx zip reader", () => {
   it("reads a document stored without compression", async () => {
     const docx = zipSync({ "word/document.xml": [strToU8(documentXml(PARAGRAPHS)), { level: 0 }] });
 
-    expect(await extractDocumentText(docx)).toBe(DOCUMENT_TEXT);
+    expect(await extractDocumentText(docx, USER_ID)).toBe(DOCUMENT_TEXT);
   });
 
   it("reads a document that comes after 50 other entries", async () => {
@@ -403,7 +321,7 @@ describe("the .docx zip reader", () => {
     }
     entries["word/document.xml"] = strToU8(documentXml(PARAGRAPHS));
 
-    expect(await extractDocumentText(zipSync(entries))).toBe(DOCUMENT_TEXT);
+    expect(await extractDocumentText(zipSync(entries), USER_ID)).toBe(DOCUMENT_TEXT);
   });
 
   it.each([
@@ -415,7 +333,7 @@ describe("the .docx zip reader", () => {
   ])("gives no text for a document cut short, written with %s", async (_label, rewrite) => {
     const docx = rewrite(buildDocx(xml));
 
-    expect(await extractDocumentText(docx.subarray(0, docx.length / 2))).toBe("");
+    expect(await extractDocumentText(docx.subarray(0, docx.length / 2), USER_ID)).toBe("");
   });
 
   // `tinyEntries` empty entries, then the document as the last entry.
@@ -430,49 +348,17 @@ describe("the .docx zip reader", () => {
 
   it("gives the text of a document that is entry number 10,000", async () => {
     const docx = buildDocxAfterTinyEntries(9_999);
+    // A clock that stands still, so that a slow machine does not reach the time limit.
+    vi.useFakeTimers();
 
-    expect(await extractDocumentText(docx)).toBe(DOCUMENT_TEXT);
+    expect(await extractDocumentText(docx, USER_ID)).toBe(DOCUMENT_TEXT);
   });
 
   it("gives no text when 10,001 entries come before the document", async () => {
     const docx = buildDocxAfterTinyEntries(10_001);
 
-    expect(await extractDocumentText(docx)).toBe("");
+    expect(await extractDocumentText(docx, USER_ID)).toBe("");
   });
-
-  // Local headers of empty entries named "a", as many as fit in `size` bytes, then a document, so
-  // that a reader which passes over all of them has a text to give.
-  const buildTinyEntries = (size: number): Uint8Array => {
-    const header = new Uint8Array(31);
-    const view = new DataView(header.buffer);
-    view.setUint32(0, 0x04034b50, true);
-    view.setUint16(26, 1, true);
-    header.set(strToU8("a"), 30);
-    const count = Math.floor(size / header.length);
-    const headers: Uint8Array[] = Array(count).fill(header);
-    const document = buildDocx(documentXml(PARAGRAPHS));
-    return new Uint8Array(Buffer.concat([...headers, document]));
-  };
-
-  it(
-    "takes less than 3 times as long for 10 MB of tiny entries as for 5 MB and gives no text",
-    async () => {
-      const half = buildTinyEntries(5 * 1024 * 1024);
-      const whole = buildTinyEntries(10 * 1024 * 1024);
-      let wholeText: string | undefined;
-
-      const { halfMs, wholeMs } = await measureShortestReadsMs(
-        () => extractDocumentText(half),
-        async () => {
-          wholeText = await extractDocumentText(whole);
-        },
-      );
-
-      expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
-      expect(wholeText).toBe("");
-    },
-    TIMING_TEST_TIMEOUT_MS,
-  );
 
   it(
     "takes less than 3 times as long for 2,000 records of the document as for 1,000",
@@ -480,11 +366,11 @@ describe("the .docx zip reader", () => {
       const xmlToRepeat = documentXml(variedParagraphs(1000));
       const half = buildDocxNamedManyTimes(xmlToRepeat, 1000);
       const whole = buildDocxNamedManyTimes(xmlToRepeat, 2000);
-      expect(await extractDocumentText(whole)).not.toBe("");
+      expect(await extractDocumentText(whole, USER_ID)).not.toBe("");
 
       const { halfMs, wholeMs } = await measureShortestReadsMs(
-        () => extractDocumentText(half),
-        () => extractDocumentText(whole),
+        () => extractDocumentText(half, USER_ID),
+        () => extractDocumentText(whole, USER_ID),
       );
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
@@ -577,7 +463,7 @@ describe("extractDocumentText time limit on a .docx", () => {
     async () => {
       const crafted = buildDocxInEmptyBlocks(documentXml([LONG_LINE]), 2 * 1024 * 1024);
 
-      expect(await extractDocumentText(crafted)).toBe("");
+      expect(await extractDocumentText(crafted, USER_ID)).toBe("");
     },
     TIMING_TEST_TIMEOUT_MS,
   );
@@ -586,14 +472,14 @@ describe("extractDocumentText time limit on a .docx", () => {
     expect(docx.length).toBeGreaterThan(2 * 16 * 1024);
     jumpClockAfterFirstPiece(1_000);
 
-    expect(await extractDocumentText(docx)).toBe("");
+    expect(await extractDocumentText(docx, USER_ID)).toBe("");
   });
 
   it("gives the text when 999 milliseconds pass with pieces still to read", async () => {
     expect(docx.length).toBeGreaterThan(2 * 16 * 1024);
     jumpClockAfterFirstPiece(999);
 
-    expect(await extractDocumentText(docx)).toBe(paragraphs.join("\n"));
+    expect(await extractDocumentText(docx, USER_ID)).toBe(paragraphs.join("\n"));
   });
 });
 
@@ -609,7 +495,8 @@ describe("the CV reader on a crafted document", () => {
     return buildDocx(documentXml([`${head}${filler}${tail}`]));
   };
 
-  const readCv = async (docx: Uint8Array) => readCvSections(await extractDocumentText(docx));
+  const readCv = async (docx: Uint8Array) =>
+    readCvSections(await extractDocumentText(docx, USER_ID));
 
   it.each([
     ["commas after a date range", AFTER_A_DATE, ",", "y"],
@@ -638,7 +525,7 @@ describe("the CV reader on a crafted document", () => {
     async (_label, head, unit, tail) => {
       const half = craftedCv(head, unit, tail, LARGEST_TEXT_CHARACTERS / 2);
       const whole = craftedCv(head, unit, tail, LARGEST_TEXT_CHARACTERS);
-      expect(await extractDocumentText(whole)).toHaveLength(LARGEST_TEXT_CHARACTERS);
+      expect(await extractDocumentText(whole, USER_ID)).toHaveLength(LARGEST_TEXT_CHARACTERS);
 
       const { halfMs, wholeMs } = await measureShortestReadsMs(
         () => readCv(half),

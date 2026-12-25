@@ -125,6 +125,13 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
   };
 });
 
+// The real reader, watched so that a test can see which account asked for the read.
+vi.mock("@/server/user-profile/pdf-text-reader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/user-profile/pdf-text-reader")>();
+  return { ...actual, readPdfText: vi.fn(actual.readPdfText) };
+});
+
+import { readPdfText } from "@/server/user-profile/pdf-text-reader";
 import Anthropic from "@anthropic-ai/sdk";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
@@ -368,6 +375,21 @@ const docxWithText = (text: string): Uint8Array =>
     ),
   });
 
+const grantAndStorePdfDocument = async (competitionId: string): Promise<string> => {
+  const grant = await reply(
+    await hostedDocumentGrantRoute(
+      jsonRequest({ mimeType: "application/pdf", sizeBytes: 3000 }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(grant.status).toBe(201);
+  const fileKey = grant.body.fileKey as string;
+  const bytes = strToU8("%PDF-1.7\n");
+  state.storedObjects.set(fileKey, { sizeBytes: bytes.length, contentType: null });
+  state.objectBytes.set(fileKey, bytes);
+  return fileKey;
+};
+
 // Grants, stores and returns the key of one document, the way the editor does.
 const grantAndStoreDocument = async (competitionId: string): Promise<string> => {
   const grant = await reply(
@@ -509,6 +531,18 @@ const hourKeyOf = (user: SeededUser): string =>
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
 describeDb("the hosted reading routes (real database)", () => {
+  it("hands the PDF reader the account that asked for the reading", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx);
+      const documentKey = await grantAndStorePdfDocument(competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      await readHosted(competitionId, { documentKey });
+
+      expect(readPdfText).toHaveBeenCalledWith(expect.any(Uint8Array), state.actorUserId);
+    });
+  });
+
   it("a member reads a hosted draft and gets a proposal", async () => {
     await inRollback(async (tx) => {
       const { institutionId, owner } = await seedHostWorkspace(tx);

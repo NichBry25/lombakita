@@ -109,6 +109,7 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
   const material = await gatherReadingMaterial(
     { caption: "", documentKey, websiteUrl },
     competitionId,
+    actor.userId,
     db,
     progress,
   );

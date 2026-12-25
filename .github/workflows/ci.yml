@@ -364,6 +364,11 @@ jobs:
           # runner; 4 GB keeps it clear without raising the limit of any other step.
           NODE_OPTIONS: --max-old-space-size=4096
 
+      # The build finds the thread only through the literal path that starts it, and a build
+      # without the thread still succeeds.
+      - name: The PDF thread is in the build
+        run: find .next/server/chunks -name '*pdf-text-thread*' | grep -q .
+
       - name: Start the app
         run: |
           nohup npm run start > "${{ runner.temp }}/app.log" 2>&1 &
