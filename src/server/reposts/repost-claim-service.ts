@@ -16,7 +16,7 @@ import {
   repostClaimMethodEnum,
   repostClaims,
 } from "@/server/db/schema";
-import { readUsableOrganizationEmailDomain } from "@/server/institution-verification/tick-service";
+import { readUsableOrganizationEmailDomain } from "@/server/host-trust/host-trust-service";
 import {
   anApprovedClaimExists,
   approveClaimInTransaction,
