@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   addressInLanguage,
+  hasRepeatedEnglishPrefix,
   isEnglishAddress,
   isPublicFamilyAddress,
   NON_PUBLIC_FIRST_PARTS,
@@ -22,6 +23,19 @@ describe("isEnglishAddress", () => {
   it.each(["/", "/competitions", "/english", "/budi/en"])("is false for %s", (path) => {
     expect(isEnglishAddress(path)).toBe(false);
   });
+});
+
+describe("hasRepeatedEnglishPrefix", () => {
+  it.each(["/en/en", "/en/en/competitions", "/en/en/en/competitions"])("is true for %s", (path) => {
+    expect(hasRepeatedEnglishPrefix(path)).toBe(true);
+  });
+
+  it.each(["/en", "/en/", "/en/competitions", "/en/english", "/competitions/en/en"])(
+    "is false for %s",
+    (path) => {
+      expect(hasRepeatedEnglishPrefix(path)).toBe(false);
+    },
+  );
 });
 
 describe("toPlainAddress", () => {

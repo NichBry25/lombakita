@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import {
+  hasRepeatedEnglishPrefix,
   isEnglishAddress,
   isPublicFamilyAddress,
   LANGUAGE_MARK_HEADER,
@@ -47,6 +48,12 @@ function answerEnglishAddress(request: NextRequest, requestHeaders: Headers): Ne
   const chosenLanguage = cookieLanguageOf(request);
   const redirect = chosenLanguage === "id" ? redirectOrNull(request, plainPath) : null;
   if (redirect) return redirect;
+
+  // A repeated prefix would give the English page a second address.
+  const shortenedRedirect = hasRepeatedEnglishPrefix(request.nextUrl.pathname)
+    ? redirectOrNull(request, toEnglishAddress(plainPath))
+    : null;
+  if (shortenedRedirect) return shortenedRedirect;
 
   const response = showPlainPageInEnglish(request, requestHeaders, plainPath);
   // A POST from another site leaves the cookie out, so only a read request may set it.

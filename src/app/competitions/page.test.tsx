@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { readRequestLanguage } from "@/server/language/request-language";
 
 const { mockListPublicCompetitions, mockRedirect, mockFilterBarListing, mockSearchFormListing } =
@@ -58,7 +59,7 @@ vi.mock("./remember-listing-address", () => ({
   RememberListingAddress: ({ href }: { href: string }) => <i data-remembered={href} />,
 }));
 
-import PublicCompetitionsPage from "./page";
+import PublicCompetitionsPage, { generateMetadata } from "./page";
 
 const competitionItemOf = () => ({
   id: "comp_1",
@@ -307,5 +308,47 @@ describe("the competition list in English", () => {
     );
 
     expect(html).toContain('data-remembered="/competitions?q=robot&amp;page=2&amp;baris=5"');
+  });
+});
+
+describe("the competition list's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = { id: "/competitions", en: "/en/competitions", "x-default": "/competitions" };
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/en/competitions", languages });
+    expect(metadata.openGraph?.url).toBe("/en/competitions");
+    expect(metadata.title).toBe("Competitions · Lombakita");
+    expect(metadata.description).toBe(
+      "Browse competitions that are open in Indonesia. Filter by topic, status and team size.",
+    );
+    expect(metadata.openGraph).toMatchObject({
+      title: "Competitions · Lombakita",
+      description:
+        "Browse competitions that are open in Indonesia. Filter by topic, status and team size.",
+    });
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/competitions", languages });
+    expect(metadata.openGraph?.url).toBe("/competitions");
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/competitions" });
+    expect(metadata.openGraph?.url).toBe("/competitions");
   });
 });

@@ -35,7 +35,7 @@ vi.mock("next/link", () => {
   };
 });
 
-import RootLayout from "./layout";
+import RootLayout, { generateMetadata } from "./layout";
 
 const radioGroupCountOf = (markup: string): number => markup.split('role="radiogroup"').length - 1;
 
@@ -95,5 +95,28 @@ describe("the root layout", () => {
     const html = await renderRootLayout();
 
     expect(barMarkupOf(html)).toContain('role="radiogroup" aria-label="Language"');
+  });
+});
+
+describe("the site description", () => {
+  it("is in English for a reader in English", async () => {
+    cookieStore.get.mockReturnValue({ value: "en" });
+
+    const metadata = await generateMetadata();
+
+    expect(metadata.description).toBe(
+      "Find competitions, scholarships and internships in Indonesia. Open to school students, university students, new graduates and professionals.",
+    );
+  });
+
+  it("is in Indonesian without a cookie", async () => {
+    cookieStore.get.mockReturnValue(undefined);
+
+    const metadata = await generateMetadata();
+
+    expect(metadata.description).toBe(
+      "Temukan lomba, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
+    );
+    expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 });

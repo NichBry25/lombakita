@@ -6,6 +6,8 @@ import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
@@ -27,19 +29,21 @@ import {
   type RawCompetitionSearchParams,
 } from "./search-params";
 
-const TITLE = "Lomba · Lombakita";
-const DESCRIPTION =
-  "Jelajahi lomba yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
-
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  robots: INDEXABLE_ROBOTS,
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(PAGE_TITLE_WORDS, language).competitionList;
   // Canonical without the query string: every filter and page of the listing is the same listing,
   // and each filtered URL would otherwise compete with it as a separate near-duplicate page.
-  alternates: { canonical: "/competitions" },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: "/competitions", type: "website" },
-};
+  const alternates = searchAlternatesOf(COMPETITIONS_LISTING.path, language);
+
+  return {
+    title,
+    description,
+    robots: INDEXABLE_ROBOTS,
+    alternates,
+    openGraph: { title, description, url: alternates.canonical, type: "website" },
+  };
+}
 
 /**
  * The public competition listing, rendered on the server.

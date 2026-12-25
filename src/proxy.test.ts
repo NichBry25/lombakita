@@ -201,6 +201,31 @@ describe("no request is redirected twice", () => {
   });
 });
 
+describe("an English address with a repeated prefix", () => {
+  it.each([undefined, "en"])(
+    "is sent to the address with one prefix, query kept, with the cookie %s",
+    (cookie) => {
+      const response = proxy(requestTo("/en/en/competitions?page=2", { cookie }));
+
+      expect(response.status).toBe(307);
+      expect(getRedirectUrl(response)).toBe(`${ORIGIN}/en/competitions?page=2`);
+    },
+  );
+
+  it("is not redirected for a POST", () => {
+    const response = proxy(requestTo("/en/en/competitions", { method: "POST" }));
+
+    expect(getRedirectUrl(response)).toBeNull();
+    expect(getRewrittenUrl(response)).toBe(`${ORIGIN}/competitions`);
+  });
+
+  it("is sent to the address with one prefix when the prefix is there three times", () => {
+    const response = proxy(requestTo("/en/en/en/competitions"));
+
+    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/en/competitions`);
+  });
+});
+
 describe("the incoming mark", () => {
   it("is replaced by id on a plain public address without a cookie", () => {
     const response = proxy(requestTo("/competitions", { mark: "en" }));

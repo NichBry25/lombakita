@@ -10,23 +10,30 @@ import { readRequestLanguage } from "@/server/language/request-language";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { HOME_WORDS } from "@/lib/language/words/home-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { logger } from "@/lib/logger";
 import type { PublicCompetitionItem } from "@/server/competitions/competition-public-service";
 
 // Title and description come from the root layout, which already states what Lombakita is for the
 // landing page's benefit. Declared here only to opt the page into indexing and to give the link
 // preview an explicit subject.
-export const metadata: Metadata = {
-  robots: INDEXABLE_ROBOTS,
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "Lombakita",
-    description:
-      "Temukan lomba, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
-    url: "/",
-    type: "website",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
+  const alternates = searchAlternatesOf("/", language);
+
+  return {
+    robots: INDEXABLE_ROBOTS,
+    alternates,
+    openGraph: {
+      title: "Lombakita",
+      description: titleWords.siteDescription,
+      url: alternates.canonical,
+      type: "website",
+    },
+  };
+}
 
 const HERO_ART_START_LAYOUT_SEED = 0x9e3779b1;
 

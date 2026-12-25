@@ -27,7 +27,8 @@ vi.mock("@/lib/logger", () => ({
   logger: { error: mockLoggerError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-import HomePage from "@/app/(home)/page";
+import HomePage, { generateMetadata } from "@/app/(home)/page";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { readRequestLanguage } from "@/server/language/request-language";
 
 const countOccurrences = (html: string, fragment: string) => html.split(fragment).length - 1;
@@ -237,5 +238,43 @@ describe("the home page in English", () => {
     const addAddress = html.match(/<a\b[^>]*href="([^"]*tambah-lomba)"/)?.[1];
     expect(searchAddress).toBe("/en/competitions");
     expect(addAddress).toBe("/en/tambah-lomba");
+  });
+});
+
+describe("the home page's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = { id: "/", en: "/en", "x-default": "/" };
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/en", languages });
+    expect(metadata.openGraph?.url).toBe("/en");
+    expect(metadata.openGraph).toMatchObject({
+      title: "Lombakita",
+      description:
+        "Find competitions, scholarships and internships in Indonesia. Open to school students, university students, new graduates and professionals.",
+    });
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/", languages });
+    expect(metadata.openGraph?.url).toBe("/");
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/" });
+    expect(metadata.openGraph?.url).toBe("/");
   });
 });

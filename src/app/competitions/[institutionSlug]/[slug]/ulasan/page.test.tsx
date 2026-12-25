@@ -58,7 +58,7 @@ vi.mock("@/components/institution/competition-edit-frame", () => ({
 }));
 
 import { redirect } from "next/navigation";
-import CompetitionReviewsPage from "./page";
+import CompetitionReviewsPage, { generateMetadata } from "./page";
 
 const REVIEWS_PATH = "/competitions/acme/lomba-uji/ulasan";
 
@@ -155,6 +155,17 @@ describe("the reviews page in English", () => {
     expect(html).toContain('<section class="reviews-page-section" aria-label="All reviews">');
     expect(html).toContain('<span class="record-meta">25 reviews</span>');
     expect(html).toContain('aria-label="Review pages"');
+  });
+
+  it("titles its tab in English and stays out of search", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const metadata = await generateMetadata();
+
+    expect(metadata).toStrictEqual({
+      title: "Reviews · Lombakita",
+      robots: { index: false, follow: false },
+    });
   });
 
   it("leads back to the competition at its English address", async () => {

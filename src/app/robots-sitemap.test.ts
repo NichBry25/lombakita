@@ -7,8 +7,13 @@
 // open. Neither file is wrong on its own in either case, which is why the agreement is asserted
 // here rather than left to a reading of the two.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { STATIC_INDEXABLE_PATHS, isPathDisallowed } from "@/config/indexable-routes";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  DISALLOWED_PATH_PREFIXES,
+  STATIC_INDEXABLE_PATHS,
+  isPathDisallowed,
+} from "@/config/indexable-routes";
+import { absoluteSiteUrl } from "@/config/site-url";
 
 const listSitemapCompetitions = vi.fn();
 const listSitemapInstitutions = vi.fn();
@@ -27,7 +32,20 @@ import * as sitemapModule from "@/app/sitemap";
 
 const UPDATED_AT = new Date("2026-09-01T00:00:00.000Z");
 
+function openEnglish() {
+  vi.stubEnv("APP_ENV", "preview");
+}
+
+function closeEnglish() {
+  vi.stubEnv("APP_ENV", "production");
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
+  closeEnglish();
   listSitemapCompetitions.mockResolvedValue([
     { institutionSlug: "seed-academy", slug: "seed-open", updatedAt: UPDATED_AT },
   ]);
@@ -200,4 +218,79 @@ describe("the sitemap's freshness window", () => {
     expect(sitemapModule.revalidate).toBeGreaterThan(0);
     expect(sitemapModule.revalidate).toBeLessThanOrEqual(3600);
   });
+});
+
+describe("robots.txt and the sitemap with English closed", () => {
+  it("disallows exactly the declared rules", () => {
+    expect(robots().rules).toStrictEqual({
+      userAgent: "*",
+      allow: "/",
+      disallow: [...DISALLOWED_PATH_PREFIXES],
+    });
+  });
+
+  it("lists no page with alternates", async () => {
+    for (const entry of await sitemap()) {
+      expect(entry.alternates).toBeUndefined();
+    }
+  });
+});
+
+describe("robots.txt with English open", () => {
+  beforeEach(openEnglish);
+
+  it.each(["/admin", "/competitions/*/*/registration"])(
+    "disallows %s with and without the English prefix",
+    (rule) => {
+      const disallow = (robots().rules as { disallow?: string[] }).disallow ?? [];
+
+      expect(disallow).toContain(rule);
+      expect(disallow).toContain(`/en${rule}`);
+    },
+  );
+});
+
+describe("sitemap.xml with English open", () => {
+  beforeEach(openEnglish);
+
+  const entriesOf = async (paths: string[]) => {
+    const urls = paths.map(absoluteSiteUrl);
+    return (await sitemap()).filter((entry) => urls.includes(entry.url));
+  };
+
+  const bothEntriesOf = (plain: string, english: string, facts: object = {}) => {
+    const languages = {
+      id: absoluteSiteUrl(plain),
+      en: absoluteSiteUrl(english),
+      "x-default": absoluteSiteUrl(plain),
+    };
+    return [plain, english].map((path) => ({
+      url: absoluteSiteUrl(path),
+      ...facts,
+      alternates: { languages },
+    }));
+  };
+
+  it("lists a static page at both addresses, each naming both", async () => {
+    const entries = await entriesOf(["/tentang", "/en/tentang"]);
+
+    expect(entries).toStrictEqual(bothEntriesOf("/tentang", "/en/tentang"));
+  });
+
+  it("lists a legal page once, without alternates", async () => {
+    const entries = await entriesOf(["/syarat-ketentuan", "/en/syarat-ketentuan"]);
+
+    expect(entries).toStrictEqual([{ url: absoluteSiteUrl("/syarat-ketentuan") }]);
+  });
+
+  it.each(["/competitions/seed-academy/seed-open", "/institution/seed-academy"])(
+    "lists %s at both addresses, each with the row's last-modified date",
+    async (plain) => {
+      const entries = await entriesOf([plain, `/en${plain}`]);
+
+      expect(entries).toStrictEqual(
+        bothEntriesOf(plain, `/en${plain}`, { lastModified: UPDATED_AT }),
+      );
+    },
+  );
 });

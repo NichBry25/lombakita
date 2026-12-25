@@ -39,6 +39,10 @@ export function isEnglishAddress(path: string): boolean {
   return path === ENGLISH_PREFIX || path.startsWith(`${ENGLISH_PREFIX}/`);
 }
 
+export function hasRepeatedEnglishPrefix(path: string): boolean {
+  return isEnglishAddress(path) && isEnglishAddress(path.slice(ENGLISH_PREFIX.length));
+}
+
 export function toPlainAddress(path: string): string {
   let plainPath = path;
   // A repeated prefix is removed whole, so that a redirect to the plain form is never redirected again.

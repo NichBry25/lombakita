@@ -7,10 +7,14 @@ import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 import { INFO_PAGE_WORDS } from "@/lib/language/words/info-page-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { getCurrentSession } from "@/server/auth/session";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-export const metadata: Metadata = { title: "Tambah lomba · Lombakita" };
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  return { title: wordsIn(PAGE_TITLE_WORDS, language).addCompetitionTitle };
+}
 
 // Each choice is one panel, and the whole panel is the link. Kelola is the filled one because it
 // is the main way to add a competition. A staff account hosts nothing and keeps its reposts under

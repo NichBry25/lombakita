@@ -11,12 +11,12 @@ vi.mock("@/components/ui", () => ({
   Icon: () => null,
 }));
 
-import NotFoundPage, { metadata } from "./not-found";
+import NotFoundPage, { generateMetadata } from "./not-found";
 import { readRequestLanguage } from "@/server/language/request-language";
 
 describe("the not-found page", () => {
-  it("gives the not-found page the same tab title as a missing profile", () => {
-    expect(metadata.title).toBe("Halaman tidak ditemukan · Lombakita");
+  it("gives the not-found page the same tab title as a missing profile", async () => {
+    expect((await generateMetadata()).title).toBe("Halaman tidak ditemukan · Lombakita");
   });
 });
 
@@ -28,6 +28,14 @@ describe("the unknown address page in English", () => {
 
     expect(html).toContain("<h1>Page not found</h1>");
     expect(html).toContain(">Explore competitions<");
+  });
+
+  it("titles its tab in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const metadata = await generateMetadata();
+
+    expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });
 
   it("links the competition list at its English address", async () => {
