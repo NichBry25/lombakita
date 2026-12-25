@@ -9,7 +9,8 @@ const sentenceFor = (error: unknown): string => {
   }
 };
 
-const SECRET = "postgres://role_x:s3cret@db.example.test/lombakita";
+const PLANTED_PASSWORD = "s3cret";
+const SECRET = `postgres://role_x:${PLANTED_PASSWORD}@db.example.test/lombakita`;
 
 describe("the refusal of a database that cannot be read", () => {
   it("carries the driver's error code and nothing of its message", () => {

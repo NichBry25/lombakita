@@ -236,6 +236,7 @@ describe.skipIf(skipWithoutDatabase)("the team registration mismatch count", () 
 });
 
 const PLANTED_PASSWORD = "countfx-planted-password";
+const PLANTED_PASSWORD_WITH_AT_AND_COMMA = "front@piece,rest";
 
 describe("the team registration mismatch count when its database cannot be read", () => {
   it("prints one sentence with the error code and no part of the connection string", async () => {
@@ -283,7 +284,7 @@ describe("a DATABASE_URL the team registration mismatch count refuses", () => {
     ],
     [
       "with an @ and then a comma in the password",
-      "postgres://role_x:front@piece,rest@real-db.example:1/db",
+      `postgres://role_x:${PLANTED_PASSWORD_WITH_AT_AND_COMMA}@real-db.example:1/db`,
     ],
   ])("%s", async (_, databaseUrl) => {
     const run = promisify(execFile)(

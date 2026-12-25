@@ -320,7 +320,8 @@ describe.skipIf(skipWithoutDatabase)("the list of marks the present rule would n
 });
 
 // Nothing listens on port 1.
-const CLOSED_PORT_DATABASE_URL = "postgres://role_x:s3cret@localhost:1/db";
+const PLANTED_PASSWORD = "s3cret";
+const CLOSED_PORT_DATABASE_URL = `postgres://role_x:${PLANTED_PASSWORD}@localhost:1/db`;
 
 describe("the list of marks when its database cannot be read", () => {
   it("prints one sentence with the error code and no part of the connection string", async () => {
