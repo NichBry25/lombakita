@@ -3,6 +3,7 @@ import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, IconButtonLink } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
@@ -18,9 +19,11 @@ import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
 import {
   clearedListingHref,
+  COMPETITIONS_LISTING,
   competitionsHref,
   listingFiltersOf,
   readCompetitionSearchParams,
+  type ListingAddress,
   type RawCompetitionSearchParams,
 } from "./search-params";
 
@@ -71,15 +74,18 @@ export default async function PublicCompetitionsPage({
 
   const { data: competitions, meta } = result;
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  const listing: ListingAddress = {
+    path: addressInLanguage(language, COMPETITIONS_LISTING.path),
+  };
+
   const pagingAddress: PagingAddress = {
-    path: "/competitions",
+    path: listing.path,
     kept: keptAddressValues(rawParams, [PAGE_KEY, ROWS_KEY]),
     defaultPageSize: PUBLIC_LISTING_PAGE_SIZE,
   };
   redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
-
-  const language = await readRequestLanguage();
-  const words = wordsIn(COMPETITION_LIST_WORDS, language);
 
   return (
     <main>
@@ -87,9 +93,9 @@ export default async function PublicCompetitionsPage({
         <div className="content-shell stack-md">
           <h1 className="display-title">{words.heading}</h1>
           <div className="listing-hero-inner">
-            <CompetitionSearchForm params={params} />
+            <CompetitionSearchForm params={params} listing={listing} />
             <IconButtonLink
-              href="/tambah-lomba"
+              href={addressInLanguage(language, "/tambah-lomba")}
               icon="plus"
               label={words.addCompetitionButton}
               variant="fill"
@@ -104,6 +110,7 @@ export default async function PublicCompetitionsPage({
           <RememberListingAddress href={competitionsHref(params, {})} />
           <CompetitionFilterBar
             params={params}
+            listing={listing}
             resultCount={
               <h2 id="competition-results-title" className="filter-result-title">
                 <span role="status">{words.resultCount(meta.total)}</span>
@@ -116,7 +123,10 @@ export default async function PublicCompetitionsPage({
               kind="no-match"
               title={words.noMatchTitle}
               description={words.noMatchDescription}
-              action={{ label: words.clearFiltersAction, href: clearedListingHref(params) }}
+              action={{
+                label: words.clearFiltersAction,
+                href: clearedListingHref(params, listing),
+              }}
             />
           ) : (
             <div className="competition-grid competition-grid--four">

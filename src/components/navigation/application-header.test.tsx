@@ -487,6 +487,37 @@ describe("the header in English", () => {
     expect(screen.getByRole("button", { name: "Dashboard" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "Account" })).not.toBeNull();
   });
+
+  it("links the home page and the competition list at their English addresses", () => {
+    renderEnglishHeader();
+
+    const homeLink = screen.getByRole("link", { name: "Lombakita, home" });
+    expect(homeLink.getAttribute("href")).toBe("/en");
+    expect(hrefsOf(screen.getAllByRole("link", { name: "Explore" }))).toEqual([
+      "/en/competitions",
+      "/en/competitions",
+    ]);
+  });
+
+  it("signs out from the account menu to the English home page", () => {
+    signInAs("candidate", ["candidate"]);
+    renderEnglishHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+
+    expect(auth.signOut).toHaveBeenCalledWith({ callbackUrl: "/en" });
+  });
+
+  it("signs out from the phone sheet to the English home page", () => {
+    signInAs("candidate", ["candidate"]);
+    renderEnglishHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(auth.signOut).toHaveBeenCalledWith({ callbackUrl: "/en" });
+  });
 });
 
 describe("ApplicationHeader language switch", () => {

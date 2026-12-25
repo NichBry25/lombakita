@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/ui", () => ({
-  ButtonLink: ({ children }: { children: ReactNode }) => children,
+  ButtonLink: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
   Icon: () => null,
 }));
 
@@ -26,5 +28,13 @@ describe("the unknown address page in English", () => {
 
     expect(html).toContain("<h1>Page not found</h1>");
     expect(html).toContain(">Explore competitions<");
+  });
+
+  it("links the competition list at its English address", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = renderToStaticMarkup(await NotFoundPage());
+
+    expect(html).toContain('<a href="/en/competitions">Explore competitions</a>');
   });
 });

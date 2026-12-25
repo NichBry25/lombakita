@@ -57,6 +57,7 @@ vi.mock("@/components/institution/competition-edit-frame", () => ({
   CompetitionTopicTile: () => null,
 }));
 
+import { redirect } from "next/navigation";
 import CompetitionReviewsPage from "./page";
 
 const REVIEWS_PATH = "/competitions/acme/lomba-uji/ulasan";
@@ -154,6 +155,20 @@ describe("the reviews page in English", () => {
     expect(html).toContain('<section class="reviews-page-section" aria-label="All reviews">');
     expect(html).toContain('<span class="record-meta">25 reviews</span>');
     expect(html).toContain('aria-label="Review pages"');
+  });
+
+  it("leads back to the competition at its English address", async () => {
+    const html = await renderEnglishPage(1);
+
+    expect(html).toContain('href="/en/competitions/acme/lomba-uji"');
+  });
+
+  it("redirects an unreadable page number to the English address of the reviews", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    await expect(renderPage({ page: "0" })).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(redirect).toHaveBeenCalledWith("/en/competitions/acme/lomba-uji/ulasan");
   });
 
   it("says there are no reviews yet in English", async () => {

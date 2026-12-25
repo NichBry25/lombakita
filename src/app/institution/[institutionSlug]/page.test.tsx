@@ -628,4 +628,16 @@ describe("the organizer's public page in English", () => {
     expect(html).toContain('<span role="status">3 competitions found</span>');
     expect(html).toContain('aria-label="Pages of the organizer&#x27;s competitions"');
   });
+
+  it("starts its paging link and its clear link with the English address of the page", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { q: "sains" },
+      listing: { shown: 20, total: 90, limit: 20 },
+    });
+
+    expect(html).toContain(`CLEAR:/en/institution/${NORMALISED_SLUG} `);
+    expect(html).toContain(`href="/en/institution/${NORMALISED_SLUG}?q=sains&amp;page=2"`);
+  });
 });

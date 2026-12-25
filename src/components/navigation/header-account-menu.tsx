@@ -4,7 +4,9 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { IconButton } from "@/components/ui";
 import { useHeaderMenu } from "@/components/navigation/use-header-menu";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const MENU_PANEL_ID = "header-account-menu-panel";
@@ -28,6 +30,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
     onTriggerKeyDown,
     onMenuKeyDown,
   } = useHeaderMenu(ACCOUNT_ROW_COUNT);
+  const language = useLanguage();
   const words = useWords(HEADER_WORDS);
   const isOnProfile = pathname.startsWith("/profile");
   const isOnChangePassword = pathname.startsWith(CHANGE_PASSWORD_PATH);
@@ -83,7 +86,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
             tabIndex={-1}
             className="header-dashboard-menuitem"
             onFocus={() => setActiveIndex(2)}
-            onClick={() => void signOut({ callbackUrl: "/" })}
+            onClick={() => void signOut({ callbackUrl: addressInLanguage(language, "/") })}
           >
             {words.signOutButton}
           </button>

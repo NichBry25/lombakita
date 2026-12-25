@@ -1,3 +1,5 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+
 // The request header that tells a page which language its address is in. Only the proxy writes it.
 export const LANGUAGE_MARK_HEADER = "x-lombakita-language";
 
@@ -80,4 +82,18 @@ export function isPublicFamilyAddress(plainPath: string): boolean {
 
   // What is left is one part: a page of its own family, or else the name of a public profile.
   return PUBLIC_FAMILY_FIRST_PARTS.includes(firstPart) || !isNamedFirstPart(firstPart);
+}
+
+// What a page drawn in `language` writes for a link, form, redirect or return to `address`. No gate
+// is asked: a page is drawn in English only where English addresses are open.
+export function addressInLanguage(language: AppLanguage, address: string): string {
+  const startsWithOneSlash = address.startsWith("/") && !address.startsWith("//");
+  if (language !== "en" || !startsWithOneSlash) return address;
+
+  const [path = ""] = address.split(/[?#]/, 1);
+  if (isEnglishAddress(path)) return address;
+  if (!isPublicFamilyAddress(path)) return address;
+
+  const queryAndHash = address.slice(path.length);
+  return `${toEnglishAddress(path)}${queryAndHash}`;
 }

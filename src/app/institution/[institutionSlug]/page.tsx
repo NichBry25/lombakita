@@ -27,6 +27,7 @@ import {
 } from "@/server/institution-members/member-service";
 import { getCurrentSession } from "@/server/auth/session";
 import { readRequestLanguage } from "@/server/language/request-language";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import { ORGANIZER_PUBLIC_WORDS } from "@/lib/language/words/organizer-public-words";
@@ -145,7 +146,8 @@ export default async function InstitutionHubPage({
     return renderPublicView(slug, viewer, rawSearchParams);
   }
 
-  await requireRolePage("recruiter", { callbackPath: base });
+  const language = await readRequestLanguage();
+  await requireRolePage("recruiter", { callbackPath: addressInLanguage(language, base) });
 
   const viewerUserId = session?.user?.id;
   const viewerIsOwner = viewerUserId ? await isInstitutionOwnerBySlug(viewerUserId, slug) : false;
@@ -171,7 +173,7 @@ export default async function InstitutionHubPage({
         backHref="/recruiter-dashboard"
         backName="Dasbor penyelenggara"
         endLink={{
-          href: `${base}?tampilan=${PUBLIC_VIEW_PARAM}`,
+          href: addressInLanguage(language, `${base}?tampilan=${PUBLIC_VIEW_PARAM}`),
           label: "Lihat halaman publik",
           icon: "eye",
         }}
@@ -216,8 +218,9 @@ async function renderPublicView(
   if (!institution) notFound();
 
   const params = readCompetitionSearchParams(rawSearchParams);
+  const language = await readRequestLanguage();
   const listing: ListingAddress = {
-    path: `/institution/${institution.slug}`,
+    path: addressInLanguage(language, `/institution/${institution.slug}`),
     fixedParams:
       rawSearchParams.tampilan === PUBLIC_VIEW_PARAM ? { tampilan: PUBLIC_VIEW_PARAM } : undefined,
   };
@@ -235,7 +238,6 @@ async function renderPublicView(
   redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
   const clearedHref = clearedListingHref(params, listing);
   const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== clearedHref;
-  const language = await readRequestLanguage();
   const words = wordsIn(ORGANIZER_PUBLIC_WORDS, language);
   const listWords = wordsIn(COMPETITION_LIST_WORDS, language);
 

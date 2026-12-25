@@ -14,8 +14,9 @@ import { HeaderIdentity } from "@/components/navigation/header-identity";
 import { HeaderPhoneSheet } from "@/components/navigation/header-phone-sheet";
 import { PHONE_SHEET_TOGGLE_ID, usePhoneSheet } from "@/components/navigation/use-phone-sheet";
 import { LanguageSwitch } from "@/components/language/language-switch";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import { toPlainAddress } from "@/lib/language/english-address";
+import { addressInLanguage, toPlainAddress } from "@/lib/language/english-address";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const HEADER_SCROLL_THRESHOLD_PX = 8;
@@ -46,6 +47,7 @@ export function ApplicationHeader({
   const [theme, setTheme] = useState<ThemeName>("light");
   const [scrolled, setScrolled] = useState(false);
   const phoneSheet = usePhoneSheet(pathname);
+  const language = useLanguage();
   const words = useWords(HEADER_WORDS);
 
   useEffect(() => {
@@ -110,7 +112,11 @@ export function ApplicationHeader({
         {/* The landing page is the slowest indexable route to first byte and has no `loading.tsx`
             — an indexable route cannot have one — so the wordmark acknowledges its own click here.
             While the navigation is in flight the spinner takes the wordmark's place. */}
-        <Link href="/" className="brand-lockup" aria-label={words.homeLinkName}>
+        <Link
+          href={addressInLanguage(language, "/")}
+          className="brand-lockup"
+          aria-label={words.homeLinkName}
+        >
           <span className="brand-wordmark-slot">
             <LinkPendingSlot
               leadingIcon={
@@ -125,7 +131,7 @@ export function ApplicationHeader({
 
         <nav className="desktop-nav" aria-label={words.mainNavigationName}>
           <Link
-            href="/competitions"
+            href={addressInLanguage(language, "/competitions")}
             className="header-nav-link"
             aria-current={isCompetitionsCurrent ? "page" : undefined}
           >

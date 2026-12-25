@@ -185,7 +185,11 @@ export function RepostDetail({
         tags={bandTagsOf(repost.categories, language)}
         organizerLogoUrl={bandLogoUrlOf(competition.organizer)}
         organizerName={
-          <OrganizerValue organizerLine={repost.organizerLine} organizer={competition.organizer} />
+          <OrganizerValue
+            organizerLine={repost.organizerLine}
+            organizer={competition.organizer}
+            language={language}
+          />
         }
         organizerMark={null}
         poster={

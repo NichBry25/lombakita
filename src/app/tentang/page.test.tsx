@@ -232,10 +232,12 @@ describe("the about page in English", () => {
   });
 
   it("links the guide by its English name", () => {
-    expect(englishHtml).toContain('<a href="/panduan">Guide</a>');
+    expect(englishHtml).toContain('<a href="/en/panduan">Guide</a>');
   });
 
   it("has the elements, classes, ids and link targets of the Indonesian page", () => {
-    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(html));
+    const withEnglishGuide = html.replace('href="/panduan"', 'href="/en/panduan"');
+
+    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishGuide));
   });
 });

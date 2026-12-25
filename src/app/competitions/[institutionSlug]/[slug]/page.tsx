@@ -21,6 +21,7 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
@@ -530,7 +531,8 @@ async function answerForMissingCompetition(
 
   const target = await findRedirectTarget(institutionSlug, slug);
   if (target) {
-    permanentRedirect(`/competitions/${target.institutionSlug}/${target.competitionSlug}`);
+    const movedPath = `/competitions/${target.institutionSlug}/${target.competitionSlug}`;
+    permanentRedirect(addressInLanguage(language, movedPath));
   }
   notFound();
 }
@@ -616,7 +618,7 @@ async function renderRepostTeaserPage(
   const teaser = await getPublicRepostTeaser(competition.id);
   if (!teaser) notFound();
 
-  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const competitionPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const signInPath = signInLinkOf(competitionPath);
   const firstTopic = teaser.categories[0]?.topics[0];
   const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
@@ -720,7 +722,7 @@ export default async function CompetitionDetailPage({
   const initialSaved = canSave ? await isSavedCompetition(session!.user.id, competition.id) : false;
 
   const registrationPath = `/competitions/${institutionSlug}/${slug}/registration`;
-  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const competitionPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const signInPath = signInLinkOf(competitionPath);
   const calendarEvent = {
     competitionId: competition.id,
@@ -815,7 +817,11 @@ export default async function CompetitionDetailPage({
             <Feedback tone="warning" lead={words.underReviewTitle}>
               <p>{words.underReviewBody}</p>
               <p>
-                <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
+                <ButtonLink
+                  href={addressInLanguage(language, "/panduan#pemeriksaan")}
+                  variant="link"
+                  size="sm"
+                >
                   {words.underReviewHelpLink}
                 </ButtonLink>
               </p>
@@ -834,7 +840,7 @@ export default async function CompetitionDetailPage({
         organizerLogoUrl={competition.organizer.logoUrl}
         organizerName={
           <Link
-            href={`/institution/${competition.organizer.slug}`}
+            href={addressInLanguage(language, `/institution/${competition.organizer.slug}`)}
             className="detail-organizer-link"
           >
             {competition.organizer.name}
@@ -914,7 +920,7 @@ export default async function CompetitionDetailPage({
             reviews={reviews}
             competitionId={competition.id}
             expectedUserId={session?.user?.id ?? null}
-            allReviewsHref={reviewsPagePathOf(institutionSlug, slug)}
+            allReviewsHref={addressInLanguage(language, reviewsPagePathOf(institutionSlug, slug))}
             form={
               canReview ? (
                 <CompetitionReviewForm

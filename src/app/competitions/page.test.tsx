@@ -196,13 +196,17 @@ describe("the competition list page", () => {
 describe("the competition list in English", () => {
   afterEach(() => vi.clearAllMocks());
 
-  const renderEnglishPage = async (total: number): Promise<string> => {
+  const renderEnglishPage = async (
+    total: number,
+    searchParams: Record<string, string> = {},
+    paging: { page?: number; limit?: number; totalPages?: number } = {},
+  ): Promise<string> => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
     mockListPublicCompetitions.mockResolvedValue({
       data: total === 0 ? [] : [competitionItemOf()],
-      meta: { total, page: 1, limit: 20, totalPages: total === 0 ? 0 : 1 },
+      meta: { total, page: 1, limit: 20, totalPages: total === 0 ? 0 : 1, ...paging },
     });
-    const page = await PublicCompetitionsPage({ searchParams: Promise.resolve({}) });
+    const page = await PublicCompetitionsPage({ searchParams: Promise.resolve(searchParams) });
     return renderToStaticMarkup(
       <LanguageProvider language="en">
         <UIPrimitivesProvider>{page}</UIPrimitivesProvider>
@@ -230,5 +234,48 @@ describe("the competition list in English", () => {
     const linkTexts = anchors.map((anchor) => anchor.replace(/<[^>]+>/g, ""));
     expect(html).toContain(">No matching results yet<");
     expect(linkTexts).toContain("Clear filters");
+  });
+
+  const clearLinkOf = (html: string): string | undefined => {
+    const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    return anchors.find((anchor) => anchor.includes("Clear filters"));
+  };
+
+  it("links page 2 at the English address of the list, with the search and the rows kept", async () => {
+    const html = await renderEnglishPage(
+      25,
+      { q: "robot", baris: "10" },
+      { limit: 10, totalPages: 3 },
+    );
+
+    expect(html).toContain('href="/en/competitions?q=robot&amp;baris=10&amp;page=2"');
+  });
+
+  it("clears the filters to the English address of the list and keeps the rows", async () => {
+    const html = await renderEnglishPage(0, { q: "tidak ada", baris: "5" }, { limit: 5 });
+
+    expect(clearLinkOf(html)).toContain('href="/en/competitions?baris=5"');
+  });
+
+  it("clears to the bare English listing when the address names no rows", async () => {
+    const html = await renderEnglishPage(0, { q: "tidak ada" });
+
+    expect(clearLinkOf(html)).toContain('href="/en/competitions"');
+  });
+
+  it("sends its search form to the English address of the list", async () => {
+    const html = await renderEnglishPage(1);
+
+    expect(html.match(/<form\b[^>]*action="([^"]*)"/)?.[1]).toBe("/en/competitions");
+  });
+
+  it("stores the plain address for the back arrow of a competition", async () => {
+    const html = await renderEnglishPage(
+      25,
+      { q: "robot", baris: "5", page: "2" },
+      { page: 2, limit: 5, totalPages: 5 },
+    );
+
+    expect(html).toContain('data-remembered="/competitions?q=robot&amp;page=2&amp;baris=5"');
   });
 });

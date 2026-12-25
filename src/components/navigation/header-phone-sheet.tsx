@@ -11,7 +11,9 @@ import {
   type HeaderProfiles,
 } from "@/components/navigation/header-dashboards";
 import { LanguageSwitch } from "@/components/language/language-switch";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 type SignedInKind = "participant" | "platform_ops" | "finance_ops" | "other_operational";
@@ -44,6 +46,7 @@ export function HeaderPhoneSheet({
   profiles,
   showsLanguageSwitch,
 }: HeaderPhoneSheetProps) {
+  const language = useLanguage();
   const words = useWords(HEADER_WORDS);
   const dataOpen = isOpen ? "true" : "false";
   const closeAfterLink = () => closeSheet({ returnFocus: true });
@@ -65,7 +68,7 @@ export function HeaderPhoneSheet({
       >
         <div className="header-sheet-group">
           <Link
-            href="/competitions"
+            href={addressInLanguage(language, "/competitions")}
             className="header-sheet-row"
             aria-current={isOnCompetitions ? "page" : undefined}
             onClick={closeAfterLink}
@@ -156,7 +159,7 @@ export function HeaderPhoneSheet({
               className="header-sheet-row"
               onClick={() => {
                 closeSheet({ returnFocus: false });
-                void signOut({ callbackUrl: "/" });
+                void signOut({ callbackUrl: addressInLanguage(language, "/") });
               }}
             >
               {words.signOutButton}

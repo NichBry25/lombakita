@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button, ButtonLink, Icon, LinkPendingSlot } from "@/components/ui";
-import type { AppLanguage } from "@/lib/language/app-languages";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
@@ -14,13 +15,18 @@ type CabangClose = Pick<RepostCategoryView, "registrationEndAt" | "registrationE
 export function OrganizerValue({
   organizerLine,
   organizer,
+  language = DEFAULT_APP_LANGUAGE,
 }: {
   organizerLine: string;
   organizer: RepostOrganizer;
+  language?: AppLanguage;
 }) {
   if (organizer.isHouseWorkspace) return <>{organizerLine}</>;
   return (
-    <Link href={`/institution/${organizer.slug}`} className="detail-organizer-link">
+    <Link
+      href={addressInLanguage(language, `/institution/${organizer.slug}`)}
+      className="detail-organizer-link"
+    >
       {organizerLine}
       <LinkPendingSlot />
     </Link>

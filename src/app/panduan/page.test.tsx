@@ -315,6 +315,10 @@ describe("the guide in English", () => {
     ]);
   });
 
+  it("links the contact page at its English address", () => {
+    expect(englishHtml).toContain('<a href="/en/kontak">Contact</a>');
+  });
+
   it("links the support email as often as the Indonesian page does", () => {
     const mailtoLink = `<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`;
 
@@ -322,6 +326,8 @@ describe("the guide in English", () => {
   });
 
   it("has the elements, classes, ids and link targets of the Indonesian page", () => {
-    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(html));
+    const withEnglishContact = html.replace('href="/kontak"', 'href="/en/kontak"');
+
+    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishContact));
   });
 });

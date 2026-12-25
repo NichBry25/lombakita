@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ButtonLink, Icon } from "@/components/ui";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { SYSTEM_PAGE_WORDS } from "@/lib/language/words/system-page-words";
 import { readRequestLanguage } from "@/server/language/request-language";
@@ -18,7 +19,7 @@ export default async function NotFoundPage() {
         </span>
         <h1>{words.heading}</h1>
         <p>{words.explanation}</p>
-        <ButtonLink href="/competitions" variant="primary">
+        <ButtonLink href={addressInLanguage(language, "/competitions")} variant="primary">
           {words.exploreButton}
         </ButtonLink>
       </section>

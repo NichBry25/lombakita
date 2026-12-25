@@ -222,8 +222,20 @@ describe("the home page in English", () => {
 
     const textOf = (markup: string | undefined) => markup?.replace(/<[^>]*>/g, "");
     const heading = html.match(/<h1>[\s\S]*?<\/h1>/)?.[0];
-    const addLink = html.match(/<a\b[^>]*href="\/tambah-lomba"[^>]*>[\s\S]*?<\/a>/)?.[0];
+    const addLink = html.match(/<a\b[^>]*href="\/en\/tambah-lomba"[^>]*>[\s\S]*?<\/a>/)?.[0];
     expect(textOf(heading)).toBe("Find competitions, check deadlines and register in one place");
     expect(textOf(addLink)).toBe("Add a competition");
+  });
+
+  it("sends its search and its add button to English addresses", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mockListFeaturedCompetitions.mockResolvedValue([]);
+
+    const html = renderToStaticMarkup(await HomePage());
+
+    const searchAddress = html.match(/<form\b[^>]*action="([^"]*)"/)?.[1];
+    const addAddress = html.match(/<a\b[^>]*href="([^"]*tambah-lomba)"/)?.[1];
+    expect(searchAddress).toBe("/en/competitions");
+    expect(addAddress).toBe("/en/tambah-lomba");
   });
 });

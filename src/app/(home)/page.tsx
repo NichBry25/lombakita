@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { ButtonLink, Icon } from "@/components/ui";
 import { CompetitionSearchForm } from "@/app/competitions/competition-search-form";
+import { COMPETITIONS_LISTING, type ListingAddress } from "@/app/competitions/search-params";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { MemphisHeroArt } from "@/components/home/memphis-hero-art";
 import { FeaturedCarousel } from "@/components/home/featured-carousel";
 import { listFeaturedCompetitions } from "@/server/competitions/competition-public-service";
 import { readRequestLanguage } from "@/server/language/request-language";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { HOME_WORDS } from "@/lib/language/words/home-words";
 import { logger } from "@/lib/logger";
@@ -52,6 +54,9 @@ const loadFeaturedCompetitionsOrEmpty = async (): Promise<PublicCompetitionItem[
 export default async function HomePage() {
   const language = await readRequestLanguage();
   const words = wordsIn(HOME_WORDS, language);
+  const listing: ListingAddress = {
+    path: addressInLanguage(language, COMPETITIONS_LISTING.path),
+  };
   const marqueeItems = repeatAcrossMarquee(words.ribbonWords);
   const featuredCompetitions = await loadFeaturedCompetitionsOrEmpty();
 
@@ -68,7 +73,7 @@ export default async function HomePage() {
               </h1>
             </div>
 
-            <CompetitionSearchForm params={{}} variant="home" />
+            <CompetitionSearchForm params={{}} variant="home" listing={listing} />
           </div>
         </div>
       </section>
@@ -95,7 +100,12 @@ export default async function HomePage() {
             <div className="stack-sm">
               <h2>{words.addCompetitionHeading}</h2>
             </div>
-            <ButtonLink href="/tambah-lomba" variant="primary" size="lg" prefetch={false}>
+            <ButtonLink
+              href={addressInLanguage(language, "/tambah-lomba")}
+              variant="primary"
+              size="lg"
+              prefetch={false}
+            >
               {words.addCompetitionButton}
               <Icon name="arrow-right" size="md" />
             </ButtonLink>

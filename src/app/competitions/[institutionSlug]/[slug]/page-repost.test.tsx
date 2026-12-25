@@ -1470,6 +1470,19 @@ describe("an address with no live competition", () => {
     expect(mocks.permanentRedirect).toHaveBeenCalledWith("/competitions/lombakita/lomba-baru");
   });
 
+  it("redirects a moved address to the current English address for a reader in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mocks.competition.mockResolvedValue(null);
+    mocks.redirectTarget.mockResolvedValue({
+      institutionSlug: "lombakita",
+      competitionSlug: "lomba-baru",
+    });
+
+    await expect(renderPage()).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mocks.permanentRedirect).toHaveBeenCalledWith("/en/competitions/lombakita/lomba-baru");
+  });
+
   it("answers not found when nothing moved and nothing was removed", async () => {
     mocks.competition.mockResolvedValue(null);
 

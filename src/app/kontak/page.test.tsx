@@ -86,4 +86,13 @@ describe("the contact page in English", () => {
     expect(html).toContain(">Back</span>");
     expect(html).toContain(`<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`);
   });
+
+  it("leads home at the English address", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = renderToStaticMarkup(await ContactPage());
+
+    const backAddress = html.match(/<a\b[^>]*href="(\/[^"]*)"/)?.[1];
+    expect(backAddress).toBe("/en");
+  });
 });

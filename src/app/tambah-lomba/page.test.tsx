@@ -107,4 +107,12 @@ describe("the add page in English", () => {
     const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("See my reposts"));
     expect(ownReposts).toContain('href="/repost"');
   });
+
+  it("leads back to the competition list at its English address", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage();
+
+    expect(anchorsOf(html)[0]).toContain('href="/en/competitions"');
+  });
 });

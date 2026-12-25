@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ButtonLink, Icon, PageHeader } from "@/components/ui";
 import { isSelfServiceRole } from "@/lib/access/roles";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 import { INFO_PAGE_WORDS } from "@/lib/language/words/info-page-words";
@@ -25,7 +26,7 @@ export default async function AddCompetitionPage() {
     <main className="page-shell app-page add-competition-page">
       <PageHeader
         title={words.title}
-        backHref="/competitions"
+        backHref={addressInLanguage(language, "/competitions")}
         backName={headerWords.exploreLink}
         language={language}
       />

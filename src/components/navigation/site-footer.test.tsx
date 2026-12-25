@@ -76,12 +76,26 @@ describe("the footer in English", () => {
     const finePrint = html.match(/<p class="footer-fine-print">([^<]*)<\/p>/)?.[1];
 
     expect(html).toContain('<h2 id="footer-info-heading">Information</h2>');
-    expect(linkTextOf("/tentang")).toBe("About");
-    expect(linkTextOf("/panduan")).toBe("Guide");
-    expect(linkTextOf("/kontak")).toBe("Contact");
+    expect(linkTextOf("/en/tentang")).toBe("About");
+    expect(linkTextOf("/en/panduan")).toBe("Guide");
+    expect(linkTextOf("/en/kontak")).toBe("Contact");
     expect(linkTextOf("/syarat-ketentuan")).toBe("Terms &amp; Conditions");
     expect(linkTextOf("/kebijakan-privasi")).toBe("Privacy Policy");
     expect(finePrint).toMatch(/^Best viewed in Chrome.*only some visual details differ\.$/);
+  });
+
+  it("links the pages that have English at their English addresses and the legal pages at their plain ones", () => {
+    const html = renderToStaticMarkup(<SiteFooter language="en" />);
+
+    const pagePaths = [...html.matchAll(/<a href="(\/[^"]*)"/g)].map(([, path]) => path);
+
+    expect(pagePaths).toEqual([
+      "/en/tentang",
+      "/en/panduan",
+      "/en/kontak",
+      "/syarat-ketentuan",
+      "/kebijakan-privasi",
+    ]);
   });
 });
 

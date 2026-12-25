@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  addressInLanguage,
   isEnglishAddress,
   isPublicFamilyAddress,
   NON_PUBLIC_FIRST_PARTS,
@@ -98,6 +99,41 @@ describe("isPublicFamilyAddress", () => {
 
   it("is true for the plain form of /en alone", () => {
     expect(isPublicFamilyAddress(toPlainAddress("/en"))).toBe(true);
+  });
+});
+
+describe("addressInLanguage", () => {
+  it.each([
+    ["id", "/competitions", "/competitions"],
+    ["id", "/competitions/acme/lomba-1?page=2", "/competitions/acme/lomba-1?page=2"],
+    ["en", "/", "/en"],
+    ["en", "/?q=robot", "/en?q=robot"],
+    ["en", "/competitions", "/en/competitions"],
+    ["en", "/competitions?q=robot&page=2", "/en/competitions?q=robot&page=2"],
+    ["en", "/panduan#pedoman", "/en/panduan#pedoman"],
+    ["en", "/competitions/acme/lomba-1", "/en/competitions/acme/lomba-1"],
+    [
+      "en",
+      "/competitions/acme/lomba-1/ulasan?page=2",
+      "/en/competitions/acme/lomba-1/ulasan?page=2",
+    ],
+    ["en", "/institution/acme?tampilan=publik", "/en/institution/acme?tampilan=publik"],
+    ["en", "/budi", "/en/budi"],
+    ["en", "/tambah-lomba", "/en/tambah-lomba"],
+    ["en", "/competitions/acme/lomba-1/registration", "/competitions/acme/lomba-1/registration"],
+    ["en", "/syarat-ketentuan", "/syarat-ketentuan"],
+    ["en", "/kebijakan-privasi", "/kebijakan-privasi"],
+    ["en", "/auth/login?callbackUrl=%2Fcompetitions", "/auth/login?callbackUrl=%2Fcompetitions"],
+    ["en", "/candidate-dashboard", "/candidate-dashboard"],
+    ["en", "/institution/acme/competitions", "/institution/acme/competitions"],
+    ["en", "/institution/create", "/institution/create"],
+    ["en", "/en/competitions", "/en/competitions"],
+    ["en", "https://example.com/competitions", "https://example.com/competitions"],
+    ["en", "//example.com", "//example.com"],
+    ["en", "#bagian", "#bagian"],
+    ["en", "mailto:halo@example.com", "mailto:halo@example.com"],
+  ] as const)("in %s answers %s with %s", (language, address, answer) => {
+    expect(addressInLanguage(language, address)).toBe(answer);
   });
 });
 

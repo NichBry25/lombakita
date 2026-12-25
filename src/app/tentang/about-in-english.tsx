@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { COMPANY } from "@/config/company";
 
 export function AboutInEnglish() {
@@ -53,7 +54,8 @@ export function AboutInEnglish() {
             </li>
           </ol>
           <p>
-            The full guide is on the <Link href="/panduan">Guide</Link> page.
+            The full guide is on the <Link href={addressInLanguage("en", "/panduan")}>Guide</Link>{" "}
+            page.
           </p>
         </section>
 

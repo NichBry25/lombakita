@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { INFO_PAGE_WORDS } from "@/lib/language/words/info-page-words";
 import { readRequestLanguage } from "@/server/language/request-language";
@@ -50,7 +51,7 @@ export default async function ContactPage() {
           </div>
         </section>
 
-        <ButtonLink href="/" variant="outline">
+        <ButtonLink href={addressInLanguage(language, "/")} variant="outline">
           {words.backButton}
         </ButtonLink>
       </div>

@@ -6,13 +6,16 @@ import {
   CompetitionCard,
   type CompetitionCardItem,
 } from "@/components/competitions/competition-card";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { HOME_WORDS } from "@/lib/language/words/home-words";
 
 // Featured competitions carousel with side-flanking prev/next controls.
 export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const { atStart, atEnd, fitsWithoutScrolling } = useSideScrollEdges(viewportRef);
+  const language = useLanguage();
   const words = useWords(HOME_WORDS);
 
   const scrollByStep = (direction: 1 | -1) => {
@@ -34,7 +37,7 @@ export function FeaturedCarousel({ items }: { items: CompetitionCardItem[] }) {
         <div className="home-section-header featured-section-header">
           <h2 className="section-title">{words.featuredHeading}</h2>
           <ButtonLink
-            href="/competitions"
+            href={addressInLanguage(language, "/competitions")}
             variant="link"
             size="sm"
             className="featured-view-all"
