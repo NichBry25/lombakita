@@ -53,7 +53,9 @@ const context = {
   params: Promise.resolve({ competitionId: "comp_1", registrationId: "reg_1" }),
 };
 
-const uploadRequest = (body: Record<string, unknown> = { fileName: "bukti.jpg" }): Request =>
+const uploadRequest = (
+  body: Record<string, unknown> = { fileName: "bukti.jpg", sizeBytes: 4096 },
+): Request =>
   new Request(
     "http://localhost/api/v1/competitions/comp_1/registrations/reg_1/payment/upload-url",
     {
@@ -106,6 +108,7 @@ describe("POST …/payment/upload-url", () => {
     // A caller-supplied payment id is the whole cross-payer attack this route would otherwise carry.
     expect(generateManualProofUploadUrl).toHaveBeenCalledWith("pay_1", "cand_1", {
       fileName: "bukti.jpg",
+      sizeBytes: 4096,
     });
   });
 

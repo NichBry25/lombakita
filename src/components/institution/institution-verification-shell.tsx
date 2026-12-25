@@ -25,6 +25,8 @@ import {
 import {
   DOCUMENT_TYPE_LABELS,
   REQUIRED_DOCUMENTS_BY_TYPE,
+  VERIFICATION_FILE_ACCEPT_ATTRIBUTE,
+  verificationContentTypeOf,
 } from "@/server/institution-verification/verification-requirements";
 import type {
   TickPageClosureCause,
@@ -168,6 +170,12 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   institution_tick_no_name_proof_asked:
     "Institusi ini sudah bercentang dan staf tidak meminta bukti nama, jadi tidak ada dokumen yang perlu dikirim.",
   missing_required_documents: "Lengkapi semua dokumen yang dibutuhkan lalu kirim lagi.",
+  verification_document_type_not_required:
+    "Ada dokumen yang tidak dibutuhkan untuk tipe institusi ini. Muat ulang halaman lalu kirim lagi.",
+  verification_document_type_repeated:
+    "Satu jenis dokumen terkirim lebih dari sekali. Muat ulang halaman lalu kirim lagi.",
+  verification_document_file_type_not_allowed:
+    "Format berkas tidak didukung. Gunakan PDF, JPG, JPEG, PNG, atau WEBP.",
   verification_submission_already_pending:
     "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
   institution_tick_no_organization_email: "Konfirmasi email organisasi Anda dulu.",
@@ -516,7 +524,7 @@ const DocumentsCard = ({
                   <input
                     id={inputId}
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept={VERIFICATION_FILE_ACCEPT_ATTRIBUTE}
                     onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
                     className="sr-only"
                   />
@@ -719,7 +727,7 @@ export const InstitutionVerificationShell = ({
       const uploadRes = await fetch(uploadTarget.uploadUrl, {
         method: "PUT",
         body: field.file,
-        headers: { "Content-Type": field.file.type || "application/octet-stream" },
+        headers: { "Content-Type": verificationContentTypeOf(field.file) },
       });
       return uploadRes.ok;
     } catch {
@@ -772,7 +780,7 @@ export const InstitutionVerificationShell = ({
       documentType: f.documentType,
       originalFileName: f.file!.name,
       fileSizeBytes: f.file!.size,
-      contentType: f.file!.type || "application/octet-stream",
+      contentType: verificationContentTypeOf(f.file!),
     }));
 
     await runPathRequest(

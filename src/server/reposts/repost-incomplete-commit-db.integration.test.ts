@@ -25,6 +25,12 @@ const routeState = vi.hoisted(() => ({
   actorUserId: null as string | null,
 }));
 
+// after() needs the request scope of the framework, so its task runs at once here.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => void task(),
+}));
+
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/async/enqueue")>()),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),

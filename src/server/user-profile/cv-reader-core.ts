@@ -190,7 +190,9 @@ const collectSectionLines = (lines: string[]): Partial<Record<SectionKey, string
     if (heading !== null) {
       current = heading;
       const existing = sections[heading];
-      sections[heading] = existing ? [...existing, ""] : [];
+      // Added in place: a copy at each repeat would cost time in the square of the repeats.
+      if (existing) existing.push("");
+      else sections[heading] = [];
       continue;
     }
     if (isOtherHeading(line)) {
@@ -206,7 +208,9 @@ const collectSectionLines = (lines: string[]): Partial<Record<SectionKey, string
 // Removing what must never be proposed
 // ---------------------------------------------------------------------------
 
-const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+// The domain is optional, so a run of address characters with no address in it is consumed by one
+// match instead of being tried again from each of its characters.
+const EMAIL_CANDIDATE_PATTERN = /[A-Za-z0-9._%+-]+(@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)?/g;
 const PHONE_CANDIDATE_PATTERN = /\+?\(?\d[\d ().-]*\d/g;
 const MIN_PHONE_DIGITS = 9;
 const MAX_PHONE_DIGITS = 15;
@@ -217,7 +221,10 @@ const isPhoneNumber = (candidate: string): boolean => {
 };
 
 const removeEmailsAndPhones = (text: string): string => {
-  const withoutEmails = text.replace(EMAIL_PATTERN, " ");
+  const withoutEmails = text.replace(
+    EMAIL_CANDIDATE_PATTERN,
+    (candidate, domain: string | undefined) => (domain ? " " : candidate),
+  );
   const withoutPhones = withoutEmails.replace(PHONE_CANDIDATE_PATTERN, (candidate) =>
     isPhoneNumber(candidate) ? " " : candidate,
   );
@@ -346,11 +353,15 @@ const toIsoDate = (point: DatePoint): string => {
   return `${point.year}-${month}-01`;
 };
 
+// The lookbehind lets a trailing run start only at its first character, so a long run inside a line is
+// read once and not again from each of its characters.
+const EDGE_SEPARATORS = /^[\s|,;:–-]+|(?<![\s|,;:–-])[\s|,;:–-]+$/g;
+
 const tidyLine = (line: string): string =>
   line
     .replace(/\(\s*\)|\[\s*\]/g, " ")
     .replace(/\s{2,}/g, " ")
-    .replace(/^[\s|,;:–-]+|[\s|,;:–-]+$/g, "")
+    .replace(EDGE_SEPARATORS, "")
     .trim();
 
 const removeSpan = (line: string, span: DateSpan): string =>
@@ -667,7 +678,8 @@ const EMAIL_PROVIDER_HOSTS: readonly string[] = [
 // A known host with a path, with or without a scheme, or any http(s) URL.
 const LINK_PATTERN =
   /(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)?(?:linkedin\.com|github\.com|instagram\.com|x\.com|twitter\.com)\/[^\s<>"')\]]+|https?:\/\/[^\s<>"')\]]+/gi;
-const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
+// The lookbehind has the same purpose as the one of EDGE_SEPARATORS.
+const TRAILING_PUNCTUATION = /(?<![.,;:!?])[.,;:!?]+$/;
 
 const hostMatches = (hostname: string, domain: string): boolean =>
   hostname === domain || hostname.endsWith(`.${domain}`);

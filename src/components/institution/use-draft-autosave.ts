@@ -38,7 +38,7 @@ const useWaitForDraw = () => {
 };
 
 /**
- * Saves a draft on its own:AUTOSAVE_DELAY_MS after the last edit, and at once through `saveNow`
+ * Saves a draft on its own: AUTOSAVE_DELAY_MS after the last edit, and at once through `saveNow`
  * when the author leaves a field. One save runs at a time. A save that failed waits for the next
  * edit instead of retrying on its own, and one that was skipped leaves the state as it was.
  */

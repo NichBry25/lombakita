@@ -116,7 +116,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/storage/r2.client")>();
-  return { ...actual, ...storageSpies };
+  return {
+    ...actual,
+    readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
+    ...storageSpies,
+  };
 });
 
 vi.mock("@/server/notifications/notification-email", async (importOriginal) => {

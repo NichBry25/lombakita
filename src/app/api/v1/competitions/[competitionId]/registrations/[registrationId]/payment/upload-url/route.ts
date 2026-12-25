@@ -18,7 +18,7 @@ type RouteContext = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// POST presigns a PUT for one bukti transfer file. Body: { fileName }.
+// POST presigns a PUT for one bukti transfer file. Body: { fileName, sizeBytes }.
 // Returns { uploadUrl, r2Key, contentType, expiresAt }; the PUT must send that exact content type
 // or R2 rejects the signature.
 //
@@ -78,7 +78,10 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       );
     }
 
-    const grant = await generateManualProofUploadUrl(view.paymentId, session.user.id, { fileName });
+    const grant = await generateManualProofUploadUrl(view.paymentId, session.user.id, {
+      fileName,
+      sizeBytes: body.sizeBytes,
+    });
     return NextResponse.json(grant);
   } catch (error) {
     if (error instanceof ManualProofError) {

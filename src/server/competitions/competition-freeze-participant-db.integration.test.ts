@@ -1296,7 +1296,7 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
       const grant = await generateManualProofUploadUrl(
         paymentId,
         candidateId,
-        { fileName: "bukti.jpg" },
+        { fileName: "bukti.jpg", sizeBytes: 2048 },
         tx,
         registrationAt,
       );

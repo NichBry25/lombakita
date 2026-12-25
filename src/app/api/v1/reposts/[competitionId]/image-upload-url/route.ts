@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
       sizeBytes?: unknown;
     } | null;
     const grant = await createCompetitionImageUploadGrant(
-      { userId: session.user.id, role: session.user.role },
+      { kind: "poster", editor: { userId: session.user.id, role: session.user.role } },
       competitionId,
       { contentType: body?.mimeType, sizeBytes: body?.sizeBytes },
     );

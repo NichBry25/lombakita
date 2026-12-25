@@ -29,6 +29,7 @@ const routeState = vi.hoisted(() => ({
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   deletedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
+  scheduled: [] as Array<() => unknown>,
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
@@ -48,6 +49,15 @@ vi.mock("@/server/storage/r2.client", () => ({
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   deleteObject: async (fileKey: string) => {
     routeState.deletedKeys.push(fileKey);
+  },
+}));
+
+// after() needs the request scope of the framework. Its tasks are held here and run once the route
+// has answered, as the framework runs them.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    routeState.scheduled.push(task);
   },
 }));
 
@@ -147,6 +157,7 @@ beforeEach(() => {
   routeState.storedObjects.clear();
   routeState.deletedKeys.length = 0;
   routeState.windowCounts.clear();
+  routeState.scheduled.length = 0;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -239,10 +250,14 @@ type ReplyBody = {
 
 type Reply = { status: number; body: ReplyBody };
 
-const reply = async (response: Response): Promise<Reply> => ({
-  status: response.status,
-  body: (await response.json()) as ReplyBody,
-});
+const runScheduled = async (): Promise<void> => {
+  for (const task of routeState.scheduled.splice(0)) await task();
+};
+
+const reply = async (response: Response): Promise<Reply> => {
+  await runScheduled();
+  return { status: response.status, body: (await response.json()) as ReplyBody };
+};
 
 const jsonRequest = (method: string, body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
@@ -2318,4 +2333,104 @@ describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database
       );
     });
   });
+});
+
+// ── The search request ───────────────────────────────────────────────────────────────────────
+
+// The write runs to its end and the commit then fails, as a lost connection would.
+const withFailingCommit = (tx: Database): Database =>
+  new Proxy(tx, {
+    get: (target, key) =>
+      key === "transaction"
+        ? (work: Parameters<Database["transaction"]>[0]) =>
+            target.transaction(async (inner) => {
+              await work(inner);
+              throw new Error("the commit failed");
+            })
+        : Reflect.get(target, key),
+  });
+
+const SEARCH_WRITES = [
+  {
+    name: "a staff save of a published repost",
+    needsDraft: false,
+    action: "upsert",
+    send: (id: string) =>
+      patchRoute(jsonRequest("PATCH", { description: "Deskripsi baru." }), paramsOf(id)),
+  },
+  {
+    name: "a staff publish",
+    needsDraft: true,
+    action: "upsert",
+    send: (id: string) => publishRoute(jsonRequest("POST"), paramsOf(id)),
+  },
+  {
+    name: "a staff takedown",
+    needsDraft: false,
+    action: "remove",
+    send: (id: string) =>
+      takedownRoute(jsonRequest("POST", { reason: "Lomba dibatalkan." }), paramsOf(id)),
+  },
+];
+
+describe.skipIf(skipWithoutDatabase)("the search request of a staff write (real database)", () => {
+  const stageWrite = async (tx: Database, needsDraft: boolean): Promise<string> => {
+    await stageStaff(tx);
+    const competitionId = await createCompleteDraft(tx);
+    if (!needsDraft) await publishRepost(competitionId);
+    await runScheduled();
+    vi.mocked(enqueueCompetitionSearchSync).mockClear();
+    return competitionId;
+  };
+
+  it.each(SEARCH_WRITES)(
+    "$name asks for $action through after(), once the write has committed",
+    async ({ needsDraft, action, send }) => {
+      await inRollback(async (tx) => {
+        const competitionId = await stageWrite(tx, needsDraft);
+
+        const response = await send(competitionId);
+
+        expect(response.status).toBe(200);
+        expect(enqueueCompetitionSearchSync).not.toHaveBeenCalled();
+        await runScheduled();
+        expect(vi.mocked(enqueueCompetitionSearchSync).mock.calls).toEqual([
+          [{ competitionId, action }],
+        ]);
+      });
+    },
+  );
+
+  it.each(SEARCH_WRITES)(
+    "$name asks for nothing when its commit fails",
+    async ({ needsDraft, send }) => {
+      await inRollback(async (tx) => {
+        const competitionId = await stageWrite(tx, needsDraft);
+        const before = await rowOf(tx, competitionId);
+        routeState.transaction = withFailingCommit(tx);
+
+        const failed = await reply(await send(competitionId));
+
+        expect(failed.status).toBe(500);
+        expect(await rowOf(tx, competitionId)).toEqual(before);
+        expect(enqueueCompetitionSearchSync).not.toHaveBeenCalled();
+      });
+    },
+  );
+
+  it.each(SEARCH_WRITES)(
+    "$name asks for nothing when it is refused",
+    async ({ needsDraft, send }) => {
+      await inRollback(async (tx) => {
+        const competitionId = await stageWrite(tx, needsDraft);
+        routeState.actorRole = "candidate";
+
+        const refused = await reply(await send(competitionId));
+
+        expect(refused.status).toBeGreaterThanOrEqual(400);
+        expect(refused.status).toBeLessThan(500);
+        expect(enqueueCompetitionSearchSync).not.toHaveBeenCalled();
+      });
+    },
+  );
 });

@@ -28,6 +28,8 @@ const routeState = vi.hoisted(() => ({
   getDbCalls: 0,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
   deletedKeys: [] as string[],
+  presignedKeys: [] as string[],
+  scheduled: [] as Array<() => unknown>,
   windowCounts: new Map<string, number>(),
   viewerSession: null as unknown,
   presignGet: vi.fn(async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`),
@@ -45,7 +47,10 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: async (fileKey: string) => {
+    routeState.presignedKeys.push(fileKey);
+    return `https://r2.test/${fileKey}?signed=1`;
+  },
   generatePresignedGetUrl: routeState.presignGet,
   // Every stored object here is a PNG by its first bytes.
   readObjectHead: async () =>
@@ -53,6 +58,15 @@ vi.mock("@/server/storage/r2.client", () => ({
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   deleteObject: async (fileKey: string) => {
     routeState.deletedKeys.push(fileKey);
+  },
+}));
+
+// after() needs the request scope of the framework. Its tasks are held here and run once the route
+// has answered, as the framework runs them.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    routeState.scheduled.push(task);
   },
 }));
 
@@ -116,6 +130,7 @@ import { POST as attachImageRoute } from "@/app/api/v1/reposts/[competitionId]/i
 import { PUT as reorderImagesRoute } from "@/app/api/v1/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/[imageId]/route";
 import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
+import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { GET as posterRoute } from "@/app/api/v1/competitions/[competitionId]/poster/[imageId]/route";
 import {
   getPublicCompetitionDetail,
@@ -169,8 +184,10 @@ beforeEach(() => {
   routeState.getDbCalls = 0;
   routeState.storedObjects.clear();
   routeState.deletedKeys.length = 0;
+  routeState.presignedKeys.length = 0;
   routeState.windowCounts.clear();
   routeState.viewerSession = null;
+  routeState.scheduled.length = 0;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -311,10 +328,14 @@ type ReplyBody = {
 
 type Reply = { status: number; body: ReplyBody };
 
-const reply = async (response: Response): Promise<Reply> => ({
-  status: response.status,
-  body: (await response.json()) as ReplyBody,
-});
+const runScheduled = async (): Promise<void> => {
+  for (const task of routeState.scheduled.splice(0)) await task();
+};
+
+const reply = async (response: Response): Promise<Reply> => {
+  await runScheduled();
+  return { status: response.status, body: (await response.json()) as ReplyBody };
+};
 
 const expectedUserHeaderValue = (): string | null => {
   if (routeState.expectedUserIdOverride !== undefined) return routeState.expectedUserIdOverride;
@@ -584,6 +605,53 @@ describeDb("who may post (real database)", () => {
       expect(refused.body.error.code).toBe("host_trust_removed");
       expect(refused.body.error.message).toBe("Akun ini tidak bisa menambahkan lomba.");
       expect(await competitionsOf(tx, poster.id)).toHaveLength(0);
+    });
+  });
+
+  it("a platform_ops account whose host trust was removed gets no address on the poster route", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "operator", { role: "platform_ops" });
+      actAs(operator, "platform_ops");
+      const competitionId = await createBaseDraft();
+      // Planted directly: staff remove host trust through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, operator.id));
+
+      const refused = await requestImageUrl(competitionId, {
+        mimeType: "image/png",
+        sizeBytes: 2000,
+      });
+
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe("host_trust_removed");
+      expect(routeState.presignedKeys).toEqual([]);
+    });
+  });
+
+  it("the staff address route does not read the removed host trust", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "operator", { role: "platform_ops" });
+      actAs(operator, "platform_ops");
+      const created = await reply(await createStaffRoute(jsonRequest("POST", {})));
+      expect(created.status).toBe(201);
+      const competitionId = created.body.repost.id;
+      // Planted directly: staff remove host trust through a screen this step does not touch.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, operator.id));
+
+      const granted = await reply(
+        await staffImageUploadRoute(
+          jsonRequest("POST", { mimeType: "image/png", sizeBytes: 2000 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(granted.status).toBe(201);
+      expect(routeState.presignedKeys).toEqual([granted.body.fileKey]);
     });
   });
 
@@ -1602,3 +1670,106 @@ describeDb("the poster route of a manual repost (real database)", () => {
     });
   });
 });
+
+// ── The search request ───────────────────────────────────────────────────────────────────────
+
+// The write runs to its end and the commit then fails, as a lost connection would.
+const withFailingCommit = (tx: Database): Database =>
+  new Proxy(tx, {
+    get: (target, key) =>
+      key === "transaction"
+        ? (work: Parameters<Database["transaction"]>[0]) =>
+            target.transaction(async (inner) => {
+              await work(inner);
+              throw new Error("the commit failed");
+            })
+        : Reflect.get(target, key),
+  });
+
+const SEARCH_WRITES = [
+  {
+    name: "a poster's save of a published repost",
+    needsDraft: false,
+    action: "upsert",
+    send: (id: string) =>
+      patchRoute(jsonRequest("PATCH", { description: "Deskripsi baru." }), paramsOf(id)),
+  },
+  {
+    name: "a poster's publish",
+    needsDraft: true,
+    action: "upsert",
+    send: (id: string) => publishRoute(jsonRequest("POST"), paramsOf(id)),
+  },
+  {
+    name: "a poster's takedown",
+    needsDraft: false,
+    action: "remove",
+    send: (id: string) => takedownRoute(jsonRequest("POST", {}), paramsOf(id)),
+  },
+];
+
+describe.skipIf(skipWithoutDatabase)(
+  "the search request of a poster's write (real database)",
+  () => {
+    const stageWrite = async (tx: Database, needsDraft: boolean): Promise<string> => {
+      await stagePoster(tx);
+      const competitionId = needsDraft
+        ? (await createBaseDraftWithImages()).competitionId
+        : (await createPublishedBase()).competitionId;
+      await runScheduled();
+      vi.mocked(enqueueCompetitionSearchSync).mockClear();
+      return competitionId;
+    };
+
+    it.each(SEARCH_WRITES)(
+      "$name asks for $action through after(), once the write has committed",
+      async ({ needsDraft, action, send }) => {
+        await inRollback(async (tx) => {
+          const competitionId = await stageWrite(tx, needsDraft);
+
+          const response = await send(competitionId);
+
+          expect(response.status).toBe(200);
+          expect(enqueueCompetitionSearchSync).not.toHaveBeenCalled();
+          await runScheduled();
+          expect(vi.mocked(enqueueCompetitionSearchSync).mock.calls).toEqual([
+            [{ competitionId, action }],
+          ]);
+        });
+      },
+    );
+
+    it.each(SEARCH_WRITES)(
+      "$name asks for nothing when its commit fails",
+      async ({ needsDraft, send }) => {
+        await inRollback(async (tx) => {
+          const competitionId = await stageWrite(tx, needsDraft);
+          const before = await rowOf(tx, competitionId);
+          routeState.transaction = withFailingCommit(tx);
+
+          const failed = await reply(await send(competitionId));
+
+          expect(failed.status).toBe(500);
+          expect(await rowOf(tx, competitionId)).toEqual(before);
+          expect(enqueueCompetitionSearchSync).not.toHaveBeenCalled();
+        });
+      },
+    );
+
+    it.each(SEARCH_WRITES)(
+      "$name asks for nothing when it is refused",
+      async ({ needsDraft, send }) => {
+        await inRollback(async (tx) => {
+          const competitionId = await stageWrite(tx, needsDraft);
+          await stagePoster(tx, "orang_lain");
+
+          const refused = await reply(await send(competitionId));
+
+          expect(refused.status).toBeGreaterThanOrEqual(400);
+          expect(refused.status).toBeLessThan(500);
+          expect(enqueueCompetitionSearchSync).not.toHaveBeenCalled();
+        });
+      },
+    );
+  },
+);

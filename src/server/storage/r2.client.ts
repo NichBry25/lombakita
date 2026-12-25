@@ -135,12 +135,16 @@ export const generatePresignedGetUrl = async (
   return getSignedUrl(getR2Client(), command, { expiresIn: expirySeconds });
 };
 
-// Reads an object's size and stored content type without transferring its body. Returns null when
-// the object does not exist (a presigned upload that never completed). Caller must check
-// `isR2Available()` first.
+// Reads an object's size, stored content type and storage time without transferring its body.
+// Returns null when the object does not exist (a presigned upload that never completed). Caller
+// must check `isR2Available()` first.
 export const headObject = async (
   fileKey: string,
-): Promise<{ sizeBytes: number; contentType: string | null } | null> => {
+): Promise<{
+  sizeBytes: number;
+  contentType: string | null;
+  lastModified: Date | null;
+} | null> => {
   if (!serverEnv.r2Bucket) {
     throw new Error("R2_BUCKET is not configured");
   }
@@ -152,6 +156,7 @@ export const headObject = async (
     return {
       sizeBytes: response.ContentLength ?? 0,
       contentType: response.ContentType ?? null,
+      lastModified: response.LastModified ?? null,
     };
   } catch (error) {
     const name = (error as { name?: string })?.name;

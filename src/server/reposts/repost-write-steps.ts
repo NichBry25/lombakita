@@ -47,17 +47,23 @@ import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-// Fire-and-forget after the commit, as the other competition writers do: a failed enqueue is
-// logged and never undoes a write that has already committed.
-export const requestSearchSync = (competitionId: string, action: "upsert" | "remove"): void => {
-  enqueueCompetitionSearchSync({ competitionId, action }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action,
-      error: errorMessageOf(error),
-    });
-  });
-};
+// Called only after the commit: a failed enqueue is logged and never undoes a write that has
+// already committed. The promise never rejects, so a route may hand it to after(). The save, publish
+// and takedown services of posters and staff leave this call to their routes.
+export const requestSearchSync = (
+  competitionId: string,
+  action: "upsert" | "remove",
+): Promise<void> =>
+  enqueueCompetitionSearchSync({ competitionId, action }).then(
+    () => undefined,
+    (error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action,
+        error: errorMessageOf(error),
+      });
+    },
+  );
 
 // The driver error arrives wrapped, with the database's own error as its cause.
 export const isSlugCollision = (error: unknown): boolean =>

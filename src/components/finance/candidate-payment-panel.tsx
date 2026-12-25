@@ -62,6 +62,10 @@ const PAYMENT_PROOF_ERROR_COPY: SurfaceCopy = {
     "Pembayaran ini sudah memiliki bukti transfer. Muat ulang halaman untuk mengirim ulang.",
   manual_proof_not_found: "Belum ada bukti transfer untuk dikirim ulang.",
   manual_proof_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
+  manual_proof_file_size_invalid:
+    "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
+  manual_proof_file_too_large: "Ukuran berkas melebihi 10 MB.",
+  manual_proof_file_content_invalid: `Isi berkas bukan ${PAYMENT_PROOF_FORMAT_HINT}. Coba unggah tangkapan layar (screenshot) bukti transfer.`,
   competition_frozen: COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen,
 };
 
@@ -201,7 +205,7 @@ export function CandidatePaymentPanel({
       const presign = await sessionFetch(expectedUserId, `${base}/upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: selectedFile.name }),
+        body: JSON.stringify({ fileName: selectedFile.name, sizeBytes: selectedFile.size }),
       });
 
       if (!presign.ok) {

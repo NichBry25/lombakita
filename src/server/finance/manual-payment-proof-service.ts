@@ -38,7 +38,9 @@ import {
   generatePresignedPutUrl,
   headObject,
   isR2Available,
+  readObjectHead,
 } from "@/server/storage/r2.client";
+import { detectFileType, type DetectedFileType } from "@/server/storage/file-signature";
 import {
   PAYMENT_PROOF_FORMAT_HINT,
   PAYMENT_PROOF_MAX_BYTES,
@@ -91,6 +93,9 @@ export type ManualProofErrorCode =
   | "manual_proof_not_rejected"
   | "manual_proof_reason_required"
   | "manual_proof_object_key_invalid"
+  | "manual_proof_file_size_invalid"
+  | "manual_proof_file_too_large"
+  | "manual_proof_file_content_invalid"
   // The request named an action the verdict route does not implement. A malformed request, not a
   // judgement about the proof, which is why it does not borrow `manual_proof_not_pending`, a code
   // that asserts something specific and false about the row's state.
@@ -135,40 +140,45 @@ export class ManualProofError extends Error {
 export const buildManualProofObjectPrefix = (competitionId: string, paymentId: string): string =>
   `payment-proofs/${competitionId}/${paymentId}/`;
 
-/** What the row records about the file, derived from the name and confirmed against storage. */
-type ConfirmedProofObject = { contentType: string; fileSizeBytes: number };
+const proofFileSizeInvalidError = (): ManualProofError =>
+  new ManualProofError(
+    "manual_proof_file_size_invalid",
+    "Ukuran berkas bukti transfer tidak valid",
+  );
+
+const proofFileTooLargeError = (): ManualProofError =>
+  new ManualProofError("manual_proof_file_too_large", "Ukuran berkas melebihi 10 MB");
+
+const assertDeclaredProofSize = (sizeBytes: unknown): number => {
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw proofFileSizeInvalidError();
+  }
+  if (sizeBytes > PAYMENT_PROOF_MAX_BYTES) throw proofFileTooLargeError();
+  return sizeBytes;
+};
+
+const PROOF_SIGNATURE_READ_BYTES = 16;
+
+/** What the row records about the file, read back from storage. */
+type ConfirmedProofObject = { contentType: DetectedFileType; fileSizeBytes: number };
 
 /**
  * WHAT WAS ACTUALLY UPLOADED, never what the request said was uploaded.
  *
- * Both facts used to arrive in the request body and were written to the row unexamined, which cost
- * two things.
+ * THE CONTENT TYPE is what the first bytes of the stored file are. It is handed to R2 as
+ * `ResponseContentType` on an `inline` presigned GET, so whoever controls it chooses what the
+ * reviewing organiser's browser renders. Neither the file name nor storage's reported type decides
+ * it, because the uploader chose both. A file of no accepted type is refused and kept.
  *
- * THE CONTENT TYPE went on to be handed to R2 as `ResponseContentType` on an `inline` presigned GET.
- * A payer could declare `text/html` over an image upload and have storage serve executable markup
- * to the organiser reviewing their receipt, or to the finance operator opening it during a dispute,
- * the two highest-privilege humans who touch this lane. It is derived here from the file NAME
- * against the accepted-extension list, and storage's own reported type is not trusted either: that
- * value was set by whoever performed the upload. The bucket is a separate origin today, which is
- * what keeps this out of the app's cookie scope; that changes the day R2 is fronted by a custom
- * domain under the app's own domain, and this function is why that change stays survivable.
- *
- * THE SIZE, and the object's existence, were never checked at all. A key under the right prefix was
- * accepted whether or not anything had been uploaded to it, so a payer could file an attempt with
- * no file behind it, and every later "view" would write an audit row for a read that never happened.
- * Resubmitting one key under two different names and sizes let the payer author their own evidence
- * log, in the table a dispute is adjudicated from.
- *
- * This is the confirmation half of the pipeline the submissions and document lanes already run. The
- * manual lane adopted the upload half and left this out.
+ * THE SIZE, and the object's existence, come from storage too. A key under the right prefix with
+ * nothing behind it would file an attempt that every later "view" records a read of, and a name and
+ * size taken from the request would let the payer author the evidence log a dispute is decided from.
  */
 const confirmUploadedProofObject = async (
   r2Key: string,
   originalFileName: string,
 ): Promise<ConfirmedProofObject> => {
-  const contentType = paymentProofMimeTypeForFileName(originalFileName);
-
-  if (!contentType) {
+  if (!paymentProofMimeTypeForFileName(originalFileName)) {
     throw new ManualProofError(
       "manual_proof_object_key_invalid",
       `Format berkas bukti transfer tidak didukung. ${PAYMENT_PROOF_FORMAT_HINT}`,
@@ -189,9 +199,16 @@ const confirmUploadedProofObject = async (
     // Removed rather than left behind: it is unreferenced from this moment on, and nothing sweeps
     // this prefix, because the retention job is deliberately excluded from it.
     await deleteObject(r2Key);
+    throw head.sizeBytes <= 0 ? proofFileSizeInvalidError() : proofFileTooLargeError();
+  }
+
+  const firstBytes = await readObjectHead(r2Key, PROOF_SIGNATURE_READ_BYTES);
+  const contentType = detectFileType(firstBytes);
+
+  if (!contentType) {
     throw new ManualProofError(
-      "manual_proof_object_key_invalid",
-      "Ukuran berkas bukti transfer tidak valid",
+      "manual_proof_file_content_invalid",
+      `Isi berkas bukan ${PAYMENT_PROOF_FORMAT_HINT}. Coba unggah tangkapan layar (screenshot) bukti transfer.`,
     );
   }
 
@@ -578,8 +595,10 @@ const assertProofSlotIsOpenToCaller = async (
  * payer actually owns is what makes the prefix rule a boundary rather than a late check.
  *
  * A fresh UUID per call, so a re-presign never overwrites the object a previous attempt uploaded.
- * The old object is orphaned rather than replaced; it is unreferenced by any row and is swept by
- * retention on the same prefix.
+ * The old object is orphaned rather than replaced; no row references it, and nothing deletes it
+ * because the retention job never reaches this prefix.
+ *
+ * The declared size is signed into the address, so storage refuses a PUT of any other size.
  *
  * The caller must belong to the payment's group (its payer, or an active member of its team):
  * another person's payment id reads as no payment at all rather than as a refusal that confirms it
@@ -588,7 +607,7 @@ const assertProofSlotIsOpenToCaller = async (
 export const generateManualProofUploadUrl = async (
   paymentId: string,
   userId: string,
-  input: { fileName: string },
+  input: { fileName: string; sizeBytes: unknown },
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<ManualProofUploadGrant> => {
@@ -618,6 +637,8 @@ export const generateManualProofUploadUrl = async (
     );
   }
 
+  const sizeBytes = assertDeclaredProofSize(input.sizeBytes);
+
   if (!isR2Available()) {
     throw new ManualProofError(
       "manual_proof_upload_unavailable",
@@ -632,6 +653,7 @@ export const generateManualProofUploadUrl = async (
     r2Key,
     contentType,
     MANUAL_PROOF_UPLOAD_EXPIRY_SECONDS,
+    sizeBytes,
   );
 
   return {

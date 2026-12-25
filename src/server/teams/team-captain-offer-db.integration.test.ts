@@ -89,6 +89,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
   headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
   deleteObject: vi.fn(async () => undefined),
   isR2Available: () => true,
@@ -806,7 +807,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
       const grant = await generateManualProofUploadUrl(
         paymentId,
         world.memberCId,
-        { fileName: "bukti.jpg" },
+        { fileName: "bukti.jpg", sizeBytes: 2048 },
         tx as never,
       );
       expect(grant.uploadUrl).toBeTruthy();
@@ -823,7 +824,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         generateManualProofUploadUrl(
           paymentId,
           world.memberBId,
-          { fileName: "bukti.jpg" },
+          { fileName: "bukti.jpg", sizeBytes: 2048 },
           tx as never,
         ),
       );
