@@ -5,7 +5,6 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
-import { REPOST_NOTICE_WITHOUT_LINK_REMINDER } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostTeaser } from "@/server/reposts/repost-public-read";
 import { DetailHeroBand } from "./detail-hero-band";
@@ -242,7 +241,7 @@ export function RepostTeaser({
           {hasSeveralCabang ? <CabangTabsSection tabs={cabangTabs} language={language} /> : null}
           <KetentuanSection rows={signedOutKetentuanRowsOf(teaser, language)} language={language} />
           <Feedback tone="info">
-            <p>{REPOST_NOTICE_WITHOUT_LINK_REMINDER}</p>
+            <p>{repostWords.publicNoticeWithoutLinkReminder}</p>
           </Feedback>
         </article>
 

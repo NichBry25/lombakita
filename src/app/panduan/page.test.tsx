@@ -303,12 +303,12 @@ describe("the guide in English", () => {
   it("lists the ten guidelines", () => {
     expect(englishBlocksOf(/<h2 id="pedoman"[\s\S]*?<\/ol>/).slice(2)).toEqual([
       "The organizer lists contact details that participants can really reach.",
-      "Prizes, certificates and benefits are written as they will really be given.",
-      "The registration fee, if there is one, is written clearly from the start. No extra fee appears only after a participant registers.",
-      "The competition is judged on the participants' submissions or ability, not on a paid draw.",
+      "Prizes, certificates and benefits are described exactly as they will be given.",
+      "The registration fee, if there is one, is written clearly from the start. No new fee is added after a participant has registered.",
+      "Winners are chosen for their submissions or ability, not by a paid draw.",
       "The organizer does not ask for a password, an OTP code, a PIN or bank account details other than for the payment written on the competition page.",
-      "Documents and personal data are asked for only as far as the competition needs them.",
-      "There is no chain scheme, no arisan, and no duty to recruit other participants for a prize.",
+      "Only the documents and personal data that the competition needs are asked for.",
+      "There is no chain recruitment scheme, no arisan and no requirement to recruit other participants for a prize.",
       "There is no betting or gambling in any form.",
       "There is no content with hatred, harassment, violence or pornography.",
       "The organizer does not pose as an institution or another party without permission.",

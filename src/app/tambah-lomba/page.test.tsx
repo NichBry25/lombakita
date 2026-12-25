@@ -102,7 +102,7 @@ describe("the add page in English", () => {
     expect(html).toContain(
       "You share competition info from elsewhere. Registration stays on the organizer's site.",
     );
-    expect(html).toMatch(/<h2[^>]*>Create and Manage<\/h2>/);
+    expect(html).toMatch(/<h2[^>]*>Create and manage<\/h2>/);
     expect(html).toContain("Registration, teams and payment run on Lombakita.");
     const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("See my reposts"));
     expect(ownReposts).toContain('href="/repost"');

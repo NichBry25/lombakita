@@ -223,7 +223,7 @@ describe("the home page in English", () => {
     const textOf = (markup: string | undefined) => markup?.replace(/<[^>]*>/g, "");
     const heading = html.match(/<h1>[\s\S]*?<\/h1>/)?.[0];
     const addLink = html.match(/<a\b[^>]*href="\/tambah-lomba"[^>]*>[\s\S]*?<\/a>/)?.[0];
-    expect(textOf(heading)).toBe("Find competitions, check deadlines, and register in one place");
+    expect(textOf(heading)).toBe("Find competitions, check deadlines and register in one place");
     expect(textOf(addLink)).toBe("Add a competition");
   });
 });

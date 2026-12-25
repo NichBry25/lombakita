@@ -27,7 +27,7 @@ export const COMPETITION_PARTICIPATION_WORDS: WordsByLanguage<CompetitionPartici
   },
   en: {
     state: {
-      not_configured: "No minimum participants",
+      not_configured: "No participant minimum",
       collecting_entries: "Gathering participants",
       decision_due: "Awaiting decision",
       confirmed: "Confirmed",

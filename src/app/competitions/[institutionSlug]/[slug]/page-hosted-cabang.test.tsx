@@ -808,10 +808,13 @@ describe("the hero band of a hosted competition's page", () => {
 });
 
 describe("the hosted competition page in English", () => {
-  const renderEnglishPage = async (competition: PublicCompetitionDetail): Promise<string> => {
+  const renderEnglishPage = async (
+    competition: PublicCompetitionDetail,
+    session: unknown = null,
+  ): Promise<string> => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
     mocks.competition.mockResolvedValue(competition);
-    mocks.session.mockResolvedValueOnce(null);
+    mocks.session.mockResolvedValueOnce(session);
     const element = await CompetitionDetailPage({
       params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-uji" }),
     });
@@ -849,6 +852,19 @@ describe("the hosted competition page in English", () => {
     expect(html).toContain('aria-label="Members of team Tim Garuda"');
     expect(html).toContain('<p class="muted-copy">No reviews yet.</p>');
     expect(html).toContain('<aside class="detail-side" aria-label="Registration summary">');
+  });
+
+  it("tells the organizer's own owner and staff in English why they cannot register", async () => {
+    mocks.isHost.mockResolvedValue(true);
+    const hostSession = {
+      user: { id: "user-42", role: "recruiter", verifiedRoles: ["recruiter"] },
+    };
+
+    const html = await renderEnglishPage(hostedWith([FISIKA]), hostSession);
+
+    expect(html).toContain(
+      '<p class="detail-rail-note">You are the owner or a staff member of this competition&#x27;s organizer, so you cannot register for it.</p>',
+    );
   });
 
   it("says why a canceled competition will not take place in English", async () => {

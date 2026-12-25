@@ -5,7 +5,6 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
-import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostDetail } from "@/server/reposts/repost-public-read";
 import { DetailHeroBand } from "./detail-hero-band";
@@ -220,7 +219,7 @@ export function RepostDetail({
           ) : null}
           <KetentuanSection rows={signedInKetentuanRowsOf(repost, language)} language={language} />
           <Feedback tone="info">
-            <p>{REPOST_PUBLIC_NOTICE}</p>
+            <p>{wordsIn(COMPETITION_REPOST_WORDS, language).publicNotice}</p>
           </Feedback>
         </article>
 

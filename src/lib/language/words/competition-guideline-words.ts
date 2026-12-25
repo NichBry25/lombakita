@@ -34,17 +34,17 @@ export const COMPETITION_GUIDELINE_WORDS: WordsByLanguage<CompetitionGuidelineWo
       "Every competition that is live on Lombakita must meet the following guidelines. Staff use these guidelines when they check an organizer's first competition and when they follow up on reports.",
     texts: {
       "kontak-nyata": "The organizer lists contact details that participants can really reach.",
-      "hadiah-jujur": "Prizes, certificates and benefits are written as they will really be given.",
+      "hadiah-jujur":
+        "Prizes, certificates and benefits are described exactly as they will be given.",
       "biaya-jelas":
-        "The registration fee, if there is one, is written clearly from the start. No extra fee appears only after a participant registers.",
-      "bukan-undian":
-        "The competition is judged on the participants' submissions or ability, not on a paid draw.",
+        "The registration fee, if there is one, is written clearly from the start. No new fee is added after a participant has registered.",
+      "bukan-undian": "Winners are chosen for their submissions or ability, not by a paid draw.",
       "tanpa-kata-sandi":
         "The organizer does not ask for a password, an OTP code, a PIN or bank account details other than for the payment written on the competition page.",
       "data-secukupnya":
-        "Documents and personal data are asked for only as far as the competition needs them.",
+        "Only the documents and personal data that the competition needs are asked for.",
       "bukan-skema-rekrutmen":
-        "There is no chain scheme, no arisan, and no duty to recruit other participants for a prize.",
+        "There is no chain recruitment scheme, no arisan and no requirement to recruit other participants for a prize.",
       "tanpa-judi": "There is no betting or gambling in any form.",
       "konten-pantas": "There is no content with hatred, harassment, violence or pornography.",
       "identitas-benar":

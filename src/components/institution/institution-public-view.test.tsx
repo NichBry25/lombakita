@@ -232,7 +232,7 @@ describe("the organizer's public view in English", () => {
     );
 
     expect(screen.getByText("Verified Institution")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Profile LK University" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "About LK University" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Competitions" })).toBeTruthy();
     expect(screen.getByText("No published competitions yet")).toBeTruthy();
     expect(

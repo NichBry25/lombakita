@@ -210,7 +210,7 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       hideButtonName: "Hide password",
     },
     characterLimit: {
-      reached: (maxLength) => `The limit of ${maxLength} characters is reached.`,
+      reached: (maxLength) => `You have reached the ${maxLength} character limit.`,
       charactersLeft: (count) => (count === 1 ? "1 character left" : `${count} characters left`),
     },
     toast: {

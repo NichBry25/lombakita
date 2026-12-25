@@ -1,3 +1,7 @@
+import {
+  REPOST_NOTICE_WITHOUT_LINK_REMINDER,
+  REPOST_PUBLIC_NOTICE,
+} from "@/lib/reposts/repost-notice";
 import type { WordsByLanguage } from "../words";
 
 type CompetitionRepostWords = {
@@ -22,7 +26,12 @@ type CompetitionRepostWords = {
   afterSignInToSave: string;
   blurredPosterName: (title: string) => string;
   placeholderFiller: string;
+  publicNoticeWithoutLinkReminder: string;
+  publicNotice: string;
 };
+
+const ENGLISH_NOTICE_WITHOUT_LINK_REMINDER =
+  "Lombakita shows this info again from the organizer's post without adding to or taking away from the organizer's claims, and does not run the registration. The info can change at any time on the organizer's side, and Lombakita is not responsible for those changes.";
 
 export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> = {
   id: {
@@ -50,13 +59,15 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     afterSignInToSave: " untuk menyimpan lomba ini.",
     blurredPosterName: (title) => `Poster ${title}, disamarkan sampai Anda masuk`,
     placeholderFiller: "Tersedia setelah masuk ke Lombakita",
+    publicNoticeWithoutLinkReminder: REPOST_NOTICE_WITHOUT_LINK_REMINDER,
+    publicNotice: REPOST_PUBLIC_NOTICE,
   },
   en: {
     repostTag: "Repost",
     paymentOutside: "Payment is made outside Lombakita.",
     registerWithOrganizer: "Register with the organizer",
     noRegistrationLink:
-      "No registration link is available. Look for how to register directly from the organizer.",
+      "No registration link is available. Ask the organizer directly how to register.",
     claim: "This is my competition",
     removedHeading: "This competition info has been taken down.",
     seeOtherCompetitions: "See other competitions",
@@ -67,15 +78,17 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     originalPostLink: "Original post link",
     openOriginalPost: "Open the original post",
     sourceLine: (platform, account, takenOn) =>
-      `Info from ${platform} ${account}, taken on ${takenOn}`,
+      `Info from ${platform} ${account}, retrieved on ${takenOn}`,
     signInToRegister: "Sign in to register",
     signInToSeeLink: "Sign in to see",
     seenAfterSignInWithRegistrationLink:
-      "the registration link, contacts, guidebook, and full details of this competition.",
+      "the registration link, contact details, guidebook and full details of this competition.",
     seenAfterSignInWithoutRegistrationLink:
-      "the contacts, guidebook, and full details of this competition.",
+      "the contact details, guidebook and full details of this competition.",
     afterSignInToSave: " to save this competition.",
     blurredPosterName: (title) => `Poster of ${title}, blurred until you sign in`,
     placeholderFiller: "Available after you sign in to Lombakita",
+    publicNoticeWithoutLinkReminder: ENGLISH_NOTICE_WITHOUT_LINK_REMINDER,
+    publicNotice: `${ENGLISH_NOTICE_WITHOUT_LINK_REMINDER} Always check the organizer's official links.`,
   },
 };

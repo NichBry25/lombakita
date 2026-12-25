@@ -67,13 +67,13 @@ export const INFO_PAGE_WORDS: WordsByLanguage<InfoPageWords> = {
   en: {
     contact: {
       heading: "Contact",
-      beforeSupportEmail: "Use the email ",
+      beforeSupportEmail: "Use the email address ",
       afterSupportEmail: " for questions, complaints or disputes about the service.",
       organizerMattersHeading: "What competition organizers handle",
       organizerMatters:
-        "The registration fee is set and received directly by the institution that organizes the competition, not by Lombakita. Questions about the fee amount, the check of a proof of transfer, the schedule, judging and results of a competition are answered by the organizer of that competition.",
+        "The registration fee is set and received directly by the institution that organizes the competition, not by Lombakita. Questions about the fee amount, verification of your proof of transfer, the schedule, judging and results of a competition are answered by the organizer of that competition.",
       contactUsMatters:
-        "Contact us for matters about your account, an account suspension, your personal data, or if a competition organizer cannot be reached.",
+        "Contact us about your account, an account suspension or your personal data, or if a competition organizer cannot be reached.",
       backButton: "Back",
     },
     addCompetition: {
@@ -82,14 +82,14 @@ export const INFO_PAGE_WORDS: WordsByLanguage<InfoPageWords> = {
       repostLine:
         "You share competition info from elsewhere. Registration stays on the organizer's site.",
       ownRepostsLink: "See my reposts",
-      manageHeading: "Create and Manage",
+      manageHeading: "Create and manage",
       manageLine: "Registration, teams and payment run on Lombakita.",
     },
     suspended: {
       heading: "Your account is suspended",
       supportHeading: "Contact support",
       supportLead:
-        "If you think this suspension is a mistake or you want to appeal, contact the Lombakita support team at this email:",
+        "If you think this suspension is a mistake or you want to appeal, contact the Lombakita support team at this email address:",
       appealHeading: "How to appeal",
       sendEmailStep:
         "1. Send an email to the support address above from the email address of your account.",

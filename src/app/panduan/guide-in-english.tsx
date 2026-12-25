@@ -73,7 +73,7 @@ export function GuideInEnglish() {
             </li>
             <li>
               Read the requirements and the fee on the competition page, then press{" "}
-              <strong>Register</strong> as an individual or a team.
+              <strong>Register</strong> and sign up as an individual or a team.
             </li>
             <li>
               For a paid competition, transfer the fee to the organizer&apos;s bank account, then
@@ -94,7 +94,7 @@ export function GuideInEnglish() {
             </li>
             <li>
               If your account is not trusted yet, Lombakita staff check your first competition. This
-              is expected to take one working day.
+              is expected to be done within 24 hours on working days.
             </li>
             <li>
               For a paid competition, get the <a href="#centang">institution checkmark</a> first.
@@ -133,16 +133,16 @@ export function GuideInEnglish() {
               registration is canceled automatically.
             </li>
             <li>
-              Read the full payment terms in{" "}
+              Read the full payment terms in the{" "}
               <Link href="/syarat-ketentuan#biaya-pendaftaran">
                 Terms &amp; Conditions, sections 5 to 7
               </Link>
               .
             </li>
             <li>
-              You can cancel your own registration if the organizer allows it, up to the number of
-              days before the event that the organizer sets. A paid registration cannot be canceled
-              by you after the proof of transfer is sent.
+              You can cancel your own registration if the organizer allows it, until the cutoff the
+              organizer sets, a number of days before the event. Once you have sent your proof of
+              transfer, you cannot cancel a paid registration yourself.
             </li>
             <li>
               The organizer can ask for supporting documents, as the competition requires. Document
@@ -191,9 +191,9 @@ export function GuideInEnglish() {
             </li>
             <li>
               You can list the documents you need from participants in the Participants step. A
-              document that has already been asked of participants cannot be changed or removed.
+              document you have already requested from participants cannot be changed or removed.
               From the close of registration until the event starts, you cannot ask for a new
-              document, but participants can still upload the documents asked for before
+              document, but participants can still upload the documents requested before
               registration closed.
             </li>
             <li>
@@ -233,7 +233,7 @@ export function GuideInEnglish() {
             </li>
             <li>
               Staff check your first competition together with your name and phone number. This is
-              expected to take one working day.
+              expected to be done within 24 hours on working days.
             </li>
             <li>If it is approved, the competition goes live and your account becomes trusted.</li>
             <li>
@@ -306,7 +306,7 @@ export function GuideInEnglish() {
               the organization&apos;s official social media account (Instagram, TikTok, X, Facebook,
               LinkedIn, YouTube or Threads), or on a link page such as Linktree or lynk.id that is
               listed in that bio. A link to the Lombakita home page does not count. Staff check it.
-              This is expected to take one working day.
+              This is expected to be done within 24 hours on working days.
             </li>
             <li>Documents: upload organization documents for staff to check.</li>
           </ol>
@@ -322,8 +322,9 @@ export function GuideInEnglish() {
               there is a complaint from the organization whose name is used.
             </li>
             <li>
-              Staff can then ask for proof of the name within 28 days, with a reminder 7 days before
-              the time limit. If no proof is sent, the checkmark is removed automatically on day 29.
+              Staff can then ask for proof of the name, to be sent within 28 days. A reminder is
+              sent 7 days before the deadline. If no proof is sent, the checkmark is removed
+              automatically on day 29.
             </li>
             <li>A complaint from the rightful owner of the name lets staff act sooner.</li>
           </ul>
@@ -372,9 +373,9 @@ export function GuideInEnglish() {
               for now.
             </li>
             <li>
-              Participants stay registered and are asked to hold their transfer. Uploads of
-              documents and submissions are paused, but files already sent stay stored. The limit of
-              days for canceling before the event does not apply during the check.
+              Participants stay registered and are asked not to transfer money yet. Uploads of
+              documents and submissions are paused, but files already sent stay stored. The
+              cancellation cutoff before the event does not apply during the check.
             </li>
             <li>
               The organizer can only view data and verify or reject proofs of transfer that were
@@ -384,8 +385,8 @@ export function GuideInEnglish() {
           <p>After the check:</p>
           <ul className="document-list bullet-list">
             <li>
-              Staff aim to decide within 7 days at the latest: to lift the freeze, or to cancel the
-              competition for fraud.
+              Staff aim to decide within 7 days: to lift the freeze, or to cancel the competition
+              for fraud.
             </li>
             <li>If the freeze is lifted, the competition returns to how it was right away.</li>
             <li>

@@ -27,7 +27,7 @@ export const HOME_WORDS: WordsByLanguage<HomeWords> = {
     nextCompetitionButton: "Lomba berikutnya",
   },
   en: {
-    headingLead: "Find competitions, check deadlines, and register in",
+    headingLead: "Find competitions, check deadlines and register in",
     headingMarked: "one place",
     ribbonWords: ["Discover", "Register", "Create", "Win"],
     addCompetitionHeading: "Add a competition you run or have found",

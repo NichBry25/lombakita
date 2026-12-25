@@ -63,17 +63,21 @@ function FeeWaveLine({
 }) {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const untilDate = isLast ? null : wave.endsOn;
+  const basisPart = basisText ? ` ${basisText}` : "";
+  const untilPart =
+    untilDate === null ? null : (
+      <>
+        {words.feeUntil}
+        <time dateTime={untilDate}>{formatCalendarDate(untilDate, language)}</time>
+      </>
+    );
   return (
     <li className="cluster">
       <span className="data-text">
         {formatRupiah(wave.amount, "IDR", language)}
-        {untilDate === null ? null : (
-          <>
-            {words.feeUntil}
-            <time dateTime={untilDate}>{formatCalendarDate(untilDate, language)}</time>
-          </>
-        )}
-        {basisText ? ` ${basisText}` : ""}
+        {words.feeBasisPlace === "before_the_date" ? basisPart : null}
+        {untilPart}
+        {words.feeBasisPlace === "after_the_date" ? basisPart : null}
       </span>
       {wave.isCurrent ? <span className="status-badge">{words.currentPrice}</span> : null}
     </li>

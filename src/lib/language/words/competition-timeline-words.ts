@@ -59,7 +59,7 @@ export const COMPETITION_TIMELINE_WORDS: WordsByLanguage<CompetitionTimelineWord
       results: "Results announcement",
       awarding: "Awards ceremony",
     },
-    nearestCabangClose: "Nearest branch closes",
+    nearestCabangClose: "Next branch closes",
     submissionDeadline: "Submission deadline",
     todayMarker: "Today",
     timeLead: "at",

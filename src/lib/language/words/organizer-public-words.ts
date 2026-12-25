@@ -45,7 +45,7 @@ export const ORGANIZER_PUBLIC_WORDS: WordsByLanguage<OrganizerPublicWords> = {
       campus_organization: "Campus organization",
     },
     verifiedBadge: "Verified Institution",
-    aboutHeading: (institutionName) => `Profile ${institutionName}`,
+    aboutHeading: (institutionName) => `About ${institutionName}`,
     competitionsHeading: "Competitions",
     noCompetitionsTitle: "No published competitions yet",
     noCompetitionsDescription:
@@ -54,10 +54,10 @@ export const ORGANIZER_PUBLIC_WORDS: WordsByLanguage<OrganizerPublicWords> = {
     pagingName: "Pages of the organizer's competitions",
     contactHeading: "Contact the organizer",
     contactSeenByPlatformTeam:
-      "You can see this contact as part of the Lombakita team. The public will see it once the institution is verified.",
+      "You can see these contact details as part of the Lombakita team. The public will see them once the institution is verified.",
     contactSeenByMembers:
-      "Only members of the institution can see this contact. The public will see it once the institution is verified.",
+      "Only members of the institution can see these contact details. The public will see them once the institution is verified.",
     contactHiddenFromPublic:
-      "The contact is hidden from the public until the institution is verified.",
+      "The contact details are hidden from the public until the institution is verified.",
   },
 };

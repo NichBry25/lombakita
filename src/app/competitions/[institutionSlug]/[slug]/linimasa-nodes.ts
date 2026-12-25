@@ -21,9 +21,6 @@ export type LinimasaNode = {
   isLate: boolean;
 };
 
-// The names of the fixed dates, shared by the public page and the organizer's manage page.
-export const LINIMASA_LABELS = COMPETITION_TIMELINE_WORDS.id.nodes;
-
 type FixedDates = {
   registrationStartAt: string | null;
   registrationEndAt: string | null;

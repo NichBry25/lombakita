@@ -1511,11 +1511,27 @@ describe("the repost page in English", () => {
     expect(html).toContain('<h2 id="linimasa-heading" class="section-title">Timeline</h2>');
     expect(html).toContain("<dt>Competition details</dt><dd>Rincian uji.</dd>");
     expect(html).toContain(
-      "<dt>Info source</dt><dd>Info from Instagram @himpunanuji, taken on 1 December 2026</dd>",
+      "<dt>Info source</dt><dd>Info from Instagram @himpunanuji, retrieved on 1 December 2026</dd>",
     );
     expect(anchorTagsNamed(html, "Register with the organizer").length).toBeGreaterThan(0);
     expect(anchorTagsNamed(html, "This is my competition")).toHaveLength(1);
     expect(html).toContain('<h2 class="section-title">More from Himpunan Uji</h2>');
+    expect(html).toContain(
+      "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes. Always check the organizer&#x27;s official links.</p>",
+    );
+  });
+
+  it("names the basis of a fee before the date its price ends", async () => {
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      categories: [{ ...PAID_CATEGORY, feeBasis: "per_person" }],
+    });
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html.replaceAll("<!-- -->", "")).toContain(
+      `${formatRupiah(50000, "IDR", "en")} per person until <time dateTime="2099-01-31">31 January 2099</time>`,
+    );
   });
 
   it("says in English that a repost has no registration link", async () => {
@@ -1524,7 +1540,7 @@ describe("the repost page in English", () => {
     const html = await renderEnglishPage(SIGNED_IN);
 
     expect(html).toContain(
-      "No registration link is available. Look for how to register directly from the organizer.",
+      "No registration link is available. Ask the organizer directly how to register.",
     );
   });
 
@@ -1550,11 +1566,14 @@ describe("the repost page for a signed-out reader in English", () => {
     expect(anchorTagsNamed(html, "Sign in to register")).toHaveLength(1);
     expect(anchorTagsNamed(html, "Sign in to see")).toHaveLength(1);
     expect(html).toContain(
-      "the registration link, contacts, guidebook, and full details of this competition.",
+      "the registration link, contact details, guidebook and full details of this competition.",
     );
     expect(html).toContain('alt="Poster of Lomba Uji Cabang, blurred until you sign in"');
     expect(html).toContain('aria-hidden="true">Available after you sign in to Lombakita<');
     expect(html).toContain("<dt>Info source</dt>");
     expect(html).toContain('<h2 class="section-title">Similar competitions</h2>');
+    expect(html).toContain(
+      "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes.</p>",
+    );
   });
 });

@@ -1,3 +1,9 @@
+import {
+  COMPETITION_UNDER_REVIEW_BODY,
+  COMPETITION_UNDER_REVIEW_TITLE,
+  REGISTRATION_PAUSED_NOTE,
+} from "@/lib/competitions/competition-freeze-copy";
+import { COMPETITION_HOST_CANNOT_JOIN_MESSAGE } from "@/lib/errors/error-copy";
 import type { WordsByLanguage } from "../words";
 
 type CompetitionPageWords = {
@@ -13,7 +19,11 @@ type CompetitionPageWords = {
     next: string;
     name: (title: string, number: number) => string;
   };
+  underReviewTitle: string;
+  underReviewBody: string;
   underReviewHelpLink: string;
+  registrationPausedNote: string;
+  hostCannotJoin: string;
   cancelledHeading: string;
   cancelledFallbackReason: string;
   cancelledOnLead: string;
@@ -53,6 +63,8 @@ type CompetitionPageWords = {
   numberText: (value: number) => string;
   feeBasis: { per_person: string; per_team: string };
   feeUntil: string;
+  // Whether a fee line names its basis before or after the date its price ends.
+  feeBasisPlace: "before_the_date" | "after_the_date";
   currentPrice: string;
   registrationCloses: string;
   registrationClosed: string;
@@ -100,7 +112,11 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
       next: "Poster berikutnya",
       name: (title, number) => `Poster ${title} ${number}`,
     },
+    underReviewTitle: COMPETITION_UNDER_REVIEW_TITLE,
+    underReviewBody: COMPETITION_UNDER_REVIEW_BODY,
     underReviewHelpLink: "Apa yang terjadi selama pemeriksaan",
+    registrationPausedNote: REGISTRATION_PAUSED_NOTE,
+    hostCannotJoin: COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
     cancelledHeading: "Lomba dibatalkan",
     cancelledFallbackReason: "Lomba ini tidak akan dilaksanakan.",
     cancelledOnLead: "Dibatalkan pada",
@@ -139,6 +155,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     numberText: (value) => value.toLocaleString("id-ID"),
     feeBasis: { per_person: "per orang", per_team: "per tim" },
     feeUntil: " sampai ",
+    feeBasisPlace: "after_the_date",
     currentPrice: "Harga saat ini",
     registrationCloses: "Pendaftaran ditutup",
     registrationClosed: "Pendaftaran ditutup",
@@ -182,9 +199,15 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
       openTooltip: "View poster",
       previous: "Previous poster",
       next: "Next poster",
-      name: (title, number) => `Poster ${title} ${number}`,
+      name: (title, number) => `Poster ${number} of ${title}`,
     },
+    underReviewTitle: "Under review",
+    underReviewBody:
+      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
     underReviewHelpLink: "What happens during the check",
+    registrationPausedNote: "Registration has not reopened yet.",
+    hostCannotJoin:
+      "You are the owner or a staff member of this competition's organizer, so you cannot register for it.",
     cancelledHeading: "Competition canceled",
     cancelledFallbackReason: "This competition will not take place.",
     cancelledOnLead: "Canceled on",
@@ -224,6 +247,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     numberText: (value) => value.toLocaleString("en-GB"),
     feeBasis: { per_person: "per person", per_team: "per team" },
     feeUntil: " until ",
+    feeBasisPlace: "before_the_date",
     currentPrice: "Current price",
     registrationCloses: "Registration closes",
     registrationClosed: "Registration closed",
@@ -231,7 +255,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     resultsAnnouncement: "Results announcement",
     type: "Type",
     fee: "Fee",
-    firstPrize: "First place prize",
+    firstPrize: "First-place prize",
     topic: "Topic",
     description: "Description",
     certificate: "Certificate",
@@ -249,7 +273,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     signInLink: "Sign in",
     afterSignInToReview: " as a candidate to leave a review.",
     afterSignInToRegisterAndSave: " as a candidate to register for and save this competition.",
-    visitOrganizerProfile: "Visit the organizer's profile if you need certainty.",
+    visitOrganizerProfile: "Visit the organizer's profile if you need to confirm anything.",
     onlyCandidatesRegister: "Only candidate accounts can register.",
     registrationSummaryName: "Registration summary",
     report: "Report",

@@ -78,8 +78,8 @@ export function AboutInEnglish() {
         <section className="stack-md document-clause">
           <h2 className="section-title">Cancellation and refunds</h2>
           <p>
-            A registration fee that has been paid is not refunded at the participant&apos;s own
-            request. The full terms on the cancellation of a competition by its organizer and on
+            A registration fee that has been paid is not refunded just because the participant asks
+            for it. The full terms on the cancellation of a competition by its organizer and on
             refunds are in the <Link href="/syarat-ketentuan">Terms &amp; Conditions</Link>,
             sections 5 to 7.
           </p>

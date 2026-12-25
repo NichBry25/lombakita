@@ -62,7 +62,7 @@ export const PROFILE_WORDS: WordsByLanguage<ProfileWords> = {
   en: {
     editLinkName: "Edit profile",
     candidateVerifiedBadge: "Verified Candidate",
-    trustedRecruiterBadge: "Verified organizer",
+    trustedRecruiterBadge: "Verified Organizer",
     resumeLinkName: "Download resume",
     resumeLinkText: "Download",
     experienceHeading: "Experience",
@@ -77,7 +77,7 @@ export const PROFILE_WORDS: WordsByLanguage<ProfileWords> = {
       skills: "skills",
       socialLinks: "social links",
     },
-    emptyHint: (collectionName) => `No ${collectionName} yet. Add it through Edit profile.`,
+    emptyHint: (collectionName) => `No ${collectionName} yet. Add some in Edit profile.`,
     currentExperienceEnd: "Present",
     issueDateLead: "Issued",
     expiryDateLead: "Valid until",

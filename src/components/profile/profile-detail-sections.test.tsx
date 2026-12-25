@@ -132,7 +132,7 @@ describe("the profile sections in English", () => {
       "Skills",
       "Social links",
     ]);
-    expect(screen.getByText("No experience yet. Add it through Edit profile.")).toBeTruthy();
+    expect(screen.getByText("No experience yet. Add some in Edit profile.")).toBeTruthy();
   });
 
   it("writes the dates of a current experience and of a certification", () => {

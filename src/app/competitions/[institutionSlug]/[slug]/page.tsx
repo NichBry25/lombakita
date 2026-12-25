@@ -19,11 +19,6 @@ import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
-import {
-  COMPETITION_UNDER_REVIEW_BODY,
-  COMPETITION_UNDER_REVIEW_TITLE,
-  REGISTRATION_PAUSED_NOTE,
-} from "@/lib/competitions/competition-freeze-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -90,7 +85,6 @@ import { DetailActions } from "./detail-actions";
 import { CompetitionReviewForm } from "./competition-review-form";
 import { formatTeamSizeText } from "./team-size-utils";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
-import { COMPETITION_HOST_CANNOT_JOIN_MESSAGE } from "@/lib/errors/error-copy";
 
 // The fee and its currency are read TOGETHER. `fee_amount` is an integer count of the currency's
 // smallest unit (@/lib/finance/money), so the number alone does not say what it means. The same
@@ -818,8 +812,8 @@ export default async function CompetitionDetailPage({
       {competition.underReview ? (
         <div className="detail-alert-strip">
           <div className="content-shell">
-            <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-              <p>{COMPETITION_UNDER_REVIEW_BODY}</p>
+            <Feedback tone="warning" lead={words.underReviewTitle}>
+              <p>{words.underReviewBody}</p>
               <p>
                 <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
                   {words.underReviewHelpLink}
@@ -955,7 +949,7 @@ export default async function CompetitionDetailPage({
             />
             <div className="detail-primary-actions" id="register-actions">
               {isHostOfCompetition ? (
-                <p className="detail-rail-note">{COMPETITION_HOST_CANNOT_JOIN_MESSAGE}</p>
+                <p className="detail-rail-note">{words.hostCannotJoin}</p>
               ) : isStaffViewer ? null : (
                 <RegistrationButton
                   ctaState={competition.ctaState}
@@ -979,7 +973,7 @@ export default async function CompetitionDetailPage({
               ) : null}
             </div>
             {competition.registrationPaused && !competition.underReview ? (
-              <p className="detail-rail-note">{REGISTRATION_PAUSED_NOTE}</p>
+              <p className="detail-rail-note">{words.registrationPausedNote}</p>
             ) : null}
             {competition.phase === "results_overdue" ? (
               <p className="detail-rail-note" data-tone="danger">

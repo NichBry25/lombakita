@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui";
-import { COMPETITION_UNDER_REVIEW_TITLE } from "@/lib/competitions/competition-freeze-copy";
 import {
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseLabel,
@@ -23,7 +22,7 @@ function HeroPhasePill({
   if (underReview) {
     return (
       <span className="status-badge detail-hero-phase" data-status="overdue">
-        {COMPETITION_UNDER_REVIEW_TITLE}
+        {wordsIn(COMPETITION_PAGE_WORDS, language).underReviewTitle}
       </span>
     );
   }

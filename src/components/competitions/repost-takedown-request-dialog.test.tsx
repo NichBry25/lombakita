@@ -209,7 +209,9 @@ describe("the takedown dialog in English", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Request takedown" });
     expect(within(dialog).getByRole("radio", { name: "Take down the whole repost" })).toBeTruthy();
-    expect(within(dialog).getByRole("radio", { name: "Remove only my contact" })).toBeTruthy();
+    expect(
+      within(dialog).getByRole("radio", { name: "Remove only my contact details" }),
+    ).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Send request" })).toBeTruthy();
   });
 });
