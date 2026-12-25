@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, CheckboxField, Panel } from "@/components/ui";
 import {
   REPOST_FEE_STATE_OPTIONS,
@@ -262,7 +262,9 @@ export function RepostReadingPanel({
     onUse(picked, checkNotesOf(checks, picked.categories));
   };
 
-  useEffect(() => {
+  // A passive effect can still be waiting when Abaikan is pressed, and would then take the focus
+  // back from the button that closes the panel.
+  useLayoutEffect(() => {
     headingRef.current?.focus();
   }, []);
 
