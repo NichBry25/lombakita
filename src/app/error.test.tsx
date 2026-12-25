@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LanguageProvider } from "@/components/language/language-context";
 import ErrorPage from "./error";
 
 const refresh = vi.hoisted(() => vi.fn());
@@ -60,4 +61,19 @@ it("refreshes the server segment and resets the boundary once on Coba lagi", () 
 
   expect(reset).toHaveBeenCalledTimes(1);
   expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+describe("the error page in English", () => {
+  it("words its heading and its retry button in English", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(
+      <LanguageProvider language="en">
+        <ErrorPage error={new Error("english-sentinel")} reset={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("heading").textContent).toBe("Something went wrong");
+    expect(screen.getByRole("button", { name: "Try again" })).not.toBeNull();
+  });
 });

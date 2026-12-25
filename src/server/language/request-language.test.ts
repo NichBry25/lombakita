@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const cookieStore = vi.hoisted(() => ({ get: vi.fn() }));
 
+// The setup file answers Indonesian for every test. This file tests the real read.
+vi.unmock("./request-language");
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => cookieStore),
 }));

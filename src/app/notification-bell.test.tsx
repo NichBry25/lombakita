@@ -1,6 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "next-auth";
+import { LanguageProvider } from "@/components/language/language-context";
 import { NotificationBell } from "./notification-bell";
 
 vi.mock("@/components/ui", () => ({ Icon: () => null }));
@@ -87,6 +88,28 @@ describe("notification bell polling", () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the inbox name in English", () => {
+  it.each([
+    [0, "Inbox"],
+    [5, "Inbox, 5 unread"],
+  ])("names the bell with %s unread notices", async (unreadCount, expectedName) => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue({ status: 200, ok: true, json: async () => ({ unreadCount }) });
+    vi.stubGlobal("fetch", fetch);
+
+    const view = render(
+      <LanguageProvider language="en">
+        <NotificationBell />
+      </LanguageProvider>,
+    );
+    await act(async () => {});
+
+    expect(view.getByLabelText(expectedName)).toBeTruthy();
+    view.unmount();
   });
 });
 

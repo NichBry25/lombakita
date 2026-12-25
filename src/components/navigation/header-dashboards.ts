@@ -4,10 +4,8 @@ export type HeaderProfiles = {
 };
 
 type HeaderDashboardRow = {
-  key: string;
+  key: "candidate" | "recruiter" | "reposts";
   href: string;
-  menuLabel: string;
-  sheetLabel: string;
   // The profile the row's page needs and where an account without it signs up for it. Null for a
   // page every participant account may open.
   activation: { profile: keyof HeaderProfiles; href: string } | null;
@@ -19,22 +17,16 @@ export const HEADER_DASHBOARD_ROWS: readonly HeaderDashboardRow[] = [
   {
     key: "candidate",
     href: "/candidate-dashboard",
-    menuLabel: "Kandidat",
-    sheetLabel: "Dasbor Kandidat",
     activation: { profile: "candidate", href: "/auth/verify-role?as=candidate" },
   },
   {
     key: "recruiter",
     href: "/recruiter-dashboard",
-    menuLabel: "Penyelenggara",
-    sheetLabel: "Dasbor Penyelenggara",
     activation: { profile: "recruiter", href: "/auth/verify-role?as=recruiter" },
   },
   {
     key: "reposts",
     href: "/repost",
-    menuLabel: "Repost Saya",
-    sheetLabel: "Repost Saya",
     activation: null,
   },
 ];

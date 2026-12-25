@@ -23,7 +23,7 @@ import { COMPANY } from "@/config/company";
 // reading the module fails here even if the module itself stays correct.
 describe("SiteFooter", () => {
   it("renders the support email as a mailto link, once", () => {
-    const html = renderToStaticMarkup(<SiteFooter />);
+    const html = renderToStaticMarkup(<SiteFooter language="id" />);
 
     expect(html).toContain(`href="mailto:${COMPANY.supportEmail}"`);
     expect(html).toContain(`>${COMPANY.supportEmail}</a>`);
@@ -31,7 +31,7 @@ describe("SiteFooter", () => {
   });
 
   it("shows no company name, address, telephone number or registration number", () => {
-    const html = renderToStaticMarkup(<SiteFooter />);
+    const html = renderToStaticMarkup(<SiteFooter language="id" />);
 
     expect(html).not.toContain("tel:");
     expect(html).not.toMatch(/(?:\+62|\b0)8\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}/);
@@ -41,7 +41,7 @@ describe("SiteFooter", () => {
   });
 
   it("names its links in a heading and reads the grid down the first column, then the second", () => {
-    const html = renderToStaticMarkup(<SiteFooter />);
+    const html = renderToStaticMarkup(<SiteFooter language="id" />);
     const linkOrder = [
       'href="/tentang"',
       'href="/panduan"',
@@ -58,13 +58,30 @@ describe("SiteFooter", () => {
   });
 
   it("writes the browser note as one sentence without a dash", () => {
-    const html = renderToStaticMarkup(<SiteFooter />);
+    const html = renderToStaticMarkup(<SiteFooter language="id" />);
     const finePrint = html.match(/<p class="footer-fine-print">(.*?)<\/p>/)?.[1];
 
     expect(finePrint).toBe(
       "Tampilan terbaik di Chrome 117+, Edge 117+, Firefox 121+, dan Safari 17.5+. Versi yang lebih lama tetap bisa dipakai, hanya sebagian detail tampilan yang berbeda.",
     );
     expect(finePrint).not.toContain("—");
+  });
+});
+
+describe("the footer in English", () => {
+  it("names its heading, its five links and the browsers in English", () => {
+    const html = renderToStaticMarkup(<SiteFooter language="en" />);
+    const linkTextOf = (path: string) =>
+      html.match(new RegExp(`<a href="${path}"[^>]*>([^<]*)`))?.[1];
+    const finePrint = html.match(/<p class="footer-fine-print">([^<]*)<\/p>/)?.[1];
+
+    expect(html).toContain('<h2 id="footer-info-heading">Information</h2>');
+    expect(linkTextOf("/tentang")).toBe("About");
+    expect(linkTextOf("/panduan")).toBe("Guide");
+    expect(linkTextOf("/kontak")).toBe("Contact");
+    expect(linkTextOf("/syarat-ketentuan")).toBe("Terms &amp; Conditions");
+    expect(linkTextOf("/kebijakan-privasi")).toBe("Privacy Policy");
+    expect(finePrint).toMatch(/^Best viewed in Chrome.*only some visual details differ\.$/);
   });
 });
 
@@ -86,7 +103,7 @@ describe("SiteFooter waiting signal", () => {
   it("shows a spinner in an information link while its page loads", () => {
     linkStatus.pending = true;
 
-    const html = renderToStaticMarkup(<SiteFooter />);
+    const html = renderToStaticMarkup(<SiteFooter language="id" />);
 
     for (const path of informationPaths) {
       expect(insideOfLink(html, path), path).toContain('class="spinner"');
@@ -94,7 +111,7 @@ describe("SiteFooter waiting signal", () => {
   });
 
   it("shows no spinner in a link that is not loading", () => {
-    const html = renderToStaticMarkup(<SiteFooter />);
+    const html = renderToStaticMarkup(<SiteFooter language="id" />);
 
     expect(html).not.toContain("spinner");
   });

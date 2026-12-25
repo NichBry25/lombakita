@@ -28,6 +28,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import HomePage from "@/app/(home)/page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const countOccurrences = (html: string, fragment: string) => html.split(fragment).length - 1;
 
@@ -209,5 +210,20 @@ describe("HomePage", () => {
       "home.featured-competitions.load-failed",
       expect.objectContaining({ error: "db unavailable" }),
     );
+  });
+});
+
+describe("the home page in English", () => {
+  it("words its heading and its organiser button in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mockListFeaturedCompetitions.mockResolvedValue([]);
+
+    const html = renderToStaticMarkup(await HomePage());
+
+    const textOf = (markup: string | undefined) => markup?.replace(/<[^>]*>/g, "");
+    const heading = html.match(/<h1>[\s\S]*?<\/h1>/)?.[0];
+    const addLink = html.match(/<a\b[^>]*href="\/tambah-lomba"[^>]*>[\s\S]*?<\/a>/)?.[0];
+    expect(textOf(heading)).toBe("Find competitions, check deadlines, and register in one place");
+    expect(textOf(addLink)).toBe("Add a competition");
   });
 });
