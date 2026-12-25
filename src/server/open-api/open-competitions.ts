@@ -1,0 +1,399 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/open-api/open-competitions");
+
+import { absoluteSiteUrl } from "@/config/site-url";
+import {
+  deriveCompetitionPhase,
+  type CompetitionPhase,
+} from "@/lib/competitions/competition-phase";
+import {
+  getPublicCompetitionDetail,
+  listPublicCompetitions,
+  type PublicCompetitionDetail,
+  type PublicCompetitionItem,
+  type PublicListingFilters,
+  type RegistrationCTAState,
+} from "@/server/competitions/competition-public-service";
+import type {
+  CompetitionAudience,
+  CompetitionLocation,
+  CompetitionMode,
+  CompetitionTopic,
+} from "@/server/db/schema";
+import {
+  getPublicRepostTeaser,
+  type PublicRepostTeaser,
+  type RepostCategoryView,
+  type RepostTeaserCategoryView,
+} from "@/server/reposts/repost-public-read";
+
+// The answers of /api/open/v1 are a stable contract. Every object here is built field by field, so
+// a field added to an internal read does not reach a caller by itself.
+
+export type OpenPriceState = "free" | "stated" | "not_stated";
+
+export type OpenCompetitionPrice = {
+  state: OpenPriceState;
+  // Null means not stated and never free.
+  lowestAmount: number | null;
+  currency: "IDR";
+  samePriceInEveryCabang: boolean;
+};
+
+export type OpenCabangPrice = {
+  state: OpenPriceState;
+  basis: "per_person" | "per_team" | null;
+  amountToday: number | null;
+  currency: "IDR";
+};
+
+export type OpenFeeWave = { amount: number; endsOn: string | null; isCurrent: boolean };
+
+export type OpenPrize = {
+  rankLabel: string | null;
+  title: string;
+  description: string | null;
+  cashAmount: string | null;
+  isCertificate: boolean;
+};
+
+export type OpenRound = {
+  title: string;
+  description: string | null;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  platformLabel: string | null;
+};
+
+export type OpenOrganizer = {
+  slug: string;
+  about: string | null;
+  websiteUrl: string | null;
+  socialLinks: { platform: string; url: string }[];
+};
+
+type OpenCabangFields = {
+  title: string;
+  registrationEndAt: Date | null;
+  registrationEndHasTime: boolean | null;
+  audience: CompetitionAudience[] | null;
+  mode: CompetitionMode | null;
+  prizeTotalAmount: number | null;
+  topics: CompetitionTopic[];
+};
+
+export type OpenRepostCabang = OpenCabangFields & { price: OpenCabangPrice };
+
+export type OpenHostedCabang = OpenCabangFields & {
+  price: OpenCabangPrice & { waves: OpenFeeWave[] };
+  submissionDeadlineAt: Date | null;
+  submissionDeadlineHasTime: boolean | null;
+  minTeamSize: number | null;
+  maxTeamSize: number | null;
+  prizeFirstAmount: number | null;
+  prizes: OpenPrize[];
+  description: string | null;
+  minimumParticipantEntries: number | null;
+  resultAnnouncementAt: Date | null;
+  cancelledAt: Date | null;
+};
+
+// What a caller with no account reads of a description: a repost's waits behind sign in.
+type OpenDescriptionByChannel =
+  | { channel: "hosted"; description: string | null; descriptionNeedsSignIn: false }
+  | { channel: "repost"; description: null; descriptionNeedsSignIn: true };
+
+type OpenSharedFields = {
+  url: string;
+  institutionSlug: string;
+  slug: string;
+  title: string;
+  organizerName: string;
+  location: CompetitionLocation | null;
+  registrationStartAt: Date | null;
+  registrationEndAt: Date | null;
+  eventStartAt: Date | null;
+  eventEndAt: Date | null;
+  phase: CompetitionPhase;
+  cancelledAt: Date | null;
+};
+
+type OpenSearchFields = OpenSharedFields & {
+  cabangCount: number;
+  mode: CompetitionMode | null;
+  primaryTopic: CompetitionTopic | null;
+  price: OpenCompetitionPrice;
+};
+
+export type OpenSearchItem = OpenSearchFields & OpenDescriptionByChannel;
+
+export type OpenSearchResult = {
+  data: OpenSearchItem[];
+  // total is approximate, because the search engine estimates it.
+  meta: { total: number; page: number; limit: number; totalPages: number };
+};
+
+type OpenReadFields = OpenSharedFields & { city: string | null; price: OpenCompetitionPrice };
+
+export type OpenRepostCompetition = OpenReadFields & {
+  channel: "repost";
+  description: null;
+  descriptionNeedsSignIn: true;
+  cabang: OpenRepostCabang[];
+};
+
+export type OpenHostedCompetition = OpenReadFields & {
+  channel: "hosted";
+  description: string | null;
+  descriptionNeedsSignIn: false;
+  cabang: OpenHostedCabang[];
+  resultAnnouncementAt: Date | null;
+  guidebookUrl: string | null;
+  eligibilityNote: string | null;
+  registrationState: RegistrationCTAState;
+  underReview: boolean;
+  registrationPaused: boolean;
+  organizer: OpenOrganizer;
+  rounds: OpenRound[];
+};
+
+export type OpenCompetition = OpenRepostCompetition | OpenHostedCompetition;
+
+const competitionPageUrl = (institutionSlug: string, slug: string): string =>
+  absoluteSiteUrl(`/competitions/${institutionSlug}/${slug}`);
+
+const toPriceState = (
+  lowestAmount: number | null,
+  samePriceInEveryCabang: boolean,
+): OpenPriceState => {
+  if (lowestAmount === null) return "not_stated";
+  if (lowestAmount === 0 && samePriceInEveryCabang) return "free";
+  return "stated";
+};
+
+const toCompetitionPrice = (
+  lowestAmount: number | null,
+  everyCabangStatesPrice: boolean,
+  statedPricesAllEqual: boolean,
+): OpenCompetitionPrice => {
+  const samePriceInEveryCabang = everyCabangStatesPrice && statedPricesAllEqual;
+  return {
+    state: toPriceState(lowestAmount, samePriceInEveryCabang),
+    lowestAmount,
+    currency: "IDR",
+    samePriceInEveryCabang,
+  };
+};
+
+const toSearchItem = (item: PublicCompetitionItem): OpenSearchItem => {
+  const phase = deriveCompetitionPhase({
+    cancelledAt: item.cancelledAt,
+    registrationStartAt: item.registrationStartAt,
+    registrationEndAt: item.registrationEndAt,
+    eventStartAt: item.eventStartAt,
+    eventEndAt: item.eventEndAt,
+    resultAnnouncementAt: item.resultAnnouncementAt,
+    hasPublishedResult: item.hasPublishedResult,
+  });
+  const description: OpenDescriptionByChannel =
+    item.channel === "hosted"
+      ? { channel: "hosted", description: item.description || null, descriptionNeedsSignIn: false }
+      : { channel: "repost", description: null, descriptionNeedsSignIn: true };
+  return {
+    url: competitionPageUrl(item.institutionSlug, item.slug),
+    institutionSlug: item.institutionSlug,
+    slug: item.slug,
+    title: item.title,
+    organizerName: item.institutionName,
+    location: item.location,
+    registrationStartAt: item.registrationStartAt,
+    registrationEndAt: item.registrationEndAt,
+    eventStartAt: item.eventStartAt,
+    eventEndAt: item.eventEndAt,
+    phase,
+    cancelledAt: item.cancelledAt,
+    cabangCount: item.categoryCount,
+    mode: item.mode,
+    primaryTopic: item.primaryTopic,
+    price: toCompetitionPrice(
+      item.repostLowestPriceToday,
+      item.repostEveryCabangStatesPrice,
+      item.repostStatedPricesAllEqual,
+    ),
+    ...description,
+  };
+};
+
+const toCabangPrice = (
+  cabang: Pick<RepostCategoryView, "feeState" | "feeBasis" | "todayPrice">,
+): OpenCabangPrice => ({
+  state: cabang.feeState ?? "not_stated",
+  basis: cabang.feeBasis,
+  amountToday: cabang.todayPrice,
+  currency: "IDR",
+});
+
+const toRepostCabang = (cabang: RepostTeaserCategoryView): OpenRepostCabang => ({
+  title: cabang.title,
+  registrationEndAt: cabang.registrationEndAt,
+  registrationEndHasTime: cabang.registrationEndHasTime,
+  audience: cabang.audience,
+  mode: cabang.mode,
+  price: toCabangPrice(cabang),
+  prizeTotalAmount: cabang.prizeTotalAmount,
+  topics: cabang.topics,
+});
+
+const toHostedCabang = (cabang: RepostCategoryView): OpenHostedCabang => {
+  const price = toCabangPrice(cabang);
+  const waves = cabang.feeWaves.map((wave) => ({
+    amount: wave.amount,
+    endsOn: wave.endsOn,
+    isCurrent: wave.isCurrent,
+  }));
+  const prizes = cabang.prizes.map((prize) => ({
+    rankLabel: prize.rankLabel,
+    title: prize.title,
+    description: prize.description,
+    cashAmount: prize.cashAmount,
+    isCertificate: prize.isCertificate,
+  }));
+  return {
+    title: cabang.title,
+    registrationEndAt: cabang.registrationEndAt,
+    registrationEndHasTime: cabang.registrationEndHasTime,
+    audience: cabang.audience,
+    mode: cabang.mode,
+    price: {
+      state: price.state,
+      basis: price.basis,
+      amountToday: price.amountToday,
+      currency: price.currency,
+      waves,
+    },
+    prizeTotalAmount: cabang.prizeTotalAmount,
+    topics: cabang.topics,
+    submissionDeadlineAt: cabang.submissionDeadlineAt,
+    submissionDeadlineHasTime: cabang.submissionDeadlineHasTime,
+    minTeamSize: cabang.minTeamSize,
+    maxTeamSize: cabang.maxTeamSize,
+    prizeFirstAmount: cabang.prizeFirstAmount,
+    prizes,
+    description: cabang.description,
+    minimumParticipantEntries: cabang.minimumParticipantEntries,
+    resultAnnouncementAt: cabang.resultAnnouncementAt,
+    cancelledAt: cabang.cancelledAt,
+  };
+};
+
+const toDetailPrice = (detail: PublicCompetitionDetail): OpenCompetitionPrice => {
+  const facts = detail.cabangFeeFacts;
+  if (facts === null) return toCompetitionPrice(null, false, false);
+  return toCompetitionPrice(
+    facts.lowestPriceToday,
+    facts.everyCabangStatesPrice,
+    facts.statedPricesAllEqual,
+  );
+};
+
+const toRepostCompetition = (
+  detail: PublicCompetitionDetail,
+  teaser: PublicRepostTeaser,
+): OpenRepostCompetition => ({
+  url: competitionPageUrl(detail.organizer.slug, detail.slug),
+  institutionSlug: detail.organizer.slug,
+  slug: detail.slug,
+  channel: "repost",
+  title: detail.title,
+  organizerName: teaser.organizerLine,
+  location: detail.location,
+  city: teaser.locationCity,
+  registrationStartAt: detail.registrationStartAt,
+  registrationEndAt: detail.registrationEndAt,
+  eventStartAt: detail.eventStartAt,
+  eventEndAt: detail.eventEndAt,
+  phase: detail.phase,
+  cancelledAt: detail.cancelledAt,
+  price: toDetailPrice(detail),
+  description: null,
+  descriptionNeedsSignIn: true,
+  cabang: teaser.categories.map(toRepostCabang),
+});
+
+const toHostedCompetition = (detail: PublicCompetitionDetail): OpenHostedCompetition => {
+  const rounds = detail.rounds.map((round) => ({
+    title: round.title,
+    description: round.description,
+    startsAt: round.startsAt,
+    endsAt: round.endsAt,
+    platformLabel: round.platformLabel,
+  }));
+  const socialLinks = detail.organizer.socialLinks.map((link) => ({
+    platform: link.platform,
+    url: link.url,
+  }));
+  return {
+    url: competitionPageUrl(detail.organizer.slug, detail.slug),
+    institutionSlug: detail.organizer.slug,
+    slug: detail.slug,
+    channel: "hosted",
+    title: detail.title,
+    organizerName: detail.organizer.name,
+    location: detail.location,
+    city: detail.locationCity,
+    registrationStartAt: detail.registrationStartAt,
+    registrationEndAt: detail.registrationEndAt,
+    eventStartAt: detail.eventStartAt,
+    eventEndAt: detail.eventEndAt,
+    phase: detail.phase,
+    cancelledAt: detail.cancelledAt,
+    price: toDetailPrice(detail),
+    description: detail.description || null,
+    descriptionNeedsSignIn: false,
+    cabang: detail.cabang.map(toHostedCabang),
+    resultAnnouncementAt: detail.resultAnnouncementAt,
+    guidebookUrl: detail.guidebookUrl,
+    eligibilityNote: detail.eligibilityNote,
+    registrationState: detail.ctaState,
+    underReview: detail.underReview,
+    registrationPaused: detail.registrationPaused,
+    organizer: {
+      slug: detail.organizer.slug,
+      about: detail.organizer.about,
+      websiteUrl: detail.organizer.websiteUrl,
+      socialLinks,
+    },
+    rounds,
+  };
+};
+
+export async function searchOpenCompetitions(
+  filters: PublicListingFilters,
+): Promise<OpenSearchResult> {
+  const result = await listPublicCompetitions(filters);
+  return {
+    data: result.data.map(toSearchItem),
+    meta: {
+      total: result.meta.total,
+      page: result.meta.page,
+      limit: result.meta.limit,
+      totalPages: result.meta.totalPages,
+    },
+  };
+}
+
+/** Null when no publicly visible competition is at these slugs. */
+export async function readOpenCompetition(
+  institutionSlug: string,
+  slug: string,
+): Promise<OpenCompetition | null> {
+  const detail = await getPublicCompetitionDetail(institutionSlug, slug);
+  if (!detail) return null;
+  if (detail.channel === "hosted") return toHostedCompetition(detail);
+
+  // Never getPublicRepostDetail: it holds what waits behind sign in.
+  const teaser = await getPublicRepostTeaser(detail.id);
+  if (!teaser) return null;
+  return toRepostCompetition(detail, teaser);
+}
