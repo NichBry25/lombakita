@@ -9,6 +9,8 @@ import { logger } from "@/lib/logger";
 
 const MAX_PDF_PAGES = 10;
 const PDF_READ_TIMEOUT_MS = 30_000;
+// Unpacking holds the server, and a crafted .docx within the size limits can take a minute of it.
+const DOCX_READ_TIMEOUT_MS = 1_000;
 const MAX_DOCUMENT_XML_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARACTERS = 100_000;
 const MIN_NON_SPACE_CHARACTERS = 40;
@@ -165,6 +167,7 @@ const unpackWithinLimit = (file: UnzipFile): UnpackedEntry => {
 // small pieces, which bounds what is unpacked before the size limit is checked again. Only a whole
 // document within the limit is returned, and anything else gives null or throws.
 const readDocxDocumentXml = (bytes: Uint8Array): string | null => {
+  const deadline = Date.now() + DOCX_READ_TIMEOUT_MS;
   let documentEntry: UnpackedEntry | undefined;
   let entriesMet = 0;
   const unzip = new Unzip((file) => {
@@ -178,6 +181,10 @@ const readDocxDocumentXml = (bytes: Uint8Array): string | null => {
 
   const isSettled = () => documentEntry?.isEnded || documentEntry?.isTooLarge;
   for (let start = 0; start < bytes.length && !isSettled(); start += ZIP_PIECE_BYTES) {
+    if (Date.now() >= deadline) {
+      logger.warn("document.text-extraction.timed_out", {});
+      return null;
+    }
     const end = start + ZIP_PIECE_BYTES;
     unzip.push(bytes.subarray(start, end), end >= bytes.length);
   }

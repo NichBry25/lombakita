@@ -3,12 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strToU8, Zip, ZipDeflate, zipSync, type UnzipFile } from "fflate";
 
-const { inflatedEntries, unpacked } = vi.hoisted(() => ({
+const { inflatedEntries, unpacked, zipReader } = vi.hoisted(() => ({
   inflatedEntries: [] as string[],
   unpacked: { bytes: 0 },
+  zipReader: { afterPiece: () => {} },
 }));
 
-// Wraps the zip reader so each test can see which entries were started and how many bytes came out.
+// Wraps the zip reader so each test can see which entries were started and how many bytes came out,
+// and can act after a piece is handed to it.
 vi.mock("fflate", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fflate")>();
 
@@ -32,6 +34,11 @@ vi.mock("fflate", async (importOriginal) => {
         onFile?.(file);
       });
     }
+
+    push(chunk: Uint8Array, final?: boolean) {
+      super.push(chunk, final);
+      zipReader.afterPiece();
+    }
   }
 
   return { ...actual, Unzip: RecordingUnzip };
@@ -51,6 +58,7 @@ import { MAX_GROWTH_FOR_DOUBLE_TEXT, measureShortestReadsMs } from "@/test/growt
 beforeEach(() => {
   inflatedEntries.length = 0;
   unpacked.bytes = 0;
+  zipReader.afterPiece = () => {};
 });
 
 afterEach(() => {
@@ -483,6 +491,110 @@ describe("the .docx zip reader", () => {
     },
     TIMING_TEST_TIMEOUT_MS,
   );
+});
+
+// Eight empty DEFLATE blocks, each with its own Huffman tables as deep as DEFLATE allows, so that
+// the zip reader builds two large tables for every block and gets no output from it.
+const emptyDynamicBlocks = (): Uint8Array => {
+  const bits: number[] = [];
+  const writeNumber = (value: number, count: number) => {
+    for (let index = 0; index < count; index++) bits.push((value >> index) & 1);
+  };
+  const writeCode = (code: string) => bits.push(...Array.from(code, Number));
+
+  const codeLengthOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+  const codeLengthBits: Record<number, number> = { 18: 1, 1: 2, 15: 2 };
+  for (let block = 0; block < 8; block++) {
+    writeNumber(0, 1);
+    writeNumber(2, 2);
+    writeNumber(0, 5);
+    writeNumber(1, 5);
+    writeNumber(15, 4);
+    for (const symbol of codeLengthOrder) writeNumber(codeLengthBits[symbol] ?? 0, 3);
+    // Literal lengths: byte 0 has 15 bits, 255 symbols have none, the block end has 1 bit.
+    writeCode("11");
+    writeCode("0");
+    writeNumber(138 - 11, 7);
+    writeCode("0");
+    writeNumber(117 - 11, 7);
+    writeCode("10");
+    // Distance lengths: 1 bit and 15 bits.
+    writeCode("10");
+    writeCode("11");
+    // The block end.
+    writeCode("0");
+  }
+
+  const bytes = new Uint8Array(bits.length / 8);
+  bits.forEach((bit, index) => (bytes[index >> 3] |= bit << (index & 7)));
+  return bytes;
+};
+
+// The last block of a DEFLATE stream, holding `content` as it is.
+const lastStoredBlock = (content: Uint8Array): Uint8Array => {
+  const block = new Uint8Array(5 + content.length);
+  const view = new DataView(block.buffer);
+  view.setUint8(0, 1);
+  view.setUint16(1, content.length, true);
+  view.setUint16(3, ~content.length & 0xffff, true);
+  block.set(content, 5);
+  return block;
+};
+
+// A .docx whose document entry is `compressedBytes` of empty blocks and then `xml`.
+const buildDocxInEmptyBlocks = (xml: string, compressedBytes: number): Uint8Array => {
+  const content = strToU8(xml);
+  const lastBlock = lastStoredBlock(content);
+  const unit = emptyDynamicBlocks();
+  const units = Math.floor((compressedBytes - lastBlock.length) / unit.length);
+  const data = Buffer.concat([...Array<Uint8Array>(units).fill(unit), lastBlock]);
+
+  const name = strToU8("word/document.xml");
+  const header = new Uint8Array(30 + name.length);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(8, 8, true);
+  view.setUint32(18, data.length, true);
+  view.setUint32(22, content.length, true);
+  view.setUint16(26, name.length, true);
+  header.set(name, 30);
+  return new Uint8Array(Buffer.concat([header, data]));
+};
+
+describe("extractDocumentText time limit on a .docx", () => {
+  const paragraphs = variedParagraphs(2000);
+  const docx = zipSync(normalDocxEntries(documentXml(paragraphs)));
+
+  const jumpClockAfterFirstPiece = (jumpMs: number): void => {
+    vi.useFakeTimers();
+    const startedAt = Date.now();
+    // A fixed time, so the clock jumps once however often the zip reader is handed bytes.
+    zipReader.afterPiece = () => vi.setSystemTime(startedAt + jumpMs);
+  };
+
+  it(
+    "gives no text for 2 MB of empty blocks before the text of the document",
+    async () => {
+      const crafted = buildDocxInEmptyBlocks(documentXml([LONG_LINE]), 2 * 1024 * 1024);
+
+      expect(await extractDocumentText(crafted)).toBe("");
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+
+  it("gives no text when 1,000 milliseconds pass with pieces still to read", async () => {
+    expect(docx.length).toBeGreaterThan(2 * 16 * 1024);
+    jumpClockAfterFirstPiece(1_000);
+
+    expect(await extractDocumentText(docx)).toBe("");
+  });
+
+  it("gives the text when 999 milliseconds pass with pieces still to read", async () => {
+    expect(docx.length).toBeGreaterThan(2 * 16 * 1024);
+    jumpClockAfterFirstPiece(999);
+
+    expect(await extractDocumentText(docx)).toBe(paragraphs.join("\n"));
+  });
 });
 
 describe("the CV reader on a crafted document", () => {
