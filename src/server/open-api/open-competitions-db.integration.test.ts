@@ -222,11 +222,15 @@ const institutionSlugOf = async (tx: Database, competitionId: string): Promise<s
 
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
 
-type Reply = { status: number; body: Record<string, any> };
+type Reply = {
+  status: number;
+  body: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+};
 
 const reply = async (response: Response): Promise<Reply> => {
   for (const task of routeState.scheduled.splice(0)) await task();
-  return { status: response.status, body: (await response.json()) as Record<string, any> };
+  const body = (await response.json()) as Reply["body"];
+  return { status: response.status, body };
 };
 
 const jsonRequest = (method: string, body?: unknown): Request =>
@@ -822,6 +826,9 @@ describeDb("the open search and single read of a repost", () => {
 
       const house = await openReadOf(tx, houseId);
       const moved = await openReadOf(tx, movedId);
+      const houseWorkspace = await houseWorkspaceOf(tx);
+      expect(house.body.institutionSlug).toBe(houseWorkspace.slug);
+      expect(moved.body.institutionSlug).not.toBe(houseWorkspace.slug);
 
       for (const answer of [house, moved]) {
         expect(answer.status).toBe(200);
