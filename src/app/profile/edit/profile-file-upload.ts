@@ -1,4 +1,6 @@
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import type { UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import {
   isLegacyWordDocument,
@@ -55,14 +57,15 @@ const localValidationError = (kind: ProfileFileKind, file: File): string | null 
   return null;
 };
 
-// The three-step upload: (1) request a presigned PUT URL, (2) upload the bytes straight to R2 with
-// a plain fetch (NO session header — it is a cross-origin signed request), (3) record the key +
+// The three-step upload: (1) request a presigned PUT URL, (2) upload the bytes straight to R2 (NO
+// session header, it is a cross-origin signed request), (3) record the key +
 // metadata on our own API. `uploadUrlPath` and `recordPath` are relative to /api/v1/users/me/profile.
 export async function uploadProfileFile(
   expectedUserId: string,
   kind: ProfileFileKind,
   paths: { uploadUrlPath: string; recordPath: string },
   file: File,
+  progress: UploadProgress,
 ): Promise<UploadOutcome> {
   const localError = localValidationError(kind, file);
   if (localError) return { ok: false, message: localError };
@@ -82,10 +85,11 @@ export async function uploadProfileFile(
   const fileKey = urlData.fileKey as string | undefined;
   if (!uploadUrl || !fileKey) return { ok: false, message: "Respons unggahan tidak valid." };
 
-  const putRes = await fetch(uploadUrl, {
-    method: "PUT",
-    headers: { "Content-Type": file.type },
-    body: file,
+  const putRes = await sendFileToStorage({
+    uploadUrl,
+    contentType: file.type,
+    file,
+    progress,
   }).catch(() => null);
   if (!putRes || !putRes.ok) {
     return { ok: false, message: "Gagal mengunggah berkas ke penyimpanan." };

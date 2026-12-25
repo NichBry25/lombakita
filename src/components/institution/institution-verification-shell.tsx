@@ -21,6 +21,7 @@ import {
   Table,
   type TableColumn,
   type TableRowData,
+  UploadProgressBar,
 } from "@/components/ui";
 import {
   DOCUMENT_TYPE_LABELS,
@@ -38,6 +39,8 @@ import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 type SubmissionItem = {
@@ -480,12 +483,14 @@ const DocumentsCard = ({
   docFields,
   onFileChange,
   action,
+  progress,
 }: {
   institutionType: InstitutionType;
   isPersonal: boolean;
   docFields: DocField[];
   onFileChange: (index: number, file: File | null) => void;
   action: PathCardAction;
+  progress: UploadProgress;
 }) => (
   <section className="page-card verification-card">
     <div className="page-card-head">
@@ -553,6 +558,7 @@ const DocumentsCard = ({
             Kirim
           </Button>
         </div>
+        <UploadProgressBar progress={progress} />
       </>
     )}
   </section>
@@ -585,6 +591,7 @@ export const InstitutionVerificationShell = ({
   const [docFields, setDocFields] = useState<DocField[]>([]);
   const [instagramUrl, setInstagramUrl] = useState("");
   const [pendingPath, setPendingPath] = useState<PendingPath | null>(null);
+  const documentProgress = useUploadProgress();
 
   const isPersonal = institutionType === "personal";
 
@@ -724,10 +731,11 @@ export const InstitutionVerificationShell = ({
     const field = docFields.find((f) => f.documentType === uploadTarget.documentType);
     if (!field?.file) return true;
     try {
-      const uploadRes = await fetch(uploadTarget.uploadUrl, {
-        method: "PUT",
-        body: field.file,
-        headers: { "Content-Type": verificationContentTypeOf(field.file) },
+      const uploadRes = await sendFileToStorage({
+        uploadUrl: uploadTarget.uploadUrl,
+        contentType: verificationContentTypeOf(field.file),
+        file: field.file,
+        progress: documentProgress,
       });
       return uploadRes.ok;
     } catch {
@@ -783,16 +791,21 @@ export const InstitutionVerificationShell = ({
       contentType: verificationContentTypeOf(f.file!),
     }));
 
-    await runPathRequest(
-      "documents",
-      () =>
-        sessionFetch(expectedUserId, submitUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ documents }),
-        }),
-      reportDocumentsAccepted,
-    );
+    documentProgress.begin(docFields.map((f) => f.file!));
+    try {
+      await runPathRequest(
+        "documents",
+        () =>
+          sessionFetch(expectedUserId, submitUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ documents }),
+          }),
+        reportDocumentsAccepted,
+      );
+    } finally {
+      documentProgress.end();
+    }
   };
 
   const changeDocumentFile = (index: number, file: File | null) => {
@@ -913,6 +926,7 @@ export const InstitutionVerificationShell = ({
             docFields={docFields}
             onFileChange={changeDocumentFile}
             action={cardAction("documents", () => void sendDocuments())}
+            progress={documentProgress}
           />
         </>
       )}

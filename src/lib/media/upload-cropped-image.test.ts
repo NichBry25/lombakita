@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
 import { deleteUploadedImage, uploadCroppedImage } from "./upload-cropped-image";
+import { createUploadProgress } from "./upload-progress";
 
 const fetchMock = vi.fn();
 
@@ -13,6 +15,7 @@ const jsonResponse = (status: number, body: unknown) =>
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
+  answerStorageUploadsWithFetch();
 });
 
 afterEach(() => {
@@ -33,7 +36,13 @@ it("asks for the presigned address at the upload-url path under the base path", 
     .mockResolvedValueOnce(new Response(null, { status: 200 }))
     .mockResolvedValueOnce(jsonResponse(200, {}));
 
-  await uploadCroppedImage("user-42", "/api/v1/institutions/academy/profile/logo", rules, file);
+  await uploadCroppedImage(
+    "user-42",
+    "/api/v1/institutions/academy/profile/logo",
+    rules,
+    file,
+    createUploadProgress(),
+  );
 
   expect(fetchMock).toHaveBeenNthCalledWith(
     1,

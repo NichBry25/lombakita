@@ -5,9 +5,10 @@
 // UIPrimitivesProvider so the toast is the real one.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { stubStorageUploads } from "@/test/fake-storage-upload";
 import { SubmissionShell } from "./submission-shell";
 
 afterEach(() => {
@@ -265,5 +266,49 @@ describe("the participant's own file", () => {
     );
     const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string];
     expect(calledUrl).toBe("/api/v1/competitions/comp-1/registrations/reg-1/submission/file");
+  });
+});
+
+describe("the progress of sending a karya", () => {
+  const startSending = async () => {
+    const jsonAnswer = (body: unknown) => new Response(JSON.stringify(body));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/upload-url")
+          ? jsonAnswer({
+              uploadUrl: "https://storage.example.test/put",
+              fileKey: "entry-key-2",
+              contentType: "application/pdf",
+            })
+          : jsonAnswer({
+              submission: { fileName: "karya-baru.pdf", fileKey: "entry-key-2", version: 2 },
+            }),
+      ),
+    );
+    const uploads = stubStorageUploads();
+    const { container } = renderShell();
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["%PDF-1.4"], "karya-baru.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    const send = screen.getByRole("button", { name: "Kirim" });
+    fireEvent.click(send);
+    await vi.waitFor(() => expect(uploads).toHaveLength(1));
+    return { upload: uploads[0]!, send };
+  };
+
+  it.each([
+    [200, "Berkas terunggah."],
+    [403, "Unggahan ke penyimpanan gagal. Coba lagi."],
+  ])("shows one bar until the upload answered %i is over", async (status, sentence) => {
+    const { upload, send } = await startSending();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(send.getAttribute("aria-busy")).toBe("true");
+
+    act(() => upload.answer(status));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

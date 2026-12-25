@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import {
@@ -9,6 +9,7 @@ import {
   type ClaimFormOpenClaim,
   type ClaimFormTarget,
 } from "@/components/reposts/repost-claim-form";
+import { answerStorageUploadsWithFetch, stubStorageUploads } from "@/test/fake-storage-upload";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/klaim/competition-1",
@@ -19,6 +20,7 @@ const fetchMock = vi.fn();
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
+  answerStorageUploadsWithFetch();
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -337,5 +339,60 @@ describe("the document upload", () => {
 
     const upload = screen.getByRole("button", { name: "Unggah dokumen" });
     expect((upload as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("the progress of the document upload", () => {
+  const startSendingTwoDocuments = async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/document-upload-url")
+        ? jsonResponse(201, { uploadUrl: "https://r2.test/put?signed=1", fileKey: "doc-1" })
+        : jsonResponse(201, { documentCount: 1 }),
+    );
+    const uploads = stubStorageUploads();
+    const { container } = renderForm({
+      openClaim: { id: "claim-9", status: "pending", documentCount: 0 },
+    });
+    const files = [30, 70].map(
+      (byteLength) =>
+        new File([new Uint8Array(byteLength)], `bukti-${byteLength}.pdf`, {
+          type: "application/pdf",
+        }),
+    );
+    const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
+    fireEvent.change(input, { target: { files } });
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    return uploads;
+  };
+
+  const uploadButton = () => screen.getByRole("button", { name: "Unggah dokumen" });
+
+  const percentShown = () => screen.getByRole("progressbar").getAttribute("aria-valuenow");
+
+  it("shows one bar over the bytes of all the chosen documents until the last is sent", async () => {
+    const uploads = await startSendingTwoDocuments();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(uploadButton().getAttribute("aria-busy")).toBe("true");
+
+    act(() => uploads[0]!.sendBytes(30));
+    expect(percentShown()).toBe("30");
+
+    act(() => uploads[0]!.answer(200));
+    await waitFor(() => expect(uploads).toHaveLength(2));
+    act(() => uploads[1]!.sendBytes(35));
+    expect(percentShown()).toBe("65");
+
+    act(() => uploads[1]!.answer(200));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+  });
+
+  it("shows no bar after a refused upload and names the refusal", async () => {
+    const uploads = await startSendingTwoDocuments();
+
+    act(() => uploads[0]!.answer(403));
+
+    expect(await screen.findByText("Dokumen gagal diunggah. Coba lagi.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

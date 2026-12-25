@@ -1,11 +1,13 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent } from "react";
-import { Button, FormError, Icon, IconButton } from "@/components/ui";
+import { Button, FormError, Icon, IconButton, UploadProgressBar } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
 import { MAX_REPOST_IMAGES } from "@/lib/reposts/repost-limits";
 
@@ -73,6 +75,7 @@ export function CompetitionImageSection({
   const [images, setImages] = useState(initialImages);
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const uploadProgress = useUploadProgress();
   const isBusy = pendingAction !== null;
   const isFull = images.length >= MAX_REPOST_IMAGES;
 
@@ -87,10 +90,11 @@ export function CompetitionImageSection({
       return null;
     }
     const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
-    const put = await fetch(grant.uploadUrl, {
-      method: "PUT",
-      headers: { "content-type": file.type },
-      body: file,
+    const put = await sendFileToStorage({
+      uploadUrl: grant.uploadUrl,
+      contentType: file.type,
+      file,
+      progress: uploadProgress,
     });
     if (!put.ok) {
       setError(UPLOAD_FALLBACK);
@@ -112,6 +116,7 @@ export function CompetitionImageSection({
   const uploadFiles = async (files: File[]) => {
     setError(null);
     setPendingAction("upload");
+    uploadProgress.begin(files);
     try {
       // A refused file is told before anything is created, so a refused poster makes no lomba.
       const firstRefusal = files.map(fileRefusalOf).find((refusal) => refusal !== null);
@@ -142,6 +147,7 @@ export function CompetitionImageSection({
     } catch {
       setError(NETWORK_ERROR_MESSAGE);
     } finally {
+      uploadProgress.end();
       setPendingAction(null);
     }
   };
@@ -301,6 +307,7 @@ export function CompetitionImageSection({
           Unggah
         </Button>
       </div>
+      <UploadProgressBar progress={uploadProgress} />
       <p className="form-help">JPEG, PNG, atau WebP, maksimal 8 MB per gambar.</p>
       {error ? <FormError id="repost-image-error">{error}</FormError> : null}
     </Wrapper>
