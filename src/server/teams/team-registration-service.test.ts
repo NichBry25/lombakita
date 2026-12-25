@@ -42,6 +42,14 @@ vi.mock("@/server/teams/team-row-lock", () => ({
     status: "forming",
   })),
 }));
+const { isRemovedFromCompetition } = vi.hoisted(() => ({ isRemovedFromCompetition: vi.fn() }));
+vi.mock("@/server/participants/participant-removal-service", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/server/participants/participant-removal-service")
+  >("@/server/participants/participant-removal-service");
+  isRemovedFromCompetition.mockImplementation(actual.isRemovedFromCompetition);
+  return { ...actual, isRemovedFromCompetition };
+});
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -343,7 +351,7 @@ describe("submitTeamRegistration — pre-transaction gates", () => {
     expect(result.registrations).toHaveLength(2);
   });
 
-  it("rejects team_member_already_registered when a member has a non-cancelled registration", async () => {
+  it("rejects team_member_already_registered when a member has a non-cancelled registration, naming no account", async () => {
     const { db } = makeDb([
       [team()],
       [competition()],
@@ -357,9 +365,26 @@ describe("submitTeamRegistration — pre-transaction gates", () => {
       submitTeamRegistration("cap_1", "comp_1", "team_1", db as never, NOW),
     ).rejects.toMatchObject({
       code: "team_member_already_registered",
-      details: expect.objectContaining({
-        conflictingMembers: ["u_member"],
-      }),
+      details: undefined,
+    });
+  });
+
+  it("rejects team_member_removed_by_host naming no account", async () => {
+    isRemovedFromCompetition.mockResolvedValueOnce(true);
+    const { db } = makeDb([
+      [team()],
+      [competition()],
+      [
+        { membershipId: "m1", userId: "cap_1" },
+        { membershipId: "m2", userId: "u_member" },
+      ],
+      [],
+    ]);
+    await expect(
+      submitTeamRegistration("cap_1", "comp_1", "team_1", db as never, NOW),
+    ).rejects.toMatchObject({
+      code: "team_member_removed_by_host",
+      details: undefined,
     });
   });
 

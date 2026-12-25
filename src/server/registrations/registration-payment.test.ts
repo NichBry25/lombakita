@@ -47,7 +47,9 @@ describe("createRegistrationPayment refusals", () => {
   it("names an organiser that is not verified as unable to take payment", async () => {
     const refusal = new CompetitionError("competition_institution_not_verified", 422, "x");
     createPaymentMock.mockRejectedValueOnce(refusal);
-    await expect(call()).rejects.toMatchObject({
+    const rejection = await call().catch((error: unknown) => error);
+    expect(rejection).toBeInstanceOf(RegistrationPaymentError);
+    expect(rejection).toMatchObject({
       code: "registration_payment_unavailable",
       cause: refusal,
     });
@@ -60,7 +62,9 @@ describe("createRegistrationPayment refusals", () => {
   it("names an organiser with no published account as unable to take payment", async () => {
     const refusal = new PaymentInstructionsError("payment_instructions_missing", "x", 409);
     createPaymentMock.mockRejectedValueOnce(refusal);
-    await expect(call()).rejects.toMatchObject({
+    const rejection = await call().catch((error: unknown) => error);
+    expect(rejection).toBeInstanceOf(RegistrationPaymentError);
+    expect(rejection).toMatchObject({
       code: "registration_payment_unavailable",
       cause: refusal,
     });
@@ -73,7 +77,9 @@ describe("createRegistrationPayment refusals", () => {
   it("names an organiser with no fee rule as unable to take payment", async () => {
     const refusal = new PaymentError("payment_fee_rule_not_found", "x");
     createPaymentMock.mockRejectedValueOnce(refusal);
-    await expect(call()).rejects.toMatchObject({
+    const rejection = await call().catch((error: unknown) => error);
+    expect(rejection).toBeInstanceOf(RegistrationPaymentError);
+    expect(rejection).toMatchObject({
       code: "registration_payment_unavailable",
       cause: refusal,
     });

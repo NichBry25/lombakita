@@ -85,6 +85,7 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueuePaymentProofSubmitted: vi.fn(),
   enqueuePaymentOutcome: vi.fn(),
   enqueueCompetitionCategoryCancelled: vi.fn(),
+  enqueueHostTrustRemoved: vi.fn(),
 }));
 
 const storageSpies = vi.hoisted(() => ({
@@ -96,6 +97,17 @@ const emailSpies = vi.hoisted(() => ({
   sendCompetitionCategoryCancelledEmail: vi.fn(),
   sendCompetitionCancelledEmail: vi.fn(),
 }));
+
+const hostKeys = vi.hoisted(() => ({ one: Buffer.alloc(32, 11).toString("base64") }));
+
+// A trust removal records the account's identity under this key.
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return {
+    ...actual,
+    serverEnv: { ...actual.serverEnv, hostIdentityHashKey: hostKeys.one },
+  };
+});
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
@@ -175,6 +187,7 @@ import {
   verifyManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
 import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
+import { removeHostTrust } from "@/server/host-trust/host-trust-removal-service";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { removeParticipant } from "@/server/participants/participant-removal-service";
 import { RegistrationError } from "@/server/registrations/registration-core";
@@ -327,6 +340,14 @@ const seedHostMember = async (
     status: "active",
   });
   return candidate;
+};
+
+// Staff remove the account's host trust through the removal service a staff route calls. The
+// operator is planted: no production path in this file creates a platform_ops account.
+const removeHostTrustAsStaff = async (tx: Database, accountId: string): Promise<void> => {
+  const operator = await seedCandidate(tx, "operator");
+  await tx.update(users).set({ role: "platform_ops" }).where(eq(users.id, operator.id));
+  await removeHostTrust(operator.id, accountId, "Laporan penipuan pendaftaran", tx);
 };
 
 // ── Routes ───────────────────────────────────────────────────────────────────────────────────
@@ -2365,6 +2386,88 @@ describe.skipIf(skipWithoutDatabase)("the participation decision route names its
       expect(answer.status).toBe(409);
       expect(errorOf(answer)).toEqual({ code: DECISION_UNAVAILABLE, message: NOT_YET_MESSAGE });
       expect((await cabangRowOf(tx, other.biologi)).cancelledAt).toBeNull();
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a removed host takes no participation decision", () => {
+  const BLOCKED_CODE = "competition_participation_decision_blocked_trust_removed";
+  const BLOCKED_MESSAGE =
+    "A host whose trust staff removed cannot decide whether a competition goes ahead";
+
+  type Decide = (tx: Database, actorUserId: string, fixture: FourCabang) => Promise<unknown>;
+
+  const writers: Array<{ writer: string; decide: Decide }> = [
+    {
+      writer: "cancelling a competition",
+      decide: (tx, actorUserId, fixture) =>
+        cancelCompetitionForInsufficientParticipation(actorUserId, fixture.competitionId, tx, T16),
+    },
+    {
+      writer: "confirming a competition",
+      decide: (tx, actorUserId, fixture) =>
+        confirmCompetitionWillProceed(actorUserId, fixture.competitionId, tx, T16),
+    },
+    {
+      writer: "cancelling a cabang",
+      decide: (tx, actorUserId, fixture) =>
+        cancelCabangAt(tx, actorUserId, fixture.competitionId, fixture.biologi, T11),
+    },
+    {
+      writer: "confirming a cabang",
+      decide: (tx, actorUserId, fixture) =>
+        confirmCabangAt(tx, actorUserId, fixture.competitionId, fixture.biologi, T11),
+    },
+  ];
+
+  it.each(writers)(
+    "refuses $writer by a removed account and lets another member decide",
+    async ({ decide }) => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const a = await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "a");
+        await registerIndividualAtT5(tx, fixture.competitionId, fixture.biologi, "b");
+        // The competition's own minimum is planted: the cabang save does not write one.
+        await tx
+          .update(competitions)
+          .set({ minimumParticipantEntries: 3 })
+          .where(eq(competitions.id, fixture.competitionId));
+        const staff = await seedHostMember(tx, fixture.host, "staff", "institution_staff");
+        await removeHostTrustAsStaff(tx, fixture.host.ownerId);
+        clearEnqueueSpies();
+
+        const refused = await refusalOf(() => decide(tx, fixture.host.ownerId, fixture));
+
+        expect(refused).toEqual(refusal(403, BLOCKED_CODE, BLOCKED_MESSAGE));
+        expect(await competitionRowOf(tx, fixture.competitionId)).toMatchObject({
+          cancelledAt: null,
+          participationConfirmedAt: null,
+        });
+        expect(await cabangRowOf(tx, fixture.biologi)).toMatchObject({
+          cancelledAt: null,
+          participationConfirmedAt: null,
+        });
+        expect((await registrationRowOf(tx, a.registrationId)).status).toBe("confirmed");
+        expect(enqueueSpies.enqueueCompetitionCancelled).not.toHaveBeenCalled();
+        expect(enqueueSpies.enqueueCompetitionCategoryCancelled).not.toHaveBeenCalled();
+
+        await expect(decide(tx, staff.id, fixture)).resolves.toBeDefined();
+      });
+    },
+  );
+
+  it("answers a removed account on the decision route with the trust refusal", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      await removeHostTrustAsStaff(tx, fixture.host.ownerId);
+
+      const answer = await decideViaRoute(tx, fixture.host, fixture.competitionId, {
+        decision: "cancel",
+        categoryId: fixture.biologi,
+      });
+
+      expect(answer.status).toBe(403);
+      expect(answer.body.error).toEqual({ code: BLOCKED_CODE, message: BLOCKED_MESSAGE });
     });
   });
 });

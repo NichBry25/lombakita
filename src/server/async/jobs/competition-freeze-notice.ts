@@ -170,8 +170,7 @@ const readOrganizerRecipients = async (db: Database, institutionId: string): Pro
     )
     .orderBy(asc(institutionMemberships.createdAt));
 
-// A teammate who joined while a paid team registered has no registration row of their own, so the
-// team memberships are read too.
+// A team's members can hold no live registration row, as on a forming team, so the team memberships are read too.
 const readParticipantRecipients = async (
   db: Database,
   competitionId: string,

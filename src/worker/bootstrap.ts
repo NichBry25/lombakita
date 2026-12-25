@@ -2,6 +2,7 @@ import { assertRuntimeEnv, serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { createAsyncWorkerRuntime } from "@/server/async/worker-runtime";
 import { initializeWorkerSentry } from "@/server/observability/worker-sentry";
+import { runWorkerSelfCheck } from "@/worker/worker-self-check";
 
 const bindSignalHandlers = (shutdown: (signal: NodeJS.Signals) => Promise<void>): void => {
   const supportedSignals: NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
@@ -48,4 +49,6 @@ export const runWorkerBootstrap = async (): Promise<void> => {
   bindSignalHandlers(shutdown);
 
   await runtime.start();
+  // After the start, so a slow or failing service never delays the jobs.
+  await runWorkerSelfCheck();
 };

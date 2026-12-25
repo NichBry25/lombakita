@@ -61,6 +61,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   enqueueCompetitionCancelled: vi.fn(async () => ({})),
   enqueueCompetitionEdited: vi.fn(async () => ({})),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
+  enqueueParticipantRemoved: vi.fn(async () => ({})),
 }));
 const batchSpies = vi.hoisted(() => ({
   recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
@@ -2144,6 +2145,375 @@ describe.skipIf(skipWithoutDatabase)(
       const [payment] = await control.sql<{ gross_amount: string }[]>`
         select gross_amount from finance_payments where id = ${paymentId}`;
       expect(Number(payment!.gross_amount)).toBe(150_000);
+    });
+  },
+);
+
+describe.skipIf(skipWithoutDatabase)(
+  "a paid team registration and a membership change, under real contention",
+  () => {
+    type PricedTeam = Awaited<ReturnType<typeof seedCommittedPricedTeam>>;
+
+    const seedCommittedCandidate = async (label: string): Promise<string> => {
+      const id = `${Date.now()}_${seedCounter++}`;
+      const [candidate] = await control.db
+        .insert(schema.users)
+        .values({
+          email: `${MARKER}_${id}_${label}@example.test`,
+          username: `${MARKER}_${id}_${label}`,
+          candidateVerifiedAt: FEE_RULE_FROM,
+        })
+        .returning({ id: schema.users.id });
+      return candidate!.id;
+    };
+
+    // Every member holds a version of their own, so a row carrying another member's version shows.
+    const seedTeamWithOwnLegalVersions = async (): Promise<PricedTeam> => {
+      const team = await seedCommittedPricedTeam();
+      await control.sql`
+        update team_memberships set legal_version = 'race-version-' || user_id
+        where team_id = ${team.teamId}`;
+      return team;
+    };
+
+    const addThirdMember = async (team: PricedTeam) => {
+      const userId = await seedCommittedCandidate("third");
+      const [membership] = await control.db
+        .insert(schema.teamMemberships)
+        .values({
+          teamId: team.teamId,
+          userId,
+          role: "member",
+          status: "active",
+          legalVersion: `race-version-${userId}`,
+        })
+        .returning({ id: schema.teamMemberships.id });
+      return { userId, membershipId: membership!.id };
+    };
+
+    const inviteTeammate = async (team: PricedTeam) => {
+      const userId = await seedCommittedCandidate("teammate");
+      const [invitation] = await control.db
+        .insert(schema.teamInvitations)
+        .values({
+          teamId: team.teamId,
+          invitedEmail: `${MARKER}_invite_${userId}@example.test`,
+          invitedByUserId: team.captainUserId,
+          tokenHash: `${MARKER}_token_${userId}`,
+          targetUserId: userId,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        })
+        .returning({ id: schema.teamInvitations.id });
+      return { userId, invitationId: invitation!.id };
+    };
+
+    const memberMembershipId = async (team: PricedTeam): Promise<string> => {
+      const [membership] = await control.sql<{ id: string }[]>`
+        select id from team_memberships
+        where team_id = ${team.teamId} and user_id = ${team.memberUserId}`;
+      return membership!.id;
+    };
+
+    const runRegistration = async (connection: Connection, team: PricedTeam) => {
+      const { submitTeamRegistration } = await import("@/server/teams/team-registration-service");
+      return submitTeamRegistration(
+        team.captainUserId,
+        team.competitionId,
+        team.teamId,
+        connection.db as never,
+      );
+    };
+
+    const runAccept = async (connection: Connection, invitationId: string, userId: string) => {
+      const { acceptTeamInvitationForUser } = await import("@/server/teams/team-service");
+      return acceptTeamInvitationForUser(invitationId, userId, connection.db as never);
+    };
+
+    const runLeave = async (
+      connection: Connection,
+      team: PricedTeam,
+      leaver: { userId: string; membershipId: string },
+    ) => {
+      const { removeTeamMember } = await import("@/server/teams/team-service");
+      return removeTeamMember(
+        leaver.userId,
+        team.teamId,
+        leaver.membershipId,
+        connection.db as never,
+      );
+    };
+
+    const seedInstitutionOwner = async (team: PricedTeam): Promise<string> => {
+      const ownerId = await seedCommittedCandidate("owner");
+      await control.db.insert(schema.institutionMemberships).values({
+        institutionId: team.institutionId,
+        userId: ownerId,
+        membershipRole: "institution_owner",
+        status: "active",
+      });
+      return ownerId;
+    };
+
+    // The teammate's own registration in a second cabang, which a host can remove while the
+    // forming team holds no row. A row in the team's cabang would be refused before the lock.
+    const registerMemberInSecondCabang = async (team: PricedTeam): Promise<string> => {
+      const [cabang] = await control.db
+        .insert(schema.competitionCategories)
+        .values({ competitionId: team.competitionId, position: 1, title: "Cabang perorangan" })
+        .returning({ id: schema.competitionCategories.id });
+      const [registration] = await control.db
+        .insert(schema.competitionRegistrations)
+        .values({
+          competitionId: team.competitionId,
+          categoryId: cabang!.id,
+          studentId: team.memberUserId,
+          registrationType: "individual",
+          status: "confirmed",
+        })
+        .returning({ id: schema.competitionRegistrations.id });
+      return registration!.id;
+    };
+
+    const inviteMemberAsStaff = async (team: PricedTeam, ownerId: string): Promise<string> => {
+      const [invitation] = await control.db
+        .insert(schema.institutionInvitations)
+        .values({
+          institutionId: team.institutionId,
+          invitedEmail: `${MARKER}_staff_${team.memberUserId}@example.test`,
+          invitedRole: "institution_staff",
+          tokenHash: `${MARKER}_staff_token_${team.memberUserId}`,
+          invitedByUserId: ownerId,
+          targetUserId: team.memberUserId,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        })
+        .returning({ id: schema.institutionInvitations.id });
+      return invitation!.id;
+    };
+
+    const runHostRemoval = async (
+      connection: Connection,
+      team: PricedTeam,
+      ownerId: string,
+      registrationId: string,
+    ) => {
+      const { removeParticipant } =
+        await import("@/server/participants/participant-removal-service");
+      return removeParticipant(
+        {
+          actorUserId: ownerId,
+          institutionId: team.institutionId,
+          competitionId: team.competitionId,
+          registrationId,
+          reason: "Aturan lomba dilanggar",
+          confirmWholeTeam: false,
+          newCaptainUserId: null,
+          now: new Date(),
+        },
+        connection.db as never,
+      );
+    };
+
+    const runStaffAccept = async (connection: Connection, invitationId: string, userId: string) => {
+      const { acceptInstitutionInvitationForUser } =
+        await import("@/server/institution-invitations/invitation-service");
+      return acceptInstitutionInvitationForUser(
+        invitationId,
+        userId,
+        ["recruiter"],
+        connection.db as never,
+      );
+    };
+
+    // Both operations queue on the participation lock in the order given, so the first one commits
+    // first and the second has made every read it makes before the lock.
+    const raceInLockOrder = async <First, Second>(
+      competitionId: string,
+      first: (connection: Connection) => Promise<First>,
+      second: (connection: Connection) => Promise<Second>,
+    ): Promise<[Settled<First>, Settled<Second>]> => {
+      const [barrierPid, firstPid, secondPid] = await Promise.all([
+        backendPidOf(barrier),
+        backendPidOf(racerOne),
+        backendPidOf(racerTwo),
+      ]);
+
+      const [firstRun, secondRun] = await withParticipationLockHeld(
+        competitionId,
+        async (track) => {
+          const firstStarted = track(first(racerOne));
+          await awaitBlockedBy(firstPid, barrierPid, "the first operation");
+
+          const secondStarted = track(second(racerTwo));
+          await awaitBlockedBy(secondPid, barrierPid, "the second operation");
+
+          return [firstStarted, secondStarted] as const;
+        },
+      );
+
+      return [await firstRun, await secondRun];
+    };
+
+    const readTeam = async (team: PricedTeam) => {
+      const [teamRow] = await control.sql<{ status: string }[]>`
+        select status from teams where id = ${team.teamId}`;
+      const activeMembers = await control.sql<{ user_id: string; legal_version: string | null }[]>`
+        select user_id, legal_version from team_memberships
+        where team_id = ${team.teamId} and status = 'active' order by user_id`;
+      const confirmedRows = await control.sql<{ user_id: string; legal_version: string | null }[]>`
+        select student_id as user_id, legal_version from competition_registrations
+        where team_id = ${team.teamId} and status = 'confirmed' order by student_id`;
+      const [rowCount] = await control.sql<{ count: number }[]>`
+        select count(*)::int as count from competition_registrations
+        where team_id = ${team.teamId}`;
+      const [paymentCount] = await control.sql<{ count: number }[]>`
+        select count(*)::int as count from finance_payments p
+        join competition_registrations r on r.id = p.competition_registration_id
+        where r.team_id = ${team.teamId}`;
+
+      return {
+        status: teamRow!.status,
+        activeMembers: [...activeMembers],
+        confirmedRows: [...confirmedRows],
+        rowCount: rowCount!.count,
+        paymentCount: paymentCount!.count,
+      };
+    };
+
+    const userIdsOf = (rows: readonly { user_id: string }[]): string[] =>
+      rows.map((row) => row.user_id);
+
+    it("TEAMMATE FIRST: a teammate who joins ahead of the registration is registered with the team", async () => {
+      const team = await seedTeamWithOwnLegalVersions();
+      const teammate = await inviteTeammate(team);
+
+      const [accepted, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runAccept(connection, teammate.invitationId, teammate.userId),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!accepted.ok) throw accepted.error;
+      if (!registered.ok) throw registered.error;
+      const after = await readTeam(team);
+      expect(userIdsOf(after.activeMembers)).toEqual(
+        [team.captainUserId, team.memberUserId, teammate.userId].sort(),
+      );
+      expect(after.confirmedRows).toEqual(after.activeMembers);
+      expect(after.status).toBe("submitted");
+      expect(after.paymentCount).toBe(1);
+    });
+
+    it("LEAVE FIRST: a member who leaves ahead of the registration gets no row while the team is still large enough", async () => {
+      const team = await seedTeamWithOwnLegalVersions();
+      const third = await addThirdMember(team);
+
+      const [left, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runLeave(connection, team, third),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!left.ok) throw left.error;
+      if (!registered.ok) throw registered.error;
+      const after = await readTeam(team);
+      expect(userIdsOf(after.activeMembers)).toEqual(
+        [team.captainUserId, team.memberUserId].sort(),
+      );
+      expect(after.confirmedRows).toEqual(after.activeMembers);
+      expect(after.status).toBe("submitted");
+      expect(after.paymentCount).toBe(1);
+    });
+
+    it("LEAVE FIRST, TEAM TOO SMALL: the registration is refused and nothing is written", async () => {
+      const team = await seedTeamWithOwnLegalVersions();
+      const leaver = { userId: team.memberUserId, membershipId: await memberMembershipId(team) };
+
+      const [left, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runLeave(connection, team, leaver),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!left.ok) throw left.error;
+      expect(registered.ok, "a team below its minimum was registered").toBe(false);
+      if (registered.ok) return;
+      expect(registered.error).toMatchObject({
+        code: "team_size_insufficient",
+        message: "Team has 1 active member(s); minimum is 2",
+        details: { activeMemberCount: 1, minTeamSize: 2 },
+      });
+      const after = await readTeam(team);
+      expect(after.status).toBe("forming");
+      expect(after.rowCount).toBe(0);
+      expect(after.paymentCount).toBe(0);
+    });
+
+    it("HOST REMOVES FIRST: a teammate removed ahead of the registration refuses it and nothing is written", async () => {
+      const team = await seedCommittedPricedTeam("both");
+      const ownerId = await seedInstitutionOwner(team);
+      const registrationId = await registerMemberInSecondCabang(team);
+
+      const [removed, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runHostRemoval(connection, team, ownerId, registrationId),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!removed.ok) throw removed.error;
+      expect(registered.ok, "a team holding a removed person was registered").toBe(false);
+      if (registered.ok) return;
+      expect(errorCodeOf(registered.error)).toBe("team_member_removed_by_host");
+      const after = await readTeam(team);
+      expect(after.status).toBe("forming");
+      expect(after.rowCount).toBe(0);
+      expect(after.paymentCount).toBe(0);
+    });
+
+    it("STAFF ACCEPT FIRST: a teammate who becomes staff ahead of the registration refuses it and nothing is written", async () => {
+      const team = await seedCommittedPricedTeam();
+      const ownerId = await seedInstitutionOwner(team);
+      const invitationId = await inviteMemberAsStaff(team, ownerId);
+
+      const [accepted, registered] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runStaffAccept(connection, invitationId, team.memberUserId),
+        (connection) => runRegistration(connection, team),
+      );
+
+      if (!accepted.ok) throw accepted.error;
+      expect(registered.ok, "a team holding a staff member was registered").toBe(false);
+      if (registered.ok) return;
+      expect(errorCodeOf(registered.error)).toBe("team_member_host_of_competition");
+      const after = await readTeam(team);
+      expect(after.status).toBe("forming");
+      expect(after.rowCount).toBe(0);
+      expect(after.paymentCount).toBe(0);
+    });
+
+    it("CAPTAIN FIRST: the accept queued behind the registration is refused, and the teammate holds nothing", async () => {
+      const team = await seedTeamWithOwnLegalVersions();
+      const teammate = await inviteTeammate(team);
+
+      const [registered, accepted] = await raceInLockOrder(
+        team.competitionId,
+        (connection) => runRegistration(connection, team),
+        (connection) => runAccept(connection, teammate.invitationId, teammate.userId),
+      );
+
+      if (!registered.ok) throw registered.error;
+      expect(accepted.ok, "a registered paid team took a new member").toBe(false);
+      if (accepted.ok) return;
+      expect(errorCodeOf(accepted.error)).toBe("team_not_forming");
+      const after = await readTeam(team);
+      expect(userIdsOf(after.activeMembers)).toEqual(
+        [team.captainUserId, team.memberUserId].sort(),
+      );
+      expect(after.confirmedRows).toEqual(after.activeMembers);
+      const [teammateHolds] = await control.sql<{ memberships: number; registrations: number }[]>`
+        select
+          (select count(*)::int from team_memberships where user_id = ${teammate.userId}) as memberships,
+          (select count(*)::int from competition_registrations where student_id = ${teammate.userId}) as registrations`;
+      expect({ ...teammateHolds }).toEqual({ memberships: 0, registrations: 0 });
     });
   },
 );

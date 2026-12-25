@@ -9,7 +9,10 @@ const auth = vi.hoisted(() => ({
   signOut: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigation.pathname,
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: auth.session, status: auth.status }),
   signOut: auth.signOut,
@@ -445,5 +448,31 @@ describe("ApplicationHeader phone sheet", () => {
       ["Dasbor Kandidat", "Dasbor Penyelenggara", "Repost Saya"],
       ["Profil", "Ubah Password", "Keluar"],
     ]);
+  });
+});
+
+describe("ApplicationHeader language switch", () => {
+  const radioGroupsIn = (container: HTMLElement, selector: string) =>
+    container.querySelectorAll(`${selector} [role="radiogroup"]`);
+
+  it("draws no switch unless told to", () => {
+    const { container } = render(<ApplicationHeader />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Buka menu" }));
+
+    expect(radioGroupsIn(container, ".header-actions")).toHaveLength(0);
+    expect(radioGroupsIn(container, ".header-sheet")).toHaveLength(0);
+  });
+
+  it("draws one on the bar before the theme button and one in the sheet", () => {
+    const { container } = render(<ApplicationHeader showsLanguageSwitch />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Buka menu" }));
+
+    const barSwitches = radioGroupsIn(container, ".header-actions");
+    const themeButton = screen.getByRole("button", { name: "Tema gelap" });
+    expect(barSwitches).toHaveLength(1);
+    expect(barSwitches[0]?.nextElementSibling).toBe(themeButton);
+    expect(radioGroupsIn(container, ".header-sheet")).toHaveLength(1);
   });
 });

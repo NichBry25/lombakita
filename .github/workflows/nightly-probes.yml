@@ -258,6 +258,9 @@ jobs:
       - name: "Probe suite: session-mfa-default"
         if: ${{ !cancelled() && steps.database-ready.outcome == 'success' }}
         run: node scripts/testing/probes/session-mfa-default.mjs
+        env:
+          # The suite's control run of two test files has died at the default V8 heap, so it gets 4 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: "Probe suite: register-gate"
         if: ${{ !cancelled() && steps.database-ready.outcome == 'success' }}

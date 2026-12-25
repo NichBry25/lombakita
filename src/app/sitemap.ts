@@ -4,12 +4,11 @@ import { absoluteSiteUrl } from "@/config/site-url";
 import { listSitemapCompetitions } from "@/server/competitions/competition-public-service";
 import { listSitemapInstitutions } from "@/server/institution-workspace/institution-public-service";
 
-// LAUNCH-D1: withdrawal must leave the sitemap within the same window the homepage uses, or the two
-// disagree about what is published — the homepage stops advertising a competition while the sitemap
-// still hands it to a crawler. This one constant covers every membership-changing path, the ones
-// that exist and the ones added later, because they all funnel through this function rather than
-// each remembering to revalidate. The window is short enough for that agreement and long enough that
-// enumerating every published competition is not two full-table reads per crawler request.
+// LAUNCH-D1: the sitemap is read from the database, so without a window it would be built once per
+// deploy and keep listing a competition or organizer that has since been withdrawn. The window
+// covers every way the list can change, with no change having to ask for a rebuild. It is short so
+// that a withdrawn page soon stops being offered to crawlers, and it still spares the database from
+// running both listing queries on every crawler request.
 export const revalidate = 300;
 
 /**
