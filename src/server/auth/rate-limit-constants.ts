@@ -274,3 +274,15 @@ export const MFA_ROUTE_RATE_LIMIT = {
   windowSeconds: 60,
   keyPrefix: "rl:mfa:",
 } as const;
+
+/**
+ * Fixed-window limiter on the public competition reads over HTTP, keyed by client IP. Three routes
+ * share the one bucket: GET /api/open/v1/competitions, GET
+ * /api/open/v1/competitions/[institutionSlug]/[slug] and GET /api/v1/competitions. FAIL OPEN through
+ * checkClientIpBound: a Redis outage must not take the public read down.
+ */
+export const PUBLIC_COMPETITION_READ_IP_LIMIT = {
+  limit: 60,
+  windowSeconds: 60,
+  keyPrefix: "rl:public-competition-read:",
+} as const;

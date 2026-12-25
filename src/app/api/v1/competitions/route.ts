@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import { extractClientIp } from "@/server/auth/client-ip";
+import { PUBLIC_COMPETITION_READ_IP_LIMIT } from "@/server/auth/rate-limit-constants";
+import { checkClientIpBound, rateLimitedResponse } from "@/server/auth/rate-limit-response";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import {
   assertRecruiterTier,
@@ -17,6 +20,7 @@ import {
 } from "@/server/competitions/competition-topics-core";
 import { createCompetitionDraft } from "@/server/competitions/competition-service";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
+import { readPublicListingFilters } from "@/server/competitions/public-listing-query";
 
 // GET — public listing, no auth required.
 // Returns only published competitions. Supports filters: q, topic (repeatable, any match), mode,
@@ -24,29 +28,13 @@ import { listPublicCompetitions } from "@/server/competitions/competition-public
 // Sorts: deadline_asc | deadline_desc | created_desc (default).
 // Pagination: page (1-indexed, default 1), limit (default 20, max 50).
 export async function GET(request: Request): Promise<Response> {
+  const clientIp = extractClientIp((name) => request.headers.get(name));
+  const ipRate = await checkClientIpBound(clientIp, PUBLIC_COMPETITION_READ_IP_LIMIT);
+  if (!ipRate.allowed) return rateLimitedResponse(ipRate.retryAfterSeconds);
+
   try {
     const url = new URL(request.url);
-    const filters = {
-      q: url.searchParams.get("q") ?? undefined,
-      topics: url.searchParams.getAll("topic"),
-      mode: url.searchParams.get("mode") ?? undefined,
-      status: url.searchParams.get("status") ?? undefined,
-      teamSize: url.searchParams.get("teamSize") ?? undefined,
-      teamMin: url.searchParams.get("teamMin") ?? undefined,
-      teamMax: url.searchParams.get("teamMax") ?? undefined,
-      feeMin: url.searchParams.get("feeMin") ?? undefined,
-      feeMax: url.searchParams.get("feeMax") ?? undefined,
-      location: url.searchParams.get("location") ?? undefined,
-      audience: url.searchParams.get("audience") ?? undefined,
-      institutionSlug: url.searchParams.get("institutionSlug") ?? undefined,
-      sort: url.searchParams.get("sort") ?? undefined,
-      page: url.searchParams.has("page")
-        ? Number.parseInt(url.searchParams.get("page")!, 10)
-        : undefined,
-      limit: url.searchParams.has("limit")
-        ? Number.parseInt(url.searchParams.get("limit")!, 10)
-        : undefined,
-    };
+    const filters = readPublicListingFilters(url);
 
     const result = await listPublicCompetitions(filters);
     return NextResponse.json(result);

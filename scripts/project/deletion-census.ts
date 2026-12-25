@@ -2129,12 +2129,14 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:verify-email-addr: · rl:mfa: · rl:register-verify-ip: · rl:register-code: · rl:register-code-day:" +
       " · rl:org-email-domain-try: · rl:password-reset-ip: · rl:password-reset-addr: · " +
       "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
-      "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition:",
+      "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
+      "rl:public-competition-read:",
     scope: "user",
     reached: false,
     reason:
       "keyed by IP (rl:identify:, rl:register:, rl:register-resend-ip:, rl:register-verify-ip:, " +
-      "rl:password-reset-ip:, rl:repost-takedown-ip:), or by IP:email (rl:login-fail:), or by an " +
+      "rl:password-reset-ip:, rl:repost-takedown-ip:, rl:public-competition-read:), " +
+      "or by IP:email (rl:login-fail:), or by an " +
       "email address (rl:verify-email-addr:, rl:password-reset-addr:), or by user id (rl:mfa:, " +
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
       "rl:repost-reading-day:), or by a code's row id (rl:register-code:), or by competition id and " +
