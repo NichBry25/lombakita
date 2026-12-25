@@ -2,7 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-post-checks");
 
+import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import {
   closeInstantOf,
   latestCategoryClose,
@@ -119,3 +121,36 @@ export const withPosterValuesAsDefault = (reading: CheckedRepostReading): Repost
 
 export const latestCloseOf = (proposal: RepostInput): Date | null =>
   latestCategoryClose(proposal.categories ?? [])?.at ?? null;
+
+const OPEN_NOW_LINE_KIND = "open_now";
+
+const saysRegistrationIsOpenNow = (answer: unknown): boolean => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return false;
+  return answer.reading_checks.some(
+    (line) => typeof line === "string" && line.trim().toLowerCase().startsWith(OPEN_NOW_LINE_KIND),
+  );
+};
+
+const isAfterLatestClose = (wibDate: string, proposal: RepostInput): boolean => {
+  const latestClose = latestCloseOf(proposal);
+  if (latestClose === null) return false;
+  return wibDate > formatWibDateStamp(latestClose);
+};
+
+/**
+ * A copy of the reading whose registration starts on the day the post was published, when the post
+ * says registration is open now and the reading holds no start and no differing start. The reading
+ * itself is returned otherwise.
+ */
+export const withPostDayAsRegistrationStart = (
+  reading: CheckedRepostReading,
+  answer: unknown,
+  postedAt: Date,
+): CheckedRepostReading => {
+  if (reading.proposal.registrationStartDate) return reading;
+  if (reading.checks.some((check) => check.field === "registration_open")) return reading;
+  if (!saysRegistrationIsOpenNow(answer)) return reading;
+  const postDay = formatWibDateStamp(postedAt);
+  if (isAfterLatestClose(postDay, reading.proposal)) return reading;
+  return { ...reading, proposal: { ...reading.proposal, registrationStartDate: postDay } };
+};

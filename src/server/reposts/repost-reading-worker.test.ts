@@ -157,9 +157,9 @@ describe("readPromoPostInMemory", () => {
     const result = await readPromoPostInMemory(postInput([PNG_BYTES]), NOW);
 
     const blocks = sentBlocksOf(0);
-    expect(blocks[0]?.type).toBe("image");
-    expect(blocks[0]?.source?.media_type).toBe("image/jpeg");
-    expect(blocks[1]?.type).toBe("text");
+    expect(blocks[1]?.type).toBe("image");
+    expect(blocks[1]?.source?.media_type).toBe("image/jpeg");
+    expect(blocks[2]?.type).toBe("text");
     expect(result.posterSent).toBe(true);
   });
 
@@ -171,7 +171,7 @@ describe("readPromoPostInMemory", () => {
     expect(state.create).toHaveBeenCalledTimes(1);
     const blocks = sentBlocksOf(0);
     expect(blocks.filter((block) => block.type === "image")).toHaveLength(3);
-    expect(blocks.filter((block) => block.type === "text")).toHaveLength(1);
+    expect(blocks.filter((block) => block.type === "text")).toHaveLength(4);
     expect(JSON.stringify(blocks)).toContain(SENTINEL);
     expect(result.sentImageIndexes).toEqual([0, 1, 2]);
   });
