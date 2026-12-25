@@ -129,6 +129,19 @@ export const buildReadingParams = (
 const FOUR_FORMS = "in one of four forms";
 const CHECKS_CLOSING_SENTENCE = "Leave the array empty when there is nothing to list.";
 
+const SHARED_DESCRIPTION_RULE =
+  "Write in description only what the lomba is, never a fee, a prize or a date, and quote a " +
+  "theme only when the post labels it as the theme. ";
+
+const WORKER_DESCRIPTION_RULE =
+  "Write description in your own plain sentences, in the language of the post: first what the " +
+  "lomba is, then the useful information of the post that no other field of this answer holds, " +
+  "such as the conditions for an entry, how an entry is sent, and what winners or every " +
+  "participant receive when no field holds it. Never repeat in description a value that another " +
+  "field of this answer holds, never copy a sentence of the caption, use no emoji and no list " +
+  "marks, and keep description under 500 characters, the most useful first. Quote a theme only " +
+  "when the post labels it as the theme. Leave description empty when the post states neither. ";
+
 const promoHandlesText = (): string => {
   const handles = PROMO_INSTAGRAM_ACCOUNTS.map((account) => `@${account}`);
   const leading = handles.slice(0, -1).join(", ");
@@ -138,11 +151,18 @@ const promoHandlesText = (): string => {
 
 const workerChecksDescription = (): string => {
   const watermarkForm =
-    "watermark | | | poster: @account, when a poster image shows the logo, watermark or handle of " +
-    `one of the Instagram accounts ${promoHandlesText()}. `;
-  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of five forms").replace(
+    "watermark | | | image N, one line for each image, with N the number of the image, that " +
+    "shows the logo, the watermark or the handle of one of the Instagram accounts " +
+    `${promoHandlesText()}, or that shows a competition poster placed inside another design, ` +
+    "such as a frame, a border or a background template that is not part of the poster itself. " +
+    "The logo or the name of the organiser of the competition on its own poster is no reason " +
+    "for a line. ";
+  const openNowForm =
+    "open_now | registration_open | cabang |, when the post says that registration is open now " +
+    "and prints no date for it, for example sekarang, hari ini, mulai hari ini or sudah dibuka. ";
+  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of six forms").replace(
     CHECKS_CLOSING_SENTENCE,
-    `${watermarkForm}${CHECKS_CLOSING_SENTENCE}`,
+    `${watermarkForm}${openNowForm}${CHECKS_CLOSING_SENTENCE}`,
   );
 };
 
@@ -157,16 +177,28 @@ const workerReadingSchema = () => ({
   },
 });
 
-const workerReadingInstruction = (): string =>
-  `${READING_INSTRUCTION} The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
-  "which only spread news of competitions: leave their names, handles and links out of every " +
-  "description, and write nothing about leaving them out. " +
-  "The watermark line of reading_checks is still required when a poster image shows one of these accounts.";
+const workerReadingInstruction = (): string => {
+  const sharedInstruction = READING_INSTRUCTION.replace(
+    SHARED_DESCRIPTION_RULE,
+    WORKER_DESCRIPTION_RULE,
+  );
+  const imageNumbering = "The images are numbered from 1 in the order they are given.";
+  const promoAccounts =
+    `The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
+    "which only spread news of competitions: leave their names, handles and links out of every " +
+    "description, and write nothing about leaving them out.";
+  const watermarkRule =
+    "A watermark line of reading_checks is required for every image that shows one of these " +
+    "accounts or that shows a poster placed inside another design.";
+  return [sharedInstruction, imageNumbering, promoAccounts, watermarkRule].join(" ");
+};
 
 /**
- * The worker's request: the reading request of a person with thinking disabled, a text block whose
- * instruction ends with the sentence that keeps the promo accounts out of every description, and a
- * schema whose reading_checks also lists the watermark form. The shared schema is never changed.
+ * The worker's request: the reading request of a person with thinking disabled. Its instruction
+ * asks for a description that also holds what no other field holds, numbers the images, keeps the
+ * promo accounts out of every description and asks for a watermark line for each marked image. Its
+ * reading_checks also lists the watermark and open_now forms. The shared instruction and schema are
+ * never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,

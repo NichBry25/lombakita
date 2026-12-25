@@ -28,13 +28,14 @@ import { readingOfOpenCabang } from "@/server/instagram-worker/instagram-open-ca
 import {
   latestCloseOf,
   skipReasonOf,
+  withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
   isPromoLink,
   isPromoName,
+  markedImagePositionsOf,
   organiserHandleOf,
-  showsPromoWatermark,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
 import { buildWorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
@@ -287,13 +288,14 @@ type DraftPlan = {
   withPosterDefaults: RepostInput;
   organiserHandle: string | null;
   images: DownloadedImage[];
+  leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
 };
 
 const workerColumnsOf = (plan: DraftPlan, input: RepostInput): WorkerDraftColumns => ({
   repostOrigin: "instagram_worker",
   possibleDuplicateOfId: plan.possibleDuplicateOfId,
-  workerReviewNotes: buildWorkerReviewNotes(input, plan.reading.checks),
+  workerReviewNotes: buildWorkerReviewNotes(input, plan.reading.checks, plan.leftOutImageCount),
   organizerInstagramHandle: plan.organiserHandle,
 });
 
@@ -443,6 +445,15 @@ const attachPromoImages = async (
   return missingFields;
 };
 
+const logLeftOutImages = (postId: string, plan: DraftPlan): void => {
+  if (plan.leftOutImageCount === 0) return;
+  logger.info("instagram.worker.promo_images_left_out", {
+    postId,
+    leftOut: plan.leftOutImageCount,
+    kept: plan.images.length,
+  });
+};
+
 const makeDraftAndFinish = async (
   run: PostRun,
   keys: PostKeys,
@@ -451,6 +462,7 @@ const makeDraftAndFinish = async (
   const attempt = await createWorkerDraft(run, plan);
   if (attempt.kind === "refused") return endAfterRefusedDraft(run, keys, attempt);
   const { draft } = attempt;
+  logLeftOutImages(run.post.id, plan);
   const missingFields = await attachPromoImages(run, draft, plan.images);
   return finishPost(run, {
     outcome: draftOutcomeOf(plan.possibleDuplicateOfId, missingFields),
@@ -462,9 +474,15 @@ const makeDraftAndFinish = async (
 
 const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
   const { db, now } = run.context;
-  if (showsPromoWatermark(read.answer)) return finishSkipped(run, "watermark");
+  const markedPositions = markedImagePositionsOf(read.answer, read.sentImages.length);
+  if (markedPositions === "whole_post") return finishSkipped(run, "watermark");
 
-  const reading = readingOfOpenCabang(read, now);
+  const openCabangReading = readingOfOpenCabang(read, now);
+  const reading = withPostDayAsRegistrationStart(
+    openCabangReading,
+    read.answer,
+    run.post.timestamp,
+  );
   const withPosterDefaults = withPosterValuesAsDefault(reading);
   const skipReason = skipReasonOf(withPosterDefaults, now);
   if (skipReason !== null) return finishSkipped(run, skipReason);
@@ -474,11 +492,13 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   if (duplicate?.kind === "clear") return finishAsDuplicate(run, keys, duplicate.targetId);
 
   const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
+  const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
   const plan = {
     reading,
     withPosterDefaults,
     organiserHandle: organiserHandleOf(read.answer),
-    images: read.sentImages,
+    images,
+    leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
   };
   return makeDraftAndFinish(run, keys, plan);

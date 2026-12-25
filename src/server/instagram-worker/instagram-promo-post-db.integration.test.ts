@@ -124,6 +124,7 @@ const PNG_BYTES = new Uint8Array(
 const DOWNLOADED_PNG = { bytes: PNG_BYTES, contentType: "image/png" };
 const DATE_NOT_PRINTED = { day: 0, month: 0, year: 0 };
 const SOURCE_POST_NOTE = "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
+const OPEN_NOW_LINE = "open_now | registration_open | Cabang Olimpiade |";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -286,6 +287,25 @@ const carouselOf = (suffix: string, slideCount: number): InstagramMedia =>
     hasChildrenList: true,
   });
 
+// Two slides whose stored bytes can be told apart.
+const twoDifferentSlides = () =>
+  Promise.all(
+    ["#ff0000", "#00ff00"].map(async (background) => ({
+      bytes: new Uint8Array(
+        await sharp({ create: { width: 2, height: 2, channels: 3, background } })
+          .png()
+          .toBuffer(),
+      ),
+      contentType: "image/png",
+    })),
+  );
+
+const stageSlides = (slides: Array<{ bytes: Uint8Array; contentType: string }>): void => {
+  state.downloadImage.mockImplementation(
+    async (link: string) => slides.find((_, index) => slideLinkOf(index) === link) ?? null,
+  );
+};
+
 // The stock case: the model reads the whole post, and the promo post's one image downloads.
 const stageStockCase = (suffix: string): void => {
   state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
@@ -369,6 +389,15 @@ const recordedDraftIdOf = (result: Awaited<ReturnType<typeof runPost>>): string 
     throw new Error(`Expected a recorded draft, got ${JSON.stringify(result)}`);
   }
   return result.draftId;
+};
+
+const expectSkippedAsWatermark = async (tx: Database, post: InstagramMedia): Promise<void> => {
+  const result = await runPost(tx, post);
+
+  expect(result).toEqual({ kind: "recorded", outcome: "watermark", draftId: null });
+  expect((await seenRowOf(tx, post.id))?.outcome).toBe("watermark");
+  expect(await workerDraftsOf(tx)).toHaveLength(0);
+  expect(state.storedObjects.size).toBe(0);
 };
 
 // ── Other people's listings, made through the staff services ─────────────────────────────────
@@ -1342,9 +1371,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     await inRollback(async (tx) => {
       stageStockCase(suffix);
       state.create.mockResolvedValue(
-        replyWithAnswer(
-          answerOf(suffix, { readingChecks: ["watermark | | | poster: @infolomba"] }),
-        ),
+        replyWithAnswer(answerOf(suffix, { readingChecks: ["watermark | | | image 1"] })),
       );
       const post = promoPostOf(suffix);
 
@@ -1358,24 +1385,159 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("makes no draft when the watermark line has no poster marker", async () => {
+  it("leaves a marked image out of the draft and says so in its notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const slides = await twoDifferentSlides();
+      stageSlides(slides);
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { readingChecks: ["watermark | | | image 1"] })),
+      );
+      const post = carouselOf(suffix, 2);
+
+      const result = await runPost(tx, post);
+
+      const draftId = recordedDraftIdOf(result);
+      expect(result).toEqual({ kind: "recorded", outcome: "draft_created", draftId });
+      const images = await imageRowsOf(tx, draftId);
+      expect(images).toHaveLength(1);
+      const storedSlides = images.map((image) => state.objectBytes.get(image.r2Key));
+      expect(storedSlides).toEqual([slides[1]?.bytes]);
+      expect(notesOf(await competitionOf(tx, draftId)).notes).toContain(
+        "Perlu dicek: 1 gambar berbingkai atau bertanda akun promosi tidak dipakai",
+      );
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("draft_created");
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.promo_images_left_out", {
+        postId: post.id,
+        leftOut: 1,
+        kept: 1,
+      });
+    });
+  });
+
+  it("makes no draft when every image of the post is marked", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides(await twoDifferentSlides());
+      const readingChecks = ["watermark | | | image 1", "watermark | | | image 2"];
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { readingChecks })));
+
+      await expectSkippedAsWatermark(tx, carouselOf(suffix, 2));
+    });
+  });
+
+  it("makes no draft when a watermark line gives no image number", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
       state.create.mockResolvedValue(
-        replyWithAnswer(
-          answerOf(suffix, { readingChecks: ["watermark | | | slide 3: @infolomba"] }),
-        ),
+        replyWithAnswer(answerOf(suffix, { readingChecks: ["watermark | | | image"] })),
       );
-      const post = promoPostOf(suffix);
 
-      const result = await runPost(tx, post);
+      await expectSkippedAsWatermark(tx, promoPostOf(suffix));
+    });
+  });
 
-      expect(result).toEqual({ kind: "recorded", outcome: "watermark", draftId: null });
-      expect((await seenRowOf(tx, post.id))?.outcome).toBe("watermark");
+  it("makes no draft when a watermark line numbers an image the post did not send", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides(await twoDifferentSlides());
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { readingChecks: ["watermark | | | image 5"] })),
+      );
+
+      await expectSkippedAsWatermark(tx, carouselOf(suffix, 2));
+    });
+  });
+
+  it("takes the day of the post as the registration start when the post says open now", async () => {
+    const cases = [
+      { postedAt: "2026-11-28T03:00:00Z", start: "2026-11-28T00:00:00+07:00" },
+      { postedAt: "2026-12-01T18:30:00Z", start: "2026-12-02T00:00:00+07:00" },
+    ];
+    for (const { postedAt, start } of cases) {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageStockCase(suffix);
+        const answer = answerOf(suffix, {
+          cabang: [cabangOf(suffix, { registration_open: DATE_NOT_PRINTED })],
+          readingChecks: [OPEN_NOW_LINE],
+        });
+        state.create.mockResolvedValue(replyWithAnswer(answer));
+        const post = promoPostOf(suffix, { timestamp: new Date(postedAt) });
+
+        const draftId = recordedDraftIdOf(await runPost(tx, post));
+
+        const row = await competitionOf(tx, draftId);
+        expect(row.registrationStartAt).toEqual(new Date(start));
+        expect(notesOf(row).checks).toEqual([]);
+        expect(notesOf(row).notes).toEqual([SOURCE_POST_NOTE]);
+      });
+    }
+  });
+
+  it("keeps the printed registration start over open now", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { registration_open: closeOn(1, 12, 2026) })],
+        readingChecks: [OPEN_NOW_LINE],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.registrationStartAt).toEqual(new Date("2026-12-01T00:00:00+07:00"));
+    });
+  });
+
+  it("ends a post whose closes are all before its day as closed, also when it says open now", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(30, 11, 2026),
+          }),
+          cabangOf(suffix, {
+            competition_title: "B",
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(1, 12, 2026),
+          }),
+        ],
+        readingChecks: [OPEN_NOW_LINE],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toEqual({ kind: "recorded", outcome: "closed", draftId: null });
       expect(await workerDraftsOf(tx)).toHaveLength(0);
-      expect(state.storedObjects.size).toBe(0);
-      expect(state.fetchRecentMedia).not.toHaveBeenCalled();
+    });
+  });
+
+  it("cuts a long description of the answer at a sentence end before the draft is made", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const sentences = ["a", "b", "c", "d", "e", "f", "g"].map(
+        (letter) => `${letter.repeat(99)}.`,
+      );
+      const description = sentences.join(" ");
+      const answer = answerOf(suffix, { cabang: [cabangOf(suffix, { description })] });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const cabangRows = await categoryRowsOf(tx, draftId);
+      expect(cabangRows.map((entry) => entry.description)).toEqual([
+        sentences.slice(0, 4).join(" "),
+      ]);
     });
   });
 
