@@ -17,6 +17,8 @@ const {
   mockListPublicCompetitions,
   mockNotFound,
   mockResolveInstitutionMediaUrl,
+  mockFilterBarListing,
+  mockSearchFormListing,
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockIsInstitutionAdminBySlug: vi.fn(),
@@ -30,6 +32,8 @@ const {
   mockListPublicCompetitions: vi.fn(),
   mockNotFound: vi.fn(),
   mockResolveInstitutionMediaUrl: vi.fn(),
+  mockFilterBarListing: vi.fn(),
+  mockSearchFormListing: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -45,10 +49,22 @@ vi.mock("next/link", () => ({
   useLinkStatus: () => ({ pending: false }),
 }));
 vi.mock("@/app/competitions/competition-filter-bar", () => ({
-  CompetitionFilterBar: ({ resultCount }: { resultCount: ReactNode }) => resultCount,
+  CompetitionFilterBar: ({
+    listing,
+    resultCount,
+  }: {
+    listing?: { path: string };
+    resultCount: ReactNode;
+  }) => {
+    mockFilterBarListing(listing);
+    return resultCount;
+  },
 }));
 vi.mock("@/app/competitions/competition-search-form", () => ({
-  CompetitionSearchForm: () => null,
+  CompetitionSearchForm: ({ listing }: { listing?: { path: string } }) => {
+    mockSearchFormListing(listing);
+    return null;
+  },
 }));
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -639,5 +655,15 @@ describe("the organizer's public page in English", () => {
 
     expect(html).toContain(`CLEAR:/en/institution/${NORMALISED_SLUG} `);
     expect(html).toContain(`href="/en/institution/${NORMALISED_SLUG}?q=sains&amp;page=2"`);
+  });
+
+  it("hands its filter bar and its search form the English address of the page", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    await renderPage(NON_MEMBER_USER_ID);
+
+    const englishListing = { path: `/en/institution/${NORMALISED_SLUG}` };
+    expect(mockFilterBarListing).toHaveBeenCalledWith(englishListing);
+    expect(mockSearchFormListing).toHaveBeenCalledWith(englishListing);
   });
 });

@@ -107,6 +107,7 @@ export default async function PublicCompetitionsPage({
 
       <div className="page-shell discovery-page">
         <section className="stack-lg" aria-labelledby="competition-results-title">
+          {/* No language prefix: the back arrow of a competition adds it when it is drawn. */}
           <RememberListingAddress href={competitionsHref(params, {})} />
           <CompetitionFilterBar
             params={params}

@@ -6,12 +6,35 @@ import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-const { mockListPublicCompetitions, mockRedirect } = vi.hoisted(() => ({
-  mockListPublicCompetitions: vi.fn(),
-  mockRedirect: vi.fn((href: string) => {
-    throw new Error(`redirected to ${href}`);
-  }),
-}));
+const { mockListPublicCompetitions, mockRedirect, mockFilterBarListing, mockSearchFormListing } =
+  vi.hoisted(() => ({
+    mockListPublicCompetitions: vi.fn(),
+    mockRedirect: vi.fn((href: string) => {
+      throw new Error(`redirected to ${href}`);
+    }),
+    mockFilterBarListing: vi.fn(),
+    mockSearchFormListing: vi.fn(),
+  }));
+
+// The two controls are drawn for real. Each only notes the listing it was handed.
+vi.mock("./competition-filter-bar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./competition-filter-bar")>();
+  return {
+    CompetitionFilterBar: (props: Parameters<typeof actual.CompetitionFilterBar>[0]) => {
+      mockFilterBarListing(props.listing);
+      return <actual.CompetitionFilterBar {...props} />;
+    },
+  };
+});
+vi.mock("./competition-search-form", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./competition-search-form")>();
+  return {
+    CompetitionSearchForm: (props: Parameters<typeof actual.CompetitionSearchForm>[0]) => {
+      mockSearchFormListing(props.listing);
+      return <actual.CompetitionSearchForm {...props} />;
+    },
+  };
+});
 
 // Render a real <a> so renderToStaticMarkup does not need a router context.
 vi.mock("next/link", () => {
@@ -267,6 +290,13 @@ describe("the competition list in English", () => {
     const html = await renderEnglishPage(1);
 
     expect(html.match(/<form\b[^>]*action="([^"]*)"/)?.[1]).toBe("/en/competitions");
+  });
+
+  it("hands its filter bar and its search form the English address of the list", async () => {
+    await renderEnglishPage(1);
+
+    expect(mockFilterBarListing).toHaveBeenCalledWith({ path: "/en/competitions" });
+    expect(mockSearchFormListing).toHaveBeenCalledWith({ path: "/en/competitions" });
   });
 
   it("stores the plain address for the back arrow of a competition", async () => {

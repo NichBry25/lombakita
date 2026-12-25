@@ -1547,6 +1547,13 @@ describe("the repost page in English", () => {
     );
   });
 
+  it("links the organizer at its English address outside the house workspace", async () => {
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html).toContain('href="/en/institution/lombakita"');
+    expect(html).not.toContain('href="/institution/lombakita"');
+  });
+
   it("says in English that a repost has no registration link", async () => {
     mocks.repostDetail.mockResolvedValue({ ...REPOST, registrationUrl: null });
 
@@ -1587,6 +1594,14 @@ describe("the repost page for a signed-out reader in English", () => {
     expect(html).toContain('<h2 class="section-title">Similar competitions</h2>');
     expect(html).toContain(
       "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes.</p>",
+    );
+  });
+
+  it("returns a reader who signs in to the English address of the repost", async () => {
+    const html = await renderEnglishPage(null);
+
+    expect(anchorTagsNamed(html, "Sign in to register")[0]).toContain(
+      'href="/auth/login?callbackUrl=%2Fen%2Fcompetitions%2Flombakita%2Flomba-uji&amp;sendiri=1"',
     );
   });
 });

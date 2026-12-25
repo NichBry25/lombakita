@@ -8,15 +8,15 @@ import { addressInLanguage } from "@/lib/language/english-address";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { readListingAddress } from "../../listing-address";
 
-const PLAIN_LISTING = "/competitions";
+const UNFILTERED_LISTING = "/competitions";
 
 // The remembered address only changes on the listing page, never while this page is open, so
 // there is nothing to subscribe to.
 const subscribeToNothing = () => () => {};
-const readBackHref = () => readListingAddress() ?? PLAIN_LISTING;
-const readServerBackHref = () => PLAIN_LISTING;
+const readBackHref = () => readListingAddress() ?? UNFILTERED_LISTING;
+const readServerBackHref = () => UNFILTERED_LISTING;
 
-/** The detail page's back arrow: the filtered listing this tab last showed, else the plain one. */
+/** The detail page's back arrow: the filtered listing this tab last showed, else the unfiltered one. */
 export function BackToListingLink() {
   const href = useSyncExternalStore(subscribeToNothing, readBackHref, readServerBackHref);
   const language = useLanguage();
