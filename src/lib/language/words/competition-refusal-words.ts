@@ -1,5 +1,8 @@
 import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-freeze-copy";
-import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  NETWORK_ERROR_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 import type { WordsByLanguage } from "../words";
 
@@ -11,6 +14,7 @@ type CompetitionRefusalWords = {
   session_user_mismatch: string;
   somethingWentWrong: string;
   networkWentWrong: string;
+  requestNotSent: string;
 };
 
 export const COMPETITION_REFUSAL_WORDS: WordsByLanguage<CompetitionRefusalWords> = {
@@ -22,6 +26,7 @@ export const COMPETITION_REFUSAL_WORDS: WordsByLanguage<CompetitionRefusalWords>
     session_user_mismatch: SESSION_MISMATCH_MESSAGE,
     somethingWentWrong: "Terjadi kesalahan. Coba lagi.",
     networkWentWrong: "Terjadi kesalahan jaringan. Coba lagi.",
+    requestNotSent: NETWORK_ERROR_MESSAGE,
   },
   en: {
     competition_frozen: "This competition is under review. Try again after the review is finished.",
@@ -32,5 +37,6 @@ export const COMPETITION_REFUSAL_WORDS: WordsByLanguage<CompetitionRefusalWords>
       "The session has changed to another account. Reload the page and try again.",
     somethingWentWrong: "Something went wrong. Try again.",
     networkWentWrong: "Something went wrong with the network. Try again.",
+    requestNotSent: "Could not send the request because of a connection problem.",
   },
 };

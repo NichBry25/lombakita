@@ -1,3 +1,6 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { ROLE_LABEL_WORDS } from "@/lib/language/words/role-label-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 
 const APP_ROLE_LABELS: Record<string, string> = {
@@ -14,11 +17,6 @@ const INSTITUTION_ROLE_LABELS: Record<string, string> = {
   institution_member: "Anggota",
 };
 
-const TEAM_ROLE_LABELS: Record<string, string> = {
-  captain: "Kapten",
-  member: "Anggota",
-};
-
 const resolveLabel = (labels: Record<string, string>, value: string): string =>
   labels[value] ?? formatDisplayToken(value);
 
@@ -27,4 +25,5 @@ export const getAppRoleLabel = (role: string): string => resolveLabel(APP_ROLE_L
 export const getInstitutionRoleLabel = (role: string): string =>
   resolveLabel(INSTITUTION_ROLE_LABELS, role);
 
-export const getTeamRoleLabel = (role: string): string => resolveLabel(TEAM_ROLE_LABELS, role);
+export const getTeamRoleLabel = (role: string, language: AppLanguage): string =>
+  resolveLabel(wordsIn(ROLE_LABEL_WORDS, language).team, role);
