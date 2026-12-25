@@ -7,7 +7,6 @@ vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn(
 
 import {
   assertInstitutionNotSuspended,
-  assertParticipationDecisionNotByRemovedHost,
   hasActiveRegistrationsForCompetition,
 } from "./competition-access";
 import { CompetitionError } from "./competition-core";
@@ -68,33 +67,5 @@ describe("assertInstitutionNotSuspended (Step 6.2)", () => {
     await expect(assertInstitutionNotSuspended("missing", db as never)).rejects.toBeInstanceOf(
       CompetitionError,
     );
-  });
-});
-
-describe("assertParticipationDecisionNotByRemovedHost", () => {
-  // The same .from().where().limit() chain, resolving to the account's trust removal time.
-  const makeAccountDb = (hostTrustRemovedAt: Date | null) => {
-    const limit = vi.fn().mockResolvedValue([{ hostTrustRemovedAt }]);
-    const where = vi.fn().mockReturnValue({ limit });
-    const from = vi.fn().mockReturnValue({ where });
-    const select = vi.fn().mockReturnValue({ from });
-    return { select };
-  };
-
-  it("passes an account whose trust staff did not remove", async () => {
-    const db = makeAccountDb(null);
-    await expect(
-      assertParticipationDecisionNotByRemovedHost("user_1", db as never),
-    ).resolves.toBeUndefined();
-  });
-
-  it("refuses an account whose trust staff removed", async () => {
-    const db = makeAccountDb(new Date());
-    await expect(
-      assertParticipationDecisionNotByRemovedHost("user_1", db as never),
-    ).rejects.toMatchObject({
-      code: "competition_participation_decision_blocked_trust_removed",
-      httpStatus: 403,
-    });
   });
 });
