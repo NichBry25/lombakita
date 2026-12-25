@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Icon } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  COMPETITION_ACTION_WORDS,
+  type HelpfulWords,
+} from "@/lib/language/words/competition-action-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
-const UPVOTE_ERROR_COPY: Partial<Record<string, string>> = {
-  review_upvote_own: "Ulasan Anda sendiri tidak dapat dinilai membantu.",
-  review_not_found: "Ulasan ini tidak lagi tampil.",
-};
-
-const UPVOTE_FALLBACK = "Gagal menyimpan. Coba lagi.";
+const upvoteErrorCopyOf = (words: HelpfulWords): Partial<Record<string, string>> => ({
+  review_upvote_own: words.ownReview,
+  review_not_found: words.reviewGone,
+});
 
 type Props = {
   competitionId: string;
@@ -24,12 +27,10 @@ type Props = {
 };
 
 function UpvoteCount({ count }: { count: number }) {
+  const words = useWords(COMPETITION_ACTION_WORDS).helpful;
+
   return (
-    <span
-      className="detail-review-upvote"
-      role="img"
-      aria-label={`${count} orang menilai ulasan ini membantu`}
-    >
+    <span className="detail-review-upvote" role="img" aria-label={words.countName(count)}>
       <Icon name="thumbs-up" size="sm" aria-hidden="true" />
       <span className="data-text">{count}</span>
     </span>
@@ -56,6 +57,7 @@ function UpvoteToggle({
   expectedUserId,
 }: UpvoteToggleProps) {
   const { addToast } = useToast();
+  const words = useWords(COMPETITION_ACTION_WORDS).helpful;
   const [upvoted, setUpvoted] = useState(upvotedByMe);
   const [count, setCount] = useState(upvoteCount);
   const [isSaving, setIsSaving] = useState(false);
@@ -85,7 +87,11 @@ function UpvoteToggle({
         } | null;
         addToast({
           type: "error",
-          message: errorMessageFor(payload?.error?.code, UPVOTE_ERROR_COPY, UPVOTE_FALLBACK),
+          message: errorMessageFor(
+            payload?.error?.code,
+            upvoteErrorCopyOf(words),
+            words.saveFailed,
+          ),
         });
       }
     } catch {
@@ -102,7 +108,7 @@ function UpvoteToggle({
       className="detail-review-upvote"
       data-pressable="true"
       aria-pressed={upvoted}
-      aria-label={`Membantu, ${count} orang`}
+      aria-label={words.buttonName(count)}
       onClick={() => void onToggle()}
     >
       <Icon name="thumbs-up" size="sm" aria-hidden="true" />

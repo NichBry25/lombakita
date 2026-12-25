@@ -967,6 +967,7 @@ export default async function CompetitionDetailPage({
                   isCancelled={competition.cancelledAt !== null}
                   isUnderReview={competition.underReview}
                   calendarEvent={calendarEvent}
+                  language={language}
                 />
               )}
               {canSave ? (
@@ -1044,6 +1045,7 @@ export default async function CompetitionDetailPage({
               isCancelled={competition.cancelledAt !== null}
               isUnderReview={competition.underReview}
               calendarEvent={calendarEvent}
+              language={language}
             />
           </RegisterStickyBar>
         ) : null}

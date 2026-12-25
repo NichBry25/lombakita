@@ -5,6 +5,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import { RepostTakedownRequestButton } from "./repost-takedown-request-dialog";
@@ -191,5 +192,24 @@ describe("the takedown request dialog", () => {
 
     expect(await within(dialog).findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("the takedown dialog in English", () => {
+  it("names the dialog, both choices and the send button", () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <RepostTakedownRequestButton competitionId="comp_1" contacts={CONTACTS} />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Request takedown" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Request takedown" });
+    expect(within(dialog).getByRole("radio", { name: "Take down the whole repost" })).toBeTruthy();
+    expect(within(dialog).getByRole("radio", { name: "Remove only my contact" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Send request" })).toBeTruthy();
   });
 });
