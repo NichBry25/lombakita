@@ -130,7 +130,7 @@ export const TWO_STEP_WORDS: WordsByLanguage<TwoStepWords> = {
     codesSavedConfirmation: "I have saved these recovery codes in a safe place.",
     continueButton: "Continue",
     connectStepName: "Connect the app",
-    turnOnHeading: "Turn on 2FA",
+    turnOnHeading: "Turn on two-step verification",
     authenticatorAppInstructions:
       "Open an authenticator app (Google Authenticator, Authy, 1Password or similar), then add this account in one of the ways below.",
     qrWayHeading: "A. Scan the QR code",
@@ -161,15 +161,15 @@ export const TWO_STEP_WORDS: WordsByLanguage<TwoStepWords> = {
     throttleNotice: (wait) => `Too many verification requests. Wait ${wait}, then try again.`,
     wrongCode: "The code is not valid. Try again.",
     wrongRecoveryCode: "The recovery code is not valid or has already been used. Try another code.",
-    alreadyTurnedOn: "This account has already turned on two-step verification.",
+    alreadyTurnedOn: "Two-step verification is already on for this account.",
     setupSessionNotFound:
       "The setup session was not found. Reload this page, then scan the QR code again.",
-    notTurnedOn: "This account has not turned on two-step verification yet.",
+    notTurnedOn: "Two-step verification is not on for this account yet.",
     lockedOutWithoutWait:
       "Too many wrong codes, so this account is locked for now. Try again later.",
     unknownRefusal:
       "Two-step verification failed. Try again, or contact the Lombakita platform team if it keeps happening.",
     systemProblem:
-      "Two-step verification is unavailable because of a system problem. This is not your mistake. Contact the Lombakita platform team if it keeps happening.",
+      "Two-step verification is unavailable because of a system problem. This is not your fault. Contact the Lombakita platform team if it keeps happening.",
   },
 };

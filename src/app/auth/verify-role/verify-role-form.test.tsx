@@ -329,7 +329,7 @@ describe("the host step form", () => {
 
 describe("the role step in English", () => {
   const STAFF_CHECK_HELP =
-    "Use an email with an organization domain so that your competitions go live right away, without waiting for a staff check. Without a confirmed organization email, staff check your first competition before it goes live. ";
+    "Use an email with an organization domain so that your competitions go live right away, without waiting for a staff check. If you do not have a confirmed organization email, staff will check your first competition before it goes live. ";
 
   const renderEnglishHostStep = () =>
     renderForm(
@@ -390,7 +390,7 @@ describe("the role step in English", () => {
     fireEvent.change(await screen.findByLabelText(/^6-digit code/), {
       target: { value: "123456" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
 
     await screen.findByText("The organization email sekretaris@kampus.example is confirmed.");
 

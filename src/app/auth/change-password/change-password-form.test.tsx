@@ -239,9 +239,21 @@ describe("changing a password in English", () => {
   });
 
   it.each([
-    ["a wait of 2 minutes", "120", "Too many wrong current passwords. Try again in 2 minutes."],
-    ["a wait of 1 minute", "60", "Too many wrong current passwords. Try again in 1 minute."],
-    ["no wait named", null, "Too many wrong current passwords. Try again later."],
+    [
+      "a wait of 2 minutes",
+      "120",
+      "You entered the wrong current password too many times. Try again in 2 minutes.",
+    ],
+    [
+      "a wait of 1 minute",
+      "60",
+      "You entered the wrong current password too many times. Try again in 1 minute.",
+    ],
+    [
+      "no wait named",
+      null,
+      "You entered the wrong current password too many times. Try again later.",
+    ],
   ])("reads the lockout with %s", async (_name, retryAfter, sentence) => {
     const headers: Record<string, string> = {};
     if (retryAfter !== null) headers["Retry-After"] = retryAfter;

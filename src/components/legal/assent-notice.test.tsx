@@ -17,7 +17,7 @@ const NOTICES = [
   },
   {
     language: "en" as const,
-    assentSentence: "By signing up, you agree to the Terms & Conditions and the Privacy Policy.",
+    assentSentence: "By registering, you agree to the Terms & Conditions and the Privacy Policy.",
     refundSentence: "A registration fee that has been paid cannot be refunded at your own request.",
     termsLinkName: "Terms & Conditions",
     privacyLinkName: "Privacy Policy",

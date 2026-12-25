@@ -45,7 +45,7 @@ export const ORGANIZATION_EMAIL_WORDS: WordsByLanguage<OrganizationEmailWords> =
     help: "Use an email with your organization's domain, for example name@campus.ac.id. Once the code matches, your competitions go live right away without a staff check.",
     trustGuideLinkName: "Learn about trusted status",
     codeLabel: "6-digit code",
-    confirmCodeButton: "Check",
+    confirmCodeButton: "Confirm",
     codeSentHelp: (email) => `The code was sent to ${email} and is valid for 10 minutes.`,
   },
 };

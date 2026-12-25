@@ -450,7 +450,7 @@ const sendEnglishCode = () => {
 
 const confirmEnglishCode = async () => {
   fireEvent.change(await screen.findByLabelText(/^6-digit code/), { target: { value: "123456" } });
-  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
 };
 
 describe("the organization email field in English", () => {

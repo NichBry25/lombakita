@@ -187,7 +187,7 @@ describe("the Google sign-up form in English", () => {
       screen.getByRole("heading", { level: 1, name: "Finish signing up with Google" }),
     ).toBeTruthy();
     expect(container.querySelector(".auth-intro-copy")?.textContent).toBe(
-      "You are signed in as andi.saputra@example.test. Your account is created once your details are complete.",
+      "You are signing in as andi.saputra@example.test. Your account will be created only after your details are complete.",
     );
     expect(screen.getByLabelText(/^Full name(?: \* \(required\))?$/)).toBeTruthy();
     expect(screen.getByLabelText(/^Date of birth(?: \* \(required\))?$/)).toBeTruthy();

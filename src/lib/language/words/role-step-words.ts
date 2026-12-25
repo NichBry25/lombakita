@@ -76,8 +76,8 @@ export const ROLE_STEP_WORDS: WordsByLanguage<RoleStepWords> = {
   en: {
     googleSignUpHeading: "Finish signing up with Google",
     googleSignedInNotice: {
-      beforeEmail: "You are signed in as ",
-      afterEmail: ". Your account is created once your details are complete.",
+      beforeEmail: "You are signing in as ",
+      afterEmail: ". Your account will be created only after your details are complete.",
     },
     googleSessionExpired:
       "The Google session has expired or is not valid. Sign in with Google again.",
@@ -111,7 +111,7 @@ export const ROLE_STEP_WORDS: WordsByLanguage<RoleStepWords> = {
     registeredNameLabel: "Name",
     registeredPhoneLabel: "Phone number",
     staffCheckHelp:
-      "Use an email with an organization domain so that your competitions go live right away, without waiting for a staff check. Without a confirmed organization email, staff check your first competition before it goes live. ",
+      "Use an email with an organization domain so that your competitions go live right away, without waiting for a staff check. If you do not have a confirmed organization email, staff will check your first competition before it goes live. ",
     beforeTrustGuideLink: "Read ",
     trustGuideLinkName: "how trusted status works",
     startOrganizingButton: "Start organizing",

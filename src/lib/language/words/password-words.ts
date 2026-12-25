@@ -81,17 +81,17 @@ export const PASSWORD_WORDS: WordsByLanguage<PasswordWords> = {
   en: {
     newPasswordLabel: "New password",
     repeatNewPasswordLabel: "Repeat new password",
-    passwordsDiffer: "The password and its confirmation are not the same.",
+    passwordsDiffer: "The password and its confirmation do not match.",
     somethingWentWrong: "Something went wrong. Try again in a moment.",
 
     resetPasswordHeading: "Reset password",
     resetPasswordIntro: "We will send a link to create a new password to your email.",
     sendResetLinkButton: "Send reset link",
-    tooManyResetRequests: "Too many attempts. Try again in a moment.",
+    tooManyResetRequests: "Too many attempts. Try again later.",
     checkEmailHeading: "Check your email",
     resetLinkSentNotice: {
       beforeAddress:
-        "If that email is registered, we have sent a link to reset the password. The link is valid for 30 minutes. No email after a few minutes? Check your spam folder, then ask again after 60 seconds or contact ",
+        "If that email is registered, we have sent a link to reset the password. The link is valid for 30 minutes. No email after a few minutes? Check your spam folder, then request the link again after 60 seconds or contact ",
       afterAddress: ".",
     },
     resendWait: (seconds) => ({
@@ -115,10 +115,10 @@ export const PASSWORD_WORDS: WordsByLanguage<PasswordWords> = {
     changePassword: "Change password",
     currentPasswordLabel: "Current password",
     wrongCurrentPassword: "The current password is wrong.",
-    lockedOut: "Too many wrong current passwords. Try again later.",
+    lockedOut: "You entered the wrong current password too many times. Try again later.",
     lockedOutForMinutes: (minutes) =>
-      `Too many wrong current passwords. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+      `You entered the wrong current password too many times. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
     serviceUnavailable: "The service is temporarily unavailable. Try again in a moment.",
-    signingOutMessage: "Signing out all devices…",
+    signingOutMessage: "Signing out of all devices…",
   },
 };

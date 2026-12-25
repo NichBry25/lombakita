@@ -52,7 +52,7 @@ describe("turning two-step verification on in English", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer));
     const { container } = renderSetupPage("en");
 
-    expect(heading()).toBe("Turn on 2FA");
+    expect(heading()).toBe("Turn on two-step verification");
     expect(wayHeadings()).toEqual(["A. Scan the QR code", "B. Manual key"]);
     expect(screen.getByRole("img").getAttribute("alt")).toBe(
       "QR code to add this account to your authenticator app. If you cannot scan it, use the manual key below.",
@@ -69,6 +69,9 @@ describe("turning two-step verification on in English", () => {
     const continueButton = await screen.findByTestId("mfa-enroll-continue");
 
     expect(heading()).toBe("Save your recovery codes");
+    expect(container.querySelector(".step-indicator-text")?.textContent).toBe(
+      "Step 2 of 2: Save recovery codes",
+    );
     expect(
       screen.getByText(
         "Each code can be used only once and will not be shown again after you continue.",

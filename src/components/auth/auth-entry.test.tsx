@@ -544,7 +544,7 @@ describe("the entry in English, first screen", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
     expect(
       screen.getByText(
-        "No account yet? Enter an email & password, then complete your details in the next step.",
+        "No account yet? Enter an email & password, then complete your details in the next steps.",
       ),
     ).toBeTruthy();
   });
@@ -555,9 +555,11 @@ describe("a sign-up in English", () => {
     const { container } = renderEntryIn("en", false);
     fireEvent.click(screen.getByRole("button", { name: /Continue with email/ }));
     submitEnglishEmailStep();
-    fireEvent.change(await screen.findByLabelText(/^Confirm password/), {
-      target: { value: PASSWORD },
-    });
+    const confirmPasswordInput = await screen.findByLabelText(/^Confirm password/);
+    expect(container.querySelector(".step-indicator-text")?.textContent).toBe(
+      "Step 2 of 3: Confirm",
+    );
+    fireEvent.change(confirmPasswordInput, { target: { value: PASSWORD } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(await screen.findByLabelText(/^Full name(?: \* \(required\))?$/)).toBeTruthy();

@@ -245,10 +245,10 @@ export const SIGN_IN_WORDS: WordsByLanguage<SignInWords> = {
     passwordRule: "The password must be at least 8 characters.",
     continueButton: "Continue",
     noAccountHint:
-      "No account yet? Enter an email & password, then complete your details in the next step.",
+      "No account yet? Enter an email & password, then complete your details in the next steps.",
     backButton: "Back",
     sendCodeButton: "Send verification code",
-    completeButton: "Complete",
+    completeButton: "Complete details",
     verificationCodeLabel: "Verification code",
     resendCodeButton: "Resend code",
     verifyButton: "Verify",
@@ -267,7 +267,7 @@ export const SIGN_IN_WORDS: WordsByLanguage<SignInWords> = {
     unverifiedCompleteDetails: {
       beforeEmail: "The email ",
       afterEmail:
-        " is not verified yet. Complete your sign-up details, then we send a verification code to this email.",
+        " is not verified yet. Complete your sign-up details and we will send a verification code to this email.",
     },
     codeSentNotice: {
       beforeEmail: "We sent a 6-digit code to ",
@@ -276,7 +276,7 @@ export const SIGN_IN_WORDS: WordsByLanguage<SignInWords> = {
     unverifiedRepeatPassword: {
       beforeEmail: "The email ",
       afterEmail:
-        " is not verified yet. Repeat your password. Once your details are complete, we send a verification code to this email.",
+        " is not verified yet. Repeat your password. Once your details are complete, we will send a verification code to this email.",
     },
     noAccountRepeatPassword: {
       beforeEmail: "There is no account for ",
@@ -300,13 +300,13 @@ export const SIGN_IN_WORDS: WordsByLanguage<SignInWords> = {
     codeNotSentOffline: "The verification code could not be sent because of a connection problem.",
     signUpFailedOffline: "Sign-up failed because of a connection problem. Try again in a moment.",
     signUpDetailsRefused:
-      "Your sign-up details are not valid yet. Check your entries, then continue again.",
+      "Your sign-up details are not valid yet. Check your entries, then continue.",
     verificationFailedOffline:
       "Verification failed because of a connection problem. Try again in a moment.",
     signUpUnavailable: "Sign-up by email is unavailable right now. Try again later.",
     passwordMismatch: "The password and its confirmation do not match. Try again.",
 
-    tooManyAttempts: "Too many attempts. Wait a moment, then try again.",
+    tooManyAttempts: "Too many attempts. Wait a few minutes, then try again.",
     signUpNameRequired: "Enter your full name (at least 2 characters) to sign up.",
     invalidEmail: "The email format is not valid. Use a format like name@email.com.",
     passwordLength: "The password must be 8 to 72 characters.",

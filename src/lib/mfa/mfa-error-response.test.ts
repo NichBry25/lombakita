@@ -285,12 +285,12 @@ const ENGLISH_BY_CODE = [
     "mfa_invalid_recovery_code",
     "The recovery code is not valid or has already been used. Try another code.",
   ],
-  ["mfa_already_enrolled", "This account has already turned on two-step verification."],
+  ["mfa_already_enrolled", "Two-step verification is already on for this account."],
   [
     "mfa_enrolment_not_found",
     "The setup session was not found. Reload this page, then scan the QR code again.",
   ],
-  ["mfa_not_enrolled", "This account has not turned on two-step verification yet."],
+  ["mfa_not_enrolled", "Two-step verification is not on for this account yet."],
   ["mfa_locked_out", "Too many wrong codes, so this account is locked for now. Try again later."],
 ] as const;
 
@@ -325,7 +325,7 @@ describe("the refusals in English", () => {
 
   it.each(SYSTEM_CODES)("says the system problem for %s", (code) => {
     expect(presentMfaError(refusalOf(code), "en").message).toBe(
-      "Two-step verification is unavailable because of a system problem. This is not your mistake. Contact the Lombakita platform team if it keeps happening.",
+      "Two-step verification is unavailable because of a system problem. This is not your fault. Contact the Lombakita platform team if it keeps happening.",
     );
   });
 

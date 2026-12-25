@@ -253,7 +253,7 @@ describe("asking for a reset link in English", () => {
     const supportLink = screen.getByRole("link", { name: COMPANY.supportEmail });
     expect(supportLink.getAttribute("href")).toBe(`mailto:${COMPANY.supportEmail}`);
     expect(supportLink.closest("p")?.textContent).toBe(
-      `If that email is registered, we have sent a link to reset the password. The link is valid for 30 minutes. No email after a few minutes? Check your spam folder, then ask again after 60 seconds or contact ${COMPANY.supportEmail}.`,
+      `If that email is registered, we have sent a link to reset the password. The link is valid for 30 minutes. No email after a few minutes? Check your spam folder, then request the link again after 60 seconds or contact ${COMPANY.supportEmail}.`,
     );
 
     const resendButton = () => screen.getByRole("button", { name: /^Resend/ });
@@ -289,9 +289,7 @@ describe("setting a new password in English", () => {
 
     submitPasswords("new-password-2", "new-password-3");
 
-    expect(
-      await screen.findByText("The password and its confirmation are not the same."),
-    ).toBeTruthy();
+    expect(await screen.findByText("The password and its confirmation do not match.")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
