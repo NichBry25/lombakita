@@ -2889,7 +2889,7 @@ a.ui-table-link,
   inline-size: 100%;
   block-size: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-field-ring);
+  background: var(--color-line);
   animation: skeleton-page-reveal 0s linear var(--skeleton-reveal-delay) both;
 }
 
@@ -8601,6 +8601,12 @@ input.form-input[type="file"]::file-selector-button {
 .pf-cert-file {
   display: grid;
   justify-items: end;
+}
+
+/* Stretched so the upload bar is as wide as the footer. The buttons keep their side through the
+   justify-content of .pf-cert-file-actions. */
+.pf-cert-file > .stack-xs {
+  justify-self: stretch;
 }
 
 .pf-cert-file-actions {

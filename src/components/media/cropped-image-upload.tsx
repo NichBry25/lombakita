@@ -95,7 +95,7 @@ export function CroppedImageUpload({
       wide: true,
       initialFocus: "field",
       body: (
-        <>
+        <div className="stack-sm">
           <ImageCropEditor
             src={objectUrl}
             fileName={file.name}
@@ -104,7 +104,7 @@ export function CroppedImageUpload({
             apiRef={cropApiRef}
           />
           <UploadProgressBar progress={uploadProgress} />
-        </>
+        </div>
       ),
       onClose: () => URL.revokeObjectURL(objectUrl),
       actions: [

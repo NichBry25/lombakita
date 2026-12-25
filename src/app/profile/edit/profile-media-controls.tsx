@@ -189,12 +189,12 @@ export function ResumeSection({
     openModal({
       title: "Ganti resume?",
       body: (
-        <>
+        <div className="stack-sm">
           <p>
             {current.fileName} akan diganti dengan {file.name}. Resume lama tidak bisa dikembalikan.
           </p>
           <UploadProgressBar progress={uploadProgress} />
-        </>
+        </div>
       ),
       actions: [
         { label: "Batal" },
