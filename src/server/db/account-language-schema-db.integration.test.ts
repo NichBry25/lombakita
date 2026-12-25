@@ -8,7 +8,11 @@ import { afterAll, describe, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { SQL, TransactionRollbackError, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
-import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
+import {
+  APP_LANGUAGES,
+  DEFAULT_APP_LANGUAGE,
+  type AppLanguage,
+} from "@/lib/language/app-languages";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { users } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -51,6 +55,7 @@ const refusalCodeOf = async (tx: Tx, body: (tx: Tx) => Promise<unknown>): Promis
 };
 
 const INVALID_TEXT_REPRESENTATION = "22P02";
+const NOT_NULL_VIOLATION = "23502";
 
 const rowsOf = async (tx: Tx, query: SQL): Promise<Row[]> =>
   (await tx.execute(query)) as unknown as Row[];
@@ -69,7 +74,7 @@ const insertAccount = async (tx: Tx, chosen: { language?: AppLanguage } = {}): P
   return account!.id;
 };
 
-const readStoredLanguage = async (tx: Tx, userId: string): Promise<AppLanguage | null> => {
+const readStoredLanguage = async (tx: Tx, userId: string): Promise<AppLanguage> => {
   const [account] = await tx
     .select({ language: users.language })
     .from(users)
@@ -78,11 +83,11 @@ const readStoredLanguage = async (tx: Tx, userId: string): Promise<AppLanguage |
 };
 
 describe.skipIf(skipWithoutDatabase)("account language schema", () => {
-  it("an account made without a language holds none", async () => {
+  it("an account made without a language holds id", async () => {
     await inRollback(async (tx) => {
       const userId = await insertAccount(tx);
 
-      expect(await readStoredLanguage(tx, userId)).toBeNull();
+      expect(await readStoredLanguage(tx, userId)).toBe("id");
     });
   });
 
@@ -111,6 +116,19 @@ describe.skipIf(skipWithoutDatabase)("account language schema", () => {
     });
   });
 
+  it("an account cannot hold no language", async () => {
+    await inRollback(async (tx) => {
+      const userId = await insertAccount(tx, { language: "en" });
+
+      const code = await refusalCodeOf(tx, (nested) =>
+        nested.execute(sql`update users set language = null where id = ${userId}`),
+      );
+
+      expect(code).toBe(NOT_NULL_VIOLATION);
+      expect(await readStoredLanguage(tx, userId)).toBe("en");
+    });
+  });
+
   it("the list in code equals the list in the database", async () => {
     await inRollback(async (tx) => {
       const rows = await rowsOf(
@@ -124,6 +142,21 @@ describe.skipIf(skipWithoutDatabase)("account language schema", () => {
       const labels = rows.map((row) => row.enumlabel);
 
       expect(labels).toEqual([...APP_LANGUAGES]);
+    });
+  });
+
+  it("the column is required and defaults to the default language", async () => {
+    await inRollback(async (tx) => {
+      const [column] = await rowsOf(
+        tx,
+        sql`select is_nullable, column_default from information_schema.columns
+            where table_schema = 'public'
+              and table_name = 'users'
+              and column_name = 'language'`,
+      );
+
+      expect(column?.is_nullable).toBe("NO");
+      expect(column?.column_default).toMatch(new RegExp(`^'${DEFAULT_APP_LANGUAGE}'`));
     });
   });
 });

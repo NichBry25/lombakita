@@ -19,7 +19,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { APP_ROLES, DEFAULT_APP_ROLE } from "@/lib/access/roles";
-import { APP_LANGUAGES } from "@/lib/language/app-languages";
+import { APP_LANGUAGES, DEFAULT_APP_LANGUAGE } from "@/lib/language/app-languages";
 import {
   FEE_ACCRUAL_ENTRY_TYPES,
   MANUAL_PAYMENT_PROOF_STATUSES,
@@ -293,8 +293,8 @@ export const users = pgTable(
       withTimezone: true,
     }),
     hostTrustRemovedAt: timestamp("host_trust_removed_at", { mode: "date", withTimezone: true }),
-    // NULL means the owner has not chosen a language yet, which reads as Indonesian.
-    language: appLanguageEnum("language"),
+    // The language this account's owner reads the site, its emails and its inbox notices in. An account that never chose holds the default.
+    language: appLanguageEnum("language").notNull().default(DEFAULT_APP_LANGUAGE),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
