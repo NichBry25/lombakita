@@ -14,6 +14,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { signIn } from "next-auth/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { LanguageProvider } from "@/components/language/language-context";
 import { GOOGLE_RETURN_PATH_KEY } from "./google-return-path";
 import { OAuthRolePicker } from "./oauth-role-picker";
 
@@ -164,5 +165,58 @@ describe("what a Google sign-up sends and where it returns", () => {
 
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     expect(screen.getByLabelText(/^Nomor telepon(?: \* \(wajib\)| \(opsional\))?$/)).toBeTruthy();
+  });
+});
+
+const renderEnglishPicker = () =>
+  render(
+    <LanguageProvider language="en">
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <OAuthRolePicker carrier={CARRIER} email={EMAIL} name="Andi Saputra" />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+
+describe("the Google sign-up form in English", () => {
+  it("names the heading, the signed-in sentence, the fields and the button in English", () => {
+    const { container } = renderEnglishPicker();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Finish signing up with Google" }),
+    ).toBeTruthy();
+    expect(container.querySelector(".auth-intro-copy")?.textContent).toBe(
+      "You are signing in as andi.saputra@example.test. Your account will be created only after your details are complete.",
+    );
+    expect(screen.getByLabelText(/^Full name(?: \* \(required\))?$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Date of birth(?: \* \(required\))?$/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Finish" })).toBeTruthy();
+  });
+
+  it("refuses an email Google has not verified in English", async () => {
+    vi.mocked(signIn).mockResolvedValueOnce({
+      ok: false,
+      error: "email_unverified",
+      status: 401,
+      url: null,
+    });
+    renderEnglishPicker();
+    fireEvent.change(screen.getByLabelText(/^Phone number/), {
+      target: { value: "081234567890" },
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Current status (required)" }));
+    fireEvent.click(screen.getByRole("option", { name: "University student" }));
+    fireEvent.change(screen.getByLabelText(/^Date of birth/), {
+      target: { value: "2000-01-31" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+
+    expect(
+      await screen.findByText(
+        "Google has not verified this email, so an account cannot be created with Google. Sign up with email and password, then enter the verification code we send to your email.",
+      ),
+    ).toBeTruthy();
   });
 });

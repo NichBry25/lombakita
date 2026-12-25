@@ -1,19 +1,28 @@
 "use client";
 
+import { useWords } from "@/components/language/use-words";
 import { FormLabel, PasswordField } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PASSWORD_WORDS } from "@/lib/language/words/password-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 
 const NEW_PASSWORD_MIN_LENGTH = 8;
 const NEW_PASSWORD_MAX_LENGTH = 72;
 
 /** The client-side mirror of the server's password rule; the server still decides. */
-export const validateNewPassword = (password: string, confirmation: string): string | null => {
+export const validateNewPassword = (
+  password: string,
+  confirmation: string,
+  language: AppLanguage,
+): string | null => {
   if (password !== confirmation) {
-    return "Password dan konfirmasi tidak sama.";
+    return wordsIn(PASSWORD_WORDS, language).passwordsDiffer;
   }
 
   const length = password.trim().length;
   if (length < NEW_PASSWORD_MIN_LENGTH || length > NEW_PASSWORD_MAX_LENGTH) {
-    return "Password harus 8 sampai 72 karakter.";
+    return wordsIn(SIGN_IN_WORDS, language).passwordLength;
   }
 
   return null;
@@ -34,11 +43,13 @@ export function NewPasswordFields({
   onPasswordChange,
   onConfirmationChange,
 }: NewPasswordFieldsProps) {
+  const words = useWords(PASSWORD_WORDS);
+
   return (
     <>
       <div className="form-field">
         <FormLabel htmlFor={`${idPrefix}-password`} required>
-          Password baru
+          {words.newPasswordLabel}
         </FormLabel>
         <PasswordField
           id={`${idPrefix}-password`}
@@ -52,7 +63,7 @@ export function NewPasswordFields({
 
       <div className="form-field">
         <FormLabel htmlFor={`${idPrefix}-confirmation`} required>
-          Ulangi password baru
+          {words.repeatNewPasswordLabel}
         </FormLabel>
         <PasswordField
           id={`${idPrefix}-confirmation`}

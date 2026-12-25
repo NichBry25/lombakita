@@ -16,22 +16,30 @@ import {
 import type { VerifiableRole } from "@/server/auth/role-verification";
 import { useToast } from "@/components/ui/primitives";
 import { OrganizationEmailField } from "@/components/host/organization-email-field";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { errorMessageFor, refusalCopyKey } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
 import {
-  errorMessageFor,
-  ONBOARDING_FIELD_REFUSAL_COPY,
-  refusalCopyKey,
-} from "@/lib/errors/error-copy";
+  CANDIDATE_ONBOARDING_WORDS,
+  candidateFieldRefusalCopy,
+} from "@/lib/language/words/candidate-onboarding-words";
+import { ROLE_STEP_WORDS } from "@/lib/language/words/role-step-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
+import type { CandidateOccupation } from "@/server/db/schema";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
-const VERIFY_ROLE_ERROR_COPY: Partial<Record<string, string>> = {
-  role_already_verified: "Akun Anda sudah terverifikasi untuk peran ini.",
-  ...ONBOARDING_FIELD_REFUSAL_COPY,
-  candidate_profile_invalid_value: "Periksa data kandidat Anda lalu coba lagi.",
-  user_not_found: "Akun tidak ditemukan. Masuk lagi lalu coba lagi.",
-  forbidden: "Akun ini tidak dapat menambah peran kandidat atau penyelenggara.",
+const verifyRoleRefusalCopy = (language: AppLanguage): Partial<Record<string, string>> => {
+  const words = wordsIn(ROLE_STEP_WORDS, language);
+  return {
+    role_already_verified: words.roleAlreadyVerified,
+    ...candidateFieldRefusalCopy(language),
+    candidate_profile_invalid_value: wordsIn(SIGN_IN_WORDS, language).candidateDetailsRefused,
+    user_not_found: words.accountNotFound,
+    forbidden: words.roleNotAllowed,
+  };
 };
-
-const VERIFY_ROLE_FALLBACK = "Verifikasi gagal. Coba lagi beberapa saat.";
 
 export type RegisteredContact = { fullName: string; phoneNumber: string };
 
@@ -45,13 +53,13 @@ type VerifyRoleFormProps = {
 };
 
 // Candidate onboarding option list. Values must match the `candidate_occupation` DB enum exactly.
-const OCCUPATION_OPTIONS = [
-  { value: "school_student", label: "Pelajar (SMA/SMK/sederajat)" },
-  { value: "college_student", label: "Mahasiswa" },
-  { value: "new_graduate", label: "Lulusan baru" },
-  { value: "professional", label: "Profesional / bekerja" },
-  { value: "other", label: "Lainnya" },
-] as const;
+const OCCUPATION_VALUES: readonly CandidateOccupation[] = [
+  "school_student",
+  "college_student",
+  "new_graduate",
+  "professional",
+  "other",
+];
 
 // Calls the completion API and refreshes the session JWT so the new verifiedRoles entry is
 // reflected without a manual re-login. The participant step sends the four details, the same as the
@@ -66,6 +74,14 @@ export function VerifyRoleForm({
   const { update } = useSession();
   const { addToast } = useToast();
   const { begin: beginPageTransition } = usePageTransition();
+  const language = useLanguage();
+  const words = useWords(ROLE_STEP_WORDS);
+  const signInWords = useWords(SIGN_IN_WORDS);
+  const candidateWords = useWords(CANDIDATE_ONBOARDING_WORDS);
+  const occupationOptions = OCCUPATION_VALUES.map((value) => ({
+    value,
+    label: candidateWords.occupationNames[value],
+  }));
   const [busy, setBusy] = useState(false);
   const [trustedContinueHref, setTrustedContinueHref] = useState<string | null>(null);
   const trustedNoticeRef = useRef<HTMLDivElement>(null);
@@ -98,14 +114,15 @@ export function VerifyRoleForm({
         const payload = (await response.json().catch(() => null)) as {
           error?: { code?: string; details?: { fields?: string[] } };
         } | null;
+        const refusalCopy = verifyRoleRefusalCopy(language);
         const copyKey = refusalCopyKey(
           payload?.error?.code,
           payload?.error?.details?.fields?.[0],
-          VERIFY_ROLE_ERROR_COPY,
+          refusalCopy,
         );
         addToast({
           type: "error",
-          message: errorMessageFor(copyKey, VERIFY_ROLE_ERROR_COPY, VERIFY_ROLE_FALLBACK),
+          message: errorMessageFor(copyKey, refusalCopy, signInWords.verificationFailed),
         });
         setBusy(false);
         return;
@@ -125,13 +142,10 @@ export function VerifyRoleForm({
         return;
       }
 
-      beginPageTransition("Menyiapkan akun Anda…");
+      beginPageTransition(candidateWords.accountSetupMessage);
       window.location.assign(nextHref);
     } catch {
-      addToast({
-        type: "error",
-        message: "Verifikasi gagal karena gangguan koneksi. Periksa jaringan Anda lalu coba lagi.",
-      });
+      addToast({ type: "error", message: words.verificationFailedOffline });
       setBusy(false);
     }
   };
@@ -140,11 +154,9 @@ export function VerifyRoleForm({
     if (trustedContinueHref !== null) {
       return (
         <div ref={trustedNoticeRef} tabIndex={-1} className="stack-md">
-          <Feedback tone="success">
-            Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang.
-          </Feedback>
+          <Feedback tone="success">{words.trustedAccountNotice}</Feedback>
           <ButtonLink href={trustedContinueHref} variant="primary" size="md">
-            Lanjut
+            {signInWords.continueButton}
             <Icon name="arrow-right" size="sm" />
           </ButtonLink>
         </div>
@@ -155,9 +167,9 @@ export function VerifyRoleForm({
       <div className="stack-md">
         {registeredContact ? (
           <>
-            <p>Nama dan nomor ponsel diambil dari data pendaftaran Anda.</p>
+            <p>{words.registeredContactNote}</p>
             <div className="form-field">
-              <FormLabel htmlFor="host-step-full-name">Nama</FormLabel>
+              <FormLabel htmlFor="host-step-full-name">{words.registeredNameLabel}</FormLabel>
               <FormInput
                 id="host-step-full-name"
                 type="text"
@@ -166,7 +178,7 @@ export function VerifyRoleForm({
               />
             </div>
             <div className="form-field">
-              <FormLabel htmlFor="host-step-phone">Nomor ponsel</FormLabel>
+              <FormLabel htmlFor="host-step-phone">{words.registeredPhoneLabel}</FormLabel>
               <FormInput
                 id="host-step-phone"
                 type="tel"
@@ -185,10 +197,9 @@ export function VerifyRoleForm({
 
         {/* Once the organisation email is confirmed, only the link still applies. */}
         <p className="form-help">
-          {organizationEmailConfirmed
-            ? null
-            : "Pakai email dengan domain organisasi agar lomba Anda langsung tayang tanpa menunggu pemeriksaan staf. Jika tidak menggunakan email organisasi yang terkonfirmasi, lomba pertama Anda akan diperiksa staf terlebih dahulu sebelum tayang. "}
-          Baca <Link href="/panduan#tepercaya">cara kerja status tepercaya</Link>.
+          {organizationEmailConfirmed ? null : words.staffCheckHelp}
+          {words.beforeTrustGuideLink}
+          <Link href="/panduan#tepercaya">{words.trustGuideLinkName}</Link>.
         </p>
 
         <Button
@@ -197,7 +208,7 @@ export function VerifyRoleForm({
           onClick={() => void submit({ role })}
           data-testid="verify-role-recruiter"
         >
-          Mulai menyelenggarakan
+          {words.startOrganizingButton}
         </Button>
       </div>
     );
@@ -208,19 +219,19 @@ export function VerifyRoleForm({
     if (busy) return;
 
     if (fullName.trim().length < 2) {
-      addToast({ type: "error", message: "Isi nama lengkap (minimal 2 karakter)." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.fullName });
       return;
     }
     if (phoneNumber.replace(/\D/g, "").length < 8) {
-      addToast({ type: "error", message: "Isi nomor telepon yang valid (minimal 8 digit)." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.phoneNumber });
       return;
     }
     if (!occupation) {
-      addToast({ type: "error", message: "Pilih status Anda saat ini." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.occupation });
       return;
     }
     if (!dateOfBirth) {
-      addToast({ type: "error", message: "Isi tanggal lahir Anda." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.dateOfBirth });
       return;
     }
 
@@ -235,11 +246,11 @@ export function VerifyRoleForm({
 
   return (
     <form onSubmit={onSubmitCandidate} className="auth-form">
-      <p>Lengkapi data kandidat Anda. Data ini bisa diubah nanti di dasbor Anda.</p>
+      <p>{candidateWords.intro}</p>
 
       <div className="form-field">
         <FormLabel htmlFor="candidate-full-name" required>
-          Nama lengkap
+          {candidateWords.fullNameLabel}
         </FormLabel>
         <FormInput
           id="candidate-full-name"
@@ -247,41 +258,41 @@ export function VerifyRoleForm({
           autoComplete="name"
           value={fullName}
           onChange={(event) => setFullName(event.target.value)}
-          placeholder="Nama lengkap sesuai identitas"
+          placeholder={candidateWords.fullNamePlaceholder}
         />
       </div>
 
       <div className="form-field">
         <FormLabel htmlFor="candidate-phone" required>
-          Nomor telepon
+          {candidateWords.phoneNumberLabel}
         </FormLabel>
         <FormInput
           id="candidate-phone"
           type="tel"
           value={phoneNumber}
           onChange={(event) => setPhoneNumber(event.target.value)}
-          placeholder="Contoh: 0812xxxxxxx"
+          placeholder={candidateWords.phoneNumberPlaceholder}
         />
       </div>
 
       <div className="form-field">
         <FormLabel htmlFor="candidate-occupation" required>
-          Status saat ini
+          {candidateWords.occupationLabel}
         </FormLabel>
         <SelectField
           id="candidate-occupation"
-          label="Status saat ini"
+          label={candidateWords.occupationLabel}
           required
           value={occupation}
-          placeholder="Pilih status Anda"
-          options={[...OCCUPATION_OPTIONS]}
+          placeholder={candidateWords.occupationPlaceholder}
+          options={occupationOptions}
           onChange={setOccupation}
         />
       </div>
 
       <div className="form-field">
         <FormLabel htmlFor="candidate-dob" required>
-          Tanggal lahir
+          {candidateWords.dateOfBirthLabel}
         </FormLabel>
         <FormInput
           id="candidate-dob"
@@ -292,7 +303,7 @@ export function VerifyRoleForm({
       </div>
 
       <Button type="submit" loading={busy} data-testid="verify-role-candidate">
-        Selesai
+        {candidateWords.finishButton}
       </Button>
     </form>
   );

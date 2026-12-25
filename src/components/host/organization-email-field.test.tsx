@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { LanguageProvider } from "@/components/language/language-context";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import {
   CODE_CHECK_UNAVAILABLE_MESSAGE,
@@ -427,6 +428,81 @@ describe("the Email organisasi field", () => {
     expect(
       await screen.findByText("Kode belum dapat dikirim. Coba lagi beberapa saat."),
     ).toBeTruthy();
+    expect(screen.queryByText("raw server text")).toBeNull();
+  });
+});
+
+const renderEnglishField = () =>
+  render(
+    <LanguageProvider language="en">
+      <UIPrimitivesProvider>
+        <OrganizationEmailField expectedUserId="user-42" />
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+
+const englishEmailBox = () => screen.getByLabelText(/^Organization email(?: \(optional\))?$/);
+
+const sendEnglishCode = () => {
+  fireEvent.change(englishEmailBox(), { target: { value: ADDRESS } });
+  fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+};
+
+const confirmEnglishCode = async () => {
+  fireEvent.change(await screen.findByLabelText(/^6-digit code/), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+};
+
+describe("the organization email field in English", () => {
+  it("names the field, the send button, the code line and the confirmation in English", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-11-25T10:00:00.000Z"));
+    answerFor[CODE_URL] = refusal(429, "organization_email_resend_too_soon", "raw server text", {
+      retryAfterSeconds: 42,
+    });
+    answerFor[CONFIRM_URL] = confirmAnswering(null);
+    renderEnglishField();
+    expect(englishEmailBox()).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send code" })).toBeTruthy();
+
+    sendEnglishCode();
+    await screen.findByLabelText(/^6-digit code/);
+    await act(async () => {});
+
+    const sendButton = () => screen.getByRole("button", { name: /^Resend/ });
+    expect(sendButton().getAttribute("aria-label")).toBe("Resend in 42 seconds");
+    expect(document.getElementById("organization-email-code-help")?.textContent).toBe(
+      "The code was sent to sekretaris@kampus.example and is valid for 10 minutes.",
+    );
+    for (let second = 0; second < 41; second += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+    }
+    expect(sendButton().getAttribute("aria-label")).toBe("Resend in 1 second");
+
+    await confirmEnglishCode();
+
+    expect(
+      await screen.findByText("The organization email sekretaris@kampus.example is confirmed."),
+    ).toBeTruthy();
+  });
+
+  it("a locked code keeps the server's sentence on an English page", async () => {
+    const sentSentence =
+      "Terlalu banyak percobaan kode untuk domain email ini hari ini. Coba lagi besok.";
+    answerFor[CODE_URL] = sentCode;
+    answerFor[CONFIRM_URL] = refusal(422, "organization_email_code_locked", sentSentence);
+    renderEnglishField();
+    sendEnglishCode();
+    await confirmEnglishCode();
+
+    expect(await screen.findByText(sentSentence)).toBeTruthy();
+
+    answerFor[CONFIRM_URL] = refusal(422, "organization_email_code_locked", "raw server text");
+    await confirmEnglishCode();
+
+    expect(await screen.findByText("Kode salah 5 kali. Minta kode baru.")).toBeTruthy();
     expect(screen.queryByText("raw server text")).toBeNull();
   });
 });

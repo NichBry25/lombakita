@@ -1,4 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { useWords } from "@/components/language/use-words";
+import { ASSENT_WORDS } from "@/lib/language/words/assent-words";
+import { FOOTER_WORDS } from "@/lib/language/words/footer-words";
 
 /**
  * The line telling someone which terms bind them, shown where they commit to something.
@@ -12,19 +17,18 @@ import Link from "next/link";
  * has no self-service cancellation and no refund on their own initiative.
  */
 export function AssentNotice({ withPaymentTerms = false }: { withPaymentTerms?: boolean }) {
+  const words = useWords(ASSENT_WORDS);
+  const { linkNames } = useWords(FOOTER_WORDS);
+
   return (
     <div className="assent-notice stack-xs">
       <p>
-        Dengan mendaftar, Anda menyetujui{" "}
-        <Link href="/syarat-ketentuan">Syarat &amp; Ketentuan</Link> dan{" "}
-        <Link href="/kebijakan-privasi">Kebijakan Privasi</Link>.
+        {words.beforeTermsLink}
+        <Link href="/syarat-ketentuan">{linkNames.terms}</Link>
+        {words.betweenDocumentLinks}
+        <Link href="/kebijakan-privasi">{linkNames.privacy}</Link>.
       </p>
-      {withPaymentTerms ? (
-        <p>
-          Biaya pendaftaran yang sudah dibayarkan tidak dapat dikembalikan atas permintaan Anda
-          sendiri.
-        </p>
-      ) : null}
+      {withPaymentTerms ? <p>{words.refundTerms}</p> : null}
     </div>
   );
 }
