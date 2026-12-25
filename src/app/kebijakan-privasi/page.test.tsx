@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.1</span>");
+    expect(html).toContain("<span>Versi 2.2</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 16 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 28 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -344,7 +344,8 @@ describe("PrivacyPage", () => {
         "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",
       );
       expect(html).toContain(
-        "Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.",
+        "Dokumen yang dilampirkan pada klaim listing disimpan sampai akun pengunggah dihapus. " +
+          "Dokumen yang diunggah tetapi tidak dilampirkan dihapus setelah 7 hari.",
       );
       expect(html).toContain(
         "Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim Lombakita.",
