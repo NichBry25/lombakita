@@ -237,6 +237,28 @@ describe.skipIf(skipWithoutDatabase)("the team registration mismatch count", () 
 
 const PLANTED_PASSWORD = "countfx-planted-password";
 
+describe("the team registration mismatch count when its database cannot be read", () => {
+  it("prints one sentence with the error code and no part of the connection string", async () => {
+    // Nothing listens on port 1.
+    const run = promisify(execFile)(
+      "npm",
+      ["run", "--silent", "count:team-registration-mismatches"],
+      {
+        env: {
+          ...process.env,
+          DATABASE_URL: `postgres://role_x:${PLANTED_PASSWORD}@localhost:1/db`,
+        },
+      },
+    );
+
+    await expect(run).rejects.toMatchObject({
+      code: 1,
+      stdout: "Database host: localhost\n",
+      stderr: "The database could not be read (ECONNREFUSED)\n",
+    });
+  });
+});
+
 describe("a DATABASE_URL the team registration mismatch count refuses", () => {
   // The exact output, so no part of the value and so none of the password is printed.
   it.each([

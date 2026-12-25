@@ -10,6 +10,7 @@
  */
 
 import postgres from "postgres";
+import { refuseUnreadableDatabase } from "../lib/database-read-failure";
 import { readPostgresDatabaseHost } from "../lib/postgres-database-host";
 
 type TeamRegistrationMismatchCounts = {
@@ -76,7 +77,9 @@ const main = async (): Promise<void> => {
 
   const sql = postgres(databaseUrl, { max: 1, prepare: false });
   try {
-    const counts = await sql.begin("read only", countTeamRegistrationMismatches);
+    const counts = await sql
+      .begin("read only", countTeamRegistrationMismatches)
+      .catch(refuseUnreadableDatabase);
     console.log(
       `Active members of a submitted paid team without a confirmed row: ${counts.membersWithoutRow}`,
     );
