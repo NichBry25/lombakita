@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   CheckboxField,
@@ -14,6 +16,8 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
+import { TWO_STEP_WORDS } from "@/lib/language/words/two-step-words";
 import {
   describeMfaLockout,
   presentMfaError,
@@ -39,6 +43,9 @@ export function MfaEnrollForm({
   const { data: sessionData, update } = useSession();
   const { addToast, removeToast } = useToast();
   const { begin } = usePageTransition();
+  const language = useLanguage();
+  const words = useWords(TWO_STEP_WORDS);
+  const signInWords = useWords(SIGN_IN_WORDS);
   const [stage, setStage] = useState<Stage>("code");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -76,9 +83,9 @@ export function MfaEnrollForm({
   const copySecret = async () => {
     try {
       await navigator.clipboard.writeText(secretBase32);
-      addToast({ type: "success", message: "Kunci disalin ke clipboard." });
+      addToast({ type: "success", message: words.keyCopied });
     } catch {
-      showError("Gagal menyalin. Salin kunci secara manual.");
+      showError(words.keyCopyFailed);
     }
   };
 
@@ -87,7 +94,7 @@ export function MfaEnrollForm({
     if (busy || !expectedUserId) return;
 
     if (!/^\d{6}$/.test(code)) {
-      showError("Masukkan kode 6 digit dari aplikasi autentikator Anda.");
+      showError(words.authenticatorCodeRequired);
       return;
     }
 
@@ -101,7 +108,7 @@ export function MfaEnrollForm({
 
       if (!response.ok) {
         const payload = await readMfaErrorPayload(response);
-        const presentation = presentMfaError(payload);
+        const presentation = presentMfaError(payload, language);
 
         // A lockout holds for fifteen minutes and names the only way out, so it is page state rather
         // than a five-second toast. A throttle also carries a wait but is not a lockout, so the
@@ -129,7 +136,7 @@ export function MfaEnrollForm({
       setStage("recovery-codes");
       setBusy(false);
     } catch {
-      showError("Gangguan koneksi. Periksa jaringan Anda lalu coba lagi.");
+      showError(words.connectionProblem);
       setBusy(false);
     }
   };
@@ -137,16 +144,16 @@ export function MfaEnrollForm({
   const onCopyRecoveryCodes = async () => {
     try {
       await navigator.clipboard.writeText(recoveryCodes.join("\n"));
-      addToast({ type: "success", message: "Kode pemulihan disalin." });
+      addToast({ type: "success", message: words.recoveryCodesCopied });
     } catch {
-      showError("Gagal menyalin. Salin kode secara manual.");
+      showError(words.recoveryCodesCopyFailed);
     }
   };
 
   const onContinue = async () => {
     if (busy) return;
     setBusy(true);
-    begin("Menyelesaikan pengaktifan…");
+    begin(words.finishingSetup);
     try {
       if (elevationGrantId) {
         await update({ mfaElevationGrant: elevationGrantId });
@@ -161,20 +168,22 @@ export function MfaEnrollForm({
   if (stage === "recovery-codes") {
     return (
       <div className="stack-md">
-        <StepIndicator currentStep={2} totalSteps={2} stepName="Simpan kode pemulihan" />
+        <StepIndicator
+          currentStep={2}
+          totalSteps={2}
+          stepName={words.saveCodesStepName}
+          language={language}
+        />
         {/* The QR is scanned and gone by this point, so the heading belongs to this stage rather
             than the page. A page-level "Pindai kode QR" would sit above a screen asking the
             operator to save ten recovery codes. */}
         <header className="auth-entry-header">
-          <h1>Simpan kode pemulihan Anda</h1>
+          <h1>{words.saveCodesHeading}</h1>
         </header>
         <Feedback tone="warning">
-          <p>
-            Setiap kode hanya bisa dipakai satu kali dan tidak akan ditampilkan lagi setelah Anda
-            melanjutkan.
-          </p>
+          <p>{words.saveCodesWarning}</p>
         </Feedback>
-        <pre className="diagnostic-code stack-xs" aria-label="Kode pemulihan">
+        <pre className="diagnostic-code stack-xs" aria-label={words.recoveryCodesListName}>
           {recoveryCodes.map((recoveryCode) => (
             <div key={recoveryCode}>{recoveryCode}</div>
           ))}
@@ -184,14 +193,14 @@ export function MfaEnrollForm({
           onClick={onCopyRecoveryCodes}
           leadingIcon={<Icon name="copy" size="sm" />}
         >
-          Salin
+          {words.copyCodesButton}
         </Button>
         <CheckboxField
           id="mfa-recovery-ack"
           checked={savedAcknowledged}
           onChange={(event) => setSavedAcknowledged(event.target.checked)}
         >
-          Saya sudah menyimpan kode pemulihan ini di tempat yang aman.
+          {words.codesSavedConfirmation}
         </CheckboxField>
         <Button
           type="button"
@@ -200,7 +209,7 @@ export function MfaEnrollForm({
           disabled={!savedAcknowledged}
           data-testid="mfa-enroll-continue"
         >
-          Lanjutkan
+          {words.continueButton}
         </Button>
       </div>
     );
@@ -208,18 +217,20 @@ export function MfaEnrollForm({
 
   return (
     <form onSubmit={onSubmitCode} className="auth-form stack-md">
-      <StepIndicator currentStep={1} totalSteps={2} stepName="Hubungkan aplikasi" />
+      <StepIndicator
+        currentStep={1}
+        totalSteps={2}
+        stepName={words.connectStepName}
+        language={language}
+      />
       <header className="auth-entry-header">
-        <h1>Aktifkan 2FA</h1>
+        <h1>{words.turnOnHeading}</h1>
       </header>
-      <p>
-        Buka aplikasi autentikator (Google Authenticator, Authy, 1Password, atau sejenisnya), lalu
-        daftarkan akun ini dengan salah satu cara di bawah.
-      </p>
+      <p>{words.authenticatorAppInstructions}</p>
 
       {lockoutSeconds === null ? null : (
         <Feedback tone="error">
-          <p>{describeMfaLockout(lockoutSeconds)}</p>
+          <p>{describeMfaLockout(lockoutSeconds, language)}</p>
         </Feedback>
       )}
 
@@ -227,33 +238,33 @@ export function MfaEnrollForm({
           path with a fallback tucked underneath it. Real headings, styled down to label size: an
           operator scanning for "the manual one" should be able to jump straight to it. */}
       <section className="mfa-method">
-        <h2 className="mfa-method-title">A. Pindai kode QR</h2>
+        <h2 className="mfa-method-title">{words.qrWayHeading}</h2>
         <div className="mfa-qr">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={qrDataUrl}
-            width={240}
-            height={240}
-            alt="Kode QR untuk mendaftarkan akun ini di aplikasi autentikator Anda. Jika tidak bisa memindai, gunakan kunci manual di bawah."
-          />
+          <img src={qrDataUrl} width={240} height={240} alt={words.qrImageDescription} />
         </div>
         {/* The same key the QR encodes, as a link the operating system hands to the authenticator
             app. It is the only path that needs neither a second device to scan with nor 32
             characters typed by hand, which makes it the one that matters on a phone. */}
         <a href={otpauthUri} className="mfa-method-link" data-testid="mfa-otpauth-link">
-          Membuka halaman ini di ponsel? Daftarkan langsung di aplikasi autentikator
+          {words.openInAppLink}
         </a>
       </section>
 
       <section className="mfa-method">
         <h2 className="mfa-method-title" id="mfa-secret-label">
-          B. Kunci manual
+          {words.manualKeyWayHeading}
         </h2>
         <div className="mfa-key">
           <code className="mfa-key-value" aria-labelledby="mfa-secret-label">
             {secretBase32}
           </code>
-          <IconButton icon="copy" variant="outline" label="Salin kunci" onClick={copySecret} />
+          <IconButton
+            icon="copy"
+            variant="outline"
+            label={words.copyKeyButton}
+            onClick={copySecret}
+          />
         </div>
       </section>
 
@@ -261,7 +272,7 @@ export function MfaEnrollForm({
 
       <div className="form-field">
         <FormLabel htmlFor="mfa-enroll-code" required>
-          Kode verifikasi
+          {signInWords.verificationCodeLabel}
         </FormLabel>
         <FormInput
           id="mfa-enroll-code"
@@ -275,7 +286,7 @@ export function MfaEnrollForm({
           aria-describedby="mfa-enroll-code-hint"
         />
         <p id="mfa-enroll-code-hint" className="form-help">
-          Masukkan kode 6 digit yang ditampilkan aplikasi autentikator Anda saat ini.
+          {words.currentCodeHint}
         </p>
       </div>
 
@@ -285,7 +296,7 @@ export function MfaEnrollForm({
         disabled={lockoutSeconds !== null}
         data-testid="mfa-enroll-confirm"
       >
-        Aktifkan
+        {words.turnOnButton}
       </Button>
     </form>
   );
