@@ -1,5 +1,8 @@
 import { IdentityBanner } from "@/components/media/identity-banner";
 import { ButtonLink, Icon, IconButtonLink, type IconName } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PROFILE_WORDS } from "@/lib/language/words/profile-words";
 
 // Renders a validated http(s) URL as its bare host for compact display.
 function displayUrl(url: string): string {
@@ -26,6 +29,7 @@ type ProfileHeroProps = {
   // Owner page only: the account email and the link to the editor.
   email?: string;
   editHref?: string;
+  language: AppLanguage;
 };
 
 function HeroFact({ icon, children }: { icon: IconName; children: React.ReactNode }) {
@@ -52,7 +56,9 @@ export function ProfileHero({
   resumeDownloadUrl,
   email,
   editHref,
+  language,
 }: ProfileHeroProps) {
+  const words = wordsIn(PROFILE_WORDS, language);
   const hasFacts = Boolean(affiliation || location || websiteUrl || email);
 
   return (
@@ -61,7 +67,12 @@ export function ProfileHero({
       <div className="profile-hero-body">
         {editHref ? (
           <span className="profile-hero-edit">
-            <IconButtonLink href={editHref} icon="edit" label="Edit profil" variant="outline" />
+            <IconButtonLink
+              href={editHref}
+              icon="edit"
+              label={words.editLinkName}
+              variant="outline"
+            />
           </span>
         ) : null}
         <div className="profile-hero-main">
@@ -78,13 +89,13 @@ export function ProfileHero({
             {candidateVerified ? (
               <span className="status-badge" data-status="verified">
                 <Icon name="check" size="sm" aria-hidden="true" />
-                Kandidat Terverifikasi
+                {words.candidateVerifiedBadge}
               </span>
             ) : null}
             {trustedRecruiter ? (
               <span className="status-badge" data-status="verified">
                 <Icon name="check" size="sm" aria-hidden="true" />
-                Penyelenggara terverifikasi
+                {words.trustedRecruiterBadge}
               </span>
             ) : null}
           </div>
@@ -96,13 +107,13 @@ export function ProfileHero({
                 variant="link"
                 size="sm"
                 leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
-                aria-label="Unduh resume"
+                aria-label={words.resumeLinkName}
                 className="profile-hero-resume"
                 target="_blank"
                 rel="noopener noreferrer"
                 prefetch={false}
               >
-                Unduh
+                {words.resumeLinkText}
               </ButtonLink>
             ) : null}
           </p>

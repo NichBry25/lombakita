@@ -5,7 +5,10 @@ import {
   type CompetitionCardItem,
 } from "@/components/competitions/competition-card";
 import { IdentityBanner } from "@/components/media/identity-banner";
-import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
+import { ORGANIZER_PUBLIC_WORDS } from "@/lib/language/words/organizer-public-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { PublicInstitution } from "@/server/institution-workspace/institution-public-service";
 
@@ -40,6 +43,7 @@ export function InstitutionPublicView({
   listingControls,
   listingPagination,
   clearFiltersHref,
+  language,
 }: {
   institution: PublicInstitution;
   // One page of the organizer's competitions, as the listing's address asks for it.
@@ -49,8 +53,11 @@ export function InstitutionPublicView({
   listingPagination?: ReactNode;
   // Set while a search term or a filter narrows the list: where the empty state's link clears them.
   clearFiltersHref?: string;
+  language: AppLanguage;
 }) {
-  const typeLabel = INSTITUTION_TYPE_LABELS[institution.institutionType] ?? null;
+  const words = wordsIn(ORGANIZER_PUBLIC_WORDS, language);
+  const listWords = wordsIn(COMPETITION_LIST_WORDS, language);
+  const typeLabel = words.institutionTypes[institution.institutionType] ?? null;
   const { contactDisclosure } = institution;
 
   // The notice states exist to SAY something, so they keep the section alive even when the contact
@@ -115,7 +122,7 @@ export function InstitutionPublicView({
               <div className="pf-badges">
                 <span className="status-badge" data-status="verified">
                   <Icon name="check" size="sm" aria-hidden="true" />
-                  Institusi Terverifikasi
+                  {words.verifiedBadge}
                 </span>
               </div>
             )}
@@ -127,7 +134,7 @@ export function InstitutionPublicView({
         <section className="content-section">
           <div className="section-heading">
             <div>
-              <h2>Profil {institution.name}</h2>
+              <h2>{words.aboutHeading(institution.name)}</h2>
             </div>
           </div>
           <p className="detail-description">{institution.about}</p>
@@ -137,7 +144,7 @@ export function InstitutionPublicView({
       <section className="content-section stack-lg">
         <div className="section-heading">
           <div>
-            <h2>Lomba</h2>
+            <h2>{words.competitionsHeading}</h2>
           </div>
         </div>
         {listingControls}
@@ -151,16 +158,16 @@ export function InstitutionPublicView({
           <EmptyState
             kind="no-match"
             size="compact"
-            title="Belum ada hasil yang cocok"
-            description="Coba kata kunci yang lebih luas atau kembalikan filter."
-            action={{ label: "Bersihkan filter", href: clearFiltersHref }}
+            title={listWords.noMatchTitle}
+            description={words.noMatchDescription}
+            action={{ label: listWords.clearFiltersAction, href: clearFiltersHref }}
           />
         ) : (
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada lomba yang terbit"
-            description="Lomba dari penyelenggara ini akan tampil di sini setelah dipublikasikan."
+            title={words.noCompetitionsTitle}
+            description={words.noCompetitionsDescription}
           />
         )}
         {listingPagination}
@@ -169,7 +176,7 @@ export function InstitutionPublicView({
       {showContactSection && (
         <section className="page-card contact-card">
           <div className="page-card-head">
-            <h2>Hubungi penyelenggara</h2>
+            <h2>{words.contactHeading}</h2>
           </div>
           {contactDisclosure.kind === "members_only" && (
             <Feedback tone="info">
@@ -178,15 +185,13 @@ export function InstitutionPublicView({
                   the members-only sentence would be false to them. */}
               <p>
                 {contactDisclosure.viewerIsPlatformOps
-                  ? "Kontak ini terlihat oleh Anda sebagai tim Lombakita. Publik akan melihatnya setelah institusi terverifikasi."
-                  : "Kontak ini hanya terlihat oleh anggota institusi. Publik akan melihatnya setelah institusi terverifikasi."}
+                  ? words.contactSeenByPlatformTeam
+                  : words.contactSeenByMembers}
               </p>
             </Feedback>
           )}
           {contactDisclosure.kind === "preview_hidden" && (
-            <Feedback tone="info">
-              Kontak disembunyikan dari publik sampai institusi terverifikasi.
-            </Feedback>
+            <Feedback tone="info">{words.contactHiddenFromPublic}</Feedback>
           )}
           <ul className="contact-card-rows">
             {institution.contactEmail && (

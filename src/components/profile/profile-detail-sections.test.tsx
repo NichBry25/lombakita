@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import {
   emptyProfileCollections,
   type CertificationEntry,
@@ -37,6 +37,7 @@ const certification = (overrides: Partial<CertificationEntry>): CertificationEnt
 const renderSections = (collections: Partial<ReturnType<typeof emptyProfileCollections>>) =>
   render(
     <ProfileDetailSections
+      language="id"
       variant="public"
       collections={{ ...emptyProfileCollections(), ...collections }}
     />,
@@ -52,6 +53,7 @@ describe("the public profile sections", () => {
 
     rerender(
       <ProfileDetailSections
+        language="id"
         variant="public"
         collections={{ ...emptyProfileCollections(), experiences: [experience({})] }}
       />,
@@ -103,5 +105,58 @@ describe("the skills of a profile", () => {
     const { container } = renderSections({ skills: [1, 2, 3].map(skill) });
 
     expect(container.querySelector(".pf-skill-more")).toBeNull();
+  });
+});
+
+describe("the profile sections in English", () => {
+  const renderEnglish = (
+    variant: "owner" | "public",
+    collections: Partial<ReturnType<typeof emptyProfileCollections>>,
+  ) =>
+    render(
+      <ProfileDetailSections
+        language="en"
+        variant={variant}
+        collections={{ ...emptyProfileCollections(), ...collections }}
+      />,
+    );
+
+  it("names the five sections and shows the owner the empty hint for experience", () => {
+    const { container } = renderEnglish("owner", {});
+
+    const titles = Array.from(container.querySelectorAll("h2")).map((node) => node.textContent);
+    expect(titles).toEqual([
+      "Experience",
+      "Education",
+      "Certifications & licenses",
+      "Skills",
+      "Social links",
+    ]);
+    expect(screen.getByText("No experience yet. Add it through Edit profile.")).toBeTruthy();
+  });
+
+  it("writes the dates of a current experience and of a certification", () => {
+    const { container } = renderEnglish("public", {
+      experiences: [experience({ startDate: "2025-08-01", isCurrent: true })],
+      certifications: [certification({ issueDate: "2025-09-01", expiryDate: "2027-05-01" })],
+    });
+
+    const dates = Array.from(container.querySelectorAll(".pf-entry-meta")).map(
+      (node) => node.textContent,
+    );
+    expect(dates).toEqual(["Aug 2025 – Present", "Issued Sep 2025 · Valid until May 2027"]);
+  });
+
+  it("folds the rest of seven skills under Show all", () => {
+    const skills = Array.from({ length: 7 }, (_, index) => ({
+      id: `skill-${index}`,
+      name: `Skill ${index}`,
+      position: index,
+      links: [],
+    }));
+
+    const { container } = renderEnglish("public", { skills });
+
+    expect(container.querySelector(".pf-skill-more > summary")?.textContent).toBe("Show all (7)");
   });
 });
