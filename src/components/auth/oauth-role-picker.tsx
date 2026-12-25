@@ -7,7 +7,14 @@ import { useToast } from "@/components/ui/primitives";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { AssentNotice } from "@/components/legal/assent-notice";
 import { readGoogleReturnPath } from "@/components/auth/google-return-path";
-import { GOOGLE_EMAIL_UNVERIFIED_MESSAGE } from "@/lib/errors/error-copy";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_ONBOARDING_WORDS } from "@/lib/language/words/candidate-onboarding-words";
+import { ROLE_STEP_WORDS } from "@/lib/language/words/role-step-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
+import type { CandidateOccupation } from "@/server/db/schema";
 
 // The details form of a brand-new Google user, rendered on /auth/login?oauth=<carrier>. The carrier
 // is the server's HMAC-signed Google identity. This component never parses it: it forwards it with
@@ -19,40 +26,49 @@ type OAuthRolePickerProps = {
   name: string | null;
 };
 
-const OCCUPATION_OPTIONS = [
-  { value: "school_student", label: "Pelajar (SMA/SMK/sederajat)" },
-  { value: "college_student", label: "Mahasiswa" },
-  { value: "new_graduate", label: "Lulusan baru" },
-  { value: "professional", label: "Profesional / bekerja" },
-  { value: "other", label: "Lainnya" },
-] as const;
+const OCCUPATION_VALUES: readonly CandidateOccupation[] = [
+  "school_student",
+  "college_student",
+  "new_graduate",
+  "professional",
+  "other",
+];
 
-const mapFinalizeError = (error: string | null | undefined): string => {
+const mapFinalizeError = (error: string | null | undefined, language: AppLanguage): string => {
+  const signInWords = wordsIn(SIGN_IN_WORDS, language);
+  const roleStepWords = wordsIn(ROLE_STEP_WORDS, language);
   const normalized = error?.toUpperCase() ?? "";
   if (normalized.includes("EMAIL_UNVERIFIED")) {
-    return GOOGLE_EMAIL_UNVERIFIED_MESSAGE;
+    return signInWords.googleEmailUnverified;
   }
   // Single-use carrier. A replayed carrier (already redeemed) and a fail-closed
   // "cannot confirm single-use" both mean the same user action: start Google sign-in again.
   if (normalized.includes("REPLAYED") || normalized.includes("UNAVAILABLE")) {
-    return "Sesi pendaftaran Google ini tidak dapat digunakan lagi. Silakan mulai lagi masuk dengan Google.";
+    return signInWords.googleSignUpSessionUsed;
   }
   if (normalized.includes("INVALID_CARRIER")) {
-    return "Sesi Google sudah kedaluwarsa atau tidak valid. Silakan masuk dengan Google lagi.";
+    return roleStepWords.googleSessionExpired;
   }
   if (normalized.includes("CANDIDATE_PROFILE")) {
-    return "Data kandidat belum lengkap atau tidak valid. Periksa kembali isian Anda.";
+    return roleStepWords.candidateDetailsIncomplete;
   }
   if (normalized.includes("ACCOUNT_CONFLICT")) {
-    return "Akun untuk email ini sudah ada. Coba masuk dengan metode yang sudah terdaftar.";
+    return roleStepWords.googleAccountConflict;
   }
-  return "Pendaftaran dengan Google gagal. Silakan coba lagi.";
+  return roleStepWords.googleSignUpFailed;
 };
 
 export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { begin: beginPageTransition } = usePageTransition();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(ROLE_STEP_WORDS);
+  const candidateWords = useWords(CANDIDATE_ONBOARDING_WORDS);
+  const occupationOptions = OCCUPATION_VALUES.map((value) => ({
+    value,
+    label: candidateWords.occupationNames[value],
+  }));
 
   // The Google display name when the provider sent one, empty otherwise. Never the email, because
   // the field asks for a name. It stays editable.
@@ -75,17 +91,14 @@ export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) 
       if (result?.ok && result.url) {
         // A full document navigation into the signed-in app; hold the blocking screen until the
         // browser leaves rather than dropping the user back onto a finished-looking form.
-        beginPageTransition("Menyiapkan akun Anda…");
+        beginPageTransition(candidateWords.accountSetupMessage);
         window.location.assign(result.url);
         return;
       }
 
-      addToast({ type: "error", message: mapFinalizeError(result?.error) });
+      addToast({ type: "error", message: mapFinalizeError(result?.error, language) });
     } catch {
-      addToast({
-        type: "error",
-        message: "Pendaftaran dengan Google gagal karena gangguan koneksi atau server. Coba lagi.",
-      });
+      addToast({ type: "error", message: words.googleSignUpFailedOffline });
     } finally {
       setIsSubmitting(false);
     }
@@ -95,19 +108,19 @@ export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) 
     event.preventDefault();
 
     if (fullName.trim().length < 2) {
-      addToast({ type: "error", message: "Isi nama lengkap (minimal 2 karakter)." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.fullName });
       return;
     }
     if (phoneNumber.replace(/\D/g, "").length < 8) {
-      addToast({ type: "error", message: "Isi nomor telepon yang valid (minimal 8 digit)." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.phoneNumber });
       return;
     }
     if (!occupation) {
-      addToast({ type: "error", message: "Pilih status Anda saat ini." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.occupation });
       return;
     }
     if (!dateOfBirth) {
-      addToast({ type: "error", message: "Isi tanggal lahir Anda." });
+      addToast({ type: "error", message: candidateWords.fieldRefusals.dateOfBirth });
       return;
     }
 
@@ -123,19 +136,20 @@ export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) 
     <AuthPageFrame>
       <div className="auth-entry">
         <header className="auth-entry-header">
-          <h1>Selesaikan pendaftaran dengan Google</h1>
+          <h1>{words.googleSignUpHeading}</h1>
         </header>
         <p className="auth-intro-copy">
-          Anda masuk sebagai <span className="auth-email-emphasis">{email}</span>. Akun baru dibuat
-          setelah data Anda lengkap.
+          {words.googleSignedInNotice.beforeEmail}
+          <span className="auth-email-emphasis">{email}</span>
+          {words.googleSignedInNotice.afterEmail}
         </p>
 
         <form onSubmit={onSubmitCandidateOnboarding} className="auth-form">
-          <p>Lengkapi data kandidat Anda. Data ini bisa diubah nanti di dasbor Anda.</p>
+          <p>{candidateWords.intro}</p>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-full-name" required>
-              Nama lengkap
+              {candidateWords.fullNameLabel}
             </FormLabel>
             <FormInput
               id="candidate-full-name"
@@ -143,41 +157,41 @@ export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) 
               autoComplete="name"
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
-              placeholder="Nama lengkap sesuai identitas"
+              placeholder={candidateWords.fullNamePlaceholder}
             />
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-phone" required>
-              Nomor telepon
+              {candidateWords.phoneNumberLabel}
             </FormLabel>
             <FormInput
               id="candidate-phone"
               type="tel"
               value={phoneNumber}
               onChange={(event) => setPhoneNumber(event.target.value)}
-              placeholder="Contoh: 0812xxxxxxx"
+              placeholder={candidateWords.phoneNumberPlaceholder}
             />
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-occupation" required>
-              Status saat ini
+              {candidateWords.occupationLabel}
             </FormLabel>
             <SelectField
               id="candidate-occupation"
-              label="Status saat ini"
+              label={candidateWords.occupationLabel}
               required
               value={occupation}
-              placeholder="Pilih status Anda"
-              options={[...OCCUPATION_OPTIONS]}
+              placeholder={candidateWords.occupationPlaceholder}
+              options={occupationOptions}
               onChange={setOccupation}
             />
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="candidate-dob" required>
-              Tanggal lahir
+              {candidateWords.dateOfBirthLabel}
             </FormLabel>
             <FormInput
               id="candidate-dob"
@@ -191,7 +205,7 @@ export const OAuthRolePicker = ({ carrier, email, name }: OAuthRolePickerProps) 
 
           <div className="auth-form-actions">
             <Button type="submit" loading={isSubmitting} variant="primary" size="md">
-              Selesai
+              {candidateWords.finishButton}
             </Button>
           </div>
         </form>

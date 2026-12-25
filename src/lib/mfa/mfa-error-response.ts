@@ -1,5 +1,9 @@
-// Client-safe reading of what an MFA endpoint refused with. Pure: no imports, no server modules, so
-// both MFA forms share one parse and one piece of lockout copy instead of keeping their own.
+// Client-safe reading of what an MFA endpoint refused with. Pure: no server modules, so both MFA
+// forms share one parse and one piece of lockout copy instead of keeping their own.
+
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { TWO_STEP_WORDS } from "@/lib/language/words/two-step-words";
 
 export type MfaErrorPayload = {
   code: string | null;
@@ -31,16 +35,17 @@ export const readMfaErrorPayload = async (response: Response): Promise<MfaErrorP
 };
 
 /**
- * The lockout notice, in Indonesian, naming both the wait and the way out. It names support because
+ * The lockout notice, naming both the wait and the way out. It names support because
  * an operator who has lost the authenticator AND the recovery codes has no self-service path left —
  * a reset is deliberately human-mediated — and a notice that only says "try again later" sends that
  * person back to fail five more times.
  */
-export const describeMfaLockout = (retryAfterSeconds: number): string => {
+export const describeMfaLockout = (retryAfterSeconds: number, language: AppLanguage): string => {
+  const words = wordsIn(TWO_STEP_WORDS, language);
   const minutes = Math.ceil(retryAfterSeconds / 60);
-  const wait = minutes <= 1 ? "sekitar satu menit" : `sekitar ${minutes} menit`;
+  const wait = minutes <= 1 ? words.waitOfOneMinute : words.waitInMinutes(minutes);
 
-  return `Terlalu banyak kode salah, jadi akun ini dikunci sementara. Coba lagi dalam ${wait}. Jika Anda kehilangan akses ke aplikasi autentikator dan kode pemulihan, hubungi dukungan Lombakita untuk mengatur ulang verifikasi dua langkah.`;
+  return words.lockoutNotice(wait);
 };
 
 /**
@@ -50,11 +55,13 @@ export const describeMfaLockout = (retryAfterSeconds: number): string => {
  * that did not happen and invites a support ticket for a condition that clears itself in under a
  * minute. It names the wait and nothing else.
  */
-export const describeMfaThrottle = (retryAfterSeconds: number): string => {
+export const describeMfaThrottle = (retryAfterSeconds: number, language: AppLanguage): string => {
+  const words = wordsIn(TWO_STEP_WORDS, language);
   const seconds = Math.max(1, Math.ceil(retryAfterSeconds));
-  const wait = seconds >= 60 ? `sekitar ${Math.ceil(seconds / 60)} menit` : `${seconds} detik`;
+  const wait =
+    seconds >= 60 ? words.waitInMinutes(Math.ceil(seconds / 60)) : words.waitInSeconds(seconds);
 
-  return `Terlalu banyak permintaan verifikasi. Tunggu ${wait} lalu coba lagi.`;
+  return words.throttleNotice(wait);
 };
 
 /**
@@ -82,33 +89,36 @@ export type MfaErrorPresentation =
    */
   | { render: "toast"; message: string; durationMs: number };
 
+type CodeSentenceName =
+  | "wrongCode"
+  | "wrongRecoveryCode"
+  | "alreadyTurnedOn"
+  | "setupSessionNotFound"
+  | "notTurnedOn"
+  | "lockedOutWithoutWait";
+
 /**
- * Indonesian copy for every refusal that reaches the transient-toast arm, keyed by error code.
+ * The sentence of every refusal that reaches the transient-toast arm, keyed by error code.
  *
  * The server's `message` is NEVER shown to an operator. Those strings are written for the API
- * surface and are English, so passing one through renders English in an Indonesian product — and it
+ * surface and are English, so passing one through renders English on an Indonesian page — and it
  * is the ordinary wrong code, the most frequent refusal there is, that takes that path. The two
  * arms above already state their own copy for exactly this reason; this map extends the same rule
  * to the arm that was still forwarding the server's wording.
  *
- * A code absent from this map falls to FALLBACK_MESSAGE rather than to `payload.message`, so a code
- * added later renders a generic Indonesian notice instead of leaking an English one.
+ * A code absent from this map falls to the sentence for an unknown refusal rather than to
+ * `payload.message`, so a code added later renders a generic notice instead of the server's wording.
  */
-const MESSAGE_BY_CODE: Record<string, string> = {
-  mfa_invalid_code: "Kode tidak valid. Coba lagi.",
-  mfa_invalid_recovery_code:
-    "Kode pemulihan tidak valid atau sudah pernah dipakai. Coba kode lain.",
-  mfa_already_enrolled: "Akun ini sudah mengaktifkan verifikasi dua langkah.",
-  mfa_enrolment_not_found:
-    "Sesi pendaftaran tidak ditemukan. Muat ulang halaman ini lalu pindai ulang kode QR.",
-  mfa_not_enrolled: "Akun ini belum mengaktifkan verifikasi dua langkah.",
+const SENTENCE_BY_CODE: Record<string, CodeSentenceName> = {
+  mfa_invalid_code: "wrongCode",
+  mfa_invalid_recovery_code: "wrongRecoveryCode",
+  mfa_already_enrolled: "alreadyTurnedOn",
+  mfa_enrolment_not_found: "setupSessionNotFound",
+  mfa_not_enrolled: "notTurnedOn",
   // Reachable only if a lockout refusal arrives without a duration, which the server does not
   // currently produce. It names no wait, because there is none to name.
-  mfa_locked_out: "Terlalu banyak kode salah, jadi akun ini dikunci sementara. Coba lagi nanti.",
+  mfa_locked_out: "lockedOutWithoutWait",
 };
-
-const FALLBACK_MESSAGE =
-  "Verifikasi dua langkah gagal. Coba lagi, atau hubungi tim platform Lombakita jika terus berlanjut.";
 
 // The refusals that mean the account's factor is locked by the database attempt counter. Named
 // explicitly so the panel arm asks what happened rather than whether a number arrived: these three
@@ -119,17 +129,22 @@ const LOCKOUT_CODES = ["mfa_locked_out", "mfa_invalid_code", "mfa_invalid_recove
 // Redis is unreachable. Two codes, one condition: the limiter refusing because it cannot confirm a
 // request is under the ceiling, and the elevation grant refusing because it cannot be minted. They
 // are the same outage seen from two points in the same request, so they must not render two
-// different ways — one as a persistent Indonesian system notice, the other as a five-second English
-// toast ending "try again", which is the false promise this file removed from its sibling.
+// different ways — one as a persistent system notice, the other as a five-second toast inviting a
+// retry that cannot help.
 const UNAVAILABLE_CODES = ["mfa_rate_limit_unavailable", "mfa_elevation_unavailable"];
 
-export const presentMfaError = (payload: MfaErrorPayload): MfaErrorPresentation => {
+export const presentMfaError = (
+  payload: MfaErrorPayload,
+  language: AppLanguage,
+): MfaErrorPresentation => {
+  const words = wordsIn(TWO_STEP_WORDS, language);
+
   if (payload.code === "mfa_rate_limited") {
     const waitSeconds = payload.retryAfterSeconds ?? 60;
 
     return {
       render: "toast",
-      message: describeMfaThrottle(waitSeconds),
+      message: describeMfaThrottle(waitSeconds, language),
       // Lives exactly as long as the wait it describes, so it clears at the moment the server would
       // start accepting requests again — the same self-clearing rule the lockout panel follows. The
       // primitive's 5000ms default would have contradicted the message's own text.
@@ -138,9 +153,9 @@ export const presentMfaError = (payload: MfaErrorPayload): MfaErrorPresentation 
   }
 
   if (payload.code !== null && UNAVAILABLE_CODES.includes(payload.code)) {
-    // Fixed Indonesian copy, NOT `payload.message`. The MFA endpoints' messages are English (they
+    // Fixed copy, NOT `payload.message`. The MFA endpoints' messages are English (they
     // are written for the API surface), and the two codes this function classifies by name are the
-    // two whose wording it fully controls — so it states them in the product's language rather than
+    // two whose wording it fully controls — so it states them in the page's language rather than
     // passing the server's string through to an operator.
     //
     // The wording names a SYSTEM fault and deliberately does not promise that waiting fixes it.
@@ -150,8 +165,7 @@ export const presentMfaError = (payload: MfaErrorPayload): MfaErrorPresentation 
     // names the real next step instead.
     return {
       render: "toast",
-      message:
-        "Verifikasi dua langkah sedang tidak tersedia karena gangguan sistem. Ini bukan kesalahan Anda — hubungi tim platform Lombakita jika terus berlanjut.",
+      message: words.systemProblem,
       // Persists until dismissed. "The platform is degraded" is not a five-second fact, and there is
       // no wait to key a lifetime off — waiting is precisely what does not help here.
       durationMs: 0,
@@ -169,14 +183,14 @@ export const presentMfaError = (payload: MfaErrorPayload): MfaErrorPresentation 
   ) {
     return {
       render: "panel",
-      message: describeMfaLockout(payload.retryAfterSeconds),
+      message: describeMfaLockout(payload.retryAfterSeconds, language),
       retryAfterSeconds: payload.retryAfterSeconds,
     };
   }
 
   // An ordinary refusal ("wrong code") is genuinely transient and keeps the primitive's default.
-  const message =
-    (payload.code !== null ? MESSAGE_BY_CODE[payload.code] : undefined) ?? FALLBACK_MESSAGE;
+  const sentenceName = payload.code !== null ? SENTENCE_BY_CODE[payload.code] : undefined;
+  const message = sentenceName === undefined ? words.unknownRefusal : words[sentenceName];
 
   return { render: "toast", message, durationMs: 5000 };
 };
