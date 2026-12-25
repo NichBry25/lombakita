@@ -179,8 +179,14 @@ describe("the notices", () => {
   });
 
   it("states the removal to the person on the registration page", () => {
-    expect(removedByHostNotice("Karya bukan buatan sendiri")).toBe(
+    expect(removedByHostNotice("Karya bukan buatan sendiri", "id")).toBe(
       "Anda dihapus dari lomba ini oleh penyelenggara. Alasan: Karya bukan buatan sendiri",
+    );
+  });
+
+  it("states the removal in English", () => {
+    expect(removedByHostNotice("Karya bukan buatan sendiri", "en")).toBe(
+      "You were removed from this competition by the organizer. Reason: Karya bukan buatan sendiri",
     );
   });
 });

@@ -136,9 +136,9 @@ function RegistrationTabContent({
   }
   return (
     <>
-      {competitionUnderReview ? null : <RegistrationWindowNotice state={cards} />}
-      <RegistrationAdvisories state={cards} />
-      <RegistrationSections state={cards} />
+      {competitionUnderReview ? null : <RegistrationWindowNotice state={cards} language="id" />}
+      <RegistrationAdvisories state={cards} language="id" />
+      <RegistrationSections state={cards} language="id" />
     </>
   );
 }
@@ -406,7 +406,7 @@ export default async function RegistrationPage({
       />
 
       {removedByHostReason === null ? null : (
-        <Feedback tone="warning">{removedByHostNotice(removedByHostReason)}</Feedback>
+        <Feedback tone="warning">{removedByHostNotice(removedByHostReason, "id")}</Feedback>
       )}
 
       {view.competitionUnderReview ? (
