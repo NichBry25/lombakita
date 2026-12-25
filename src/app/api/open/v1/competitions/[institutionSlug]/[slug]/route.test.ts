@@ -62,11 +62,11 @@ describe("GET /api/open/v1/competitions/[institutionSlug]/[slug]", () => {
     const withNulSlug = await readCompetition("penyelenggara", "lomba\u0000");
     const withNulInstitution = await readCompetition("penyelenggara\u0000", "lomba");
 
+    expect(getPublicCompetitionDetail).not.toHaveBeenCalled();
     for (const response of [withNulSlug, withNulInstitution]) {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual(NOT_FOUND);
     }
-    expect(getPublicCompetitionDetail).not.toHaveBeenCalled();
   });
 
   it("the single read reads no session", async () => {

@@ -69,10 +69,10 @@ describe("GET /api/open/v1/competitions", () => {
 
     const refused = await searchFor(101);
 
+    expect(listPublicCompetitions).not.toHaveBeenCalled();
     expect(refused.status).toBe(400);
     const body = (await refused.json()) as { error: { code: string } };
     expect(body.error.code).toBe("search_text_too_long");
-    expect(listPublicCompetitions).not.toHaveBeenCalled();
 
     const accepted = await searchFor(100);
 
