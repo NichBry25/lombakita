@@ -415,3 +415,50 @@ describe("the registrations table in English", () => {
     ).toBeTruthy();
   });
 });
+
+describe.each([
+  {
+    language: "id" as const,
+    dateNames: ["Pendaftaran ditutup", "Acara dimulai", "Acara berakhir"],
+    filterNames: ["Semua 2", "Individu 1", "Tim 1"],
+  },
+  {
+    language: "en" as const,
+    dateNames: ["Registration closes", "Event starts", "Event ends"],
+    filterNames: ["All 2", "Individual 1", "Team 1"],
+  },
+])("the label maps of the registrations table in $language", (labels) => {
+  const renderIn = (rows: DashboardRegistrationRow[]) =>
+    render(
+      <LanguageProvider language={labels.language}>
+        <RegistrationTable rows={rows} nowIso={NOW} />
+      </LanguageProvider>,
+    );
+
+  it("names each kind of next date", () => {
+    renderIn([
+      rowFixture({ id: "a", competitionTitle: "A", nextDateKind: "registration_closes" }),
+      rowFixture({ id: "b", competitionTitle: "B", nextDateKind: "event_starts" }),
+      rowFixture({ id: "c", competitionTitle: "C", nextDateKind: "event_ends" }),
+    ]);
+
+    const shownNames = ["A", "B", "C"].map(
+      (title) =>
+        screen.getByText(title).closest("tr")?.querySelector(".registration-table-kind-name")
+          ?.textContent,
+    );
+
+    expect(shownNames).toEqual(labels.dateNames);
+  });
+
+  it("names each kind filter", () => {
+    renderIn([
+      rowFixture({ id: "a", competitionTitle: "A" }),
+      rowFixture({ id: "b", competitionTitle: "B", kind: "team" }),
+    ]);
+
+    for (const name of labels.filterNames) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+  });
+});

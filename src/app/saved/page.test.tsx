@@ -300,3 +300,31 @@ describe("the saved list in English", () => {
     expect(html).toContain(">Open<");
   });
 });
+
+describe("the status choices of the saved list in each language", () => {
+  it.each([
+    ["id", "", "Semua"],
+    ["id", "open", "Dibuka"],
+    ["id", "closing", "Segera ditutup"],
+    ["id", "closed", "Ditutup"],
+    ["en", "", "All"],
+    ["en", "open", "Open"],
+    ["en", "closing", "Closing soon"],
+    ["en", "closed", "Closed"],
+  ] as const)("in %s names the status %j", async (language, status, label) => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language={language}>
+        <SavedControls
+          filters={{ q: "", status, pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: [], organizers: [] }}
+          matchCount={0}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain(`>${label}<`);
+  });
+});
