@@ -22,7 +22,7 @@ export const PARTICIPATION_DECISION_REFUSAL_COPY: Partial<Record<string, string>
   competition_already_cancelled: "Lomba ini sudah dibatalkan.",
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
   competition_participation_decision_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat memutuskan kelanjutan lomba ini. Pemilik atau staf lain di institusi ini dapat memutuskannya.",
+    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat memutuskan kelanjutan lomba ini. Jika ada pemilik atau staf lain di institusi ini, mereka dapat memutuskannya.",
   competition_invalid_payload: INVALID_PAYLOAD_MESSAGE,
   competition_participation_decision_unavailable:
     "Keputusan kelanjutan belum tersedia atau sudah diambil. Muat ulang halaman lalu coba lagi.",

@@ -213,7 +213,7 @@ describe("CabangParticipationPanel", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("says another owner or staff member can decide when staff removed the account's trust", async () => {
+  it("says another owner or staff member can decide, if there is one, when staff removed the account's trust", async () => {
     stubFetchWith(async () =>
       responseOf(403, {
         error: { code: "competition_participation_decision_blocked_trust_removed" },
@@ -226,7 +226,7 @@ describe("CabangParticipationPanel", () => {
 
     expect(
       await within(dialog).findByText(
-        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat memutuskan kelanjutan lomba ini. Pemilik atau staf lain di institusi ini dapat memutuskannya.",
+        "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat memutuskan kelanjutan lomba ini. Jika ada pemilik atau staf lain di institusi ini, mereka dapat memutuskannya.",
       ),
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
