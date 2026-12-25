@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 import { joinClassNames } from "./class-names";
 import { Skeleton, SkeletonCard } from "./skeleton";
+import { NamedSkeletonMain, type SkeletonName } from "./skeleton-name";
 
 /**
  * Route-level loading skeletons, shaped by what a page *does* rather than by which page it is.
@@ -14,7 +16,7 @@ import { Skeleton, SkeletonCard } from "./skeleton";
  */
 
 type PageSkeletonProps = {
-  label?: string;
+  label?: SkeletonName;
   className?: string;
 };
 
@@ -24,13 +26,12 @@ function countTo(total: number) {
 
 function SkeletonPage({ label, className, children }: PageSkeletonProps & { children: ReactNode }) {
   return (
-    <main
+    <NamedSkeletonMain
+      name={label}
       className={joinClassNames("page-shell app-page skeleton-page", className)}
-      aria-busy="true"
-      aria-label={label}
     >
       {children}
-    </main>
+    </NamedSkeletonMain>
   );
 }
 
@@ -103,7 +104,7 @@ function SkeletonTextLines({ lines = 3 }: { lines?: number }) {
 
 /** Anything whose job is filling in fields: create, edit, settings, onboarding, upload. */
 export function FormPageSkeleton({
-  label = "Memuat formulir",
+  label = loadingNamePairOf("form"),
   className,
   fields = 5,
   tileHeader,
@@ -129,7 +130,7 @@ export function FormPageSkeleton({
 
 /** Card listings: discovery, saved items, competition collections, result collections. */
 export function ListPageSkeleton({
-  label = "Memuat daftar",
+  label = loadingNamePairOf("list"),
   className,
   cards = 6,
   withFilters = true,
@@ -149,7 +150,7 @@ export function ListPageSkeleton({
 
 /** One subject in depth: a competition, a registration, a profile, a submission. */
 export function DetailPageSkeleton({
-  label = "Memuat detail",
+  label = loadingNamePairOf("detail"),
   className,
   withRail = true,
 }: PageSkeletonProps & { withRail?: boolean }) {
@@ -176,7 +177,7 @@ export function DetailPageSkeleton({
 
 /** Row-oriented reading: review queues, member lists, participants, audit logs, the inbox. */
 export function TablePageSkeleton({
-  label = "Memuat data",
+  label = loadingNamePairOf("data"),
   className,
   rows = 6,
   columns = 4,
@@ -209,7 +210,7 @@ export function TablePageSkeleton({
 
 /** Landing surfaces that summarise several areas at once: dashboards and workspace hubs. */
 export function DashboardPageSkeleton({
-  label = "Memuat dasbor",
+  label = loadingNamePairOf("dashboard"),
   className,
   stats = 3,
   sections = 2,
@@ -236,7 +237,10 @@ export function DashboardPageSkeleton({
 }
 
 /** Short single-purpose pages: notices, confirmations, auth interstitials. */
-export function PageShellSkeleton({ label = "Memuat halaman", className }: PageSkeletonProps) {
+export function PageShellSkeleton({
+  label = loadingNamePairOf("page"),
+  className,
+}: PageSkeletonProps) {
   return (
     <SkeletonPage label={label} className={className}>
       <SkeletonHeading />
@@ -254,12 +258,12 @@ export function PageShellSkeleton({ label = "Memuat halaman", className }: PageS
  * shows its icon, two lines and one button.
  */
 export function AuthPageSkeleton({
-  label = "Memuat autentikasi",
+  label = loadingNamePairOf("auth"),
   variant = "form",
   fields = 2,
 }: Pick<PageSkeletonProps, "label"> & { variant?: "form" | "state"; fields?: number }) {
   return (
-    <main className="auth-page skeleton-page" aria-busy="true" aria-label={label}>
+    <NamedSkeletonMain name={label} className="auth-page skeleton-page">
       <section className="auth-card">
         {variant === "state" ? (
           <div className="auth-state">
@@ -280,6 +284,6 @@ export function AuthPageSkeleton({
           </div>
         )}
       </section>
-    </main>
+    </NamedSkeletonMain>
   );
 }

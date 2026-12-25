@@ -1,0 +1,250 @@
+import type { WordsByLanguage } from "../words";
+
+// The words the shared controls write themselves. A label or a name that a caller hands to a
+// control belongs to the word file of that caller.
+type UiWords = {
+  backArrow: {
+    plainName: string;
+    nameWithPage: (pageName: string) => string;
+  };
+  pagination: {
+    previousName: string;
+    nextName: string;
+    position: (page: number, totalPages: number) => string;
+  };
+  tablePaging: {
+    rowsPerPageLabel: string;
+    rowsChoice: (rowCount: number) => string;
+    shownRange: (firstRow: number, lastRow: number, totalRows: number) => string;
+    readingStatus: string;
+  };
+  table: {
+    emptyCellName: string;
+  };
+  filterDropdown: {
+    searchFieldName: (lowercasedLabel: string) => string;
+    searchFieldPlaceholder: (lowercasedLabel: string) => string;
+    noMatch: (label: string) => string;
+  };
+  selectField: {
+    placeholder: string;
+  };
+  // A space leads each marker, because it follows the field's label.
+  fieldMarker: {
+    required: string;
+    optional: string;
+  };
+  searchSuggest: {
+    clearButtonName: string;
+    submitButton: string;
+    searching: string;
+    noMatch: string;
+  };
+  clearButtonNames: {
+    date: string;
+    time: string;
+    "datetime-local": string;
+  };
+  passwordField: {
+    showButtonName: string;
+    hideButtonName: string;
+  };
+  characterLimit: {
+    reached: (maxLength: number) => string;
+    charactersLeft: (count: number) => string;
+  };
+  toast: {
+    closeButtonName: string;
+    regionName: string;
+  };
+  pageTransition: {
+    defaultMessage: string;
+  };
+  scrollArrows: {
+    backName: string;
+    forwardName: string;
+  };
+  starRating: {
+    ratingName: (shownStars: string) => string;
+  };
+  stepIndicator: {
+    backButtonName: string;
+    positionLead: (currentStep: number, totalSteps: number) => string;
+  };
+  loadingNames: {
+    form: string;
+    list: string;
+    detail: string;
+    data: string;
+    dashboard: string;
+    page: string;
+    auth: string;
+    reviews: string;
+  };
+};
+
+export const UI_WORDS: WordsByLanguage<UiWords> = {
+  id: {
+    backArrow: {
+      plainName: "Kembali",
+      nameWithPage: (pageName) => `Kembali ke ${pageName}`,
+    },
+    pagination: {
+      previousName: "Sebelumnya",
+      nextName: "Selanjutnya",
+      position: (page, totalPages) => `Halaman ${page} dari ${totalPages}`,
+    },
+    tablePaging: {
+      rowsPerPageLabel: "Baris per halaman",
+      rowsChoice: (rowCount) => `${rowCount} baris`,
+      shownRange: (firstRow, lastRow, totalRows) => `${firstRow}–${lastRow} dari ${totalRows}`,
+      readingStatus: "Memuat daftar...",
+    },
+    table: {
+      emptyCellName: "Tidak ada",
+    },
+    filterDropdown: {
+      searchFieldName: (lowercasedLabel) => `Cari ${lowercasedLabel}`,
+      searchFieldPlaceholder: (lowercasedLabel) => `Cari ${lowercasedLabel}…`,
+      noMatch: (label) => `${label} tidak ditemukan`,
+    },
+    selectField: {
+      placeholder: "Pilih...",
+    },
+    fieldMarker: {
+      required: " (wajib)",
+      optional: " (opsional)",
+    },
+    searchSuggest: {
+      clearButtonName: "Hapus pencarian",
+      submitButton: "Cari",
+      searching: "Mencari…",
+      noMatch: "Tidak ada yang cocok.",
+    },
+    clearButtonNames: {
+      date: "Kosongkan tanggal",
+      time: "Kosongkan jam",
+      "datetime-local": "Kosongkan tanggal dan jam",
+    },
+    passwordField: {
+      showButtonName: "Tampilkan password",
+      hideButtonName: "Sembunyikan password",
+    },
+    characterLimit: {
+      reached: (maxLength) => `Batas ${maxLength} karakter tercapai.`,
+      charactersLeft: (count) => `Sisa ${count} karakter`,
+    },
+    toast: {
+      closeButtonName: "Tutup notifikasi",
+      regionName: "Notifikasi",
+    },
+    pageTransition: {
+      defaultMessage: "Memproses…",
+    },
+    scrollArrows: {
+      backName: "Tanggal sebelumnya",
+      forwardName: "Tanggal berikutnya",
+    },
+    starRating: {
+      ratingName: (shownStars) => `${shownStars} dari 5 bintang`,
+    },
+    stepIndicator: {
+      backButtonName: "Kembali ke langkah sebelumnya",
+      positionLead: (currentStep, totalSteps) => `Langkah ${currentStep} dari ${totalSteps}: `,
+    },
+    loadingNames: {
+      form: "Memuat formulir",
+      list: "Memuat daftar",
+      detail: "Memuat detail",
+      data: "Memuat data",
+      dashboard: "Memuat dasbor",
+      page: "Memuat halaman",
+      auth: "Memuat autentikasi",
+      reviews: "Memuat ulasan",
+    },
+  },
+  en: {
+    backArrow: {
+      plainName: "Back",
+      nameWithPage: (pageName) => `Back to ${pageName}`,
+    },
+    pagination: {
+      previousName: "Previous",
+      nextName: "Next",
+      position: (page, totalPages) => `Page ${page} of ${totalPages}`,
+    },
+    tablePaging: {
+      rowsPerPageLabel: "Rows per page",
+      rowsChoice: (rowCount) => `${rowCount} rows`,
+      shownRange: (firstRow, lastRow, totalRows) => `${firstRow}–${lastRow} of ${totalRows}`,
+      readingStatus: "Loading list...",
+    },
+    table: {
+      emptyCellName: "None",
+    },
+    filterDropdown: {
+      searchFieldName: (lowercasedLabel) => `Search ${lowercasedLabel}`,
+      searchFieldPlaceholder: (lowercasedLabel) => `Search ${lowercasedLabel}…`,
+      noMatch: (label) => `${label} not found`,
+    },
+    selectField: {
+      placeholder: "Choose...",
+    },
+    fieldMarker: {
+      required: " (required)",
+      optional: " (optional)",
+    },
+    searchSuggest: {
+      clearButtonName: "Clear search",
+      submitButton: "Search",
+      searching: "Searching…",
+      noMatch: "No matches.",
+    },
+    clearButtonNames: {
+      date: "Clear date",
+      time: "Clear time",
+      "datetime-local": "Clear date and time",
+    },
+    passwordField: {
+      showButtonName: "Show password",
+      hideButtonName: "Hide password",
+    },
+    characterLimit: {
+      reached: (maxLength) => `The limit of ${maxLength} characters is reached.`,
+      charactersLeft: (count) => (count === 1 ? "1 character left" : `${count} characters left`),
+    },
+    toast: {
+      closeButtonName: "Close notification",
+      regionName: "Notifications",
+    },
+    pageTransition: {
+      defaultMessage: "Processing…",
+    },
+    scrollArrows: {
+      backName: "Earlier dates",
+      forwardName: "Later dates",
+    },
+    starRating: {
+      ratingName: (shownStars) => `${shownStars} out of 5 stars`,
+    },
+    stepIndicator: {
+      backButtonName: "Back to the previous step",
+      positionLead: (currentStep, totalSteps) => `Step ${currentStep} of ${totalSteps}: `,
+    },
+    loadingNames: {
+      form: "Loading form",
+      list: "Loading list",
+      detail: "Loading details",
+      data: "Loading data",
+      dashboard: "Loading dashboard",
+      page: "Loading page",
+      auth: "Loading sign-in",
+      reviews: "Loading reviews",
+    },
+  },
+};
+
+// A loading file cannot wait for the language of the request, so it hands down both names.
+export function loadingNamePairOf(name: keyof UiWords["loadingNames"]): WordsByLanguage<string> {
+  return { id: UI_WORDS.id.loadingNames[name], en: UI_WORDS.en.loadingNames[name] };
+}

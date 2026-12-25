@@ -4,7 +4,14 @@ import { createRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ChoiceCard, FormInput, FormTextareaWithLimit } from "./form-controls";
+import { LanguageProvider } from "@/components/language/language-context";
+import {
+  ChoiceCard,
+  FormInput,
+  FormInputWithLimit,
+  FormTextareaWithLimit,
+  PasswordField,
+} from "./form-controls";
 
 const MAX = 100;
 
@@ -271,5 +278,19 @@ describe("the clear button of a date or time field", () => {
 
     expect(callbackRef).toHaveBeenCalledWith(screen.getByLabelText("Mulai"));
     expect(objectRef.current).toBe(screen.getByLabelText("Selesai"));
+  });
+});
+
+describe("the form controls in English", () => {
+  it("names the password toggle and announces the last character left", () => {
+    const { container } = render(
+      <LanguageProvider language="en">
+        <PasswordField aria-label="Password" />
+        <FormInputWithLimit aria-label="Code" value="123456789" maxLength={10} onChange={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Show password" })).toBeTruthy();
+    expect(announcement(container)).toBe("1 character left");
   });
 });

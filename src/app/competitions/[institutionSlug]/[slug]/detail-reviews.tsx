@@ -18,13 +18,14 @@ type ReviewItemProps = {
   competitionId: string;
   // Null for a visitor who is not signed in.
   expectedUserId: string | null;
+  language: AppLanguage;
 };
 
 /** One review: its stars, its writer, its text and its upvote. */
-export function ReviewItem({ review, competitionId, expectedUserId }: ReviewItemProps) {
+export function ReviewItem({ review, competitionId, expectedUserId, language }: ReviewItemProps) {
   return (
     <li className="detail-review-item">
-      <StarRating stars={review.stars} />
+      <StarRating stars={review.stars} language={language} />
       <strong>{review.authorName}</strong>
       {review.body ? <p>{review.body}</p> : null}
       <ReviewUpvoteButton
@@ -52,7 +53,7 @@ export function ReviewScore({
   return (
     <div className="detail-review-score">
       <strong className="data-text">{formatStars(summary.averageStars)}</strong>
-      <StarRating stars={summary.averageStars} />
+      <StarRating stars={summary.averageStars} language={language} />
       <span className="record-meta">{words.reviewCount(summary.count)}</span>
     </div>
   );
@@ -101,6 +102,7 @@ export function DetailReviews({
                   review={review}
                   competitionId={competitionId}
                   expectedUserId={expectedUserId}
+                  language={language}
                 />
               ))}
             </ul>

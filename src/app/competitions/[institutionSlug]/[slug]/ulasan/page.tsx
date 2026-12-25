@@ -65,6 +65,7 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
         subLine={competition.title}
         backHref={detailPath}
         backName={competition.title}
+        language={language}
       />
       <section className="reviews-page-section" aria-label={words.allReviews}>
         {reviews.length > 0 ? (
@@ -78,6 +79,7 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
                     review={review}
                     competitionId={competition.id}
                     expectedUserId={viewerUserId}
+                    language={language}
                   />
                 ))}
               </ul>

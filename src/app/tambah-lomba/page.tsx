@@ -23,7 +23,12 @@ export default async function AddCompetitionPage() {
 
   return (
     <main className="page-shell app-page add-competition-page">
-      <PageHeader title={words.title} backHref="/competitions" backName={headerWords.exploreLink} />
+      <PageHeader
+        title={words.title}
+        backHref="/competitions"
+        backName={headerWords.exploreLink}
+        language={language}
+      />
 
       <div className="add-competition-choices">
         <Link

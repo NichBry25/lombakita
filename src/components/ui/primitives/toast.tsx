@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, type FocusEvent } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { useToastState, type Toast, type ToastType } from "./toast-context";
 import { Icon, type IconName } from "../icon";
 import { IconButton } from "../button";
@@ -28,6 +30,7 @@ interface ToastItemProps {
 function ToastItem({ toast, onRemove, onPause, onResume }: ToastItemProps) {
   const hoveredRef = useRef(false);
   const focusedRef = useRef(false);
+  const words = useWords(UI_WORDS).toast;
 
   const syncTimer = () => {
     if (hoveredRef.current || focusedRef.current) {
@@ -74,7 +77,7 @@ function ToastItem({ toast, onRemove, onPause, onResume }: ToastItemProps) {
         variant="plain"
         className="toast-close"
         icon="close"
-        label="Tutup notifikasi"
+        label={words.closeButtonName}
         onClick={() => onRemove(toast.id)}
       />
     </div>
@@ -83,11 +86,12 @@ function ToastItem({ toast, onRemove, onPause, onResume }: ToastItemProps) {
 
 export function ToastContainer() {
   const { toasts, removeToast, pauseToast, resumeToast } = useToastState();
+  const words = useWords(UI_WORDS).toast;
 
   if (toasts.length === 0) return null;
 
   return (
-    <div role="region" aria-label="Notifikasi" className="toast-region">
+    <div role="region" aria-label={words.regionName} className="toast-region">
       {toasts.map((toast) => (
         <ToastItem
           key={toast.id}

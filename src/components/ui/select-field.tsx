@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { Icon } from "./icon";
 import { joinClassNames } from "./class-names";
 
@@ -32,7 +34,7 @@ export function SelectField({
   options,
   value,
   onChange,
-  placeholder = "Pilih...",
+  placeholder,
   disabled = false,
   required = false,
   optional = false,
@@ -47,11 +49,17 @@ export function SelectField({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const listboxId = useId();
+  const words = useWords(UI_WORDS);
+  const shownPlaceholder = placeholder ?? words.selectField.placeholder;
 
   const selectedIndex = options.findIndex((option) => option.value === value);
   const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined;
   const accessibleLabel = selected ? `${label}: ${selected.label}` : label;
-  const markerSuffix = required ? " (wajib)" : optional ? " (opsional)" : "";
+  const markerSuffix = required
+    ? words.fieldMarker.required
+    : optional
+      ? words.fieldMarker.optional
+      : "";
   const markedAccessibleLabel = `${accessibleLabel}${markerSuffix}`;
 
   useEffect(() => {
@@ -150,7 +158,7 @@ export function SelectField({
         onKeyDown={onTriggerKeyDown}
       >
         <span className="select-field-trigger-label">
-          {selected ? selected.label : placeholder}
+          {selected ? selected.label : shownPlaceholder}
         </span>
         <Icon name="chevron-down" className="select-field-chevron" />
       </button>

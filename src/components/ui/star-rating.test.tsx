@@ -68,3 +68,14 @@ describe("StarRating", () => {
     expect(filled?.style.width).toBe("70%");
   });
 });
+
+describe("the star label by language", () => {
+  it.each([
+    ["no language", undefined, "4.5 dari 5 bintang"],
+    ["en", "en", "4.5 out of 5 stars"],
+  ] as const)("names the rating with %s", (_case, language, ratingName) => {
+    render(<StarRating stars={4.5} language={language} />);
+
+    expect(screen.getByRole("img", { name: ratingName })).toBeTruthy();
+  });
+});
