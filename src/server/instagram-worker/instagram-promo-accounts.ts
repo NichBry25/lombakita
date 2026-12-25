@@ -25,11 +25,6 @@ export const cleanAccountText = (text: string): string =>
 const CLEANED_PROMO_ACCOUNTS = PROMO_INSTAGRAM_ACCOUNTS.map(cleanAccountText);
 const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
 
-export const namesPromoAccount = (text: string): boolean => {
-  const cleaned = cleanAccountText(text);
-  return CLEANED_PROMO_ACCOUNTS.some((account) => cleaned.includes(account));
-};
-
 export const isPromoName = (text: string): boolean =>
   CLEANED_PROMO_ACCOUNTS.includes(cleanAccountText(text));
 
@@ -52,16 +47,49 @@ export const isPromoLink = (link: string): boolean => {
 };
 
 const WATERMARK_LINE_KIND = "watermark";
+const IMAGE_NUMBER_PATTERN = /\bimage\s+(\d+)/g;
+const WHOLE_NUMBER_PATTERN = /\d+/g;
 
-/** True when any watermark line of the reading's checks names a promo account. */
-export const showsPromoWatermark = (answer: unknown): boolean => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return false;
-  return answer.reading_checks.some((line) => {
-    if (typeof line !== "string") return false;
-    const lowered = line.trim().toLowerCase();
-    if (!lowered.startsWith(WATERMARK_LINE_KIND)) return false;
-    return namesPromoAccount(lowered.slice(WATERMARK_LINE_KIND.length));
-  });
+const watermarkLinesOf = (answer: unknown): string[] => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return [];
+  const lines = answer.reading_checks.filter((line) => typeof line === "string");
+  const loweredLines = lines.map((line: string) => line.trim().toLowerCase());
+  return loweredLines.filter((line) => line.startsWith(WATERMARK_LINE_KIND));
+};
+
+const imageNumbersOf = (line: string): number[] =>
+  Array.from(line.matchAll(IMAGE_NUMBER_PATTERN), (match) => Number(match[1]));
+
+const numbersOnlySentImages = (imageNumbers: number[], sentImageCount: number): boolean => {
+  if (imageNumbers.length === 0) return false;
+  return imageNumbers.every((imageNumber) => imageNumber >= 1 && imageNumber <= sentImageCount);
+};
+
+const wholeNumberCountOf = (line: string): number => line.match(WHOLE_NUMBER_PATTERN)?.length ?? 0;
+
+// A whole number that is no image number, as in "image 1 and 2", may name an image that would be kept.
+const isUsableWatermarkLine = (line: string, sentImageCount: number): boolean => {
+  const imageNumbers = imageNumbersOf(line);
+  if (wholeNumberCountOf(line) !== imageNumbers.length) return false;
+  return numbersOnlySentImages(imageNumbers, sentImageCount);
+};
+
+/**
+ * The zero based positions of the sent images that a watermark line numbers. It is "unusable_line"
+ * when any watermark line has no image number, numbers an image that was not sent or holds another
+ * whole number, else "every_image_marked" when every sent image is marked.
+ */
+export const markedImagePositionsOf = (
+  answer: unknown,
+  sentImageCount: number,
+): ReadonlySet<number> | "unusable_line" | "every_image_marked" => {
+  const lines = watermarkLinesOf(answer);
+  const isEveryLineUsable = lines.every((line) => isUsableWatermarkLine(line, sentImageCount));
+  if (!isEveryLineUsable) return "unusable_line";
+  const imageNumbers = lines.flatMap(imageNumbersOf);
+  const positions = new Set(imageNumbers.map((imageNumber) => imageNumber - 1));
+  if (positions.size > 0 && positions.size === sentImageCount) return "every_image_marked";
+  return positions;
 };
 
 // A promo account or the house account named as the organiser is no organiser, so it is never named as the draft's source.
