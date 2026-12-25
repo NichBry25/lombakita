@@ -2377,7 +2377,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         await addMember(tx, target, workspace, coOwner, "institution_owner");
         const addressed = await plantUsernameSlug(tx, workspace, target);
         await changeMemberRole(
-          coOwner.id,
+          target.id,
           addressed.slug,
           (await readMembership(tx, workspace.id, target)).id,
           "institution_staff",
@@ -2412,10 +2412,18 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         );
         await addMember(tx, target, workspace, coOwner, "institution_owner");
         const addressed = await plantUsernameSlug(tx, workspace, target);
+        const targetMembershipId = (await readMembership(tx, workspace.id, target)).id;
+        await changeMemberRole(
+          target.id,
+          addressed.slug,
+          targetMembershipId,
+          "institution_staff",
+          tx as unknown as Database,
+        );
         await removeMember(
           coOwner.id,
           addressed.slug,
-          (await readMembership(tx, workspace.id, target)).id,
+          targetMembershipId,
           tx as unknown as Database,
         );
         const before = await readWorkspaceRow(tx, workspace.id);
@@ -3879,8 +3887,9 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         const before = await readWorkspaceRow(tx, workspace.id);
         const keys = profileObjectKeys(workspace);
 
-        // The other owner is removed after the files stage and before the commit, through the
-        // member service, so the commit finds a workspace owned alone that no stage listed.
+        // The other owner steps down and is removed after the files stage and before the commit,
+        // through the member service, so the commit finds a workspace owned alone that no stage
+        // listed.
         await expectCode(
           run(
             tx,
@@ -3891,6 +3900,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
               beforeTransaction: {
                 nth: 3,
                 run: async () => {
+                  await changeMemberRole(
+                    coOwner.id,
+                    workspace.slug,
+                    coOwnerMembershipId,
+                    "institution_staff",
+                    tx as unknown as Database,
+                  );
                   await removeMember(
                     target.id,
                     workspace.slug,

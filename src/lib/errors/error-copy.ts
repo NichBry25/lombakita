@@ -62,6 +62,12 @@ export const ENTRANT_RESULT_MESSAGE =
 export const COMPETITIONS_CHANGING_RETRY_MESSAGE =
   "Sedang ada perubahan lain pada lomba lembaga ini. Coba lagi.";
 
+export const MEMBER_OWNER_PROTECTED_MESSAGE =
+  "Pemilik tidak dapat mengubah peran atau mengeluarkan pemilik lain. Pemilik tersebut dapat mundur sendiri.";
+
+export const MEMBER_LAST_ACTING_OWNER_MESSAGE =
+  "Tunjuk pemilik lain terlebih dahulu. Jika tidak bisa, hubungi tim Lombakita.";
+
 export const errorMessageFor = (
   code: string | null | undefined,
   surfaceCopy: Partial<Record<string, string>>,

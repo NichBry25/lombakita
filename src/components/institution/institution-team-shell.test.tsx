@@ -6,6 +6,9 @@ import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { InstitutionTeamShell } from "./institution-team-shell";
 
+const refreshPage = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshPage }) }));
+
 const motifTileHtml = (seedText: string): string => {
   const { container, unmount } = render(<MotifTile seedText={seedText} />);
   const html = container.querySelector(".motif-tile")!.outerHTML;
@@ -340,11 +343,16 @@ describe("the owner role on the team page", () => {
     expect(offeredInviteRoles()).toEqual(["Staf", "Anggota"]);
   });
 
-  it("gives a viewer who is an owner all three", async () => {
+  it("gives a viewer who is an owner no button on another owner's row", async () => {
     await renderForViewer(true);
 
-    expect(screen.getByRole("button", { name: "Ubah peran Rina Owner" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Hapus anggota Rina Owner" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ubah peran Rina Owner" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hapus anggota Rina Owner" })).toBeNull();
+  });
+
+  it("offers a viewer who is an owner the owner role for a staff member and an invitation", async () => {
+    await renderForViewer(true);
+
     await openStaffRoleMenu();
     expect(screen.getByRole("menuitem", { name: "Jadikan pemilik" })).toBeTruthy();
     expect(offeredInviteRoles()).toEqual(["Pemilik", "Staf", "Anggota"]);
@@ -378,6 +386,84 @@ describe("the owner role on the team page", () => {
     expect(
       await screen.findByText("Hanya pemilik institusi yang dapat mengundang pemilik."),
     ).toBeTruthy();
+  });
+});
+
+describe("an owner stepping down on the team page", () => {
+  const OWN_ROLE_URL = `${MEMBERS_URL}/mem_owner/role`;
+
+  const answerOwnRole = (answer: () => Response) => {
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input) === OWN_ROLE_URL ? answer() : answerByUrlAndMethod(input, init),
+    );
+  };
+
+  afterEach(() => {
+    fetchMock.mockImplementation(answerByUrlAndMethod);
+  });
+
+  const openStepDown = async () => {
+    await renderTeamPageAsOwner();
+    fireEvent.click(screen.getByRole("button", { name: "Ubah peran Rina Owner" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Mundur sebagai pemilik" }));
+    return screen.findByRole("alertdialog");
+  };
+
+  const confirmStepDown = async () => {
+    const dialog = await openStepDown();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mundur sebagai pemilik" }));
+  };
+
+  it("offers an owner that one action on the own row and no removal", async () => {
+    await renderTeamPageAsOwner();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ubah peran Rina Owner" }));
+    await screen.findByRole("menuitem", { name: "Mundur sebagai pemilik" });
+
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Hapus anggota Rina Owner" })).toBeNull();
+  });
+
+  it("asks first, and sends nothing on Batal", async () => {
+    const dialog = await openStepDown();
+
+    expect(within(dialog).getByRole("heading").textContent).toBe("Mundur sebagai pemilik?");
+    expect(
+      within(dialog).getByText(
+        "Anda menjadi staf institusi ini. Pemilik lain dapat mengubah peran Anda atau mengeluarkan Anda setelah itu.",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(writeRequests()).toEqual([]);
+  });
+
+  it("moves the own membership to staff and reads the page's rights again", async () => {
+    answerOwnRole(() => jsonResponse(200, { updated: true }));
+
+    await confirmStepDown();
+
+    await waitFor(() => expect(refreshPage).toHaveBeenCalledTimes(1));
+    const { url, init } = onlyWriteRequest();
+    expect(url).toBe(OWN_ROLE_URL);
+    expect(JSON.parse(String(init?.body))).toEqual({ role: "institution_staff" });
+  });
+
+  it("shows the refusal when no other acting owner remains, and keeps the rights", async () => {
+    answerOwnRole(() =>
+      jsonResponse(409, { error: { code: "member_last_acting_owner", message: "x" } }),
+    );
+
+    await confirmStepDown();
+
+    expect(
+      await screen.findByText(
+        "Tunjuk pemilik lain terlebih dahulu. Jika tidak bisa, hubungi tim Lombakita.",
+      ),
+    ).toBeTruthy();
+    expect(refreshPage).not.toHaveBeenCalled();
   });
 });
 
