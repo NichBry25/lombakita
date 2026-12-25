@@ -2,6 +2,7 @@
 
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { LanguageProvider } from "@/components/language/language-context";
 import { WinnerTeamMembers } from "./winner-team-members";
 
 const MEMBER_NAMES = ["Sari Putri Wijaya", "Budi"];
@@ -126,5 +127,22 @@ describe("WinnerTeamMembers", () => {
     expect(
       elements.find((element) => element.hasAttribute("data-size"))?.tagName.toLowerCase(),
     ).toBe("svg");
+  });
+});
+
+describe("the winner team in English", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("names the member list after the team in English", () => {
+    const view = render(
+      <LanguageProvider language="en">
+        <WinnerTeamMembers teamName="Tim Garuda" memberNames={MEMBER_NAMES} />
+      </LanguageProvider>,
+    );
+
+    const list = view.container.querySelector("ul");
+    expect(list?.getAttribute("aria-label")).toBe("Members of team Tim Garuda");
   });
 });

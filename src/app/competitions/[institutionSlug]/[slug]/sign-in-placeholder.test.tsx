@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 describe("the sign-in placeholder", () => {
   it("draws fixed filler text hidden from screen readers and no link", () => {
-    const { container } = render(<SignInPlaceholder />);
+    const { container } = render(<SignInPlaceholder language="id" />);
 
     const filler = container.querySelector(".sign-in-placeholder-filler");
     expect(filler?.textContent).toBe(SIGN_IN_PLACEHOLDER_FILLER);
@@ -18,8 +18,10 @@ describe("the sign-in placeholder", () => {
   });
 
   it("takes no value to hide", () => {
-    // @ts-expect-error the placeholder takes no props, so no value can reach it
-    const { container } = render(<SignInPlaceholder value="https://hidden.example" />);
+    const { container } = render(
+      // @ts-expect-error the placeholder takes no value prop, so no value can reach it
+      <SignInPlaceholder language="id" value="https://hidden.example" />,
+    );
 
     expect(container.textContent).toBe(SIGN_IN_PLACEHOLDER_FILLER);
   });

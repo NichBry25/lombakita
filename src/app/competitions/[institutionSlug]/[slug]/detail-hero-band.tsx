@@ -6,9 +6,20 @@ import {
   getCompetitionPhaseLabel,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { BackToListingLink } from "./back-to-listing-link";
 
-function HeroPhasePill({ phase, underReview }: { phase: CompetitionPhase; underReview: boolean }) {
+function HeroPhasePill({
+  phase,
+  underReview,
+  language,
+}: {
+  phase: CompetitionPhase;
+  underReview: boolean;
+  language: AppLanguage;
+}) {
   if (underReview) {
     return (
       <span className="status-badge detail-hero-phase" data-status="overdue">
@@ -21,7 +32,7 @@ function HeroPhasePill({ phase, underReview }: { phase: CompetitionPhase; underR
       className="status-badge detail-hero-phase"
       data-status={getCompetitionPhaseBadgeStatus(phase)}
     >
-      {getCompetitionPhaseLabel(phase)}
+      {getCompetitionPhaseLabel(phase, language)}
     </span>
   );
 }
@@ -38,6 +49,7 @@ export function DetailHeroBand({
   organizerName,
   organizerMark,
   poster,
+  language,
 }: {
   topicForColour: string | undefined;
   phase: CompetitionPhase;
@@ -49,7 +61,9 @@ export function DetailHeroBand({
   organizerName: ReactNode;
   organizerMark: ReactNode | null;
   poster: ReactNode;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <section
       className="brand-band competition-detail-hero"
@@ -59,7 +73,7 @@ export function DetailHeroBand({
       <div className="content-shell detail-hero-grid">
         <div className="detail-hero-text">
           <BackToListingLink />
-          <HeroPhasePill phase={phase} underReview={underReview} />
+          <HeroPhasePill phase={phase} underReview={underReview} language={language} />
           <h1>{title}</h1>
           {description ? <p className="detail-hero-description">{description}</p> : null}
 
@@ -81,7 +95,7 @@ export function DetailHeroBand({
               </span>
             )}
             <span>
-              {"Diselenggarakan oleh"} {organizerName}
+              {words.organizedBy} {organizerName}
             </span>
             {organizerMark}
           </div>

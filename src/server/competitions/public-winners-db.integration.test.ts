@@ -1080,6 +1080,7 @@ describe.skipIf(skipWithoutDatabase)("the public winners of a hosted competition
           now: new Date(),
           kind: "hosted",
           winnerLinesByCategoryId: lines,
+          language: "id",
         }),
       );
 

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const DB = { name: "the-database" };
 
@@ -11,11 +12,13 @@ const {
   mockGetPublicCompetitionDetail,
   mockGetReviewSummary,
   mockListPage,
+  mockReviewScore,
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockGetPublicCompetitionDetail: vi.fn(),
   mockGetReviewSummary: vi.fn(),
   mockListPage: vi.fn(),
+  mockReviewScore: vi.fn((): ReactNode => null),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -46,7 +49,7 @@ vi.mock("@/server/competitions/competition-reviews-service", () => ({
 }));
 vi.mock("../detail-reviews", () => ({
   ReviewItem: ({ review }: { review: { id: string } }) => <li>{review.id}</li>,
-  ReviewScore: () => null,
+  ReviewScore: mockReviewScore,
   reviewsPagePathOf: (institutionSlug: string, slug: string) =>
     `/competitions/${institutionSlug}/${slug}/ulasan`,
 }));
@@ -123,5 +126,39 @@ describe("the public reviews page paging", () => {
 
     expect(html).toContain("Belum ada ulasan.");
     expect(html).not.toContain("Baris per halaman");
+  });
+});
+
+describe("the reviews page in English", () => {
+  const renderEnglishPage = async (total: number): Promise<string> => {
+    const { ReviewScore } =
+      await vi.importActual<typeof import("../detail-reviews")>("../detail-reviews");
+    mockReviewScore.mockImplementationOnce(ReviewScore as () => ReactNode);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mockGetCurrentSession.mockResolvedValue(null);
+    mockGetPublicCompetitionDetail.mockResolvedValue({
+      id: "comp-1",
+      title: "Lomba Uji",
+      channel: "hosted",
+      topics: [],
+    });
+    mockGetReviewSummary.mockResolvedValue({ count: total, averageStars: total === 0 ? null : 4 });
+    listsReviews(Math.min(total, 20), total);
+    return renderPage();
+  };
+
+  it("names the page, its reviews, their count and their paging in English", async () => {
+    const html = await renderEnglishPage(25);
+
+    expect(html).toContain(">Reviews</h1>");
+    expect(html).toContain('<section class="reviews-page-section" aria-label="All reviews">');
+    expect(html).toContain('<span class="record-meta">25 reviews</span>');
+    expect(html).toContain('aria-label="Review pages"');
+  });
+
+  it("says there are no reviews yet in English", async () => {
+    const html = await renderEnglishPage(0);
+
+    expect(html).toContain('<p class="page-card muted-copy">No reviews yet.</p>');
   });
 });

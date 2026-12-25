@@ -1,6 +1,10 @@
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
 import { ButtonLink, Feedback, Icon } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicRepostDetail } from "@/server/reposts/repost-public-read";
@@ -39,12 +43,14 @@ export type RepostDetailViewer = {
 function RegistrationAction({
   registrationUrl,
   isLombaClosed,
+  language,
 }: {
   registrationUrl: string | null;
   isLombaClosed: boolean;
+  language: AppLanguage;
 }) {
   if (isLombaClosed || !registrationUrl) {
-    return <RegistrationUnavailable isLombaClosed={isLombaClosed} />;
+    return <RegistrationUnavailable isLombaClosed={isLombaClosed} language={language} />;
   }
   return (
     <ButtonLink
@@ -55,7 +61,7 @@ function RegistrationAction({
       size="lg"
       fullWidth
     >
-      Daftar di Penyelenggara
+      {wordsIn(COMPETITION_REPOST_WORDS, language).registerWithOrganizer}
       <Icon name="arrow-right" size="sm" />
     </ButtonLink>
   );
@@ -88,26 +94,31 @@ function RepostSideStack({
   viewer,
   now,
   isLombaClosed,
+  language,
 }: {
   competition: PublicCompetitionDetail;
   repost: PublicRepostDetail;
   viewer: RepostDetailViewer;
   now: Date;
   isLombaClosed: boolean;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <div className="detail-side-stack">
-      <aside className="detail-side" aria-label="Ringkasan pendaftaran">
+      <aside className="detail-side" aria-label={words.registrationSummaryName}>
         <div className="detail-side-body">
           <SideCardDate
-            date={signedInSideDateOf(competition, repost, now)}
+            date={signedInSideDateOf(competition, repost, now, language)}
             now={now}
             isLate={competition.phase === "results_overdue"}
+            language={language}
           />
           <div className="detail-primary-actions" id="register-actions">
             <RegistrationAction
               registrationUrl={repost.registrationUrl}
               isLombaClosed={isLombaClosed}
+              language={language}
             />
             {viewer.canSave ? (
               <SaveButton
@@ -129,6 +140,7 @@ function RepostSideStack({
           competitionId={competition.id}
           organizer={competition.organizer}
           claimedAt={repost.claimedAt}
+          language={language}
         />
       </div>
     </div>
@@ -146,18 +158,20 @@ export function RepostDetail({
   repost,
   viewer,
   now,
+  language,
 }: {
   competition: PublicCompetitionDetail;
   repost: PublicRepostDetail;
   viewer: RepostDetailViewer;
   now: Date;
+  language: AppLanguage;
 }) {
   const closeAt = competition.registrationEndAt;
   const isLombaClosed = closeAt !== null && closeAt.getTime() < now.getTime();
   const hasSeveralCabang = repost.categories.length > 1;
   const singleCabang = repost.categories.length === 1 ? repost.categories[0] : undefined;
-  const facts = signedInFactCellsOf(competition, repost);
-  const linimasaNodes = signedInLinimasaNodesOf(competition, repost, now);
+  const facts = signedInFactCellsOf(competition, repost, language);
+  const linimasaNodes = signedInLinimasaNodesOf(competition, repost, now, language);
   const { posters, tintSourcePath } = signedInHeroPostersOf(competition, repost);
   const showsStickyBar = !isLombaClosed && repost.registrationUrl !== null;
 
@@ -169,7 +183,7 @@ export function RepostDetail({
         underReview={competition.underReview}
         title={competition.title}
         description={competition.description || null}
-        tags={bandTagsOf(repost.categories)}
+        tags={bandTagsOf(repost.categories, language)}
         organizerLogoUrl={bandLogoUrlOf(competition.organizer)}
         organizerName={
           <OrganizerValue organizerLine={repost.organizerLine} organizer={competition.organizer} />
@@ -182,16 +196,17 @@ export function RepostDetail({
             tintSourcePath={tintSourcePath}
           />
         }
+        language={language}
       />
 
       <div className="page-shell detail-layout detail-layout-hosted">
         <article className="detail-main detail-main-hosted">
-          <DetailFacts main={facts.main} more={facts.more} />
+          <DetailFacts main={facts.main} more={facts.more} language={language} />
           {linimasaNodes.length > 0 ? (
             <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
           ) : null}
           {singleCabang && singleCabang.prizes.length > 0 ? (
-            <PrizesSection prizes={singleCabang.prizes} />
+            <PrizesSection prizes={singleCabang.prizes} language={language} />
           ) : null}
           {hasSeveralCabang ? (
             <CabangLombaTabs
@@ -200,9 +215,10 @@ export function RepostDetail({
               now={now}
               winnerLinesByCategoryId={{}}
               kind="repost"
+              language={language}
             />
           ) : null}
-          <KetentuanSection rows={signedInKetentuanRowsOf(repost)} />
+          <KetentuanSection rows={signedInKetentuanRowsOf(repost, language)} language={language} />
           <Feedback tone="info">
             <p>{REPOST_PUBLIC_NOTICE}</p>
           </Feedback>
@@ -214,12 +230,14 @@ export function RepostDetail({
           viewer={viewer}
           now={now}
           isLombaClosed={isLombaClosed}
+          language={language}
         />
         {showsStickyBar ? (
           <RegisterStickyBar targetId="register-actions">
             <RegistrationAction
               registrationUrl={repost.registrationUrl}
               isLombaClosed={isLombaClosed}
+              language={language}
             />
           </RegisterStickyBar>
         ) : null}

@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { COMPETITION_PAGE_WORDS } from "./competition-page-words";
+import { COMPETITION_PARTICIPATION_WORDS } from "./competition-participation-words";
+import { COMPETITION_REPOST_WORDS } from "./competition-repost-words";
+import { COMPETITION_TIMELINE_WORDS } from "./competition-timeline-words";
+
+const page = COMPETITION_PAGE_WORDS.id;
+const repost = COMPETITION_REPOST_WORDS.id;
+const timeline = COMPETITION_TIMELINE_WORDS.id;
+const participation = COMPETITION_PARTICIPATION_WORDS.id;
+
+describe("the Indonesian side", () => {
+  it.each([
+    [
+      "the sentence after the sign-in link of the reviews",
+      page.afterSignInToReview,
+      " sebagai kandidat untuk memberi ulasan.",
+    ],
+    [
+      "the sentence after the sign-in link beside the register button",
+      page.afterSignInToRegisterAndSave,
+      " sebagai kandidat untuk mendaftar dan menyimpan lomba ini.",
+    ],
+    [
+      "the sentence after the sign-in link of a repost",
+      repost.afterSignInToSave,
+      " untuk menyimpan lomba ini.",
+    ],
+    [
+      "the source line of a repost",
+      repost.sourceLine("Instagram", "@akun", "1 Desember 2026"),
+      "Info dari Instagram @akun, diambil 1 Desember 2026",
+    ],
+    [
+      "the blurred poster name",
+      repost.blurredPosterName("Lomba Uji"),
+      "Poster Lomba Uji, disamarkan sampai Anda masuk",
+    ],
+    ["the registered count", page.participantCount(1200), "1.200 peserta"],
+    ["the link to all reviews", page.seeAllReviews(12), "Lihat semua ulasan (12)"],
+    ["the organizer rail heading", page.moreFrom("Acme"), "Lainnya dari Acme"],
+    ["the team size maximum", page.teamSize.atMost(5), "Maks. 5 orang"],
+    ["the unverified mark", page.organizerUnverified, "· Belum terverifikasi"],
+    ["the days left", timeline.daysLeft(5), "5 hari lagi"],
+    ["the awards node", timeline.nodes.awarding, "Penganugerahan"],
+    ["the submission deadline node", timeline.submissionDeadline, "Batas karya"],
+    [
+      "the fraud reason",
+      participation.cancellationReason.fraud,
+      "Dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
+    ],
+    ["the deciding state", participation.state.decision_due, "Menunggu keputusan"],
+  ])("keeps %s", (_name, actualText, expectedText) => {
+    expect(actualText).toBe(expectedText);
+  });
+});

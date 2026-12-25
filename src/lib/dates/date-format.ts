@@ -11,11 +11,14 @@ type DateFormat = {
   finish?: Partial<Record<AppLanguage, (text: string) => string>>;
 };
 
-const DATE_LOCALES: Record<AppLanguage, string> = { id: "id-ID", en: "en-GB" };
+export const DATE_LOCALES: Record<AppLanguage, string> = { id: "id-ID", en: "en-GB" };
 
 // The English locale can write "Sept" where every other short month has three letters. The word
 // boundary leaves "September" whole.
 const cutShortSeptember = (text: string) => text.replace(/\bSept\b/, "Sep");
+
+export const spellShortMonth = (text: string, language: AppLanguage): string =>
+  language === "en" ? cutShortSeptember(text) : text;
 
 // The shapes the app shows dates in. A server component can hand a client component a name,
 // never a function, so a site picks one of these instead of passing its own options.
@@ -105,7 +108,7 @@ export const formatDateIn = (
   const text = withTime
     ? date.toLocaleString(locale, zoned)
     : date.toLocaleDateString(locale, zoned);
-  const spelled = language === "en" ? cutShortSeptember(text) : text;
+  const spelled = spellShortMonth(text, language);
   const finishInLanguage = finish?.[language];
   return finishInLanguage ? finishInLanguage(spelled) : spelled;
 };
