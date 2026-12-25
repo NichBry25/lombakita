@@ -14,6 +14,7 @@ const OPERATIONAL_ROUTE_ROOTS = [
   "src/app/api/admin",
   "src/app/api/v1",
   "src/app/api/finance-ops",
+  "src/app/api/open",
 ] as const;
 const GUARDED_IMPORTS: Record<string, readonly string[]> = {
   "@/server/auth/session": ["requireAuthenticatedSession", "requireSessionRole"],
@@ -72,6 +73,10 @@ const EXCEPTIONS: Record<string, string> = {
     "Public poster of a public competition. A repost poster needs a signed-in viewer who is not suspended, read through getCurrentSession as the page reads it.",
   "src/app/api/v1/users/[username]/profile/route.ts#GET": "Public user profile.",
   "src/app/api/v1/competitions/route.ts#GET": "Public competition directory.",
+  "src/app/api/open/v1/competitions/route.ts#GET":
+    "Public competition search for programs; it holds only the listed fields and is limited per address.",
+  "src/app/api/open/v1/competitions/[institutionSlug]/[slug]/route.ts#GET":
+    "Public read of one competition for programs; it holds only the listed fields and is limited per address.",
   "src/app/api/v1/auth/mfa/challenge/route.ts#POST":
     "MFA lifecycle is guarded by withMfaRouteAuth.",
   "src/app/api/v1/auth/mfa/enroll/confirm/route.ts#POST":
