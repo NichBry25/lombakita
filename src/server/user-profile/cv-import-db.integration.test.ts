@@ -22,7 +22,14 @@ vi.mock("@/server/storage/r2.client", () => ({
   generatePresignedPutUrl: vi.fn(),
 }));
 
-import { importCvSections } from "@/server/user-profile/cv-import-service";
+// The real reader, watched so that a test can see which account asked for the read.
+vi.mock("@/server/user-profile/pdf-text-reader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/user-profile/pdf-text-reader")>();
+  return { ...actual, readPdfText: vi.fn(actual.readPdfText) };
+});
+
+import { importCvSections, readResumeProposal } from "@/server/user-profile/cv-import-service";
+import { readPdfText } from "@/server/user-profile/pdf-text-reader";
 import {
   ProfileCollectionError,
   type ExperienceInput,
@@ -148,6 +155,23 @@ const readCollections = async (tx: Database, userId: string) => {
     bio: profile?.summary ?? null,
   };
 };
+
+describe.skipIf(skipWithoutDatabase)("readResumeProposal", () => {
+  it("hands the PDF reader the account whose resume is read", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await tx.insert(schema.userProfiles).values({
+        userId,
+        resumeR2Key: `resumes/${userId}.pdf`,
+        resumeMimeType: PDF_MIME_TYPE,
+      });
+
+      await readResumeProposal(userId, tx);
+
+      expect(readPdfText).toHaveBeenCalledWith(expect.any(Uint8Array), userId);
+    });
+  });
+});
 
 describe.skipIf(skipWithoutDatabase)("importCvSections", () => {
   it("replaces only the sections sent", async () => {

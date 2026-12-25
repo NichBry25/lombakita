@@ -110,11 +110,13 @@ export type ReadingMaterial = {
 export const gatherReadingMaterial = async (
   sources: ReadingSources,
   competitionId: string,
+  userId: string,
   db: Database,
   progress: ReadingProgress,
 ): Promise<ReadingMaterial> => {
   const { caption, documentKey, websiteUrl } = sources;
-  const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
+  const documentText =
+    documentKey === null ? "" : await readReadingDocumentText(documentKey, userId);
   const website = await readWebsitePage(websiteUrl);
   progress.websiteRead = website.websiteRead;
   const images = await readStoredImages(db, competitionId);
@@ -222,6 +224,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const material = await gatherReadingMaterial(
     { caption, documentKey, websiteUrl },
     repost.id,
+    editor.userId,
     db,
     progress,
   );
