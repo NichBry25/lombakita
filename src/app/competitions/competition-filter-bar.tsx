@@ -2,18 +2,21 @@
 
 import { useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Spinner } from "@/components/ui";
 import { useModal } from "@/components/ui/primitives";
+import { competitionTopicOptionsIn } from "@/lib/competitions/topics";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import { CompetitionFilterSheet, type FilterSheetSection } from "./competition-filter-sheet";
 import {
   CompetitionFilters,
   CompetitionPhoneFilters,
-  LOCATION_OPTIONS,
-  SORT_OPTIONS,
-  STATUS_OPTIONS,
-  TOPIC_OPTIONS,
   TopicChips,
+  locationFilterOptionsIn,
   sectionToOpenForFilterPill,
+  sortFilterOptionsIn,
+  statusFilterOptionsIn,
 } from "./competition-filters";
 import type { CompetitionSearchParams, FilterSelection, ListingAddress } from "./search-params";
 import {
@@ -74,6 +77,8 @@ export function CompetitionFilterBar({
   const router = useRouter();
   const { openModal, closeModal } = useModal();
   const [isPending, startTransition] = useTransition();
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
   const selection = readFilterSelection(params);
 
   // The range the page shows, written back as teamMin and teamMax with `mode` and `teamSize`
@@ -123,17 +128,17 @@ export function CompetitionFilterBar({
 
   const openPanel = (openAtSection: FilterSheetSection, focusSection?: FilterSheetSection) => {
     openModal({
-      title: "Filter",
+      title: words.filter,
       fullHeight: true,
       drawer: true,
       actions: [],
       body: (
         <CompetitionFilterSheet
           initial={selection}
-          topicOptions={TOPIC_OPTIONS}
-          locationOptions={LOCATION_OPTIONS}
-          statusOptions={STATUS_OPTIONS}
-          sortOptions={SORT_OPTIONS}
+          topicOptions={competitionTopicOptionsIn(language)}
+          locationOptions={locationFilterOptionsIn(language)}
+          statusOptions={statusFilterOptionsIn(language)}
+          sortOptions={sortFilterOptionsIn(language)}
           openAtSection={openAtSection}
           focusSection={focusSection}
           onApply={applySheetSelection}
@@ -143,7 +148,7 @@ export function CompetitionFilterBar({
   };
 
   const openPanelFromFilterPill = () => {
-    openPanel(sectionToOpenForFilterPill(selection));
+    openPanel(sectionToOpenForFilterPill(selection, language));
   };
 
   const openPanelFromSectionChip = (section: FilterSheetSection) => {
@@ -168,7 +173,7 @@ export function CompetitionFilterBar({
           onClearAll={clearEveryFilter}
         />
         {selection.topic.length > 0 ? (
-          <div role="group" aria-label="Topik dipilih" className="filter-active-chips">
+          <div role="group" aria-label={words.pickedTopicsName} className="filter-active-chips">
             <TopicChips topics={selection.topic} onRemove={removeTopic} />
           </div>
         ) : null}

@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { competitionCardFeeText } from "./competition-card-fee";
 
 // The rupiah formatter puts a no-break space between "Rp" and the number.
@@ -56,5 +57,43 @@ describe("competitionCardFeeText", () => {
   it("says Gratis for a hosted fee of 0 or no fee", () => {
     expect(competitionCardFeeText({ kind: "hosted", amount: 0, currency: "IDR" })).toBe("Gratis");
     expect(competitionCardFeeText({ kind: "hosted", amount: null, currency: null })).toBe("Gratis");
+  });
+});
+
+describe("the fee line in English", () => {
+  it("says Free for a hosted competition with no fee", () => {
+    const text = competitionCardFeeText({ kind: "hosted", amount: null, currency: null }, "en");
+
+    expect(text).toBe("Free");
+  });
+
+  it("says the fee is not stated when no cabang states a price", () => {
+    const text = competitionCardFeeText(
+      {
+        kind: "cabang",
+        lowestPriceToday: null,
+        everyCabangStatesPrice: false,
+        statedPricesAllEqual: true,
+      },
+      "en",
+    );
+
+    expect(text).toBe("Fee not stated");
+  });
+
+  it("says From with the lowest price when the prices differ", () => {
+    const lowestPrice = formatRupiah(25_000, "IDR", "en");
+
+    const text = competitionCardFeeText(
+      {
+        kind: "cabang",
+        lowestPriceToday: 25_000,
+        everyCabangStatesPrice: true,
+        statedPricesAllEqual: false,
+      },
+      "en",
+    );
+
+    expect(text).toBe(`From ${lowestPrice}`);
   });
 });

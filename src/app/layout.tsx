@@ -7,6 +7,8 @@ import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { resolveSiteOrigin } from "@/config/site-url";
+import { wordsIn } from "@/lib/language/words";
+import { SITE_WORDS } from "@/lib/language/words/site-words";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { AppProviders } from "./providers";
 import "./globals.css";
@@ -53,6 +55,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const language = await readRequestLanguage();
+  const siteWords = wordsIn(SITE_WORDS, language);
   // Production holds the switch back while the pages it would change are worded in Indonesian only.
   const showsLanguageSwitch = serverEnv.appEnv !== "production";
 
@@ -66,14 +69,14 @@ export default async function RootLayout({
       <body className="min-h-full">
         <AppProviders language={language}>
           <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>
-            Ke konten utama
+            {siteWords.skipLink}
           </a>
           <div className="site-layout">
             <ApplicationHeader showsLanguageSwitch={showsLanguageSwitch} />
             <div id={MAIN_CONTENT_ID} className="site-main" tabIndex={-1}>
               {children}
             </div>
-            <SiteFooter />
+            <SiteFooter language={language} />
           </div>
         </AppProviders>
       </body>

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { LinkPendingSlot } from "@/components/ui";
 import { COMPANY } from "@/config/company";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { FOOTER_WORDS } from "@/lib/language/words/footer-words";
 
 /**
  * Browser versions the interface is built and verified against.
@@ -35,43 +38,37 @@ const VERIFIED_BROWSERS = [
  * bottom of whatever page they are on.
  */
 const LEGAL_LINKS = [
-  { href: "/tentang", label: "Tentang" },
-  { href: "/panduan", label: "Panduan" },
-  { href: "/kontak", label: "Kontak" },
-  { href: "/syarat-ketentuan", label: "Syarat & Ketentuan" },
-  { href: "/kebijakan-privasi", label: "Kebijakan Privasi" },
+  { href: "/tentang", key: "about" },
+  { href: "/panduan", key: "guide" },
+  { href: "/kontak", key: "contact" },
+  { href: "/syarat-ketentuan", key: "terms" },
+  { href: "/kebijakan-privasi", key: "privacy" },
 ] as const;
 
 const FOOTER_INFO_HEADING_ID = "footer-info-heading";
 
-function describeBrowserSupport() {
-  const versionedNames = VERIFIED_BROWSERS.map(
-    (browser) => `${browser.name} ${browser.minimumVersion}+`,
-  );
-  const lastName = versionedNames[versionedNames.length - 1];
-  const leadingNames = versionedNames.slice(0, -1);
-  const browserList = `${leadingNames.join(", ")}, dan ${lastName}`;
-  return `Tampilan terbaik di ${browserList}. Versi yang lebih lama tetap bisa dipakai, hanya sebagian detail tampilan yang berbeda.`;
-}
+const VERSIONED_BROWSER_NAMES = VERIFIED_BROWSERS.map(
+  (browser) => `${browser.name} ${browser.minimumVersion}+`,
+);
 
-export function SiteFooter() {
+export function SiteFooter({ language }: { language: AppLanguage }) {
+  const words = wordsIn(FOOTER_WORDS, language);
+
   return (
     <footer className="site-footer">
       <div className="footer-inner">
         <div className="stack-sm">
           <span className="footer-wordmark" aria-hidden="true" />
-          <p className="footer-copy">
-            Temukan lomba yang tepat, pahami persyaratannya, lalu melangkah dengan yakin.
-          </p>
+          <p className="footer-copy">{words.summary}</p>
         </div>
         <div className="footer-info">
-          <h2 id={FOOTER_INFO_HEADING_ID}>Informasi</h2>
+          <h2 id={FOOTER_INFO_HEADING_ID}>{words.informationHeading}</h2>
           <nav aria-labelledby={FOOTER_INFO_HEADING_ID}>
             <ul className="footer-link-grid">
               {LEGAL_LINKS.map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} className="footer-link">
-                    {link.label}
+                    {words.linkNames[link.key]}
                     <LinkPendingSlot />
                   </Link>
                 </li>
@@ -87,7 +84,7 @@ export function SiteFooter() {
             {COMPANY.supportEmail}
           </a>
         </div>
-        <p className="footer-fine-print">{describeBrowserSupport()}</p>
+        <p className="footer-fine-print">{words.browserSupportNote(VERSIONED_BROWSER_NAMES)}</p>
       </div>
     </footer>
   );

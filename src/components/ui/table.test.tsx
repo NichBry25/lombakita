@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@/components/language/language-context";
 import {
   Table,
   TableDataList,
@@ -374,5 +375,18 @@ describe("Table empty cells", () => {
 
     const cell = document.querySelector('td[data-label="Aktivitas terkini"]');
     expect(cell?.getAttribute("data-empty")).toBe("true");
+  });
+});
+
+describe("Table in English", () => {
+  it("names an empty cell", () => {
+    render(
+      <LanguageProvider language="en">
+        <Table label="Participants" columns={columns} rows={buildRows()} />
+      </LanguageProvider>,
+    );
+
+    const emptyRow = screen.getByRole("row", { name: /Budi/ });
+    expect(within(emptyRow).getAllByText("None")).toHaveLength(2);
   });
 });

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { Button, IconButton } from "./button";
 import { Icon } from "./icon";
 import { nextActiveIndex } from "./list-keys";
@@ -55,6 +57,7 @@ export function SearchSuggest({
   const inputId = useId();
   const listId = useId();
   const optionIdPrefix = useId();
+  const words = useWords(UI_WORDS).searchSuggest;
   const rootRef = useRef<HTMLFormElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -138,7 +141,7 @@ export function SearchSuggest({
           {value === "" ? null : (
             <IconButton
               icon="close"
-              label="Hapus pencarian"
+              label={words.clearButtonName}
               variant="plain"
               onClick={() => {
                 setIsOpen(false);
@@ -147,7 +150,7 @@ export function SearchSuggest({
             />
           )}
           <Button type="submit" size="sm" loading={searching}>
-            Cari
+            {words.submitButton}
           </Button>
         </div>
         <ul
@@ -179,7 +182,7 @@ export function SearchSuggest({
           ))}
           {shown.length === 0 ? (
             <li className="search-suggest-empty" role="presentation">
-              {suggestionsLoading ? "Mencari…" : "Tidak ada yang cocok."}
+              {suggestionsLoading ? words.searching : words.noMatch}
             </li>
           ) : null}
         </ul>

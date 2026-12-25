@@ -10,6 +10,7 @@ const base = {
   signInPath: "/auth/login?callbackUrl=%2Fcompetitions%2Fseed-academy%2Fseed-open&sendiri=1",
   candidateRoleOfferPath: null,
   isCancelled: false,
+  language: "id" as const,
 };
 
 // The words a reader sees on the control, without its markup.
@@ -120,5 +121,30 @@ describe("RegistrationButton", () => {
 
     expect(html).toContain('aria-label="Pendaftaran ditutup sementara"');
     expect(visibleTextOf(html)).toBe("Ditutup sementara");
+  });
+});
+
+describe("the register button in English", () => {
+  const textInEnglish = (
+    state: Pick<Parameters<typeof RegistrationButton>[0], "ctaState"> &
+      Partial<Parameters<typeof RegistrationButton>[0]>,
+  ): string => {
+    const html = renderToStaticMarkup(
+      <RegistrationButton
+        {...base}
+        isSignedIn={false}
+        isCandidate={false}
+        {...state}
+        language="en"
+      />,
+    );
+    return visibleTextOf(html);
+  };
+
+  it("names each state", () => {
+    expect(textInEnglish({ ctaState: "open" })).toBe("Register");
+    expect(textInEnglish({ ctaState: "not_yet_open" })).toBe("Not open yet");
+    expect(textInEnglish({ ctaState: "closed", isUnderReview: true })).toBe("Closed for now");
+    expect(textInEnglish({ ctaState: "open", isCancelled: true })).toBe("Competition canceled");
   });
 });

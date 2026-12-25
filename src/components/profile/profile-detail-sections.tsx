@@ -1,4 +1,8 @@
 import { Icon, type IconName } from "@/components/ui";
+import { DATE_LOCALES, spellShortMonth } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PROFILE_WORDS } from "@/lib/language/words/profile-words";
 import type {
   CertificationEntry,
   EducationEntry,
@@ -22,23 +26,28 @@ const PLATFORM_LABELS: Record<SocialPlatform, string> = {
 };
 
 // Education and experience dates are stored as calendar days at UTC midnight, so they are read in UTC.
-const MONTH_YEAR = new Intl.DateTimeFormat("id-ID", {
+const MONTH_YEAR: Intl.DateTimeFormatOptions = {
   month: "short",
   year: "numeric",
   timeZone: "UTC",
-});
+};
 
 // Formats a stored "YYYY-MM-DD" string as "Mmm YYYY" (month granularity in the UI).
-function formatMonthYear(value: string | null): React.ReactNode {
+function formatMonthYear(value: string | null, language: AppLanguage): React.ReactNode {
   if (!value) return null;
   const date = new Date(`${value}T00:00:00.000Z`);
   if (Number.isNaN(date.getTime())) return null;
-  return <time dateTime={date.toISOString()}>{MONTH_YEAR.format(date)}</time>;
+  const format = new Intl.DateTimeFormat(DATE_LOCALES[language], MONTH_YEAR);
+  const monthYear = spellShortMonth(format.format(date), language);
+  return <time dateTime={date.toISOString()}>{monthYear}</time>;
 }
 
-function experienceRange(entry: ExperienceEntry): React.ReactNode {
-  const start = formatMonthYear(entry.startDate);
-  const end = entry.isCurrent ? "Sekarang" : formatMonthYear(entry.endDate);
+function experienceRange(entry: ExperienceEntry, language: AppLanguage): React.ReactNode {
+  const words = wordsIn(PROFILE_WORDS, language);
+  const start = formatMonthYear(entry.startDate, language);
+  const end = entry.isCurrent
+    ? words.currentExperienceEnd
+    : formatMonthYear(entry.endDate, language);
   if (start && end) {
     return (
       <>
@@ -56,18 +65,31 @@ function educationRange(entry: EducationEntry): string | null {
   return null;
 }
 
-function certificationDates(entry: CertificationEntry): React.ReactNode {
-  const issued = formatMonthYear(entry.issueDate);
-  const expires = formatMonthYear(entry.expiryDate);
+function certificationDates(entry: CertificationEntry, language: AppLanguage): React.ReactNode {
+  const words = wordsIn(PROFILE_WORDS, language);
+  const issued = formatMonthYear(entry.issueDate, language);
+  const expires = formatMonthYear(entry.expiryDate, language);
   if (issued && expires) {
     return (
       <>
-        Terbit {issued} · Berlaku s/d {expires}
+        {words.issueDateLead} {issued} · {words.expiryDateLead} {expires}
       </>
     );
   }
-  if (issued) return <>Terbit {issued}</>;
-  if (expires) return <>Berlaku s/d {expires}</>;
+  if (issued) {
+    return (
+      <>
+        {words.issueDateLead} {issued}
+      </>
+    );
+  }
+  if (expires) {
+    return (
+      <>
+        {words.expiryDateLead} {expires}
+      </>
+    );
+  }
   return null;
 }
 
@@ -90,8 +112,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function EmptyHint({ label }: { label: string }) {
-  return <p className="pf-empty">Belum ada {label}. Tambahkan lewat Edit profil.</p>;
+function EmptyHint({ label, language }: { label: string; language: AppLanguage }) {
+  const words = wordsIn(PROFILE_WORDS, language);
+  return <p className="pf-empty">{words.emptyHint(label)}</p>;
 }
 
 // One entry: the section's icon, the title with its date on the same line, then the sub line and
@@ -123,7 +146,7 @@ function EntryRow({
   );
 }
 
-function ExperienceList({ items }: { items: ExperienceEntry[] }) {
+function ExperienceList({ items, language }: { items: ExperienceEntry[]; language: AppLanguage }) {
   return (
     <ul className="profile-entries">
       {items.map((entry) => {
@@ -133,7 +156,7 @@ function ExperienceList({ items }: { items: ExperienceEntry[] }) {
             key={entry.id}
             icon="briefcase"
             title={entry.title}
-            date={experienceRange(entry)}
+            date={experienceRange(entry, language)}
           >
             {subLine !== "" && <p className="pf-entry-sub">{subLine}</p>}
             {entry.description && <p className="pf-entry-body">{entry.description}</p>}
@@ -168,12 +191,13 @@ function EducationList({ items }: { items: EducationEntry[] }) {
 // The skills shown before Tampilkan semua: the first three in the order their owner saved.
 const SHOWN_SKILL_COUNT = 3;
 
-function SkillRow({ entry }: { entry: SkillEntry }) {
+function SkillRow({ entry, language }: { entry: SkillEntry; language: AppLanguage }) {
+  const words = wordsIn(PROFILE_WORDS, language);
   return (
     <li className="pf-skill-row">
       <span className="pf-entry-title">{entry.name}</span>
       {entry.links.length > 0 ? (
-        <ul className="pf-skill-links" aria-label={`Terkait dengan ${entry.name}`}>
+        <ul className="pf-skill-links" aria-label={words.linkedToName(entry.name)}>
           {entry.links.map((link) => (
             <li key={link.id} className="pf-skill-link">
               <Icon
@@ -190,25 +214,26 @@ function SkillRow({ entry }: { entry: SkillEntry }) {
   );
 }
 
-function SkillList({ items }: { items: SkillEntry[] }) {
+function SkillList({ items, language }: { items: SkillEntry[]; language: AppLanguage }) {
+  const words = wordsIn(PROFILE_WORDS, language);
   const shown = items.slice(0, SHOWN_SKILL_COUNT);
   const folded = items.slice(SHOWN_SKILL_COUNT);
   return (
     <div className="pf-skill-list">
       <ul className="pf-skill-rows">
         {shown.map((entry) => (
-          <SkillRow key={entry.id} entry={entry} />
+          <SkillRow key={entry.id} entry={entry} language={language} />
         ))}
       </ul>
       {folded.length > 0 ? (
         <details className="pf-skill-more">
           <summary className="ui-table-link">
-            <span>{`Tampilkan semua (${items.length})`}</span>
+            <span>{words.foldedSkillsSummary(items.length)}</span>
             <Icon name="chevron-down" size="sm" aria-hidden="true" />
           </summary>
           <ul className="pf-skill-rows">
             {folded.map((entry) => (
-              <SkillRow key={entry.id} entry={entry} />
+              <SkillRow key={entry.id} entry={entry} language={language} />
             ))}
           </ul>
         </details>
@@ -217,14 +242,26 @@ function SkillList({ items }: { items: SkillEntry[] }) {
   );
 }
 
-function CertificationList({ items }: { items: CertificationEntry[] }) {
+function CertificationList({
+  items,
+  language,
+}: {
+  items: CertificationEntry[];
+  language: AppLanguage;
+}) {
+  const words = wordsIn(PROFILE_WORDS, language);
   return (
     <ul className="profile-entries">
       {items.map((entry) => (
-        <EntryRow key={entry.id} icon="award" title={entry.name} date={certificationDates(entry)}>
+        <EntryRow
+          key={entry.id}
+          icon="award"
+          title={entry.name}
+          date={certificationDates(entry, language)}
+        >
           {entry.issuer !== null && <p className="pf-entry-sub">{entry.issuer}</p>}
           {entry.credentialId && (
-            <p className="pf-entry-meta">ID kredensial: {entry.credentialId}</p>
+            <p className="pf-entry-meta">{words.credentialIdLine(entry.credentialId)}</p>
           )}
           {entry.credentialUrl || entry.fileUrl ? (
             <p className="profile-entry-links">
@@ -236,7 +273,7 @@ function CertificationList({ items }: { items: CertificationEntry[] }) {
                   rel="noopener noreferrer"
                 >
                   <Icon name="link" size="sm" aria-hidden="true" />
-                  Lihat kredensial
+                  {words.credentialLink}
                 </a>
               )}
               {entry.fileUrl && (
@@ -247,7 +284,7 @@ function CertificationList({ items }: { items: CertificationEntry[] }) {
                   rel="noopener noreferrer"
                 >
                   <Icon name="download" size="sm" aria-hidden="true" />
-                  Unduh berkas
+                  {words.certificationFileLink}
                 </a>
               )}
             </p>
@@ -288,10 +325,13 @@ function SocialLinkList({ items }: { items: SocialLinkEntry[] }) {
 export function ProfileDetailSections({
   collections,
   variant,
+  language,
 }: {
   collections: ProfileCollections;
   variant: "owner" | "public";
+  language: AppLanguage;
 }) {
+  const words = wordsIn(PROFILE_WORDS, language);
   const isOwner = variant === "owner";
   const { experiences, educations, skills, certifications, socialLinks } = collections;
 
@@ -301,49 +341,53 @@ export function ProfileDetailSections({
     <div className="profile-columns" data-has-side={showsLinks ? "true" : undefined}>
       <div className="profile-main">
         {(experiences.length > 0 || isOwner) && (
-          <Section title="Pengalaman">
+          <Section title={words.experienceHeading}>
             {experiences.length > 0 ? (
-              <ExperienceList items={experiences} />
+              <ExperienceList items={experiences} language={language} />
             ) : (
-              <EmptyHint label="pengalaman" />
+              <EmptyHint label={words.collectionNames.experience} language={language} />
             )}
           </Section>
         )}
 
         {(educations.length > 0 || isOwner) && (
-          <Section title="Riwayat pendidikan">
+          <Section title={words.educationHeading}>
             {educations.length > 0 ? (
               <EducationList items={educations} />
             ) : (
-              <EmptyHint label="riwayat pendidikan" />
+              <EmptyHint label={words.collectionNames.education} language={language} />
             )}
           </Section>
         )}
 
         {(certifications.length > 0 || isOwner) && (
-          <Section title="Sertifikasi & lisensi">
+          <Section title={words.certificationsHeading}>
             {certifications.length > 0 ? (
-              <CertificationList items={certifications} />
+              <CertificationList items={certifications} language={language} />
             ) : (
-              <EmptyHint label="sertifikasi" />
+              <EmptyHint label={words.collectionNames.certifications} language={language} />
             )}
           </Section>
         )}
 
         {(skills.length > 0 || isOwner) && (
-          <Section title="Keahlian">
-            {skills.length > 0 ? <SkillList items={skills} /> : <EmptyHint label="keahlian" />}
+          <Section title={words.skillsHeading}>
+            {skills.length > 0 ? (
+              <SkillList items={skills} language={language} />
+            ) : (
+              <EmptyHint label={words.collectionNames.skills} language={language} />
+            )}
           </Section>
         )}
       </div>
 
       {showsLinks && (
         <aside className="profile-side">
-          <Section title="Tautan sosial">
+          <Section title={words.socialLinksHeading}>
             {socialLinks.length > 0 ? (
               <SocialLinkList items={socialLinks} />
             ) : (
-              <EmptyHint label="tautan sosial" />
+              <EmptyHint label={words.collectionNames.socialLinks} language={language} />
             )}
           </Section>
         </aside>

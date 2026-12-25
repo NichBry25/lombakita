@@ -2,6 +2,8 @@
 
 import { ButtonLink } from "@/components/ui";
 import { HeaderAccountMenu } from "@/components/navigation/header-account-menu";
+import { useWords } from "@/components/language/use-words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 type HeaderIdentityProps = {
   sessionStatus: "loading" | "authenticated" | "unauthenticated";
@@ -20,6 +22,7 @@ export function HeaderIdentity({
   signInHref,
   onSignInForm,
 }: HeaderIdentityProps) {
+  const words = useWords(HEADER_WORDS);
   if (sessionStatus === "authenticated") {
     return (
       <div className="header-identity">
@@ -38,7 +41,7 @@ export function HeaderIdentity({
   return (
     <div className="header-identity">
       <ButtonLink href={signInHref} variant="outline" size="sm" className="header-sign-in">
-        Masuk
+        {words.signInLink}
       </ButtonLink>
     </div>
   );

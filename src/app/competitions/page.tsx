@@ -3,6 +3,8 @@ import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, IconButtonLink } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
@@ -10,6 +12,7 @@ import {
   listPublicCompetitions,
   PUBLIC_LISTING_PAGE_SIZE,
 } from "@/server/competitions/competition-public-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
@@ -75,17 +78,20 @@ export default async function PublicCompetitionsPage({
   };
   redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+
   return (
     <main>
       <section className="brand-band listing-hero">
         <div className="content-shell stack-md">
-          <h1 className="display-title">Lomba</h1>
+          <h1 className="display-title">{words.heading}</h1>
           <div className="listing-hero-inner">
             <CompetitionSearchForm params={params} />
             <IconButtonLink
               href="/tambah-lomba"
               icon="plus"
-              label="Tambah lomba"
+              label={words.addCompetitionButton}
               variant="fill"
               size="lg"
             />
@@ -100,7 +106,7 @@ export default async function PublicCompetitionsPage({
             params={params}
             resultCount={
               <h2 id="competition-results-title" className="filter-result-title">
-                <span role="status">{meta.total} lomba ditemukan</span>
+                <span role="status">{words.resultCount(meta.total)}</span>
               </h2>
             }
           />
@@ -108,9 +114,9 @@ export default async function PublicCompetitionsPage({
           {competitions.length === 0 ? (
             <EmptyState
               kind="no-match"
-              title="Belum ada hasil yang cocok"
-              description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua lomba."
-              action={{ label: "Bersihkan filter", href: clearedListingHref(params) }}
+              title={words.noMatchTitle}
+              description={words.noMatchDescription}
+              action={{ label: words.clearFiltersAction, href: clearedListingHref(params) }}
             />
           ) : (
             <div className="competition-grid competition-grid--four">
@@ -121,7 +127,7 @@ export default async function PublicCompetitionsPage({
           )}
 
           <TablePaging
-            label="Halaman hasil lomba"
+            label={words.pagingName}
             className="card-list-paging"
             firstIndex={(meta.page - 1) * meta.limit}
             shownCount={competitions.length}

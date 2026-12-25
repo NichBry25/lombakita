@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@/components/language/language-context";
 import { FilterDropdown, type FilterOption } from "./filter-dropdown";
 
 const options: FilterOption[] = [
@@ -296,5 +297,28 @@ describe("FilterDropdown searchable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kategori" }));
 
     expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("FilterDropdown in English", () => {
+  it("words its search field and its empty result around the caller's labels", () => {
+    render(
+      <LanguageProvider language="en">
+        <FilterDropdown
+          label="Status"
+          options={[{ value: "", label: "All" }]}
+          value=""
+          onChange={vi.fn()}
+          searchable
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    const field = screen.getByRole("combobox", { name: "Search status" });
+
+    expect(screen.getByRole("option", { name: "All" })).toBeTruthy();
+    expect(field.getAttribute("placeholder")).toBe("Search status…");
+    fireEvent.change(field, { target: { value: "zzz" } });
+    expect(screen.getByText("Status not found")).toBeTruthy();
   });
 });

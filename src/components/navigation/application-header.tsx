@@ -14,6 +14,8 @@ import { HeaderIdentity } from "@/components/navigation/header-identity";
 import { HeaderPhoneSheet } from "@/components/navigation/header-phone-sheet";
 import { PHONE_SHEET_TOGGLE_ID, usePhoneSheet } from "@/components/navigation/use-phone-sheet";
 import { LanguageSwitch } from "@/components/language/language-switch";
+import { useWords } from "@/components/language/use-words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const HEADER_SCROLL_THRESHOLD_PX = 8;
 
@@ -43,6 +45,7 @@ export function ApplicationHeader({
   const [theme, setTheme] = useState<ThemeName>("light");
   const [scrolled, setScrolled] = useState(false);
   const phoneSheet = usePhoneSheet(pathname);
+  const words = useWords(HEADER_WORDS);
 
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
@@ -106,7 +109,7 @@ export function ApplicationHeader({
         {/* The landing page is the slowest indexable route to first byte and has no `loading.tsx`
             — an indexable route cannot have one — so the wordmark acknowledges its own click here.
             While the navigation is in flight the spinner takes the wordmark's place. */}
-        <Link href="/" className="brand-lockup" aria-label="Lombakita, beranda">
+        <Link href="/" className="brand-lockup" aria-label={words.homeLinkName}>
           <span className="brand-wordmark-slot">
             <LinkPendingSlot
               leadingIcon={
@@ -119,14 +122,14 @@ export function ApplicationHeader({
           </span>
         </Link>
 
-        <nav className="desktop-nav" aria-label="Navigasi utama">
+        <nav className="desktop-nav" aria-label={words.mainNavigationName}>
           <Link
             href="/competitions"
             className="header-nav-link"
             aria-current={isCompetitionsCurrent ? "page" : undefined}
           >
-            <span className="header-nav-label" data-label="Jelajahi">
-              Jelajahi
+            <span className="header-nav-label" data-label={words.exploreLink}>
+              {words.exploreLink}
             </span>
           </Link>
           {showsParticipantNavigation ? (
@@ -165,7 +168,7 @@ export function ApplicationHeader({
                 <IconButtonLink
                   href="/saved"
                   icon="bookmark"
-                  label="Lomba tersimpan"
+                  label={words.savedCompetitionsLink}
                   variant="plain"
                 />
               )}
@@ -177,8 +180,8 @@ export function ApplicationHeader({
           {showsLanguageSwitch ? <LanguageSwitch /> : null}
           <IconButton
             icon="moon"
-            label="Tema gelap"
-            tooltip={theme === "dark" ? "Matikan tema gelap" : "Aktifkan tema gelap"}
+            label={words.themeButtonName}
+            tooltip={theme === "dark" ? words.darkThemeOffTooltip : words.darkThemeOnTooltip}
             variant="plain"
             className="theme-toggle"
             aria-pressed={theme === "dark"}
@@ -193,7 +196,7 @@ export function ApplicationHeader({
           <IconButton
             id={PHONE_SHEET_TOGGLE_ID}
             icon={phoneSheet.isOpen ? "close" : "menu"}
-            label={phoneSheet.isOpen ? "Tutup menu" : "Buka menu"}
+            label={phoneSheet.isOpen ? words.closeMenuButton : words.openMenuButton}
             variant="plain"
             className="mobile-nav-toggle"
             aria-expanded={phoneSheet.isOpen}

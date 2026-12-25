@@ -44,7 +44,9 @@ vi.mock("next/link", () => ({
   ),
   useLinkStatus: () => ({ pending: false }),
 }));
-vi.mock("@/app/competitions/competition-filter-bar", () => ({ CompetitionFilterBar: () => null }));
+vi.mock("@/app/competitions/competition-filter-bar", () => ({
+  CompetitionFilterBar: ({ resultCount }: { resultCount: ReactNode }) => resultCount,
+}));
 vi.mock("@/app/competitions/competition-search-form", () => ({
   CompetitionSearchForm: () => null,
 }));
@@ -75,14 +77,17 @@ vi.mock("@/components/institution/institution-public-view", () => ({
   InstitutionPublicView: ({
     institution,
     clearFiltersHref,
+    listingControls,
     listingPagination,
   }: {
     institution: { slug: string };
     clearFiltersHref?: string;
+    listingControls: ReactNode;
     listingPagination: ReactNode;
   }) => (
     <div>
-      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} {listingPagination}
+      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} {listingControls}
+      {listingPagination}
     </div>
   ),
 }));
@@ -117,6 +122,7 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 
 import { MotifTile } from "@/components/brand/motif-tile";
 import InstitutionHubPage, { generateMetadata } from "@/app/institution/[institutionSlug]/page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // `@/server/institution-workspace/institution-core` is deliberately NOT mocked: `parseInstitutionSlugParam`
 // is the production normaliser these tests exist to hold the page to. Nothing here restates what it
@@ -604,5 +610,22 @@ describe("generateMetadata — the address it declares", () => {
     expect(metadata.title).toBe("Halaman tidak ditemukan · Lombakita");
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates).toBeUndefined();
+  });
+});
+
+describe("the organizer's public page in English", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("writes the count line and names the paging", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      listing: { shown: 2, total: 3, limit: 2 },
+    });
+
+    expect(html).toContain('<span role="status">3 competitions found</span>');
+    expect(html).toContain('aria-label="Pages of the organizer&#x27;s competitions"');
   });
 });

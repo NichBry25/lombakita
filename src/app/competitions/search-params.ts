@@ -9,6 +9,9 @@ import {
   type FeeRange,
 } from "@/lib/competitions/fee-range";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import { chosenRowsText } from "@/lib/pagination/page-size";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 import type { CompetitionAudience, CompetitionTopic } from "@/server/db/schema";
@@ -184,22 +187,26 @@ export const teamRangeToParams = (
   teamMax: range.max < TEAM_SIZE_HIGHEST ? String(range.max) : undefined,
 });
 
-const describeTeamRangeStart = (size: number): string =>
-  size === TEAM_SIZE_LOWEST ? "Individu" : String(size);
+const describeTeamRangeStart = (size: number, language: AppLanguage): string =>
+  size === TEAM_SIZE_LOWEST ? wordsIn(COMPETITION_LIST_WORDS, language).individual : String(size);
 
 const describeTeamSizeEnd = (size: number): string =>
   size === TEAM_SIZE_HIGHEST ? `${TEAM_SIZE_HIGHEST}+` : String(size);
 
 /** What a screen reader says for one handle: "Individu" on 1, "10 atau lebih" at the end of the track. */
-export const describeTeamSizeForSpeech = (size: number): string => {
-  if (size === TEAM_SIZE_LOWEST) return "Individu";
-  return size === TEAM_SIZE_HIGHEST ? `${TEAM_SIZE_HIGHEST} atau lebih` : String(size);
+export const describeTeamSizeForSpeech = (size: number, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  if (size === TEAM_SIZE_LOWEST) return words.individual;
+  return size === TEAM_SIZE_HIGHEST ? words.orMore(String(TEAM_SIZE_HIGHEST)) : String(size);
 };
 
 /** "Individu" when both ends sit on 1, "Individu sampai 5" from 1, otherwise "2 sampai 4". */
-export const describeTeamRange = (range: TeamRange): string => {
-  if (range.min === TEAM_SIZE_LOWEST && range.max === TEAM_SIZE_LOWEST) return "Individu";
-  return `${describeTeamRangeStart(range.min)} sampai ${describeTeamSizeEnd(range.max)}`;
+export const describeTeamRange = (range: TeamRange, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  if (range.min === TEAM_SIZE_LOWEST && range.max === TEAM_SIZE_LOWEST) return words.individual;
+  const start = describeTeamRangeStart(range.min, language);
+  const end = describeTeamSizeEnd(range.max);
+  return words.range(start, end);
 };
 
 /** The address parameters that clear the fee range. */
@@ -217,23 +224,27 @@ export const feeRangeToParams = (
 });
 
 /** "Gratis" at 0, "Rp 250.000+" at the end of the track, where it means this amount or more. */
-export const describeFeeAmount = (amount: number): string => {
-  if (amount === FEE_LOWEST) return "Gratis";
-  const rupiah = formatRupiah(amount, "IDR");
+export const describeFeeAmount = (amount: number, language: AppLanguage): string => {
+  if (amount === FEE_LOWEST) return wordsIn(COMPETITION_LIST_WORDS, language).free;
+  const rupiah = formatRupiah(amount, "IDR", language);
   return amount === FEE_HIGHEST ? `${rupiah}+` : rupiah;
 };
 
 /** What a screen reader says for one handle: "Gratis" on 0, "Rp 250.000 atau lebih" at the end of the track. */
-export const describeFeeForSpeech = (amount: number): string => {
-  if (amount === FEE_LOWEST) return "Gratis";
-  const rupiah = formatRupiah(amount, "IDR");
-  return amount === FEE_HIGHEST ? `${rupiah} atau lebih` : rupiah;
+export const describeFeeForSpeech = (amount: number, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  if (amount === FEE_LOWEST) return words.free;
+  const rupiah = formatRupiah(amount, "IDR", language);
+  return amount === FEE_HIGHEST ? words.orMore(rupiah) : rupiah;
 };
 
 /** "Gratis" when both ends sit on 0, "Gratis sampai Rp 100.000" from 0, otherwise "Rp 50.000 sampai Rp 250.000+". */
-export const describeFeeRange = (range: FeeRange): string => {
-  if (range.min === FEE_LOWEST && range.max === FEE_LOWEST) return "Gratis";
-  return `${describeFeeAmount(range.min)} sampai ${describeFeeAmount(range.max)}`;
+export const describeFeeRange = (range: FeeRange, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  if (range.min === FEE_LOWEST && range.max === FEE_LOWEST) return words.free;
+  const start = describeFeeAmount(range.min, language);
+  const end = describeFeeAmount(range.max, language);
+  return words.range(start, end);
 };
 
 export const DEFAULT_SORT = "created_desc";

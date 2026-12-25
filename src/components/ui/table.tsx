@@ -14,6 +14,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { joinClassNames } from "./class-names";
 import { Icon } from "./icon";
 import { Spinner } from "./spinner";
@@ -164,12 +166,14 @@ function useScrollEdgeCues(
 }
 
 function TableEmptyMark() {
+  const words = useWords(UI_WORDS).table;
+
   return (
     <>
       <span aria-hidden="true" className="ui-table-empty">
         —
       </span>
-      <span className="sr-only">Tidak ada</span>
+      <span className="sr-only">{words.emptyCellName}</span>
     </>
   );
 }

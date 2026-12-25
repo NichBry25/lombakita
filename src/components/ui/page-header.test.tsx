@@ -99,3 +99,24 @@ describe("PageHeader action", () => {
     expect(container.querySelector(".page-heading-text-action-desktop")).not.toBeNull();
   });
 });
+
+describe("the back arrow by language", () => {
+  it.each([
+    ["no language", undefined, "Kembali", "Kembali ke Jelajahi", "Jelajahi"],
+    ["id", "id", "Kembali", "Kembali ke Jelajahi", "Jelajahi"],
+    ["en", "en", "Back", "Back to Explore", "Explore"],
+  ] as const)("names both arrows with %s", (_case, language, plainName, pageName, backName) => {
+    render(<PageHeader title="Log audit" backHref="/x" language={language} />);
+    render(
+      <PageHeader
+        title="Tambah lomba"
+        backHref="/competitions"
+        backName={backName}
+        language={language}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: plainName })).toBeTruthy();
+    expect(screen.getByRole("link", { name: pageName })).toBeTruthy();
+  });
+});

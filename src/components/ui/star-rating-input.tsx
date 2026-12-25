@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { formatStars, StarGlyphs, starsLabel } from "./star-rating";
 
 const MAX_STARS = 5;
@@ -34,6 +35,7 @@ type StarRatingInputProps = {
 /** A rating picker in half stars: click or drag across the stars, or use the arrow keys. */
 export function StarRatingInput({ id, value, onChange, labelledBy }: StarRatingInputProps) {
   const isDragging = useRef(false);
+  const language = useLanguage();
 
   const pickAt = (event: PointerEvent<HTMLSpanElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -71,7 +73,7 @@ export function StarRatingInput({ id, value, onChange, labelledBy }: StarRatingI
       aria-valuemin={STAR_STEP}
       aria-valuemax={MAX_STARS}
       aria-valuenow={value}
-      aria-valuetext={starsLabel(value)}
+      aria-valuetext={starsLabel(value, language)}
       onKeyDown={onKeyDown}
     >
       <span

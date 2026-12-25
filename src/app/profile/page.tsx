@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/server/auth/session";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { getOwnerProfile } from "@/server/user-profile/profile-service";
 import type { ProfileFieldValue } from "@/server/user-profile/profile-core";
 import { deriveProfileHeader } from "@/server/user-profile/profile-collections-core";
@@ -25,6 +26,7 @@ export default async function OwnerProfilePage() {
 
   // The download shows only while the resume is public, as visitors see it.
   const publicResumeUrl = profile.resume?.isPublic ? (profile.resume.downloadUrl ?? null) : null;
+  const language = await readRequestLanguage();
 
   return (
     <main className="page-shell app-page pf-page">
@@ -42,8 +44,13 @@ export default async function OwnerProfilePage() {
         resumeDownloadUrl={publicResumeUrl}
         email={profile.email}
         editHref="/profile/edit"
+        language={language}
       />
-      <ProfileDetailSections collections={profile.collections} variant="owner" />
+      <ProfileDetailSections
+        collections={profile.collections}
+        variant="owner"
+        language={language}
+      />
     </main>
   );
 }

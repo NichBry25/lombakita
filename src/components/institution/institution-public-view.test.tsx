@@ -58,7 +58,11 @@ const institutionWith = (
 
 const renderNotice = (contactDisclosure: PublicInstitution["contactDisclosure"]) =>
   render(
-    <InstitutionPublicView institution={institutionWith(contactDisclosure)} competitions={[]} />,
+    <InstitutionPublicView
+      language="id"
+      institution={institutionWith(contactDisclosure)}
+      competitions={[]}
+    />,
   );
 
 describe("the unverified-contact notice", () => {
@@ -129,6 +133,7 @@ describe("the competition list", () => {
   it("renders the shared card: logo in the badge, the organiser named, and no arrow", () => {
     const { container } = render(
       <InstitutionPublicView
+        language="id"
         institution={institutionWith({ kind: "hidden" })}
         competitions={[competition]}
       />,
@@ -145,6 +150,7 @@ describe("the competition list", () => {
   const renderCard = (item: CompetitionCardItem) =>
     render(
       <InstitutionPublicView
+        language="id"
         institution={institutionWith({ kind: "hidden" })}
         competitions={[item]}
       />,
@@ -208,5 +214,32 @@ describe("the competition list", () => {
 
     expect(container.querySelector(".competition-cover-logo")).toBeNull();
     expect(container.querySelector(".competition-cover-icon svg")).not.toBeNull();
+  });
+});
+
+describe("the organizer's public view in English", () => {
+  it("names the badge, the two sections, the empty list and the contact section", () => {
+    render(
+      <InstitutionPublicView
+        language="en"
+        institution={{
+          ...institutionWith({ kind: "hidden" }),
+          isVerified: true,
+          about: "A campus in Bandung.",
+        }}
+        competitions={[]}
+      />,
+    );
+
+    expect(screen.getByText("Verified Institution")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "About LK University" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Competitions" })).toBeTruthy();
+    expect(screen.getByText("No published competitions yet")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Competitions from this organizer will appear here once they are published.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Contact the organizer" })).toBeTruthy();
   });
 });
