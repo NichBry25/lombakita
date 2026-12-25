@@ -197,6 +197,29 @@ describe("escapeCell formula guard", () => {
   });
 });
 
+describe("escapeCell rows stay apart", () => {
+  it("puts one space after a value that ends in a semicolon, with or without double quotes", () => {
+    expect(escapeCell("Budi;")).toBe('"Budi; "');
+    expect(escapeCell('x;"')).toBe('"x;"" "');
+    expect(escapeCell('x;""')).toBe('"x;"""" "');
+    expect(escapeCell("a,b;")).toBe('"a,b; "');
+  });
+
+  it("puts one space after a value that ends in a tab, a carriage return or a line feed", () => {
+    expect(escapeCell("x\t")).toBe('"x\t "');
+    expect(escapeCell("x\r")).toBe('"x\r "');
+    expect(escapeCell("x\n")).toBe('"x\n "');
+  });
+
+  it("adds no space to a value that does not end that way", () => {
+    expect(escapeCell("Budi")).toBe("Budi");
+    expect(escapeCell('Budi"')).toBe('"Budi"""');
+    expect(escapeCell('x;"y')).toBe('"x;""y"');
+    expect(escapeCell("a;b ")).toBe('"a;b "');
+    expect(escapeCell("a,b")).toBe('"a,b"');
+  });
+});
+
 // ─── exportRegistrantsAsCsv ───────────────────────────────────────────────────
 
 describe("exportRegistrantsAsCsv", () => {
@@ -327,6 +350,45 @@ describe("exportRegistrantsAsCsv formula guard", () => {
 
     const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
     expect(dataLine).toContain(`,"Budi;'=1+1",budi@example.com,`);
+  });
+});
+
+describe("exportRegistrantsAsCsv rows stay apart", () => {
+  const participantNamed = (registrationId: string, name: string, registeredAt: Date) => ({
+    registrationId,
+    registrationType: "individual",
+    teamId: null,
+    studentId: `user_${registrationId}`,
+    registrationStatus: "confirmed",
+    cancellationReason: null,
+    internalReviewStatus: "pending_review",
+    registeredAt,
+    teamName: null,
+    captainId: null,
+    participantName: name,
+    participantUsername: "peserta",
+    participantEmail: `${registrationId}@example.com`,
+    submissionRegistrationId: null,
+  });
+
+  it("writes a name that ends in a semicolon with a space before the closing quote", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          participantNamed("reg_1", "Budi;", new Date("2025-01-01")),
+          participantNamed("reg_2", "Siti", new Date("2025-01-02")),
+        ],
+      ],
+    });
+
+    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+
+    const dataLines = csv.slice(CSV_BOM.length).split("\n").slice(1);
+    expect(dataLines).toEqual([
+      'reg_1,individual,,,"Budi; ",reg_1@example.com,confirmed,pending_review,false,2025-01-01T00:00:00.000Z,,not_required,none',
+      "reg_2,individual,,,Siti,reg_2@example.com,confirmed,pending_review,false,2025-01-02T00:00:00.000Z,,not_required,none",
+    ]);
   });
 });
 

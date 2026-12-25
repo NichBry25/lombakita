@@ -77,15 +77,21 @@ const markFormulasInPiecesAndWholeAsText = (value: string): string => {
   return markFormulaAsText(valueWithPiecesMarked);
 };
 
+// A reader that splits at one of these breaks takes a quote right after it as the start of a quoted
+// cell. In a value that ends in a break, with or without double quotes after it, that is the closing
+// quote, and the cell it opens runs over the rows below. A space after the value prevents that.
+const ENDS_IN_A_CELL_BREAK = /[;\t\r\n]"*$/;
+
 // Wrap a cell value in double-quotes when it contains a comma, semicolon, tab, double-quote or
 // line break. Internal double-quotes are doubled. Null/undefined coerced to empty string.
 export const escapeCell = (val: string | number | boolean | null | undefined | Date): string => {
   const plain = val == null ? "" : val instanceof Date ? val.toISOString() : String(val);
   const str = typeof val === "string" ? markFormulasInPiecesAndWholeAsText(plain) : plain;
-  if (/[,;\t"\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  const cellText = ENDS_IN_A_CELL_BREAK.test(str) ? `${str} ` : str;
+  if (/[,;\t"\n\r]/.test(cellText)) {
+    return `"${cellText.replace(/"/g, '""')}"`;
   }
-  return str;
+  return cellText;
 };
 
 type CsvCell = string | number | boolean | null | undefined | Date;
