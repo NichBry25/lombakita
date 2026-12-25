@@ -173,12 +173,19 @@ const isFileInput = (node: ts.Node): boolean => {
   return type !== undefined && textOfAttribute(type) === "file";
 };
 
-const holdsFileInput = (node: ts.Node): boolean =>
-  isFileInput(node) || (ts.forEachChild(node, holdsFileInput) ?? false);
+// A formAction makes the browser send the form to that address without a script.
+const hasFormAction = (node: ts.Node): boolean => {
+  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return false;
+  return attributeOf(node, "formAction") !== undefined;
+};
+
+const holds = (node: ts.Node, isWanted: (node: ts.Node) => boolean): boolean =>
+  isWanted(node) || (ts.forEachChild(node, (child) => holds(child, isWanted)) ?? false);
 
 const isSelfPostingFileForm = (node: ts.Node): boolean => {
   if (!ts.isJsxElement(node) || node.openingElement.tagName.getText() !== "form") return false;
-  return postsByItself(node.openingElement) && holdsFileInput(node);
+  const posts = postsByItself(node.openingElement) || holds(node, hasFormAction);
+  return posts && holds(node, isFileInput);
 };
 
 const isDeclaredName = (node: ts.Identifier): boolean => {
@@ -393,6 +400,12 @@ describe("the other ways a file could leave the page", () => {
       "a posting form with a file input further down",
       "planted.tsx",
       `const form = <form method="post"><div><FormInput type={"file"} /></div></form>;`,
+      "form with a file",
+    ],
+    [
+      "a button with its own address in a form with a file input",
+      "planted.tsx",
+      `const form = <form onSubmit={send}><input type="file" /><button formAction={url} /></form>;`,
       "form with a file",
     ],
     ["fetch held under another name", "planted.ts", `const send = fetch;`, "renamed fetch"],
