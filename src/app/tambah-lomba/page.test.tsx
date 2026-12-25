@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readRequestLanguage } from "@/server/language/request-language";
 import AddCompetitionPage, { metadata } from "./page";
 
 const mocks = vi.hoisted(() => ({ getCurrentSession: vi.fn() }));
@@ -88,4 +89,22 @@ describe("the add competition page", () => {
       expect(html).not.toContain("Lihat repost saya");
     },
   );
+});
+
+describe("the add page in English", () => {
+  it("reads its title, both panels and the own reposts link in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = (await renderPage()).replace(/&#x27;/g, "'");
+
+    expect(html).toContain("<h1>Want to add a competition?</h1>");
+    expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
+    expect(html).toContain(
+      "You share competition info from elsewhere. Registration stays on the organizer's site.",
+    );
+    expect(html).toMatch(/<h2[^>]*>Create and Manage<\/h2>/);
+    expect(html).toContain("Registration, teams and payment run on Lombakita.");
+    const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("See my reposts"));
+    expect(ownReposts).toContain('href="/repost"');
+  });
 });
