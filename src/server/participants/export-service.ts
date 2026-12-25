@@ -63,8 +63,7 @@ const NUMBER_OR_PHONE_ONLY = /^[0-9 .,()+-]*$/;
 const PIECE_BETWEEN_CELL_BREAKS = /[^;\t\r\n]+/g;
 
 // A spreadsheet runs a formula from a typed value; a leading apostrophe makes it read as text.
-const markFormulaAsText = (text: string): string =>
-  FORMULA_START.test(text) ? `'${text}` : text;
+const markFormulaAsText = (text: string): string => (FORMULA_START.test(text) ? `'${text}` : text);
 
 const markFormulasInPiecesAndWholeAsText = (value: string): string => {
   // The exemption is for the whole value only: a reader can join the rest of the row to a piece
