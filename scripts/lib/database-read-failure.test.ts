@@ -3,7 +3,7 @@ import { refuseUnreadableDatabase } from "./database-read-failure";
 
 const sentenceFor = (error: unknown): string => {
   try {
-    refuseUnreadableDatabase(error);
+    return refuseUnreadableDatabase(error);
   } catch (refusal) {
     return (refusal as Error).message;
   }
