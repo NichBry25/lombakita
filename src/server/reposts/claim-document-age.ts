@@ -6,5 +6,6 @@ export const ATTACHABLE_CLAIM_DOCUMENT_MAX_AGE_MS = 6 * DAY_MS;
 export const UNATTACHED_CLAIM_DOCUMENT_PURGE_AGE_MS = 7 * DAY_MS;
 
 // A file stored before this was uploaded while the privacy page promised to keep it, and a deletion
-// cannot be undone, so the purge leaves it.
-export const CLAIM_DOCUMENT_PURGE_START = new Date("2026-12-28T00:00:00+07:00");
+// cannot be undone, so the purge leaves it. This day must stand after the day the privacy sentence
+// goes live.
+export const CLAIM_DOCUMENT_PURGE_START = new Date("2027-01-04T00:00:00+07:00");

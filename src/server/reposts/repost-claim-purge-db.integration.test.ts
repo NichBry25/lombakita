@@ -68,8 +68,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 // More than 7 days after the start date of the purge, so a file can be both old and after it.
 const NOW = new Date("2027-02-01T03:00:00.000Z");
-// 2026-12-28 00:00 WIB.
-const PURGE_START = new Date("2026-12-27T17:00:00.000Z");
+// 2027-01-04 00:00 WIB.
+const PURGE_START = new Date("2027-01-03T17:00:00.000Z");
 const job = { data: { scheduledFor: "0 3 * * *" } } as RetentionPurgeJob;
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -264,7 +264,7 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused claim document
     });
   });
 
-  it("deletes a file stored at the start of 2026-12-28 WIB and keeps one stored a millisecond before", async () => {
+  it("deletes a file stored at the start of 2027-01-04 WIB and keeps one stored a millisecond before", async () => {
     await inRollback(async (tx) => {
       const claim = await seedClaim(tx);
       const atStart = storeFileAt(newDocumentKey(claim), PURGE_START);
