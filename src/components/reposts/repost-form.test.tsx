@@ -1704,6 +1704,30 @@ describe("using what the reading found", () => {
     expect(requestedUrls()).toEqual([`${API_PATH}/repost-1/reading`]);
   });
 
+  it("puts focus back on the button when Abaikan is pressed as soon as the panel appears", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm();
+    let isAbaikanPressed = false;
+    // A mutation is reported before React runs the passive effects of the commit that made it, so
+    // this presses the button at the earliest moment a reader could.
+    const appearance = new MutationObserver(() => {
+      const abaikan = screen.queryByRole("button", { name: "Abaikan" });
+      if (abaikan === null) return;
+      appearance.disconnect();
+      isAbaikanPressed = true;
+      abaikan.click();
+    });
+    appearance.observe(document.body, { childList: true, subtree: true });
+
+    fireEvent.click(readButton());
+    await waitFor(() => expect(isAbaikanPressed).toBe(true)).finally(() => appearance.disconnect());
+
+    expect(screen.queryByRole("region", { name: READING_HEADING })).toBeNull();
+    expect(document.activeElement).toBe(readButton());
+  });
+
   it("does not offer an organiser name the poster's form has locked", async () => {
     answerByUrl({
       "/api/v1/reposts/repost-1/reading": () => jsonResponse(200, readingResultOf()),
