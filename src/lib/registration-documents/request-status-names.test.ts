@@ -20,7 +20,7 @@ describe("the names of the document request statuses", () => {
       requested: "Requested",
       unfulfilled: "Not provided",
       submitted: "Waiting for review",
-      accepted: "Approved",
+      accepted: "Accepted",
       rejected: "Rejected",
       cancelled: "Canceled",
     });

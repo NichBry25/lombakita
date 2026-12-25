@@ -78,8 +78,7 @@ export const PROFILE_EDIT_WORDS: WordsByLanguage<ProfileEditWords> = {
     },
   },
   en: {
-    pageSubLine:
-      "Update your public identity and the details of your roles. A locked field needs the verification of its role.",
+    pageSubLine: "Update your public identity and your profile.",
     addressHeading: "Public profile address",
     usernameLabel: "Username",
     identityHeading: "Public identity",
@@ -110,7 +109,7 @@ export const PROFILE_EDIT_WORDS: WordsByLanguage<ProfileEditWords> = {
       heading: "Private details",
       hintName: "About the private details",
       hint: "These details are never shown on your public profile.",
-      saveRefused: "Could not save the details. Check what you filled in.",
+      saveRefused: "Could not save the details. Check your entries.",
       savedToast: "Private details saved.",
       connectionFailed: "Could not save the details because of a connection problem.",
     },

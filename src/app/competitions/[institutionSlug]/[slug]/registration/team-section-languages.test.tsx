@@ -97,7 +97,7 @@ const CONTROL_NAMES = {
     createTeam: "Create team",
     inviteField: "Username or email",
     invite: "Invite",
-    cancelInvitation: "Cancel",
+    cancelInvitation: "Cancel invitation",
     handOver: "Hand over captain role to Sari",
     takeBack: "Take back offer",
     remove: "Remove Sari from the team",
@@ -741,17 +741,17 @@ describe("the team card in English", () => {
     renderCard("en");
 
     expect(screen.getByRole("heading", { name: "Tim Uji" })).toBeTruthy();
-    expect(screen.getByText("Being formed")).toBeTruthy();
+    expect(screen.getByText("Forming")).toBeTruthy();
     expect(seatsLine()).toBe("3 / 4 seats used (range: 2 to 4)");
     expect(screen.getByRole("heading", { name: "Members" })).toBeTruthy();
     expect(screen.getByText("Captain")).toBeTruthy();
     expect(screen.getByText("Member")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hand over captain role to Sari" }).textContent).toBe(
-      "Hand over captain role",
+      "Hand over the captain role",
     );
     expect(screen.getByRole("button", { name: "Remove Sari from the team" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Sent" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Invitations sent" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel invitation" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Invite" })).toBeTruthy();
     expect(screen.getByPlaceholderText("Username or email")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
@@ -872,8 +872,8 @@ describe("the team card in English", () => {
 
   it.each([
     { minTeamSize: 2, maxTeamSize: 4, line: "2 / 4 seats used (range: 2 to 4)" },
-    { minTeamSize: 2, maxTeamSize: null, line: "2 seats used (range: 2 to —)" },
-    { minTeamSize: null, maxTeamSize: 4, line: "2 / 4 seats used (range: — to 4)" },
+    { minTeamSize: 2, maxTeamSize: null, line: "2 seats used (at least 2)" },
+    { minTeamSize: null, maxTeamSize: 4, line: "2 / 4 seats used (up to 4)" },
     { minTeamSize: null, maxTeamSize: null, line: "2 seats used" },
   ])("counts the seats: $line", ({ minTeamSize, maxTeamSize, line }) => {
     renderCard("en", { minTeamSize, maxTeamSize, initialPendingInvitations: [] });
@@ -906,7 +906,7 @@ describe("the pop-ups in English", () => {
 
     expect(openAlert().getByText("Disband this team?")).toBeTruthy();
     expect(openAlert().getByText("Disband the team? This cannot be undone.")).toBeTruthy();
-    expect(openAlert().getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(openAlert().getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Disband team" })).toBeTruthy();
   });
 
@@ -917,7 +917,7 @@ describe("the pop-ups in English", () => {
 
     expect(openAlert().getByText("Leave this team?")).toBeTruthy();
     expect(openAlert().getByText("Leave the team?")).toBeTruthy();
-    expect(openAlert().getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(openAlert().getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Leave" })).toBeTruthy();
   });
 
@@ -933,7 +933,7 @@ describe("the pop-ups in English", () => {
     expect(openDialog().getByText("Cancel the team registration?")).toBeTruthy();
     expect(
       openDialog().getByText(
-        "The team goes back to being formed, and all of its registrations are canceled.",
+        "The team will go back to the forming stage, and the registration of every member will be canceled.",
       ),
     ).toBeTruthy();
     expect(openDialog().getByPlaceholderText("Example: I have a schedule conflict")).toBeTruthy();

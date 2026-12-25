@@ -242,7 +242,7 @@ describe("every refusal in both languages", () => {
     [
       "candidate_profile_invalid_value",
       "Gagal menyimpan data. Periksa kembali isian Anda.",
-      "Could not save the details. Check what you filled in.",
+      "Could not save the details. Check your entries.",
     ],
     [
       "session_user_mismatch",

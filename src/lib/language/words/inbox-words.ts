@@ -165,13 +165,16 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       competitionLine: (competitionTitle) => `Competition: ${competitionTitle}`,
     },
     captainOfferBody: ({ captainName, teamName, competitionTitle }) =>
-      `${captainName} offers you the captain role of the team ${teamName} in ${competitionTitle}.`,
+      `${captainName} offers you the role of captain of the team ${teamName} in ${competitionTitle}.`,
     answer: {
       acceptButton: "Accept",
       declineButton: "Decline",
       cancelButton: "Cancel",
       invitationConfirm: {
-        accept: { title: "Accept the invitation?", body: "You will join as this invitation says." },
+        accept: {
+          title: "Accept the invitation?",
+          body: "You will join as described in this invitation.",
+        },
         decline: {
           title: "Decline the invitation?",
           body: "This invitation will be declined, and this cannot be undone.",
@@ -180,7 +183,7 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       captainOfferConfirm: {
         accept: {
           title: "Accept the captain role?",
-          body: "You will become the captain of this team, and the captain before you becomes a member.",
+          body: "You will become the captain of this team, and the current captain will become a member.",
         },
         decline: {
           title: "Decline this offer?",
@@ -207,25 +210,25 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         "Only a verified organizer account can accept this invitation. Verify your organizer account first.",
       invitation_already_member: "You are already a member of this institution.",
       member_holds_competition_place:
-        "You are still registered in a competition of this institution that has not finished, so you cannot accept an invitation as an owner or staff member yet.",
+        "You are still registered for a competition of this institution that has not finished, so you cannot accept an invitation as an owner or staff member yet.",
       invitation_accept_retry:
         "Something else is being changed in the competitions of this institution. Try again.",
       invitation_inviter_trust_removed:
-        "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be used. Ask another owner of that institution to send a new invitation (another staff member can also send one for a staff member), or contact Lombakita staff through the Contact page.",
+        "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be accepted. Ask another owner of that institution to send a new invitation (for an invitation as a staff member, another staff member can also send it), or contact Lombakita staff through the Contact page.",
       invitation_inviter_not_owner:
-        "The sender of this invitation is not an active owner of that institution, so this invitation as an owner cannot be used. Decline this invitation, then ask an owner of the institution to send a new one.",
+        "The sender of this invitation is not an active owner of that institution, so this invitation as an owner cannot be accepted. Decline this invitation, then ask an owner of the institution to send a new one.",
       account_deactivated:
         "The data of this account has been deleted. This action is not available.",
       team_not_forming: "This team no longer takes new members.",
       team_competition_registration_closed:
-        "Registration for this competition has closed, so this team invitation can no longer be used.",
+        "Registration for this competition has closed, so this team invitation can no longer be accepted.",
       team_competition_not_published:
-        "This competition is no longer open for registration, so this team invitation cannot be used.",
+        "This competition is no longer open for registration, so this team invitation cannot be accepted.",
       cabang_cancelled:
-        "This branch of the competition has been canceled, so this team invitation cannot be used.",
-      team_at_capacity: "This team is full, so this invitation cannot be used.",
+        "This branch of the competition has been canceled, so this team invitation cannot be accepted.",
+      team_at_capacity: "This team is full, so this invitation cannot be accepted.",
       team_member_already_registered:
-        "You are already registered in this competition, so you cannot join this team.",
+        "You are already registered for this competition, so you cannot join this team.",
       team_invite_candidate_required:
         "Only a candidate account can accept a team invitation. Verify your candidate account first.",
       forbidden: "This account cannot accept invitations.",

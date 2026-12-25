@@ -8,7 +8,8 @@ type CandidateDashboardWords = {
     daysLeft: (days: number) => string;
     todayInSentence: string;
     tomorrowInSentence: string;
-    weekdayNextWeek: (weekday: string) => string;
+    // English gives the number of days: "next Monday" reads as the nearer Monday.
+    weekdayNextWeek: (weekday: string, days: number) => string;
     noActiveDeadline: string;
   };
   overview: {
@@ -184,22 +185,22 @@ export const CANDIDATE_DASHBOARD_WORDS: WordsByLanguage<CandidateDashboardWords>
   en: {
     days: {
       weekdayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      daysLeft: (days) => (days === 1 ? `${days} day left` : `${days} days left`),
+      daysLeft: (days) => (days === 1 ? `in ${days} day` : `in ${days} days`),
       todayInSentence: "today",
       tomorrowInSentence: "tomorrow",
-      weekdayNextWeek: (weekday) => `next ${weekday}`,
+      weekdayNextWeek: (_weekday, days) => `in ${days} days`,
       noActiveDeadline: "No active deadline",
     },
     overview: {
       greeting: (firstName) => `Hi, ${firstName}.`,
       greetingWithoutName: "Hi.",
-      personalDetailsLink: "Personal details",
+      personalDetailsLink: "Private details",
       noDeadlineSoon: "No deadlines in the next two weeks.",
       deadlinesSoonLead: "You have ",
       deadlineCount: (count) => (count === 1 ? `${count} deadline` : `${count} deadlines`),
-      deadlinesSoonTail: " in the next two weeks. The nearest:",
+      deadlinesSoonTail: " in the next two weeks. The next one:",
       registrationOfTitleCloses: (title) => `registration for ${title} closes`,
-      eventOfTitleStarts: (title) => `the event of ${title} starts`,
+      eventOfTitleStarts: (title) => `the event for ${title} starts`,
       noUpcomingTitle: "No upcoming deadlines",
       noUpcomingDescription: "Register for a competition to see its deadlines here.",
       savedHeading: "Saved",
@@ -263,7 +264,7 @@ export const CANDIDATE_DASHBOARD_WORDS: WordsByLanguage<CandidateDashboardWords>
         registration_document_requested: "Document request",
         registration_documents_requested: "Document request",
         registration_document_reviewed: "Document reviewed",
-        payment_outcome: "Payment outcome",
+        payment_outcome: "Payment result",
         participant_removed: "Removed by the organizer",
         competition_cancelled: "Competition canceled",
         competition_event_start_moved: "Event schedule changed",

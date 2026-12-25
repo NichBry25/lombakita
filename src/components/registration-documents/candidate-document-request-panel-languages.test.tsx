@@ -134,7 +134,7 @@ describe("every refusal in both languages", () => {
     [
       "document_request_invalid_value",
       "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
-      "The file details are incomplete. Upload the file again, then send it.",
+      "The file details are incomplete. Choose the file again, then send it.",
     ],
     [
       "document_request_file_type_not_allowed",
@@ -296,7 +296,7 @@ describe("the document card in English", () => {
       "Requested",
       "Not provided",
       "Waiting for review",
-      "Approved",
+      "Accepted",
       "Rejected",
       "Canceled",
     ]);

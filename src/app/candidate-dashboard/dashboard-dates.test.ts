@@ -18,8 +18,8 @@ const weekFromSunday = Array.from({ length: 7 }, (_, index) => SUNDAY_NUMBER + i
 describe("the count down to a date", () => {
   it.each([
     [0, "Hari ini", "Today"],
-    [1, "H-1", "1 day left"],
-    [7, "H-7", "7 days left"],
+    [1, "H-1", "in 1 day"],
+    [7, "H-7", "in 7 days"],
   ])("reads %i days", (days, indonesian, english) => {
     expect(countdownLabelOf(days, "id")).toBe(indonesian);
     expect(countdownLabelOf(days, "en")).toBe(english);
@@ -31,7 +31,10 @@ describe("the words for when a date falls", () => {
     [0, "hari ini", "today"],
     [1, "besok", "tomorrow"],
     [3, "Jumat", "Friday"],
-    [9, "Kamis depan", "next Thursday"],
+    [7, "Selasa depan", "in 7 days"],
+    [9, "Kamis depan", "in 9 days"],
+    [12, "Minggu depan", "in 12 days"],
+    [13, "Senin depan", "in 13 days"],
   ])("reads a date %i days ahead", (days, indonesian, english) => {
     const date = daysAfterTuesday(days);
 

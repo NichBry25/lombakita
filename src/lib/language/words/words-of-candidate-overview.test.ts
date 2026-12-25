@@ -8,7 +8,7 @@ const saved = SAVED_WORDS.id;
 describe("the Indonesian side", () => {
   it.each([
     ["the count down", dashboard.days.daysLeft(7), "H-7"],
-    ["the next week", dashboard.days.weekdayNextWeek("Jumat"), "Jumat depan"],
+    ["the next week", dashboard.days.weekdayNextWeek("Jumat", 8), "Jumat depan"],
     ["the greeting", dashboard.overview.greeting("Rani"), "Halo, Rani."],
     ["the count of deadlines", dashboard.overview.deadlineCount(2), "2 tenggat"],
     [

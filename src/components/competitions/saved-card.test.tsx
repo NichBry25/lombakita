@@ -107,7 +107,7 @@ describe("the saved card in each language", () => {
     expect(html).toContain(
       `Closes <time dateTime="${closesAt.toISOString()}">${formatWib(closesAt, "shortDate", "en")}</time>`,
     );
-    expect(html).toContain(">3 days left<");
+    expect(html).toContain(">in 3 days<");
   });
 
   it("says Closed after the close date", () => {

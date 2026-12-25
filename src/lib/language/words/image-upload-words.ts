@@ -52,14 +52,14 @@ export const IMAGE_UPLOAD_WORDS: WordsByLanguage<ImageUploadWords> = {
   },
   en: {
     cancelButton: "Cancel",
-    zoomLabel: "Zoom in",
+    zoomLabel: "Zoom",
     cropAreaName: "Crop area of the picture",
     cropHint:
       "Drag the picture or use the arrow keys to set its position. Only the part inside the frame is saved.",
     uploadFailed: "Could not upload the picture. Try again.",
     deleteFailed: "Could not delete the picture. Try again.",
     connectionFailed: "Could not reach the server.",
-    invalidUploadAnswer: "The answer to the upload is not valid.",
+    invalidUploadAnswer: "The upload failed because the server sent an invalid response.",
     storageUploadFailed: "Could not upload the file to storage.",
     refusals: {
       profile_file_type_not_allowed: "This file type is not supported.",

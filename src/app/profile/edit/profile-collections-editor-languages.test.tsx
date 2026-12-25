@@ -142,7 +142,7 @@ describe.each([
     newHeading: "Certification 2",
     entryName: "Certification 1",
     labels: [
-      /^Name of the certificate/,
+      /^Certificate name/,
       /^Issuer/,
       /^Issue date/,
       /^Valid until/,
@@ -235,7 +235,7 @@ describe("the skills in English", () => {
     const skills = sectionHeaded("Skills");
 
     expect(skills.getByPlaceholderText("Add a skill")).toBeTruthy();
-    expect(skills.getByRole("textbox", { name: "Name of the skill" })).toBeTruthy();
+    expect(skills.getByRole("textbox", { name: "Skill name" })).toBeTruthy();
     expect(skills.getByRole("button", { name: "Add a skill" })).toBeTruthy();
     expect(
       skills.getByRole("button", { name: "Move SQL, position 1. Press the up or down arrow." }),
@@ -255,7 +255,7 @@ describe("the skills in English", () => {
     answerWith(() => jsonResponse({ entry: { id: "skill-3", name: "Figma", position: 3 } }));
     renderEditor();
 
-    typeInto(/^Name of the skill/, "Figma");
+    typeInto(/^Skill name/, "Figma");
     press("Add a skill");
 
     expect(await screen.findByText("Skill added.")).toBeTruthy();
@@ -380,7 +380,7 @@ describe("every refusal of a list in both languages", () => {
       drop: "Hapus keahlian SQL",
     },
     en: {
-      skillName: /^Name of the skill/,
+      skillName: /^Skill name/,
       addSkill: "Add a skill",
       handle: /^Move SQL/,
       edit: "Edit experience Analyst intern",
@@ -423,7 +423,7 @@ describe("every refusal of a list in both languages", () => {
       "profile_collection_invalid_value",
       undefined,
       "Gagal menyimpan data. Periksa kembali isian Anda.",
-      "Could not save the details. Check what you filled in.",
+      "Could not save the details. Check your entries.",
     ],
     [
       "profile_collection_not_found",

@@ -135,7 +135,7 @@ const REFUSALS: Array<[string, string, string]> = [
   [
     "member_holds_competition_place",
     "Anda masih terdaftar di lomba lembaga ini yang belum selesai, jadi belum dapat menerima undangan sebagai pemilik atau staf.",
-    "You are still registered in a competition of this institution that has not finished, so you cannot accept an invitation as an owner or staff member yet.",
+    "You are still registered for a competition of this institution that has not finished, so you cannot accept an invitation as an owner or staff member yet.",
   ],
   [
     "invitation_accept_retry",
@@ -145,12 +145,12 @@ const REFUSALS: Array<[string, string, string]> = [
   [
     "invitation_inviter_trust_removed",
     "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
-    "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be used. Ask another owner of that institution to send a new invitation (another staff member can also send one for a staff member), or contact Lombakita staff through the Contact page.",
+    "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be accepted. Ask another owner of that institution to send a new invitation (for an invitation as a staff member, another staff member can also send it), or contact Lombakita staff through the Contact page.",
   ],
   [
     "invitation_inviter_not_owner",
     "Pengirim undangan ini bukan pemilik aktif institusi itu, jadi undangan sebagai pemilik ini tidak dapat diterima. Tolak undangan ini, lalu minta pemilik institusi itu mengirim undangan baru.",
-    "The sender of this invitation is not an active owner of that institution, so this invitation as an owner cannot be used. Decline this invitation, then ask an owner of the institution to send a new one.",
+    "The sender of this invitation is not an active owner of that institution, so this invitation as an owner cannot be accepted. Decline this invitation, then ask an owner of the institution to send a new one.",
   ],
   [
     "account_deactivated",
@@ -170,27 +170,27 @@ const REFUSALS: Array<[string, string, string]> = [
   [
     "team_competition_registration_closed",
     "Pendaftaran lomba ini sudah ditutup, jadi undangan tim ini tidak dapat diterima lagi.",
-    "Registration for this competition has closed, so this team invitation can no longer be used.",
+    "Registration for this competition has closed, so this team invitation can no longer be accepted.",
   ],
   [
     "team_competition_not_published",
     "Lomba ini sudah tidak membuka pendaftaran, jadi undangan tim ini tidak dapat diterima.",
-    "This competition is no longer open for registration, so this team invitation cannot be used.",
+    "This competition is no longer open for registration, so this team invitation cannot be accepted.",
   ],
   [
     "cabang_cancelled",
     "Cabang lomba ini sudah dibatalkan, jadi undangan tim ini tidak dapat diterima.",
-    "This branch of the competition has been canceled, so this team invitation cannot be used.",
+    "This branch of the competition has been canceled, so this team invitation cannot be accepted.",
   ],
   [
     "team_at_capacity",
     "Tim ini sudah penuh, jadi undangan ini tidak dapat diterima.",
-    "This team is full, so this invitation cannot be used.",
+    "This team is full, so this invitation cannot be accepted.",
   ],
   [
     "team_member_already_registered",
     "Anda sudah terdaftar di lomba ini, jadi tidak dapat bergabung dengan tim ini.",
-    "You are already registered in this competition, so you cannot join this team.",
+    "You are already registered for this competition, so you cannot join this team.",
   ],
   [
     "team_state_conflict",
@@ -265,7 +265,7 @@ const INVITATION_ANSWERS: Array<[InviteAction, string, string, string]> = [
   [
     "accept",
     "Accept the invitation?",
-    "You will join as this invitation says.",
+    "You will join as described in this invitation.",
     "Invitation accepted.",
   ],
   [
@@ -280,7 +280,7 @@ const CAPTAIN_ANSWERS: Array<[InviteAction, string, string, string]> = [
   [
     "accept",
     "Accept the captain role?",
-    "You will become the captain of this team, and the captain before you becomes a member.",
+    "You will become the captain of this team, and the current captain will become a member.",
     "Captain role accepted.",
   ],
   [
@@ -316,6 +316,18 @@ describe("the inbox actions in English", () => {
       expect(await screen.findByText(done)).toBeTruthy();
     },
   );
+
+  it("puts the question of the captain role above what accepting does", async () => {
+    renderActions("captain_offer", "en");
+
+    openPopUp("en", "accept");
+
+    await screen.findByRole("dialog");
+    expect(document.querySelector(".modal-title")?.textContent).toBe("Accept the captain role?");
+    expect(document.querySelector(".modal-body")?.textContent).toBe(
+      "You will become the captain of this team, and the current captain will become a member.",
+    );
+  });
 
   it("says that the network failed when the connection breaks", async () => {
     vi.stubGlobal(

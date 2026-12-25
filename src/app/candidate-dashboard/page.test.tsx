@@ -30,8 +30,8 @@ vi.mock("next/link", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react");
   return {
-    default: ({ children, href }: { children: unknown; href: string }) =>
-      React.createElement("a", { href }, children),
+    default: ({ children, href, ...rest }: { children: unknown; href: string }) =>
+      React.createElement("a", { href, ...rest }, children),
     useLinkStatus: () => ({ pending: false }),
   };
 });
@@ -720,7 +720,7 @@ describe("the dashboard page in English", () => {
     const html = await renderInEnglish([registration]);
 
     expect(html).toContain(
-      "You have <strong>1 deadline</strong> in the next two weeks. The nearest: registration for Hackathon Nasional 2026 closes <mark",
+      "You have <strong>1 deadline</strong> in the next two weeks. The next one: registration for Hackathon Nasional 2026 closes <mark",
     );
     expect(html).toContain(">tomorrow</mark>");
   });
@@ -756,5 +756,87 @@ describe("the dashboard page in English", () => {
     expect(html).toContain('<p class="record-meta">1 competition</p>');
     expect(html).toContain("See all");
     expect(html).toContain("No active deadline");
+  });
+
+  // The title and the sentence are read by their own elements, so that a swap of the two fails.
+  const emptyStateMarkup = (title: string, sentence: string): string =>
+    `<p class="empty-state-title">${title}</p><p class="empty-state-sentence">${sentence}</p>`;
+
+  it("says what to do when there is no deadline", async () => {
+    const html = await renderInEnglish([]);
+
+    expect(html).toContain(
+      emptyStateMarkup(
+        "No upcoming deadlines",
+        "Register for a competition to see its deadlines here.",
+      ),
+    );
+  });
+
+  it("says how to fill the empty saved list", async () => {
+    const html = await renderInEnglish([]);
+
+    expect(html).toContain(
+      emptyStateMarkup(
+        "No saved competitions yet",
+        "Save a competition from its page to find it here again.",
+      ),
+    );
+  });
+
+  it("greets a candidate who has no name", async () => {
+    mockGetCandidateProfile.mockResolvedValueOnce(null);
+    mockReadAccountNameByUserId.mockResolvedValueOnce(null);
+
+    const html = await renderInEnglish([]);
+
+    expect(html).toContain("<h1>Hi.</h1>");
+  });
+
+  it("names the link to the private details", async () => {
+    const html = await renderInEnglish([]);
+
+    expect(html).toMatch(
+      /<a href="\/profile\/edit#data-pribadi"[^>]* aria-label="Private details"/,
+    );
+  });
+
+  it("sums up the start of an event", async () => {
+    const html = await renderInEnglish([
+      {
+        ...registration,
+        registrationEndAt: new Date(NOW.getTime() - DAY_MS),
+        eventStartAt: tomorrow,
+      },
+    ]);
+
+    expect(html).toContain("The next one: the event for Hackathon Nasional 2026 starts <mark");
+  });
+
+  it("names the registrations, their filter and the link to the history", async () => {
+    const html = await renderInEnglish([registration]);
+
+    expect(html).toContain('<h2 id="registrations-heading">Your registrations</h2>');
+    expect(html).toContain('role="group" aria-label="Registration type"');
+    expect(html).toMatch(
+      /<a href="\/candidate-dashboard\/results"[^>]* aria-label="View competition history"/,
+    );
+  });
+
+  it("names the paging of more than one page of registrations", async () => {
+    const registrations = Array.from({ length: 11 }, (_, index) => ({
+      ...registration,
+      id: `reg_${index}`,
+    }));
+
+    const html = await renderInEnglish(registrations);
+
+    expect(html).toContain('<nav class="pagination" aria-label="Registration pages">');
+  });
+
+  it("says that no registration is active when every one is canceled", async () => {
+    const html = await renderInEnglish([cancelledIndReg]);
+
+    expect(html).toContain('<p class="registration-table-none">No active registrations.</p>');
   });
 });

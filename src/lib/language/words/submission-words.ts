@@ -89,7 +89,7 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
     noSubmission: "No submission yet.",
     replaceFile: "Replace file",
     uploadSubmission: "Upload your submission",
-    formatsAndSizeLimit: (formats) => `${formats} (max. 50 MB). Pack several files as a ZIP.`,
+    formatsAndSizeLimit: (formats) => `${formats} (max. 50 MB). Put several files into one ZIP.`,
     replacementNote: "A new file replaces the previous one until submissions close.",
     descriptionHint:
       "Describe your submission for the organizer, max. 2,000 characters. Links with http and https can be clicked.",

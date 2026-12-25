@@ -47,7 +47,7 @@ export type TeamCardWords = {
   teamNamePlaceholder: string;
   statuses: Record<"forming" | "submitted" | "cancelled", string>;
   seatsUsed: (count: number, maximum: number | null) => string;
-  seatRange: (minimum: number | string, maximum: number | string) => string;
+  seatRange: (minimum: number | null, maximum: number | null) => string;
   // The note of a registered free team stands around the date on which registration closes.
   registeredNoteBeforeDate: string;
   registeredNoteAfterDate: string;
@@ -108,7 +108,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     },
     seatsUsed: (count, maximum) =>
       `${count}${maximum !== null ? ` / ${maximum}` : ""} kursi terpakai`,
-    seatRange: (minimum, maximum) => ` (rentang: ${minimum} – ${maximum})`,
+    seatRange: (minimum, maximum) => ` (rentang: ${minimum ?? "—"} – ${maximum ?? "—"})`,
     registeredNoteBeforeDate:
       "Tim sudah terdaftar. Undangan yang belum dijawab berlaku sampai pendaftaran ditutup pada",
     registeredNoteAfterDate:
@@ -200,7 +200,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     captainAfterCreating: "You become the captain after you create the team.",
     teamNamePlaceholder: "Team name",
     statuses: {
-      forming: "Being formed",
+      forming: "Forming",
       submitted: "Registered",
       cancelled: "Canceled",
     },
@@ -208,7 +208,11 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
       if (maximum !== null) return `${count} / ${maximum} seats used`;
       return count === 1 ? "1 seat used" : `${count} seats used`;
     },
-    seatRange: (minimum, maximum) => ` (range: ${minimum} to ${maximum})`,
+    seatRange: (minimum, maximum) => {
+      if (minimum === null && maximum !== null) return ` (up to ${maximum})`;
+      if (maximum === null && minimum !== null) return ` (at least ${minimum})`;
+      return ` (range: ${minimum ?? "—"} to ${maximum ?? "—"})`;
+    },
     registeredNoteBeforeDate:
       "The team is registered. Unanswered invitations are valid until registration closes on",
     registeredNoteAfterDate:
@@ -218,12 +222,12 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     waitingForCaptainAnswer: (name) => `Waiting for ${name} to accept the captain role.`,
     takeBackOffer: "Take back offer",
     membersHeading: "Members",
-    handOverCaptain: "Hand over captain role",
+    handOverCaptain: "Hand over the captain role",
     handOverCaptainTo: (name) => `Hand over captain role to ${name}`,
     removeFromTeam: (name) => `Remove ${name} from the team`,
     leave: "Leave",
-    sentHeading: "Sent",
-    cancelInvitation: "Cancel",
+    sentHeading: "Invitations sent",
+    cancelInvitation: "Cancel invitation",
     invite: "Invite",
     inviteePlaceholder: "Username or email",
     inviteeAlreadyMember: "This person is already on the team.",
@@ -246,10 +250,10 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     disbandDialogBody: "Disband the team? This cannot be undone.",
     leaveDialogTitle: "Leave this team?",
     leaveDialogBody: "Leave the team?",
-    keepTeam: "Cancel",
+    keepTeam: "Go back",
     cancelDialogTitle: "Cancel the team registration?",
     cancelDialogBody:
-      "The team goes back to being formed, and all of its registrations are canceled.",
+      "The team will go back to the forming stage, and the registration of every member will be canceled.",
     canceledMessage: "Team registration canceled.",
     failures: {
       create: "Could not create the team. Try again.",

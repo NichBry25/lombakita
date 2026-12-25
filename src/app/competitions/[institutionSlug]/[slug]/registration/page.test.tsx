@@ -846,7 +846,7 @@ describe("the registration page in English", () => {
       "This competition has a fee, but its organizer cannot receive payments yet. You cannot register right now. Contact the organizer or check back later.",
     );
     expect(noticesOfTone(html, "info").join(" ")).toContain(
-      "This competition is only sure to go ahead if the minimum number of participants is reached when registration closes.",
+      "This competition is only certain to go ahead if the minimum number of participants is reached when registration closes.",
     );
   });
 });

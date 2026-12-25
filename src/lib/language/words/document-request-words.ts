@@ -152,14 +152,14 @@ export const DOCUMENT_REQUEST_WORDS: WordsByLanguage<DocumentRequestWords> = {
       requested: "Requested",
       unfulfilled: "Not provided",
       submitted: "Waiting for review",
-      accepted: "Approved",
+      accepted: "Accepted",
       rejected: "Rejected",
       cancelled: "Canceled",
     },
     refusals: {
       document_registration_cancelled: "This registration has been canceled.",
       document_request_invalid_value:
-        "The file details are incomplete. Upload the file again, then send it.",
+        "The file details are incomplete. Choose the file again, then send it.",
       document_request_file_type_not_allowed:
         "This format is not supported. Upload a PDF, JPG, PNG or WebP.",
       document_request_file_invalid: "The file was rejected during the check. Try another file.",

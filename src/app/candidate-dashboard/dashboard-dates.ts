@@ -23,7 +23,7 @@ export const wibDayNumber = (moment: Date): number =>
 export const daysFromToday = (date: Date, now: Date): number =>
   wibDayNumber(date) - wibDayNumber(now);
 
-// The days left to a date: "H-7" or "7 days left". A date that is today reads as today.
+// The days left to a date: "H-7" or "in 7 days". A date that is today reads as today.
 export const countdownLabelOf = (days: number, language: AppLanguage): string => {
   if (days <= 0) return wordsIn(COMPETITION_TIMELINE_WORDS, language).today;
   return wordsIn(CANDIDATE_DASHBOARD_WORDS, language).days.daysLeft(days);
@@ -45,7 +45,7 @@ export const wibWeekdayName = (dayNumber: number, language: AppLanguage): string
 };
 
 // The words for when a date falls, read from today: today, tomorrow, a weekday this week, or a
-// weekday of next week. Later dates have no words and the caller shows the date alone.
+// day of next week. Later dates have no words and the caller shows the date alone.
 export const relativeDayPhraseOf = (
   date: Date,
   now: Date,
@@ -57,6 +57,6 @@ export const relativeDayPhraseOf = (
   if (days === 1) return words.tomorrowInSentence;
   const weekday = wibWeekdayName(wibDayNumber(date), language);
   if (days >= 2 && days <= 6) return weekday;
-  if (days >= 7 && days <= 13) return words.weekdayNextWeek(weekday);
+  if (days >= 7 && days <= 13) return words.weekdayNextWeek(weekday, days);
   return null;
 };

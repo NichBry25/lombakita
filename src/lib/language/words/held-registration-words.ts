@@ -46,10 +46,11 @@ export const HELD_REGISTRATION_WORDS: WordsByLanguage<HeldRegistrationWords> = {
     pageTitle: (competitionTitle) => `Registration for ${competitionTitle}`,
     branch: (branchTitle) => `Branch ${branchTitle}.`,
     viewCompetition: "View competition",
-    tabRowName: "Parts of the registration",
+    tabRowName: "Registration sections",
     registrationTab: "Registration",
     paymentAndDocumentsTab: "Payment and documents",
-    nextStepNote: "Check the tabs Payment and documents and Submission for what to do next.",
+    nextStepNote:
+      'Check the "Payment and documents" tab and the "Submission" tab to see what to do next.',
     notPublishedNote:
       "This competition is no longer published, so the registration cannot be changed from here.",
     supersededNote:
@@ -58,7 +59,7 @@ export const HELD_REGISTRATION_WORDS: WordsByLanguage<HeldRegistrationWords> = {
     groupTitle: "Participant group",
     noPaymentOrDocumentsTitle: "No payments or documents yet",
     noPaymentOrDocumentsDescription:
-      "Bills and document requests from the organizer will appear here.",
+      "Payments and document requests from the organizer will appear here.",
     noResultTitle: "No result yet",
     noResultDescription:
       "The result of this competition will appear here after the organizer publishes it.",

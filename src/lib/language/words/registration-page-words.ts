@@ -134,7 +134,7 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
     paymentUnavailable:
       "This competition has a fee, but its organizer cannot receive payments yet. You cannot register right now. Contact the organizer or check back later.",
     minimumParticipantsWarning:
-      "This competition is only sure to go ahead if the minimum number of participants is reached when registration closes.",
+      "This competition is only certain to go ahead if the minimum number of participants is reached when registration closes.",
     chooseBranch: "Choose branch",
     chooseBranchName: (branchTitle) => `Choose branch ${branchTitle}`,
     closeDateNotStated: "Registration close date not stated",

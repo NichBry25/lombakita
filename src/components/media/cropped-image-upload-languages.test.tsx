@@ -84,7 +84,7 @@ describe("the picture upload in English", () => {
   it("names the zoom, the crop area, its hint and the cancel button of the pop-up", () => {
     const dialog = openCropPopUp();
 
-    expect(within(dialog).getByRole("slider", { name: "Zoom in" })).toBeTruthy();
+    expect(within(dialog).getByRole("slider", { name: "Zoom" })).toBeTruthy();
     const area = within(dialog).getByRole("group", { name: "Crop area of the picture" });
     const hint = document.getElementById(area.getAttribute("aria-describedby")!);
     expect(hint?.textContent).toBe(

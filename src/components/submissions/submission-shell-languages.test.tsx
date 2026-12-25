@@ -126,7 +126,7 @@ describe("every refusal in both languages", () => {
     [
       "submission_invalid_payload",
       "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
-      "The file details are incomplete. Upload the file again, then send it.",
+      "The file details are incomplete. Choose the file again, then send it.",
     ],
     [
       "submission_invalid_file_key",
@@ -261,7 +261,7 @@ describe("the submission card in English", () => {
     expect(screen.getByText("Upload your submission", { selector: "label" })).toBeTruthy();
     expect(
       screen.getByText(
-        "PDF, ZIP, DOCX, PPTX, XLSX, JPG, JPEG, PNG, WEBP, GIF, MP4 (max. 50 MB). Pack several files as a ZIP.",
+        "PDF, ZIP, DOCX, PPTX, XLSX, JPG, JPEG, PNG, WEBP, GIF, MP4 (max. 50 MB). Put several files into one ZIP.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("No file chosen")).toBeTruthy();

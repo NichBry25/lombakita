@@ -162,7 +162,7 @@ describe("the notices", () => {
 
   it("words the inbox item in English with the team as it is typed", () => {
     expect(buildCaptainOfferInboxBody(input, "en")).toBe(
-      "Andi offers you the captain role of the team Tim Elang in Lomba Robot.",
+      "Andi offers you the role of captain of the team Tim Elang in Lomba Robot.",
     );
   });
 

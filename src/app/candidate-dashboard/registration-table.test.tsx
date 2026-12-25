@@ -363,7 +363,7 @@ describe("the registrations table in English", () => {
       (label) => label.textContent,
     );
     expect(labels).toEqual(["Registration closes: ", "Next: "]);
-    expect(row.querySelector(".registration-table-countdown")?.textContent).toBe("7 days left");
+    expect(row.querySelector(".registration-table-countdown")?.textContent).toBe("in 7 days");
     expect(within(row).getByText("Individual")).toBeTruthy();
   });
 

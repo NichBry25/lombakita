@@ -346,20 +346,18 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
   const registrationSeatCount = props.isFreeCompetition
     ? memberCount + props.openInvitationCount
     : memberCount;
-  const sizeBelowMin = props.minTeamSize !== null && registrationSeatCount < props.minTeamSize;
-  const sizeAboveMax = props.maxTeamSize !== null && registrationSeatCount > props.maxTeamSize;
   const submitDisabledReason = (() => {
     if (status !== "forming") return words.statusAlready(getTeamStatusLabel(status, words));
     if (!props.registrationOpen) return words.registrationNotOpen;
-    if (sizeBelowMin) {
+    if (props.minTeamSize !== null && registrationSeatCount < props.minTeamSize) {
       return props.isFreeCompetition
-        ? words.belowMinimumWithInvites(props.minTeamSize!)
-        : words.belowMinimumJoined(props.minTeamSize!);
+        ? words.belowMinimumWithInvites(props.minTeamSize)
+        : words.belowMinimumJoined(props.minTeamSize);
     }
-    if (sizeAboveMax) {
+    if (props.maxTeamSize !== null && registrationSeatCount > props.maxTeamSize) {
       return props.isFreeCompetition
-        ? words.aboveMaximumWithInvites(props.maxTeamSize!)
-        : words.aboveMaximumJoined(props.maxTeamSize!);
+        ? words.aboveMaximumWithInvites(props.maxTeamSize)
+        : words.aboveMaximumJoined(props.maxTeamSize);
     }
     return null;
   })();
@@ -608,7 +606,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
           <p className="record-meta">
             {words.seatsUsed(seatsUsed, props.maxTeamSize)}
             {props.minTeamSize !== null || props.maxTeamSize !== null
-              ? words.seatRange(props.minTeamSize ?? "—", props.maxTeamSize ?? "—")
+              ? words.seatRange(props.minTeamSize, props.maxTeamSize)
               : ""}
           </p>
           {props.maxTeamSize !== null ? (

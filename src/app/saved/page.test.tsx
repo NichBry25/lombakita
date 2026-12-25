@@ -299,6 +299,27 @@ describe("the saved list in English", () => {
     expect(html).toContain("Competition title or organizer");
     expect(html).toContain(">Open<");
   });
+
+  it("tags each suggestion of the search field in English", async () => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+    const suggestionOf = (kind: string, label: string): string =>
+      `<span class="search-suggest-kind">${kind}</span><span class="search-suggest-text">` +
+      `<span class="search-suggest-label">${label}</span>`;
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <SavedControls
+          filters={{ q: "uji", status: "", pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: ["Lomba Uji"], organizers: ["Lembaga Uji"] }}
+          matchCount={1}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain(suggestionOf("Competition", "Lomba Uji"));
+    expect(html).toContain(suggestionOf("Organizer", "Lembaga Uji"));
+  });
 });
 
 describe("the status choices of the saved list in each language", () => {

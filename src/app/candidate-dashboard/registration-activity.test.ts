@@ -64,7 +64,7 @@ describe("registrationActivityOf in each language", () => {
     ["registration_document_requested", "Permintaan dokumen", "Document request"],
     ["registration_documents_requested", "Permintaan dokumen", "Document request"],
     ["registration_document_reviewed", "Dokumen ditinjau", "Document reviewed"],
-    ["payment_outcome", "Hasil pembayaran", "Payment outcome"],
+    ["payment_outcome", "Hasil pembayaran", "Payment result"],
     ["participant_removed", "Dihapus penyelenggara", "Removed by the organizer"],
     ["competition_cancelled", "Lomba dibatalkan", "Competition canceled"],
     ["competition_event_start_moved", "Jadwal acara berubah", "Event schedule changed"],

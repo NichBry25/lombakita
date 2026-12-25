@@ -159,7 +159,7 @@ describe("every refusal in both languages", () => {
     [
       "manual_proof_lane_closed",
       "Pembayaran ini sudah selesai, sehingga bukti transfer tidak dapat diproses.",
-      "This payment is already finished, so the proof of transfer cannot be processed.",
+      "This payment is closed, so the proof of transfer cannot be processed.",
     ],
     [
       "manual_proof_already_submitted",
@@ -169,7 +169,7 @@ describe("every refusal in both languages", () => {
     [
       "manual_proof_not_found",
       "Belum ada bukti transfer untuk dikirim ulang.",
-      "There is no proof of transfer to send again yet.",
+      "There is no proof of transfer to replace yet.",
     ],
     [
       "manual_proof_upload_unavailable",
@@ -179,7 +179,7 @@ describe("every refusal in both languages", () => {
     [
       "manual_proof_file_size_invalid",
       "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
-      "The size of the proof of transfer file is not valid. Choose another file, then upload it again.",
+      "The size of the proof of transfer file is not valid. Choose another file, then send it.",
     ],
     [
       "manual_proof_file_too_large",
@@ -189,7 +189,7 @@ describe("every refusal in both languages", () => {
     [
       "manual_proof_file_content_invalid",
       "Isi berkas bukan PDF, JPG, JPEG, PNG, WEBP. Coba unggah tangkapan layar (screenshot) bukti transfer.",
-      "The content of the file is not PDF, JPG, JPEG, PNG, WEBP. Try uploading a screenshot of the proof of transfer.",
+      "The file is not in one of these formats: PDF, JPG, JPEG, PNG, WEBP. Try uploading a screenshot of the proof of transfer.",
     ],
     [
       "competition_frozen",
@@ -212,13 +212,13 @@ describe("every refusal in both languages", () => {
       "upload address",
       "manual_proof_object_key_invalid",
       "Format tidak didukung. Unggah bukti transfer dalam format PDF, JPG, JPEG, PNG, WEBP.",
-      "This format is not supported. Upload the proof of transfer as PDF, JPG, JPEG, PNG, WEBP.",
+      "This format is not supported. Upload the proof of transfer in one of these formats: PDF, JPG, JPEG, PNG, WEBP.",
     ],
     [
       "record",
       "manual_proof_object_key_invalid",
       "Berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
-      "The proof of transfer file is not valid. Choose another file, then upload it again.",
+      "The proof of transfer file is not valid. Choose another file, then send it.",
     ],
     [
       "upload address",
@@ -372,7 +372,7 @@ describe("the card in English", () => {
     ).toBeTruthy();
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
     expect(
-      screen.getByText("If you have already paid, do not pay again. Just upload the new proof."),
+      screen.getByText("If you have already paid, do not pay again. Just upload a new proof."),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();
   });
@@ -486,7 +486,7 @@ describe("what a payer does on the card in English", () => {
     [
       "a file of a wrong type",
       new File(["isi"], "bukti.zip"),
-      "This format is not supported. Upload the proof of transfer as PDF, JPG, JPEG, PNG, WEBP.",
+      "This format is not supported. Upload the proof of transfer in one of these formats: PDF, JPG, JPEG, PNG, WEBP.",
     ],
     [
       "a file that is too large",

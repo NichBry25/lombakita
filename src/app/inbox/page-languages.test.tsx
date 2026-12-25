@@ -98,6 +98,15 @@ describe("the inbox page in English", () => {
     ).toBeTruthy();
   });
 
+  it("puts the title of the empty inbox above its sentence", async () => {
+    await renderInboxIn("en", []);
+
+    expect(document.querySelector(".empty-state-title")?.textContent).toBe("Your inbox is quiet");
+    expect(document.querySelector(".empty-state-sentence")?.textContent).toBe(
+      "Notifications, institution invitations and team invitations will appear here.",
+    );
+  });
+
   it("names each institution role of an invitation", async () => {
     await renderInboxIn("en", [
       institutionInvite("a", "institution_owner"),
@@ -137,7 +146,7 @@ describe("the inbox page in English", () => {
     await renderInboxIn("en", [captainOffer]);
 
     expect(
-      screen.getByText("Andi offers you the captain role of the team Tim Uji in Lomba Uji."),
+      screen.getByText("Andi offers you the role of captain of the team Tim Uji in Lomba Uji."),
     ).toBeTruthy();
   });
 

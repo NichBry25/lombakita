@@ -160,8 +160,9 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
   },
   en: {
     refusals: {
-      profile_resume_doc_unsupported: "Save it again as .docx or PDF.",
-      profile_resume_signature_mismatch: "The CV file does not match its type.",
+      profile_resume_doc_unsupported:
+        "This file type is not supported. Save the file as .docx or PDF, then upload it.",
+      profile_resume_signature_mismatch: "The content of the CV file does not match its file type.",
       profile_resume_not_found: "The CV was not found. Upload your CV again.",
       profile_file_type_not_allowed: "This file type is not supported.",
       profile_file_too_large: "The file is larger than the limit.",
@@ -177,7 +178,7 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
     cvReadFailed: "Could not read the CV. Fill in your profile yourself.",
     cvImportFailed: "Could not save what was read from the CV. Try again.",
     connectionFailed: "Could not reach the server.",
-    invalidUploadAnswer: "The answer to the upload is not valid.",
+    invalidUploadAnswer: "The upload failed because the server sent an invalid response.",
     storageUploadFailed: "Could not upload the file to storage.",
     media: {
       saveButton: "Save",
@@ -202,7 +203,7 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
         "Reading a CV replaces the profile sections found in it: education, experience, skills, certifications, summary and links. Upload the CV first, then edit your profile.",
       privacyHintName: "About a public resume",
       privacyNote:
-        "The CV is shown to everyone on your profile. Remove your phone number and address from it if you do not want them to be seen.",
+        "If you check this box, everyone can see the CV on your profile. Remove your phone number and address from it first if you do not want them to be seen.",
       publicCheckbox: "Show the resume on the public profile",
       viewLink: "View",
       pickButton: "Resume",

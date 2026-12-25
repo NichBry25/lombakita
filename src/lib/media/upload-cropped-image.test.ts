@@ -156,7 +156,7 @@ describe("a failure of a picture that has no code, in both languages", () => {
       "an answer without an address",
       [200],
       "Respons unggahan tidak valid.",
-      "The answer to the upload is not valid.",
+      "The upload failed because the server sent an invalid response.",
     ],
   ])("names %s", async (_case, statuses, indonesian, english) => {
     for (const [language, message] of [

@@ -99,12 +99,12 @@ describe("the sentence of each refusal code of a profile file, in both languages
     [
       "profile_resume_doc_unsupported",
       "Simpan ulang sebagai .docx atau PDF.",
-      "Save it again as .docx or PDF.",
+      "This file type is not supported. Save the file as .docx or PDF, then upload it.",
     ],
     [
       "profile_resume_signature_mismatch",
       "Berkas CV tidak sesuai dengan jenisnya.",
-      "The CV file does not match its type.",
+      "The content of the CV file does not match its file type.",
     ],
     [
       "profile_resume_not_found",
@@ -178,7 +178,7 @@ describe("a failure of a profile file that has no code, in both languages", () =
       "an answer without an address",
       [200],
       "Respons unggahan tidak valid.",
-      "The answer to the upload is not valid.",
+      "The upload failed because the server sent an invalid response.",
     ],
   ])("names %s", async (_case, statuses, indonesian, english) => {
     for (const [language, message] of [
@@ -227,7 +227,7 @@ describe("a failure of a profile file that has no code, in both languages", () =
       "a .doc file",
       new File(["x"], "cv.doc", { type: "application/msword" }),
       "Simpan ulang sebagai .docx atau PDF.",
-      "Save it again as .docx or PDF.",
+      "This file type is not supported. Save the file as .docx or PDF, then upload it.",
     ],
     [
       "a file of another type",
@@ -266,6 +266,18 @@ describe("a failure of a profile file that has no code, in both languages", () =
 
       expect(await readStoredResume("user-1", language)).toEqual({ ok: false, message });
     }
+  });
+
+  it("says in English why the record of an uploaded file was refused", async () => {
+    const refusal = jsonResponse(409, { error: { code: "profile_resume_signature_mismatch" } });
+    answerInTurn(granted(), jsonResponse(200), refusal);
+    answerStorageUploadsWithFetch();
+
+    expect(await uploadResumeIn("en")).toEqual({
+      ok: false,
+      message: "The content of the CV file does not match its file type.",
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it("names no connection of an owner request", async () => {

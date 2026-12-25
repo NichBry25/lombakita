@@ -186,7 +186,7 @@ export const PROFILE_COLLECTION_WORDS: WordsByLanguage<ProfileCollectionWords> =
     removeBody: (entryName) => `“${entryName}” will be deleted from your profile.`,
     connectionFailed: "Could not reach the server. Try again.",
     refusals: {
-      profile_collection_invalid_value: "Could not save the details. Check what you filled in.",
+      profile_collection_invalid_value: "Could not save the details. Check your entries.",
       profile_collection_not_found: "This entry no longer exists. Reload the page.",
       "profile_collection_duplicate.name": "This skill has already been added.",
       "profile_collection_duplicate.platform": "A link for this platform has already been added.",
@@ -233,7 +233,7 @@ export const PROFILE_COLLECTION_WORDS: WordsByLanguage<ProfileCollectionWords> =
     skill: {
       addPlaceholder: "Add a skill",
       addName: "Add a skill",
-      nameLabel: "Name of the skill",
+      nameLabel: "Skill name",
       added: "Skill added.",
       handleName: (skillName, position) =>
         `Move ${skillName}, position ${position}. Press the up or down arrow.`,
@@ -253,7 +253,7 @@ export const PROFILE_COLLECTION_WORDS: WordsByLanguage<ProfileCollectionWords> =
       editName: (entryName) => `Edit certification ${entryName}`,
       added: "Certification added.",
       updated: "Certification updated.",
-      nameLabel: "Name of the certificate",
+      nameLabel: "Certificate name",
       issuerLabel: "Issuer",
       issueDateLabel: "Issue date",
       expiryDateLabel: "Valid until",

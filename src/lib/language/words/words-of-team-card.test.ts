@@ -30,7 +30,7 @@ describe("the Indonesian side", () => {
     ],
     [
       "the seats line without a limit",
-      `${card.seatsUsed(1, null)}${card.seatRange("—", "—")}`,
+      `${card.seatsUsed(1, null)}${card.seatRange(null, null)}`,
       "1 kursi terpakai (rentang: — – —)",
     ],
     [
@@ -65,6 +65,18 @@ describe("the Indonesian side", () => {
       expect(words[code]).toBe(sentence);
     },
   );
+});
+
+describe("the seat range", () => {
+  it.each([
+    ["both limits", 2, 4, " (rentang: 2 – 4)", " (range: 2 to 4)"],
+    ["only the higher limit", null, 5, " (rentang: — – 5)", " (up to 5)"],
+    ["only the lower limit", 2, null, " (rentang: 2 – —)", " (at least 2)"],
+    ["no limit", null, null, " (rentang: — – —)", " (range: — to —)"],
+  ])("writes %s", (_case, minimum, maximum, indonesian, english) => {
+    expect(TEAM_CARD_WORDS.id.seatRange(minimum, maximum)).toBe(indonesian);
+    expect(TEAM_CARD_WORDS.en.seatRange(minimum, maximum)).toBe(english);
+  });
 });
 
 // No card shows this reason: the register button stands only on a team that is being formed.

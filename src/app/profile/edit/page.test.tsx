@@ -158,9 +158,7 @@ describe("the profile edit page in English", () => {
     const header = await headerIn("en");
 
     expect(header).toContain("<h1>Edit profile</h1>");
-    expect(header).toContain(
-      ">Update your public identity and the details of your roles. A locked field needs the verification of its role.<",
-    );
+    expect(header).toContain(">Update your public identity and your profile.<");
   });
 
   it("draws the tile picture from the same text in both languages", async () => {

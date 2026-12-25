@@ -239,7 +239,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
       "The account details for this payment are not available yet. Contact the organizer before you make a transfer.",
     qrisImageName: "The organizer's QRIS code",
     qrisScan: "Scan the QRIS code above, then upload the proof of the transaction here.",
-    qrisDoNotPayAgain: "If you have already paid, do not pay again. Just upload the new proof.",
+    qrisDoNotPayAgain: "If you have already paid, do not pay again. Just upload a new proof.",
     qrisUnavailableUseAccount:
       "The QRIS code cannot be shown. Transfer to the account above or contact the organizer.",
     qrisUnavailableContactOrganizer: "The QRIS code cannot be shown. Contact the organizer.",
@@ -284,13 +284,13 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
       manual_proof_registration_cancelled:
         "This registration has been canceled, so the proof of transfer cannot be processed.",
       manual_proof_lane_closed:
-        "This payment is already finished, so the proof of transfer cannot be processed.",
+        "This payment is closed, so the proof of transfer cannot be processed.",
       manual_proof_already_submitted:
         "This payment already has a proof of transfer. Reload the page to send a new one.",
-      manual_proof_not_found: "There is no proof of transfer to send again yet.",
+      manual_proof_not_found: "There is no proof of transfer to replace yet.",
       manual_proof_upload_unavailable: "File uploads are not available right now. Try again later.",
       manual_proof_file_size_invalid:
-        "The size of the proof of transfer file is not valid. Choose another file, then upload it again.",
+        "The size of the proof of transfer file is not valid. Choose another file, then send it.",
       manual_proof_file_too_large: "The file is larger than 10 MB.",
     },
     uploadAddressRefusals: {
@@ -298,13 +298,13 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     },
     recordRefusals: {
       manual_proof_object_key_invalid:
-        "The proof of transfer file is not valid. Choose another file, then upload it again.",
+        "The proof of transfer file is not valid. Choose another file, then send it.",
     },
     refusalsNamingFormats: {
       manual_proof_object_key_invalid: (formats) =>
-        `This format is not supported. Upload the proof of transfer as ${formats}.`,
+        `This format is not supported. Upload the proof of transfer in one of these formats: ${formats}.`,
       manual_proof_file_content_invalid: (formats) =>
-        `The content of the file is not ${formats}. Try uploading a screenshot of the proof of transfer.`,
+        `The file is not in one of these formats: ${formats}. Try uploading a screenshot of the proof of transfer.`,
     },
     fileTooLarge: (size) => `The file is larger than ${size}.`,
     emptyFile: "The file is empty. Choose another file.",

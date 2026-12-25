@@ -771,7 +771,7 @@ describe("the registration-detail page in English", () => {
     const paymentPanel = panelOf(html, "pembayaran-dokumen");
     expect(paymentPanel).toContain("No payments or documents yet");
     expect(paymentPanel).toContain(
-      "Bills and document requests from the organizer will appear here.",
+      "Payments and document requests from the organizer will appear here.",
     );
     const resultPanel = panelOf(html, "hasil");
     expect(resultPanel).toContain("No result yet");
@@ -793,7 +793,7 @@ describe("the registration-detail page in English", () => {
     const html = await renderPage();
 
     expect(noticesOfTone(html, "info").join(" ")).toContain(
-      "Check the tabs Payment and documents and Submission for what to do next.",
+      "Check the &quot;Payment and documents&quot; tab and the &quot;Submission&quot; tab to see what to do next.",
     );
   });
 
