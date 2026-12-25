@@ -5,7 +5,8 @@ assertServerOnly("server/instagram-worker/instagram-cabang-description");
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { isBody } from "@/server/reposts/repost-body-readers";
 
-const SENTENCE_END_PATTERN = /[.!?](?= |$)/g;
+const SENTENCE_END_PATTERN = /[.!?](?=\s|$)/g;
+const LAST_WHITESPACE_PATTERN = /\s\S*$/;
 
 // The length of the text up to its last sentence end inside the limit, or null with none.
 const lastSentenceEndWithinLimit = (text: string): number | null => {
@@ -14,15 +15,15 @@ const lastSentenceEndWithinLimit = (text: string): number | null => {
   return endsWithinLimit.at(-1) ?? null;
 };
 
-/** The text cut to the description limit: at a sentence end, else at a space, else at the limit. */
+/** The text cut to the description limit: at a sentence end, else at whitespace, else at the limit. */
 export const cutDescription = (text: string): string => {
   if (text.length <= MAX_REPOST_DESCRIPTION_LENGTH) return text;
   const sentenceEnd = lastSentenceEndWithinLimit(text);
   if (sentenceEnd !== null) return text.slice(0, sentenceEnd);
   const head = text.slice(0, MAX_REPOST_DESCRIPTION_LENGTH);
-  const lastSpace = head.lastIndexOf(" ");
-  if (lastSpace === -1) return head;
-  return head.slice(0, lastSpace).trimEnd();
+  const lastWhitespace = head.search(LAST_WHITESPACE_PATTERN);
+  if (lastWhitespace === -1) return head;
+  return head.slice(0, lastWhitespace).trimEnd();
 };
 
 const withDescriptionCut = (cabang: unknown): unknown => {

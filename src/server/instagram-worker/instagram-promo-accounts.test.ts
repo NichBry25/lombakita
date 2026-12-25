@@ -31,22 +31,36 @@ describe("markedImagePositionsOf", () => {
       "watermark | | | image 0",
       "watermark | | | image 4",
       "watermark | | | image 1, image 4",
+      "watermark | | | image 1, 3",
+      "watermark | | | image 1 and 2",
+      "watermark | | | image 2-3",
+      "watermark | | | images 1, 2",
     ];
     for (const line of lines) {
-      expect(markedImagePositionsOf(answerWithChecks(line), 3)).toBe("whole_post");
+      expect(markedImagePositionsOf(answerWithChecks(line), 3)).toBe("unusable_line");
     }
   });
 
   it("gives the whole post when every sent image is marked", () => {
     const answer = answerWithChecks("watermark | | | image 1", "watermark | | | image 2");
 
-    expect(markedImagePositionsOf(answer, 2)).toBe("whole_post");
+    expect(markedImagePositionsOf(answer, 2)).toBe("every_image_marked");
+  });
+
+  it("an unusable line wins over every image marked", () => {
+    const answer = answerWithChecks(
+      "watermark | | | image 1",
+      "watermark | | | image 2",
+      "watermark | | | image",
+    );
+
+    expect(markedImagePositionsOf(answer, 2)).toBe("unusable_line");
   });
 
   it("marks nothing on a post with no image unless a line is there", () => {
     expect(markedImagePositionsOf(answerWithChecks(), 0)).toEqual(new Set());
     expect(markedImagePositionsOf(answerWithChecks("watermark | | | image 1"), 0)).toBe(
-      "whole_post",
+      "unusable_line",
     );
     expect(markedImagePositionsOf(null, 0)).toEqual(new Set());
   });

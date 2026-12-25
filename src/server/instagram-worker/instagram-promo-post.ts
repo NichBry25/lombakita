@@ -472,10 +472,27 @@ const makeDraftAndFinish = async (
   });
 };
 
+type MarkDropReason = Extract<ReturnType<typeof markedImagePositionsOf>, string>;
+
+const logDroppedForMarks = (
+  postId: string,
+  reason: MarkDropReason,
+  sentImageCount: number,
+): void => {
+  logger.info("instagram.worker.post_dropped_for_marks", {
+    postId,
+    reason,
+    sentImages: sentImageCount,
+  });
+};
+
 const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
   const { db, now } = run.context;
   const markedPositions = markedImagePositionsOf(read.answer, read.sentImages.length);
-  if (markedPositions === "whole_post") return finishSkipped(run, "watermark");
+  if (typeof markedPositions === "string") {
+    logDroppedForMarks(run.post.id, markedPositions, read.sentImages.length);
+    return finishSkipped(run, "watermark");
+  }
 
   const openCabangReading = readingOfOpenCabang(read, now);
   const reading = withPostDayAsRegistrationStart(

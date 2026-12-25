@@ -48,6 +48,7 @@ export const isPromoLink = (link: string): boolean => {
 
 const WATERMARK_LINE_KIND = "watermark";
 const IMAGE_NUMBER_PATTERN = /\bimage\s+(\d+)/g;
+const WHOLE_NUMBER_PATTERN = /\d+/g;
 
 const watermarkLinesOf = (answer: unknown): string[] => {
   if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return [];
@@ -64,21 +65,30 @@ const numbersOnlySentImages = (imageNumbers: number[], sentImageCount: number): 
   return imageNumbers.every((imageNumber) => imageNumber >= 1 && imageNumber <= sentImageCount);
 };
 
+const wholeNumberCountOf = (line: string): number => line.match(WHOLE_NUMBER_PATTERN)?.length ?? 0;
+
+// A whole number that is no image number, as in "image 1 and 2", may name an image that would be kept.
+const isUsableWatermarkLine = (line: string, sentImageCount: number): boolean => {
+  const imageNumbers = imageNumbersOf(line);
+  if (wholeNumberCountOf(line) !== imageNumbers.length) return false;
+  return numbersOnlySentImages(imageNumbers, sentImageCount);
+};
+
 /**
- * The zero based positions of the sent images that a watermark line numbers. It is the whole post
- * when a line numbers no sent image it can be matched to, or when every sent image is marked.
+ * The zero based positions of the sent images that a watermark line numbers. It is "unusable_line"
+ * when any watermark line has no image number, numbers an image that was not sent or holds another
+ * whole number, else "every_image_marked" when every sent image is marked.
  */
 export const markedImagePositionsOf = (
   answer: unknown,
   sentImageCount: number,
-): ReadonlySet<number> | "whole_post" => {
-  const numbersByLine = watermarkLinesOf(answer).map(imageNumbersOf);
-  const isEveryLineUsable = numbersByLine.every((numbers) =>
-    numbersOnlySentImages(numbers, sentImageCount),
-  );
-  if (!isEveryLineUsable) return "whole_post";
-  const positions = new Set(numbersByLine.flat().map((imageNumber) => imageNumber - 1));
-  if (positions.size > 0 && positions.size === sentImageCount) return "whole_post";
+): ReadonlySet<number> | "unusable_line" | "every_image_marked" => {
+  const lines = watermarkLinesOf(answer);
+  const isEveryLineUsable = lines.every((line) => isUsableWatermarkLine(line, sentImageCount));
+  if (!isEveryLineUsable) return "unusable_line";
+  const imageNumbers = lines.flatMap(imageNumbersOf);
+  const positions = new Set(imageNumbers.map((imageNumber) => imageNumber - 1));
+  if (positions.size > 0 && positions.size === sentImageCount) return "every_image_marked";
   return positions;
 };
 

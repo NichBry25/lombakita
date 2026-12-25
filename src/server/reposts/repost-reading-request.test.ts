@@ -357,11 +357,14 @@ describe("buildWorkerReadingParams", () => {
     "Write in description only what the lomba is, never a fee, a prize or a date, and quote a theme only when the post labels it as the theme. ";
   const WORKER_DESCRIPTION_RULE =
     "Write description in your own plain sentences, in the language of the post: first what the lomba is, then the useful information of the post that no other field of this answer holds, such as the conditions for an entry, how an entry is sent, and what winners or every participant receive when no field holds it. Never repeat in description a value that another field of this answer holds, never copy a sentence of the caption, use no emoji and no list marks, and keep description under 500 characters, the most useful first. Quote a theme only when the post labels it as the theme. Leave description empty when the post states neither. ";
-  const IMAGE_NUMBERING_SENTENCE = "The images are numbered from 1 in the order they are given.";
+  const IMAGE_LABEL_SENTENCE =
+    "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark line is the number of that label.";
   const PROMO_ACCOUNT_SENTENCE =
     "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles and links out of every description, and write nothing about leaving them out.";
   const WATERMARK_SENTENCE =
     "A watermark line of reading_checks is required for every image that shows one of these accounts or that shows a poster placed inside another design.";
+  const OPEN_NOW_SENTENCE =
+    "An open_now line of reading_checks is required when the post says that registration is open now and prints no date for the opening.";
 
   const withWorkerDescriptionRule = (
     params: Anthropic.MessageCreateParamsNonStreaming,
@@ -375,7 +378,12 @@ describe("buildWorkerReadingParams", () => {
   it("the worker request is the reading request with thinking disabled", () => {
     const workerParams = buildWorkerReadingParams(inputs);
     const personParams = buildReadingParams(inputs);
-    const workerSentences = [IMAGE_NUMBERING_SENTENCE, PROMO_ACCOUNT_SENTENCE, WATERMARK_SENTENCE];
+    const workerSentences = [
+      IMAGE_LABEL_SENTENCE,
+      PROMO_ACCOUNT_SENTENCE,
+      WATERMARK_SENTENCE,
+      OPEN_NOW_SENTENCE,
+    ];
 
     expect(workerParams.thinking).toEqual({ type: "disabled" });
     expect(workerParams.model).toBe("claude-haiku-5-5");
@@ -384,6 +392,37 @@ describe("buildWorkerReadingParams", () => {
     expect(withTagReplaced(workerParams)).toEqual(
       withTagReplaced(withWorkerDescriptionRule(personParams), ` ${workerSentences.join(" ")}`),
     );
+  });
+
+  const imageBlockOf = (data: string): Anthropic.ImageBlockParam => ({
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data },
+  });
+
+  const contentOf = (
+    params: Anthropic.MessageCreateParamsNonStreaming,
+  ): Anthropic.ContentBlockParam[] => params.messages[0]?.content as Anthropic.ContentBlockParam[];
+
+  it("the worker's request labels each image", () => {
+    const imageBlocks = [imageBlockOf("AAAA"), imageBlockOf("BBBB")];
+
+    const content = contentOf(buildWorkerReadingParams({ ...inputs, imageBlocks }));
+    const contentWithoutImages = contentOf(buildWorkerReadingParams(inputs));
+
+    expect(content.map((block) => block.type)).toEqual(["text", "image", "text", "image", "text"]);
+    expect(content[0]).toEqual({ type: "text", text: "Image 1:" });
+    expect(content[2]).toEqual({ type: "text", text: "Image 2:" });
+    expect([content[1], content[3]]).toEqual(imageBlocks);
+    expect((content[4] as Anthropic.TextBlockParam).text).toContain(IMAGE_LABEL_SENTENCE);
+    expect(contentWithoutImages.map((block) => block.type)).toEqual(["text"]);
+  });
+
+  it("the person's request carries no image label", () => {
+    const imageBlocks = [imageBlockOf("AAAA"), imageBlockOf("BBBB")];
+
+    const content = contentOf(buildReadingParams({ ...inputs, imageBlocks }));
+
+    expect(content.map((block) => block.type)).toEqual(["image", "image", "text"]);
   });
 
   it("the worker's request carries the image numbering, the six forms and its own description rule", () => {
@@ -398,7 +437,7 @@ describe("buildWorkerReadingParams", () => {
 
     expect(READING_INSTRUCTION).toContain(SHARED_DESCRIPTION_RULE);
     expect(text).toContain(WORKER_DESCRIPTION_RULE);
-    expect(text).toContain(IMAGE_NUMBERING_SENTENCE);
+    expect(text).toContain(IMAGE_LABEL_SENTENCE);
     expect(text).not.toContain(SHARED_DESCRIPTION_RULE);
     expect(checksDescriptionOf(workerParams)).toBe(
       READING_CHECKS_DESCRIPTION.replace("in one of four forms", "in one of six forms").replace(

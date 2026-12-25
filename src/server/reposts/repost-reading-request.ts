@@ -112,19 +112,27 @@ const textBlockOf = (
 };
 
 const readingParamsOf = (
-  inputs: ReadingInputs,
-  instruction: string,
+  content: Anthropic.ContentBlockParam[],
 ): Anthropic.MessageCreateParamsNonStreaming => ({
   model: READING_MODEL,
   max_tokens: READING_MAX_OUTPUT_TOKENS,
-  messages: [{ role: "user", content: [...inputs.imageBlocks, textBlockOf(inputs, instruction)] }],
+  messages: [{ role: "user", content }],
   output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
 });
 
 /** The one model request: the images first, then one text block with the caption, the document text, the website text and the instruction. */
 export const buildReadingParams = (
   inputs: ReadingInputs,
-): Anthropic.MessageCreateParamsNonStreaming => readingParamsOf(inputs, READING_INSTRUCTION);
+): Anthropic.MessageCreateParamsNonStreaming =>
+  readingParamsOf([...inputs.imageBlocks, textBlockOf(inputs, READING_INSTRUCTION)]);
+
+const labelledImageBlocksOf = (
+  imageBlocks: Anthropic.ImageBlockParam[],
+): Anthropic.ContentBlockParam[] =>
+  imageBlocks.flatMap((imageBlock, position) => {
+    const label: Anthropic.TextBlockParam = { type: "text", text: `Image ${position + 1}:` };
+    return [label, imageBlock];
+  });
 
 const FOUR_FORMS = "in one of four forms";
 const CHECKS_CLOSING_SENTENCE = "Leave the array empty when there is nothing to list.";
@@ -182,7 +190,9 @@ const workerReadingInstruction = (): string => {
     SHARED_DESCRIPTION_RULE,
     WORKER_DESCRIPTION_RULE,
   );
-  const imageNumbering = "The images are numbered from 1 in the order they are given.";
+  const imageLabels =
+    "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark " +
+    "line is the number of that label.";
   const promoAccounts =
     `The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
     "which only spread news of competitions: leave their names, handles and links out of every " +
@@ -190,20 +200,28 @@ const workerReadingInstruction = (): string => {
   const watermarkRule =
     "A watermark line of reading_checks is required for every image that shows one of these " +
     "accounts or that shows a poster placed inside another design.";
-  return [sharedInstruction, imageNumbering, promoAccounts, watermarkRule].join(" ");
+  const openNowRule =
+    "An open_now line of reading_checks is required when the post says that registration is open " +
+    "now and prints no date for the opening.";
+  return [sharedInstruction, imageLabels, promoAccounts, watermarkRule, openNowRule].join(" ");
 };
 
 /**
- * The worker's request: the reading request of a person with thinking disabled. Its instruction
- * asks for a description that also holds what no other field holds, numbers the images, keeps the
- * promo accounts out of every description and asks for a watermark line for each marked image. Its
+ * The worker's request: the reading request of a person with thinking disabled and each image
+ * labelled with its number. Its instruction asks for a description that also holds what no other
+ * field holds, names the image labels, keeps the promo accounts out of every description and asks
+ * for a watermark line for each marked image and an open_now line for an undated opening. Its
  * reading_checks also lists the watermark and open_now forms. The shared instruction and schema are
  * never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
-): Anthropic.MessageCreateParamsNonStreaming => ({
-  ...readingParamsOf(inputs, workerReadingInstruction()),
-  thinking: { type: "disabled" },
-  output_config: { format: { type: "json_schema", schema: workerReadingSchema() } },
-});
+): Anthropic.MessageCreateParamsNonStreaming => {
+  const labelledImages = labelledImageBlocksOf(inputs.imageBlocks);
+  const textBlock = textBlockOf(inputs, workerReadingInstruction());
+  return {
+    ...readingParamsOf([...labelledImages, textBlock]),
+    thinking: { type: "disabled" },
+    output_config: { format: { type: "json_schema", schema: workerReadingSchema() } },
+  };
+};

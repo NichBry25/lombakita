@@ -27,6 +27,14 @@ describe("cutDescription", () => {
     expect(cutDescription(a(600))).toBe(a(500));
   });
 
+  it("cuts at a sentence end before a line break", () => {
+    expect(cutDescription(`${a(449)}.\n${b(100)}`)).toBe(`${a(449)}.`);
+  });
+
+  it("cuts at a line break when no sentence ends inside the limit", () => {
+    expect(cutDescription(`${a(449)}\n${b(100)}`)).toBe(a(449));
+  });
+
   it("leaves a text inside the limit as it is", () => {
     const text = `${a(499)}.`;
 

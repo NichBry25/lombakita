@@ -575,7 +575,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       expect(state.create).toHaveBeenCalledTimes(1);
       const sent = state.create.mock.calls[0]?.[0].messages[0].content;
-      expect(sent[0].type).toBe("image");
+      expect(sent[1].type).toBe("image");
       expect(sent[sent.length - 1].type).toBe("text");
       expect(state.downloadImage.mock.calls.map(([link]) => link)).toEqual([post.mediaUrl]);
       const seen = await seenRowOf(tx, post.id);
@@ -1423,6 +1423,74 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { readingChecks })));
 
       await expectSkippedAsWatermark(tx, carouselOf(suffix, 2));
+    });
+  });
+
+  it("says why a post was dropped when every image is marked", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides(await twoDifferentSlides());
+      const readingChecks = ["watermark | | | image 1", "watermark | | | image 2"];
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { readingChecks })));
+      const post = carouselOf(suffix, 2);
+
+      await runPost(tx, post);
+
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.post_dropped_for_marks", {
+        postId: post.id,
+        reason: "every_image_marked",
+        sentImages: 2,
+      });
+    });
+  });
+
+  it("says why a post was dropped for a line it cannot read", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { readingChecks: ["watermark | | | image"] })),
+      );
+      const post = promoPostOf(suffix);
+
+      await runPost(tx, post);
+
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.post_dropped_for_marks", {
+        postId: post.id,
+        reason: "unusable_line",
+        sentImages: 1,
+      });
+    });
+  });
+
+  it("makes no draft when one watermark line numbers two images without repeating the word", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides(await twoDifferentSlides());
+      const readingChecks = ["watermark | | | image 1 and 2"];
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { readingChecks })));
+
+      await expectSkippedAsWatermark(tx, carouselOf(suffix, 2));
+    });
+  });
+
+  it("numbers the images the reader was sent, not the ones the post has", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const unreadable = { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" };
+      const [second, third] = await twoDifferentSlides();
+      if (!second || !third) throw new Error("No slides");
+      stageSlides([unreadable, second, third]);
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { readingChecks: ["watermark | | | image 1"] })),
+      );
+
+      const draftId = recordedDraftIdOf(await runPost(tx, carouselOf(suffix, 3)));
+
+      const images = await imageRowsOf(tx, draftId);
+      expect(images).toHaveLength(1);
+      const storedSlides = images.map((image) => state.objectBytes.get(image.r2Key));
+      expect(storedSlides).toEqual([third.bytes]);
     });
   });
 
