@@ -5,8 +5,9 @@
 // throws ExportOwnershipError (caller maps to 404, no info leak). On success, returns a
 // UTF-8 BOM-prefixed CSV string ready for streaming as text/csv.
 //
-// Manual CSV construction: no library dependency. Cells containing comma, double-quote,
-// or newline are wrapped in double-quotes; internal double-quotes are doubled (RFC 4180).
+// Manual CSV construction: no library dependency. Cells containing comma, semicolon, tab,
+// double-quote or line break are wrapped in double-quotes; internal double-quotes are doubled
+// (RFC 4180).
 
 import { and, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -51,10 +52,14 @@ export class ExportOwnershipError extends Error {
   }
 }
 
-const FORMULA_START = /^[=@\t\r]/;
-const SIGN_START = /^[+-]/;
-// A signed number or phone number stays as typed, so the file keeps its phone numbers usable.
-const NUMBER_OR_PHONE_ONLY = /^[0-9 .()+-]*$/;
+// Leading spaces do not hide a start character, because a spreadsheet can trim them on import.
+// \uFF1D, \uFF20, \uFF0B and \uFF0D are the full-width forms of = @ + and -.
+const FORMULA_START = /^ *[=@\t\r\uFF1D\uFF20]/;
+const SIGN_START = /^ *[+\-\uFF0B\uFF0D]/;
+// A signed number or phone number typed into a name or a note stays as typed.
+const NUMBER_OR_PHONE_ONLY = /^[0-9 .,()+-]*$/;
+// A spreadsheet can split a value at any of these breaks, so each piece can become its own cell.
+const PIECE_BETWEEN_CELL_BREAKS = /[^;\t\r\n]+/g;
 
 const startsAsFormula = (text: string): boolean => {
   if (FORMULA_START.test(text)) return true;
@@ -64,12 +69,17 @@ const startsAsFormula = (text: string): boolean => {
 // A spreadsheet runs a formula from a typed value; a leading apostrophe makes it read as text.
 const markFormulaAsText = (text: string): string => (startsAsFormula(text) ? `'${text}` : text);
 
-// Wrap a cell value in double-quotes when it contains a comma, double-quote, or newline.
-// Internal double-quotes are doubled. Null/undefined coerced to empty string.
+const markFormulasInPiecesAndWholeAsText = (value: string): string => {
+  const valueWithPiecesMarked = value.replace(PIECE_BETWEEN_CELL_BREAKS, markFormulaAsText);
+  return markFormulaAsText(valueWithPiecesMarked);
+};
+
+// Wrap a cell value in double-quotes when it contains a comma, semicolon, tab, double-quote or
+// line break. Internal double-quotes are doubled. Null/undefined coerced to empty string.
 export const escapeCell = (val: string | number | boolean | null | undefined | Date): string => {
   const plain = val == null ? "" : val instanceof Date ? val.toISOString() : String(val);
-  const str = typeof val === "string" ? markFormulaAsText(plain) : plain;
-  if (/[,"\n\r]/.test(str)) {
+  const str = typeof val === "string" ? markFormulasInPiecesAndWholeAsText(plain) : plain;
+  if (/[,;\t"\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;

@@ -99,8 +99,8 @@ describe("escapeCell formula guard", () => {
   it("puts an apostrophe before a value that starts with =, @, a tab or a carriage return", () => {
     expect(escapeCell("=1+1")).toBe("'=1+1");
     expect(escapeCell("@SUM(A1)")).toBe("'@SUM(A1)");
-    expect(escapeCell("\t=1+1")).toBe("'\t=1+1");
-    expect(escapeCell("\r=1+1")).toBe('"\'\r=1+1"');
+    expect(escapeCell("\t=1+1")).toBe(`"'\t'=1+1"`);
+    expect(escapeCell("\r=1+1")).toBe(`"'\r'=1+1"`);
     expect(escapeCell("=a,b")).toBe('"\'=a,b"');
   });
 
@@ -127,6 +127,41 @@ describe("escapeCell formula guard", () => {
   it("leaves a formula character that is not the first character as it is", () => {
     expect(escapeCell("a=b")).toBe("a=b");
     expect(escapeCell("Tim @ Uji")).toBe("Tim @ Uji");
+  });
+
+  it("puts an apostrophe before a formula that follows a semicolon, a tab or a line break", () => {
+    expect(escapeCell("x;=1+1")).toBe(`"x;'=1+1"`);
+    expect(escapeCell("x\t=1+1")).toBe(`"x\t'=1+1"`);
+    expect(escapeCell("x\r=1+1")).toBe(`"x\r'=1+1"`);
+    expect(escapeCell("x\n=1+1")).toBe(`"x\n'=1+1"`);
+  });
+
+  it("puts an apostrophe before a second line that starts with a minus and more than a number", () => {
+    expect(escapeCell("Catatan\n-1+A1")).toBe(`"Catatan\n'-1+A1"`);
+  });
+
+  it("puts an apostrophe before a formula that follows leading spaces", () => {
+    expect(escapeCell("  =1+1")).toBe("'  =1+1");
+  });
+
+  it("puts an apostrophe before a value that starts with a full-width =, +, - or @", () => {
+    expect(escapeCell("\uFF1D1+1")).toBe("'\uFF1D1+1");
+    expect(escapeCell("\uFF0BHYPERLINK(A1)")).toBe("'\uFF0BHYPERLINK(A1)");
+    expect(escapeCell("\uFF0D1+A1")).toBe("'\uFF0D1+A1");
+    expect(escapeCell("\uFF20SUM(A1)")).toBe("'\uFF20SUM(A1)");
+  });
+
+  it("leaves a signed number with a comma, a phone number and a plain note of two lines as typed", () => {
+    expect(escapeCell("-5,5")).toBe('"-5,5"');
+    expect(escapeCell("+62 812 3456 7890")).toBe("+62 812 3456 7890");
+    expect(escapeCell("Datang tepat waktu\nBawa kartu")).toBe('"Datang tepat waktu\nBawa kartu"');
+  });
+
+  it("quotes a value that holds a semicolon or a tab and doubles a quote inside it", () => {
+    expect(escapeCell("a;b")).toBe('"a;b"');
+    expect(escapeCell("a\tb")).toBe('"a\tb"');
+    expect(escapeCell('say "hi"; bye')).toBe('"say ""hi""; bye"');
+    expect(escapeCell('say "hi"\tbye')).toBe('"say ""hi""\tbye"');
   });
 });
 
@@ -230,6 +265,36 @@ describe("exportRegistrantsAsCsv formula guard", () => {
 
     const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
     expect(dataLine).toContain(`reg_1,team,+62 812 3456 7890,true,"'=1+1,0",budi@example.com,`);
+  });
+
+  it("writes a formula that follows a semicolon in a name as text", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          {
+            registrationId: "reg_1",
+            registrationType: "individual",
+            teamId: null,
+            studentId: "user_1",
+            registrationStatus: "confirmed",
+            internalReviewStatus: "pending_review",
+            registeredAt: new Date("2025-01-01"),
+            teamName: null,
+            captainId: null,
+            participantName: "Budi;=1+1",
+            participantUsername: "budi123",
+            participantEmail: "budi@example.com",
+            submissionRegistrationId: null,
+          },
+        ],
+      ],
+    });
+
+    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+
+    const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
+    expect(dataLine).toContain(`,"Budi;'=1+1",budi@example.com,`);
   });
 });
 
