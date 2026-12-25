@@ -317,7 +317,7 @@ describe.skipIf(skipWithoutDatabase)("the pending notices of a fee or window sav
       const fixture = await seedCompetition(tx, FREE, "published");
 
       const { status } = await putFeeViaRoute(tx, fixture.ownerUserId, fixture.competitionId, {
-        feeAmount: null,
+        feeAmount: 0,
         feeCurrency: null,
         paymentWindowDays: 5,
       });
@@ -334,7 +334,7 @@ describe.skipIf(skipWithoutDatabase)("the pending notices of a fee or window sav
       const fixture = await seedCompetition(tx, FREE, "draft");
 
       const { status } = await putFeeViaRoute(tx, fixture.ownerUserId, fixture.competitionId, {
-        feeAmount: null,
+        feeAmount: 0,
         feeCurrency: null,
         paymentWindowDays: 5,
       });
@@ -369,7 +369,7 @@ describe.skipIf(skipWithoutDatabase)("the pending notices of a fee or window sav
 
       const outcome = await statusOf(
         putFeeViaRoute(tx, fixture.ownerUserId, fixture.competitionId, {
-          feeAmount: null,
+          feeAmount: 0,
           feeCurrency: null,
           paymentWindowDays: 5,
         }),
@@ -379,6 +379,29 @@ describe.skipIf(skipWithoutDatabase)("the pending notices of a fee or window sav
       expect(outcome).not.toBe(200);
       expect((await readStoredPricing(tx, fixture.competitionId)).paymentWindowDays).toBe(3);
       expect(await pendingEditsOf(tx, fixture.competitionId)).toEqual([]);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a fee save that states no price", () => {
+  it("is refused and leaves the draft's price as it was", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedCompetition(tx, PAID, "draft");
+
+      const { status, body } = await putFeeViaRoute(
+        tx,
+        fixture.ownerUserId,
+        fixture.competitionId,
+        {},
+      );
+
+      expect(await readStoredPricing(tx, fixture.competitionId)).toEqual(PAID);
+      expect(status).toBe(400);
+      expect(body.error).toEqual({
+        code: "competition_invalid_value",
+        message: "feeAmount must be a number",
+        details: { fields: ["feeAmount"] },
+      });
     });
   });
 });

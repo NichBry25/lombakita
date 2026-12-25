@@ -6,6 +6,7 @@ import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
+import { pgErrorCode } from "@/server/db/pg-error-code";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import {
@@ -51,17 +52,6 @@ import {
 } from "@/server/registration-documents/registration-document-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-// Postgres error code extraction — mirrors the pattern used in team-service.ts. Drizzle wraps
-// the underlying pg error in a DrizzleQueryError; read both shapes (direct + cause).
-const pgErrorCode = (error: unknown): string | undefined => {
-  if (typeof error !== "object" || error === null) return undefined;
-  const direct = (error as { code?: unknown }).code;
-  if (typeof direct === "string") return direct;
-  const cause = (error as { cause?: { code?: unknown } }).cause;
-  if (cause && typeof cause === "object" && typeof cause.code === "string") return cause.code;
-  return undefined;
-};
 
 type CompetitionSnapshot = {
   id: string;
@@ -392,9 +382,7 @@ const assertNoMemberRemovedByHost = async (
 ): Promise<void> => {
   for (const userId of userIds) {
     if (await isRemovedFromCompetition(tx, userId, competitionId)) {
-      throw new TeamError("team_member_removed_by_host", REMOVED_MEMBER_SUBMIT_MESSAGE, {
-        removedMembers: [userId],
-      });
+      throw new TeamError("team_member_removed_by_host", REMOVED_MEMBER_SUBMIT_MESSAGE);
     }
   }
 };
@@ -449,12 +437,11 @@ export const submitTeamRegistration = async (
   const memberUserIdsBeforeLock = membersBeforeLock.map((m) => m.userId);
 
   // (h) pre-check existing non-cancelled registrations for any member in the team's cabang. The
-  // partial unique index is the safety net; this pre-check produces a clean 409 with the
-  // conflicting member ids rather than relying on the index to surface the violation.
+  // partial unique index is the safety net; this pre-check answers 409 before the write. The
+  // refusal names no account, because the captain is not told who else is registered.
   const existingRegs = memberUserIdsBeforeLock.length
     ? await db
         .select({
-          studentId: competitionRegistrations.studentId,
           status: competitionRegistrations.status,
         })
         .from(competitionRegistrations)
@@ -466,14 +453,11 @@ export const submitTeamRegistration = async (
           ),
         )
     : [];
-  const conflictingMembers = existingRegs
-    .filter((r) => r.status !== "cancelled")
-    .map((r) => r.studentId);
-  if (conflictingMembers.length > 0) {
+  const holdsActiveRegistration = existingRegs.some((r) => r.status !== "cancelled");
+  if (holdsActiveRegistration) {
     throw new TeamError(
       "team_member_already_registered",
       "One or more team members are already registered for this competition",
-      { conflictingMembers },
     );
   }
 

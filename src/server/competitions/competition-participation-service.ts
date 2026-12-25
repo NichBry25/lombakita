@@ -19,6 +19,7 @@ import {
   assertCompetitionAccess,
   assertCompetitionIsHosted,
   assertCompetitionNotFrozenForOrganizer,
+  assertParticipationDecisionNotByRemovedHost,
   competitionNotHostedError,
   PUBLIC_COMPETITION_COLUMNS,
   type CompetitionRow,
@@ -251,6 +252,7 @@ export const cancelCompetitionForInsufficientParticipation = async (
   now?: Date,
 ): Promise<CompetitionParticipationDecisionResult> => {
   await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  await assertParticipationDecisionNotByRemovedHost(actorUserId, db);
 
   const result = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -327,6 +329,7 @@ export const confirmCompetitionWillProceed = async (
   now?: Date,
 ): Promise<CompetitionParticipationDecisionResult> => {
   await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  await assertParticipationDecisionNotByRemovedHost(actorUserId, db);
 
   const competition = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -560,6 +563,7 @@ export const cancelCabangForInsufficientParticipation = async (
   now?: Date,
 ): Promise<CabangParticipationDecisionResult> => {
   await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  await assertParticipationDecisionNotByRemovedHost(actorUserId, db);
 
   const result = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
@@ -664,6 +668,7 @@ export const confirmCabangWillProceed = async (
   now?: Date,
 ): Promise<CabangParticipationDecisionResult> => {
   await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  await assertParticipationDecisionNotByRemovedHost(actorUserId, db);
 
   const category = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);

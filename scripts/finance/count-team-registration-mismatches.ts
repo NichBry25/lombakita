@@ -10,7 +10,8 @@
  */
 
 import postgres from "postgres";
-import { parseDatabaseHost } from "../lib/local-database-host";
+import { refuseUnreadableDatabase } from "../lib/database-read-failure";
+import { readPostgresDatabaseHost } from "../lib/postgres-database-host";
 
 type TeamRegistrationMismatchCounts = {
   membersWithoutRow: number;
@@ -67,22 +68,6 @@ const countTeamRegistrationMismatches = async (
   return counts!;
 };
 
-const POSTGRES_URL_START = /^postgres(ql)?:\/\//;
-
-// An unescaped /, ? or # in a password ends the host early, which leaves the real @ behind it.
-const AT_SIGN_PAST_THE_HOST = /:\/\/[^/?#]*[/?#][^@]*@/;
-
-// Run before the client is made: the client can read another value as a database on localhost, or a
-// piece of the password as the host, and its error can print the password. A % in the host is
-// refused because an encoded @ leaves the whole user part in the host.
-const readPostgresDatabaseHost = (databaseUrl: string): string => {
-  const host = POSTGRES_URL_START.test(databaseUrl) ? parseDatabaseHost(databaseUrl) : null;
-  if (!host || host.includes("%") || AT_SIGN_PAST_THE_HOST.test(databaseUrl)) {
-    throw new Error("DATABASE_URL must start with postgres:// or postgresql:// and name a host");
-  }
-  return host;
-};
-
 const main = async (): Promise<void> => {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is not set");
@@ -92,7 +77,9 @@ const main = async (): Promise<void> => {
 
   const sql = postgres(databaseUrl, { max: 1, prepare: false });
   try {
-    const counts = await sql.begin("read only", countTeamRegistrationMismatches);
+    const counts = await sql
+      .begin("read only", countTeamRegistrationMismatches)
+      .catch(refuseUnreadableDatabase);
     console.log(
       `Active members of a submitted paid team without a confirmed row: ${counts.membersWithoutRow}`,
     );

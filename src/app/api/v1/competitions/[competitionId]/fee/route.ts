@@ -48,6 +48,14 @@ const FEE_RULE_MESSAGES_ID: Partial<Record<FeeRuleError["code"], string>> = {
     "Tarif layanan yang berlaku akan mengambil seluruh pembayaran peserta. Hubungi tim Lombakita.",
 };
 
+// A missing price is not read as "free": 0 is how a caller states that.
+const requireStatedFeeAmount = (feeAmount: unknown): number => {
+  if (typeof feeAmount === "number") return feeAmount;
+  throw new CompetitionError("competition_invalid_value", 400, "feeAmount must be a number", {
+    fields: ["feeAmount"],
+  });
+};
+
 const refuse = (error: unknown): Response => {
   if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
 
@@ -152,8 +160,8 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
   }
 }
 
-// PUT sets or clears the price. Every gate lives in the service; this route reads the body and
-// nothing else, so there is no second place for the rules to drift to.
+// PUT sets the price, and 0 makes it free. This route refuses a price that is not a number; every
+// other gate lives in the service, so there is no second place for the rules to drift to.
 export async function PUT(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
@@ -162,12 +170,13 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
     const { competitionId } = await context.params;
     const payload = await request.json().catch(() => null);
     const body = isRecord(payload) ? payload : {};
+    const feeAmount = requireStatedFeeAmount(body.feeAmount);
 
     await setCompetitionFee(
       session.user.id,
       competitionId,
       {
-        feeAmount: typeof body.feeAmount === "number" ? body.feeAmount : null,
+        feeAmount,
         feeCurrency: typeof body.feeCurrency === "string" ? body.feeCurrency : null,
         ...(typeof body.paymentWindowDays === "number"
           ? { paymentWindowDays: body.paymentWindowDays }
