@@ -2138,10 +2138,12 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:repost-reading-day:), or by a code's row id (rl:register-code:), or by competition id and " +
       "IP (rl:repost-takedown-competition:), or by an email domain (rl:org-email-domain-try:). " +
       "rl:repost-reading-platform-day is one counter for every account. The longest expiry is 24 " +
-      "hours. It is set by a second command after the first count: where that command is lost, the " +
-      "key has no expiry until a later count sets it again, and no later count sets it for " +
-      "rl:login-fail:. A successful sign-in or password change, or a password reset, deletes its " +
-      "failure counter early; an account deletion deletes none of these keys",
+      "hours. It is set by a second command after the first count. Where that command is lost, the " +
+      "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +
+      "sets it for rl:login-fail:, and for every other key only a count above its limit does. A " +
+      "successful sign-in deletes the rl:login-fail: key of that IP and email, a password reset " +
+      "deletes it only for the IP the reset is completed from, and a successful password change " +
+      "deletes rl:password-change-fail:. An account deletion deletes none of these keys",
   },
   {
     store: "Redis OAuth single-use nonce",

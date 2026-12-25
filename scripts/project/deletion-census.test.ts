@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @vitest-environment node
 //
@@ -45,20 +47,22 @@ import {
   unruledTables,
 } from "./deletion-census";
 import { renderEnumeration } from "./emit-deletion-enumeration";
-import * as rateLimitConstants from "@/server/auth/rate-limit-constants";
 import { ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT } from "@/server/auth/rate-limit-constants";
-import * as uploadRateLimit from "@/server/storage/upload-rate-limit";
 
-const declaredKeyOf = (declared: unknown): string[] => {
-  if (typeof declared !== "object" || declared === null) return [];
-  if ("keyPrefix" in declared) return [String(declared.keyPrefix)];
-  if ("key" in declared) return [String(declared.key)];
-  return [];
+// A quoted or backticked text that starts with rl:, up to its closing mark or its first `$`.
+const RATE_LIMIT_KEY_TEXT = /["'`](rl:[^"'`$]*)/g;
+
+const nonTestSourceTexts = (): string[] => {
+  const sourceRoot = join(process.cwd(), "src");
+  const paths = readdirSync(sourceRoot, { recursive: true, encoding: "utf8" });
+  const sourcePaths = paths.filter((path) => /\.tsx?$/.test(path) && !path.includes(".test."));
+  return sourcePaths.map((path) => readFileSync(join(sourceRoot, path), "utf8"));
 };
 
-const rateLimitKeyPrefixes = (modules: readonly object[]): string[] => {
-  const exported = modules.flatMap((module) => Object.values(module));
-  const prefixes = exported.flatMap(declaredKeyOf);
+const rateLimitKeyPrefixes = (sourceTexts: readonly string[]): string[] => {
+  const prefixes = sourceTexts.flatMap((text) =>
+    Array.from(text.matchAll(RATE_LIMIT_KEY_TEXT), (match) => match[1]!),
+  );
   if (prefixes.length === 0) {
     throw new Error("No rate-limit key prefix was found, so nothing was compared");
   }
@@ -685,14 +689,14 @@ describe("the stores outside Postgres", () => {
     expect(entry.reason).toContain("or by an email domain (rl:org-email-domain-try:)");
   });
 
-  it("names every declared rate-limit key prefix in the Redis rate-limit entry", () => {
+  it("names every rate-limit key prefix written under src in the Redis rate-limit entry", () => {
     const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
     if (!entry) throw new Error("The Redis rate-limit entry is missing");
     const listed = entry.address.split(" · ");
 
-    const declared = rateLimitKeyPrefixes([rateLimitConstants, uploadRateLimit]);
+    const written = rateLimitKeyPrefixes(nonTestSourceTexts());
 
-    expect(declared.filter((prefix) => !listed.includes(prefix))).toEqual([]);
+    expect(written.filter((prefix) => !listed.includes(prefix))).toEqual([]);
   });
 
   it("refuses an empty list of rate-limit key prefixes", () => {
