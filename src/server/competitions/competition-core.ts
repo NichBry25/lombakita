@@ -24,7 +24,7 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 10_000;
 const MAX_LOCATION_CITY_LENGTH = 200;
 const MAX_GUIDEBOOK_URL_LENGTH = 2048;
-const SLUG_PATTERN = /^[a-z0-9-]+$/;
+export const SLUG_PATTERN = /^[a-z0-9-]+$/;
 
 export const COMPETITION_STATUS_VALUES: readonly CompetitionStatus[] = [
   "draft",

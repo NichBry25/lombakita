@@ -4,6 +4,7 @@ import { extractClientIp } from "@/server/auth/client-ip";
 import { PUBLIC_COMPETITION_READ_IP_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkClientIpBound, rateLimitedResponse } from "@/server/auth/rate-limit-response";
 import {
+  OPEN_SEARCH_TEXT_MAX_LENGTH,
   isInstitutionSlugShaped,
   readPublicListingFilters,
 } from "@/server/competitions/public-listing-query";
@@ -29,6 +30,18 @@ export async function GET(request: Request): Promise<Response> {
             code: "institution_slug_invalid",
             message:
               "Parameter institutionSlug hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
+          },
+        },
+        { status: 400 },
+      );
+    }
+
+    if (filters.q && filters.q.length > OPEN_SEARCH_TEXT_MAX_LENGTH) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "search_text_too_long",
+            message: `Parameter q maksimal ${OPEN_SEARCH_TEXT_MAX_LENGTH} karakter.`,
           },
         },
         { status: 400 },

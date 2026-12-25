@@ -4,10 +4,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { listPublicCompetitions } = vi.hoisted(() => ({ listPublicCompetitions: vi.fn() }));
 
+// Every function src/server/auth/session.ts exports that reads a session.
+const sessionReaders = vi.hoisted(() => ({
+  getCurrentSession: vi.fn(),
+  requireAuthenticatedSession: vi.fn(),
+  requireSessionRole: vi.fn(),
+}));
+
 vi.mock("@/server/competitions/competition-public-service", () => ({
   listPublicCompetitions,
   getPublicCompetitionDetail: vi.fn(),
 }));
+
+vi.mock("@/server/auth/session", () => sessionReaders);
 
 import { GET } from "@/app/api/open/v1/competitions/route";
 
@@ -54,14 +63,30 @@ describe("GET /api/open/v1/competitions", () => {
     expect(listPublicCompetitions).not.toHaveBeenCalled();
   });
 
-  it("a session cookie changes nothing", async () => {
-    const address = "http://localhost/api/open/v1/competitions";
+  it("a search text over 100 characters is refused before any read", async () => {
+    const searchFor = (letters: number) =>
+      GET(new Request(`http://localhost/api/open/v1/competitions?q=${"a".repeat(letters)}`));
 
-    const withoutCookie = await GET(new Request(address));
-    const withCookie = await GET(
-      new Request(address, { headers: { cookie: "next-auth.session-token=abc" } }),
-    );
+    const refused = await searchFor(101);
 
-    expect(await withCookie.json()).toEqual(await withoutCookie.json());
+    expect(refused.status).toBe(400);
+    const body = (await refused.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("search_text_too_long");
+    expect(listPublicCompetitions).not.toHaveBeenCalled();
+
+    const accepted = await searchFor(100);
+
+    expect(accepted.status).toBe(200);
+  });
+
+  it("the search reads no session", async () => {
+    const request = new Request("http://localhost/api/open/v1/competitions", {
+      headers: { cookie: "next-auth.session-token=abc" },
+    });
+
+    const response = await GET(request);
+
+    expect(response.status).toBe(200);
+    for (const reader of Object.values(sessionReaders)) expect(reader).not.toHaveBeenCalled();
   });
 });

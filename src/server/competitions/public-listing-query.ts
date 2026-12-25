@@ -1,9 +1,11 @@
+import { SLUG_PATTERN } from "@/server/competitions/competition-core";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 
-export const INSTITUTION_SLUG_PATTERN = /^[a-z0-9-]+$/;
+// Each word of the open search adds a condition to the query.
+export const OPEN_SEARCH_TEXT_MAX_LENGTH = 100;
 
 export function isInstitutionSlugShaped(value: string): boolean {
-  return INSTITUTION_SLUG_PATTERN.test(value);
+  return SLUG_PATTERN.test(value);
 }
 
 /**
