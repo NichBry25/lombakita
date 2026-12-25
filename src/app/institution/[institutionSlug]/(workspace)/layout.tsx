@@ -30,7 +30,7 @@ async function sectionsForViewerOf(rawSlug: string): Promise<InstitutionSection[
   if (!isAdmin) return null;
 
   const viewerIsOwner = await isInstitutionOwnerBySlug(viewerUserId, slug);
-  return institutionSectionsOf(slug, viewerIsOwner);
+  return institutionSectionsOf(slug, viewerIsOwner, "id");
 }
 
 export default async function InstitutionWorkspaceLayout({

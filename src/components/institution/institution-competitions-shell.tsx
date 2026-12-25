@@ -53,7 +53,7 @@ const statusToneOf = (competition: Competition, now: number): string => {
 const statusLabelOf = (competition: Competition, now: number): string => {
   if (competition.frozenAt) return COMPETITION_UNDER_REVIEW_LIST_LABEL;
   if (hasFinished(competition, now)) return "Selesai";
-  return getCompetitionStatusLabel(competition.status);
+  return getCompetitionStatusLabel(competition.status, "id");
 };
 
 const applyCompetitionFilter = (

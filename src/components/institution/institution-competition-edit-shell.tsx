@@ -1139,7 +1139,7 @@ export const InstitutionCompetitionEditShell = ({
     if (competition && competition.status !== "draft" && competition.status !== "published") {
       addToast({
         type: "error",
-        message: `Lomba berstatus ${getCompetitionStatusLabel(competition.status)} tidak dapat diubah.`,
+        message: `Lomba berstatus ${getCompetitionStatusLabel(competition.status, "id")} tidak dapat diubah.`,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1850,7 +1850,7 @@ export const InstitutionCompetitionEditShell = ({
       className="status-badge"
       data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
     >
-      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status)}
+      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status, "id")}
     </span>
   );
   const stepPartsNode =

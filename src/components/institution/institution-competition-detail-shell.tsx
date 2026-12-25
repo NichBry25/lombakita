@@ -615,7 +615,7 @@ export const InstitutionCompetitionDetailShell = ({
       className="status-badge"
       data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
     >
-      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status)}
+      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status, "id")}
     </span>
   );
 
