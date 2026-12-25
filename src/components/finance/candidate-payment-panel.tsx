@@ -19,7 +19,7 @@ import {
   COMPETITION_FREEZE_REFUSAL_COPY,
   PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
 } from "@/lib/competitions/competition-freeze-copy";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -74,6 +74,7 @@ const PAYMENT_PROOF_ERROR_COPY: SurfaceCopy = {
 
 const PAYMENT_PROOF_UPLOAD_URL_ERROR_COPY: SurfaceCopy = {
   ...PAYMENT_PROOF_ERROR_COPY,
+  manual_proof_file_size_invalid: RELOAD_THEN_UPLOAD_MESSAGE,
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
   manual_proof_object_key_invalid: `Format tidak didukung. Unggah bukti transfer dalam format ${PAYMENT_PROOF_FORMAT_HINT}.`,
 };

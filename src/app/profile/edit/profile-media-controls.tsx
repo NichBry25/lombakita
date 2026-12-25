@@ -9,6 +9,7 @@ import {
   IconButton,
   InfoHint,
   SideScrollRow,
+  Spinner,
   UploadProgressBar,
 } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -317,11 +318,13 @@ export function ResumeSection({
               className="pf-editor-check"
               checked={resume.isPublic}
               disabled={isBusy}
+              aria-busy={runningAction === "visibility" || undefined}
               onChange={(e) => onToggleVisibility(e.target.checked)}
             >
               Tampilkan resume di profil publik
             </CheckboxField>
             <InfoHint text={RESUME_PRIVACY_NOTE} label="Info tentang resume publik" />
+            {runningAction === "visibility" ? <Spinner size="sm" /> : null}
           </div>
         </>
       ) : (

@@ -205,3 +205,36 @@ describe("the progress of a resume upload", () => {
     await act(async () => upload.answer(200));
   });
 });
+
+describe("changing whether the resume is public", () => {
+  it("disables the box and shows a spinner beside it until the answer", async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    );
+    renderSection(STORED_RESUME);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Tampilkan resume di profil publik",
+    });
+    const row = box.closest(".pf-resume-check")!;
+    expect(row.querySelector(".spinner")).toBeNull();
+
+    fireEvent.click(box);
+
+    expect(box.disabled).toBe(true);
+    expect(box.getAttribute("aria-busy")).toBe("true");
+    expect(row.querySelector(".spinner")).not.toBeNull();
+
+    await act(async () => answer(new Response("{}")));
+
+    expect(box.disabled).toBe(false);
+    expect(box.getAttribute("aria-busy")).toBeNull();
+    expect(row.querySelector(".spinner")).toBeNull();
+  });
+});
