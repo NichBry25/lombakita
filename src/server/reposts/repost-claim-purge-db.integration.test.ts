@@ -249,7 +249,10 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused claim document
     await inRollback(async (tx) => {
       const claim = await seedClaim(tx);
       const folder = `repost-claims/${claim.claimantUserId}/${claim.claimId}/`;
-      const otherUser = storeOldDocument({ ...claim, claimantUserId: await seedUser(tx, "candidate") });
+      const otherUser = storeOldDocument({
+        ...claim,
+        claimantUserId: await seedUser(tx, "candidate"),
+      });
       const nested = storeFile(`${folder}a/b.pdf`, 8 * DAY_MS);
       const tailless = storeFile(folder, 8 * DAY_MS);
       const shallow = storeFile(`repost-claims/${claim.claimantUserId}/b.pdf`, 8 * DAY_MS);
@@ -265,10 +268,7 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused claim document
     await inRollback(async (tx) => {
       const claim = await seedClaim(tx);
       const atStart = storeFileAt(newDocumentKey(claim), PURGE_START);
-      const justBefore = storeFileAt(
-        newDocumentKey(claim),
-        new Date(PURGE_START.getTime() - 1),
-      );
+      const justBefore = storeFileAt(newDocumentKey(claim), new Date(PURGE_START.getTime() - 1));
 
       await processRetentionPurgeJob(job);
 
