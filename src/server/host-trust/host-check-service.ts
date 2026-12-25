@@ -48,6 +48,7 @@ import {
   runsInstitutionOfCompetition,
   WITHDRAWN_BY_HOST_CLOSE_REASON,
 } from "@/server/host-trust/host-check-drafts";
+import { isNeverOrganizationEmailDomain } from "@/server/host-trust/email-domain";
 import {
   trustHostInTransaction,
   wouldTrustHostAutomatically,
@@ -625,13 +626,16 @@ const runsWorkspaceWithTrustedOwner = async (db: Database, userId: string): Prom
   return false;
 };
 
+// A recorded address on a domain that never makes a trusted host does not count, so the card still
+// offers the field to confirm another one.
 const holdsConfirmedOrganizationEmail = async (db: Database, userId: string): Promise<boolean> => {
   const [organizationEmail] = await db
-    .select({ userId: hostOrganizationEmails.userId })
+    .select({ domain: hostOrganizationEmails.domain })
     .from(hostOrganizationEmails)
     .where(eq(hostOrganizationEmails.userId, userId))
     .limit(1);
-  return organizationEmail !== undefined;
+  if (!organizationEmail) return false;
+  return !isNeverOrganizationEmailDomain(organizationEmail.domain);
 };
 
 // An open check outranks a standing removal, because the host waits on that check either way. The
