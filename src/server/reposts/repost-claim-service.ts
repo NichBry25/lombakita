@@ -17,6 +17,7 @@ import {
   repostClaims,
 } from "@/server/db/schema";
 import { readUsableOrganizationEmailDomain } from "@/server/host-trust/host-trust-service";
+import { ATTACHABLE_CLAIM_DOCUMENT_MAX_AGE_MS } from "@/server/reposts/claim-document-age";
 import {
   anApprovedClaimExists,
   approveClaimInTransaction,
@@ -575,10 +576,21 @@ const assertKeyBelongsToClaim = (userId: string, claimId: string, fileKey: unkno
   return fileKey;
 };
 
+// A file with no storage time is one the daily purge keeps too.
+const assertDocumentWasStoredRecently = (storedAt: Date | null): void => {
+  if (!storedAt) return;
+  if (Date.now() - storedAt.getTime() <= ATTACHABLE_CLAIM_DOCUMENT_MAX_AGE_MS) return;
+  throw invalidRepostValue(
+    "fileKey",
+    "Dokumen ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
+  );
+};
+
 const assertObjectIsAnAllowedDocument = async (fileKey: string): Promise<void> => {
   if (!isR2Available()) throw storageUnavailableError();
   const object = await headObject(fileKey);
   if (object === null) throw invalidRepostValue("fileKey", "Dokumen belum selesai diunggah.");
+  assertDocumentWasStoredRecently(object.lastModified);
   if (object.sizeBytes > CLAIM_DOCUMENT_RULES.maxBytes) {
     throw invalidRepostValue("fileKey", "Ukuran dokumen melebihi 10 MB.");
   }
