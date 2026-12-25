@@ -4,7 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageProvider } from "@/components/language/language-context";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { COMPETITION_LABEL_WORDS } from "@/lib/language/words/competition-label-words";
 import { CompetitionCard, type CompetitionCardItem } from "./competition-card";
 
 const HOSTED_ITEM: CompetitionCardItem = {
@@ -194,5 +196,30 @@ describe("the fee on a hosted card", () => {
     });
 
     expect(html).toContain(`<p class="competition-fee">${formatRupiah(50000, "IDR")}</p>`);
+  });
+});
+
+describe("the card in English", () => {
+  const renderEnglish = (competition: CompetitionCardItem): string =>
+    renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <CompetitionCard competition={competition} />
+      </LanguageProvider>,
+    );
+
+  it("shows the mode, the topic, the phase and the fee", () => {
+    const html = renderEnglish({ ...HOSTED_ITEM, mode: "both", primaryTopic: "essay" });
+
+    const modeLabel = COMPETITION_LABEL_WORDS.en.mode.both;
+    expect(html).toContain(`<span class="status-badge">${modeLabel}</span>`);
+    expect(html).toContain('<span class="competition-cover-label">Essay</span>');
+    expect(html).toContain('data-status="open">Open · <time');
+    expect(html).toContain('<p class="competition-fee">Free</p>');
+  });
+
+  it("names three branches in the cover link", () => {
+    const html = renderEnglish({ ...REPOST_ITEM, categoryCount: 3 });
+
+    expect(html).toContain('aria-label="Open Lomba Desain Poster, Branches: 3"');
   });
 });

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   Icon,
@@ -13,6 +15,7 @@ import { useModal } from "@/components/ui/primitives";
 import { audienceFilterLevels } from "@/lib/competitions/audiences";
 import { TEAM_SIZE_HIGHEST, TEAM_SIZE_LOWEST } from "@/lib/competitions/team-range";
 import { isCompetitionTopic } from "@/lib/competitions/topics";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import type { CompetitionAudience } from "@/server/db/schema";
 import {
   AudienceChecklist,
@@ -120,6 +123,7 @@ type TopicChoiceProps = {
 
 function TopicChoice({ options, values, onToggle, takesOpeningFocus }: TopicChoiceProps) {
   const [query, setQuery] = useState("");
+  const words = useWords(COMPETITION_LIST_WORDS);
   const shownOptions = options.filter((option) => optionMatchesQuery(option, query));
 
   return (
@@ -127,8 +131,8 @@ function TopicChoice({ options, values, onToggle, takesOpeningFocus }: TopicChoi
       <input
         type="text"
         className="form-input"
-        placeholder="Cari topik…"
-        aria-label="Cari topik"
+        placeholder={words.topicSearchPlaceholder}
+        aria-label={words.topicSearchName}
         autoComplete="off"
         data-modal-focus={takesOpeningFocus ? "main" : undefined}
         value={query}
@@ -136,14 +140,14 @@ function TopicChoice({ options, values, onToggle, takesOpeningFocus }: TopicChoi
       />
       {shownOptions.length > 0 ? (
         <OptionMultiChoiceList
-          label="Topik"
+          label={words.topic}
           options={shownOptions}
           values={values}
           onToggle={onToggle}
         />
       ) : (
         <p className="filter-dropdown-empty" role="status">
-          Topik tidak ditemukan
+          {words.noTopicFound}
         </p>
       )}
     </div>
@@ -231,7 +235,9 @@ export function CompetitionFilterSheet({
   const { closeModal } = useModal();
   const [draft, setDraft] = useState(initial);
   const [openSection, setOpenSection] = useState<FilterSheetSection | null>(openAtSection);
-  const setFilters = listSetFilters(draft);
+  const language = useLanguage();
+  const words = useWords(COMPETITION_LIST_WORDS);
+  const setFilters = listSetFilters(draft, language);
 
   const toggleAudienceLevel = (level: CompetitionAudience, isTicked: boolean) => {
     const next = isTicked ? [...draft.audience, level] : draft.audience.filter((i) => i !== level);
@@ -259,7 +265,7 @@ export function CompetitionFilterSheet({
   const sectionProps = (id: FilterSheetSection, title: string) => ({
     id,
     title,
-    value: id === "sort" ? describeNonDefaultSort(draft.sort) : valueOfSection(id),
+    value: id === "sort" ? describeNonDefaultSort(draft.sort, language) : valueOfSection(id),
     isOpen: openSection === id,
     onToggle: toggleSection,
   });
@@ -267,20 +273,20 @@ export function CompetitionFilterSheet({
   return (
     <div className="filter-sheet">
       <header className="filter-sheet-header">
-        <h2 className="filter-sheet-title">Filter</h2>
+        <h2 className="filter-sheet-title">{words.filter}</h2>
         <div className="filter-sheet-header-actions">
           <IconButton
             variant="plain"
             icon="trash"
-            label="Hapus semua filter"
+            label={words.clearAllFiltersButton}
             onClick={clearEveryFilter}
           />
-          <IconButton variant="plain" icon="close" label="Tutup" onClick={closeModal} />
+          <IconButton variant="plain" icon="close" label={words.closeButton} onClick={closeModal} />
         </div>
       </header>
 
       <div className="filter-sheet-body">
-        <CollapsibleSection {...sectionProps("topic", "Topik")}>
+        <CollapsibleSection {...sectionProps("topic", words.topic)}>
           <TopicChoice
             options={topicOptions}
             values={draft.topic}
@@ -289,30 +295,30 @@ export function CompetitionFilterSheet({
           />
         </CollapsibleSection>
 
-        <CollapsibleSection {...sectionProps("team", "Ukuran tim")}>
+        <CollapsibleSection {...sectionProps("team", words.teamSize)}>
           <RangeSlider
             floor={TEAM_SIZE_LOWEST}
             ceiling={TEAM_SIZE_HIGHEST}
             value={draft.teamRange}
             onChange={(teamRange) => setDraft((current) => ({ ...current, teamRange }))}
-            label="Ukuran tim"
-            minHandleLabel="Ukuran tim minimum"
-            maxHandleLabel="Ukuran tim maksimum"
-            summary={describeTeamRange(draft.teamRange)}
-            describeValue={describeTeamSizeForSpeech}
+            label={words.teamSize}
+            minHandleLabel={words.minimumTeamSizeName}
+            maxHandleLabel={words.maximumTeamSizeName}
+            summary={describeTeamRange(draft.teamRange, language)}
+            describeValue={(size) => describeTeamSizeForSpeech(size, language)}
           />
         </CollapsibleSection>
 
-        <CollapsibleSection {...sectionProps("location", "Lokasi")}>
+        <CollapsibleSection {...sectionProps("location", words.location)}>
           <OptionChoiceList
-            label="Lokasi"
+            label={words.location}
             options={locationOptions}
             value={draft.location}
             onChange={(location) => setDraft({ ...draft, location })}
           />
         </CollapsibleSection>
 
-        <CollapsibleSection {...sectionProps("audience", "Untuk")}>
+        <CollapsibleSection {...sectionProps("audience", words.audience)}>
           <AudienceChecklist
             idPrefix="filter-sheet-audience"
             ticked={draft.audience}
@@ -320,25 +326,25 @@ export function CompetitionFilterSheet({
           />
         </CollapsibleSection>
 
-        <CollapsibleSection {...sectionProps("fee", "Biaya")}>
+        <CollapsibleSection {...sectionProps("fee", words.fee)}>
           <FeeFilterControls
             value={draft.feeRange}
             onChange={(feeRange) => setDraft((current) => ({ ...current, feeRange }))}
           />
         </CollapsibleSection>
 
-        <CollapsibleSection {...sectionProps("status", "Status")}>
+        <CollapsibleSection {...sectionProps("status", words.status)}>
           <OptionChoiceList
-            label="Status"
+            label={words.status}
             options={statusOptions}
             value={draft.status}
             onChange={(status) => setDraft({ ...draft, status })}
           />
         </CollapsibleSection>
 
-        <CollapsibleSection {...sectionProps("sort", "Urutkan")}>
+        <CollapsibleSection {...sectionProps("sort", words.sort)}>
           <OptionChoiceList
-            label="Urutkan"
+            label={words.sort}
             options={sortOptions}
             value={draft.sort}
             onChange={(sort) => setDraft({ ...draft, sort })}
@@ -349,7 +355,7 @@ export function CompetitionFilterSheet({
 
       <footer className="filter-sheet-footer">
         <Button variant="primary" size="lg" fullWidth onClick={() => onApply(draft)}>
-          Terapkan
+          {words.applyButton}
         </Button>
       </footer>
     </div>

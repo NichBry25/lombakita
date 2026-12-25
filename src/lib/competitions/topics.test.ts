@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { competitionTopicEnum } from "@/server/db/schema";
 
-import { COMPETITION_TOPIC_LABELS, COMPETITION_TOPIC_VALUES } from "./topics";
+import {
+  COMPETITION_TOPIC_LABELS,
+  COMPETITION_TOPIC_VALUES,
+  competitionTopicOptionsIn,
+  getCompetitionTopicLabel,
+} from "./topics";
 
 const TOPIC_COLUMN: ReadonlyArray<readonly [string, string]> = [
   ["hackathon", "Hackathon"],
@@ -49,5 +54,19 @@ describe("competition topics", () => {
     }
 
     expect(competitionTopicEnum.enumValues).toEqual([...COMPETITION_TOPIC_VALUES]);
+  });
+});
+
+describe("labels by language", () => {
+  it("gives the Indonesian label without a language and the English one with en", () => {
+    expect(getCompetitionTopicLabel("essay")).toBe("Esai");
+    expect(getCompetitionTopicLabel("essay", "en")).toBe("Essay");
+  });
+
+  it("offers the same values in the same order in both languages", () => {
+    const indonesianValues = competitionTopicOptionsIn("id").map((option) => option.value);
+    const englishValues = competitionTopicOptionsIn("en").map((option) => option.value);
+
+    expect(englishValues).toEqual(indonesianValues);
   });
 });

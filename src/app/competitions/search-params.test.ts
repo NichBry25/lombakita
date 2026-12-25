@@ -29,6 +29,8 @@ import {
   teamRangeToParams,
 } from "./search-params";
 
+import { formatRupiah } from "@/lib/finance/payment-display";
+
 // formatRupiah separates "Rp" from the digits with a no-break space.
 const rupiah = (digits: string): string => `Rp ${digits}`;
 
@@ -141,17 +143,17 @@ describe("the team size range in the address", () => {
   });
 
   it("says Individu in place of 1 at the start of a range", () => {
-    expect(describeTeamRange({ min: 1, max: 1 })).toBe("Individu");
-    expect(describeTeamRange({ min: 1, max: 5 })).toBe("Individu sampai 5");
-    expect(describeTeamRange({ min: 1, max: 10 })).toBe("Individu sampai 10+");
-    expect(describeTeamRange({ min: 2, max: 4 })).toBe("2 sampai 4");
-    expect(describeTeamRange({ min: 2, max: 5 })).toBe("2 sampai 5");
+    expect(describeTeamRange({ min: 1, max: 1 }, "id")).toBe("Individu");
+    expect(describeTeamRange({ min: 1, max: 5 }, "id")).toBe("Individu sampai 5");
+    expect(describeTeamRange({ min: 1, max: 10 }, "id")).toBe("Individu sampai 10+");
+    expect(describeTeamRange({ min: 2, max: 4 }, "id")).toBe("2 sampai 4");
+    expect(describeTeamRange({ min: 2, max: 5 }, "id")).toBe("2 sampai 5");
   });
 
   it("says Individu for a handle on 1 and keeps the other numbers for speech", () => {
-    expect(describeTeamSizeForSpeech(1)).toBe("Individu");
-    expect(describeTeamSizeForSpeech(2)).toBe("2");
-    expect(describeTeamSizeForSpeech(10)).toBe("10 atau lebih");
+    expect(describeTeamSizeForSpeech(1, "id")).toBe("Individu");
+    expect(describeTeamSizeForSpeech(2, "id")).toBe("2");
+    expect(describeTeamSizeForSpeech(10, "id")).toBe("10 atau lebih");
   });
 
   it("is carried through a search and into a link", () => {
@@ -198,15 +200,15 @@ describe("the fee range in the address", () => {
 
 describe("the words of the fee range", () => {
   it("says Gratis at 0, Rp 250.000+ at the top of the track and formatRupiah between", () => {
-    expect(describeFeeAmount(0)).toBe("Gratis");
-    expect(describeFeeAmount(25_000)).toBe(rupiah("25.000"));
-    expect(describeFeeAmount(250_000)).toBe(`${rupiah("250.000")}+`);
+    expect(describeFeeAmount(0, "id")).toBe("Gratis");
+    expect(describeFeeAmount(25_000, "id")).toBe(rupiah("25.000"));
+    expect(describeFeeAmount(250_000, "id")).toBe(`${rupiah("250.000")}+`);
   });
 
   it("says Gratis for a handle on 0 and atau lebih at the top of the track for speech", () => {
-    expect(describeFeeForSpeech(0)).toBe("Gratis");
-    expect(describeFeeForSpeech(25_000)).toBe(rupiah("25.000"));
-    expect(describeFeeForSpeech(250_000)).toBe(`${rupiah("250.000")} atau lebih`);
+    expect(describeFeeForSpeech(0, "id")).toBe("Gratis");
+    expect(describeFeeForSpeech(25_000, "id")).toBe(rupiah("25.000"));
+    expect(describeFeeForSpeech(250_000, "id")).toBe(`${rupiah("250.000")} atau lebih`);
   });
 
   it.each([
@@ -216,7 +218,7 @@ describe("the words of the fee range", () => {
     [{ min: 25_000, max: 100_000 }, `${rupiah("25.000")} sampai ${rupiah("100.000")}`],
     [{ min: 50_000, max: 250_000 }, `${rupiah("50.000")} sampai ${rupiah("250.000")}+`],
   ])("words %j as %s", (range, words) => {
-    expect(describeFeeRange(range)).toBe(words);
+    expect(describeFeeRange(range, "id")).toBe(words);
   });
 });
 
@@ -353,5 +355,29 @@ describe("the rows of a page in the address", () => {
     expect(competitionsHref(params, { status: "open", page: undefined })).toBe(
       "/competitions?q=robot&status=open&baris=5",
     );
+  });
+});
+
+describe("ranges in English", () => {
+  it("words a team range", () => {
+    expect(describeTeamRange({ min: 1, max: 1 }, "en")).toBe("Individual");
+    expect(describeTeamRange({ min: 2, max: 4 }, "en")).toBe("2 to 4");
+  });
+
+  it("says or more for a team handle at the end of the track", () => {
+    expect(describeTeamSizeForSpeech(10, "en")).toBe("10 or more");
+  });
+
+  it("words a fee range", () => {
+    const upperFee = formatRupiah(100_000, "IDR", "en");
+
+    expect(describeFeeRange({ min: 0, max: 0 }, "en")).toBe("Free");
+    expect(describeFeeRange({ min: 0, max: 100_000 }, "en")).toBe(`Free to ${upperFee}`);
+  });
+
+  it("says or more for a fee handle at the end of the track", () => {
+    const topFee = formatRupiah(250_000, "IDR", "en");
+
+    expect(describeFeeForSpeech(250_000, "en")).toBe(`${topFee} or more`);
   });
 });

@@ -1,5 +1,8 @@
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-words";
 
 export type CompetitionCardFeeFacts =
   | {
@@ -16,23 +19,35 @@ export type CompetitionCardFeeFacts =
 // detail page.
 const RUPIAH = "IDR";
 
-const FREE_TEXT = "Gratis";
+const cabangPriceText = (amount: number, language: AppLanguage): string =>
+  amount === 0
+    ? wordsIn(COMPETITION_CARD_WORDS, language).free
+    : formatRupiah(amount, RUPIAH, language);
 
-const cabangPriceText = (amount: number): string =>
-  amount === 0 ? FREE_TEXT : formatRupiah(amount, RUPIAH);
-
-const cabangFeeText = (facts: Extract<CompetitionCardFeeFacts, { kind: "cabang" }>): string => {
-  if (facts.lowestPriceToday === null) return "Biaya tidak disebut";
-  const priceText = cabangPriceText(facts.lowestPriceToday);
+const cabangFeeText = (
+  facts: Extract<CompetitionCardFeeFacts, { kind: "cabang" }>,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(COMPETITION_CARD_WORDS, language);
+  if (facts.lowestPriceToday === null) return words.feeNotStated;
+  const priceText = cabangPriceText(facts.lowestPriceToday, language);
   if (facts.everyCabangStatesPrice && facts.statedPricesAllEqual) return priceText;
-  return `Mulai ${priceText}`;
+  return words.lowestPrice(priceText);
 };
 
-const hostedFeeText = (facts: Extract<CompetitionCardFeeFacts, { kind: "hosted" }>): string => {
-  if (facts.amount === null || !isPaidCompetition(facts.amount)) return FREE_TEXT;
-  return formatRupiah(facts.amount, facts.currency ?? RUPIAH);
+const hostedFeeText = (
+  facts: Extract<CompetitionCardFeeFacts, { kind: "hosted" }>,
+  language: AppLanguage,
+): string => {
+  if (facts.amount === null || !isPaidCompetition(facts.amount)) {
+    return wordsIn(COMPETITION_CARD_WORDS, language).free;
+  }
+  return formatRupiah(facts.amount, facts.currency ?? RUPIAH, language);
 };
 
 /** The fee line of a listing card. */
-export const competitionCardFeeText = (facts: CompetitionCardFeeFacts): string =>
-  facts.kind === "cabang" ? cabangFeeText(facts) : hostedFeeText(facts);
+export const competitionCardFeeText = (
+  facts: CompetitionCardFeeFacts,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string =>
+  facts.kind === "cabang" ? cabangFeeText(facts, language) : hostedFeeText(facts, language);

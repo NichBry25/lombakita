@@ -2,7 +2,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const { mockListPublicCompetitions, mockRedirect } = vi.hoisted(() => ({
   mockListPublicCompetitions: vi.fn(),
@@ -188,5 +190,45 @@ describe("the competition list page", () => {
       const clearLink = anchors.find((anchor) => anchor.includes("Bersihkan filter"));
       expect(clearLink).toContain('href="/competitions"');
     });
+  });
+});
+
+describe("the competition list in English", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const renderEnglishPage = async (total: number): Promise<string> => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mockListPublicCompetitions.mockResolvedValue({
+      data: total === 0 ? [] : [competitionItemOf()],
+      meta: { total, page: 1, limit: 20, totalPages: total === 0 ? 0 : 1 },
+    });
+    const page = await PublicCompetitionsPage({ searchParams: Promise.resolve({}) });
+    return renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>{page}</UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+  };
+
+  it("shows the heading and the count of 3 results", async () => {
+    const html = await renderEnglishPage(3);
+
+    expect(html).toContain('<h1 class="display-title">Competitions</h1>');
+    expect(html).toContain('<span role="status">3 competitions found</span>');
+  });
+
+  it("counts 1 result in the singular", async () => {
+    const html = await renderEnglishPage(1);
+
+    expect(html).toContain('<span role="status">1 competition found</span>');
+  });
+
+  it("says nothing matches and offers to clear the filters", async () => {
+    const html = await renderEnglishPage(0);
+
+    const anchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    const linkTexts = anchors.map((anchor) => anchor.replace(/<[^>]+>/g, ""));
+    expect(html).toContain(">No matching results yet<");
+    expect(linkTexts).toContain("Clear filters");
   });
 });
