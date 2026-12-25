@@ -50,6 +50,13 @@ export const RESERVED_WORDS: readonly string[] = [
   "kebijakan-privasi",
   "tentang",
   "panduan",
+  "inbox",
+  "finance",
+  "suspended",
+  "dev",
+  // Language prefixes of public addresses.
+  "en",
+  "id",
   // Static create-action segments under /institution/ that must never be claimed as an institution
   // slug, or the static route would shadow /institution/<slug> and make that institution
   // unreachable. Personal institutions share the flat /institution/<slug> namespace,

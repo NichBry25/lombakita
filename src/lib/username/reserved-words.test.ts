@@ -49,6 +49,10 @@ describe("RESERVED_WORDS", () => {
     );
   });
 
+  it.each(["en", "id", "inbox", "finance", "suspended", "dev"])("reserves %s", (word) => {
+    expect(RESERVED_WORDS).toContain(word);
+  });
+
   it("is entirely lowercase", () => {
     for (const word of RESERVED_WORDS) {
       expect(word).toBe(word.toLowerCase());

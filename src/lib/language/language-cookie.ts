@@ -3,7 +3,20 @@ import { APP_LANGUAGES, DEFAULT_APP_LANGUAGE, type AppLanguage } from "./app-lan
 export const LANGUAGE_COOKIE_NAME = "lombakita-language";
 export const LANGUAGE_COOKIE_MAX_AGE_SECONDS = 31536000;
 
+// The whole cookie, as the browser is given it by the switch and by the proxy.
+export function languageCookieTextOf(language: AppLanguage): string {
+  return [
+    `${LANGUAGE_COOKIE_NAME}=${language}`,
+    "path=/",
+    `max-age=${LANGUAGE_COOKIE_MAX_AGE_SECONDS}`,
+    "SameSite=Lax",
+  ].join("; ");
+}
+
+export function knownAppLanguageOf(value: string | null | undefined): AppLanguage | undefined {
+  return APP_LANGUAGES.find((appLanguage) => appLanguage === value);
+}
+
 export function appLanguageOf(value: string | undefined): AppLanguage {
-  const knownLanguage = APP_LANGUAGES.find((appLanguage) => appLanguage === value);
-  return knownLanguage ?? DEFAULT_APP_LANGUAGE;
+  return knownAppLanguageOf(value) ?? DEFAULT_APP_LANGUAGE;
 }

@@ -1,17 +1,16 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const cookieStore = vi.hoisted(() => ({ get: vi.fn() }));
-const environment = vi.hoisted(() => ({ appEnv: "preview" }));
 
 // The setup file answers Indonesian for every test. These tests read the cookie for real.
 vi.unmock("@/server/language/request-language");
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => cookieStore),
+  headers: vi.fn(async () => new Headers()),
 }));
-vi.mock("@/config/env.server", () => ({ serverEnv: environment }));
 vi.mock("next/font/google", () => ({
   DM_Sans: () => ({ variable: "dm-sans" }),
   Young_Serif: () => ({ variable: "young-serif" }),
@@ -48,9 +47,13 @@ async function renderRootLayout(): Promise<string> {
   return renderToStaticMarkup(page);
 }
 
+beforeEach(() => {
+  vi.stubEnv("APP_ENV", "preview");
+});
+
 afterEach(() => {
   cookieStore.get.mockReset();
-  environment.appEnv = "preview";
+  vi.unstubAllEnvs();
 });
 
 describe("the root layout", () => {
@@ -71,7 +74,7 @@ describe("the root layout", () => {
   });
 
   it("draws no language switch in production", async () => {
-    environment.appEnv = "production";
+    vi.stubEnv("APP_ENV", "production");
 
     const html = await renderRootLayout();
 
@@ -79,7 +82,7 @@ describe("the root layout", () => {
   });
 
   it("draws the language switch on a preview", async () => {
-    environment.appEnv = "preview";
+    vi.stubEnv("APP_ENV", "preview");
 
     const html = await renderRootLayout();
 

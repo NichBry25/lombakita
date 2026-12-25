@@ -15,6 +15,7 @@ import { HeaderPhoneSheet } from "@/components/navigation/header-phone-sheet";
 import { PHONE_SHEET_TOGGLE_ID, usePhoneSheet } from "@/components/navigation/use-phone-sheet";
 import { LanguageSwitch } from "@/components/language/language-switch";
 import { useWords } from "@/components/language/use-words";
+import { toPlainAddress } from "@/lib/language/english-address";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const HEADER_SCROLL_THRESHOLD_PX = 8;
@@ -22,7 +23,7 @@ const HEADER_SCROLL_THRESHOLD_PX = 8;
 type ThemeName = "light" | "dark";
 
 function isOnCompetitionPages(pathname: string) {
-  return pathname.startsWith("/competitions");
+  return toPlainAddress(pathname).startsWith("/competitions");
 }
 
 function resolveInitialTheme(): ThemeName {

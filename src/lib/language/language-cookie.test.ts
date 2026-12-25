@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { appLanguageOf } from "./language-cookie";
+import { appLanguageOf, knownAppLanguageOf, languageCookieTextOf } from "./language-cookie";
+
+describe("languageCookieTextOf", () => {
+  it("writes the whole cookie", () => {
+    expect(languageCookieTextOf("en")).toBe(
+      "lombakita-language=en; path=/; max-age=31536000; SameSite=Lax",
+    );
+  });
+});
+
+describe("knownAppLanguageOf", () => {
+  it("keeps id and en", () => {
+    expect(knownAppLanguageOf("id")).toBe("id");
+    expect(knownAppLanguageOf("en")).toBe("en");
+  });
+
+  it("answers nothing for a missing or unknown value", () => {
+    expect(knownAppLanguageOf("fr")).toBeUndefined();
+    expect(knownAppLanguageOf("")).toBeUndefined();
+    expect(knownAppLanguageOf(null)).toBeUndefined();
+    expect(knownAppLanguageOf(undefined)).toBeUndefined();
+  });
+});
 
 describe("appLanguageOf", () => {
   it("keeps id and en", () => {

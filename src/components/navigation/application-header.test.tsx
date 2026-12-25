@@ -347,6 +347,15 @@ describe("ApplicationHeader signed in", () => {
     const links = screen.getAllByRole("link", { name: "Jelajahi" });
     expect(links.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
   });
+
+  it("marks Jelajahi current under /en/competitions", () => {
+    navigation.pathname = "/en/competitions";
+
+    render(<ApplicationHeader />);
+
+    const links = screen.getAllByRole("link", { name: "Jelajahi" });
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual(["page", "page"]);
+  });
 });
 
 describe("ApplicationHeader phone sheet", () => {
