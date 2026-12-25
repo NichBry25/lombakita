@@ -1479,7 +1479,9 @@ describe("an address with no live competition", () => {
 
 const renderEnglishPage = async (
   session: unknown,
-  listCompetitions = async (_query: { institutionSlug?: string }) => ({ data: [RAIL_ITEM] }),
+  listCompetitions: (query: {
+    institutionSlug?: string;
+  }) => Promise<{ data: unknown[] }> = async () => ({ data: [RAIL_ITEM] }),
 ): Promise<string> => {
   vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
   mocks.session.mockResolvedValueOnce(session);
