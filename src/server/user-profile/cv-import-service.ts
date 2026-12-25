@@ -264,6 +264,7 @@ const certificationsToWrite = (
   const notYetWrittenAgain = [...deleted];
   const takeDeleted = (certification: CertificationInput): boolean =>
     takeFirstMatch(notYetWrittenAgain, (gone) => hasSameNameIssuerAndDate(gone, certification));
+  // An added entry uses up its deleted one, so that no second entry is written for it.
   added.forEach(takeDeleted);
 
   return fromCv.filter((certification) => {
