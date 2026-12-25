@@ -525,9 +525,9 @@ const emptyDynamicBlocks = (): Uint8Array => {
     writeCode("0");
   }
 
-  const bytes = new Uint8Array(bits.length / 8);
-  bits.forEach((bit, index) => (bytes[index >> 3] |= bit << (index & 7)));
-  return bytes;
+  return Uint8Array.from({ length: bits.length / 8 }, (_, byte) =>
+    bits.slice(byte * 8, byte * 8 + 8).reduce((value, bit, place) => value | (bit << place), 0),
+  );
 };
 
 // The last block of a DEFLATE stream, holding `content` as it is.
