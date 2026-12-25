@@ -80,9 +80,13 @@ describe.each([
   });
 
   it("signs the size into the address", async () => {
-    const response = await ask(1024);
+    const sentBytes = 1024;
+    const response = await ask(sentBytes);
     const { uploadUrl } = await response.json();
 
     expect(readSignedHeaders(uploadUrl)).toContain("content-length");
+    const [, , , signedBytes] = vi.mocked(generatePresignedPutUrl).mock.calls[0]!;
+    expect(signedBytes).toBe(sentBytes);
+    expect(sentBytes).not.toBe(maxBytes);
   });
 });
