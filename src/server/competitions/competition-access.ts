@@ -288,6 +288,22 @@ export const assertUnpublishNotByRemovedHost = async (
   );
 };
 
+// A participation decision either cancels every entry or fixes that the competition goes ahead, so a
+// person whose host trust staff removed takes none. Other members of the workspace are not bound.
+// Throws CompetitionError 403 competition_participation_decision_blocked_trust_removed.
+export const assertParticipationDecisionNotByRemovedHost = async (
+  actorUserId: string,
+  db: Database = getDb(),
+): Promise<void> => {
+  const trustRemoved = await isHostTrustRemoved(actorUserId, db);
+  if (!trustRemoved) return;
+  throw new CompetitionError(
+    "competition_participation_decision_blocked_trust_removed",
+    403,
+    "A host whose trust staff removed cannot decide whether a competition goes ahead",
+  );
+};
+
 const competitionHasContactPerson = async (
   competitionId: string,
   db: Database,

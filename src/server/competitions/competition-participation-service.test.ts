@@ -18,7 +18,12 @@ vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
   );
-  return { ...actual, assertCompetitionAccess };
+  // The trust read would take the next queued select of the fake database.
+  return {
+    ...actual,
+    assertCompetitionAccess,
+    assertParticipationDecisionNotByRemovedHost: vi.fn(),
+  };
 });
 
 vi.mock("@/server/async/enqueue", () => ({

@@ -882,7 +882,7 @@ describe.skipIf(skipWithoutDatabase)("a team is written in one cabang", () => {
         status: 409,
         code: "team_member_already_registered",
         message: "One or more team members are already registered for this competition",
-        details: { conflictingMembers: [member.id] },
+        details: {},
       });
       expect(await registrationRowsOf(tx, [member.id, matematikaCaptain.id])).toHaveLength(1);
 

@@ -7,6 +7,7 @@ import { LEGAL_DOCUMENT } from "@/config/company";
 import { logger } from "@/lib/logger";
 import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
+import { pgErrorCode } from "@/server/db/pg-error-code";
 import {
   competitionRegistrations,
   competitions,
@@ -71,19 +72,6 @@ import {
   REMOVED_BY_HOST_REGISTRATION_MESSAGE,
   REMOVED_INVITEE_MESSAGE,
 } from "@/server/participants/participant-removal-core";
-
-// Postgres error code extraction. drizzle-orm wraps the underlying postgres error in a
-// DrizzleQueryError whose `.cause` carries the pg error fields, so reading `.code` directly off
-// the thrown object yields undefined. Read both shapes — direct (from non-Drizzle paths, e.g.
-// service-test mocks) and wrapped (production).
-const pgErrorCode = (error: unknown): string | undefined => {
-  if (typeof error !== "object" || error === null) return undefined;
-  const direct = (error as { code?: unknown }).code;
-  if (typeof direct === "string") return direct;
-  const cause = (error as { cause?: { code?: unknown } }).cause;
-  if (cause && typeof cause === "object" && typeof cause.code === "string") return cause.code;
-  return undefined;
-};
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type DbOrTx = Database | TransactionClient;

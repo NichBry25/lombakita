@@ -112,6 +112,8 @@ type CompetitionErrorCode =
   | "competition_public_edit_blocked_trust_removed"
   // Staff removed the actor's host trust, so the actor does not withdraw a live competition.
   | "competition_unpublish_blocked_trust_removed"
+  // Staff removed the actor's host trust, so the actor takes no participation decision.
+  | "competition_participation_decision_blocked_trust_removed"
   // The organiser must be shown, and confirm, what the platform charges before a price goes live.
   // The confirmation is recorded; this refusal is what makes it unskippable.
   | "competition_fee_disclosure_required"
