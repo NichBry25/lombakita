@@ -43,6 +43,7 @@ export type OpenCompetitionPrice = {
 
 export type OpenCabangPrice = {
   state: OpenPriceState;
+  // Null means it is not stated whether the amount is per person or per team.
   basis: "per_person" | "per_team" | null;
   amountToday: number | null;
   currency: "IDR";
