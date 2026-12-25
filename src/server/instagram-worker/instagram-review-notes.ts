@@ -12,9 +12,13 @@ export const AUDIENCE_NOT_STATED_NOTE = "Perlu dicek: audiens tidak disebut";
 export const SOURCE_POST_LINK_NOTE =
   "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
 
+export const imagesLeftOutNote = (count: number): string =>
+  `Perlu dicek: ${count} gambar berbingkai atau bertanda akun promosi tidak dipakai`;
+
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
   checks: ReadingCheck[],
+  leftOutImageCount: number,
 ): WorkerReviewNotes => {
   const cabang = proposal.categories ?? [];
   const notes: string[] = [];
@@ -23,6 +27,9 @@ export const buildWorkerReviewNotes = (
   }
   if (cabang.some((category) => category.audience.length === 0)) {
     notes.push(AUDIENCE_NOT_STATED_NOTE);
+  }
+  if (leftOutImageCount > 0) {
+    notes.push(imagesLeftOutNote(leftOutImageCount));
   }
   notes.push(SOURCE_POST_LINK_NOTE);
   return { checks, notes };

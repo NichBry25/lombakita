@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
   skipReasonOf,
+  withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
@@ -180,6 +181,40 @@ describe("withPosterValuesAsDefault", () => {
     expect(withPosterValuesAsDefault(accepted).registrationUrl).toBe(
       "https://lomba.example/poster",
     );
+  });
+});
+
+describe("withPostDayAsRegistrationStart", () => {
+  const openNow = { reading_checks: ["open_now | registration_open | Cabang Uji |"] };
+  const postedAt = new Date("2026-12-02T03:00:00Z");
+
+  it("reads open now as the day of the post, never past the latest close", () => {
+    const openProposals = [
+      proposalOf([cabang(closing("2026-12-20"))]),
+      proposalOf([cabang(closing("2026-12-02"))]),
+      proposalOf([cabang({ registrationEnd: null })]),
+    ];
+    for (const proposal of openProposals) {
+      const reading = readingOf(proposal);
+      const before = structuredClone(reading);
+
+      const result = withPostDayAsRegistrationStart(reading, openNow, postedAt);
+
+      expect(result.proposal.registrationStartDate).toBe("2026-12-02");
+      expect(reading).toEqual(before);
+    }
+
+    const open = proposalOf([cabang()]);
+    const differingStart = checkOf({ field: "registration_open", reason: "sources_differ" });
+    const unchangedCases = [
+      { reading: readingOf(proposalOf([cabang(closing("2026-12-01"))])), answer: openNow },
+      { reading: readingOf({ ...open, registrationStartDate: "2026-11-10" }), answer: openNow },
+      { reading: readingOf(open, [differingStart]), answer: openNow },
+      { reading: readingOf(open), answer: { reading_checks: [] } },
+    ];
+    for (const { reading, answer } of unchangedCases) {
+      expect(withPostDayAsRegistrationStart(reading, answer, postedAt)).toBe(reading);
+    }
   });
 });
 

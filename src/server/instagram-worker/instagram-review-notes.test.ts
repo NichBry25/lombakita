@@ -48,7 +48,7 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang({ registrationEnd: null, audience: [] })],
     };
 
-    const built = buildWorkerReviewNotes(proposal, [DIFFERING_CHECK]);
+    const built = buildWorkerReviewNotes(proposal, [DIFFERING_CHECK], 0);
 
     expect(built.checks).toEqual([DIFFERING_CHECK]);
     expect(built.notes).toEqual([
@@ -64,9 +64,22 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang()],
     };
 
-    const built = buildWorkerReviewNotes(proposal, []);
+    const built = buildWorkerReviewNotes(proposal, [], 0);
 
     expect(built.notes).toEqual([SOURCE_POST_LINK_NOTE]);
+  });
+
+  it("adds the note about images left out before the source note", () => {
+    const proposal: RepostInput = {
+      title: "Olimpiade Sains Contoh",
+      categories: [cabang()],
+    };
+
+    expect(buildWorkerReviewNotes(proposal, [], 2).notes).toEqual([
+      "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
+      SOURCE_POST_LINK_NOTE,
+    ]);
+    expect(buildWorkerReviewNotes(proposal, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 
   it("adds no note for a description that names a promo account", () => {
@@ -85,8 +98,8 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang({ description: "Terbuka untuk umum" })],
     };
 
-    expect(buildWorkerReviewNotes(inLomba, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(inCabang, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(clean, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(inLomba, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(inCabang, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(clean, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 });

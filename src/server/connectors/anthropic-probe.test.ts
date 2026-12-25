@@ -124,8 +124,8 @@ describe("probeAnthropic", () => {
     ).format;
     const workerChecksDescription = workerFormat.schema.properties.reading_checks.description;
     expect(workerFormat.type).toBe("json_schema");
-    expect(workerChecksDescription).toContain("in one of five forms");
-    expect(workerChecksDescription).toContain("watermark | | | poster: @account");
+    expect(workerChecksDescription).toContain("in one of six forms");
+    expect(workerChecksDescription).toContain("watermark | | | image N");
     expect(workerFormat.schema).toEqual(
       readingSchemaWithChecksDescription(workerChecksDescription),
     );
