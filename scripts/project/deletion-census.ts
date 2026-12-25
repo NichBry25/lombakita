@@ -2141,8 +2141,9 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "hours. It is set by a second command after the first count. Where that command is lost, the " +
       "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +
       "sets it for rl:login-fail:, and for every other key only a count above its limit does. A " +
-      "successful sign-in deletes the rl:login-fail: key of that IP and email, a password reset " +
-      "deletes it only for the IP the reset is completed from, and a successful password change " +
+      "successful password sign-in deletes the rl:login-fail: key of that IP and email, a " +
+      "password reset deletes it only for the IP the reset is completed from, and a successful " +
+      "password change " +
       "deletes rl:password-change-fail:. An account deletion deletes none of these keys",
   },
   {
