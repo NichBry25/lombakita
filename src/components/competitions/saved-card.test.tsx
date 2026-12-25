@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageProvider } from "@/components/language/language-context";
 import { formatWib } from "@/lib/dates/date-format";
 import type { SavedCompetitionItem } from "@/server/saved-competitions/saved-competition-service";
 
@@ -39,7 +40,7 @@ const itemOf = (overrides: Partial<SavedCompetitionItem>): SavedCompetitionItem 
 const renderCard = (item: SavedCompetitionItem, logoUrl: string | null = null): string =>
   renderToStaticMarkup(
     <ul>
-      <SavedCard item={item} logoUrl={logoUrl} now={NOW} />
+      <SavedCard item={item} logoUrl={logoUrl} now={NOW} language="id" />
     </ul>,
   );
 
@@ -84,5 +85,48 @@ describe("the saved card", () => {
     expect(html).not.toContain("<a ");
     expect(html).toContain("Tidak tersedia");
     expect(html).toContain("ui-card saved-card");
+  });
+});
+
+describe("the saved card in each language", () => {
+  const renderInEnglish = (item: SavedCompetitionItem): string =>
+    renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <ul>
+          <SavedCard item={item} logoUrl={null} now={NOW} language="en" />
+        </ul>
+      </LanguageProvider>,
+    );
+
+  it("says Closes before the close date and links the English address", () => {
+    const closesAt = new Date(NOW.getTime() + 3 * DAY_MS);
+
+    const html = renderInEnglish(itemOf({ registrationEndAt: closesAt }));
+
+    expect(html).toContain('href="/en/competitions/acme/lomba-uji"');
+    expect(html).toContain(
+      `Closes <time dateTime="${closesAt.toISOString()}">${formatWib(closesAt, "shortDate", "en")}</time>`,
+    );
+    expect(html).toContain(">3 days left<");
+  });
+
+  it("says Closed after the close date", () => {
+    const html = renderInEnglish(itemOf({ registrationEndAt: new Date(NOW.getTime() - DAY_MS) }));
+
+    expect(html).toContain("Closed <time");
+    expect(html).toContain("Registration closed");
+    expect(html).not.toContain("Closes");
+  });
+
+  it("names a missing close date and an unavailable competition", () => {
+    expect(renderInEnglish(itemOf({ registrationEndAt: null }))).toContain("No active deadline");
+    expect(renderInEnglish(itemOf({ savedStatus: "unavailable" }))).toContain("Not available");
+  });
+
+  it("keeps the plain address in Indonesian", () => {
+    const html = renderCard(itemOf({}));
+
+    expect(html).toContain('href="/competitions/acme/lomba-uji"');
+    expect(html).not.toContain("/en/");
   });
 });

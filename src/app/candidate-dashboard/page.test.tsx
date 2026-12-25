@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { formatWib } from "@/lib/dates/date-format";
 
@@ -80,6 +80,8 @@ vi.mock("@/server/user-profile/profile-service", () => ({
 }));
 
 import CandidateDashboardPage from "@/app/candidate-dashboard/page";
+import { LanguageProvider } from "@/components/language/language-context";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // ─── shared fixtures ────────────────────────────────────────────────────────
 
@@ -665,5 +667,94 @@ describe("the next date of a registration", () => {
 
     expect(table).toContain("Pendaftaran ditutup");
     expect(table).toContain(formatWib(cabangClose, "shortDate"));
+  });
+});
+
+describe("the dashboard page in English", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const NOW = new Date("2026-12-08T03:00:00.000Z");
+  const tomorrow = new Date(NOW.getTime() + DAY_MS);
+  const farAhead = new Date(NOW.getTime() + 100 * DAY_MS);
+  const registration = {
+    ...confirmedIndReg,
+    registrationEndAt: tomorrow,
+    eventStartAt: farAhead,
+    eventEndAt: farAhead,
+    submissionClosesAt: farAhead,
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  const renderInEnglish = async (
+    individual: unknown[],
+    team: unknown[] = [],
+    saved: unknown = emptySaved,
+  ) => {
+    setupValidCandidate();
+    mockListIndividual.mockResolvedValue(individual);
+    mockListTeam.mockResolvedValue(team);
+    mockListSaved.mockResolvedValue(saved);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    return renderToStaticMarkup(
+      <LanguageProvider language="en">{await CandidateDashboardPage()}</LanguageProvider>,
+    );
+  };
+
+  it("greets the candidate", async () => {
+    const html = await renderInEnglish([]);
+
+    expect(html).toContain("Hi, Bela.");
+    expect(html).toContain("No deadlines in the next two weeks.");
+    expect(html).toContain("No upcoming deadlines");
+    expect(html).toContain("No saved competitions yet");
+  });
+
+  it("sums up one deadline", async () => {
+    const html = await renderInEnglish([registration]);
+
+    expect(html).toContain(
+      "You have <strong>1 deadline</strong> in the next two weeks. The nearest: registration for Hackathon Nasional 2026 closes <mark",
+    );
+    expect(html).toContain(">tomorrow</mark>");
+  });
+
+  it("sums up two deadlines", async () => {
+    const html = await renderInEnglish([
+      { ...registration, eventStartAt: new Date(NOW.getTime() + 2 * DAY_MS) },
+    ]);
+
+    expect(html).toContain("You have <strong>2 deadlines</strong> in the next two weeks.");
+  });
+
+  it("names the role on a team", async () => {
+    const html = await renderInEnglish([], [captainTeamReg, memberTeamReg]);
+
+    expect(html).toContain('<span class="record-meta">Captain</span>');
+    expect(html).toContain('<span class="record-meta">Member</span>');
+  });
+
+  it("names the newest activity in a row", async () => {
+    const html = await renderInEnglish([registration]);
+
+    expect(html).toContain("Registration confirmed");
+  });
+
+  it("links a saved card to the English address of its competition", async () => {
+    const html = await renderInEnglish([], [], {
+      data: [savedItem(1)],
+      meta: { total: 1, page: 1, limit: 5, totalPages: 1 },
+    });
+
+    expect(html).toContain('href="/en/competitions/ugm/saved-comp-1"');
+    expect(html).toContain('<p class="record-meta">1 competition</p>');
+    expect(html).toContain("See all");
+    expect(html).toContain("No active deadline");
   });
 });

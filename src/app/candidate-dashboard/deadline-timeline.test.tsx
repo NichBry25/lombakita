@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { DeadlineTimeline } from "./deadline-timeline";
 
 const NOW = "2026-12-08T03:00:00.000Z";
@@ -138,5 +140,73 @@ describe("the deadline strip for a phone", () => {
     wideArrows.forEach((arrow) => {
       expect(arrow.getAttribute("data-variant")).toBe("outline");
     });
+  });
+});
+
+describe("the deadline strip in English", () => {
+  const deadlines = [
+    { kind: "registration_closes" as const, date: "2026-12-15T03:00:00.000Z", title: "Essay" },
+  ];
+  const renderStripIn = (language: AppLanguage) =>
+    render(
+      <LanguageProvider language={language}>
+        <DeadlineTimeline nowIso={NOW} deadlines={deadlines} />
+      </LanguageProvider>,
+    );
+  const textsOf = (selector: string): string[] =>
+    Array.from(document.querySelectorAll(selector)).map((element) => element.textContent ?? "");
+  const weekendPositionsOf = (selector: string): number[] =>
+    Array.from(document.querySelectorAll(selector)).flatMap((element, position) =>
+      element.hasAttribute("data-weekend") ? [position] : [],
+    );
+
+  it("names the heading and both lanes", () => {
+    renderStripIn("en");
+
+    expect(screen.getByRole("heading", { name: "Upcoming deadlines" })).toBeTruthy();
+    expect(textsOf(".deadline-timeline-lane-label")).toEqual([
+      "Registration closes",
+      "Event starts",
+    ]);
+    expect(textsOf(".deadline-timeline-legend li")).toEqual([
+      "Registration closes",
+      "Event starts",
+    ]);
+  });
+
+  it("names the lists and the buttons", () => {
+    renderStripIn("en");
+
+    expect(screen.getByRole("list", { name: "Deadline types" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Deadlines by day" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Days" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Earlier dates" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Later dates" })).toHaveLength(2);
+  });
+
+  it("shows the range, the today line and the pill", () => {
+    renderStripIn("en");
+
+    expect(textsOf(".deadline-timeline-nav .record-meta")).toEqual(["Showing 6–23 Dec 2026"]);
+    expect(textsOf(".deadline-timeline-today span")).toEqual(["Today · Tue 8 Dec"]);
+    expect(textsOf(".deadline-timeline-row-today > span")).toEqual(["Today · Tue 8 Dec"]);
+    expect(textsOf(".deadline-timeline-rows .deadline-timeline-pill")).toEqual([
+      "Essay7 days left",
+    ]);
+  });
+
+  it("shades the same weekend days as in Indonesian", () => {
+    const wideDays = ".deadline-timeline-axis li:not(.deadline-timeline-axis-spacer)";
+    const phoneDays = ".deadline-timeline-rows > li";
+    const indonesian = renderStripIn("id");
+    const indonesianWide = weekendPositionsOf(wideDays);
+    const indonesianPhone = weekendPositionsOf(phoneDays);
+    indonesian.unmount();
+
+    renderStripIn("en");
+
+    expect(indonesianWide.length).toBeGreaterThan(0);
+    expect(weekendPositionsOf(wideDays)).toEqual(indonesianWide);
+    expect(weekendPositionsOf(phoneDays)).toEqual(indonesianPhone);
   });
 });

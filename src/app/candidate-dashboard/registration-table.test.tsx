@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { RegistrationTable, type DashboardRegistrationRow } from "./registration-table";
 
 vi.mock("next/navigation", () => ({
@@ -326,5 +327,91 @@ describe("the paging of the registrations table with no registration", () => {
 
     expect(screen.queryByLabelText("Baris per halaman")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Halaman pendaftaran" })).toBeNull();
+  });
+});
+
+describe("the registrations table in English", () => {
+  const renderInEnglish = (rows: DashboardRegistrationRow[]) =>
+    render(
+      <LanguageProvider language="en">
+        <RegistrationTable rows={rows} nowIso={NOW} />
+      </LanguageProvider>,
+    );
+  const rowOf = (title: string): HTMLElement =>
+    screen.getByText(title).closest("tr") as HTMLElement;
+
+  it("names the headers", () => {
+    renderInEnglish([rowFixture({ id: "a" })]);
+
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+
+    expect(headers).toEqual([
+      "Competition",
+      "Type",
+      "Next",
+      "Latest activity",
+      "Submission",
+      "Open",
+    ]);
+  });
+
+  it("shows the date facts of a row", () => {
+    renderInEnglish([rowFixture({ id: "a", competitionTitle: "Essay" })]);
+
+    const row = rowOf("Essay");
+    const labels = Array.from(row.querySelectorAll(".registration-table-fact-label")).map(
+      (label) => label.textContent,
+    );
+    expect(labels).toEqual(["Registration closes: ", "Next: "]);
+    expect(row.querySelector(".registration-table-countdown")?.textContent).toBe("7 days left");
+    expect(within(row).getByText("Individual")).toBeTruthy();
+  });
+
+  it("finds the open and the submission cell by their column, under English headers", () => {
+    renderInEnglish([rowFixture({ id: "a", competitionTitle: "Essay", submissionOpen: true })]);
+
+    const row = rowOf("Essay");
+    const openCell = within(row).getByRole("link", { name: "Open Essay" }).closest("td");
+    const submissionCell = within(row).getByRole("link", { name: "Send submission" }).closest("td");
+    expect(openCell?.getAttribute("data-column")).toBe("open");
+    expect(openCell?.getAttribute("data-label")).toBe("Open");
+    expect(submissionCell?.getAttribute("data-column")).toBe("submission");
+  });
+
+  it("names the toggle of one cancelled registration", () => {
+    renderInEnglish([
+      rowFixture({ id: "a", competitionTitle: "Active" }),
+      rowFixture({ id: "b", competitionTitle: "Gone", cancelled: true }),
+    ]);
+
+    const toggle = screen.getByRole("button", { name: "Show 1 canceled registration" });
+    expect(toggle.textContent).toBe("Canceled (1)");
+
+    fireEvent.click(toggle);
+
+    expect(screen.getByRole("button", { name: "Hide 1 canceled registration" })).toBeTruthy();
+    expect(within(rowOf("Gone")).getByText("Canceled")).toBeTruthy();
+    expect(within(rowOf("Gone")).getByText("View submission")).toBeTruthy();
+  });
+
+  it("names the toggle of two cancelled registrations", () => {
+    renderInEnglish([
+      rowFixture({ id: "a", competitionTitle: "Active" }),
+      rowFixture({ id: "b", competitionTitle: "Gone", cancelled: true }),
+      rowFixture({ id: "c", competitionTitle: "Also gone", cancelled: true }),
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 canceled registrations" }));
+
+    expect(screen.getByRole("button", { name: "Hide 2 canceled registrations" })).toBeTruthy();
+  });
+
+  it("shows the empty state", () => {
+    renderInEnglish([]);
+
+    expect(screen.getByText("No registrations yet")).toBeTruthy();
+    expect(
+      screen.getByText("Competitions you join, alone or with a team, will appear here."),
+    ).toBeTruthy();
   });
 });

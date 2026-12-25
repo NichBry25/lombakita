@@ -1,11 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { IconButton, type IconButtonVariant, type IconName } from "@/components/ui";
+import { DATE_LOCALES, spellShortMonth, WIB_TIME_ZONE } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
+import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
 import {
   countdownLabelOf,
   daysFromToday,
   isNearDeadline,
+  isWibWeekend,
   wibDayNumber,
   wibWeekdayName,
 } from "./dashboard-dates";
@@ -23,40 +30,55 @@ const WINDOW_DAYS = 18;
 const DAYS_BEFORE_TODAY = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const LANES: { kind: TimelineDeadline["kind"]; label: string }[] = [
-  { kind: "registration_closes", label: "Pendaftaran tutup" },
-  { kind: "event_starts", label: "Acara dimulai" },
+const LANES: { kind: TimelineDeadline["kind"] }[] = [
+  { kind: "registration_closes" },
+  { kind: "event_starts" },
 ];
 
-const dayMonthFormat = new Intl.DateTimeFormat("id-ID", {
-  day: "numeric",
-  month: "short",
-  timeZone: "Asia/Jakarta",
-});
-const monthYearFormat = new Intl.DateTimeFormat("id-ID", {
-  month: "short",
-  year: "numeric",
-  timeZone: "Asia/Jakarta",
-});
-const dayFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", timeZone: "Asia/Jakarta" });
+const STRIP_DATE_SHAPES = {
+  dayMonth: { day: "numeric", month: "short" },
+  monthYear: { month: "short", year: "numeric" },
+  day: { day: "numeric" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+const formatStripDate = (
+  date: Date,
+  shape: keyof typeof STRIP_DATE_SHAPES,
+  language: AppLanguage,
+): string => {
+  const options = { ...STRIP_DATE_SHAPES[shape], timeZone: WIB_TIME_ZONE };
+  const formatter = new Intl.DateTimeFormat(DATE_LOCALES[language], options);
+  const text = formatter.format(date);
+  return spellShortMonth(text, language);
+};
 
 // A WIB day number back to a moment at WIB noon of that day, so formatting cannot slip a day.
 const momentOfDay = (dayNumber: number): Date => new Date(dayNumber * DAY_MS + 5 * 60 * 60 * 1000);
 
-const rangeLabelOf = (firstDay: number, lastDay: number): string => {
+const rangeLabelOf = (firstDay: number, lastDay: number, language: AppLanguage): string => {
   const first = momentOfDay(firstDay);
   const last = momentOfDay(lastDay);
-  if (monthYearFormat.format(first) === monthYearFormat.format(last)) {
-    return `${dayFormat.format(first)}–${dayFormat.format(last)} ${monthYearFormat.format(last)}`;
+  const firstMonthYear = formatStripDate(first, "monthYear", language);
+  const lastMonthYear = formatStripDate(last, "monthYear", language);
+  if (firstMonthYear === lastMonthYear) {
+    const firstDayText = formatStripDate(first, "day", language);
+    const lastDayText = formatStripDate(last, "day", language);
+    return `${firstDayText}–${lastDayText} ${lastMonthYear}`;
   }
-  return `${dayMonthFormat.format(first)} – ${dayMonthFormat.format(last)} ${monthYearFormat.format(last).split(" ").pop()}`;
+  const firstDayMonth = formatStripDate(first, "dayMonth", language);
+  const lastDayMonth = formatStripDate(last, "dayMonth", language);
+  const lastYear = lastMonthYear.split(" ").pop();
+  return `${firstDayMonth} – ${lastDayMonth} ${lastYear}`;
 };
 
-const dayLabelOf = (day: number): string =>
-  `${wibWeekdayName(day).slice(0, 3)} ${dayMonthFormat.format(momentOfDay(day))}`;
+const dayLabelOf = (day: number, language: AppLanguage): string => {
+  const shortWeekday = wibWeekdayName(day, language).slice(0, 3);
+  return `${shortWeekday} ${formatStripDate(momentOfDay(day), "dayMonth", language)}`;
+};
 
 // The pill of one deadline with its dot, as the wide strip and the phone strip both draw it.
 function DeadlineMarker({ deadline, now }: { deadline: TimelineDeadline; now: Date }) {
+  const language = useLanguage();
   const days = daysFromToday(new Date(deadline.date), now);
   return (
     <>
@@ -64,7 +86,7 @@ function DeadlineMarker({ deadline, now }: { deadline: TimelineDeadline; now: Da
       <span className="deadline-timeline-pill">
         <span className="deadline-timeline-title">{deadline.title}</span>
         <span className="deadline-timeline-countdown" data-near={isNearDeadline(days) || undefined}>
-          {countdownLabelOf(days)}
+          {countdownLabelOf(days, language)}
         </span>
       </span>
     </>
@@ -85,21 +107,25 @@ function DeadlineDayRows({
   now: Date;
   onMove: (direction: -1 | 1) => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).timeline;
+  const { todayMarker } = useWords(COMPETITION_TIMELINE_WORDS);
+
   return (
     <div className="deadline-timeline-phone">
-      <ul className="deadline-timeline-legend" aria-label="Jenis tenggat">
+      <ul className="deadline-timeline-legend" aria-label={words.legendName}>
         {LANES.map((lane) => (
           <li key={lane.kind} className="deadline-timeline-item" data-kind={lane.kind}>
             <span className="deadline-timeline-dot" aria-hidden="true" />
-            {lane.label}
+            {words.laneNames[lane.kind]}
           </li>
         ))}
       </ul>
       <div className="brand-band deadline-timeline-rows-frame">
-        <ol className="deadline-timeline-rows" aria-label="Tenggat per hari">
+        <ol className="deadline-timeline-rows" aria-label={words.dayRowsName}>
           {days.map((day) => {
-            const weekday = wibWeekdayName(day);
-            const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
+            const weekday = wibWeekdayName(day, language);
+            const isWeekend = isWibWeekend(day);
             const isToday = day === todayDay;
             const dayDeadlines = deadlines.filter(
               (deadline) => wibDayNumber(new Date(deadline.date)) === day,
@@ -114,14 +140,15 @@ function DeadlineDayRows({
                 {isToday ? (
                   <span className="deadline-timeline-row-today" aria-hidden="true">
                     <span>
-                      Hari ini · <time dateTime={now.toISOString()}>{dayLabelOf(todayDay)}</time>
+                      {`${todayMarker} · `}
+                      <time dateTime={now.toISOString()}>{dayLabelOf(todayDay, language)}</time>
                     </span>
                   </span>
                 ) : null}
                 <span className="deadline-timeline-row-day">
                   <span className="data-text">
                     <time dateTime={momentOfDay(day).toISOString()}>
-                      {dayFormat.format(momentOfDay(day))}
+                      {formatStripDate(momentOfDay(day), "day", language)}
                     </time>
                   </span>
                   <abbr title={weekday}>{weekday.charAt(0)}</abbr>
@@ -196,12 +223,14 @@ function WindowButtons({
   className: string;
   onMove: (direction: -1 | 1) => void;
 }) {
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).timeline;
+
   return (
     <>
       <IconButton
         icon={earlierIcon}
         variant={variant}
-        label="Tanggal sebelumnya"
+        label={words.earlierButton}
         className={className}
         data-direction="earlier"
         onClick={() => onMove(-1)}
@@ -209,7 +238,7 @@ function WindowButtons({
       <IconButton
         icon={laterIcon}
         variant={variant}
-        label="Tanggal berikutnya"
+        label={words.laterButton}
         className={className}
         data-direction="later"
         onClick={() => onMove(1)}
@@ -238,6 +267,9 @@ export function DeadlineTimeline({
   deadlines: TimelineDeadline[];
   nowIso: string;
 }) {
+  const language = useLanguage();
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).timeline;
+  const { todayMarker } = useWords(COMPETITION_TIMELINE_WORDS);
   const now = new Date(nowIso);
   const todayDay = wibDayNumber(now);
   const [firstDay, setFirstDay] = useState(() => openingFirstDayOf(deadlines, todayDay));
@@ -258,13 +290,13 @@ export function DeadlineTimeline({
       aria-labelledby="deadlines-heading"
     >
       <div className="section-heading">
-        <h2 id="deadlines-heading">Tenggat mendatang</h2>
+        <h2 id="deadlines-heading">{words.heading}</h2>
         <div className="deadline-timeline-nav">
           <p className="record-meta">
-            Menampilkan{" "}
+            {words.shownRangeLead}{" "}
             <strong>
               <time dateTime={momentOfDay(firstDay).toISOString()}>
-                {rangeLabelOf(firstDay, lastDay)}
+                {rangeLabelOf(firstDay, lastDay, language)}
               </time>
             </strong>
           </p>
@@ -290,10 +322,8 @@ export function DeadlineTimeline({
               aria-hidden="true"
             >
               <span>
-                Hari ini ·{" "}
-                <time dateTime={now.toISOString()}>
-                  {`${wibWeekdayName(todayDay).slice(0, 3)} ${dayMonthFormat.format(now)}`}
-                </time>
+                {`${todayMarker} · `}
+                <time dateTime={now.toISOString()}>{dayLabelOf(todayDay, language)}</time>
               </span>
             </div>
           ) : null}
@@ -305,7 +335,7 @@ export function DeadlineTimeline({
                 className="deadline-timeline-lane"
                 style={{ ["--lane-row" as string]: laneIndex + 2 }}
               >
-                <span className="deadline-timeline-lane-label">{lane.label}</span>
+                <span className="deadline-timeline-lane-label">{words.laneNames[lane.kind]}</span>
                 <ul
                   className="deadline-timeline-track"
                   style={{ ["--rows" as string]: Math.max(laneItems.length, 1) }}
@@ -323,16 +353,16 @@ export function DeadlineTimeline({
               </div>
             );
           })}
-          <ol className="deadline-timeline-axis" aria-label="Hari">
+          <ol className="deadline-timeline-axis" aria-label={words.dayAxisName}>
             <li className="deadline-timeline-axis-spacer" aria-hidden="true" />
             {days.map((day) => {
-              const weekday = wibWeekdayName(day);
-              const isWeekend = weekday === "Sabtu" || weekday === "Minggu";
+              const weekday = wibWeekdayName(day, language);
+              const isWeekend = isWibWeekend(day);
               return (
                 <li key={day} data-weekend={isWeekend || undefined}>
                   <span className="data-text">
                     <time dateTime={momentOfDay(day).toISOString()}>
-                      {dayFormat.format(momentOfDay(day))}
+                      {formatStripDate(momentOfDay(day), "day", language)}
                     </time>
                   </span>
                   <abbr title={weekday}>{weekday.charAt(0)}</abbr>
