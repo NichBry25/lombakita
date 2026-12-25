@@ -3,63 +3,66 @@
 import { describe, expect, it } from "vitest";
 import {
   isPromoLink,
+  markedImagePositionsOf,
   organiserHandleOf,
-  showsPromoWatermark,
 } from "@/server/instagram-worker/instagram-promo-accounts";
 
 const answerWithHandle = (handle: string) => ({ organizer_instagram_handle: handle });
 
 const answerWithChecks = (...lines: string[]) => ({ reading_checks: lines });
 
-describe("showsPromoWatermark", () => {
-  it("finds a promo account in a watermark line however it is written", () => {
+describe("markedImagePositionsOf", () => {
+  it("gives the zero based positions of the marked images", () => {
+    const oneMarked = answerWithChecks("watermark | | | image 2");
+    const twoMarked = answerWithChecks("  WATERMARK | | | Image 3", "watermark | | | image 1");
+    const oneLineForTwo = answerWithChecks("watermark | | | image 1, image 3");
+    const otherKinds = answerWithChecks("differ | | | image 1", "cut_off | | |");
+
+    expect(markedImagePositionsOf(oneMarked, 3)).toEqual(new Set([1]));
+    expect(markedImagePositionsOf(twoMarked, 3)).toEqual(new Set([0, 2]));
+    expect(markedImagePositionsOf(oneLineForTwo, 3)).toEqual(new Set([0, 2]));
+    expect(markedImagePositionsOf(otherKinds, 3)).toEqual(new Set());
+  });
+
+  it("gives the whole post for a line without a usable number", () => {
     const lines = [
-      "watermark | | | poster: Info Lomba",
-      "watermark | | | poster: @infolomba logo",
-      "watermark | | | poster: info_lomba",
+      "watermark | | | image",
+      "watermark | | | poster: @infolomba",
+      "watermark | | | image 0",
+      "watermark | | | image 4",
+      "watermark | | | image 1, image 4",
+      "watermark | | | image 1, 3",
+      "watermark | | | image 1 and 2",
+      "watermark | | | image 2-3",
+      "watermark | | | images 1, 2",
     ];
     for (const line of lines) {
-      expect(showsPromoWatermark(answerWithChecks(line))).toBe(true);
+      expect(markedImagePositionsOf(answerWithChecks(line), 3)).toBe("unusable_line");
     }
   });
 
-  it("finds a promo account in a watermark line without the poster marker", () => {
-    const lines = [
-      "watermark | | | @infolomba",
-      "watermark | | | poster 2: @infolomba",
-      "watermark | | | poster : @infolomba",
-      "watermark: @infolomba",
-      "watermark | | | slide 3: @infolomba",
-    ];
-    for (const line of lines) {
-      expect(showsPromoWatermark(answerWithChecks(line))).toBe(true);
-    }
+  it("gives the whole post when every sent image is marked", () => {
+    const answer = answerWithChecks("watermark | | | image 1", "watermark | | | image 2");
+
+    expect(markedImagePositionsOf(answer, 2)).toBe("every_image_marked");
   });
 
-  it("ignores a watermark line that names another account", () => {
-    expect(showsPromoWatermark(answerWithChecks("watermark | | | poster: @himatif_ui"))).toBe(
-      false,
+  it("an unusable line wins over every image marked", () => {
+    const answer = answerWithChecks(
+      "watermark | | | image 1",
+      "watermark | | | image 2",
+      "watermark | | | image",
     );
+
+    expect(markedImagePositionsOf(answer, 2)).toBe("unusable_line");
   });
 
-  it("ignores a promo account named in a line of another form", () => {
-    expect(showsPromoWatermark(answerWithChecks("differ | | | @infolomba"))).toBe(false);
-    expect(showsPromoWatermark(answerWithChecks("missing | | | infolomba"))).toBe(false);
-    expect(showsPromoWatermark(answerWithChecks("watermark | | | @himatif_ui"))).toBe(false);
-  });
-
-  it("checks every line and ignores other kinds and malformed answers", () => {
-    const lines = [
-      "cut_off | | |",
-      "watermark | | | poster: @himatif_ui",
-      "watermark | | | poster: @info_beasiswa",
-    ];
-    expect(showsPromoWatermark(answerWithChecks(...lines))).toBe(true);
-    expect(showsPromoWatermark(answerWithChecks("differ | | | poster: @infolomba"))).toBe(false);
-    expect(showsPromoWatermark({ reading_checks: "watermark | | | poster: @infolomba" })).toBe(
-      false,
+  it("marks nothing on a post with no image unless a line is there", () => {
+    expect(markedImagePositionsOf(answerWithChecks(), 0)).toEqual(new Set());
+    expect(markedImagePositionsOf(answerWithChecks("watermark | | | image 1"), 0)).toBe(
+      "unusable_line",
     );
-    expect(showsPromoWatermark(null)).toBe(false);
+    expect(markedImagePositionsOf(null, 0)).toEqual(new Set());
   });
 });
 

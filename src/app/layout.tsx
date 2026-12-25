@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Young_Serif } from "next/font/google";
 import { ApplicationHeader } from "@/components/navigation/application-header";
 import { SiteFooter } from "@/components/navigation/site-footer";
 import { MAIN_CONTENT_ID } from "@/components/ui/main-content-id";
@@ -11,20 +10,9 @@ import { wordsIn } from "@/lib/language/words";
 import { SITE_WORDS } from "@/lib/language/words/site-words";
 import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { readRequestLanguage } from "@/server/language/request-language";
+import { siteFontVariableClasses } from "./fonts/site-fonts";
 import { AppProviders } from "./providers";
 import "./globals.css";
-
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const youngSerif = Young_Serif({
-  variable: "--font-young-serif",
-  subsets: ["latin", "latin-ext"],
-  weight: "400",
-});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -66,7 +54,7 @@ export default async function RootLayout({
   return (
     <html
       lang={language}
-      className={`${dmSans.variable} ${youngSerif.variable} h-full antialiased`}
+      className={`${siteFontVariableClasses} h-full antialiased`}
       data-theme="light"
       suppressHydrationWarning
     >

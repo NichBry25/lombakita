@@ -11,9 +11,8 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => cookieStore),
   headers: vi.fn(async () => new Headers()),
 }));
-vi.mock("next/font/google", () => ({
-  DM_Sans: () => ({ variable: "dm-sans" }),
-  Young_Serif: () => ({ variable: "young-serif" }),
+vi.mock("next/font/local", () => ({
+  default: ({ variable }: { variable: string }) => ({ variable: variable.slice(2) }),
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
@@ -95,6 +94,20 @@ describe("the root layout", () => {
     const html = await renderRootLayout();
 
     expect(barMarkupOf(html)).toContain('role="radiogroup" aria-label="Language"');
+  });
+
+  it("puts the four font variable classes on the html element", async () => {
+    const html = await renderRootLayout();
+
+    const classAttribute = /<html[^>]* class="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(classAttribute.split(" ")).toEqual(
+      expect.arrayContaining([
+        "font-dm-sans",
+        "font-dm-sans-ext",
+        "font-young-serif",
+        "font-young-serif-ext",
+      ]),
+    );
   });
 });
 
