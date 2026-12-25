@@ -300,6 +300,10 @@ export type PublicListingSort = "deadline_asc" | "deadline_desc" | "created_desc
 
 export type PublicListingFilters = {
   q?: string;
+  // Set by the program-facing search and never read from a request address: each word of q must
+  // match on its own, and the description of a repost, which that answer hides, matches whole words
+  // of letters only.
+  textMatch?: "by_word";
   // Topic tokens, in the order picked. A competition matches when it carries any of them. Anything
   // unknown is dropped.
   topics?: readonly string[];
@@ -646,6 +650,8 @@ const hasSearchableQuery = (q: string | undefined): boolean =>
 // filter forces the DB path to avoid partial filtering + count drift.
 // A token-less query is also kept off the search path (it would placeholder-match everything).
 export const resolveUseSearch = (filters: PublicListingFilters, meiliAvailable: boolean): boolean =>
+  // The search engine also matches the beginning of a word in a repost's description.
+  filters.textMatch !== "by_word" &&
   hasSearchableQuery(filters.q) &&
   meiliAvailable &&
   !filters.status &&
@@ -688,12 +694,48 @@ const buildTextCondition = (term: string): SQL => {
   );
 };
 
+const WORD_SEPARATOR_PATTERN = /[^\p{L}\p{N}]+/u;
+
+// A phone number or a link holds digits or punctuation, so a word of letters only cannot spell one.
+const LETTERS_ONLY_PATTERN = /^\p{L}+$/u;
+
+// The word holds letters only, so it carries no regular expression syntax.
+const buildWholeWordCondition = (column: AnyColumn, word: string): SQL =>
+  sql`${column} ~* ${`\\m${word}\\M`}`;
+
+const buildWordCondition = (word: string): SQL => {
+  const term = containsPattern(word);
+  const titleMatches = ilike(competitions.title, term);
+  const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
+  const repostDescriptionHoldsWord = LETTERS_ONLY_PATTERN.test(word)
+    ? buildWholeWordCondition(competitions.description, word)
+    : undefined;
+  return forEitherChannel(
+    or(titleMatches, anyCabangTitleMatches, ilike(competitions.description, term))!,
+    or(
+      titleMatches,
+      anyCabangTitleMatches,
+      ilike(competitions.organizerDisplayName, term),
+      repostDescriptionHoldsWord,
+    )!,
+  );
+};
+
+const buildEveryWordCondition = (q: string): SQL => {
+  const words = q.split(WORD_SEPARATOR_PATTERN).filter(Boolean);
+  return and(...words.map(buildWordCondition))!;
+};
+
 const buildDbWhere = (filters: PublicListingFilters) => {
   const conditions = [buildPublicListingCondition(), buildStatusCondition(filters.status)];
 
   if (filters.q?.trim()) {
     if (hasSearchableQuery(filters.q)) {
-      conditions.push(buildTextCondition(containsPattern(filters.q.trim())));
+      const textCondition =
+        filters.textMatch === "by_word"
+          ? buildEveryWordCondition(filters.q)
+          : buildTextCondition(containsPattern(filters.q.trim()));
+      conditions.push(textCondition);
     } else {
       // Token-less query (punctuation/symbols only) cannot match any competition.
       conditions.push(sql`false`);

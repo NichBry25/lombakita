@@ -41,15 +41,27 @@ export type OpenCompetitionPrice = {
   samePriceInEveryCabang: boolean;
 };
 
-export type OpenCabangPrice = {
+type OpenCabangPriceFields = {
   state: OpenPriceState;
-  // Null means it is not stated whether the amount is per person or per team.
-  basis: "per_person" | "per_team" | null;
   amountToday: number | null;
   currency: "IDR";
 };
 
+export type OpenRepostCabangPrice = OpenCabangPriceFields & {
+  // Null means it is not stated whether the amount is per person or per team.
+  basis: "per_person" | "per_team" | null;
+};
+
 export type OpenFeeWave = { amount: number; endsOn: string | null; isCurrent: boolean };
+
+// Lombakita charges once per entry, so on a cabang that takes both, a person who enters alone pays
+// the amount once and a team pays it once.
+export type OpenHostedFeeBasis = "per_person" | "per_team" | "per_entry";
+
+export type OpenHostedCabangPrice = OpenCabangPriceFields & {
+  basis: OpenHostedFeeBasis | null;
+  waves: OpenFeeWave[];
+};
 
 export type OpenPrize = {
   rankLabel: string | null;
@@ -84,10 +96,10 @@ type OpenCabangFields = {
   topics: CompetitionTopic[];
 };
 
-export type OpenRepostCabang = OpenCabangFields & { price: OpenCabangPrice };
+export type OpenRepostCabang = OpenCabangFields & { price: OpenRepostCabangPrice };
 
 export type OpenHostedCabang = OpenCabangFields & {
-  price: OpenCabangPrice & { waves: OpenFeeWave[] };
+  price: OpenHostedCabangPrice;
   submissionDeadlineAt: Date | null;
   submissionDeadlineHasTime: boolean | null;
   minTeamSize: number | null;
@@ -226,14 +238,42 @@ const toSearchItem = (item: PublicCompetitionItem): OpenSearchItem => {
   };
 };
 
-const toCabangPrice = (
-  cabang: Pick<RepostCategoryView, "feeState" | "feeBasis" | "todayPrice">,
-): OpenCabangPrice => ({
+const toRepostCabangPrice = (cabang: RepostTeaserCategoryView): OpenRepostCabangPrice => ({
   state: cabang.feeState ?? "not_stated",
   basis: cabang.feeBasis,
   amountToday: cabang.todayPrice,
   currency: "IDR",
 });
+
+const HOSTED_FEE_BASIS_BY_MODE: Record<CompetitionMode, OpenHostedFeeBasis> = {
+  team: "per_team",
+  individual: "per_person",
+  both: "per_entry",
+};
+
+const toHostedFeeBasis = (
+  state: OpenPriceState,
+  mode: CompetitionMode | null,
+): OpenHostedFeeBasis | null => {
+  if (state !== "stated" || mode === null) return null;
+  return HOSTED_FEE_BASIS_BY_MODE[mode];
+};
+
+const toHostedCabangPrice = (cabang: RepostCategoryView): OpenHostedCabangPrice => {
+  const state = cabang.feeState ?? "not_stated";
+  const waves = cabang.feeWaves.map((wave) => ({
+    amount: wave.amount,
+    endsOn: wave.endsOn,
+    isCurrent: wave.isCurrent,
+  }));
+  return {
+    state,
+    basis: toHostedFeeBasis(state, cabang.mode),
+    amountToday: cabang.todayPrice,
+    currency: "IDR",
+    waves,
+  };
+};
 
 const toRepostCabang = (cabang: RepostTeaserCategoryView): OpenRepostCabang => ({
   title: cabang.title,
@@ -241,18 +281,12 @@ const toRepostCabang = (cabang: RepostTeaserCategoryView): OpenRepostCabang => (
   registrationEndHasTime: cabang.registrationEndHasTime,
   audience: cabang.audience,
   mode: cabang.mode,
-  price: toCabangPrice(cabang),
+  price: toRepostCabangPrice(cabang),
   prizeTotalAmount: cabang.prizeTotalAmount,
   topics: cabang.topics,
 });
 
 const toHostedCabang = (cabang: RepostCategoryView): OpenHostedCabang => {
-  const price = toCabangPrice(cabang);
-  const waves = cabang.feeWaves.map((wave) => ({
-    amount: wave.amount,
-    endsOn: wave.endsOn,
-    isCurrent: wave.isCurrent,
-  }));
   const prizes = cabang.prizes.map((prize) => ({
     rankLabel: prize.rankLabel,
     title: prize.title,
@@ -266,13 +300,7 @@ const toHostedCabang = (cabang: RepostCategoryView): OpenHostedCabang => {
     registrationEndHasTime: cabang.registrationEndHasTime,
     audience: cabang.audience,
     mode: cabang.mode,
-    price: {
-      state: price.state,
-      basis: price.basis,
-      amountToday: price.amountToday,
-      currency: price.currency,
-      waves,
-    },
+    price: toHostedCabangPrice(cabang),
     prizeTotalAmount: cabang.prizeTotalAmount,
     topics: cabang.topics,
     submissionDeadlineAt: cabang.submissionDeadlineAt,
@@ -372,7 +400,7 @@ const toHostedCompetition = (detail: PublicCompetitionDetail): OpenHostedCompeti
 export async function searchOpenCompetitions(
   filters: PublicListingFilters,
 ): Promise<OpenSearchResult> {
-  const result = await listPublicCompetitions(filters);
+  const result = await listPublicCompetitions({ ...filters, textMatch: "by_word" });
   return {
     data: result.data.map(toSearchItem),
     meta: {

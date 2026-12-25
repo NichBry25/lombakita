@@ -88,6 +88,9 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
 
 import { GET as searchGET } from "@/app/api/open/v1/competitions/route";
 import { GET as singleGET } from "@/app/api/open/v1/competitions/[institutionSlug]/[slug]/route";
+import { GET as siteListGET } from "@/app/api/v1/competitions/route";
+import { PUT as putPrizesRoute } from "@/app/api/v1/competitions/[competitionId]/prizes/route";
+import { PUT as putRoundsRoute } from "@/app/api/v1/competitions/[competitionId]/rounds/route";
 import { POST as createStaffRepostRoute } from "@/app/api/platform-ops/reposts/route";
 import { POST as publishStaffRepostRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
 import { POST as takedownStaffRepostRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
@@ -149,6 +152,11 @@ beforeEach(() => {
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
+
+// A unique part with no digit, for a word that a repost's hidden description can be searched by and
+// for a title that no digit search can hit by chance.
+const freshLetters = (): string =>
+  freshPart().replace(/\d/g, (digit) => "ghijklmnop".charAt(Number(digit)));
 
 const futureDate = (days: number): string =>
   new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
@@ -284,6 +292,44 @@ const searchItemOf = async (tx: Database, competitionId: string) => {
 };
 
 const sortedKeys = (value: object): string[] => Object.keys(value).sort();
+
+const slugsOf = (answer: Reply): string[] =>
+  answer.body.data.map((item: { slug: string }) => item.slug);
+
+const slugsFoundFor = async (tx: Database, competitionId: string, q: string) => {
+  const answer = await openSearchOfWorkspaceOf(tx, competitionId, { q });
+  expect(answer.status).toBe(200);
+  return slugsOf(answer);
+};
+
+const SEARCH_ITEM_KEYS = [
+  "url",
+  "institutionSlug",
+  "slug",
+  "channel",
+  "title",
+  "organizerName",
+  "location",
+  "registrationStartAt",
+  "registrationEndAt",
+  "eventStartAt",
+  "eventEndAt",
+  "phase",
+  "cancelledAt",
+  "cabangCount",
+  "mode",
+  "primaryTopic",
+  "price",
+  "description",
+  "descriptionNeedsSignIn",
+].sort();
+
+const COMPETITION_PRICE_KEYS = [
+  "state",
+  "lowestAmount",
+  "currency",
+  "samePriceInEveryCabang",
+].sort();
 
 // ── Reposts ──────────────────────────────────────────────────────────────────────────────────
 
@@ -582,14 +628,15 @@ const hostedCabang = (title: string, overrides: Body = {}): Body => ({
   ...overrides,
 });
 
-const paidTeamCabang = (title: string): Body =>
+const paidCabang = (title: string, overrides: Body = {}): Body =>
   hostedCabang(title, {
-    mode: "team",
-    minTeamSize: 3,
-    maxTeamSize: 4,
     feeState: "stated",
     feeWaves: [{ amount: 50_000, endsOn: null }],
+    ...overrides,
   });
+
+const paidTeamCabang = (title: string): Body =>
+  paidCabang(title, { mode: "team", minTeamSize: 3, maxTeamSize: 4 });
 
 type HostedContact = { name: string; phone: string };
 
@@ -598,12 +645,13 @@ const createHostedDraft = async (
   host: Host,
   contact: HostedContact = { name: "Panitia Uji", phone: "081234567890" },
   minimumParticipantEntries: number | null = null,
+  title: string = `Olimpiade Uji API ${freshPart()}`,
 ): Promise<string> => {
   const draft = await createCompetitionDraft(
     host.ownerId,
     {
       institutionSlug: host.institutionSlug,
-      title: `Olimpiade Uji API ${freshPart()}`,
+      title,
       description: "Deskripsi lomba untuk pengujian.",
       slug: null,
       topics: ["essay"],
@@ -670,6 +718,33 @@ const publishedHosted = async (
   return { host, competitionId };
 };
 
+// One round, one prize in the first cabang and one social link on the institution.
+const addRoundPrizeAndSocialLink = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+): Promise<void> => {
+  actAs(host.ownerId, "recruiter");
+  const rounds = { rounds: [{ title: "Babak penyisihan" }] };
+  const savedRounds = await reply(
+    await putRoundsRoute(jsonRequest("PUT", rounds), paramsOf(competitionId)),
+  );
+  expect(savedRounds.status).toBe(200);
+  const [first] = await categoryRowsOf(tx, competitionId);
+  const prizes = {
+    categoryId: first!.id,
+    prizes: [{ rankLabel: "Juara 1", title: "Piala", cashAmount: "1000000", isCertificate: false }],
+  };
+  const savedPrizes = await reply(
+    await putPrizesRoute(jsonRequest("PUT", prizes), paramsOf(competitionId)),
+  );
+  expect(savedPrizes.status).toBe(200);
+  await writeWorkspaceProfile(
+    { userId: host.ownerId, workspaceSlug: host.institutionSlug },
+    { socialLinks: [{ platform: "instagram", url: "https://instagram.com/penyelenggarauji" }] },
+  );
+};
+
 const FREEZE_REASON = "Diminta transfer di luar rekening yang tertulis.";
 
 const freezeThroughRoutes = async (tx: Database, competitionId: string): Promise<void> => {
@@ -706,29 +781,7 @@ describeDb("the open search and single read of a repost", () => {
 
       const item = await searchItemOf(tx, competitionId);
 
-      expect(sortedKeys(item)).toEqual(
-        [
-          "url",
-          "institutionSlug",
-          "slug",
-          "channel",
-          "title",
-          "organizerName",
-          "location",
-          "registrationStartAt",
-          "registrationEndAt",
-          "eventStartAt",
-          "eventEndAt",
-          "phase",
-          "cancelledAt",
-          "cabangCount",
-          "mode",
-          "primaryTopic",
-          "price",
-          "description",
-          "descriptionNeedsSignIn",
-        ].sort(),
-      );
+      expect(sortedKeys(item)).toEqual(SEARCH_ITEM_KEYS);
       expect(item.descriptionNeedsSignIn).toBe(true);
       expect(item.description).toBeNull();
     });
@@ -736,7 +789,7 @@ describeDb("the open search and single read of a repost", () => {
 
   it("a repost is found by a word that stands only in its description", async () => {
     await inRollback(async (tx) => {
-      const word = `kataunik${freshPart()}`;
+      const word = `kataunik${freshLetters()}`;
       const competitionId = await publishedStaffRepost(
         tx,
         repostFields({ description: `Deskripsi dengan ${word} di dalamnya.` }),
@@ -747,6 +800,60 @@ describeDb("the open search and single read of a repost", () => {
       expect(answer.status).toBe(200);
       expect(answer.body.data).toHaveLength(1);
       expect(JSON.stringify(answer.body)).not.toContain(word);
+    });
+  });
+
+  const repostWithContactInDescription = (): Body =>
+    repostFields({
+      title: `Lomba Uji Tersembunyi ${freshLetters()}`,
+      description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
+    });
+
+  it("a repost's hidden description answers no digit and no part of a word", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await publishedStaffRepost(tx, repostWithContactInDescription());
+      const { slug } = await competitionRowOf(tx, competitionId);
+
+      for (const q of ["0812", "081234567890", "panit", "rahasia", "bit.ly/rahasia"]) {
+        expect(await slugsFoundFor(tx, competitionId, q), q).toEqual([]);
+      }
+      expect(await slugsFoundFor(tx, competitionId, "panitia")).toEqual([slug]);
+    });
+  });
+
+  it("the site's own search still finds that repost by part of its description", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await publishedStaffRepost(tx, repostWithContactInDescription());
+      const { slug } = await competitionRowOf(tx, competitionId);
+      const institutionSlug = await institutionSlugOf(tx, competitionId);
+      const query = new URLSearchParams({ q: "0812", status: "all", institutionSlug });
+
+      const answer = await reply(
+        await siteListGET(new Request(`http://localhost/api/v1/competitions?${query}`)),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(slugsOf(answer)).toEqual([slug]);
+    });
+  });
+
+  it("each word of a search matches on its own", async () => {
+    await inRollback(async (tx) => {
+      const repostId = await publishedStaffRepost(
+        tx,
+        repostFields({ title: `Debat Antar Kampus Nasional ${freshLetters()}` }),
+      );
+      const host = await seedHost(tx);
+      const hostedTitle = `Debat Bahasa Tingkat Nasional ${freshLetters()}`;
+      const hostedId = await createHostedDraft(tx, host, undefined, null, hostedTitle);
+      await publishHosted(tx, host, hostedId, [hostedCabang("Esai")]);
+
+      for (const competitionId of [repostId, hostedId]) {
+        const { slug } = await competitionRowOf(tx, competitionId);
+
+        expect(await slugsFoundFor(tx, competitionId, "nasional debat")).toEqual([slug]);
+        expect(await slugsFoundFor(tx, competitionId, "nasional debat tidakada")).toEqual([]);
+      }
     });
   });
 
@@ -866,6 +973,10 @@ describeDb("the open search and single read of a repost", () => {
             "topics",
           ].sort(),
         );
+        expect(sortedKeys(answer.body.cabang[0].price)).toEqual(
+          ["state", "basis", "amountToday", "currency"].sort(),
+        );
+        expect(sortedKeys(answer.body.price)).toEqual(COMPETITION_PRICE_KEYS);
       }
       expect(moved.body.institutionSlug).toBe(organizer.workspaceSlug);
       const housePrivate = [
@@ -911,6 +1022,7 @@ describeDb("the open single read of a hosted competition", () => {
     await inRollback(async (tx) => {
       const one = await publishedHosted(tx, [hostedCabang("Esai")]);
       const two = await publishedHosted(tx, [hostedCabang("Esai"), paidTeamCabang("Debat")]);
+      await addRoundPrizeAndSocialLink(tx, two.host, two.competitionId);
 
       for (const { competitionId } of [one, two]) {
         const answer = await openReadOf(tx, competitionId);
@@ -974,6 +1086,61 @@ describeDb("the open single read of a hosted competition", () => {
           );
         }
       }
+
+      const { body } = await openReadOf(tx, two.competitionId);
+      const [freeCabang, debateCabang] = body.cabang;
+      expect(sortedKeys(body.organizer)).toEqual(
+        ["slug", "about", "websiteUrl", "socialLinks"].sort(),
+      );
+      expect(sortedKeys(body.organizer.socialLinks[0])).toEqual(["platform", "url"].sort());
+      expect(sortedKeys(body.rounds[0])).toEqual(
+        ["title", "description", "startsAt", "endsAt", "platformLabel"].sort(),
+      );
+      expect(sortedKeys(freeCabang.prizes[0])).toEqual(
+        ["rankLabel", "title", "description", "cashAmount", "isCertificate"].sort(),
+      );
+      expect(sortedKeys(debateCabang.price.waves[0])).toEqual(
+        ["amount", "endsOn", "isCurrent"].sort(),
+      );
+      expect(sortedKeys(body.price)).toEqual(COMPETITION_PRICE_KEYS);
+    });
+  });
+
+  it("the search answers a hosted competition with exactly the listed fields", async () => {
+    await inRollback(async (tx) => {
+      const one = await publishedHosted(tx, [hostedCabang("Esai")]);
+      const two = await publishedHosted(tx, [hostedCabang("Esai"), paidTeamCabang("Debat")]);
+
+      for (const { competitionId } of [one, two]) {
+        const answer = await openSearchOfWorkspaceOf(tx, competitionId);
+
+        expect(answer.status).toBe(200);
+        expect(answer.body.data).toHaveLength(1);
+        expect(sortedKeys(answer.body.data[0])).toEqual(SEARCH_ITEM_KEYS);
+        expect(sortedKeys(answer.body.data[0].price)).toEqual(COMPETITION_PRICE_KEYS);
+        expect(sortedKeys(answer.body.meta)).toEqual(
+          ["total", "page", "limit", "totalPages"].sort(),
+        );
+      }
+    });
+  });
+
+  it("the search tells a paid, a free and a not-stated price apart", async () => {
+    await inRollback(async (tx) => {
+      const paid = await publishedHosted(tx, [paidTeamCabang("Debat")]);
+      const free = await publishedHosted(tx, [hostedCabang("Esai")]);
+      const repostId = await publishedStaffRepost(
+        tx,
+        repostFields({ categories: [notStatedFeeCabang()] }),
+      );
+
+      const paidItem = await searchItemOf(tx, paid.competitionId);
+      const freeItem = await searchItemOf(tx, free.competitionId);
+      const repostItem = await searchItemOf(tx, repostId);
+
+      expect(paidItem.price).toMatchObject({ state: "stated", lowestAmount: 50000 });
+      expect(freeItem.price).toMatchObject({ state: "free", lowestAmount: 0 });
+      expect(repostItem.price).toMatchObject({ state: "not_stated", lowestAmount: null });
     });
   });
 
@@ -999,13 +1166,12 @@ describeDb("the open single read of a hosted competition", () => {
 
   it("a paid, a free and a not-stated price are told apart", async () => {
     await inRollback(async (tx) => {
-      const paid = await publishedHosted(tx, [paidTeamCabang("Debat")]);
+      const paid = await publishedHosted(tx, [
+        paidTeamCabang("Debat"),
+        paidCabang("Esai", { mode: "individual" }),
+        paidCabang("Poster", { mode: "both", minTeamSize: 1, maxTeamSize: 3 }),
+      ]);
       const free = await publishedHosted(tx, [hostedCabang("Esai")]);
-      // Planted directly: the hosted cabang route stores no basis.
-      await tx
-        .update(schema.competitionCategories)
-        .set({ feeBasis: "per_team" })
-        .where(eq(schema.competitionCategories.competitionId, paid.competitionId));
       const repostId = await publishedStaffRepost(
         tx,
         repostFields({ categories: [notStatedFeeCabang()] }),
@@ -1015,14 +1181,17 @@ describeDb("the open single read of a hosted competition", () => {
       const freeAnswer = await openReadOf(tx, free.competitionId);
       const repostAnswer = await openReadOf(tx, repostId);
 
-      const [storedPaid] = await categoryRowsOf(tx, paid.competitionId);
-      expect(paidAnswer.body.cabang[0].price).toMatchObject({
-        state: "stated",
-        amountToday: 50000,
-        basis: storedPaid!.feeBasis,
-      });
+      const [team, individual, both] = paidAnswer.body.cabang;
+      const stated = { state: "stated", amountToday: 50000 };
+      expect(team.price).toMatchObject({ ...stated, basis: "per_team" });
+      expect(individual.price).toMatchObject({ ...stated, basis: "per_person" });
+      expect(both.price).toMatchObject({ ...stated, basis: "per_entry" });
       expect(paidAnswer.body.price).toMatchObject({ state: "stated", lowestAmount: 50000 });
-      expect(freeAnswer.body.cabang[0].price).toMatchObject({ state: "free", amountToday: 0 });
+      expect(freeAnswer.body.cabang[0].price).toMatchObject({
+        state: "free",
+        amountToday: 0,
+        basis: null,
+      });
       expect(freeAnswer.body.price).toMatchObject({ state: "free", lowestAmount: 0 });
       expect(repostAnswer.body.cabang[0].price).toMatchObject({
         state: "not_stated",
