@@ -63,6 +63,7 @@ const mintUploadUrl = async (
     fileKey,
     request.mimeType,
     PROFILE_FILE_UPLOAD_EXPIRY_SECONDS,
+    request.sizeBytes,
   );
   const expiresAt = new Date(now.getTime() + PROFILE_FILE_UPLOAD_EXPIRY_SECONDS * 1000);
   return { uploadUrl, fileKey, expiresAt };

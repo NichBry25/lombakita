@@ -26,6 +26,9 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";
 
+// What a surface says when an upload request is refused for a payload its own page cannot send.
+export const RELOAD_THEN_UPLOAD_MESSAGE = "Muat ulang halaman, lalu unggah berkas sekali lagi.";
+
 // Staff can save a price, but only the owner can fill in the payment instructions, so the refusal
 // names the owner. The price routes and the fee section say it in the same words.
 export const PAYMENT_INSTRUCTIONS_MISSING_TEXT =

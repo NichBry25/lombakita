@@ -86,9 +86,9 @@ const requireFileKey = (value: unknown): string => {
   return value;
 };
 
-// Size is client-declared (the DEC-0066 boundary — no server-side byte inspection on this path),
-// so this caps what a well-behaved client may record rather than what R2 actually holds.
-const assertWithinSizeLimit = (kind: InstitutionMediaKind, value: unknown): void => {
+// The size is client-declared (DEC-0066). The upload address signs it, so storage takes a file of no
+// other size. The record step has no way to check it.
+const requireSizeWithinLimit = (kind: InstitutionMediaKind, value: unknown): number => {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     throw new InstitutionProfileInputError(
       "institution_profile_invalid_value",
@@ -103,6 +103,7 @@ const assertWithinSizeLimit = (kind: InstitutionMediaKind, value: unknown): void
       { fields: ["sizeBytes"] },
     );
   }
+  return value;
 };
 
 // POST — presign a direct-to-R2 PUT. Writes nothing; the key is recorded by the PUT handler once
@@ -115,8 +116,10 @@ export const institutionMediaUploadUrl = (
   runOwnedUploadUrl(request, async (userId) => {
     const body = await readJson(request);
     const contentType = requireAllowedMimeType(kind, body.mimeType);
+    const sizeBytes = requireSizeWithinLimit(kind, body.sizeBytes);
     const grant = await generateInstitutionMediaUploadUrl(userId, institutionSlug, kind, {
       contentType,
+      sizeBytes,
     });
     return NextResponse.json(grant, { status: 201 });
   });
@@ -130,7 +133,7 @@ export const institutionMediaRecord = (
     const body = await readJson(request);
     const fileKey = requireFileKey(body.fileKey);
     requireAllowedMimeType(kind, body.mimeType);
-    assertWithinSizeLimit(kind, body.sizeBytes);
+    requireSizeWithinLimit(kind, body.sizeBytes);
     await recordInstitutionMedia(userId, institutionSlug, kind, fileKey);
     return NextResponse.json({ ok: true });
   });

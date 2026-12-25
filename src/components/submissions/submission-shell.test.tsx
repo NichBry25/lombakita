@@ -312,3 +312,56 @@ describe("the progress of sending a karya", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });
+
+describe("asking for the upload address of a submission", () => {
+  const sendAFile = (container: HTMLElement) => {
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["0123456789"], "karya-baru.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    return file;
+  };
+
+  it("names the size of the very file that goes to storage", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            uploadUrl: "https://storage.example.test/put",
+            fileKey: "entry-key-2",
+            contentType: "application/pdf",
+          }),
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const uploads = stubStorageUploads();
+
+    const file = sendAFile(renderShell().container);
+    await vi.waitFor(() => expect(uploads).toHaveLength(1));
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(JSON.parse(String(init?.body))).toEqual({
+      fileName: "karya-baru.pdf",
+      sizeBytes: 10,
+    });
+    expect(uploads[0]!.body).toBe(file);
+  });
+
+  it("says to load the page again when the request is refused as incomplete", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "submission_invalid_payload" } }), {
+            status: 400,
+          }),
+      ),
+    );
+
+    sendAFile(renderShell().container);
+
+    expect(
+      await screen.findByText("Muat ulang halaman, lalu unggah berkas sekali lagi."),
+    ).toBeTruthy();
+  });
+});

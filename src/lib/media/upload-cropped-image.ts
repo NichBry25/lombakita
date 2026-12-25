@@ -1,4 +1,4 @@
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import type { UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -22,11 +22,12 @@ export const UPLOAD_FALLBACK = "Gagal mengunggah gambar. Coba lagi.";
 const DELETE_FALLBACK = "Gagal menghapus gambar. Coba lagi.";
 
 const MESSAGES: Partial<Record<string, string>> = {
+  profile_file_invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
   profile_file_type_not_allowed: TYPE_NOT_ALLOWED,
   profile_file_too_large: TOO_LARGE,
   profile_file_invalid_key: "Unggahan tidak cocok dengan akun ini. Unggah ulang berkas Anda.",
   profile_file_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  institution_profile_invalid_value: "Berkas tidak valid.",
+  institution_profile_invalid_value: RELOAD_THEN_UPLOAD_MESSAGE,
   institution_profile_storage_unavailable:
     "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   forbidden: "Hanya pemilik institusi yang dapat mengubah gambar institusi.",
@@ -67,7 +68,7 @@ export async function uploadCroppedImage(
   const urlRes = await sessionFetch(expectedUserId, `${basePath}/upload-url`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName: file.name, mimeType: file.type }),
+    body: JSON.stringify({ fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
   }).catch(() => null);
   if (!urlRes) return { ok: false, message: "Gagal terhubung ke server." };
   const urlData = await readJson(urlRes);

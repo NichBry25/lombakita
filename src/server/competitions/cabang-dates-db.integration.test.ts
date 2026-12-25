@@ -638,7 +638,7 @@ const uploadGrantAt = (tx: Database, competitionId: string, entrant: Registered,
     competitionId,
     entrant.registrationId,
     entrant.candidate.id,
-    { fileName: "karya.pdf" },
+    { fileName: "karya.pdf", sizeBytes: 1024 },
     tx,
     at,
   );

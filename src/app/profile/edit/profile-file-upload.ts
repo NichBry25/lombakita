@@ -1,4 +1,4 @@
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import type { UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -17,6 +17,7 @@ const MESSAGES = {
   profile_resume_doc_unsupported: RESUME_DOC_UNSUPPORTED_MESSAGE,
   profile_resume_signature_mismatch: RESUME_SIGNATURE_MISMATCH_MESSAGE,
   profile_resume_not_found: "CV tidak ditemukan. Unggah ulang CV Anda.",
+  profile_file_invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
   profile_file_type_not_allowed: "Tipe berkas tidak didukung.",
   profile_file_too_large: "Ukuran berkas melebihi batas.",
   profile_file_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
@@ -75,7 +76,7 @@ export async function uploadProfileFile(
   const urlRes = await sessionFetch(expectedUserId, `${base}${paths.uploadUrlPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName: file.name, mimeType: file.type }),
+    body: JSON.stringify({ fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
   }).catch(() => null);
   if (!urlRes) return { ok: false, message: "Gagal terhubung ke server." };
   const urlData = await readJson(urlRes);

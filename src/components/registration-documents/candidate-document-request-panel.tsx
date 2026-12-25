@@ -16,7 +16,7 @@ import {
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -75,6 +75,7 @@ const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
 
 const DOCUMENT_UPLOAD_URL_ERROR_COPY: SurfaceCopy = {
   ...DOCUMENT_FILE_ERROR_COPY,
+  document_request_invalid_value: RELOAD_THEN_UPLOAD_MESSAGE,
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
 };
 

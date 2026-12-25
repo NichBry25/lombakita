@@ -14,7 +14,7 @@ import {
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
@@ -65,6 +65,7 @@ const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
 
 const UPLOAD_URL_ERROR_COPY: Partial<Record<string, string>> = {
   ...SUBMISSION_ERROR_COPY,
+  submission_invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
   rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
   submission_invalid_file_type: `Format tidak didukung. Unggah ${SUBMISSION_FORMAT_HINT}, atau kemas berkas Anda sebagai ZIP.`,
 };
@@ -171,7 +172,7 @@ export const SubmissionShell = ({
       const presign = await sessionFetch(expectedUserId, `${url}/upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: selectedFile.name }),
+        body: JSON.stringify({ fileName: selectedFile.name, sizeBytes: selectedFile.size }),
       });
       if (!presign.ok) {
         await surfaceError(presign, UPLOAD_URL_ERROR_COPY, UPLOAD_URL_FALLBACK);

@@ -66,3 +66,51 @@ it("deletes at the base path", async () => {
     expect.objectContaining({ method: "DELETE" }),
   );
 });
+
+const rulesForPng = { mimeTypes: ["image/png"], maxBytes: 1000 };
+
+it("asks for the address with the size of the very file that goes to storage", async () => {
+  const file = new File(["0123456789"], "logo.png", { type: "image/png" });
+  fetchMock
+    .mockResolvedValueOnce(
+      jsonResponse(201, { uploadUrl: "https://upload.example.test/put", fileKey: "key" }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    .mockResolvedValueOnce(jsonResponse(200, {}));
+
+  await uploadCroppedImage(
+    "user-42",
+    "/api/v1/institutions/academy/profile/logo",
+    rulesForPng,
+    file,
+    createUploadProgress(),
+  );
+
+  expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toEqual({
+    fileName: "logo.png",
+    mimeType: "image/png",
+    sizeBytes: 10,
+  });
+  expect(fetchMock.mock.calls[1]![1].body).toBe(file);
+});
+
+it.each(["institution_profile_invalid_value", "profile_file_invalid_payload"])(
+  "says to load the page again when the address is refused with %s",
+  async (code) => {
+    const file = new File(["x"], "logo.png", { type: "image/png" });
+    fetchMock.mockResolvedValueOnce(jsonResponse(400, { error: { code } }));
+
+    const outcome = await uploadCroppedImage(
+      "user-42",
+      "/api/v1/institutions/academy/profile/logo",
+      rulesForPng,
+      file,
+      createUploadProgress(),
+    );
+
+    expect(outcome).toEqual({
+      ok: false,
+      message: "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+    });
+  },
+);

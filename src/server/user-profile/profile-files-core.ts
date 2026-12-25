@@ -45,7 +45,7 @@ export const PROFILE_FILE_READ_EXPIRY_SECONDS = 3600;
 
 const MAX_FILE_NAME_LENGTH = 255;
 
-export type ProfileFileUploadRequest = { fileName: string; mimeType: string };
+export type ProfileFileUploadRequest = { fileName: string; mimeType: string; sizeBytes: number };
 
 export type ProfileFileMetadata = {
   fileKey: string;
@@ -136,8 +136,21 @@ const assertMimeAllowed = (kind: ProfileFileKind, mimeType: string): void => {
   }
 };
 
-// Validates an upload-URL request. Enforces an allowed mime type so it is bound into the presigned
-// PUT signature (the browser must send a matching Content-Type header).
+const parseDeclaredSize = (kind: ProfileFileKind, value: unknown): number => {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    throw new ProfileFileError(
+      "profile_file_invalid_payload",
+      "sizeBytes must be a positive integer",
+    );
+  }
+  if (value > PROFILE_FILE_RULES[kind].maxBytes) {
+    throw new ProfileFileError("profile_file_too_large", "File exceeds the maximum allowed size");
+  }
+  return value;
+};
+
+// Validates an upload-URL request. The mime type and the size are bound into the presigned PUT
+// signature, so the browser must send that Content-Type and a file of that size.
 export const parseUploadRequest = (
   kind: ProfileFileKind,
   payload: unknown,
@@ -151,7 +164,8 @@ export const parseUploadRequest = (
   }
   assertNotLegacyWordResume(kind, fileName, payload.mimeType);
   assertMimeAllowed(kind, payload.mimeType);
-  return { fileName, mimeType: payload.mimeType };
+  const sizeBytes = parseDeclaredSize(kind, payload.sizeBytes);
+  return { fileName, mimeType: payload.mimeType, sizeBytes };
 };
 
 // Validates the record payload sent after the browser has uploaded to R2. Size and mime are
@@ -170,23 +184,11 @@ export const parseFileMetadata = (kind: ProfileFileKind, payload: unknown): Prof
   }
   assertNotLegacyWordResume(kind, fileName, payload.mimeType);
   assertMimeAllowed(kind, payload.mimeType);
-  if (
-    typeof payload.sizeBytes !== "number" ||
-    !Number.isInteger(payload.sizeBytes) ||
-    payload.sizeBytes <= 0
-  ) {
-    throw new ProfileFileError(
-      "profile_file_invalid_payload",
-      "sizeBytes must be a positive integer",
-    );
-  }
-  if (payload.sizeBytes > PROFILE_FILE_RULES[kind].maxBytes) {
-    throw new ProfileFileError("profile_file_too_large", "File exceeds the maximum allowed size");
-  }
+  const sizeBytes = parseDeclaredSize(kind, payload.sizeBytes);
   return {
     fileKey: payload.fileKey,
     fileName,
-    sizeBytes: payload.sizeBytes,
+    sizeBytes,
     mimeType: payload.mimeType,
   };
 };
