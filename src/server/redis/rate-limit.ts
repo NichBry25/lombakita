@@ -181,7 +181,8 @@ export const checkFixedWindowLimitFailClosed = async (
 
 // Failed-attempt check. Returns true when the recorded failure count for `key` has reached `limit`,
 // and then gives a counter that has no expiry one, because no further attempt is recorded for it.
-// Fail-open: any Redis error (or absent Redis) returns false (not limited).
+// Fail-open: an error reading the count (or absent Redis) returns false (not limited). An error of
+// the expiry repair is reported and leaves the answer as it is.
 export const isFailedAttemptLimited = async (params: {
   key: string;
   limit: number;
@@ -197,7 +198,9 @@ export const isFailedAttemptLimited = async (params: {
       const count = raw ? Number.parseInt(raw, 10) : 0;
       const limited = Number.isFinite(count) && count >= params.limit;
       if (limited) {
-        await setExpiryWhenMissing(redis, params.key, params.windowSeconds);
+        await setExpiryWhenMissing(redis, params.key, params.windowSeconds).catch((error) =>
+          reportRedisDegradation("failed-attempt-expiry-repair", error),
+        );
       }
       return limited;
     });

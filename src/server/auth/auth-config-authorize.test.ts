@@ -327,6 +327,17 @@ describe("credentials authorize with the login counter in Redis", () => {
     expect(store.counters.get(KEY)).toEqual({ count: 5, expirySeconds: 60 });
   });
 
+  it("refuses a login at the limit when the counter cannot be given an expiry", async () => {
+    store.counters.set(KEY, { count: 5, expirySeconds: null });
+    store.redis.expire = async () => {
+      throw new Error("expire refused");
+    };
+
+    await expect(logIn()).rejects.toThrow("RATE_LIMITED");
+
+    expect(authenticateMock).not.toHaveBeenCalled();
+  });
+
   it("lets a login pass when Redis is down", async () => {
     const down = async (): Promise<never> => {
       throw new Error("redis down");
