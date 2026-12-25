@@ -9,13 +9,15 @@ import {
 } from "@/lib/language/english-address";
 import { areEnglishAddressesOpen } from "@/lib/language/english-address-gate";
 import {
-  appLanguageOf,
+  knownAppLanguageOf,
   LANGUAGE_COOKIE_NAME,
   languageCookieTextOf,
 } from "@/lib/language/language-cookie";
 
 export const config = {
-  matcher: ["/((?!api(?:/|$)|_next(?:/|$)|.*\\.[^/]+$).*)"],
+  // A file extension is looked for from each dot only as far as the next one, so that the cost of
+  // the pattern grows in a straight line with the length of the address. One closing dot may follow.
+  matcher: ["/((?!api(?:/|$)|_next(?:/|$)|.*\\.[^/.]+\\.?$).*)"],
 };
 
 export function proxy(request: NextRequest): NextResponse {
@@ -42,9 +44,16 @@ function answerEnglishAddress(request: NextRequest, requestHeaders: Headers): Ne
     return redirectOrNull(request, plainPath) ?? passOn(requestHeaders);
   }
 
-  const choseIndonesian = cookieLanguageOf(request) === "id";
-  const redirect = choseIndonesian ? redirectOrNull(request, plainPath) : null;
-  return redirect ?? showPlainPageInEnglish(request, requestHeaders, plainPath);
+  const chosenLanguage = cookieLanguageOf(request);
+  const redirect = chosenLanguage === "id" ? redirectOrNull(request, plainPath) : null;
+  if (redirect) return redirect;
+
+  const response = showPlainPageInEnglish(request, requestHeaders, plainPath);
+  // A POST from another site leaves the cookie out, so only a read request may set it.
+  if (chosenLanguage === undefined && isReadRequest(request)) {
+    response.headers.append("set-cookie", languageCookieTextOf("en"));
+  }
+  return response;
 }
 
 function answerPlainAddress(request: NextRequest, requestHeaders: Headers): NextResponse {
@@ -56,16 +65,20 @@ function answerPlainAddress(request: NextRequest, requestHeaders: Headers): Next
   return redirect ?? passOnMarked(requestHeaders, "id");
 }
 
-// Undefined when the request brought no language cookie.
+// Undefined when the request brought no language cookie that names a known language.
 function cookieLanguageOf(request: NextRequest): AppLanguage | undefined {
-  const languageCookie = request.cookies.get(LANGUAGE_COOKIE_NAME);
-  return languageCookie ? appLanguageOf(languageCookie.value) : undefined;
+  return knownAppLanguageOf(request.cookies.get(LANGUAGE_COOKIE_NAME)?.value);
+}
+
+function isReadRequest(request: NextRequest): boolean {
+  return request.method === "GET" || request.method === "HEAD";
 }
 
 // A temporary redirect to the path on the same site, or null when this request is not redirected.
 function redirectOrNull(request: NextRequest, path: string): NextResponse | null {
-  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  if (!isReadRequest(request)) return null;
   // The framework hands a target that starts with two slashes to the browser as another host.
+  // The return address of sign-in relies on this check.
   if (path.startsWith("//")) return null;
 
   const target = new URL(request.url);
@@ -90,10 +103,5 @@ function showPlainPageInEnglish(
   requestHeaders.set(LANGUAGE_MARK_HEADER, "en");
   const target = new URL(request.url);
   target.pathname = plainPath;
-  const response = NextResponse.rewrite(target, { request: { headers: requestHeaders } });
-
-  if (cookieLanguageOf(request) === undefined) {
-    response.headers.append("set-cookie", languageCookieTextOf("en"));
-  }
-  return response;
+  return NextResponse.rewrite(target, { request: { headers: requestHeaders } });
 }

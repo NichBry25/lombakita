@@ -102,19 +102,46 @@ describe("isPublicFamilyAddress", () => {
 });
 
 describe("the top-level folders of src/app", () => {
-  const folderNames = readdirSync(join(process.cwd(), "src/app"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name);
+  // groupedFolders holds the folders of a route group, and is empty for any other folder.
+  type AppFolder = { name: string; groupedFolders: AppFolder[] };
+
+  const isRouteGroup = (name: string) => name.startsWith("(");
+
+  const readFolders = (path: string): AppFolder[] =>
+    readdirSync(path, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => ({
+        name,
+        groupedFolders: isRouteGroup(name) ? readFolders(join(path, name)) : [],
+      }));
 
   const isClassified = (name: string) =>
     name === "[username]" ||
-    name.startsWith("(") ||
     PUBLIC_FAMILY_FIRST_PARTS.includes(name) ||
     NON_PUBLIC_FIRST_PARTS.includes(name) ||
     PUBLIC_PAGES_WITHOUT_ENGLISH.includes(name);
 
-  it("are each a public family, a part that is not public, a page without English or a group", () => {
-    expect(folderNames).toContain("competitions");
-    expect(folderNames.filter((name) => !isClassified(name))).toEqual([]);
+  // A route group adds no part to an address: a page at its own root is the home page, which is of
+  // a public family, and each folder inside it is a top-level one.
+  const unclassifiedNamesIn = (folders: AppFolder[]): string[] =>
+    folders.flatMap(({ name, groupedFolders }) => {
+      if (isRouteGroup(name)) return unclassifiedNamesIn(groupedFolders);
+      return isClassified(name) ? [] : [name];
+    });
+
+  it("are each a public family, a part that is not public or a page without English", () => {
+    const folders = readFolders(join(process.cwd(), "src/app"));
+
+    expect(folders.map((folder) => folder.name)).toContain("competitions");
+    expect(unclassifiedNamesIn(folders)).toEqual([]);
+  });
+
+  it("fail the rule for an unclassified folder inside a route group", () => {
+    const groupedFolders = [
+      { name: "tentang", groupedFolders: [] },
+      { name: "lomba-baru", groupedFolders: [] },
+    ];
+
+    expect(unclassifiedNamesIn([{ name: "(umum)", groupedFolders }])).toEqual(["lomba-baru"]);
   });
 });

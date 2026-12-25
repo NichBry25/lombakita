@@ -20,3 +20,11 @@ export function knownAppLanguageOf(value: string | null | undefined): AppLanguag
 export function appLanguageOf(value: string | undefined): AppLanguage {
   return knownAppLanguageOf(value) ?? DEFAULT_APP_LANGUAGE;
 }
+
+// Takes the text of every cookie, as the browser holds it. Undefined when the language cookie is
+// absent or names no known language.
+export function languageNamedInCookies(cookieText: string): AppLanguage | undefined {
+  const namePrefix = `${LANGUAGE_COOKIE_NAME}=`;
+  const languagePair = cookieText.split("; ").find((pair) => pair.startsWith(namePrefix));
+  return knownAppLanguageOf(languagePair?.slice(namePrefix.length));
+}

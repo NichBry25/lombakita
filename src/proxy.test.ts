@@ -113,11 +113,25 @@ describe("the rules of the proxy", () => {
     expectPassedOn(response);
     expect(markReceivedAfter(response)).toBeNull();
   });
+});
 
-  it("reads a cookie outside the list as Indonesian", () => {
+describe("a cookie value that is not a known language", () => {
+  it("counts as no cookie on an English address", () => {
     const response = proxy(requestTo("/en/competitions", { cookie: "fr" }));
 
-    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/competitions`);
+    expect(getRedirectUrl(response)).toBeNull();
+    expect(getRewrittenUrl(response)).toBe(`${ORIGIN}/competitions`);
+    expect(markReceivedAfter(response)).toBe("en");
+    expect(response.headers.get("set-cookie")).toBe(
+      "lombakita-language=en; path=/; max-age=31536000; SameSite=Lax",
+    );
+  });
+
+  it("counts as no cookie on a plain address", () => {
+    const response = proxy(requestTo("/competitions", { cookie: "fr" }));
+
+    expectPassedOn(response);
+    expect(markReceivedAfter(response)).toBe("id");
   });
 });
 
@@ -237,9 +251,36 @@ describe("an English address whose rest names another host", () => {
       expectPassedOn(closedAnswer);
     },
   );
+
+  // Neither address ends like a file name, so the proxy is what has to refuse the redirect.
+  it.each(["/en//evil.com/", "/en//2130706433"])(
+    "runs for %s and answers it with no redirect",
+    (address) => {
+      expect(unstable_doesMiddlewareMatch({ config, url: `${ORIGIN}${address}` })).toBe(true);
+
+      const openAnswer = proxy(requestTo(address));
+      closeEnglish();
+      const closedAnswer = proxy(requestTo(address));
+
+      expectPassedOn(openAnswer);
+      expectPassedOn(closedAnswer);
+    },
+  );
 });
 
 describe("the language cookie of an English page", () => {
+  it("is set by a GET and not by a POST, which is still shown the page in English", () => {
+    const postAnswer = proxy(requestTo("/en/competitions", { method: "POST" }));
+    const getAnswer = proxy(requestTo("/en/competitions"));
+
+    expect(getRewrittenUrl(postAnswer)).toBe(`${ORIGIN}/competitions`);
+    expect(markReceivedAfter(postAnswer)).toBe("en");
+    expect(postAnswer.headers.get("set-cookie")).toBeNull();
+    expect(getAnswer.headers.get("set-cookie")).toBe(
+      "lombakita-language=en; path=/; max-age=31536000; SameSite=Lax",
+    );
+  });
+
   it("is set to en for a request that brought none", () => {
     const response = proxy(requestTo("/en/competitions"));
 
@@ -259,14 +300,17 @@ describe("the matcher", () => {
   const runsFor = (path: string) =>
     unstable_doesMiddlewareMatch({ config, url: `${ORIGIN}${path}` });
 
-  it.each(["/api/v1/competitions", "/_next/static/chunks/main.js", "/_next/image", "/favicon.ico"])(
-    "leaves out %s",
-    (path) => {
-      expect(runsFor(path)).toBe(false);
-    },
-  );
+  it.each([
+    "/api/v1/competitions",
+    "/_next/static/chunks/main.js",
+    "/_next/image",
+    "/favicon.ico",
+    "/en/logo.png",
+  ])("leaves out %s", (path) => {
+    expect(runsFor(path)).toBe(false);
+  });
 
-  it.each(["/", "/en", "/competitions", "/apikota"])("runs for %s", (path) => {
+  it.each(["/", "/en", "/competitions", "/apikota", "/a.."])("runs for %s", (path) => {
     expect(runsFor(path)).toBe(true);
   });
 });

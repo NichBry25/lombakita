@@ -9,7 +9,7 @@ import {
   toEnglishAddress,
   toPlainAddress,
 } from "@/lib/language/english-address";
-import { languageCookieTextOf } from "@/lib/language/language-cookie";
+import { languageCookieTextOf, languageNamedInCookies } from "@/lib/language/language-cookie";
 import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { useLanguage } from "./language-context";
 import { useWords } from "./use-words";
@@ -30,16 +30,37 @@ function currentPageAddressIn(language: AppLanguage): string | null {
   return `${path}${search}${hash}`;
 }
 
-// The language whose page the browser is loading. A page brought back from the browser's history
-// keeps its state, so the wait ends when the page is shown again.
-function useLoadingPageLanguage() {
-  const [loadingLanguage, setLoadingLanguage] = useState<AppLanguage | null>(null);
+// Assigning the current address again only moves within the page when it has a hash, so the current
+// address is reloaded.
+function loadDocumentAt(address: string) {
+  const { pathname, search, hash } = window.location;
+  if (address === `${pathname}${search}${hash}`) {
+    window.location.reload();
+    return;
+  }
+  window.location.assign(address);
+}
+
+// A page brought back from the browser's memory keeps its words and its state. It is loaded again
+// when the reader has since chosen another language, and otherwise its wait ends.
+function useReloadOrEndTheWaitOnRestore(
+  pageLanguage: AppLanguage,
+  setLoadingLanguage: (loadingLanguage: null) => void,
+) {
   useEffect(() => {
-    const endTheWait = () => setLoadingLanguage(null);
-    window.addEventListener("pageshow", endTheWait);
-    return () => window.removeEventListener("pageshow", endTheWait);
-  }, []);
-  return [loadingLanguage, setLoadingLanguage] as const;
+    const answerPageShow = (event: PageTransitionEvent) => {
+      // A first load raises the same event.
+      if (!event.persisted) return;
+      const chosenLanguage = languageNamedInCookies(document.cookie);
+      if (chosenLanguage && chosenLanguage !== pageLanguage) {
+        window.location.reload();
+        return;
+      }
+      setLoadingLanguage(null);
+    };
+    window.addEventListener("pageshow", answerPageShow);
+    return () => window.removeEventListener("pageshow", answerPageShow);
+  }, [pageLanguage, setLoadingLanguage]);
 }
 
 export function LanguageSwitch() {
@@ -48,7 +69,9 @@ export function LanguageSwitch() {
   const words = useWords(LANGUAGE_SWITCH_WORDS);
   const [isRebuildingPage, startRebuildingPage] = useTransition();
   const [rebuiltLanguage, showLanguage] = useOptimistic(pageLanguage);
-  const [loadingLanguage, setLoadingLanguage] = useLoadingPageLanguage();
+  // The language whose page the browser is loading.
+  const [loadingLanguage, setLoadingLanguage] = useState<AppLanguage | null>(null);
+  useReloadOrEndTheWaitOnRestore(pageLanguage, setLoadingLanguage);
   // The pressed option counts as chosen while its page is awaited, then the page's language does.
   const shownLanguage = loadingLanguage ?? rebuiltLanguage;
   const isAwaitingPage = isRebuildingPage || loadingLanguage !== null;
@@ -65,7 +88,7 @@ export function LanguageSwitch() {
     // A public page is loaded as a whole document at its other address.
     if (otherAddress !== null) {
       setLoadingLanguage(choice);
-      window.location.assign(otherAddress);
+      loadDocumentAt(otherAddress);
       return;
     }
     startRebuildingPage(() => {
