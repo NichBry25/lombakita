@@ -4,6 +4,7 @@ import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { ButtonLink, Icon } from "@/components/ui";
 import { isOperationalRole } from "@/lib/access/roles";
 import { wordsIn } from "@/lib/language/words";
+import { AUTH_PAGE_TITLE_WORDS } from "@/lib/language/words/auth-page-title-words";
 import { PASSWORD_WORDS } from "@/lib/language/words/password-words";
 import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
@@ -11,7 +12,11 @@ import { accountHasPassword } from "@/server/auth/password-reset";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { ChangePasswordForm } from "./change-password-form";
 
-export const metadata: Metadata = { title: "Ubah password · Lombakita" };
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(AUTH_PAGE_TITLE_WORDS, language);
+  return { title: words.changePassword };
+}
 
 const CHANGE_PASSWORD_PATH = "/auth/change-password";
 

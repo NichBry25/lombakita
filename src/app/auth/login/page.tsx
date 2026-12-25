@@ -14,10 +14,15 @@ import { isInAppBrowserUserAgent } from "@/lib/auth/in-app-browser";
 import { serverEnv } from "@/config/env.server";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { AUTH_PAGE_TITLE_WORDS } from "@/lib/language/words/auth-page-title-words";
 import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-export const metadata: Metadata = { title: "Masuk · Lombakita" };
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(AUTH_PAGE_TITLE_WORDS, language);
+  return { title: words.signIn };
+}
 
 // Single method-first auth entry. `/auth/login` is the one canonical entry point;
 // `/auth/register`, `/auth/signup`, and `/auth/sign-in` all redirect here. Auth.js `pages.signIn`

@@ -1,5 +1,6 @@
 import { AuthPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function MfaChallengeLoading() {
-  return <AuthPageSkeleton label="Memuat verifikasi dua langkah" fields={1} />;
+  return <AuthPageSkeleton label={loadingNamePairOf("twoStepChallenge")} fields={1} />;
 }

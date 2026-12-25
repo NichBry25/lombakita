@@ -2,11 +2,18 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { isOperationalRole } from "@/lib/access/roles";
+import { wordsIn } from "@/lib/language/words";
+import { AUTH_PAGE_TITLE_WORDS } from "@/lib/language/words/auth-page-title-words";
 import { sameSitePathOr } from "@/lib/session/return-path";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { MfaChallengeForm } from "./mfa-challenge-form";
 
-export const metadata: Metadata = { title: "Kode verifikasi · Lombakita" };
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(AUTH_PAGE_TITLE_WORDS, language);
+  return { title: words.twoStepChallenge };
+}
 
 const defaultDestination = (role: string): string => (role === "platform_ops" ? "/admin" : "/");
 

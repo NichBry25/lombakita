@@ -4,6 +4,7 @@ import { AuthPageFrame } from "@/components/auth/auth-page-frame";
 import { ButtonLink, Feedback } from "@/components/ui";
 import { isSelfServiceRole } from "@/lib/access/roles";
 import { wordsIn } from "@/lib/language/words";
+import { AUTH_PAGE_TITLE_WORDS } from "@/lib/language/words/auth-page-title-words";
 import { ROLE_STEP_WORDS } from "@/lib/language/words/role-step-words";
 import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { sameSitePathOr } from "@/lib/session/return-path";
@@ -17,7 +18,11 @@ import {
 } from "@/server/auth/role-verification";
 import { VerifyRoleForm, type RegisteredContact } from "./verify-role-form";
 
-export const metadata: Metadata = { title: "Verifikasi peran · Lombakita" };
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(AUTH_PAGE_TITLE_WORDS, language);
+  return { title: words.roleVerification };
+}
 
 // The host step shows only the name and phone from sign-up, so no other profile field reaches the
 // browser.

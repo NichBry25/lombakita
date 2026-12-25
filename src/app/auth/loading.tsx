@@ -1,5 +1,6 @@
 import { AuthPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function AuthLoading() {
-  return <AuthPageSkeleton label="Memuat autentikasi" fields={1} />;
+  return <AuthPageSkeleton label={loadingNamePairOf("auth")} fields={1} />;
 }

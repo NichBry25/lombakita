@@ -1,5 +1,6 @@
 import { AuthPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function ForgotPasswordLoading() {
-  return <AuthPageSkeleton label="Memuat halaman atur ulang password" fields={1} />;
+  return <AuthPageSkeleton label={loadingNamePairOf("forgotPasswordPage")} fields={1} />;
 }

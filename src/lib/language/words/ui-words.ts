@@ -80,6 +80,15 @@ type UiWords = {
     page: string;
     auth: string;
     reviews: string;
+    redirecting: string;
+    verificationRequest: string;
+    emailVerification: string;
+    roleVerification: string;
+    forgotPasswordPage: string;
+    newPasswordPage: string;
+    changePasswordPage: string;
+    twoStepEnrolment: string;
+    twoStepChallenge: string;
   };
 };
 
@@ -161,6 +170,15 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       page: "Memuat halaman",
       auth: "Memuat autentikasi",
       reviews: "Memuat ulasan",
+      redirecting: "Mengalihkan",
+      verificationRequest: "Memuat permintaan verifikasi",
+      emailVerification: "Memuat verifikasi email",
+      roleVerification: "Memuat verifikasi peran",
+      forgotPasswordPage: "Memuat halaman atur ulang password",
+      newPasswordPage: "Memuat halaman buat password baru",
+      changePasswordPage: "Memuat halaman ubah password",
+      twoStepEnrolment: "Memuat pengaktifan verifikasi dua langkah",
+      twoStepChallenge: "Memuat verifikasi dua langkah",
     },
   },
   en: {
@@ -240,6 +258,15 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       page: "Loading page",
       auth: "Loading sign-in",
       reviews: "Loading reviews",
+      redirecting: "Redirecting",
+      verificationRequest: "Loading verification request",
+      emailVerification: "Loading email verification",
+      roleVerification: "Loading role verification",
+      forgotPasswordPage: "Loading reset password page",
+      newPasswordPage: "Loading new password page",
+      changePasswordPage: "Loading change password page",
+      twoStepEnrolment: "Loading two-step verification setup",
+      twoStepChallenge: "Loading two-step verification",
     },
   },
 };
