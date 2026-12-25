@@ -7,6 +7,7 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, institutions } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { captureSkippedSearchSync } from "@/server/observability/worker-sentry";
 import { getMeilisearchClient } from "@/server/search/client";
 import { isMeilisearchAvailable } from "@/server/search/availability";
 import {
@@ -55,6 +56,7 @@ export const processCompetitionSearchSyncJob = async (
       competitionId,
       action,
     });
+    captureSkippedSearchSync({ competitionId, action });
     return;
   }
 

@@ -70,9 +70,8 @@ export const isLiveCompetitionOfInstitution = (institutionId: string, now: Date)
  *
  * A place is the person's own registration that is not cancelled, or an active membership of a team
  * that has a registration that is not cancelled. The second part is read from the membership and
- * not from a registration row of the person, because a teammate who joined while a paid team
- * registered has no row of their own. Payment state does not matter: an unpaid registration is
- * written as confirmed.
+ * not from a registration row of the person, because the membership is the record of who is on the
+ * team. Payment state does not matter: an unpaid registration is written as confirmed.
  *
  * Read the clock here, after lockInstitutionCompetitionsForPlaceCheck has returned, the way a join
  * reads its mutation time after its lock.

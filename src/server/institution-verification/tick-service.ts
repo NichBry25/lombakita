@@ -4,7 +4,6 @@ import { hostedCompetitionHasPaidCabangSql } from "@/server/competitions/hosted-
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
-  hostOrganizationEmails,
   institutionMemberships,
   institutionVerificationAudit,
   institutionVerificationSubmissions,
@@ -13,7 +12,7 @@ import {
   type InstitutionVerificationStatus,
 } from "@/server/db/schema";
 import {
-  holdsOrganizationEmailNotUsedAsSignInEmail,
+  readUsableOrganizationEmailDomain,
   trustHostByTickInTransaction,
 } from "@/server/host-trust/host-trust-service";
 import {
@@ -352,20 +351,6 @@ const assertNoClosureOnOtherWorkspacesOf = async (
 ): Promise<void> => {
   const closure = await readOtherWorkspaceClosure(tx, actorUserId, institutionId);
   if (closure.closed) throw buildPathAClosedRefusal(closure);
-};
-
-export const readUsableOrganizationEmailDomain = async (
-  tx: TransactionClient,
-  userId: string,
-): Promise<string | null> => {
-  const [organizationEmail] = await tx
-    .select({ domain: hostOrganizationEmails.domain })
-    .from(hostOrganizationEmails)
-    .where(eq(hostOrganizationEmails.userId, userId))
-    .limit(1);
-  if (!organizationEmail) return null;
-  const holdsItAlone = await holdsOrganizationEmailNotUsedAsSignInEmail(tx, userId);
-  return holdsItAlone ? organizationEmail.domain : null;
 };
 
 const readOwnOrganizationEmailDomain = async (

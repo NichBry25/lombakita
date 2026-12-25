@@ -5,9 +5,8 @@ import {
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
 
-// Second-level names that many organizations share under one country suffix. A domain whose
-// organization domain starts with one of these is a registry, not an organization, so it never
-// matches.
+// Names that many organizations share under a country suffix. The check reads only the first label of
+// the organization domain, so it refuses one of these under every suffix, ac.xyz included.
 export const REFUSED_FIRST_LABELS: ReadonlySet<string> = new Set([
   "ac",
   "biz",
@@ -78,7 +77,7 @@ export const tickOrganizationDomainOf = (domain: string): string | null => {
   return organizationDomain;
 };
 
-const tickOrganizationDomainOfWebsite = (websiteUrl: string): string | null => {
+export const tickOrganizationDomainOfWebsite = (websiteUrl: string): string | null => {
   const host = websiteHostOf(websiteUrl);
   return host === null ? null : tickOrganizationDomainOf(host);
 };

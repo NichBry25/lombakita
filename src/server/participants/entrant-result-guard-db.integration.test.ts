@@ -340,7 +340,7 @@ const buildActorWithOwnIndividualEntry = async (tx: Tx, world: World): Promise<s
 
 // Entrant through the team clause alone: an active member of a registered team with no registration
 // row of their own. The membership is inserted directly because every product path gives an active
-// member of a registered team a row of their own (open debt FINANCE-D76).
+// member of a registered team a row of their own, unless their account is deleted.
 const buildActorWithTeamPlaceAndNoRow = async (tx: Tx, world: World): Promise<string> => {
   const captain = await seedCandidate(tx, "cap");
   const mate = await seedCandidate(tx, "mate");

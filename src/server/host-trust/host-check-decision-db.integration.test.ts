@@ -1899,6 +1899,42 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
     });
   });
 
+  // Planted directly: no code is sent to an address on a free provider.
+  const plantConfirmedOrganizationEmail = async (
+    tx: Database,
+    userId: string,
+    address: string,
+  ): Promise<void> => {
+    await tx.insert(schema.hostOrganizationEmails).values({
+      userId,
+      email: address,
+      domain: address.split("@")[1]!,
+      confirmedAt: new Date(),
+    });
+  };
+
+  it("reads no confirmed Email organisasi for an address on a free provider", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      await plantConfirmedOrganizationEmail(tx, host, SECOND_UNTRUSTED_HOST_ADDRESS);
+
+      const status = await readHostStatusForAccount(host, tx);
+
+      expect(status).toEqual({ state: "not_trusted" });
+    });
+  });
+
+  it("still counts a confirmed Email organisasi on an organization domain", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      await plantConfirmedOrganizationEmail(tx, host, MATCHED_ORGANIZATION_ADDRESS);
+
+      const status = await readHostStatusForAccount(host, tx);
+
+      expect(status).toEqual({ state: "not_trusted", organizationEmailConfirmed: true });
+    });
+  });
+
   it("reads a waiting host as pending with the title of the draft it sent", async () => {
     await inRollback(async (tx) => {
       const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);

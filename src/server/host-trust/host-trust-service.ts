@@ -24,23 +24,23 @@ export const automaticTrustEligibility: SQL = and(
   inArray(users.role, [...SELF_SERVICE_ROLES]),
 )!;
 
-export const holdsOrganizationEmailNotUsedAsSignInEmail = async (
+export const readUsableOrganizationEmailDomain = async (
   tx: Database,
   userId: string,
-): Promise<boolean> => {
+): Promise<string | null> => {
   const [organizationEmail] = await tx
-    .select({ email: hostOrganizationEmails.email })
+    .select({ email: hostOrganizationEmails.email, domain: hostOrganizationEmails.domain })
     .from(hostOrganizationEmails)
     .where(eq(hostOrganizationEmails.userId, userId))
     .limit(1);
-  if (!organizationEmail) return false;
+  if (!organizationEmail) return null;
 
   const [otherAccountSigningInWithIt] = await tx
     .select({ id: users.id })
     .from(users)
     .where(and(ne(users.id, userId), sql`lower(${users.email}) = ${organizationEmail.email}`))
     .limit(1);
-  return otherAccountSigningInWithIt === undefined;
+  return otherAccountSigningInWithIt === undefined ? organizationEmail.domain : null;
 };
 
 const holdsConfirmedSignInEmailOnOrganizationDomain = async (
@@ -72,11 +72,21 @@ const holdsConfirmedSignInEmailOnOrganizationDomain = async (
   return blockingOrganizationEmail === undefined;
 };
 
+// A confirmed address can sit on a domain the list of free providers has taken in since, so the
+// domain is judged again here.
+const holdsOrganizationEmailOnOrganizationDomain = async (
+  tx: Database,
+  userId: string,
+): Promise<boolean> => {
+  const domain = await readUsableOrganizationEmailDomain(tx, userId);
+  return domain !== null && !isNeverOrganizationEmailDomain(domain);
+};
+
 export const resolveAutomaticTrustSource = async (
   tx: Database,
   userId: string,
 ): Promise<AutomaticTrustSource | null> => {
-  if (await holdsOrganizationEmailNotUsedAsSignInEmail(tx, userId)) return "organization_email";
+  if (await holdsOrganizationEmailOnOrganizationDomain(tx, userId)) return "organization_email";
   if (await holdsConfirmedSignInEmailOnOrganizationDomain(tx, userId)) return "sign_in_email";
   return null;
 };

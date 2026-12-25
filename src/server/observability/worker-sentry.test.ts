@@ -15,6 +15,8 @@ vi.mock("@sentry/node", () => ({
   init: (options: Record<string, unknown>) => initMock({ ...options }),
   captureException: captureExceptionMock,
   captureMessage: captureMessageMock,
+  withScope: (run: (scope: { addEventProcessor: () => void }) => void) =>
+    run({ addEventProcessor: () => undefined }),
 }));
 
 const { serverEnvMock } = vi.hoisted(() => ({
@@ -25,8 +27,10 @@ vi.mock("@/config/env.server", () => ({ serverEnv: serverEnvMock }));
 import { logger } from "@/lib/logger";
 import {
   captureInstagramWorkerProblem,
+  captureSkippedSearchSync,
   captureWorkerJobFailure,
   initializeWorkerSentry,
+  reportWorkerSelfCheckFailure,
 } from "@/server/observability/worker-sentry";
 
 const failure = {
@@ -128,6 +132,57 @@ describe("worker Sentry", () => {
       tags: { instagramWorkerProblem: "account_unreadable" },
       extra: { runId: "run_2", account: "infolomba" },
     });
+  });
+
+  it("logs a failed self check and sends it to Sentry tagged with the check", () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+
+    reportWorkerSelfCheckFailure({ check: "r2", failure: "NotFound" });
+
+    expect(logger.error).toHaveBeenCalledWith("worker.self_check.failed", {
+      check: "r2",
+      failure: "NotFound",
+    });
+    expect(captureMessageMock).toHaveBeenCalledTimes(1);
+    expect(captureMessageMock).toHaveBeenCalledWith("worker_self_check_r2", {
+      level: "error",
+      tags: { workerSelfCheck: "r2" },
+      extra: { failure: "NotFound" },
+    });
+  });
+
+  it("reports a skipped search update as a warning with its action and competition id", () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+
+    captureSkippedSearchSync({ competitionId: "comp_1", action: "upsert" });
+
+    expect(captureMessageMock).toHaveBeenCalledTimes(1);
+    expect(captureMessageMock).toHaveBeenCalledWith("competition_search_sync_skipped", {
+      level: "warning",
+      tags: { searchSyncAction: "upsert" },
+      extra: { competitionId: "comp_1", action: "upsert" },
+    });
+  });
+
+  it("logs a skipped search update as an error without Sentry, except in local and test", () => {
+    serverEnvMock.appEnv = "production";
+
+    captureSkippedSearchSync({ competitionId: "comp_1", action: "upsert" });
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledWith("competition-search-sync.skip_not_reported", {
+      competitionId: "comp_1",
+      action: "upsert",
+    });
+
+    vi.clearAllMocks();
+    for (const quietEnv of ["local", "test"]) {
+      serverEnvMock.appEnv = quietEnv;
+      captureSkippedSearchSync({ competitionId: "comp_1", action: "upsert" });
+    }
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(captureMessageMock).not.toHaveBeenCalled();
   });
 
   it("logs at error level when Sentry is not set up outside local and test, and stays quiet in local and test", () => {
