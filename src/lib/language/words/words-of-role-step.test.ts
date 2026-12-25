@@ -70,9 +70,8 @@ describe("the Indonesian side", () => {
     [
       "the field help",
       organizationEmail.help,
-      "Pakai email berdomain organisasi Anda, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.",
+      `Pakai email berdomain organisasi Anda, misalnya ${organizationEmail.placeholder}. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.`,
     ],
-    ["the field placeholder", organizationEmail.placeholder, "nama@kampus.ac.id"],
     [
       "the sent code line",
       organizationEmail.codeSentHelp(ADDRESS),

@@ -123,6 +123,18 @@ export const EXEMPT_SEND_CAPABLE_FILES: readonly DeclaredExemption[] = Object.fr
       "the gate goes red, so the address is the probe's payload and governing the probe would " +
       "make the gate fail on its own evidence",
   },
+  {
+    file: "src/lib/language/words/organization-email-words.ts",
+    reason:
+      "the example address that the organization email field and its help sentence show to a " +
+      "visitor. The file holds text and sends nothing",
+  },
+  {
+    file: "src/lib/language/words/sign-in-words.ts",
+    reason:
+      "the example address that the email field and its format sentence show to a visitor. The " +
+      "file holds text and sends nothing",
+  },
 ] as const);
 
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
