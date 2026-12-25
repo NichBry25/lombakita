@@ -5,6 +5,7 @@ import { serverEnv } from "@/config/env.server";
 import { formatWib } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery } from "@/server/email/delivery";
+import { escapeHtml } from "@/server/email/escape-html";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -78,6 +79,7 @@ export const sendInstitutionInvitationEmail = async (options: {
     return;
   }
 
+  const institutionDisplayNameHtml = escapeHtml(options.institutionDisplayName);
   const resend = new Resend(delivery.apiKey);
 
   const { error } = await resend.emails.send({
@@ -98,7 +100,7 @@ export const sendInstitutionInvitationEmail = async (options: {
       <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #14453d;">
         <h2 style="margin-bottom: 12px;">Undangan Lombakita</h2>
         <p style="margin: 0 0 12px;">
-          Anda diundang untuk bergabung ke <strong>${options.institutionDisplayName}</strong>
+          Anda diundang untuk bergabung ke <strong>${institutionDisplayNameHtml}</strong>
           sebagai <strong>${roleLabel}</strong>.
         </p>
         <p style="margin: 0 0 16px;">${leadLine}</p>

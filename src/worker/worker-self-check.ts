@@ -20,7 +20,7 @@ import { isR2Configured, probeR2 } from "@/server/storage/probe";
 
 const PROBE_TIME_LIMIT_MS = 30_000;
 const IDENTITY_MISMATCH_TEXT = /^(database|role): observed "/;
-// Admits codes such as ENOTFOUND or 28P01. A host name or an IP address cannot match.
+// Admits codes such as ENOTFOUND or 28P01, and nothing that holds a dot or a colon.
 const DRIVER_CODE = /^[A-Z0-9_]+$/;
 
 // A driver's message can hold a connection address, so only the error's class name and short code

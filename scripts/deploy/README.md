@@ -69,10 +69,12 @@ Local and test run no check.
 
 A failed check does not stop the worker or turn the deploy red. The Railway worker log carries it as
 `worker.self_check.failed` with the check and the kind of failure. With `SENTRY_DSN` set, Sentry also
-gets `worker_self_check_<check>`. Two kinds of failure read as words:
+gets `worker_self_check_<check>`. Three kinds of failure read as words:
 
 - `not configured`: a setting the service needs is absent, so nothing was asked
 - `no answer`: the service did not answer within 30 seconds
+- `database: observed ...` or `role: observed ...`: the database or role mismatch, with the value
+  found and the value expected
 
 Once every check has ended, the log has one `worker.self_check.completed` line that names the failed
 checks, or none.

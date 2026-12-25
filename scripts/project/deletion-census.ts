@@ -2125,14 +2125,26 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
     address:
       "rl:identify: · rl:login-fail: · rl:register: · rl:register-resend-ip: · " +
       "rl:verify-email-addr: · rl:mfa: · rl:register-verify-ip: · rl:register-code: · rl:register-code-day:" +
-      " · rl:org-email-domain-try:",
+      " · rl:org-email-domain-try: · rl:password-reset-ip: · rl:password-reset-addr: · " +
+      "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
+      "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition:",
     scope: "user",
     reached: false,
     reason:
-      "keyed by IP, or by IP:email, or by user id (rl:mfa:, rl:register-code-day:), or by a code's " +
-      "row id (rl:register-code:), or by an email domain (rl:org-email-domain-try:). Fixed-window " +
-      "keys with a TTL of minutes to a day, so they lapse on their own; nothing deletes them early " +
-      "and nothing needs to",
+      "keyed by IP (rl:identify:, rl:register:, rl:register-resend-ip:, rl:register-verify-ip:, " +
+      "rl:password-reset-ip:, rl:repost-takedown-ip:), or by IP:email (rl:login-fail:), or by an " +
+      "email address (rl:verify-email-addr:, rl:password-reset-addr:), or by user id (rl:mfa:, " +
+      "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
+      "rl:repost-reading-day:), or by a code's row id (rl:register-code:), or by competition id and " +
+      "IP (rl:repost-takedown-competition:), or by an email domain (rl:org-email-domain-try:). " +
+      "rl:repost-reading-platform-day is one counter for every account. The longest expiry is 24 " +
+      "hours. It is set by a second command after the first count. Where that command is lost, the " +
+      "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +
+      "sets it for rl:login-fail:, and for every other key only a count above its limit does. A " +
+      "successful password sign-in deletes the rl:login-fail: key of that IP and email, a " +
+      "password reset deletes it only for the IP the reset is completed from, and a successful " +
+      "password change " +
+      "deletes rl:password-change-fail:. An account deletion deletes none of these keys",
   },
   {
     store: "Redis OAuth single-use nonce",
