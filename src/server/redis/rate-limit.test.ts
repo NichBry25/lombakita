@@ -129,20 +129,23 @@ describe("checkFixedWindowLimit — fixed-window request limiter", () => {
 });
 
 describe("failed-attempt limiter", () => {
-  it("isFailedAttemptLimited is read-only and true only at/over the limit", async () => {
+  it("isFailedAttemptLimited counts nothing and is true only at/over the limit", async () => {
+    const check = { key: "rl:f", limit: 5, windowSeconds: 900 };
+    redis.ttl.mockResolvedValue(300);
     redis.get.mockResolvedValueOnce("5");
-    expect(await isFailedAttemptLimited({ key: "rl:f", limit: 5 })).toBe(true);
+    expect(await isFailedAttemptLimited(check)).toBe(true);
 
     redis.get.mockResolvedValueOnce("2");
-    expect(await isFailedAttemptLimited({ key: "rl:f", limit: 5 })).toBe(false);
+    expect(await isFailedAttemptLimited(check)).toBe(false);
 
     redis.get.mockResolvedValueOnce(null);
-    expect(await isFailedAttemptLimited({ key: "rl:f", limit: 5 })).toBe(false);
+    expect(await isFailedAttemptLimited(check)).toBe(false);
 
     expect(redis.incr).not.toHaveBeenCalled();
   });
 
-  it("recordFailedAttempt increments and arms the TTL only on the first failure", async () => {
+  it("recordFailedAttempt increments and arms the TTL only when the counter has none", async () => {
+    redis.ttl.mockResolvedValueOnce(-1).mockResolvedValueOnce(850);
     redis.incr.mockResolvedValueOnce(1);
     await recordFailedAttempt({ key: "rl:f", windowSeconds: 900 });
     expect(redis.expire).toHaveBeenCalledWith("rl:f", 900);
@@ -161,7 +164,8 @@ describe("failed-attempt limiter", () => {
   it("fails open (not limited) and records to Sentry on a Redis error", async () => {
     redis.get.mockRejectedValue(new Error("redis down"));
 
-    expect(await isFailedAttemptLimited({ key: "rl:f", limit: 5 })).toBe(false);
+    const check = { key: "rl:f", limit: 5, windowSeconds: 900 };
+    expect(await isFailedAttemptLimited(check)).toBe(false);
     expect(captureExceptionMock).toHaveBeenCalledTimes(1);
   });
 });
