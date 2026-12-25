@@ -694,35 +694,43 @@ const buildTextCondition = (term: string): SQL => {
   );
 };
 
-const WORD_SEPARATOR_PATTERN = /[^\p{L}\p{N}]+/u;
+// A control character separates words too, because Postgres text cannot hold a NUL.
+const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;
 
-// A phone number or a link holds digits or punctuation, so a word of letters only cannot spell one.
+const WORD_PART_SEPARATOR_PATTERN = /[^\p{L}\p{N}]+/u;
+
+// In a repost's description a digit and a part of a word never match, so a phone number or a link
+// cannot be found piece by piece, and a caller can still test a whole word of letters.
 const LETTERS_ONLY_PATTERN = /^\p{L}+$/u;
 
 // The word holds letters only, so it carries no regular expression syntax.
 const buildWholeWordCondition = (column: AnyColumn, word: string): SQL =>
   sql`${column} ~* ${`\\m${word}\\M`}`;
 
+// Undefined when the word holds a number, which leaves the description out for that word.
+const buildRepostDescriptionCondition = (word: string): SQL | undefined => {
+  const parts = word.split(WORD_PART_SEPARATOR_PATTERN).filter(Boolean);
+  if (!parts.every((part) => LETTERS_ONLY_PATTERN.test(part))) return undefined;
+  return and(...parts.map((part) => buildWholeWordCondition(competitions.description, part)));
+};
+
 const buildWordCondition = (word: string): SQL => {
   const term = containsPattern(word);
   const titleMatches = ilike(competitions.title, term);
   const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
-  const repostDescriptionHoldsWord = LETTERS_ONLY_PATTERN.test(word)
-    ? buildWholeWordCondition(competitions.description, word)
-    : undefined;
   return forEitherChannel(
     or(titleMatches, anyCabangTitleMatches, ilike(competitions.description, term))!,
     or(
       titleMatches,
       anyCabangTitleMatches,
       ilike(competitions.organizerDisplayName, term),
-      repostDescriptionHoldsWord,
+      buildRepostDescriptionCondition(word),
     )!,
   );
 };
 
 const buildEveryWordCondition = (q: string): SQL => {
-  const words = q.split(WORD_SEPARATOR_PATTERN).filter(Boolean);
+  const words = q.split(WORD_SEPARATOR_PATTERN).filter(hasSearchableQuery);
   return and(...words.map(buildWordCondition))!;
 };
 

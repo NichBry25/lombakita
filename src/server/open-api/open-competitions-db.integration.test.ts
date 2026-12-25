@@ -814,10 +814,24 @@ describeDb("the open search and single read of a repost", () => {
       const competitionId = await publishedStaffRepost(tx, repostWithContactInDescription());
       const { slug } = await competitionRowOf(tx, competitionId);
 
-      for (const q of ["0812", "081234567890", "panit", "rahasia", "bit.ly/rahasia"]) {
+      const unanswered = ["0812", "081234567890", "panit", "panitia081", "rahasia"];
+      for (const q of [...unanswered, "bit.ly/rahasia"]) {
         expect(await slugsFoundFor(tx, competitionId, q), q).toEqual([]);
       }
-      expect(await slugsFoundFor(tx, competitionId, "panitia")).toEqual([slug]);
+      for (const q of ["panitia", "panitia,"]) {
+        expect(await slugsFoundFor(tx, competitionId, q), q).toEqual([slug]);
+      }
+    });
+  });
+
+  it("a NUL in a search text is read as a space", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await publishedStaffRepost(tx);
+      const { slug, title } = await competitionRowOf(tx, competitionId);
+
+      const found = await slugsFoundFor(tx, competitionId, title.replace(" ", "\u0000"));
+
+      expect(found).toEqual([slug]);
     });
   });
 
@@ -1141,6 +1155,38 @@ describeDb("the open single read of a hosted competition", () => {
       expect(paidItem.price).toMatchObject({ state: "stated", lowestAmount: 50000 });
       expect(freeItem.price).toMatchObject({ state: "free", lowestAmount: 0 });
       expect(repostItem.price).toMatchObject({ state: "not_stated", lowestAmount: null });
+    });
+  });
+
+  it("a search word keeps its punctuation in the visible fields", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const publishedTitled = async (title: string): Promise<string> => {
+        const competitionId = await createHostedDraft(tx, host, undefined, null, title);
+        await publishHosted(tx, host, competitionId, [hostedCabang("Esai")]);
+        return competitionId;
+      };
+      const plusPlusId = await publishedTitled(`Lomba C++ ${freshLetters()}`);
+      await publishedTitled(`Lomba Cerdas ${freshLetters()}`);
+      const { slug } = await competitionRowOf(tx, plusPlusId);
+
+      const found = await slugsFoundFor(tx, plusPlusId, "C++");
+
+      expect(found).toEqual([slug]);
+    });
+  });
+
+  it("a competition with a free and a paid cabang does not say free", async () => {
+    await inRollback(async (tx) => {
+      const cabang = [hostedCabang("Esai"), paidTeamCabang("Debat")];
+      const { competitionId } = await publishedHosted(tx, cabang);
+
+      const item = await searchItemOf(tx, competitionId);
+      const answer = await openReadOf(tx, competitionId);
+
+      const mixedPrice = { state: "stated", lowestAmount: 0, samePriceInEveryCabang: false };
+      expect(item.price).toMatchObject(mixedPrice);
+      expect(answer.body.price).toMatchObject(mixedPrice);
     });
   });
 

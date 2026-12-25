@@ -21,7 +21,7 @@ export async function GET(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const filters = readPublicListingFilters(url);
 
-    // The search engine takes this value inside its own filter text, so only a slug goes through.
+    // Only a slug can name an institution, and any other text, a NUL included, would reach the database.
     const institutionSlug = filters.institutionSlug?.trim().toLowerCase();
     if (institutionSlug && !isInstitutionSlugShaped(institutionSlug)) {
       return NextResponse.json(

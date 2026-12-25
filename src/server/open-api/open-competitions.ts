@@ -143,7 +143,6 @@ export type OpenSearchItem = OpenSearchFields & OpenDescriptionByChannel;
 
 export type OpenSearchResult = {
   data: OpenSearchItem[];
-  // total is approximate, because the search engine estimates it.
   meta: { total: number; page: number; limit: number; totalPages: number };
 };
 
