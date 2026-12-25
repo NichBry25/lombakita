@@ -12,6 +12,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { signOut } from "next-auth/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { LanguageProvider } from "@/components/language/language-context";
 import { ChangePasswordForm } from "./change-password-form";
 
 vi.mock("next-auth/react", () => ({ signOut: vi.fn() }));
@@ -200,5 +201,56 @@ describe("the toast for an answer", () => {
     expect(
       await screen.findByText("Terjadi gangguan koneksi. Coba lagi beberapa saat."),
     ).toBeTruthy();
+  });
+});
+
+describe("changing a password in English", () => {
+  const submitInEnglish = () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>
+            <ChangePasswordForm expectedUserId="user-42" />
+          </PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/^Current password(?: \* \(required\))?$/), {
+      target: { value: "old-password-1" },
+    });
+    fireEvent.change(screen.getByLabelText(/^New password(?: \* \(required\))?$/), {
+      target: { value: "new-password-2" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Repeat new password(?: \* \(required\))?$/), {
+      target: { value: "new-password-2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  };
+
+  it("reads the heading and the refusal of a wrong current password", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(400, { error: { code: "invalid_current_password" } }),
+    );
+
+    submitInEnglish();
+
+    expect(screen.getByRole("heading", { name: "Change password" })).toBeTruthy();
+    expect(await screen.findByText("The current password is wrong.")).toBeTruthy();
+  });
+
+  it.each([
+    ["a wait of 2 minutes", "120", "Too many wrong current passwords. Try again in 2 minutes."],
+    ["a wait of 1 minute", "60", "Too many wrong current passwords. Try again in 1 minute."],
+    ["no wait named", null, "Too many wrong current passwords. Try again later."],
+  ])("reads the lockout with %s", async (_name, retryAfter, sentence) => {
+    const headers: Record<string, string> = {};
+    if (retryAfter !== null) headers["Retry-After"] = retryAfter;
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(429, { error: { code: "rate_limited" } }, headers),
+    );
+
+    submitInEnglish();
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });

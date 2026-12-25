@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { LanguageProvider } from "@/components/language/language-context";
+import { COMPANY } from "@/config/company";
 import { ForgotPasswordForm } from "./forgot-password/forgot-password-form";
 import { ResetPasswordForm } from "./reset-password/reset-password-form";
 
@@ -216,5 +218,94 @@ describe("the reset-password form", () => {
     submitPassword();
 
     expect(await screen.findByText(CONNECTION)).toBeTruthy();
+  });
+});
+
+const renderInEnglish = (children: React.ReactNode) =>
+  render(
+    <LanguageProvider language="en">
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>{children}</PageTransitionProvider>
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+
+describe("asking for a reset link in English", () => {
+  const sendLink = () => {
+    fireEvent.change(screen.getByLabelText(/^Email(?: \* \(required\))?$/), {
+      target: { value: "ada@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+  };
+
+  it("reads the form, the sent state and the resend button in English", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-10-17T10:00:00.000Z"));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { requested: true }));
+    renderInEnglish(<ForgotPasswordForm initialEmail="" />);
+
+    expect(screen.getByRole("heading", { name: "Reset password" })).toBeTruthy();
+    sendLink();
+
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+    // The countdown tick is registered by an effect that may still be pending when the state appears.
+    await act(async () => {});
+    const supportLink = screen.getByRole("link", { name: COMPANY.supportEmail });
+    expect(supportLink.getAttribute("href")).toBe(`mailto:${COMPANY.supportEmail}`);
+    expect(supportLink.closest("p")?.textContent).toBe(
+      `If that email is registered, we have sent a link to reset the password. The link is valid for 30 minutes. No email after a few minutes? Check your spam folder, then ask again after 60 seconds or contact ${COMPANY.supportEmail}.`,
+    );
+
+    const resendButton = () => screen.getByRole("button", { name: /^Resend/ });
+    expect(resendButton().textContent).toBe("Resend in 60 seconds");
+
+    for (let second = 0; second < 59; second += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+    }
+    expect(resendButton().textContent).toBe("Resend in 1 second");
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(resendButton().textContent).toBe("Resend");
+  });
+});
+
+describe("setting a new password in English", () => {
+  const submitPasswords = (password: string, confirmation: string) => {
+    fireEvent.change(screen.getByLabelText(/^New password(?: \* \(required\))?$/), {
+      target: { value: password },
+    });
+    fireEvent.change(screen.getByLabelText(/^Repeat new password(?: \* \(required\))?$/), {
+      target: { value: confirmation },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
+  };
+
+  it("reads the labels, the button and the refusal of two passwords that differ", async () => {
+    renderInEnglish(<ResetPasswordForm token={"a".repeat(64)} />);
+
+    submitPasswords("new-password-2", "new-password-3");
+
+    expect(
+      await screen.findByText("The password and its confirmation are not the same."),
+    ).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the state of a dead link", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(400, { error: { code: "password_reset_token_expired" } }),
+    );
+    renderInEnglish(<ResetPasswordForm token={"a".repeat(64)} />);
+
+    submitPasswords("new-password-2", "new-password-2");
+
+    expect(
+      await screen.findByRole("heading", { name: "The reset link is not valid or has expired" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Request a new link" })).toBeTruthy();
   });
 });

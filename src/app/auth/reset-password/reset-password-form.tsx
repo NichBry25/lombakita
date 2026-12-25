@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Button, usePageTransition } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { NewPasswordFields, validateNewPassword } from "@/components/auth/new-password-fields";
+import { PASSWORD_WORDS } from "@/lib/language/words/password-words";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { ResetLinkErrorState } from "./reset-link-error-state";
 
-const CONNECTION_MESSAGE = "Terjadi gangguan koneksi. Coba lagi beberapa saat.";
-const GENERIC_MESSAGE = "Terjadi kesalahan. Coba lagi beberapa saat.";
-const INVALID_PASSWORD_MESSAGE = "Password harus 8 sampai 72 karakter.";
 const DEAD_LINK_CODES = ["password_reset_token_invalid", "password_reset_token_expired"];
 
 type ResetPasswordFormProps = {
@@ -18,6 +19,9 @@ type ResetPasswordFormProps = {
 export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   const { addToast } = useToast();
   const { begin } = usePageTransition();
+  const language = useLanguage();
+  const words = useWords(PASSWORD_WORDS);
+  const signInWords = useWords(SIGN_IN_WORDS);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +31,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
     event.preventDefault();
     if (busy) return;
 
-    const problem = validateNewPassword(password, confirmation);
+    const problem = validateNewPassword(password, confirmation, language);
     if (problem) {
       addToast({ type: "error", message: problem });
       return;
@@ -42,7 +46,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       });
 
       if (response.ok) {
-        begin("Menyimpan…");
+        begin(words.savingMessage);
         window.location.assign("/auth/login?passwordChanged=1");
         return;
       }
@@ -57,23 +61,24 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         return;
       }
 
-      const message = code === "invalid_password" ? INVALID_PASSWORD_MESSAGE : GENERIC_MESSAGE;
+      const message =
+        code === "invalid_password" ? signInWords.passwordLength : words.somethingWentWrong;
       addToast({ type: "error", message });
       setBusy(false);
     } catch {
-      addToast({ type: "error", message: CONNECTION_MESSAGE });
+      addToast({ type: "error", message: signInWords.connectionProblem });
       setBusy(false);
     }
   };
 
   if (linkIsDead) {
-    return <ResetLinkErrorState title="Tautan atur ulang tidak valid atau sudah kedaluwarsa" />;
+    return <ResetLinkErrorState title={words.expiredResetLinkHeading} />;
   }
 
   return (
     <form onSubmit={onSubmit} className="auth-form stack-md">
       <header className="auth-entry-header" data-align="center">
-        <h1>Buat password baru</h1>
+        <h1>{words.newPasswordHeading}</h1>
       </header>
 
       <NewPasswordFields
@@ -85,7 +90,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       />
 
       <Button type="submit" loading={busy}>
-        Simpan password baru
+        {words.saveNewPasswordButton}
       </Button>
     </form>
   );

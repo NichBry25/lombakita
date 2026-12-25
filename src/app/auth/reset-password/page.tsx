@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
+import { wordsIn } from "@/lib/language/words";
+import { PASSWORD_WORDS } from "@/lib/language/words/password-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { ResetLinkErrorState } from "./reset-link-error-state";
 import { ResetPasswordForm } from "./reset-password-form";
 
@@ -13,6 +16,8 @@ export default async function ResetPasswordPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const token = typeof searchParams?.token === "string" ? searchParams.token : "";
+  const language = await readRequestLanguage();
+  const words = wordsIn(PASSWORD_WORDS, language);
 
   return (
     <AuthPageFrame>
@@ -20,8 +25,8 @@ export default async function ResetPasswordPage(props: {
         <ResetPasswordForm token={token} />
       ) : (
         <ResetLinkErrorState
-          title="Tautan atur ulang tidak valid"
-          description="Tautan tidak lengkap. Minta tautan baru."
+          title={words.invalidResetLinkHeading}
+          description={words.incompleteResetLinkNotice}
         />
       )}
     </AuthPageFrame>
