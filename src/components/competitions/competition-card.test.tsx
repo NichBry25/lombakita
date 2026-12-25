@@ -217,6 +217,14 @@ describe("the card in English", () => {
     expect(html).toContain('<p class="competition-fee">Free</p>');
   });
 
+  it("links its competition at the English address from the cover and from the title", () => {
+    const html = renderEnglish({ ...HOSTED_ITEM, slug: "lomba-uji" });
+
+    const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+
+    expect(hrefs).toEqual(["/en/competitions/acme/lomba-uji", "/en/competitions/acme/lomba-uji"]);
+  });
+
   it("names three branches in the cover link", () => {
     const html = renderEnglish({ ...REPOST_ITEM, categoryCount: 3 });
 

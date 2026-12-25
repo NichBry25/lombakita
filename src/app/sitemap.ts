@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { STATIC_INDEXABLE_PATHS } from "@/config/indexable-routes";
 import { absoluteSiteUrl } from "@/config/site-url";
+import { DEFAULT_APP_LANGUAGE } from "@/lib/language/app-languages";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { listSitemapCompetitions } from "@/server/competitions/competition-public-service";
 import { listSitemapInstitutions } from "@/server/institution-workspace/institution-public-service";
 
@@ -33,19 +35,33 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // ignores both outright, so they added nothing a crawler could use while reading, to anyone
   // opening this file later, as decisions someone had made. `lastModified` stays because it is a
   // fact: it comes from the row's own `updated_at`.
-  const staticEntries = STATIC_INDEXABLE_PATHS.map((path) => ({
-    url: absoluteSiteUrl(path),
-  }));
+  const staticPages = STATIC_INDEXABLE_PATHS.map((path) => ({ path }));
 
-  const competitionEntries = competitions.map((competition) => ({
-    url: absoluteSiteUrl(`/competitions/${competition.institutionSlug}/${competition.slug}`),
+  const competitionPages = competitions.map((competition) => ({
+    path: `/competitions/${competition.institutionSlug}/${competition.slug}`,
     lastModified: competition.updatedAt,
   }));
 
-  const institutionEntries = institutions.map((institution) => ({
-    url: absoluteSiteUrl(`/institution/${institution.slug}`),
+  const institutionPages = institutions.map((institution) => ({
+    path: `/institution/${institution.slug}`,
     lastModified: institution.updatedAt,
   }));
 
-  return [...staticEntries, ...competitionEntries, ...institutionEntries];
+  return [...staticPages, ...competitionPages, ...institutionPages].flatMap(sitemapEntriesOf);
+}
+
+type SitemapPage = { path: string; lastModified?: Date };
+
+// One entry for each address of the page. Where there are two, each entry names both.
+function sitemapEntriesOf({ path, ...facts }: SitemapPage): MetadataRoute.Sitemap {
+  const { languages } = searchAlternatesOf(path, DEFAULT_APP_LANGUAGE);
+  if (!languages) return [{ url: absoluteSiteUrl(path), ...facts }];
+
+  const languageUrls = {
+    id: absoluteSiteUrl(languages.id),
+    en: absoluteSiteUrl(languages.en),
+    "x-default": absoluteSiteUrl(languages["x-default"]),
+  };
+  const alternates = { languages: languageUrls };
+  return [languageUrls.id, languageUrls.en].map((url) => ({ url, ...facts, alternates }));
 }

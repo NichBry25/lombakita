@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LinkPendingSlot } from "@/components/ui";
 import { COMPANY } from "@/config/company";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { FOOTER_WORDS } from "@/lib/language/words/footer-words";
 
@@ -67,7 +68,7 @@ export function SiteFooter({ language }: { language: AppLanguage }) {
             <ul className="footer-link-grid">
               {LEGAL_LINKS.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="footer-link">
+                  <Link href={addressInLanguage(language, link.href)} className="footer-link">
                     {words.linkNames[link.key]}
                     <LinkPendingSlot />
                   </Link>

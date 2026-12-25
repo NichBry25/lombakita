@@ -4,8 +4,10 @@ import { CompetitionTopicTile } from "@/components/institution/competition-edit-
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { TileHeader } from "@/components/ui";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { parsePageParam } from "@/lib/pagination/page-param";
 import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
@@ -25,7 +27,11 @@ type PageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export const metadata: Metadata = { title: "Ulasan · Lombakita", robots: NON_INDEXABLE_ROBOTS };
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const title = wordsIn(PAGE_TITLE_WORDS, language).reviewsTitle;
+  return { title, robots: NON_INDEXABLE_ROBOTS };
+}
 
 /** Every visible review of a hosted competition, most upvoted first, 20 to a page (DEC-0343). */
 export default async function CompetitionReviewsPage({ params, searchParams }: PageProps) {
@@ -34,7 +40,9 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
   const query = await searchParams;
   const page = parsePageParam(query[PAGE_KEY]);
   const pageSize = pageSizeOf(query[ROWS_KEY], PUBLIC_REVIEWS_PAGE_SIZE);
-  if (page === null) redirect(reviewsPagePathOf(institutionSlug, slug));
+  const language = await readRequestLanguage();
+  const pagePath = addressInLanguage(language, reviewsPagePathOf(institutionSlug, slug));
+  if (page === null) redirect(pagePath);
 
   const [competition, session] = await Promise.all([
     getPublicCompetitionDetail(institutionSlug, slug),
@@ -52,9 +60,7 @@ export default async function CompetitionReviewsPage({ params, searchParams }: P
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   if (page > totalPages) notFound();
 
-  const detailPath = `/competitions/${institutionSlug}/${slug}`;
-  const pagePath = reviewsPagePathOf(institutionSlug, slug);
-  const language = await readRequestLanguage();
+  const detailPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
 
   return (

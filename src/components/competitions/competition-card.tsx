@@ -9,6 +9,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-words";
 import {
   competitionCardFeeText,
@@ -148,7 +149,10 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const language = useLanguage();
   const words = useWords(COMPETITION_CARD_WORDS);
-  const detailPath = `/competitions/${competition.institutionSlug}/${competition.slug}`;
+  const detailPath = addressInLanguage(
+    language,
+    `/competitions/${competition.institutionSlug}/${competition.slug}`,
+  );
   const phase = deriveCompetitionPhase(competition);
   const phaseDate = resolvePhaseDate(phase, competition);
   const locationLabel = getCompetitionLocationLabel(competition.location, language);

@@ -29,6 +29,7 @@ vi.mock("@/server/user-profile/profile-service", () => ({
 }));
 
 import PublicProfilePage, { generateMetadata } from "@/app/[username]/page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const baseRow = {
   id: "u1",
@@ -132,5 +133,36 @@ describe("the public profile page without a profile", () => {
     await expect(generateMetadata({ params })).resolves.toMatchObject({
       title: "Halaman tidak ditemukan · Lombakita",
     });
+  });
+});
+
+describe("the public profile's tab and description in English", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const englishMetadataOf = async (profile: unknown) => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mockGetPublicProfile.mockResolvedValue(profile);
+    return generateMetadata({ params: Promise.resolve({ username: "john_abc1" }) });
+  };
+
+  it("describes a profile without a bio", async () => {
+    const profile = buildPublicProfileResponse(
+      {
+        ...baseRow,
+        candidateVerifiedAt: null,
+        recruiterVerifiedAt: null,
+      },
+      emptyProfileCollections(),
+    );
+
+    const metadata = await englishMetadataOf({ ...profile, bio: null });
+
+    expect(metadata.description).toBe("Profile of John Doe on Lombakita.");
+  });
+
+  it("titles a missing profile as not found", async () => {
+    const metadata = await englishMetadataOf(null);
+
+    expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });
 });

@@ -27,9 +27,12 @@ import {
 } from "@/server/institution-members/member-service";
 import { getCurrentSession } from "@/server/auth/session";
 import { readRequestLanguage } from "@/server/language/request-language";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
 import { ORGANIZER_PUBLIC_WORDS } from "@/lib/language/words/organizer-public-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { resolveChargingReadiness } from "@/server/finance/charging-readiness";
 import { ChargingReadinessPanel } from "@/components/institution/charging-readiness-panel";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
@@ -61,8 +64,7 @@ const PUBLIC_VIEW_PARAM = "publik";
 // A workspace hidden from the public, a suspended one for example, still opens for its owner and
 // staff, so they get its name in the tab. Everyone else gets the not-found title. Not indexed: the
 // root layout's noindex stays in force because no robots value is set here.
-async function workspaceTitleForItsAdmin(slug: string): Promise<string> {
-  const notFoundTitle = "Halaman tidak ditemukan · Lombakita";
+async function workspaceTitleForItsAdmin(slug: string, notFoundTitle: string): Promise<string> {
   const session = await getCurrentSession();
   if (!session?.user?.id) return notFoundTitle;
   const isAdmin = await isInstitutionAdminBySlug(session.user.id, slug);
@@ -75,18 +77,19 @@ export async function generateMetadata({ params }: InstitutionHubPageProps): Pro
   const { institutionSlug } = await params;
   const slug = resolveSlugParam(institutionSlug);
   const institution = slug ? await getPublicInstitution(slug) : null;
+  const language = await readRequestLanguage();
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
 
   if (!slug) {
-    return { title: "Halaman tidak ditemukan · Lombakita" };
+    return { title: titleWords.notFoundTitle };
   }
   if (!institution) {
-    return { title: await workspaceTitleForItsAdmin(slug) };
+    return { title: await workspaceTitleForItsAdmin(slug, titleWords.notFoundTitle) };
   }
 
   const title = `${institution.name} · Lombakita`;
-  const description =
-    institution.description ?? `Lomba yang diselenggarakan ${institution.name} di Lombakita.`;
-  const path = `/institution/${institution.slug}`;
+  const description = institution.description ?? titleWords.organizerDescription(institution.name);
+  const alternates = searchAlternatesOf(`/institution/${institution.slug}`, language);
 
   return {
     title,
@@ -94,11 +97,11 @@ export async function generateMetadata({ params }: InstitutionHubPageProps): Pro
     // Every institution page that renders is indexable, and listSitemapInstitutions lists the same
     // institutions.
     robots: INDEXABLE_ROBOTS,
-    alternates: { canonical: path },
+    alternates,
     openGraph: {
       title,
       description,
-      url: path,
+      url: alternates.canonical,
       type: "profile",
       siteName: "Lombakita",
       images: institution.logoUrl ? [{ url: institution.logoUrl }] : undefined,
@@ -145,7 +148,8 @@ export default async function InstitutionHubPage({
     return renderPublicView(slug, viewer, rawSearchParams);
   }
 
-  await requireRolePage("recruiter", { callbackPath: base });
+  const language = await readRequestLanguage();
+  await requireRolePage("recruiter", { callbackPath: addressInLanguage(language, base) });
 
   const viewerUserId = session?.user?.id;
   const viewerIsOwner = viewerUserId ? await isInstitutionOwnerBySlug(viewerUserId, slug) : false;
@@ -171,7 +175,7 @@ export default async function InstitutionHubPage({
         backHref="/recruiter-dashboard"
         backName="Dasbor penyelenggara"
         endLink={{
-          href: `${base}?tampilan=${PUBLIC_VIEW_PARAM}`,
+          href: addressInLanguage(language, `${base}?tampilan=${PUBLIC_VIEW_PARAM}`),
           label: "Lihat halaman publik",
           icon: "eye",
         }}
@@ -216,8 +220,9 @@ async function renderPublicView(
   if (!institution) notFound();
 
   const params = readCompetitionSearchParams(rawSearchParams);
+  const language = await readRequestLanguage();
   const listing: ListingAddress = {
-    path: `/institution/${institution.slug}`,
+    path: addressInLanguage(language, `/institution/${institution.slug}`),
     fixedParams:
       rawSearchParams.tampilan === PUBLIC_VIEW_PARAM ? { tampilan: PUBLIC_VIEW_PARAM } : undefined,
   };
@@ -235,7 +240,6 @@ async function renderPublicView(
   redirectPastLastPage(pagingAddress, { page: meta.page, total: meta.total, pageSize });
   const clearedHref = clearedListingHref(params, listing);
   const isNarrowed = competitionsHref(params, { page: undefined }, listing) !== clearedHref;
-  const language = await readRequestLanguage();
   const words = wordsIn(ORGANIZER_PUBLIC_WORDS, language);
   const listWords = wordsIn(COMPETITION_LIST_WORDS, language);
 

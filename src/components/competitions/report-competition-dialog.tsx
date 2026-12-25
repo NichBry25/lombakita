@@ -18,6 +18,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
   COMPETITION_REPORT_REASONS,
@@ -78,7 +79,11 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
     <form id={REPORT_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
       <p>
         {words.lead}{" "}
-        <Link href="/panduan#pedoman" target="_blank" rel="noopener noreferrer">
+        <Link
+          href={addressInLanguage(language, "/panduan#pedoman")}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           {words.guidelinesLink}
         </Link>
         .

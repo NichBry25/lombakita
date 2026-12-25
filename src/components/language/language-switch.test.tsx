@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { act, startTransition } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 
@@ -13,9 +13,15 @@ const radio = (name: string) => screen.getByRole("radio", { name });
 
 const textsOfRadios = () => screen.getAllByRole("radio").map((option) => option.textContent);
 
+// A page with one address, so that a choice rebuilds it where it is.
+beforeEach(() => {
+  window.history.replaceState(null, "", "/inbox");
+});
+
 afterEach(() => {
   router.refresh.mockClear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("LanguageSwitch", () => {
@@ -161,5 +167,138 @@ describe("LanguageSwitch mark", () => {
     expect(iconCountOf("Bahasa Indonesia")).toBe(1);
     expect(spinnerCountOf("English")).toBe(0);
     expect(radio("English").getAttribute("aria-busy")).toBeNull();
+  });
+});
+
+describe("LanguageSwitch on a page with an English address", () => {
+  const assign = vi.fn();
+  const reload = vi.fn();
+
+  function openAddress(pathname: string) {
+    vi.stubGlobal("location", { pathname, search: "?q=robot", hash: "#daftar", assign, reload });
+  }
+
+  function holdCookie(cookieText: string) {
+    vi.spyOn(document, "cookie", "get").mockReturnValue(cookieText);
+  }
+
+  const showPage = ({ fromMemory }: { fromMemory: boolean }) =>
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: fromMemory }));
+
+  afterEach(() => {
+    assign.mockReset();
+    reload.mockReset();
+  });
+
+  it("choosing EN saves the choice and loads the English address", () => {
+    openAddress("/competitions");
+    const writtenCookie = vi.spyOn(document, "cookie", "set");
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(writtenCookie.mock.calls).toEqual([
+      ["lombakita-language=en; path=/; max-age=31536000; SameSite=Lax"],
+    ]);
+    expect(assign.mock.calls).toEqual([["/en/competitions?q=robot#daftar"]]);
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("choosing ID saves the choice and loads the plain address", () => {
+    openAddress("/en/competitions");
+    const writtenCookie = vi.spyOn(document, "cookie", "set");
+    render(
+      <LanguageProvider language="en">
+        <LanguageSwitch />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(radio("Indonesian"));
+
+    expect(writtenCookie.mock.calls).toEqual([
+      ["lombakita-language=id; path=/; max-age=31536000; SameSite=Lax"],
+    ]);
+    expect(assign.mock.calls).toEqual([["/competitions?q=robot#daftar"]]);
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("choosing EN on a page with one address rebuilds it where it is", () => {
+    openAddress("/inbox");
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the pressed option with a spinner while the other address loads", () => {
+    openAddress("/competitions");
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(isChecked("English")).toBe(true);
+    expect(radio("English").getAttribute("aria-busy")).toBe("true");
+    expect(spinnerCountOf("English")).toBe(1);
+  });
+
+  it("ends the wait when the browser shows the page again", () => {
+    openAddress("/competitions");
+    render(<LanguageSwitch />);
+    fireEvent.click(radio("English"));
+    holdCookie("");
+
+    showPage({ fromMemory: true });
+
+    expect(isChecked("Bahasa Indonesia")).toBe(true);
+    expect(iconCountOf("Bahasa Indonesia")).toBe(1);
+    expect(spinnerCountOf("English")).toBe(0);
+  });
+
+  it("loads a page from memory again when the cookie names another language", () => {
+    openAddress("/competitions");
+    holdCookie("lombakita-language=en");
+    render(<LanguageSwitch />);
+
+    showPage({ fromMemory: true });
+
+    expect(reload.mock.calls).toEqual([[]]);
+  });
+
+  it("keeps a page from memory, and ends its wait, when the cookie names its language", () => {
+    openAddress("/competitions");
+    render(<LanguageSwitch />);
+    fireEvent.click(radio("English"));
+    holdCookie("lombakita-language=id");
+
+    showPage({ fromMemory: true });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(isChecked("Bahasa Indonesia")).toBe(true);
+    expect(spinnerCountOf("English")).toBe(0);
+  });
+
+  it("does not end the wait on the page show of a first load", () => {
+    openAddress("/competitions");
+    render(<LanguageSwitch />);
+    fireEvent.click(radio("English"));
+
+    showPage({ fromMemory: false });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(isChecked("English")).toBe(true);
+    expect(spinnerCountOf("English")).toBe(1);
+  });
+
+  it("reloads the guide when ID is pressed before the English address arrives", () => {
+    openAddress("/panduan");
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+    fireEvent.click(radio("Bahasa Indonesia"));
+
+    expect(assign.mock.calls).toEqual([["/en/panduan?q=robot#daftar"]]);
+    expect(reload.mock.calls).toEqual([[]]);
   });
 });

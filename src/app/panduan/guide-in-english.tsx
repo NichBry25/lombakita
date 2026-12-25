@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CompetitionGuidelinesList } from "@/components/competitions/competition-guidelines-list";
 import { COMPANY } from "@/config/company";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_GUIDELINE_WORDS } from "@/lib/language/words/competition-guideline-words";
 
@@ -427,7 +428,7 @@ export function GuideInEnglish() {
             <li>
               For questions to Lombakita, send an email to{" "}
               <a href={`mailto:${COMPANY.supportEmail}`}>{COMPANY.supportEmail}</a> or open the{" "}
-              <Link href="/kontak">Contact</Link> page.
+              <Link href={addressInLanguage("en", "/kontak")}>Contact</Link> page.
             </li>
             <li>
               The full rules are in the <Link href="/syarat-ketentuan">Terms &amp; Conditions</Link>{" "}

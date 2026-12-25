@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 // Render a real <a> so renderToStaticMarkup can assert href attributes without a router context.
@@ -14,7 +14,8 @@ vi.mock("next/link", () => {
   };
 });
 
-import ContactPage, { metadata } from "@/app/kontak/page";
+import ContactPage, { generateMetadata } from "@/app/kontak/page";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { COMPANY } from "@/config/company";
 import { readRequestLanguage } from "@/server/language/request-language";
 
@@ -49,7 +50,9 @@ describe("ContactPage", () => {
 
   // The page shows an email row only, so the description search engines display names the email
   // and no telephone. The Open Graph description is the same string, not a second copy to drift.
-  it("describes the email the page shows and no telephone", () => {
+  it("describes the email the page shows and no telephone", async () => {
+    const metadata = await generateMetadata();
+
     expect(metadata.description).toBe(
       "Cara menghubungi tim Lombakita melalui email dukungan untuk pertanyaan, keluhan, atau sengketa terkait layanan.",
     );
@@ -85,5 +88,56 @@ describe("the contact page in English", () => {
     expect(html).toContain('<h2 class="section-title">What competition organizers handle</h2>');
     expect(html).toContain(">Back</span>");
     expect(html).toContain(`<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`);
+  });
+
+  it("leads home at the English address", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = renderToStaticMarkup(await ContactPage());
+
+    const backAddress = html.match(/<a\b[^>]*href="(\/[^"]*)"/)?.[1];
+    expect(backAddress).toBe("/en");
+  });
+});
+
+describe("the contact page's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = { id: "/kontak", en: "/en/kontak", "x-default": "/kontak" };
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/en/kontak", languages });
+    expect(metadata.openGraph?.url).toBe("/en/kontak");
+    expect(metadata.title).toBe("Contact · Lombakita");
+    expect(metadata.description).toBe(
+      "How to reach the Lombakita team by support email for questions, complaints or disputes about the service.",
+    );
+    expect(metadata.openGraph).toMatchObject({
+      title: "Contact · Lombakita",
+      description:
+        "How to reach the Lombakita team by support email for questions, complaints or disputes about the service.",
+    });
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/kontak", languages });
+    expect(metadata.openGraph?.url).toBe("/kontak");
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/kontak" });
+    expect(metadata.openGraph?.url).toBe("/kontak");
   });
 });

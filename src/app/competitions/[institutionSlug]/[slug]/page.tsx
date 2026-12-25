@@ -21,9 +21,12 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { getCurrentSession } from "@/server/auth/session";
 import { readRequestLanguage } from "@/server/language/request-language";
 import {
@@ -392,15 +395,16 @@ const summarizeDescription = (description: string): string => {
     : collapsed;
 };
 
-const toShareDescription = (competition: PublicCompetitionDetail): string => {
+const toShareDescription = (
+  competition: PublicCompetitionDetail,
+  language: AppLanguage,
+): string => {
   const summary = summarizeDescription(competition.description);
+  if (summary.length > 0) return summary;
 
-  return summary.length > 0
-    ? summary
-    : `${competition.title}, diselenggarakan ${competition.organizer.name} di Lombakita.`;
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
+  return titleWords.competitionDescription(competition.title, competition.organizer.name);
 };
-
-const REMOVED_REPOST_TITLE = "Info lomba sudah diturunkan · Lombakita";
 
 // A competition without a channel is a hosted one, as in a record that predates reposts.
 const isRepostChannel = (channel: PublicCompetitionDetail["channel"] | undefined): boolean =>
@@ -416,14 +420,15 @@ async function buildRepostMetadata(
   competition: PublicCompetitionDetail,
   institutionSlug: string,
   slug: string,
+  language: AppLanguage,
 ): Promise<Metadata> {
   const teaser = await getPublicRepostTeaser(competition.id);
   const organizerLine = teaser?.organizerLine ?? competition.organizer.name;
   const title = `${competition.title} · ${organizerLine} · Lombakita`;
   // A link preview is read without a session, so it says what the signed-out page says and leaves
   // the description out.
-  const description = `Info lomba dari ${organizerLine}.`;
-  const path = `/competitions/${institutionSlug}/${slug}`;
+  const description = wordsIn(PAGE_TITLE_WORDS, language).repostDescription(organizerLine);
+  const alternates = searchAlternatesOf(`/competitions/${institutionSlug}/${slug}`, language);
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
   const firstPosterId = teaser?.firstPosterId ?? null;
   const hasPoster = firstPosterId !== null;
@@ -432,11 +437,11 @@ async function buildRepostMetadata(
     title,
     description,
     robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
-    alternates: { canonical: path },
+    alternates,
     openGraph: {
       title,
       description,
-      url: path,
+      url: alternates.canonical,
       type: "article",
       siteName: "Lombakita",
       images: hasPoster ? [{ url: shareImagePathOf(competition.id, firstPosterId) }] : undefined,
@@ -468,21 +473,23 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { institutionSlug, slug } = await params;
   const competition = await getPublicCompetitionDetail(institutionSlug, slug);
+  const language = await readRequestLanguage();
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
 
   if (!competition) {
     if (await isTakenDownRepostAt(institutionSlug, slug)) {
-      return { title: REMOVED_REPOST_TITLE, robots: NON_INDEXABLE_ROBOTS };
+      return { title: titleWords.removedRepostTitle, robots: NON_INDEXABLE_ROBOTS };
     }
-    return { title: "Halaman tidak ditemukan · Lombakita" };
+    return { title: titleWords.notFoundTitle };
   }
 
   if (isRepostChannel(competition.channel)) {
-    return buildRepostMetadata(competition, institutionSlug, slug);
+    return buildRepostMetadata(competition, institutionSlug, slug, language);
   }
 
   const title = `${competition.title} · ${competition.organizer.name} · Lombakita`;
-  const description = toShareDescription(competition);
-  const path = `/competitions/${institutionSlug}/${slug}`;
+  const description = toShareDescription(competition, language);
+  const alternates = searchAlternatesOf(`/competitions/${institutionSlug}/${slug}`, language);
   // A page off the list and the sitemap while frozen or waiting is not offered to an index either.
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
   // The first poster is the preview. Without one the organizer's logo is the only image this page
@@ -497,11 +504,11 @@ export async function generateMetadata({
     title,
     description,
     robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
-    alternates: { canonical: path },
+    alternates,
     openGraph: {
       title,
       description,
-      url: path,
+      url: alternates.canonical,
       type: "article",
       siteName: "Lombakita",
       images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,
@@ -530,7 +537,8 @@ async function answerForMissingCompetition(
 
   const target = await findRedirectTarget(institutionSlug, slug);
   if (target) {
-    permanentRedirect(`/competitions/${target.institutionSlug}/${target.competitionSlug}`);
+    const movedPath = `/competitions/${target.institutionSlug}/${target.competitionSlug}`;
+    permanentRedirect(addressInLanguage(language, movedPath));
   }
   notFound();
 }
@@ -616,7 +624,7 @@ async function renderRepostTeaserPage(
   const teaser = await getPublicRepostTeaser(competition.id);
   if (!teaser) notFound();
 
-  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const competitionPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const signInPath = signInLinkOf(competitionPath);
   const firstTopic = teaser.categories[0]?.topics[0];
   const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
@@ -720,7 +728,7 @@ export default async function CompetitionDetailPage({
   const initialSaved = canSave ? await isSavedCompetition(session!.user.id, competition.id) : false;
 
   const registrationPath = `/competitions/${institutionSlug}/${slug}/registration`;
-  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const competitionPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const signInPath = signInLinkOf(competitionPath);
   const calendarEvent = {
     competitionId: competition.id,
@@ -815,7 +823,11 @@ export default async function CompetitionDetailPage({
             <Feedback tone="warning" lead={words.underReviewTitle}>
               <p>{words.underReviewBody}</p>
               <p>
-                <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
+                <ButtonLink
+                  href={addressInLanguage(language, "/panduan#pemeriksaan")}
+                  variant="link"
+                  size="sm"
+                >
                   {words.underReviewHelpLink}
                 </ButtonLink>
               </p>
@@ -834,7 +846,7 @@ export default async function CompetitionDetailPage({
         organizerLogoUrl={competition.organizer.logoUrl}
         organizerName={
           <Link
-            href={`/institution/${competition.organizer.slug}`}
+            href={addressInLanguage(language, `/institution/${competition.organizer.slug}`)}
             className="detail-organizer-link"
           >
             {competition.organizer.name}
@@ -914,7 +926,7 @@ export default async function CompetitionDetailPage({
             reviews={reviews}
             competitionId={competition.id}
             expectedUserId={session?.user?.id ?? null}
-            allReviewsHref={reviewsPagePathOf(institutionSlug, slug)}
+            allReviewsHref={addressInLanguage(language, reviewsPagePathOf(institutionSlug, slug))}
             form={
               canReview ? (
                 <CompetitionReviewForm
