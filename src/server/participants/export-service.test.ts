@@ -526,6 +526,59 @@ describe("exportResultsAsCsv", () => {
   });
 });
 
+describe("exportSubmissionsAsCsv formula guard", () => {
+  it("writes a planted formula name as text", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          {
+            registrationId: "reg_1",
+            participantName: "=1+1,0",
+            participantUsername: "ani99",
+            fileName: "submission.pdf",
+            fileSizeBytes: 12345,
+            version: 1,
+            submittedAt: new Date("2025-05-30"),
+          },
+        ],
+      ],
+    });
+
+    const csv = await exportSubmissionsAsCsv("inst_1", "comp_1", db);
+
+    const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
+    expect(dataLine).toContain(`reg_1,,"'=1+1,0",submission.pdf,`);
+  });
+});
+
+describe("exportResultsAsCsv formula guard", () => {
+  it("writes a planted formula name as text", async () => {
+    const db = createDbMock({
+      selects: [
+        [{ id: "comp_1" }],
+        [
+          {
+            registrationId: "reg_1",
+            participantName: "=1+1,0",
+            participantUsername: "citra_dev",
+            teamName: null,
+            resultLabel: "Juara 1",
+            resultNotes: null,
+            resultStatus: "published",
+            publishedAt: new Date("2025-06-01"),
+          },
+        ],
+      ],
+    });
+
+    const csv = await exportResultsAsCsv("inst_1", "comp_1", db);
+
+    const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
+    expect(dataLine).toContain(`reg_1,,"'=1+1,0",,Juara 1,`);
+  });
+});
+
 // ─── suspended workspace ──────────────────────────────────────────────────────
 
 const exportsUnderTest = [
