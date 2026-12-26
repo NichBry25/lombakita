@@ -7,7 +7,10 @@ import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatDateIn } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
-import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import type {
+  CompetitionPublishBlockerCode,
+  CompetitionPublishReadiness,
+} from "@/server/competitions/competition-publish-readiness";
 import { CompetitionGuidelinesCard } from "./competition-guidelines-card";
 import {
   InstitutionCompetitionDetailShell,
@@ -475,6 +478,90 @@ describe("the guidelines card of the editor in English", () => {
   });
 });
 
+const PUBLISH_REFUSALS: [CompetitionPublishBlockerCode, string, string][] = [
+  [
+    "forbidden",
+    "Hanya pemilik dan staf institusi yang dapat menerbitkan lomba.",
+    "Only an owner or staff member of the institution can publish competitions.",
+  ],
+  [
+    "competition_invalid_transition",
+    "Hanya lomba berstatus draf yang dapat diterbitkan.",
+    "Only a draft competition can be published.",
+  ],
+  [
+    "institution_suspended",
+    "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
+    "This institution is suspended by Lombakita staff. The competition cannot be published.",
+  ],
+  [
+    "competition_publish_validation_failed",
+    "Data lomba belum lengkap atau belum valid.",
+    "The competition details are incomplete or not valid.",
+  ],
+  [
+    "competition_organizer_contact_missing",
+    "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
+    "Add at least one committee contact before you publish.",
+  ],
+  [
+    "competition_audience_missing",
+    "Untuk siapa lomba ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
+    "Who this competition is for is not filled in yet. Choose at least one option under “For” in the “Eligibility” section.",
+  ],
+  [
+    "competition_institution_not_verified",
+    "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
+    "Only a verified institution can publish a paid competition.",
+  ],
+  [
+    "competition_institution_name_check_pending",
+    "Nama institusi sedang diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+    "Staff are checking the institution name before its first paid competition goes live. This takes about 24 hours on a working day.",
+  ],
+  [
+    "fee_rule_not_in_force",
+    "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
+    "The Lombakita service fee rate is not set up yet, so paid registration cannot be turned on yet. Contact Lombakita staff.",
+  ],
+];
+
+// A press answers two of the readiness codes with a sentence about that attempt.
+const PRESS_SENTENCES: Partial<Record<string, [string, string]>> = {
+  competition_publish_validation_failed: [
+    "Data lomba belum lengkap.",
+    "The competition details are incomplete.",
+  ],
+  competition_invalid_transition: [
+    "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
+    "The competition status has changed. Reload the page, then try again.",
+  ],
+};
+
+const PRESS_ONLY_REFUSALS: [string, string, string][] = [
+  ["competition_not_found", "Lomba tidak ditemukan.", "Competition not found."],
+  [
+    "competition_changed_during_edit",
+    "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.",
+    "The registration fee or the service fee rate has changed. Reload the page, check the details, then approve again.",
+  ],
+  [
+    "host_check_pending_other_draft",
+    "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.",
+    "Staff are still checking another competition of yours. Wait for the result before you send another competition.",
+  ],
+  [
+    "host_check_contact_missing",
+    "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
+    "Add your name and mobile number to your profile before you send the competition.",
+  ],
+  [
+    "a_code_without_a_sentence",
+    "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.",
+    "Could not publish the competition. Try again or contact Lombakita support.",
+  ],
+];
+
 describe("every refusal in both languages", () => {
   const NOT_FOUND = ["competition_not_found", "Lomba tidak ditemukan.", "Competition not found."];
   const UNKNOWN = "a_code_without_a_sentence";
@@ -680,4 +767,36 @@ describe("every refusal in both languages", () => {
 
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
+
+  const inBothLanguages = (rows: [string, string, string][]) =>
+    casesOf(rows.map((row) => [...row]));
+
+  it.each(inBothLanguages(PUBLISH_REFUSALS))(
+    "shown as a reason against publishing: $code in $language",
+    async ({ code, language, sentence }) => {
+      const blocker = code as CompetitionPublishBlockerCode;
+      await mount({ language, readiness: { canPublish: false, blockers: [blocker] } });
+
+      expect(screen.getByText(sentence)).toBeTruthy();
+    },
+  );
+
+  const PRESS_REFUSALS = [
+    ...PUBLISH_REFUSALS.map(([code, indonesian, english]): [string, string, string] => [
+      code,
+      ...(PRESS_SENTENCES[code] ?? [indonesian, english]),
+    ]),
+    ...PRESS_ONLY_REFUSALS,
+  ];
+
+  it.each(inBothLanguages(PRESS_REFUSALS))(
+    "publishing: $code in $language",
+    async ({ code, language, sentence }) => {
+      await mount({ language, write: () => refusal(code) });
+
+      press(language === "id" ? "Terbitkan" : "Publish");
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+    },
+  );
 });
