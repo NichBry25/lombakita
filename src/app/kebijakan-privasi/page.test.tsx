@@ -67,7 +67,7 @@ describe("PrivacyPage", () => {
 
     expect(html).toContain("<span>Versi 2.2</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 26 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 27 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -257,9 +257,18 @@ describe("PrivacyPage", () => {
     });
   });
 
+  it("§6 names everything that is received from Google", () => {
+    expect(renderPage()).toContain(
+      "Dalam hal itu kami menerima nama, alamat email, status verifikasi email, foto, dan " +
+        "pengenal akun Anda dari Google, serta token jika Anda menautkan Google ke akun yang " +
+        "sudah ada.",
+    );
+  });
+
   it("§2 names the stored codes, the Google identifier and tokens, and the second factor of staff", () => {
     expect(listItemsAfter(renderPage(), "Untuk setiap akun kami menyimpan:")).toEqual(
       expect.arrayContaining([
+        "bahasa akun, Indonesia atau Inggris;",
         "pengenal akun Google yang ditautkan, jika Anda masuk dengan Google;",
         "token yang diberikan Google, jika Anda menautkan Google ke akun yang sudah ada;",
         "kode untuk mengonfirmasi alamat email, membuat password baru, dan menerima undangan, dalam bentuk teracak;",
@@ -281,6 +290,8 @@ describe("PrivacyPage", () => {
       "nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;",
       "nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS sebuah institusi, juga salinannya pada catatan pembayaran;",
       "alasan keputusan atas bukti transfer;",
+      "persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan, yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;",
+      "versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;",
       "alamat email orang yang diundang ke institusi atau tim, termasuk yang belum punya akun;",
       "judul dan isi pemberitahuan di kotak masuk;",
       "catatan tindakan pada akun, institusi, dan lomba, beserta alasannya jika ada;",

@@ -115,6 +115,7 @@ export default function PrivacyPage() {
           <ul className="document-list bullet-list">
             <li>alamat email dan status verifikasi email;</li>
             <li>nama dan nama pengguna;</li>
+            <li>bahasa akun, Indonesia atau Inggris;</li>
             <li>foto dari akun Google, jika Anda mendaftar dengan Google;</li>
             <li>pengenal akun Google yang ditautkan, jika Anda masuk dengan Google;</li>
             <li>token yang diberikan Google, jika Anda menautkan Google ke akun yang sudah ada;</li>
@@ -270,7 +271,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
-              alamat email, dan status verifikasi email Anda dari Google.
+              alamat email, status verifikasi email, foto, dan pengenal akun Anda dari Google, serta
+              token jika Anda menautkan Google ke akun yang sudah ada.
             </li>
           </ul>
           <p>
@@ -508,6 +510,13 @@ export default function PrivacyPage() {
               juga salinannya pada catatan pembayaran;
             </li>
             <li>alasan keputusan atas bukti transfer;</li>
+            <li>
+              persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan,
+              yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;
+            </li>
+            <li>
+              versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;
+            </li>
             <li>
               alamat email orang yang diundang ke institusi atau tim, termasuk yang belum punya
               akun;
