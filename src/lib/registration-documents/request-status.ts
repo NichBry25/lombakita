@@ -57,9 +57,6 @@ export const documentRequestStatusLabelsOf = (
 ): Record<RegistrationDocumentDisplayStatus, string> =>
   wordsIn(DOCUMENT_REQUEST_WORDS, language).statuses;
 
-// The organiser pages are written in Indonesian only, so they read the names of that side.
-export const DOCUMENT_REQUEST_STATUS_LABELS = documentRequestStatusLabelsOf("id");
-
 export type DocumentRequestReader = "candidate" | "organiser";
 
 const ORGANISER_TONES: Record<RegistrationDocumentDisplayStatus, StatusBadgeTone> = {

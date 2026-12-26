@@ -22,6 +22,9 @@ import { ReviewForm } from "./review-form";
 import { ResultForm } from "./result-form";
 import { TileHeader } from "@/components/ui";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { readRequestLanguage } from "@/server/language/request-language";
+import { wordsIn } from "@/lib/language/words";
+import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string; registrationId: string }>;
@@ -90,6 +93,9 @@ export default async function RegistrationReviewPage({ params }: Props) {
         ? { ...removal, removedAt: removal.removedAt.toISOString() }
         : removal;
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(PARTICIPANT_LIST_WORDS, language).detail;
+
   const reviewApiPath = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/review`;
   const resultApiBase = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/result`;
 
@@ -97,9 +103,10 @@ export default async function RegistrationReviewPage({ params }: Props) {
     <main className="page-shell app-page card-stack-page participant-review-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={primaryTopic} />}
-        title="Detail peserta"
-        subLine="Catatan internal tidak terlihat oleh peserta."
+        title={words.title}
+        subLine={words.subLine}
         backHref={listPath}
+        language={language}
       />
       {/* The work comes before the verdict: a reviewer should read the submission, then judge it. */}
       <OrganiserSubmissionPanel

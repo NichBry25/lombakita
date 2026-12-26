@@ -1,7 +1,6 @@
 import type { CompetitionRegistrationReviewStatus } from "@/server/db/schema";
 
-// Indonesian labels for the institution-internal review status. Shared by the
-// participant list page and the per-registration review form.
+// The Indonesian names of the institution-internal review status. The word files read them.
 export const REVIEW_STATUS_LABELS: Record<CompetitionRegistrationReviewStatus, string> = {
   pending_review: "Menunggu tinjauan",
   under_review: "Sedang ditinjau",

@@ -21,6 +21,7 @@ describe("the organiser's team cell", () => {
     const markup = renderToStaticMarkup(
       <ParticipantTeamMembers
         team={teamWith([{ invitationId: "inv-1", username: "dewi_lomba" }])}
+        language="id"
       />,
     );
 
@@ -31,7 +32,10 @@ describe("the organiser's team cell", () => {
 
   it("lists an email invite without an account and without its address", () => {
     const markup = renderToStaticMarkup(
-      <ParticipantTeamMembers team={teamWith([{ invitationId: "inv-2", username: null }])} />,
+      <ParticipantTeamMembers
+        team={teamWith([{ invitationId: "inv-2", username: null }])}
+        language="id"
+      />,
     );
 
     expect(markup).toContain("Undangan ke email, belum punya akun");

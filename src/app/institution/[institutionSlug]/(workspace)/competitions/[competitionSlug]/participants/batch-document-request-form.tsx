@@ -17,14 +17,11 @@ import {
 } from "@/components/ui";
 import { TablePaging, usePagedRows } from "@/components/dashboard/table-parts";
 import { useToast } from "@/components/ui/primitives";
-import {
-  DOCUMENT_ASKING_PAUSED_NOTICE,
-  resolveDocumentRequestErrorMessage,
-} from "@/lib/registration-documents/document-request-error-copy";
-import {
-  DOCUMENT_SCOPE_OPTIONS,
-  type DocumentScope,
-} from "@/lib/competitions/document-scope-labels";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
+import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
+import type { DocumentScope } from "@/lib/competitions/document-scope-labels";
 
 // One participant or one team (DEC-0347): `registrationId` is the row shown for it, and
 // `registrationIds` every eligible row it stands for, which a request is sent to.
@@ -55,8 +52,6 @@ export const registrationIdsOf = (targets: BatchTarget[], picked: Set<string>): 
     .flatMap((target) => target.registrationIds);
 
 type TeamScope = DocumentScope;
-
-const TEAM_SCOPE_OPTIONS = DOCUMENT_SCOPE_OPTIONS;
 
 const defaultDeadlineValue = (): string => {
   const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -94,6 +89,8 @@ export function BatchDocumentRequestForm({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(ORGANIZER_DOCUMENT_WORDS);
 
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -156,7 +153,7 @@ export function BatchDocumentRequestForm({
     if (picked.size < targets.length) {
       addToast({
         type: "info",
-        message: `${picked.size} peserta pertama dipilih dari ${targets.length}. Kirim batch ini, lalu ulangi untuk sisanya.`,
+        message: words.batch.firstSelected(picked.size, targets.length),
       });
     }
     setSelected(picked);
@@ -180,11 +177,11 @@ export function BatchDocumentRequestForm({
     if (busy) return;
 
     if (selected.size === 0) {
-      addToast({ type: "error", message: "Pilih setidaknya satu peserta." });
+      addToast({ type: "error", message: words.batch.nobodySelected });
       return;
     }
     if (title.trim().length === 0) {
-      addToast({ type: "error", message: "Isi nama dokumen yang diminta." });
+      addToast({ type: "error", message: words.titleMissing });
       return;
     }
 
@@ -214,7 +211,8 @@ export function BatchDocumentRequestForm({
           type: "error",
           message: resolveDocumentRequestErrorMessage(
             payload?.error?.code,
-            "Gagal mengirim permintaan. Coba lagi.",
+            words.sendFailed,
+            language,
           ),
         });
         return;
@@ -229,8 +227,8 @@ export function BatchDocumentRequestForm({
         type: "success",
         message:
           outcome.skipped.length > 0
-            ? `${outcome.created.length} permintaan terkirim, ${outcome.skipped.length} dilewati.`
-            : `${outcome.created.length} permintaan terkirim.`,
+            ? words.batch.sentAndSkipped(outcome.created.length, outcome.skipped.length)
+            : words.batch.sent(outcome.created.length),
       });
 
       setSelected(new Set());
@@ -240,7 +238,7 @@ export function BatchDocumentRequestForm({
       setExpanded(false);
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal mengirim permintaan karena gangguan koneksi." });
+      addToast({ type: "error", message: words.sendConnectionFailed });
     } finally {
       setBusy(false);
     }
@@ -250,19 +248,19 @@ export function BatchDocumentRequestForm({
 
   if (askingPausedUntilStart) {
     return (
-      <section className="page-card" aria-label="Minta dokumen dari beberapa peserta">
+      <section className="page-card" aria-label={words.batch.sectionName}>
         <div className="page-card-head">
-          <h2>Minta dokumen</h2>
+          <h2>{words.askHeading}</h2>
         </div>
-        <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
+        <Feedback tone="info">{words.askingPaused}</Feedback>
       </section>
     );
   }
 
   return (
-    <section className="page-card" aria-label="Minta dokumen dari beberapa peserta">
+    <section className="page-card" aria-label={words.batch.sectionName}>
       <div className="page-card-head">
-        <h2>Minta dokumen</h2>
+        <h2>{words.askHeading}</h2>
         <span className="page-card-head-action">
           <Button
             type="button"
@@ -273,29 +271,26 @@ export function BatchDocumentRequestForm({
             aria-controls="batch-document-request"
             className="fold-toggle"
           >
-            {expanded ? "Tutup" : "Buka"}
+            {expanded ? words.batch.close : words.batch.open}
             <Icon name="chevron-down" size="sm" aria-hidden="true" />
           </Button>
         </span>
       </div>
-      <p className="muted-copy">
-        Minta bukti kelayakan dari peserta yang Anda pilih. Permintaan tidak menghentikan
-        pendaftaran atau karya mereka.
-      </p>
+      <p className="muted-copy">{words.batch.intro}</p>
 
       {expanded ? (
         <form id="batch-document-request" className="document-request-form" onSubmit={submit}>
           <fieldset className="form-field document-request-people">
             <FormLabelText as="legend" required>
-              Peserta ({selected.size} dipilih)
+              {words.batch.peopleLabel(selected.size)}
             </FormLabelText>
             <div className="document-request-select-links">
               <Button type="button" variant="link" size="sm" onClick={selectAllEligible}>
-                Pilih semua peserta ({targets.length})
+                {words.batch.selectAll(targets.length)}
               </Button>
               {selectable.length > 0 ? (
                 <Button type="button" variant="link" size="sm" onClick={selectPage}>
-                  Pilih halaman ini ({selectable.length})
+                  {words.batch.selectPage(selectable.length)}
                 </Button>
               ) : null}
               {selected.size > 0 ? (
@@ -305,14 +300,12 @@ export function BatchDocumentRequestForm({
                   size="sm"
                   onClick={() => setSelected(new Set())}
                 >
-                  Kosongkan pilihan
+                  {words.batch.clearSelection}
                 </Button>
               ) : null}
             </div>
             {selected.size > selectedOnPageCount ? (
-              <p className="form-help">
-                {selected.size} peserta dipilih, termasuk peserta di halaman lain.
-              </p>
+              <p className="form-help">{words.batch.selectedAcrossPages(selected.size)}</p>
             ) : null}
             <div className="document-request-people-tools">
               <div className="listing-search document-request-search" role="search">
@@ -323,30 +316,28 @@ export function BatchDocumentRequestForm({
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   onKeyDown={onSearchKeyDown}
-                  placeholder="Cari nama peserta atau tim…"
-                  aria-label="Cari peserta untuk diminta dokumen"
+                  placeholder={words.batch.searchPlaceholder}
+                  aria-label={words.batch.searchName}
                 />
                 <Button type="button" variant="primary" size="sm" onClick={applySearch}>
-                  Cari
+                  {words.batch.searchButton}
                 </Button>
               </div>
               <FilterDropdown
-                label="Dokumen"
+                label={words.batch.documentsFilterName}
                 value={documentFilter}
                 onChange={(value) => {
                   setDocumentFilter(value as DocumentFilter);
                   returnToFirstPage();
                 }}
                 options={[
-                  { value: "all", label: "Semua" },
-                  { value: "unmet", label: "Belum memenuhi" },
+                  { value: "all", label: words.batch.allFilter },
+                  { value: "unmet", label: words.batch.unmetFilter },
                 ]}
               />
             </div>
             {selectable.length === 0 ? (
-              <p className="muted-copy document-request-people-none">
-                Tidak ada peserta yang cocok.
-              </p>
+              <p className="muted-copy document-request-people-none">{words.batch.noMatch}</p>
             ) : null}
             <ul className="document-request-people-list">
               {selectable.map((target) => (
@@ -361,13 +352,13 @@ export function BatchDocumentRequestForm({
                 </li>
               ))}
             </ul>
-            <TablePaging label="Halaman peserta untuk diminta dokumen" {...pagingProps} />
+            <TablePaging label={words.batch.pagingName} {...pagingProps} />
           </fieldset>
 
           <div className="document-request-fields">
             <div className="form-field">
               <FormLabel htmlFor="batch-title" required>
-                Dokumen yang diminta
+                {words.titleLabel}
               </FormLabel>
               <FormInput
                 id="batch-title"
@@ -375,13 +366,13 @@ export function BatchDocumentRequestForm({
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={160}
                 required
-                placeholder="Kartu pelajar"
+                placeholder={words.titlePlaceholder}
               />
             </div>
 
             <div className="form-field">
               <FormLabel htmlFor="batch-instructions" optional>
-                Petunjuk
+                {words.instructionsLabel}
               </FormLabel>
               <FormTextarea
                 id="batch-instructions"
@@ -389,16 +380,16 @@ export function BatchDocumentRequestForm({
                 value={instructions}
                 onChange={(event) => setInstructions(event.target.value)}
                 maxLength={2000}
-                placeholder="Pastikan nama dan nama sekolah terbaca jelas."
+                placeholder={words.instructionsPlaceholder}
               />
             </div>
 
             <div className="form-field">
               <span className="form-label-row">
                 <FormLabel htmlFor="batch-due" required>
-                  Tenggat
+                  {words.deadlineLabel}
                 </FormLabel>
-                <InfoHint text="Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan otomatis." />
+                <InfoHint text={words.deadlineHint} />
               </span>
               <FormInput
                 id="batch-due"
@@ -411,12 +402,15 @@ export function BatchDocumentRequestForm({
 
             {hasTeamTargets ? (
               <div className="form-field">
-                <FormLabel htmlFor="batch-team-scope">Untuk peserta tim, diminta dari</FormLabel>
+                <FormLabel htmlFor="batch-team-scope">{words.batch.teamScopeLabel}</FormLabel>
                 <SelectField
                   id="batch-team-scope"
-                  label="Untuk peserta tim, diminta dari"
+                  label={words.batch.teamScopeLabel}
                   value={teamScope}
-                  options={TEAM_SCOPE_OPTIONS}
+                  options={[
+                    { value: "each_member", label: words.teamScopes.each_member },
+                    { value: "once_per_team", label: words.teamScopes.once_per_team },
+                  ]}
                   onChange={(value) => setTeamScope(value as TeamScope)}
                 />
               </div>
@@ -425,7 +419,7 @@ export function BatchDocumentRequestForm({
 
           <div className="document-request-footer">
             <Button type="submit" loading={busy}>
-              Minta
+              {words.askButton}
             </Button>
           </div>
         </form>

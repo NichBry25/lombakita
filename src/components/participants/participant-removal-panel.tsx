@@ -21,6 +21,8 @@ import {
   type ModalOutcome,
 } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { useWords } from "@/components/language/use-words";
+import { PARTICIPANT_REMOVAL_WORDS } from "@/lib/language/words/participant-removal-words";
 
 export type ParticipantRemovalPanelState =
   | {
@@ -57,20 +59,7 @@ const CAPTAIN_FIELD_ID = "participant-removal-new-captain";
 const CAPTAIN_ERROR_ID = "participant-removal-new-captain-error";
 
 const MAX_REASON_LENGTH = 1000;
-const REASON_INVALID_MESSAGE = "Tulis alasan penghapusan, paling banyak 1000 karakter.";
-const CAPTAIN_MISSING_MESSAGE = "Pilih kapten baru dari anggota tim yang tersisa.";
 const NEEDS_WHOLE_TEAM_CODE = "team_removal_needs_whole_team";
-const NETWORK_MESSAGE = "Tindakan gagal karena gangguan koneksi.";
-const REMOVE_FALLBACK = "Peserta gagal dihapus. Muat ulang halaman lalu coba lagi.";
-const UNDO_FALLBACK = "Penghapusan gagal dibatalkan. Muat ulang halaman lalu coba lagi.";
-
-const REMOVE_ONE_LABEL = "Hapus";
-const REMOVE_WHOLE_TEAM_LABEL = "Hapus seluruh tim";
-
-const SCOPE_OPTIONS = [
-  { value: "member", label: "Hanya anggota ini" },
-  { value: "team", label: "Seluruh tim" },
-];
 
 type RefusalPayload = { error?: { code?: string; message?: string } } | null;
 
@@ -89,6 +78,7 @@ function RemovalForm({
   const runModalTask = useModalTask();
   const setMainActionLabel = useModalMainActionLabel();
   const clearModalFailure = useModalFailureClear();
+  const words = useWords(PARTICIPANT_REMOVAL_WORDS);
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("member");
   const [switchedByRefusal, setSwitchedByRefusal] = useState(false);
@@ -104,8 +94,8 @@ function RemovalForm({
   const showsCaptainError = hasTriedToSubmit && captainIsMissing;
 
   useEffect(() => {
-    setMainActionLabel(removesWholeTeam ? REMOVE_WHOLE_TEAM_LABEL : REMOVE_ONE_LABEL);
-  }, [removesWholeTeam, setMainActionLabel]);
+    setMainActionLabel(removesWholeTeam ? words.removeTeamButton : words.removeButton);
+  }, [removesWholeTeam, setMainActionLabel, words]);
 
   const chooseScope = (nextScope: string) => {
     setSwitchedByRefusal(false);
@@ -134,39 +124,37 @@ function RemovalForm({
 
   return (
     <form id={REMOVE_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p>
-        {state.participantName} dihapus dari lomba ini dan diberi tahu beserta alasannya. Orang ini
-        tidak dapat mendaftar lagi.
-      </p>
+      <p>{words.explanation(state.participantName)}</p>
 
       {state.isTeamMember ? (
         <>
           <FormField>
             <FormLabel htmlFor={SCOPE_FIELD_ID} required>
-              Yang dihapus
+              {words.scopeLabel}
             </FormLabel>
             <SelectField
               id={SCOPE_FIELD_ID}
-              label="Yang dihapus"
+              label={words.scopeLabel}
               required
-              options={SCOPE_OPTIONS}
+              options={[
+                { value: "member", label: words.scopes.member },
+                { value: "team", label: words.scopes.team },
+              ]}
               value={scope}
               onChange={chooseScope}
             />
             <FormHelp>
               {state.teamName === null ? null : (
                 <>
-                  Tim: <span className="team-name">{state.teamName}</span>.{" "}
+                  {words.teamLead}
+                  <span className="team-name">{state.teamName}</span>.{" "}
                 </>
               )}
-              Tim ini dibatalkan seluruhnya bila Anda memilih Seluruh tim.
+              {words.teamWarning}
             </FormHelp>
           </FormField>
           {switchedByRefusal && removesWholeTeam ? (
-            <Feedback tone="info">
-              Tombol di bawah sekarang berbunyi Hapus seluruh tim. Tekan sekali lagi untuk menghapus
-              seluruh tim.
-            </Feedback>
+            <Feedback tone="info">{words.switchedToTeam}</Feedback>
           ) : null}
         </>
       ) : null}
@@ -174,11 +162,11 @@ function RemovalForm({
       {asksForNewCaptain ? (
         <FormField>
           <FormLabel htmlFor={CAPTAIN_FIELD_ID} required>
-            Kapten baru
+            {words.captainLabel}
           </FormLabel>
           <SelectField
             id={CAPTAIN_FIELD_ID}
-            label="Kapten baru"
+            label={words.captainLabel}
             required
             options={state.otherMembers.map((member) => ({
               value: member.userId,
@@ -190,22 +178,22 @@ function RemovalForm({
             aria-describedby={showsCaptainError ? CAPTAIN_ERROR_ID : undefined}
           />
           {showsCaptainError ? (
-            <FormError id={CAPTAIN_ERROR_ID}>{CAPTAIN_MISSING_MESSAGE}</FormError>
+            <FormError id={CAPTAIN_ERROR_ID}>{words.captainMissing}</FormError>
           ) : null}
         </FormField>
       ) : null}
 
       <FormField>
         <FormLabel htmlFor={REASON_FIELD_ID} required>
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
-        <FormHelp>Alasan ini dikirim kepada peserta apa adanya dan dicatat di log.</FormHelp>
+        <FormHelp>{words.reasonHelp}</FormHelp>
         <FormTextareaWithLimit
           id={REASON_FIELD_ID}
           value={reason}
           maxLength={MAX_REASON_LENGTH}
           rows={4}
-          error={showsReasonError ? REASON_INVALID_MESSAGE : undefined}
+          error={showsReasonError ? words.reasonInvalid : undefined}
           required
           onChange={(event) => setReason(event.target.value)}
         />
@@ -226,6 +214,7 @@ function useParticipantRemovalDialogs({
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const words = useWords(PARTICIPANT_REMOVAL_WORDS);
 
   const endpoint = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/removal`;
 
@@ -238,14 +227,14 @@ function useParticipantRemovalDialogs({
         body: JSON.stringify(body),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, REMOVE_FALLBACK);
+        const refusal = await readRefusal(response, words.removeFailed);
         return { outcome: { ok: false, message: refusal.message }, code: refusal.code };
       }
-      addToast({ type: "success", message: "Peserta dihapus." });
+      addToast({ type: "success", message: words.removed });
       router.refresh();
       return { outcome: { ok: true }, code: null };
     } catch {
-      return { outcome: { ok: false, message: NETWORK_MESSAGE }, code: null };
+      return { outcome: { ok: false, message: words.connectionFailed }, code: null };
     }
   };
 
@@ -258,38 +247,38 @@ function useParticipantRemovalDialogs({
         body: JSON.stringify({}),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, UNDO_FALLBACK);
+        const refusal = await readRefusal(response, words.undoFailed);
         return { ok: false, message: refusal.message };
       }
-      addToast({ type: "success", message: "Penghapusan dibatalkan." });
+      addToast({ type: "success", message: words.undone });
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: NETWORK_MESSAGE };
+      return { ok: false, message: words.connectionFailed };
     }
   };
 
   const openRemoval = (removable: RemovableState) => {
     openModal({
-      title: "Hapus peserta ini?",
+      title: words.dialogTitle,
       wide: true,
       formId: REMOVE_FORM_ID,
       body: <RemovalForm state={removable} onSubmit={sendRemoval} />,
       actions: [
-        { label: "Batal" },
-        { label: REMOVE_ONE_LABEL, variant: "primary", tone: "danger" },
+        { label: words.keepButton },
+        { label: words.removeButton, variant: "primary", tone: "danger" },
       ],
     });
   };
 
   const openUndo = () => {
     openModal({
-      title: "Batalkan penghapusan?",
-      body: "Peserta kembali ke lomba ini dan diberi tahu. Seluruh tim kembali bila tim ikut dihapus.",
+      title: words.undoDialog.title,
+      body: words.undoDialog.body,
       alert: true,
       actions: [
-        { label: "Batal" },
-        { label: "Batalkan penghapusan", variant: "primary", onClick: sendUndo },
+        { label: words.keepButton },
+        { label: words.undoButton, variant: "primary", onClick: sendUndo },
       ],
     });
   };
@@ -304,24 +293,25 @@ function useParticipantRemovalDialogs({
  */
 export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
   const { openRemoval, openUndo } = useParticipantRemovalDialogs(target);
+  const words = useWords(PARTICIPANT_REMOVAL_WORDS);
 
   if (state.kind === "removed") {
     return (
       <section className="page-card" aria-labelledby="participant-removal-heading">
         <div className="page-card-head">
-          <h2 id="participant-removal-heading">Dihapus oleh penyelenggara</h2>
+          <h2 id="participant-removal-heading">{words.removedHeading}</h2>
         </div>
         <Feedback tone="warning">
           <span className="data-text">
             <LocalDate value={state.removedAt} format="longDateTime" />
           </span>
-          {". Alasan: "}
+          {words.removedReasonLead}
           {state.reason}
         </Feedback>
         {state.canUndo ? (
           <div className="card-actions">
             <Button variant="outline" onClick={openUndo}>
-              Batalkan penghapusan
+              {words.undoButton}
             </Button>
           </div>
         ) : null}
@@ -332,15 +322,12 @@ export function ParticipantRemovalPanel({ state, ...target }: PanelProps) {
   return (
     <section className="page-card" aria-labelledby="participant-removal-heading">
       <div className="page-card-head">
-        <h2 id="participant-removal-heading">Hapus peserta</h2>
+        <h2 id="participant-removal-heading">{words.cardHeading}</h2>
       </div>
-      <p className="muted-copy">
-        Peserta diberi tahu beserta alasan Anda dan tidak dapat mendaftar lagi. Anda dapat
-        membatalkan penghapusan dalam 24 jam, selama pendaftaran belum ditutup.
-      </p>
+      <p className="muted-copy">{words.cardIntro}</p>
       <div className="card-actions">
         <Button variant="outline" tone="danger" onClick={() => openRemoval(state)}>
-          Hapus
+          {words.removeButton}
         </Button>
       </div>
     </section>
