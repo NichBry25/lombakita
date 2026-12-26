@@ -1,5 +1,4 @@
 import type { WordsByLanguage } from "../words";
-import { ORGANIZER_COMPETITION_PAGE_WORDS } from "./organizer-competition-page-words";
 
 // The words the shared controls write themselves. A label or a name that a caller hands to a
 // control belongs to the word file of that caller.
@@ -112,6 +111,8 @@ type UiWords = {
     institutionVerification: string;
     institutionForm: string;
     organizerDashboard: string;
+    repostForm: string;
+    repost: string;
   };
   uploadProgress: {
     barName: string;
@@ -215,7 +216,7 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       savedCompetitions: "Memuat lomba tersimpan",
       auditLog: "Memuat log audit",
       competitionEditor: "Memuat editor lomba",
-      organizerCompetition: ORGANIZER_COMPETITION_PAGE_WORDS.id.page.loadingName,
+      organizerCompetition: "Memuat lomba",
       participantDetails: "Memuat detail peserta",
       participants: "Memuat peserta",
       paymentVerification: "Memuat bukti transfer",
@@ -227,6 +228,8 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       institutionVerification: "Memuat verifikasi institusi",
       institutionForm: "Memuat formulir institusi",
       organizerDashboard: "Memuat dasbor perekrut",
+      repostForm: "Memuat formulir repost",
+      repost: "Memuat repost",
     },
     uploadProgress: {
       barName: "Berkas sedang diunggah",
@@ -328,7 +331,7 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       savedCompetitions: "Loading saved competitions",
       auditLog: "Loading audit log",
       competitionEditor: "Loading competition editor",
-      organizerCompetition: ORGANIZER_COMPETITION_PAGE_WORDS.en.page.loadingName,
+      organizerCompetition: "Loading competition",
       participantDetails: "Loading participant details",
       participants: "Loading participants",
       paymentVerification: "Loading payment verification",
@@ -340,6 +343,8 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       institutionVerification: "Loading verified checkmark",
       institutionForm: "Loading institution form",
       organizerDashboard: "Loading Organizer Dashboard",
+      repostForm: "Loading repost form",
+      repost: "Loading repost",
     },
     uploadProgress: {
       barName: "File is uploading",

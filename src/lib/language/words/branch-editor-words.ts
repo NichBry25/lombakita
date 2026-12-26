@@ -1,7 +1,7 @@
 import {
-  REPOST_FEE_BASIS_OPTIONS,
-  REPOST_FEE_STATE_OPTIONS,
-  REPOST_SOURCE_PLATFORM_OPTIONS,
+  repostFeeBasisOptionsOf,
+  repostFeeStateOptionsOf,
+  repostSourcePlatformOptionsOf,
 } from "@/components/reposts/repost-form-options";
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
@@ -9,6 +9,7 @@ import type { WordsByLanguage } from "../words";
 import { COMPETITION_EDITOR_WORDS } from "./competition-editor-words";
 import { PUBLISH_LOCK_WORDS } from "./publish-lock-words";
 import { PUBLISH_WORDS } from "./publish-words";
+import { REPOST_FORM_WORDS } from "./repost-form-words";
 
 type FeeSaveRefusalCode =
   | "competition_frozen"
@@ -95,21 +96,8 @@ const EDITOR_EN = COMPETITION_EDITOR_WORDS.en;
 const HINT_ID = "Satu cabang untuk setiap lomba yang diikuti peserta.";
 const HINT_EN = "One branch for each competition that participants enter.";
 
-const FEE_STATE_LABELS_EN: Record<string, string> = {
-  free: "Free",
-  stated: "Paid",
-  not_stated: "Not stated",
-};
-const FEE_BASIS_LABELS_EN: Record<string, string> = {
-  per_person: "Per person",
-  per_team: "Per team",
-};
-
-// A platform's name is the same in both languages, so only the last choice has its own.
-const englishOptionsOf = (
-  options: ReadonlyArray<Option>,
-  labels: Record<string, string>,
-): Option[] => options.map(({ value, label }) => ({ value, label: labels[value] ?? label }));
+const OPTION_LABELS_ID = REPOST_FORM_WORDS.id.optionLabels;
+const OPTION_LABELS_EN = REPOST_FORM_WORDS.en.optionLabels;
 
 export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
   id: {
@@ -195,9 +183,9 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
     paymentWindowHint: "Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya.",
     paymentWindowUnit: () => "hari",
     loadingFeeName: "Memuat biaya pendaftaran",
-    feeStateOptions: REPOST_FEE_STATE_OPTIONS,
-    feeBasisOptions: REPOST_FEE_BASIS_OPTIONS,
-    sourcePlatformOptions: REPOST_SOURCE_PLATFORM_OPTIONS,
+    feeStateOptions: repostFeeStateOptionsOf(OPTION_LABELS_ID),
+    feeBasisOptions: repostFeeBasisOptionsOf(OPTION_LABELS_ID),
+    sourcePlatformOptions: repostSourcePlatformOptionsOf(OPTION_LABELS_ID),
   },
   en: {
     hint: HINT_EN,
@@ -286,8 +274,8 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
       "A participant who has not paid after this deadline loses their registration.",
     paymentWindowUnit: (days) => (days === "1" ? "day" : "days"),
     loadingFeeName: "Loading the registration fee",
-    feeStateOptions: englishOptionsOf(REPOST_FEE_STATE_OPTIONS, FEE_STATE_LABELS_EN),
-    feeBasisOptions: englishOptionsOf(REPOST_FEE_BASIS_OPTIONS, FEE_BASIS_LABELS_EN),
-    sourcePlatformOptions: englishOptionsOf(REPOST_SOURCE_PLATFORM_OPTIONS, { other: "Other" }),
+    feeStateOptions: repostFeeStateOptionsOf(OPTION_LABELS_EN),
+    feeBasisOptions: repostFeeBasisOptionsOf(OPTION_LABELS_EN),
+    sourcePlatformOptions: repostSourcePlatformOptionsOf(OPTION_LABELS_EN),
   },
 };

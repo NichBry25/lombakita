@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   Feedback,
@@ -42,14 +44,11 @@ import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
-import {
-  HOSTED_POSTER_HEADING,
-  HOSTED_POSTER_HELP_TEXT,
-} from "@/components/institution/dokumen-lomba-texts";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
-import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
-import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 
 export type RepostFormStatus = "new" | "draft" | "published";
 
@@ -87,18 +86,6 @@ type RepostFormProps = {
 
 export type RepostFormBack = { href: string; label: string };
 
-const LIST_BACK_LABEL = "Kembali ke daftar repost";
-const NOTHING_TO_SAVE_MESSAGE = "Belum ada isian yang bisa disimpan.";
-const TITLE_NEEDED_MESSAGE = "Judul wajib diisi.";
-const TITLE_NEEDED_TO_SAVE_BODY =
-  "Judul wajib diisi untuk menyimpan. Isian di halaman ini akan hilang jika Anda keluar.";
-
-const POST_AS_NONE_LABEL = "Akun saya (nama tidak ditampilkan)";
-
-const SAVE_FALLBACK = "Gagal menyimpan repost. Coba lagi.";
-const PUBLISH_FALLBACK = "Gagal menayangkan repost. Coba lagi.";
-const TAKEDOWN_FALLBACK = "Gagal menurunkan repost. Coba lagi.";
-const DELETE_FALLBACK = "Gagal menghapus draf. Coba lagi.";
 const TAKEDOWN_FORM_ID = "repost-takedown-form";
 const TAKEDOWN_REASON_ID = "repost-takedown-reason";
 const TAKEDOWN_REASON_MAX_LENGTH = 1000;
@@ -167,8 +154,8 @@ const isDraftAddress = (pathname: string, editHrefBase: string): boolean => {
   );
 };
 
-const postAsChoicesOf = (options: RepostPostAsOption[]) => [
-  { value: "", label: POST_AS_NONE_LABEL },
+const postAsChoicesOf = (options: RepostPostAsOption[], ownAccountLabel: string) => [
+  { value: "", label: ownAccountLabel },
   ...options.map((option) => ({ value: option.institutionId, label: option.displayName })),
 ];
 
@@ -180,6 +167,7 @@ function TakedownReasonForm({
   onSubmit: (reason: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const words = useWords(REPOST_FORM_WORDS).takedownDialog;
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
@@ -194,17 +182,19 @@ function TakedownReasonForm({
 
   return (
     <form id={formId} noValidate onSubmit={submit} className="stack-md">
-      <p>Repost turun dari halaman publik. {STAFF_TAKEDOWN_LINKS_HELP}</p>
+      <p>
+        {words.offPublicPages} {words.linksHelp}
+      </p>
       <FormField>
         <FormLabel htmlFor={TAKEDOWN_REASON_ID} required>
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
         <FormTextareaWithLimit
           id={TAKEDOWN_REASON_ID}
           value={reason}
           maxLength={TAKEDOWN_REASON_MAX_LENGTH}
           rows={4}
-          error={showsError ? "Isi alasan penurunan." : undefined}
+          error={showsError ? words.reasonRequired : undefined}
           onChange={(event) => setReason(event.target.value)}
         />
       </FormField>
@@ -232,6 +222,11 @@ export function RepostForm({
   const { addToast } = useToast();
   const { runAndNavigate } = usePageTransition();
   const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
+  const language = useLanguage();
+  const words = useWords(REPOST_FORM_WORDS);
+  const { requestNotSent } = useWords(COMPETITION_REFUSAL_WORDS);
+  const posterWords = useWords(COMPETITION_EDITOR_WORDS).poster;
+  const { publicNotice } = useWords(COMPETITION_REPOST_WORDS);
   const formRef = useRef<HTMLFormElement>(null);
   const expectedUserId = poster?.expectedUserId ?? null;
   const [startValues] = useState(() =>
@@ -263,8 +258,10 @@ export function RepostForm({
   const [formRefusal, setFormRefusal] = useState<Refusal | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // The title follows the last save that named the repost, so a new form reads as its draft once
-  // Simpan stored it under its Judul.
-  const [shownHeading, setShownHeading] = useState(heading);
+  // Simpan stored it under its Judul. Until then it is the page's own heading, which follows the
+  // language of the page.
+  const [savedHeading, setSavedHeading] = useState<string | null>(null);
+  const shownHeading = savedHeading ?? heading;
   // An unnamed draft is one a poster image or Isian AI made before the Judul. It is no kept draft
   // (DEC-0351): leaving the form deletes it.
   const [hasSavedName, setHasSavedName] = useState(
@@ -323,7 +320,7 @@ export function RepostForm({
 
   const postAsControl: RepostPostAsControl | null = canChoosePostAs
     ? {
-        options: postAsChoicesOf(postAsOptions),
+        options: postAsChoicesOf(postAsOptions, words.form.postAsOwnAccount),
         value: postAsInstitutionId,
         onChange: choosePostAs,
       }
@@ -345,7 +342,7 @@ export function RepostForm({
       changeCategoryStructure(withOnlyCabangFollowingTitle(categories, titleAfterPakai));
     }
     setCheckNotes(notes);
-    addToast({ type: "success", message: "Isian dari postingan dipakai. Periksa lalu simpan." });
+    addToast({ type: "success", message: words.form.readingApplied });
   };
 
   const showRefusal = (refusal: Refusal) => {
@@ -378,19 +375,21 @@ export function RepostForm({
         jsonRequest(isNew ? "POST" : "PATCH", body),
       );
       if (!response.ok) {
-        showRefusal(await toRefusal(response, SAVE_FALLBACK, values.categories.length, "id"));
+        showRefusal(
+          await toRefusal(response, words.form.saveFailed, values.categories.length, language),
+        );
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
       setSavedBodyText(JSON.stringify(requestBody));
       const savedTitle = requestBody.title.trim();
       if (savedTitle !== "") {
-        setShownHeading(savedTitle);
+        setSavedHeading(savedTitle);
         setHasSavedName(true);
       }
       return payload.repost.id;
     } catch {
-      showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
+      showRefusal({ message: requestNotSent, fieldErrors: {}, listingPath: null });
       return null;
     }
   };
@@ -434,13 +433,13 @@ export function RepostForm({
   // Simpan and Tayangkan keep a draft, and a draft is kept only under its Judul.
   const refusesWithoutTitle = (): boolean => {
     if (isEmptyNewForm) {
-      addToast({ type: "info", message: NOTHING_TO_SAVE_MESSAGE });
+      addToast({ type: "info", message: words.form.nothingToSave });
       return true;
     }
     if (!hasNoTitle) return false;
     showRefusal({
-      message: TITLE_NEEDED_MESSAGE,
-      fieldErrors: { title: TITLE_NEEDED_MESSAGE },
+      message: words.form.titleNeeded,
+      fieldErrors: { title: words.form.titleNeeded },
       listingPath: null,
     });
     return true;
@@ -453,7 +452,7 @@ export function RepostForm({
     try {
       const savedId = await saveRepost();
       if (savedId === null) return;
-      addToast({ type: "success", message: "Repost tersimpan." });
+      addToast({ type: "success", message: words.form.saved });
     } finally {
       setIsSaving(false);
     }
@@ -471,20 +470,22 @@ export function RepostForm({
         jsonRequest("POST"),
       );
       if (!response.ok) {
-        showRefusal(await toRefusal(response, PUBLISH_FALLBACK, values.categories.length, "id"));
+        showRefusal(
+          await toRefusal(response, words.form.publishFailed, values.categories.length, language),
+        );
         return false;
       }
     } catch {
-      showRefusal({ message: NETWORK_ERROR_MESSAGE, fieldErrors: {}, listingPath: null });
+      showRefusal({ message: requestNotSent, fieldErrors: {}, listingPath: null });
       return false;
     }
-    addToast({ type: "success", message: "Repost tayang." });
+    addToast({ type: "success", message: words.form.published });
     router.push(listHref);
     return true;
   };
 
   const publish = () => {
-    void runAndNavigate(publishAfterSave, { message: "Menayangkan repost" });
+    void runAndNavigate(publishAfterSave, { message: words.form.publishing });
   };
 
   const sendTakedown = async (body: { reason?: string }): Promise<ModalOutcome> => {
@@ -497,20 +498,21 @@ export function RepostForm({
       if (!response.ok) {
         return {
           ok: false,
-          message: (await toRefusal(response, TAKEDOWN_FALLBACK, undefined, "id")).message,
+          message: (await toRefusal(response, words.form.takedownFailed, undefined, language))
+            .message,
         };
       }
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: requestNotSent };
     }
-    addToast({ type: "success", message: "Repost diturunkan." });
+    addToast({ type: "success", message: words.form.takenDown });
     router.push(listHref);
     return { ok: true };
   };
 
   const openStaffTakedown = () => {
     openModal({
-      title: "Turunkan repost ini?",
+      title: words.takedownDialog.title,
       wide: true,
       formId: TAKEDOWN_FORM_ID,
       body: (
@@ -520,21 +522,21 @@ export function RepostForm({
         />
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+        { label: words.takedownDialog.cancel },
+        { label: words.takedownDialog.confirm, variant: "primary", tone: "danger" },
       ],
     });
   };
 
   const openPosterTakedown = () => {
     openModal({
-      title: "Turunkan repost ini?",
-      body: "Info lomba ini hilang dari Lombakita dan tidak bisa ditayangkan lagi.",
+      title: words.takedownDialog.title,
+      body: words.takedownDialog.posterBody,
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.takedownDialog.cancel },
         {
-          label: "Turunkan repost",
+          label: words.takedownDialog.confirm,
           variant: "primary",
           tone: "danger",
           onClick: () => sendTakedown({}),
@@ -555,25 +557,31 @@ export function RepostForm({
       if (!response.ok) {
         return {
           ok: false,
-          message: (await toRefusal(response, DELETE_FALLBACK, undefined, "id")).message,
+          message: (await toRefusal(response, words.form.deleteFailed, undefined, language))
+            .message,
         };
       }
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: requestNotSent };
     }
-    addToast({ type: "success", message: "Draf dihapus." });
+    addToast({ type: "success", message: words.form.draftDeleted });
     router.push(listHref);
     return { ok: true };
   };
 
   const openDelete = () => {
     openModal({
-      title: "Hapus draf ini?",
-      body: "Draf ini dihapus dan tautannya bebas dipakai lagi.",
+      title: words.deleteDialog.title,
+      body: words.deleteDialog.body,
       alert: true,
       actions: [
-        { label: "Batal" },
-        { label: "Hapus Draf", variant: "primary", tone: "danger", onClick: sendDelete },
+        { label: words.deleteDialog.cancel },
+        {
+          label: words.deleteDialog.confirm,
+          variant: "primary",
+          tone: "danger",
+          onClick: sendDelete,
+        },
       ],
     });
   };
@@ -585,7 +593,7 @@ export function RepostForm({
 
   const isPublished = repostStatus === "published";
   const backHref = back?.href ?? listHref;
-  const backLabel = back?.label ?? LIST_BACK_LABEL;
+  const backLabel = back?.label ?? words.page.backToList;
   // Leaving a draft keeps what was typed. A published repost is not saved on the way out, because
   // its changes show on the public page at once, and a form without a Judul keeps no draft. Both
   // ask before the typing is dropped, and an unnamed draft is deleted on the way out.
@@ -597,13 +605,13 @@ export function RepostForm({
     clearRefusal();
     const savedId = await saveRepost();
     if (savedId === null) return false;
-    addToast({ type: "success", message: "Repost tersimpan sebagai draf." });
+    addToast({ type: "success", message: words.form.savedAsDraft });
     router.push(backHref);
     return true;
   };
 
   const leave = () => {
-    void runAndNavigate(saveThenLeave, { message: "Menyimpan draf" });
+    void runAndNavigate(saveThenLeave, { message: words.form.savingDraft });
   };
 
   const deleteUnnamedDraftThenLeave = async (): Promise<boolean> => {
@@ -620,20 +628,20 @@ export function RepostForm({
   };
 
   const leaveWithoutSaving = () => {
-    const leaveBody = hasNoTitle ? TITLE_NEEDED_TO_SAVE_BODY : undefined;
+    const leaveBody = hasNoTitle ? words.form.titleNeededToSave : undefined;
     confirmLeavingUnsavedChanges(() => {
       if (!isUnnamedDraft) {
         router.push(backHref);
         return;
       }
-      void runAndNavigate(deleteUnnamedDraftThenLeave, { message: "Keluar" });
+      void runAndNavigate(deleteUnnamedDraftThenLeave, { message: words.form.leaving });
     }, leaveBody);
   };
 
   return (
     <>
       <PageHeader
-        title={shownHeading === "" ? "Repost tanpa judul" : shownHeading}
+        title={shownHeading === "" ? words.page.untitledTitle : shownHeading}
         titleMark={titleMark}
       />
       <form
@@ -650,16 +658,12 @@ export function RepostForm({
               {formRefusal.listingPath ? (
                 <>
                   {" "}
-                  <a href={formRefusal.listingPath}>Lihat listing</a>
+                  <a href={formRefusal.listingPath}>{words.form.seeListing}</a>
                 </>
               ) : null}
             </Feedback>
           ) : null}
-          {isPublished ? (
-            <Feedback tone="info">
-              Repost ini tayang. Perubahan langsung terlihat di halaman publik.
-            </Feedback>
-          ) : null}
+          {isPublished ? <Feedback tone="info">{words.form.liveNotice}</Feedback> : null}
           {reviewPart}
           <RepostLombaSection
             values={values}
@@ -673,8 +677,8 @@ export function RepostForm({
                 competitionId={repostId}
                 createCompetitionId={ensureRepostId}
                 apiBasePath={apiBasePath}
-                heading={HOSTED_POSTER_HEADING}
-                helpText={HOSTED_POSTER_HELP_TEXT}
+                heading={posterWords.heading}
+                helpText={posterWords.help}
                 initialImages={initialImages}
                 expectedUserId={expectedUserId}
                 embedded
@@ -707,7 +711,7 @@ export function RepostForm({
             isPublished={isPublished}
           />
         </div>
-        {poster !== null ? <Feedback tone="info">{REPOST_PUBLIC_NOTICE}</Feedback> : null}
+        {poster !== null ? <Feedback tone="info">{publicNotice}</Feedback> : null}
         <FormActionBar>
           {savesOnLeave || asksBeforeLeaving ? (
             <IconButton
@@ -730,20 +734,20 @@ export function RepostForm({
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (
               <Button variant="outline" tone="danger" onClick={openDelete} disabled={isSaving}>
-                Hapus Draf
+                {words.form.deleteDraftButton}
               </Button>
             ) : null}
             {isPublished ? (
               <Button variant="outline" tone="danger" onClick={openTakedown} disabled={isSaving}>
-                Turunkan
+                {words.form.takeDownButton}
               </Button>
             ) : null}
             <Button type="submit" variant={isPublished ? "primary" : "outline"} loading={isSaving}>
-              Simpan
+              {words.form.saveButton}
             </Button>
             {isPublished ? null : (
               <Button variant="primary" onClick={publish} disabled={isSaving}>
-                Tayangkan
+                {words.form.publishButton}
               </Button>
             )}
           </div>

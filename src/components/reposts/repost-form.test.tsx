@@ -19,7 +19,7 @@ import {
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
-import { REPOST_FEE_STATE_OPTIONS } from "@/components/reposts/repost-form-options";
+import { repostFeeStateOptionsOf } from "@/components/reposts/repost-form-options";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import {
@@ -27,6 +27,7 @@ import {
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   applyRepostReadingChecks,
   type ReadingSource,
@@ -3045,7 +3046,9 @@ describe("Perlu dicek from a reading", () => {
     await readAndUse();
 
     expect(within(categoriesSection()).getAllByText(SOURCES_DIFFER_NOTE)).toHaveLength(1);
-    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    const freeLabel = repostFeeStateOptionsOf(REPOST_FORM_WORDS.id.optionLabels).find(
+      (option) => option.value === "free",
+    )!.label;
     fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
     expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
   });
@@ -3174,7 +3177,9 @@ describe("Perlu dicek from a reading", () => {
       name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState),
     });
     expect((feeChoices.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
-    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    const freeLabel = repostFeeStateOptionsOf(REPOST_FORM_WORDS.id.optionLabels).find(
+      (option) => option.value === "free",
+    )!.label;
     fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
     expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
     const idsAfter = (feeChoices.getAttribute("aria-describedby") ?? "").split(" ");

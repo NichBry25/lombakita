@@ -89,7 +89,7 @@ export default async function EditRepostPage({
             backName="Repost lomba"
             titleMark={workerMark}
           />
-          <RepostLockedNotice message={lockedMessage} listHref={LIST_HREF} />
+          <RepostLockedNotice message={lockedMessage} listHref={LIST_HREF} language="id" />
           {repost.takenDownAt === null ? null : (
             <Card>
               <DetailList rows={takedownRows} />
