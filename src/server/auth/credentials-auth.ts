@@ -621,13 +621,14 @@ const findLiveVerificationCode = async (
   return codeRow;
 };
 
-// The person who typed the code defines the account: an earlier sign-up's name, role and profile are
-// replaced and its host request is deleted. The username stays when the name is unchanged, and the
-// recruiter tier is not written.
+// The person who typed the code defines the account: an earlier sign-up's name, role, profile and
+// language are replaced and its host request is deleted. The username stays when the name is
+// unchanged, and the recruiter tier is not written.
 const replaceSignupDetailsWithVerifiers = async (
   tx: Database,
   userId: string,
   details: RegistrationInput,
+  language: AppLanguage,
   now: Date,
 ): Promise<void> => {
   const [stored] = await tx
@@ -646,6 +647,7 @@ const replaceSignupDetailsWithVerifiers = async (
     .set({
       name: details.name,
       username,
+      language,
       ...deriveParticipantSignupColumns(now),
       updatedAt: now,
     })
@@ -673,6 +675,7 @@ const completeCodeVerification = async (
   codeRowId: string,
   passwordHash: string,
   details: RegistrationInput,
+  language: AppLanguage,
 ): Promise<void> => {
   const now = new Date();
 
@@ -702,7 +705,7 @@ const completeCodeVerification = async (
   }
 
   await writePasswordHash(tx, user.id, passwordHash, now);
-  await replaceSignupDetailsWithVerifiers(tx, user.id, details, now);
+  await replaceSignupDetailsWithVerifiers(tx, user.id, details, language, now);
 
   await tx
     .delete(userEmailVerificationTokens)
@@ -726,6 +729,7 @@ const completeCodeVerification = async (
 export const verifyEmailCodeAndSetPassword = async (
   payload: unknown,
   db: Database = getDb(),
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): Promise<{ email: string }> => {
   const input = parseVerificationCodePayload(payload);
 
@@ -769,7 +773,7 @@ export const verifyEmailCodeAndSetPassword = async (
 
   try {
     await db.transaction((tx) =>
-      completeCodeVerification(tx, user, codeRow.id, passwordHash, input),
+      completeCodeVerification(tx, user, codeRow.id, passwordHash, input, language),
     );
   } catch (error) {
     const usernameError = usernameFailureError(error, user.email);

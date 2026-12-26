@@ -2,6 +2,9 @@ import { eq } from "drizzle-orm";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { getDb, type Database } from "@/server/db/client";
 import { users } from "@/server/db/schema";
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/accounts/account-language-service");
 
 export const saveAccountLanguage = async (
   userId: string,

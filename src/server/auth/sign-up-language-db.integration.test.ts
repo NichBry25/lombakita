@@ -1,14 +1,18 @@
 // @vitest-environment node
 //
-// The language a new account holds after each of the two sign-ups, against real rows in a
-// rolled-back transaction. The verification email and the single-use carrier store are replaced.
+// The language a new account holds after each of the two sign-ups and after its email code, against
+// real rows in a rolled-back transaction. The verification email, the single-use carrier store and
+// the guessing limiter are replaced.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { registerUserWithCredentials } from "@/server/auth/credentials-auth";
+import {
+  registerUserWithCredentials,
+  verifyEmailCodeAndSetPassword,
+} from "@/server/auth/credentials-auth";
 import { authorizeOAuthFinalize } from "@/server/auth/oauth-account";
 import { signGoogleIdentityCarrier } from "@/server/auth/oauth-identity-carrier";
 import type { Database } from "@/server/db/client";
@@ -23,13 +27,21 @@ vi.mock("@/config/env.server", async (importOriginal) => {
   };
 });
 
+const { sentCodes } = vi.hoisted(() => ({ sentCodes: [] as string[] }));
+
 vi.mock("@/server/auth/email-verification", () => ({
-  sendRegistrationVerificationEmail: async () => {},
+  sendRegistrationVerificationEmail: async ({ code }: { code: string }) => {
+    sentCodes.push(code);
+  },
 }));
 
 vi.mock("@/server/redis/rate-limit", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/redis/rate-limit")>();
-  return { ...actual, consumeSingleUseToken: async () => true };
+  return {
+    ...actual,
+    consumeSingleUseToken: async () => true,
+    checkFixedWindowLimitFailClosed: async () => ({ decision: "allowed" as const }),
+  };
 });
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -132,4 +144,23 @@ describe.skipIf(skipWithoutDatabase)("the language of a new account", () => {
       await expect(storedLanguagesOf(tx, email)).resolves.toEqual(["id"]);
     });
   });
+
+  it.each([
+    { madeWith: "id" as const, typedWith: "en" as const },
+    { madeWith: "en" as const, typedWith: "id" as const },
+  ])(
+    "is $typedWith once the code of an account made with $madeWith is typed with it",
+    async ({ madeWith, typedWith }) => {
+      await inRollback(async (tx) => {
+        const email = newAddress();
+        await registerUserWithCredentials(passwordSignUpOf(email), tx, madeWith);
+        await expect(storedLanguagesOf(tx, email)).resolves.toEqual([madeWith]);
+        const code = sentCodes.at(-1);
+
+        await verifyEmailCodeAndSetPassword({ ...passwordSignUpOf(email), code }, tx, typedWith);
+
+        await expect(storedLanguagesOf(tx, email)).resolves.toEqual([typedWith]);
+      });
+    },
+  );
 });

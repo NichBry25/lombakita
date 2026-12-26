@@ -25,7 +25,6 @@ import { consumeMfaElevationGrant } from "@/server/auth/mfa/mfa-elevation";
 import { hasVerifiedMfaFactorSql } from "@/server/auth/mfa/mfa-factor-sql";
 import { resolveMfaStatus } from "@/server/auth/mfa/mfa-status";
 import { isSessionRevoked } from "@/server/auth/session-revocation";
-import { giveBrowserSavedLanguageOf } from "@/server/auth/sign-in-language";
 import {
   clearFailedAttempts,
   isFailedAttemptLimited,
@@ -640,12 +639,11 @@ export const authOptions: NextAuthOptions = {
   },
 
   events: {
-    async signIn({ user }) {
+    signIn({ user }) {
       logger.info("Auth sign-in completed", {
         userId: user.id,
         role: typeof user.role === "string" && isAppRole(user.role) ? user.role : "invalid",
       });
-      await giveBrowserSavedLanguageOf(user.id);
     },
     signOut({ session }) {
       logger.info("Auth sign-out completed", {
