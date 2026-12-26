@@ -18,7 +18,8 @@ export const stampEnqueueEnvironment = (options: JobsOptions): EnvironmentStampe
 // A job with no stamp, or with the stamp of the other deployed environment, is allowed. Limits: a
 // deployed worker whose own environment reads local refuses nothing, a local worker on a deployed
 // queue still takes jobs, and a refused job blocks its job id until the queue drops it, up to 24
-// hours.
+// hours. A production build started on a developer's machine without APP_ENV resolves to
+// production, so its jobs are not refused.
 export const assertJobWasNotQueuedLocally = (job: Job): void => {
   if (deployEnvironmentOf(serverEnv.appEnv) === null) {
     return;
