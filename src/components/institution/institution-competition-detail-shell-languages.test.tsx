@@ -330,7 +330,7 @@ describe("a published competition page in English", () => {
   it.each([
     [
       daysFromNow(-1),
-      "Registration has closed. The competition can no longer be unpublished. If a decision about the minimum number of participants is still open, make that decision instead.",
+      "A registration deadline has passed. The competition can no longer be unpublished. If a decision about the minimum number of participants is still open, make that decision instead.",
     ],
     [
       daysFromNow(5),

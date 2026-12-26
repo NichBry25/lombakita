@@ -600,7 +600,7 @@ const REFUSAL_ROWS: RefusalRow[] = [
     code: "institution_tick_live_paid_competition",
     path: "domain",
     id: "Institusi ini punya lomba berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.",
-    en: "This institution has a published paid competition. The checkmark can only be earned again through documents, because staff need to check the name of the institution.",
+    en: "This institution has a published paid competition. The checkmark can only be earned again through documents, because staff need to check the name of the institution. A personal institution cannot send documents, so contact Lombakita staff through the Contact page instead.",
   },
   {
     code: "institution_name_proof_needs_documents",

@@ -127,7 +127,7 @@ export const VERIFICATION_REFUSAL_WORDS: WordsByLanguage<VerificationRefusalWord
       institution_tick_owner_trust_removed:
         "Staff removed the trusted status of your account, so the checkmark cannot be earned through an organization email.",
       institution_tick_live_paid_competition:
-        "This institution has a published paid competition. The checkmark can only be earned again through documents, because staff need to check the name of the institution.",
+        "This institution has a published paid competition. The checkmark can only be earned again through documents, because staff need to check the name of the institution. A personal institution cannot send documents, so contact Lombakita staff through the Contact page instead.",
       institution_name_proof_needs_documents:
         "While a name proof is running, the name of the institution can only be proven through documents. Send the documents before the deadline.",
       institution_tick_instagram_invalid:
