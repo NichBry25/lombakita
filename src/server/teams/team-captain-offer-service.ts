@@ -648,8 +648,12 @@ const acceptInsideTransaction = async (
     identity.competitionId,
     identity.teamId,
   );
-  // Read before the offer row is written, so a deletion that holds the account never waits on it.
+  // Both accounts are read before the offer row is written, so a deletion that holds one of them
+  // never waits on that row.
   if (await isDeletedAccount(tx, userId)) throw toCaptainOfferError("captain_offer_not_open");
+  if (offer.fromUserId !== null && (await isDeletedAccount(tx, offer.fromUserId))) {
+    throw toCaptainOfferError("captain_offer_not_open");
+  }
   assertTeamTakesACaptainChange(team.status);
 
   const decision = decideCaptainOfferAccept({
