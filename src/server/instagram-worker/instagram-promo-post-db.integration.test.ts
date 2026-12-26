@@ -97,7 +97,10 @@ import {
   type PromoPostContext,
 } from "@/server/instagram-worker/instagram-promo-post";
 import type { PromoInstagramAccount } from "@/server/instagram-worker/instagram-promo-accounts";
-import { claimInstagramPost } from "@/server/instagram-worker/instagram-seen-post-store";
+import {
+  claimInstagramPost,
+  readSourcePostLinkOfDraft,
+} from "@/server/instagram-worker/instagram-seen-post-store";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { parseRepostInput } from "@/server/reposts/repost-fields";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
@@ -125,6 +128,8 @@ const DOWNLOADED_PNG = { bytes: PNG_BYTES, contentType: "image/png" };
 const DATE_NOT_PRINTED = { day: 0, month: 0, year: 0 };
 const SOURCE_POST_NOTE = "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
 const OPEN_NOW_LINE = "open_now | registration_open | Cabang Olimpiade |";
+const INSTAGRAM_LINK = "https://www.instagram.com/p/UJI1/";
+const FOREIGN_LINK = "https://example.test/p/UJI1/";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -260,6 +265,9 @@ const replyWithAnswer = (answer: unknown) => ({
   usage: { input_tokens: 1200, output_tokens: 300 },
 });
 
+const replyWithCheckLine = (suffix: string, line: string) =>
+  replyWithAnswer(answerOf(suffix, { readingChecks: [line] }));
+
 const noClose = { registration_close: DATE_NOT_PRINTED };
 
 // ── Posts and feeds ──────────────────────────────────────────────────────────────────────────
@@ -270,6 +278,7 @@ const promoPostOf = (suffix: string, overrides: Partial<InstagramMedia> = {}): I
   mediaType: "IMAGE",
   mediaUrl: "https://scontent.cdninstagram.com/promo.jpg",
   imageUrls: ["https://scontent.cdninstagram.com/promo.jpg"],
+  imageCount: 1,
   hasChildrenList: false,
   permalink: `https://www.instagram.com/p/PROMO${suffix}`,
   timestamp: new Date(NOW.getTime() - DAY_MS),
@@ -284,8 +293,13 @@ const carouselOf = (suffix: string, slideCount: number): InstagramMedia =>
     mediaType: "CAROUSEL_ALBUM",
     mediaUrl: slideLinkOf(0),
     imageUrls: Array.from({ length: slideCount }, (_, index) => slideLinkOf(index)),
+    imageCount: slideCount,
     hasChildrenList: true,
   });
+
+// An image post the answer gave no link for.
+const unlinkedPostOf = (suffix: string): InstagramMedia =>
+  promoPostOf(suffix, { mediaUrl: null, imageUrls: [] });
 
 // Two slides whose stored bytes can be told apart.
 const twoDifferentSlides = () =>
@@ -398,6 +412,27 @@ const expectSkippedAsWatermark = async (tx: Database, post: InstagramMedia): Pro
   expect((await seenRowOf(tx, post.id))?.outcome).toBe("watermark");
   expect(await workerDraftsOf(tx)).toHaveLength(0);
   expect(state.storedObjects.size).toBe(0);
+};
+
+const expectEndedAsReadingFailed = async (
+  tx: Database,
+  post: InstagramMedia,
+  result: Awaited<ReturnType<typeof runPost>>,
+): Promise<void> => {
+  expect(result).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
+  const seen = await seenRowOf(tx, post.id);
+  expect(seen?.outcome).toBe("reading_failed");
+  expect(seen?.attempts).toBe(1);
+  expect(seen?.modelCalls).toBe(1);
+  expect(await workerDraftsOf(tx)).toHaveLength(0);
+  expect(state.storedObjects.size).toBe(0);
+};
+
+// The first run of a post whose image does not download, so its claim can be taken back.
+const failFirstRun = async (tx: Database, post: InstagramMedia): Promise<void> => {
+  state.downloadImage.mockResolvedValueOnce(null);
+  const first = await runPost(tx, post);
+  expect(first).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
 };
 
 // ── Other people's listings, made through the staff services ─────────────────────────────────
@@ -679,9 +714,10 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const videoOnlyCarousel = promoPostOf(suffix, {
         mediaType: "CAROUSEL_ALBUM",
         imageUrls: [],
+        imageCount: 0,
         hasChildrenList: true,
       });
-      const video = promoPostOf(suffix, { mediaType: "VIDEO", imageUrls: [] });
+      const video = promoPostOf(suffix, { mediaType: "VIDEO", imageUrls: [], imageCount: 0 });
 
       const carouselResult = await runPost(tx, videoOnlyCarousel);
       const videoResult = await runPost(tx, video);
@@ -704,6 +740,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const carousel = promoPostOf(suffix, {
         mediaType: "CAROUSEL_ALBUM",
         imageUrls: [],
+        imageCount: 0,
         hasChildrenList: false,
       });
 
@@ -1289,6 +1326,11 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const everything = JSON.stringify(row).toLowerCase();
       expect(everything).not.toContain("infolomba");
       expect(everything).not.toContain(String(post.permalink).toLowerCase());
+      const auditRows = await operatorAuditRowsOf(tx, row.id);
+      const auditText = JSON.stringify(auditRows).toLowerCase();
+      expect(auditRows.length).toBeGreaterThanOrEqual(1);
+      expect(auditText).not.toContain(String(post.permalink).toLowerCase());
+      expect(loggedText().toLowerCase()).not.toContain(String(post.permalink).toLowerCase());
     });
   });
 
@@ -1782,7 +1824,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const claimedHoursBefore = (tx: Database, post: InstagramMedia, hours: number) =>
       claimInstagramPost(
         tx,
-        { postId: post.id, account: "infolomba" },
+        { postId: post.id, account: "infolomba", permalink: post.permalink },
         new Date(NOW.getTime() - hours * 60 * 60 * 1000),
       );
     await inRollback(async (tx) => {
@@ -2040,6 +2082,315 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
       expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBeNull();
       expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  // ── A post that is no lomba ──────────────────────────────────────────────────────────────────
+
+  it("makes no draft for a post the reader says is no lomba", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.create.mockResolvedValue(replyWithCheckLine(suffix, "not_lomba | | | no_prize"));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "not_lomba", draftId: null });
+      const seen = await seenRowOf(tx, post.id);
+      expect(seen?.outcome).toBe("not_lomba");
+      expect(seen?.draftId).toBeNull();
+      expect(seen?.attempts).toBe(0);
+      expect(seen?.modelCalls).toBe(1);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+      expect(state.storedObjects.size).toBe(0);
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.not_lomba", {
+        postId: post.id,
+        reason: "no_prize",
+      });
+    });
+  });
+
+  it("counts a post that is both closed and no lomba as no lomba", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const closedAndNoLomba = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(30, 11, 2026),
+          }),
+          cabangOf(suffix, {
+            competition_title: "B",
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(1, 12, 2026),
+          }),
+        ],
+        readingChecks: ["not_lomba | | | no_entry"],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(closedAndNoLomba));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "not_lomba", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("not_lomba");
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("makes a draft when the not_lomba line names a cabang", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.create.mockResolvedValue(
+        replyWithCheckLine(suffix, "not_lomba | | Cabang Olimpiade | no_prize"),
+      );
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      const drafts = await workerDraftsOf(tx);
+      expect(drafts.filter((row) => row.title === judulOf(suffix))).toHaveLength(1);
+    });
+  });
+
+  it("marks a post failed when the reason of its not_lomba line is none of the four", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      state.create.mockResolvedValue(replyWithCheckLine(suffix, "not_lomba | | | none"));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      await expectEndedAsReadingFailed(tx, post, result);
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.not_lomba_unsettled", {
+        postId: post.id,
+        cause: "unreadable_reason",
+      });
+    });
+  });
+
+  it("takes no not_lomba verdict from a post the reader did not see in full", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides([DOWNLOADED_PNG]);
+      state.create.mockResolvedValue(replyWithCheckLine(suffix, "not_lomba | | | no_prize"));
+      const post = carouselOf(suffix, 2);
+
+      const result = await runPost(tx, post);
+
+      await expectEndedAsReadingFailed(tx, post, result);
+      const infoMessages = loggerSpies.info.mock.calls.map(([message]) => message);
+      expect(infoMessages).not.toContain("instagram.worker.not_lomba");
+    });
+  });
+
+  const expectNoVerdictForUnseenImages = async (
+    tx: Database,
+    post: InstagramMedia,
+  ): Promise<void> => {
+    state.create.mockResolvedValue(replyWithCheckLine(freshPart(), "not_lomba | | | no_prize"));
+
+    const result = await runPost(tx, post);
+
+    await expectEndedAsReadingFailed(tx, post, result);
+    const infoMessages = loggerSpies.info.mock.calls.map(([message]) => message);
+    expect(infoMessages).not.toContain("instagram.worker.not_lomba");
+    expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.not_lomba_unsettled", {
+      postId: post.id,
+      cause: "images_not_seen",
+    });
+  };
+
+  it("takes no not_lomba verdict from a post whose picture came without a link", async () => {
+    await inRollback(async (tx) => {
+      await expectNoVerdictForUnseenImages(tx, unlinkedPostOf(freshPart()));
+    });
+    await inRollback(async (tx) => {
+      stageSlides([DOWNLOADED_PNG]);
+      const carousel = { ...carouselOf(freshPart(), 1), imageCount: 2 };
+
+      await expectNoVerdictForUnseenImages(tx, carousel);
+    });
+  });
+
+  it("takes no not_lomba verdict when a downloaded picture was not sent to the reader", async () => {
+    await inRollback(async (tx) => {
+      const unreadable = { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" };
+      stageSlides([DOWNLOADED_PNG, unreadable]);
+
+      await expectNoVerdictForUnseenImages(tx, carouselOf(freshPart(), 2));
+    });
+  });
+
+  it("still makes a draft of a lomba whose picture came without a link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+
+      const result = await runPost(tx, unlinkedPostOf(suffix));
+
+      // A draft with no attached image misses its poster.
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      const drafts = await workerDraftsOf(tx);
+      expect(drafts.filter((row) => row.title === judulOf(suffix))).toHaveLength(1);
+    });
+  });
+
+  it("ends a carousel the reader saw in full as not_lomba", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides(await twoDifferentSlides());
+      state.create.mockResolvedValue(replyWithCheckLine(suffix, "not_lomba | | | no_prize"));
+      const post = carouselOf(suffix, 2);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "not_lomba", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("not_lomba");
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  // ── The link of the post ─────────────────────────────────────────────────────────────────────
+
+  it("stores the post's link on its seen row only when it is an https link of instagram.com", async () => {
+    const cases = [
+      { permalink: INSTAGRAM_LINK, stored: INSTAGRAM_LINK },
+      { permalink: "https://instagram.com/p/UJI1/", stored: "https://instagram.com/p/UJI1/" },
+      { permalink: "https:www.instagram.com/p/UJI1/", stored: "https://www.instagram.com/p/UJI1/" },
+      { permalink: "http://www.instagram.com/p/UJI1/", stored: null },
+      { permalink: "https://m.instagram.com/p/UJI1/", stored: null },
+      { permalink: "https://evilinstagram.com/p/UJI1/", stored: null },
+      { permalink: "https://www.instagram.com.example.test/p/UJI1/", stored: null },
+      { permalink: "bukan tautan", stored: null },
+      { permalink: null, stored: null },
+    ];
+    for (const { permalink, stored } of cases) {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageStockCase(suffix);
+        const post = promoPostOf(suffix, { permalink });
+
+        await runPost(tx, post);
+
+        expect((await seenRowOf(tx, post.id))?.permalink).toBe(stored);
+      });
+    }
+  });
+
+  it("does not store a link of another host when it takes a claim back", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix, { permalink: null });
+      await failFirstRun(tx, post);
+
+      const second = await runPost(tx, { ...post, permalink: FOREIGN_LINK });
+
+      expect(second).toMatchObject({ outcome: "draft_created" });
+      expect((await seenRowOf(tx, post.id))?.permalink).toBeNull();
+    });
+  });
+
+  it("keeps the stored link when it takes a claim back with none, and writes a new one", async () => {
+    const newerLink = "https://www.instagram.com/p/UJI2/";
+    const cases = [
+      { secondPermalink: null, stored: INSTAGRAM_LINK },
+      { secondPermalink: newerLink, stored: newerLink },
+    ];
+    for (const { secondPermalink, stored } of cases) {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageStockCase(suffix);
+        const post = promoPostOf(suffix, { permalink: INSTAGRAM_LINK });
+        await failFirstRun(tx, post);
+        expect((await seenRowOf(tx, post.id))?.permalink).toBe(INSTAGRAM_LINK);
+
+        const second = await runPost(tx, { ...post, permalink: secondPermalink });
+
+        expect(second).toMatchObject({ outcome: "draft_created" });
+        expect((await seenRowOf(tx, post.id))?.permalink).toBe(stored);
+      });
+    }
+  });
+
+  it("rethrows a claim the database refuses without the statement's parameters", async () => {
+    const suffix = freshPart();
+    const secretPath = `/p/NUL${suffix}`;
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      // Postgres refuses a NUL character in a text value, so the claim statement itself fails.
+      const post = promoPostOf(suffix, {
+        id: `${freshPostId()}\u0000`,
+        permalink: `https://www.instagram.com${secretPath}/`,
+      });
+
+      const thrown = await runPost(tx, post).then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+      expect(thrown).toBeInstanceOf(Error);
+      const error = thrown as Error;
+      expect(error.message).toBe(`The claim of Instagram post ${post.id} failed (22021)`);
+      expect(error.message).not.toContain(secretPath);
+      expect(error.cause).toBeUndefined();
+      expect(state.create).not.toHaveBeenCalled();
+      expect(loggedText()).not.toContain(secretPath);
+    });
+  });
+
+  it("claims a post whose link holds a NUL character", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix, {
+        permalink: `https://www.instagram.com/p/NUL${suffix}\u0000/`,
+      });
+
+      const result = await runPost(tx, post);
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      const stored = (await seenRowOf(tx, post.id))?.permalink;
+      expect(stored).toContain("%00");
+      expect(stored).not.toContain("\u0000");
+    });
+  });
+
+  it("gives the staff page the link of the post a draft was read from", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix);
+      const draftId = recordedDraftIdOf(await runPost(tx, post));
+
+      expect(await readSourcePostLinkOfDraft(draftId)).toBe(post.permalink);
+      expect(await readSourcePostLinkOfDraft(randomUUID())).toBeNull();
+    });
+  });
+
+  it("gives no link for a stored address that is not an https link of instagram.com", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix);
+      const draftId = recordedDraftIdOf(await runPost(tx, post));
+      // Planted: no production path stores a link of another host or clears a stored one.
+      const plantPermalink = (permalink: string | null) =>
+        tx
+          .update(schema.instagramSeenPosts)
+          .set({ permalink })
+          .where(eq(schema.instagramSeenPosts.postId, post.id));
+
+      await plantPermalink(FOREIGN_LINK);
+      expect(await readSourcePostLinkOfDraft(draftId)).toBeNull();
+      await plantPermalink(null);
+      expect(await readSourcePostLinkOfDraft(draftId)).toBeNull();
     });
   });
 });
