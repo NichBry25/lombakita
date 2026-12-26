@@ -205,10 +205,12 @@ describe("the writable key segments", () => {
     applyEnv({});
     const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");
 
-    const refused = generatePresignedPutUrl(fileKey, "image/png", 900, null);
+    const failure = await generatePresignedPutUrl(fileKey, "image/png", 900, null).catch(
+      (error: unknown) => error,
+    );
 
-    await expect(refused).rejects.toThrow("undeclared key segment");
     expect(mockGetSignedUrl).not.toHaveBeenCalled();
+    expect(String(failure)).toContain("undeclared key segment");
   });
 
   it.each(UNDECLARED_KEYS)("send no write for %s", async (fileKey) => {
@@ -217,9 +219,11 @@ describe("the writable key segments", () => {
     globalThis.__lombakitaR2 = { send } as never;
     const { putObject } = await import("@/server/storage/r2.client");
 
-    const refused = putObject(fileKey, new Uint8Array([1]), "image/png");
+    const failure = await putObject(fileKey, new Uint8Array([1]), "image/png").catch(
+      (error: unknown) => error,
+    );
 
-    await expect(refused).rejects.toThrow("undeclared key segment");
     expect(send).not.toHaveBeenCalled();
+    expect(String(failure)).toContain("undeclared key segment");
   });
 });

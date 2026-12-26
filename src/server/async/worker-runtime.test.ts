@@ -102,11 +102,15 @@ describe("a job queued by a local machine", () => {
   ])("queued in %s is refused by a worker in %s", async (enqueuedIn, workerEnvironment) => {
     const options = await optionsQueuedIn(enqueuedIn);
 
-    await expect(processOn(workerEnvironment, options)).rejects.toThrow(
-      `Refused a job queued in the "${enqueuedIn}" environment: this worker runs in ` +
-        `"${workerEnvironment}"`,
-    );
+    const failure = await processOn(workerEnvironment, options).catch((error: unknown) => error);
+
     expect(mocks.handler).not.toHaveBeenCalled();
+    expect(failure).toEqual(
+      new Error(
+        `Refused a job queued in the "${enqueuedIn}" environment: this worker runs in ` +
+          `"${workerEnvironment}"`,
+      ),
+    );
   });
 
   it.each(["local", "test"])("runs on a worker in %s", async (workerEnvironment) => {
