@@ -10,12 +10,17 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { describePartLoadFailure } from "@/components/institution/competition-editor-parts";
-import { longDateOf } from "@/components/reposts/repost-reading-panel";
+import { formatWib } from "@/lib/dates/date-format";
 import { computePlatformFee, type FeeRuleTerms } from "@/lib/finance/fee";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
 import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { SERVICE_FEE_WORDS, type ServiceFeeWords } from "@/lib/language/words/service-fee-words";
 
 type FeeRule = {
   id: string;
@@ -42,11 +47,7 @@ export type GivenFeeConsent = { feeRuleId: string };
 
 const CURRENCY = "IDR";
 
-const NO_FEE_RULE_MESSAGE =
-  "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.";
-
-export const FEE_CONSENT_REQUIRED_REASON =
-  "Setujui rincian biaya layanan Lombakita sebelum menerbitkan lomba berbayar.";
+export const FEE_CONSENT_REQUIRED_REASON = SERVICE_FEE_WORDS.id.publish.consentRequired;
 
 const toFeeRuleTerms = (feeRule: FeeRule): FeeRuleTerms => ({
   basisPoints: feeRule.basisPoints,
@@ -56,33 +57,37 @@ const toFeeRuleTerms = (feeRule: FeeRule): FeeRuleTerms => ({
   currency: feeRule.currency as FeeRuleTerms["currency"],
 });
 
-const FEE_BREAKDOWN_COLUMNS: readonly TableColumn[] = [
-  { key: "wave", header: "Gelombang", kind: "name", nowrap: true },
-  { key: "until", header: "Berlaku", kind: "text" },
-  { key: "gross", header: "Dibayar peserta", kind: "number" },
-  { key: "fee", header: "Biaya layanan Lombakita", kind: "number" },
-  { key: "net", header: "Diterima lembaga Anda", kind: "number" },
+type PublishWords = ServiceFeeWords["publish"];
+
+const feeBreakdownColumnsOf = (words: PublishWords): readonly TableColumn[] => [
+  { key: "wave", header: words.periodColumn, kind: "name", nowrap: true },
+  { key: "until", header: words.untilColumn, kind: "text" },
+  { key: "gross", header: words.paidColumn, kind: "number" },
+  { key: "fee", header: words.feeColumn, kind: "number" },
+  { key: "net", header: words.receivedColumn, kind: "number" },
 ];
 
 // One row per wave in the shared table. The amounts come from the ledger's own function, so what
 // the organiser is shown and what they are billed are the same arithmetic rather than two
 // implementations that agree today.
 function FeeBreakdownTable({ cabang, terms }: { cabang: PaidCabang; terms: FeeRuleTerms }) {
+  const language = useLanguage();
+  const words = useWords(SERVICE_FEE_WORDS).publish;
   const rows: TableRowData[] = cabang.waves.map((wave) => {
     const preview = computePlatformFee(wave.amount, terms);
     return {
       key: String(wave.position),
       cells: {
-        wave: `Gelombang ${wave.position + 1}`,
-        until: waveEndText(wave),
-        gross: formatRupiah(preview.grossAmount, CURRENCY),
-        fee: formatRupiah(preview.platformFeeAmount, CURRENCY),
-        net: formatRupiah(preview.institutionNetAmount, CURRENCY),
+        wave: words.periodName(wave.position + 1),
+        until: waveEndText(wave, language),
+        gross: formatRupiah(preview.grossAmount, CURRENCY, language),
+        fee: formatRupiah(preview.platformFeeAmount, CURRENCY, language),
+        net: formatRupiah(preview.institutionNetAmount, CURRENCY, language),
       },
     };
   });
   return (
-    <Table label="Rincian per pendaftaran" columns={FEE_BREAKDOWN_COLUMNS} rows={rows} stacked />
+    <Table label={words.breakdownName} columns={feeBreakdownColumnsOf(words)} rows={rows} stacked />
   );
 }
 
@@ -114,8 +119,13 @@ const paidCabangKeyOf = (paidCabang: readonly PaidCabang[]): string =>
     })
     .join("|");
 
-const waveEndText = (wave: PaidCabangWave): string =>
-  wave.endDate === null ? "sampai pendaftaran ditutup" : `sampai ${longDateOf(wave.endDate)}`;
+const waveEndText = (wave: PaidCabangWave, language: AppLanguage): string => {
+  const words = wordsIn(SERVICE_FEE_WORDS, language).publish;
+  if (wave.endDate === null) return words.untilRegistrationCloses;
+  // A wave ends on a calendar date of Jakarta.
+  const endDate = formatWib(`${wave.endDate}T00:00:00+07:00`, "longDate", language);
+  return words.until(endDate);
+};
 
 // The part of the publish body that says what the account that presses saw, for the server to
 // compare with what is stored. A press without the tick carries no terms.
@@ -149,6 +159,8 @@ export function PaidPublishConsent({
   cabangCount: number;
   onConsentChange: (consent: GivenFeeConsent | null) => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(SERVICE_FEE_WORDS).publish;
   const [feeLoad, setFeeLoad] = useState<{
     competitionId: string;
     outcome: FeeLoadOutcome;
@@ -186,7 +198,7 @@ export function PaidPublishConsent({
 
   if (outcome === null) {
     return (
-      <div className="stack-md" aria-label="Memuat rincian biaya layanan">
+      <div className="stack-md" aria-label={words.loadingName}>
         <Skeleton variant="title" />
         <Skeleton variant="media" />
       </div>
@@ -194,11 +206,11 @@ export function PaidPublishConsent({
   }
 
   if (outcome.failed) {
-    return <Feedback tone="error">{describePartLoadFailure("fee")}</Feedback>;
+    return <Feedback tone="error">{words.loadFailed(describePartLoadFailure("fee"))}</Feedback>;
   }
 
   if (outcome.feeRule === null) {
-    return <Feedback tone="error">{NO_FEE_RULE_MESSAGE}</Feedback>;
+    return <Feedback tone="error">{words.noRate}</Feedback>;
   }
 
   const terms = toFeeRuleTerms(outcome.feeRule);
@@ -210,23 +222,19 @@ export function PaidPublishConsent({
       {paidCabang.map((cabang) => (
         <div key={cabang.id} className="stack-sm">
           {cabangCount === 1 ? null : (
-            <FormLabelText as="p">{`Cabang ${cabang.title}`}</FormLabelText>
+            <FormLabelText as="p">{words.cabangName(cabang.title)}</FormLabelText>
           )}
           <FeeBreakdownTable cabang={cabang} terms={terms} />
         </div>
       ))}
-      <p className="form-help">
-        Dana peserta masuk langsung ke rekening lembaga Anda. Biaya layanan dicatat sebagai tagihan
-        Lombakita kepada lembaga, bukan dipotong dari transfer peserta.
-      </p>
+      <p className="form-help">{words.moneyGoesToInstitution}</p>
       {scheduledFeeRule === null ? null : (
         <Feedback tone="info">
-          Biaya layanan Lombakita berubah mulai{" "}
+          {words.changesFromLead}{" "}
           <time dateTime={scheduledFeeRule.effectiveFrom}>
-            {formatFeeRuleStart(scheduledFeeRule.effectiveFrom)}
+            {formatFeeRuleStart(scheduledFeeRule.effectiveFrom, language)}
           </time>{" "}
-          menjadi {describeFeeTerms(scheduledFeeRule)}. Setelah lomba terbit, setujui biaya baru di
-          halaman lomba agar pendaftaran berbayar tetap dibuka setelah waktu itu.
+          {words.changesToTerms(describeFeeTerms(scheduledFeeRule, language))}
         </Feedback>
       )}
       <CheckboxField
@@ -234,7 +242,7 @@ export function PaidPublishConsent({
         checked={given}
         onChange={(event) => changeTick(event.target.checked, feeRuleId)}
       >
-        Saya menyetujui rincian biaya layanan di atas.
+        {words.approveTick}
       </CheckboxField>
     </div>
   );
