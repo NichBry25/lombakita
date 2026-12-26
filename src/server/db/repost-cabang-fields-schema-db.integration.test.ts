@@ -366,13 +366,13 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
           constraint: "competition_categories_registration_url_pair_chk",
         },
         {
-          label: "a city with no location",
-          extra: { location_city: "Semarang" },
+          label: "a city with online",
+          extra: { location: "online", location_city: "Semarang" },
           constraint: "competition_categories_city_chk",
         },
         {
-          label: "a city with online",
-          extra: { location: "online", location_city: "Semarang" },
+          label: "a city with no location",
+          extra: { location_city: "Semarang" },
           constraint: "competition_categories_city_chk",
         },
       ];
