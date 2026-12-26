@@ -13,6 +13,14 @@ export const websiteAddressRefusedError = (reason: RefusedAddressReason): Repost
     reason === "social_media_host" ? SOCIAL_MEDIA_ADDRESS_MESSAGE : NOT_PUBLIC_ADDRESS_MESSAGE,
   );
 
+export const guidebookFileNotFoundError = (): RepostError =>
+  new RepostError(
+    "repost_guidebook_file_not_found",
+    400,
+    "Berkas buku panduan tidak ditemukan pada repost ini.",
+    { fields: ["guidebookFileId"] },
+  );
+
 export const readingUnavailableError = (): RepostError =>
   new RepostError(
     "repost_reading_unavailable",

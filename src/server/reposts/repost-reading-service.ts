@@ -7,6 +7,7 @@ import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
+import { findGuidebookFileKey } from "@/server/reposts/repost-guidebook-store";
 import {
   assertActorFamilyMayReadRepost,
   editorOfReadingActor,
@@ -18,7 +19,11 @@ import {
   deleteReadingDocument,
   readReadingDocumentText,
 } from "@/server/reposts/repost-reading-document";
-import { nothingToReadError, readingUnavailableError } from "@/server/reposts/repost-reading-error";
+import {
+  guidebookFileNotFoundError,
+  nothingToReadError,
+  readingUnavailableError,
+} from "@/server/reposts/repost-reading-error";
 import {
   imageBlocksWithinCaps,
   readReadingImages,
@@ -206,6 +211,7 @@ type ReadingRun = {
   repost: RepostRow;
   caption: string;
   documentKey: string | null;
+  guidebookKey: string | null;
   websiteUrl: string | null;
   db: Database;
   now: Date;
@@ -214,7 +220,8 @@ type ReadingRun = {
 };
 
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
-  const { actor, repost, caption, documentKey, websiteUrl, db, now, usage, progress } = run;
+  const { actor, repost, caption, documentKey, guidebookKey, websiteUrl } = run;
+  const { db, now, usage, progress } = run;
   await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
@@ -223,7 +230,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   if (editor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(editor.userId);
 
   const material = await gatherReadingMaterial(
-    { caption, documentKey, websiteUrl },
+    { caption, documentKey: documentKey ?? guidebookKey, websiteUrl },
     repost.id,
     editor.userId,
     db,
@@ -267,10 +274,21 @@ const runReadingAndLogIt = (run: ReadingRun): Promise<RepostReadingResult> =>
     () => runReading(run),
   );
 
+const loadGuidebookKey = async (
+  db: Database,
+  competitionId: string,
+  fileId: string,
+): Promise<string> => {
+  const guidebookKey = await findGuidebookFileKey(db, competitionId, fileId);
+  if (guidebookKey === null) throw guidebookFileNotFoundError();
+  return guidebookKey;
+};
+
 /**
- * Reads the caption, the stored poster images and the optional document of a repost the caller may
- * edit, and returns the proposal for the form. It writes nothing to the repost and keeps neither the
- * caption nor the document: the document is deleted once the reading ends, whatever its outcome.
+ * Reads the caption, the stored poster images and an optional file of a repost the caller may edit,
+ * and returns the proposal for the form. The file is an uploaded document or a saved guidebook file.
+ * It writes nothing to the repost and keeps neither the caption nor the document: the document is
+ * deleted once the reading ends, whatever its outcome. A saved guidebook file is read and stays.
  */
 export const readRepostForProposal = async (
   actor: RepostReadingActor,
@@ -286,6 +304,10 @@ export const readRepostForProposal = async (
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  const guidebookKey =
+    body.guidebookFileId === null
+      ? null
+      : await loadGuidebookKey(db, competitionId, body.guidebookFileId);
 
   try {
     const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
@@ -295,6 +317,7 @@ export const readRepostForProposal = async (
       repost,
       caption: body.caption,
       documentKey,
+      guidebookKey,
       websiteUrl: body.websiteUrl,
       db,
       now,

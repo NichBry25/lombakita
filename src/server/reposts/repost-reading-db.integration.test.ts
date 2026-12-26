@@ -163,6 +163,10 @@ import { POST as staffReadingRoute } from "@/app/api/platform-ops/reposts/[compe
 import { PATCH as staffPatchRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as staffDocumentGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/reading-document-upload-url/route";
 import { POST as staffImageGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
+import { POST as manualGuidebookGrantRoute } from "@/app/api/v1/reposts/[competitionId]/guidebook-upload-url/route";
+import { POST as manualGuidebookAttachRoute } from "@/app/api/v1/reposts/[competitionId]/guidebook-files/route";
+import { POST as staffGuidebookGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/guidebook-upload-url/route";
+import { POST as staffGuidebookAttachRoute } from "@/app/api/platform-ops/reposts/[competitionId]/guidebook-files/route";
 import {
   REPOST_READING_ACCOUNT_DAY_LIMIT,
   REPOST_READING_ACCOUNT_HOUR_LIMIT,
@@ -2199,6 +2203,119 @@ describeDb("the staff routes to an operator who may edit the repost (real databa
       expect(refused.status).toBe(status);
       expect(refused.body.error.code).toBe(code);
       expect(state.presignedByteLengths).toEqual([]);
+    });
+  });
+});
+
+const manualGuidebookRoutes = {
+  grant: manualGuidebookGrantRoute,
+  attach: manualGuidebookAttachRoute,
+};
+
+const staffGuidebookRoutes = {
+  grant: staffGuidebookGrantRoute,
+  attach: staffGuidebookAttachRoute,
+};
+
+// Grants, stores and attaches one guidebook file, the way the form does, and returns its id.
+const saveGuidebookFile = async (
+  routes: typeof manualGuidebookRoutes,
+  competitionId: string,
+): Promise<string> => {
+  const file = {
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    sizeBytes: 3000,
+  };
+  const grant = await reply(await routes.grant(jsonRequest(file), paramsOf(competitionId)));
+  expect(grant.status).toBe(201);
+  const fileKey = grant.body.fileKey as string;
+  storeDocument(fileKey);
+  const attached = await reply(
+    await routes.attach(
+      jsonRequest({ fileKey, fileName: "panduan.docx" }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(attached.status).toBe(201);
+  return attached.body.file.id as string;
+};
+
+const guidebookRowsOf = (tx: Database, fileId: string) =>
+  tx.select().from(schema.repostGuidebookFiles).where(eq(schema.repostGuidebookFiles.id, fileId));
+
+describeDb("the saved guidebook file of a reading (real database)", () => {
+  it("reads a saved guidebook file, sends its text and keeps it", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const guidebookFileId = await saveGuidebookFile(manualGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId, { guidebookFileId });
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.documentRead).toBe(true);
+      expect(JSON.stringify(sentRequestOf(0).messages)).toContain("Biaya pendaftaran gratis");
+      expect(state.deleteAttempts).toEqual([]);
+      expect(await guidebookRowsOf(tx, guidebookFileId)).toHaveLength(1);
+    });
+  });
+
+  it("keeps the saved guidebook file when the reading fails", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const guidebookFileId = await saveGuidebookFile(manualGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply("refusal"));
+
+      const answer = await readManual(competitionId, { guidebookFileId });
+
+      expect(answer.body.error.code).toBe("repost_reading_refused");
+      expect(state.deleteAttempts).toEqual([]);
+      expect(await guidebookRowsOf(tx, guidebookFileId)).toHaveLength(1);
+    });
+  });
+
+  it("refuses the guidebook file of another repost before anything is read", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const otherId = await createManualDraft();
+      const guidebookFileId = await saveGuidebookFile(manualGuidebookRoutes, otherId);
+      state.create.mockResolvedValue(modelReply());
+      const storageReadsBefore = state.storageReads;
+
+      const refused = await readManual(competitionId, { guidebookFileId });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_guidebook_file_not_found");
+      expect(refused.body.error.details).toEqual({ fields: ["guidebookFileId"] });
+      expect(refused.body.error.message).toBe(
+        "Berkas buku panduan tidak ditemukan pada repost ini.",
+      );
+      expect(state.create).not.toHaveBeenCalled();
+      expect(state.storageReads).toBe(storageReadsBefore);
+    });
+  });
+
+  it("staff read a saved guidebook file of a staff repost", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      const guidebookFileId = await saveGuidebookFile(staffGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readStaff(competitionId, { guidebookFileId });
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.documentRead).toBe(true);
+      expect(state.deleteAttempts).toEqual([]);
+      const audit = await operatorAuditRowsOf(tx, competitionId);
+      const readings = audit.filter(
+        (entry) => entry.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(readings).toHaveLength(1);
+      expect(readings[0]?.metadata).toMatchObject({ documentsSent: 1 });
     });
   });
 });

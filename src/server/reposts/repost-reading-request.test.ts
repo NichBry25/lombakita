@@ -47,9 +47,37 @@ describe("parseReadingBody", () => {
     expect(parseReadingBody({ caption: "  Lomba  " })).toEqual({
       caption: "Lomba",
       documentKey: null,
+      guidebookFileId: null,
       websiteUrl: null,
     });
-    expect(parseReadingBody({})).toEqual({ caption: "", documentKey: null, websiteUrl: null });
+    expect(parseReadingBody({})).toEqual({
+      caption: "",
+      documentKey: null,
+      guidebookFileId: null,
+      websiteUrl: null,
+    });
+  });
+
+  it("takes the id of a saved guidebook file, and refuses one that is no text", () => {
+    expect(parseReadingBody({ guidebookFileId: " berkas-1 " }).guidebookFileId).toBe("berkas-1");
+    expect(parseReadingBody({ guidebookFileId: null }).guidebookFileId).toBeNull();
+
+    for (const guidebookFileId of [5, "", "  "]) {
+      const refusal = refusalOf(() => parseReadingBody({ guidebookFileId }));
+      expect(refusal?.code).toBe("repost_guidebook_file_not_found");
+      expect(refusal?.message).toBe("Berkas buku panduan tidak ditemukan pada repost ini.");
+      expect(refusal?.details).toEqual({ fields: ["guidebookFileId"] });
+    }
+  });
+
+  it("refuses a document and a saved guidebook file together", () => {
+    const body = { documentKey: "dokumen-1", guidebookFileId: "berkas-1" };
+
+    const refusal = refusalOf(() => parseReadingBody(body));
+
+    expect(refusal?.code).toBe("repost_invalid_value");
+    expect(refusal?.message).toBe("Pilih satu berkas saja untuk dibaca.");
+    expect(refusal?.details).toEqual({ fields: ["guidebookFileId"] });
   });
 
   it("takes a website address trimmed, and a blank or absent one as none", () => {

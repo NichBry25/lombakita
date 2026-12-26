@@ -395,6 +395,9 @@ const categoryRowsOf = (tx: Database, competitionId: string) =>
     .from(schema.competitionCategories)
     .where(eq(schema.competitionCategories.competitionId, competitionId));
 
+const cabangRowsInOrder = (tx: Database, competitionId: string) =>
+  categoryRowsOf(tx, competitionId).orderBy(schema.competitionCategories.position);
+
 const notesOf = (row: { workerReviewNotes: unknown }) =>
   row.workerReviewNotes as { checks: Array<Record<string, unknown>>; notes: string[] };
 
@@ -509,6 +512,29 @@ const listingFieldsOf = (
   registrationUrl: `https://lomba.example/lain/${suffix}`,
   ...overrides,
 });
+
+const REMOVED_CABANG_A_NOTE =
+  'Cabang "A" tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan';
+
+// A listing staff took down while a removal request for it was open, so its link stays held.
+const makeRemovedListing = async (
+  tx: Database,
+  title: string,
+  registrationUrl: string,
+): Promise<void> => {
+  const staffId = await seedStaff(tx);
+  const fields = listingFieldsOf(freshPart(), { title, registrationUrl });
+  const listing = await makePublishedListing(tx, staffId, fields);
+  // Planted: the organiser's request is filed through a public route this test does not stage.
+  await tx.insert(schema.repostTakedownRequests).values({
+    competitionId: listing.id,
+    requesterEmail: "penyelenggara@example.test",
+    reason: "Mohon diturunkan",
+    scope: "whole_listing",
+    status: "open",
+  });
+  await takedownRepostAsStaff(staffId, listing.id, "Diturunkan staf", tx, NOW);
+};
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
@@ -1367,7 +1393,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.organizerDisplayName).toBeNull();
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia Uji"]);
       expect(row.guidebookUrl).toBeNull();
-      expect(row.workerMissingFields).toEqual(["registrationUrl"]);
+      expect(row.workerMissingFields).toEqual(["categories.0.registrationUrl"]);
     });
   });
 
@@ -1649,25 +1675,366 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("keeps the values of a worker draft on the repost row", async () => {
+  it("keeps the values of each cabang of a post on that cabang", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      const cabang = cabangOf(suffix, {
-        guidebook_link: "https://www.infolomba.id/panduan",
+      const first = cabangOf(suffix, {
+        competition_title: "A",
+        registration_link: linkOf(`a-${suffix}`),
+        guidebook_link: `https://lomba.example/panduan/a-${suffix}`,
+        registration_open: closeOn(1, 11, 2026),
+        event_start: closeOn(10, 1, 2027),
+        event_end: closeOn(11, 1, 2027),
+        result_date: closeOn(20, 1, 2027),
         prizes: [{ title: "Juara 1", text: "Trofi" }],
       });
-      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+      const second = cabangOf(suffix, {
+        competition_title: "B",
+        registration_link: linkOf(`b-${suffix}`),
+        guidebook_link: `https://lomba.example/panduan/b-${suffix}`,
+        registration_open: closeOn(2, 11, 2026),
+        event_start: closeOn(15, 1, 2027),
+        event_end: closeOn(16, 1, 2027),
+        result_date: closeOn(25, 1, 2027),
+        location_type: "offline",
+        city: "Bandung",
+        prizes: [{ title: "Juara 2", text: "Piagam" }],
+      });
+      const answer = answerOf(suffix, { cabang: [first, second] });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
 
       const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
 
+      const firstValues = {
+        registrationUrl: linkOf(`a-${suffix}`),
+        guidebookUrl: `https://lomba.example/panduan/a-${suffix}`,
+        registrationStartAt: new Date("2026-11-01T00:00:00+07:00"),
+        eventStartAt: new Date("2027-01-10T00:00:00+07:00"),
+        eventEndAt: new Date("2027-01-11T23:59:00+07:00"),
+        resultAnnouncementAt: new Date("2027-01-20T00:00:00+07:00"),
+        location: "online",
+        locationCity: null,
+      };
+      const [firstRow, secondRow] = await cabangRowsInOrder(tx, draftId);
+      expect(firstRow).toMatchObject({ ...firstValues, guidebookFileId: null });
+      expect(secondRow).toMatchObject({
+        registrationUrl: linkOf(`b-${suffix}`),
+        guidebookUrl: `https://lomba.example/panduan/b-${suffix}`,
+        guidebookFileId: null,
+        registrationStartAt: new Date("2026-11-02T00:00:00+07:00"),
+        eventStartAt: new Date("2027-01-15T00:00:00+07:00"),
+        eventEndAt: new Date("2027-01-16T23:59:00+07:00"),
+        resultAnnouncementAt: new Date("2027-01-25T00:00:00+07:00"),
+        location: "offline",
+        locationCity: "Bandung",
+      });
+      const prizes = await tx
+        .select()
+        .from(schema.competitionPrizes)
+        .where(eq(schema.competitionPrizes.competitionId, draftId));
+      expect(prizes).toHaveLength(2);
+      expect(prizes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            categoryId: firstRow?.id,
+            title: "Juara 1",
+            description: "Trofi",
+          }),
+          expect.objectContaining({
+            categoryId: secondRow?.id,
+            title: "Juara 2",
+            description: "Piagam",
+          }),
+        ]),
+      );
       const row = await competitionOf(tx, draftId);
-      expect(row.registrationUrl).toBe(linkOf(suffix));
-      expect(row.guidebookUrl).toBeNull();
-      expect(row.cabangFieldsMovedAt).toBeNull();
-      const [cabangRow] = await categoryRowsOf(tx, draftId);
-      expect(cabangRow?.registrationUrl).toBeNull();
-      expect(cabangRow?.guidebookUrl).toBeNull();
+      expect(row.cabangFieldsMovedAt).not.toBeNull();
+      expect(row).toMatchObject(firstValues);
+    });
+  });
+
+  it("takes the awards date as the result of a cabang that prints none", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        lomba: { awarding_date: closeOn(27, 2, 2027) },
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", result_date: closeOn(1, 2, 2027) }),
+          cabangOf(suffix, { competition_title: "B" }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.resultAnnouncementAt)).toEqual([
+        new Date("2027-02-01T00:00:00+07:00"),
+        new Date("2027-02-27T00:00:00+07:00"),
+      ]);
+      expect((await competitionOf(tx, draftId)).awardingAt).toBeNull();
+    });
+  });
+
+  it("takes a promo link off the one cabang that carries it", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_link: "https://linktr.ee/infolomba",
+          }),
+          cabangOf(suffix, { competition_title: "B" }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.registrationUrl)).toEqual([null, linkOf(suffix)]);
+      const row = await competitionOf(tx, draftId);
+      expect(row.workerMissingFields).toEqual(["categories.0.registrationUrl"]);
+    });
+  });
+
+  it("puts a poster date on the cabang its line names", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A" }),
+          cabangOf(suffix, { competition_title: "B" }),
+        ],
+        readingChecks: [
+          "differ | registration_open | B | poster: 2026-12-02 ; caption: 2026-12-01",
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.registrationStartAt)).toEqual([
+        new Date("2026-12-01T00:00:00+07:00"),
+        new Date("2026-12-02T00:00:00+07:00"),
+      ]);
+    });
+  });
+
+  it("a poster date that breaks the order of one cabang reaches no draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A" }),
+          cabangOf(suffix, {
+            competition_title: "B",
+            event_start: closeOn(5, 1, 2027),
+            event_end: closeOn(10, 1, 2027),
+          }),
+        ],
+        readingChecks: ["differ | event_end | B | poster: 2026-12-01 ; caption: 2027-01-10"],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
+      const [, second] = await cabangRowsInOrder(tx, draftId);
+      expect(second?.eventStartAt).not.toBeNull();
+      expect(second?.eventEndAt).toBeNull();
+      const { checks } = notesOf(await competitionOf(tx, draftId));
+      expect(checks).toEqual([expect.objectContaining({ field: "event_end", cabangIndex: 1 })]);
+    });
+  });
+
+  it("an open now line of a closed cabang opens no other cabang", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(1, 12, 2026),
+          }),
+          cabangOf(suffix, { competition_title: "B", registration_open: DATE_NOT_PRINTED }),
+        ],
+        readingChecks: ["open_now | registration_open | A |"],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.title)).toEqual(["B"]);
+      expect(rows[0]?.registrationStartAt).toBeNull();
+      expect((await competitionOf(tx, draftId)).registrationStartAt).toBeNull();
+    });
+  });
+
+  it("leaves out a cabang whose link belongs to a removed listing and says so", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      await makeRemovedListing(tx, `Lomba Lain ${suffix}`, linkOf(`a-${suffix}`));
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
+          cabangOf(suffix, { competition_title: "B", registration_link: linkOf(`b-${suffix}`) }),
+        ],
+        readingChecks: [
+          "differ | fee | A | poster: 50000 ; caption: 75000",
+          "differ | fee | B | poster: 60000 ; caption: 80000",
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ kind: "recorded", outcome: "below_bar_draft" });
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
+      const draftId = recordedDraftIdOf(result);
+      const row = await competitionOf(tx, draftId);
+      expect(row.workerMissingFields).toEqual(["categories.0.feeState"]);
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.title)).toEqual(["B"]);
+      const { checks, notes } = notesOf(row);
+      expect(checks).toEqual([
+        expect.objectContaining({ field: "fee", cabangIndex: 0, cabangLabel: "B" }),
+      ]);
+      expect(notes).toEqual([REMOVED_CABANG_A_NOTE, SOURCE_POST_NOTE]);
+    });
+  });
+
+  it("leaves such a cabang out on the fallback insert too", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      await makeRemovedListing(tx, `Lomba Lain ${suffix}`, linkOf(`a-${suffix}`));
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
+          cabangOf(suffix, {
+            competition_title: "B",
+            registration_link: linkOf(`b-${suffix}`),
+            event_start: closeOn(5, 1, 2027),
+            event_end: closeOn(10, 1, 2027),
+          }),
+        ],
+        readingChecks: ["differ | event_end | B | poster: 2026-12-01 ; caption: 2027-01-10"],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.title)).toEqual(["B"]);
+      expect(rows[0]?.eventEndAt).toBeNull();
+      expect(notesOf(await competitionOf(tx, draftId)).notes).toContain(REMOVED_CABANG_A_NOTE);
+    });
+  });
+
+  it("ends as a duplicate when every cabang has a removed link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      await makeRemovedListing(tx, `Lomba Lain A ${suffix}`, linkOf(`a-${suffix}`));
+      await makeRemovedListing(tx, `Lomba Lain B ${suffix}`, linkOf(`b-${suffix}`));
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
+          cabangOf(suffix, { competition_title: "B", registration_link: linkOf(`b-${suffix}`) }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBeNull();
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("finds the live listing through the link of any cabang", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const staffId = await seedStaff(tx);
+      const archived = await makePublishedListing(
+        tx,
+        staffId,
+        listingFieldsOf(suffix, {
+          title: `Lomba Lain A ${suffix}`,
+          registrationUrl: linkOf(`a-${suffix}`),
+        }),
+      );
+      // Planted: no application path archives a competition.
+      await tx
+        .update(schema.competitions)
+        .set({ status: "archived" })
+        .where(eq(schema.competitions.id, archived.id));
+      const live = await makePublishedListing(
+        tx,
+        staffId,
+        listingFieldsOf(suffix, {
+          title: `Lomba Lain B ${suffix}`,
+          registrationUrl: linkOf(`b-${suffix}`),
+        }),
+      );
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
+          cabangOf(suffix, { competition_title: "B", registration_link: linkOf(`b-${suffix}`) }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(live.id);
+    });
+  });
+
+  it("drafts every cabang when one of them is already listed", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const staffId = await seedStaff(tx);
+      await makePublishedListing(
+        tx,
+        staffId,
+        listingFieldsOf(suffix, {
+          title: `Lomba Lain ${suffix}`,
+          registrationUrl: linkOf(`a-${suffix}`),
+        }),
+      );
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
+          cabangOf(suffix, { competition_title: "B", registration_link: linkOf(`b-${suffix}`) }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.title)).toEqual(["A", "B"]);
+      expect(notesOf(await competitionOf(tx, draftId)).notes).toEqual([SOURCE_POST_NOTE]);
     });
   });
 

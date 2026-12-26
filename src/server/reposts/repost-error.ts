@@ -39,6 +39,7 @@ export type RepostErrorCode =
   | "repost_claim_document_not_found"
   | "repost_claim_restore_first"
   | "repost_claim_takedown_final"
+  | "repost_guidebook_file_not_found"
   | "repost_reading_unavailable"
   | "repost_reading_nothing_to_read"
   | "repost_reading_rate_limited"

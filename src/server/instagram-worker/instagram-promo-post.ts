@@ -51,12 +51,19 @@ import {
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { reserveWorkerModelCall } from "@/server/instagram-worker/instagram-worker-call-cap";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
-import { CABANG_OWN_KEYS } from "@/server/reposts/repost-category-fields";
+import {
+  assertCabangDatesInOrder,
+  type RepostCabangInput,
+} from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { findRepostLinkHolderId } from "@/server/reposts/repost-link-guard";
-import type { CheckedRepostReading, ReadingSource } from "@/server/reposts/repost-reading-checks";
+import type {
+  CheckedRepostReading,
+  ReadingCheck,
+  ReadingSource,
+} from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
 import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
 import {
@@ -256,12 +263,26 @@ const keysOf = (proposal: RepostInput): PostKeys => ({
 
 const PROMO_LINK_FIELDS = ["registrationUrl", "guidebookUrl", "organizerWebsiteUrl"] as const;
 
+const CABANG_LINK_FIELDS = ["registrationUrl", "guidebookUrl"] as const;
+
+const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput => {
+  const cabang = { ...category };
+  for (const field of CABANG_LINK_FIELDS) {
+    const link = cabang[field];
+    if (link && isPromoLink(link)) cabang[field] = null;
+  }
+  return cabang;
+};
+
 // A promo account or a promo link in these fields would show the promo account as the listing's own.
 const withoutPromoDetails = (base: RepostInput): RepostInput => {
   const input: RepostInput = { ...base };
   for (const field of PROMO_LINK_FIELDS) {
     const link = input[field];
     if (typeof link === "string" && isPromoLink(link)) delete input[field];
+  }
+  if (input.categories !== undefined) {
+    input.categories = input.categories.map(withoutCabangPromoLinks);
   }
   const { organizerDisplayName } = input;
   if (typeof organizerDisplayName === "string" && isPromoName(organizerDisplayName)) {
@@ -283,21 +304,29 @@ const withInstagramSource = (base: RepostInput, organiserHandle: string | null):
   return input;
 };
 
-// A worker draft keeps the link, place and date values on the repost row alone, where the promo
-// account's links are taken out, so no cabang of a draft carries values of its own.
-const withoutCabangOwnValues = (base: RepostInput): RepostInput => {
-  if (base.categories === undefined) return base;
-  const categories = base.categories.map((category) => {
-    const cabang = { ...category };
-    for (const key of CABANG_OWN_KEYS) delete cabang[key];
-    return cabang;
-  });
-  return { ...base, categories };
+const FIELDS_REPEATED_FROM_CABANG = [
+  "registrationUrl",
+  "guidebookUrl",
+  "registrationStartDate",
+  "eventStartDate",
+  "eventEndDate",
+  "resultAnnouncementDate",
+  "awardingDate",
+  "location",
+  "locationCity",
+] as const;
+
+const withoutRepeatedCabangValues = (base: RepostInput): RepostInput => {
+  if (!base.categories?.length) return base;
+  const input: RepostInput = { ...base };
+  // The reading repeats the values of the cabang at the top of the proposal for the repost form.
+  for (const field of FIELDS_REPEATED_FROM_CABANG) delete input[field];
+  return input;
 };
 
 const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput => {
-  const onRepostRow = withoutCabangOwnValues(base);
-  return withInstagramSource(withoutPromoDetails(onRepostRow), organiserHandle);
+  const sourced = withInstagramSource(withoutPromoDetails(base), organiserHandle);
+  return withoutRepeatedCabangValues(sourced);
 };
 
 type DraftPlan = {
@@ -309,25 +338,48 @@ type DraftPlan = {
   possibleDuplicateOfId: string | null;
 };
 
-const workerColumnsOf = (plan: DraftPlan, input: RepostInput): WorkerDraftColumns => ({
+// What one insert is made from. leftOutCabang names the cabang taken out of it so far.
+type DraftRequest = {
+  input: RepostInput;
+  checks: ReadingCheck[];
+  leftOutCabang: string[];
+};
+
+const draftRequestOf = (plan: DraftPlan, base: RepostInput): DraftRequest => ({
+  input: workerDraftInputOf(base, plan.organiserHandle),
+  checks: plan.reading.checks,
+  leftOutCabang: [],
+});
+
+const workerColumnsOf = (plan: DraftPlan, request: DraftRequest): WorkerDraftColumns => ({
   repostOrigin: "instagram_worker",
   possibleDuplicateOfId: plan.possibleDuplicateOfId,
-  workerReviewNotes: buildWorkerReviewNotes(input, plan.reading.checks, plan.leftOutImageCount),
+  workerReviewNotes: buildWorkerReviewNotes(
+    request.input,
+    request.checks,
+    plan.leftOutImageCount,
+    request.leftOutCabang,
+  ),
   organizerInstagramHandle: plan.organiserHandle,
 });
 
 type DraftTry =
-  | { kind: "made"; draft: RepostRow; input: RepostInput }
+  | { kind: "made"; draft: RepostRow }
   | { kind: "refused"; error: unknown; input: RepostInput };
 
 const tryInsertDraft = async (
   run: PostRun,
   plan: DraftPlan,
-  input: RepostInput,
+  request: DraftRequest,
 ): Promise<DraftTry> => {
   const { db, now } = run.context;
-  const workerColumns = workerColumnsOf(plan, input);
+  const { input } = request;
+  const workerColumns = workerColumnsOf(plan, request);
   try {
+    // A poster value has not passed the request reader, and the save does not check this order.
+    for (const [position, cabang] of (input.categories ?? []).entries()) {
+      assertCabangDatesInOrder(cabang, position);
+    }
     const draft = await createStaffRepostDraft(
       INSTAGRAM_WORKER_USER_ID,
       input,
@@ -335,10 +387,58 @@ const tryInsertDraft = async (
       now,
       workerColumns,
     );
-    return { kind: "made", draft, input };
+    return { kind: "made", draft };
   } catch (error) {
     return { kind: "refused", error, input };
   }
+};
+
+const REMOVED_CABANG_FIELD = /^categories\.(\d+)\.registrationUrl$/;
+
+/** The position of the cabang whose sign-up link a removed listing holds, or null. */
+const removedCabangPositionOf = (error: unknown): number | null => {
+  if (!(error instanceof RepostError) || error.code !== "repost_link_removed") return null;
+  const [field = ""] = error.details?.fields ?? [];
+  const position = REMOVED_CABANG_FIELD.exec(field)?.[1];
+  return position === undefined ? null : Number(position);
+};
+
+const checksWithoutCabangAt = (checks: ReadingCheck[], position: number): ReadingCheck[] =>
+  checks.flatMap((check) => {
+    const { cabangIndex } = check;
+    if (cabangIndex === null || cabangIndex < position) return [check];
+    if (cabangIndex === position) return [];
+    return [{ ...check, cabangIndex: cabangIndex - 1 }];
+  });
+
+const leftOutNameOf = (title: string, number: number): string =>
+  title.trim() === "" ? `Cabang ${number}` : `Cabang "${title}"`;
+
+const withoutCabangAt = (request: DraftRequest, position: number): DraftRequest => {
+  const cabang = request.input.categories ?? [];
+  const title = cabang[position]?.title ?? "";
+  // The link check names the lowest position first, so every cabang left out before stood above.
+  const numberInFullList = position + 1 + request.leftOutCabang.length;
+  const categories = cabang.filter((_, index) => index !== position);
+  return {
+    input: { ...request.input, categories },
+    checks: checksWithoutCabangAt(request.checks, position),
+    leftOutCabang: [...request.leftOutCabang, leftOutNameOf(title, numberInFullList)],
+  };
+};
+
+// Each round takes one cabang out and the last one is never taken, so the rounds end.
+const tryInsertWithoutRemovedCabang = async (
+  run: PostRun,
+  plan: DraftPlan,
+  request: DraftRequest,
+): Promise<DraftTry> => {
+  const attempt = await tryInsertDraft(run, plan, request);
+  if (attempt.kind === "made") return attempt;
+  const position = removedCabangPositionOf(attempt.error);
+  const cabangCount = request.input.categories?.length ?? 0;
+  if (position === null || cabangCount < 2) return attempt;
+  return tryInsertWithoutRemovedCabang(run, plan, withoutCabangAt(request, position));
 };
 
 const isInvalidValueFromPosterDefaults = (error: unknown, plan: DraftPlan): boolean => {
@@ -349,14 +449,12 @@ const isInvalidValueFromPosterDefaults = (error: unknown, plan: DraftPlan): bool
 // A poster value that makes the draft invalid, such as a date before the start, is dropped and the
 // draft is made from the reading's own proposal.
 const createWorkerDraft = async (run: PostRun, plan: DraftPlan): Promise<DraftTry> => {
-  const first = await tryInsertDraft(
-    run,
-    plan,
-    workerDraftInputOf(plan.withPosterDefaults, plan.organiserHandle),
-  );
+  const withDefaults = draftRequestOf(plan, plan.withPosterDefaults);
+  const first = await tryInsertWithoutRemovedCabang(run, plan, withDefaults);
   if (first.kind === "made") return first;
   if (!isInvalidValueFromPosterDefaults(first.error, plan)) return first;
-  return tryInsertDraft(run, plan, workerDraftInputOf(plan.reading.proposal, plan.organiserHandle));
+  const ofReading = draftRequestOf(plan, plan.reading.proposal);
+  return tryInsertWithoutRemovedCabang(run, plan, ofReading);
 };
 
 const linkKeyOf = (link: string | null | undefined): string | null =>
@@ -367,7 +465,12 @@ const finishAsLinkDuplicate = async (
   keys: PostKeys,
   input: RepostInput,
 ): Promise<PromoPostResult> => {
-  const linkKeys = [linkKeyOf(input.registrationUrl), linkKeyOf(input.originalPostUrl)];
+  const cabangKeys = (input.categories ?? []).map((cabang) => linkKeyOf(cabang.registrationUrl));
+  const linkKeys = [
+    ...cabangKeys,
+    linkKeyOf(input.registrationUrl),
+    linkKeyOf(input.originalPostUrl),
+  ];
   const holderId = await findRepostLinkHolderId(run.context.db, linkKeys);
   return finishAsDuplicate(run, keys, holderId);
 };
@@ -536,10 +639,10 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   const notLombaLine = notLombaLineOf(read.answer);
   if (notLombaLine !== null) return endOnNotLombaLine(run, notLombaLine, read.sentImages.length);
 
-  const openCabangReading = readingOfOpenCabang(read, now);
+  const openCabang = readingOfOpenCabang(read, now);
   const reading = withPostDayAsRegistrationStart(
-    openCabangReading,
-    read.answer,
+    openCabang.reading,
+    openCabang.answer,
     run.post.timestamp,
   );
   const withPosterDefaults = withPosterValuesAsDefault(reading);

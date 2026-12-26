@@ -12,8 +12,12 @@ import {
 } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
-import type { CheckedRepostReading, ReadingCheck } from "@/server/reposts/repost-reading-checks";
-import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
+import {
+  cabangIndexOf,
+  type CheckedRepostReading,
+  type ReadingCheck,
+} from "@/server/reposts/repost-reading-checks";
+import { tidyText, withWebScheme } from "@/server/reposts/repost-reading-proposal";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type PostSkipReason = "no_title" | "closed" | "school_only";
@@ -44,19 +48,18 @@ const posterValueOf = (check: ReadingCheck): string | null => {
   return candidate === undefined ? null : candidate.value;
 };
 
-type CabangDateKey = "registrationEnd" | "submissionDeadline";
+const isAboutCabang = (check: ReadingCheck, index: number): boolean =>
+  check.cabangIndex === null || check.cabangIndex === index;
 
-const withCabangDate = (
+const withCabangValues = (
   proposal: RepostInput,
   check: ReadingCheck,
-  key: CabangDateKey,
-  date: string,
+  values: Partial<RepostCabangInput>,
 ): RepostInput => {
   const cabang = proposal.categories ?? [];
-  const categories = cabang.map((category, index) => {
-    const isTarget = check.cabangIndex === null || check.cabangIndex === index;
-    return isTarget ? { ...category, [key]: { date, time: null } } : category;
-  });
+  const categories = cabang.map((category, index) =>
+    isAboutCabang(check, index) ? { ...category, ...values } : category,
+  );
   return { ...proposal, categories };
 };
 
@@ -96,25 +99,26 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
   if (check.field in POSTER_DATE_FIELDS) {
     if (!isCalendarDate(value)) return proposal;
     const key = POSTER_DATE_FIELDS[check.field as keyof typeof POSTER_DATE_FIELDS];
-    return { ...proposal, [key]: value };
+    return withCabangValues(proposal, check, { [key]: value });
   }
   if (check.field in POSTER_CABANG_DATE_FIELDS) {
     if (!isCalendarDate(value)) return proposal;
     const key = POSTER_CABANG_DATE_FIELDS[check.field as keyof typeof POSTER_CABANG_DATE_FIELDS];
-    return withCabangDate(proposal, check, key, value);
+    return withCabangValues(proposal, check, { [key]: { date: value, time: null } });
   }
   if (check.field in POSTER_LINK_FIELDS) {
     const key = POSTER_LINK_FIELDS[check.field as keyof typeof POSTER_LINK_FIELDS];
     const link = checkedPosterLinkOf(key, value);
     if (link === null) return proposal;
-    return { ...proposal, [key]: link };
+    return withCabangValues(proposal, check, { [key]: link });
   }
   return proposal;
 };
 
 /**
  * A copy of the reading's proposal where a date or link the poster and another source disagreed on
- * takes the poster's value. Every other checked value stays left out, and the reading is not changed.
+ * takes the poster's value. A value goes back to the cabang its check belongs to, or to every cabang
+ * when the check names none. Every other checked value stays left out, and the reading is not changed.
  */
 export const withPosterValuesAsDefault = (reading: CheckedRepostReading): RepostInput =>
   reading.checks.reduce(withPosterValueOf, { ...reading.proposal });
@@ -124,11 +128,26 @@ export const latestCloseOf = (proposal: RepostInput): Date | null =>
 
 const OPEN_NOW_LINE_KIND = "open_now";
 
-const saysRegistrationIsOpenNow = (answer: unknown): boolean => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return false;
-  return answer.reading_checks.some(
-    (line) => typeof line === "string" && line.trim().toLowerCase().startsWith(OPEN_NOW_LINE_KIND),
-  );
+/** The cabang name of an open_now line, "" when it names none, or null for every other line. */
+export const openNowCabangNameOf = (line: unknown): string | null => {
+  if (typeof line !== "string") return null;
+  const parts = line.split("|");
+  const kind = (parts[0] ?? "").trim().toLowerCase();
+  if (!kind.startsWith(OPEN_NOW_LINE_KIND)) return null;
+  return tidyText(parts[2] ?? "");
+};
+
+// The positions of the cabang the open_now lines of the answer speak of.
+const openNowPositionsOf = (answer: unknown, titles: readonly string[]): Set<number> => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return new Set();
+  const names = answer.reading_checks
+    .map(openNowCabangNameOf)
+    .filter((name): name is string => name !== null);
+  const positions = names.flatMap((name) => {
+    const position = cabangIndexOf(titles, name);
+    return position === null ? titles.map((_, index) => index) : [position];
+  });
+  return new Set(positions);
 };
 
 const NOT_LOMBA_LINE_KIND = "not_lomba";
@@ -161,26 +180,48 @@ export const notLombaLineOf = (answer: unknown): NotLombaLine | null => {
   return isNotLombaReason(reasonText) ? { reason: reasonText } : "unreadable_reason";
 };
 
-const isAfterLatestClose = (wibDate: string, proposal: RepostInput): boolean => {
-  const latestClose = latestCloseOf(proposal);
-  if (latestClose === null) return false;
-  return wibDate > formatWibDateStamp(latestClose);
+const isAfterOwnClose = (wibDate: string, category: RepostCabangInput): boolean => {
+  if (category.registrationEnd === null) return false;
+  return wibDate > category.registrationEnd.date;
+};
+
+const mayStartOn = (
+  wibDate: string,
+  category: RepostCabangInput,
+  index: number,
+  checks: readonly ReadingCheck[],
+): boolean => {
+  if (category.registrationStartDate) return false;
+  const isStartChecked = checks.some(
+    (check) => check.field === "registration_open" && isAboutCabang(check, index),
+  );
+  if (isStartChecked) return false;
+  return !isAfterOwnClose(wibDate, category);
 };
 
 /**
- * A copy of the reading whose registration starts on the day the post was published, when the post
- * says registration is open now and the reading holds no start and no differing start. The reading
- * itself is returned otherwise.
+ * A copy of the reading where the registration of each cabang an open_now line speaks of starts on
+ * the day the post was published. A cabang keeps its values when it holds a start, a check stands on
+ * its start or that day is after its close. The reading itself is returned when nothing is filled.
  */
 export const withPostDayAsRegistrationStart = (
   reading: CheckedRepostReading,
   answer: unknown,
   postedAt: Date,
 ): CheckedRepostReading => {
-  if (reading.proposal.registrationStartDate) return reading;
-  if (reading.checks.some((check) => check.field === "registration_open")) return reading;
-  if (!saysRegistrationIsOpenNow(answer)) return reading;
+  const cabang = reading.proposal.categories ?? [];
+  const titles = cabang.map((category) => category.title);
+  const openPositions = openNowPositionsOf(answer, titles);
   const postDay = formatWibDateStamp(postedAt);
-  if (isAfterLatestClose(postDay, reading.proposal)) return reading;
-  return { ...reading, proposal: { ...reading.proposal, registrationStartDate: postDay } };
+  const filledPositions = new Set(
+    [...openPositions].filter((index) => {
+      const category = cabang[index];
+      return category !== undefined && mayStartOn(postDay, category, index, reading.checks);
+    }),
+  );
+  if (filledPositions.size === 0) return reading;
+  const categories = cabang.map((category, index) =>
+    filledPositions.has(index) ? { ...category, registrationStartDate: postDay } : category,
+  );
+  return { ...reading, proposal: { ...reading.proposal, categories } };
 };

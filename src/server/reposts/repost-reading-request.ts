@@ -3,7 +3,10 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
-import { websiteAddressRefusedError } from "@/server/reposts/repost-reading-error";
+import {
+  guidebookFileNotFoundError,
+  websiteAddressRefusedError,
+} from "@/server/reposts/repost-reading-error";
 import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
   READING_CHECKS_DESCRIPTION,
@@ -19,6 +22,7 @@ export const MAX_READING_WEBSITE_URL_CHARACTERS = 2048;
 export type ReadingBody = {
   caption: string;
   documentKey: string | null;
+  guidebookFileId: string | null;
   websiteUrl: string | null;
 };
 
@@ -39,6 +43,19 @@ const readDocumentKey = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") throw invalidRepostValue("documentKey", "Dokumen tidak valid.");
   return value;
+};
+
+const readGuidebookFileId = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") throw guidebookFileNotFoundError();
+  const fileId = value.trim();
+  if (fileId === "") throw guidebookFileNotFoundError();
+  return fileId;
+};
+
+const assertOneFileToRead = (documentKey: string | null, guidebookFileId: string | null): void => {
+  if (documentKey === null || guidebookFileId === null) return;
+  throw invalidRepostValue("guidebookFileId", "Pilih satu berkas saja untuk dibaca.");
 };
 
 const assertWebsiteAddressIsPublic = (websiteUrl: string): void => {
@@ -71,11 +88,11 @@ const readWebsiteUrl = (value: unknown): string | null => {
  */
 export const parseReadingBody = (raw: unknown): ReadingBody => {
   if (!isBody(raw)) throw invalidRepostValue("body", "Isi permintaan harus berupa objek JSON.");
-  return {
-    caption: readCaption(raw.caption),
-    documentKey: readDocumentKey(raw.documentKey),
-    websiteUrl: readWebsiteUrl(raw.websiteUrl),
-  };
+  const caption = readCaption(raw.caption);
+  const documentKey = readDocumentKey(raw.documentKey);
+  const guidebookFileId = readGuidebookFileId(raw.guidebookFileId);
+  assertOneFileToRead(documentKey, guidebookFileId);
+  return { caption, documentKey, guidebookFileId, websiteUrl: readWebsiteUrl(raw.websiteUrl) };
 };
 
 export type ReadingInputs = {

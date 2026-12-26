@@ -4,6 +4,7 @@ assertServerOnly("server/reposts/repost-guidebook-store");
 
 import { and, eq, inArray, isNotNull, notExists } from "drizzle-orm";
 import { logger } from "@/lib/logger";
+import type { Database } from "@/server/db/client";
 import { competitionCategories, repostGuidebookFiles } from "@/server/db/schema";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 import { deleteObject, isR2Available } from "@/server/storage/r2.client";
@@ -17,6 +18,24 @@ export const guidebookKeyPrefix = (competitionId: string): string =>
 const deletedObjectColumns = {
   competitionId: repostGuidebookFiles.competitionId,
   r2Key: repostGuidebookFiles.r2Key,
+};
+
+/** The storage key of a guidebook file of this repost, or null when it has no file of that id. */
+export const findGuidebookFileKey = async (
+  db: Pick<Database, "select">,
+  competitionId: string,
+  fileId: string,
+): Promise<string | null> => {
+  const [row] = await db
+    .select({ r2Key: repostGuidebookFiles.r2Key })
+    .from(repostGuidebookFiles)
+    .where(
+      and(
+        eq(repostGuidebookFiles.competitionId, competitionId),
+        eq(repostGuidebookFiles.id, fileId),
+      ),
+    );
+  return row?.r2Key ?? null;
 };
 
 /** The file ids the cabang of one repost name, whatever the marker of the repost says. */

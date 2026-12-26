@@ -359,7 +359,7 @@ const CABANG_DATE_FIELDS: Partial<Record<CompetitionTimelineField, keyof CabangD
 
 // The cabang's close is left out of the order check, as the close of the repost row is. The result is
 // checked as the end of its day, so results may be announced on the day the event ends.
-const assertCabangDatesInOrder = (dates: CabangDates, position: number): void => {
+export const assertCabangDatesInOrder = (dates: Partial<CabangDates>, position: number): void => {
   const [error] = validateCompetitionTimeline(
     {
       ...cabangDateColumns(dates),

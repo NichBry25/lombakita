@@ -46,6 +46,11 @@ describe("every refusal in both languages", () => {
       "Add at least one committee contact before you save.",
     ],
     [
+      "repost_guidebook_file_not_found",
+      "Berkas buku panduan tidak ditemukan pada repost ini.",
+      "The guidebook file was not found on this repost.",
+    ],
+    [
       "repost_reading_unavailable",
       "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
       "Reading the post is not available right now. Fill in the fields manually.",
