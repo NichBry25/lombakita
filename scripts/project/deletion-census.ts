@@ -189,6 +189,10 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_categories.title",
   "competition_categories.description",
   "competition_categories.group_link",
+  "competition_categories.location_city",
+  "competition_categories.registration_url",
+  "competition_categories.registration_url_key",
+  "competition_categories.guidebook_url",
   // competition_category_group_links
   "competition_category_group_links.url",
   "competition_category_group_links.description",
@@ -363,6 +367,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // repost_claims
   "repost_claims.proof_value",
   "repost_claims.document_r2_keys",
+  // repost_guidebook_files
+  "repost_guidebook_files.file_name",
+  "repost_guidebook_files.r2_key",
   // repost_takedown_requests
   "repost_takedown_requests.requester_email",
   "repost_takedown_requests.reason",
@@ -424,6 +431,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competition_categories.cancellation_reason",
     reason:
       "the machine-readable cancellation token (`insufficient_participants`, pinned by competition_categories_cancellation_reason_chk)",
+  },
+  {
+    column: "competition_categories.guidebook_file_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_category_fee_waves
   {
@@ -991,6 +1002,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "instagram_seen_posts.duplicate_of_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
+  {
+    column: "instagram_seen_posts.permalink",
+    reason: "the public address of a post of a promo account from the fixed list",
+  },
   // instagram_worker_runs
   {
     column: "instagram_worker_runs.id",
@@ -1344,6 +1359,19 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "repost_claims.decided_by_user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // repost_guidebook_files
+  {
+    column: "repost_guidebook_files.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_guidebook_files.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_guidebook_files.content_type",
+    reason: "a MIME type the upload declared; it names a format, not a person",
   },
   // repost_takedown_requests
   {
@@ -2263,7 +2291,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. Its `title` and `description` " +
-      "are the words of the post the repost was written from and stay on the row",
+      "are the words of the post the repost was written from, and they stay on the row with the " +
+      "links and the city of a repost cabang",
   },
   {
     store: "competition_category_fee_waves",
@@ -2323,6 +2352,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
       "child of `competitions`, which survives; nothing reaches it. `r2_key` is a " +
       "competition-scoped object key under the repost's own poster folder, reached by no account " +
       "deletion, like `competitions.poster_r2_key`",
+  },
+  {
+    store: "repost_guidebook_files",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. `r2_key` and `file_name` are " +
+      "the guidebook file of a repost and stay on the row",
   },
   {
     store: "competition_participant_removals",

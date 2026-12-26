@@ -223,6 +223,7 @@ const REPOST_ONLY_CHILD_TABLES = [
   "repost_claims",
   "repost_takedown_requests",
   "competition_address_redirects",
+  "repost_guidebook_files",
 ];
 
 const readHouseWorkspaceMigration = (): string =>
@@ -326,13 +327,6 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const requiredCases: { nulls: string[]; constraint: string }[] = [
-        { nulls: ["source_platform"], constraint: "competitions_repost_published_required_chk" },
-        { nulls: ["source_account"], constraint: "competitions_repost_published_required_chk" },
-        { nulls: ["source_taken_on"], constraint: "competitions_repost_published_required_chk" },
-        {
-          nulls: ["registration_url", "registration_url_key"],
-          constraint: "competitions_repost_published_required_chk",
-        },
         { nulls: ["registration_url"], constraint: "competitions_registration_url_pair_chk" },
         { nulls: ["registration_url_key"], constraint: "competitions_registration_url_pair_chk" },
         {
@@ -368,19 +362,15 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
       );
       expect(whatsapp.status).toBe("published");
 
-      const instagramWithoutPost = await refusalOf(tx, (nested) =>
-        insertRow(
-          nested,
-          "competitions",
-          completePublishedRepost(institutionId, {
-            original_post_url: null,
-            original_post_url_key: null,
-          }),
-        ),
+      const instagramWithoutPost = await insertRow(
+        tx,
+        "competitions",
+        completePublishedRepost(institutionId, {
+          original_post_url: null,
+          original_post_url_key: null,
+        }),
       );
-      expect(instagramWithoutPost.constraint).toBe(
-        "competitions_repost_published_original_post_chk",
-      );
+      expect(instagramWithoutPost.status).toBe("published");
 
       const withoutOrganizerOrLocation = await insertRow(
         tx,
@@ -1270,7 +1260,7 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
         await expectInsertAndMoveTriggers(
           tx,
           "competition_child_rejects_repost",
-          [...HOSTED_ONLY_CHILD_TABLES, "competition_topics", "competition_prizes"],
+          [...HOSTED_ONLY_CHILD_TABLES, "competition_topics"],
           "competition_id",
         );
       });
@@ -1324,6 +1314,13 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
             old_institution_slug: `old-${suffix}`,
             old_competition_slug: `old-${suffix}`,
             competition_id: competitionId,
+          },
+          repost_guidebook_files: {
+            competition_id: competitionId,
+            r2_key: `repost-guidebooks/${String(competitionId)}/${suffix}.pdf`,
+            file_name: "panduan.pdf",
+            content_type: "application/pdf",
+            byte_size: 1024,
           },
         };
         return rows[table]!;

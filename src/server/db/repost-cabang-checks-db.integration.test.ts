@@ -375,8 +375,8 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       let nextPosition = 1;
       const refusedCases: { label: string; extra: Row; constraint: string }[] = [
         {
-          label: "description of 501 characters",
-          extra: { description: "x".repeat(501) },
+          label: "description of 2001 characters",
+          extra: { description: "x".repeat(2001) },
           constraint: "competition_categories_description_length_chk",
         },
         {
@@ -589,8 +589,8 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       expect(topicOnRepost.message).toBe("repost_not_hosted");
       expect(topicOnRepost.constraint).toBe("competition_topics_repost_not_hosted");
       expect(prizeOnRepost.code).toBe(CHECK_VIOLATION);
-      expect(prizeOnRepost.message).toBe("repost_not_hosted");
-      expect(prizeOnRepost.constraint).toBe("competition_prizes_repost_not_hosted");
+      expect(prizeOnRepost.message).toBe("repost_prize_invalid");
+      expect(prizeOnRepost.constraint).toBe("competition_prizes_repost_text_only");
       expect(topicOnHosted.competition_id).toBe(hosted.id);
       expect(prizeOnHosted.competition_id).toBe(hosted.id);
     });
@@ -659,10 +659,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         publishedRepost(institutionId, { organizer_display_name: null, location: null }),
       );
       const requiredCases: { nulls: string[] }[] = [
-        { nulls: ["source_platform"] },
-        { nulls: ["source_account"] },
-        { nulls: ["source_taken_on"] },
-        { nulls: ["registration_url", "registration_url_key"] },
         { nulls: ["registration_end_at"] },
         { nulls: ["registration_end_has_time"] },
       ];
