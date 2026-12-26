@@ -633,7 +633,7 @@ export const InstitutionVerificationShell = ({
     });
   };
 
-  const refusalMessageOf = (error: RefusalError): string => {
+  const refusalMessageOf = (error: RefusalError, path: PendingPath): string => {
     const cause = error.details?.cause;
     const isClosureWithCause =
       error.code !== undefined &&
@@ -643,12 +643,16 @@ export const InstitutionVerificationShell = ({
       const ofOtherWorkspace = error.details?.closedInstitutionId !== institutionId;
       return closureLineOf(cause, { ofOtherWorkspace, isPersonal }, language);
     }
-    return errorMessageFor(error.code ?? null, refusalWords.refusals, refusalWords.fallback);
+    const refusalsOfPath =
+      path === "documents"
+        ? { ...refusalWords.refusals, ...refusalWords.documentSubmissionRefusals }
+        : refusalWords.refusals;
+    return errorMessageFor(error.code ?? null, refusalsOfPath, refusalWords.fallback);
   };
 
-  const showRefusal = async (response: Response) => {
+  const showRefusal = async (response: Response, path: PendingPath) => {
     const error = await readRefusalError(response);
-    showSubmissionFailure(refusalMessageOf(error));
+    showSubmissionFailure(refusalMessageOf(error, path));
     // This page was rendered before the workspace reached a state that closes the path the owner
     // pressed: a verdict landed, another owner filed first, or staff closed the workspace. Pull the
     // current state back in so it stops offering an action the server will keep refusing.
@@ -667,7 +671,7 @@ export const InstitutionVerificationShell = ({
     try {
       const response = await sendRequest();
       if (!response.ok) {
-        await showRefusal(response);
+        await showRefusal(response, path);
         return;
       }
       await handleAccepted(response);
@@ -764,11 +768,11 @@ export const InstitutionVerificationShell = ({
         return;
       }
       if (field.file.size === 0) {
-        showSubmissionFailure(EMPTY_FILE_MESSAGE);
+        showSubmissionFailure(words.documents.emptyFile);
         return;
       }
       if (field.file.size > VERIFICATION_FILE_MAX_BYTES) {
-        showSubmissionFailure(DOCUMENT_TOO_LARGE_SENTENCE);
+        showSubmissionFailure(refusalWords.refusals.verification_document_too_large);
         return;
       }
     }

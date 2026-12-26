@@ -961,11 +961,14 @@ describe("the size limit of a verification document", () => {
   };
 
   it("sends nothing for a document one byte above 50 MB and says why", async () => {
-    await sendADocumentOfSize(LIMIT_BYTES + 1);
+    mockSessionFetch.mockResolvedValue(new Response("{}", { status: 400 }));
 
+    await sendADocumentOfSize(LIMIT_BYTES + 1);
+    await act(async () => {});
+
+    expect(mockSessionFetch).not.toHaveBeenCalled();
     expect(await screen.findByText("Ukuran berkas melebihi 50 MB.")).toBeTruthy();
     expect(screen.getByRole("alertdialog", { name: "Pengajuan gagal" })).toBeTruthy();
-    expect(mockSessionFetch).not.toHaveBeenCalled();
   });
 
   it("sends a document of exactly 50 MB", async () => {

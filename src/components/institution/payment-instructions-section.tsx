@@ -15,11 +15,7 @@ import {
 } from "@/components/ui";
 import { useWords } from "@/components/language/use-words";
 import { useToast } from "@/components/ui/primitives";
-import {
-  EMPTY_FILE_MESSAGE,
-  errorMessageFor,
-  RELOAD_THEN_UPLOAD_MESSAGE,
-} from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { PAYMENT_DETAILS_WORDS } from "@/lib/language/words/payment-details-words";
@@ -154,6 +150,9 @@ export function PaymentInstructionsSection({
     }
   };
 
+  const qrisTooLargeMessage = (sizeBytes: number): string =>
+    words.qrisTooLarge(formatFileSize(sizeBytes), formatFileSize(QRIS_MAX_BYTES));
+
   const uploadQris = async (file: File) => {
     // These checks are repeated on the server. They run here as well so the organiser is told before
     // a file leaves their machine, rather than after an upload that was always going to be refused.
@@ -165,14 +164,11 @@ export function PaymentInstructionsSection({
       return;
     }
     if (file.size === 0) {
-      addToast({ type: "error", message: EMPTY_FILE_MESSAGE });
+      addToast({ type: "error", message: words.qrisEmpty });
       return;
     }
     if (file.size > QRIS_MAX_BYTES) {
-      addToast({
-        type: "error",
-        message: words.qrisTooLarge(formatFileSize(file.size), formatFileSize(QRIS_MAX_BYTES)),
-      });
+      addToast({ type: "error", message: qrisTooLargeMessage(file.size) });
       return;
     }
 
@@ -187,13 +183,13 @@ export function PaymentInstructionsSection({
 
       if (!grantResponse.ok) {
         const code = await readErrorCode(grantResponse);
-        const grantErrorCopy = {
-          ...PAYMENT_INSTRUCTIONS_ERROR_COPY,
+        const grantRefusals = {
+          ...words.refusals,
           payment_instructions_qris_too_large: qrisTooLargeMessage(file.size),
         };
         addToast({
           type: "error",
-          message: errorMessageFor(code, words.refusals, words.fallbacks.grant),
+          message: errorMessageFor(code, grantRefusals, words.fallbacks.grant),
         });
         return;
       }
