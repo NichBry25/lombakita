@@ -70,6 +70,7 @@ type ProfileFileWords = {
     saveButton: string;
     nothingChecked: string;
     nothingFound: string;
+    formStillOpen: string;
     imported: string;
     bioSection: string;
     experiencesSection: (entryCount: number) => string;
@@ -149,6 +150,8 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
       saveButton: "Simpan",
       nothingChecked: "Centang setidaknya satu bagian untuk menyimpan.",
       nothingFound: "CV ini tidak bisa dibaca otomatis. Isi profil secara manual.",
+      formStillOpen:
+        "Simpan atau tutup isian yang sedang terbuka dulu, supaya isinya tidak hilang.",
       imported: "Profil diperbarui dari CV.",
       bioSection: "Ringkasan diri",
       experiencesSection: (entryCount) => `Pengalaman (${entryCount})`,
@@ -227,6 +230,8 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
       saveButton: "Save",
       nothingChecked: "Check at least one section to save.",
       nothingFound: "This CV cannot be read automatically. Fill in your profile yourself.",
+      formStillOpen:
+        "Save or close the form that is still open first, so nothing you typed is lost.",
       imported: "Profile updated from the CV.",
       bioSection: "Summary",
       experiencesSection: (entryCount) => `Experience (${entryCount})`,

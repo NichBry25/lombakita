@@ -33,7 +33,14 @@ const NEW_FILE = new File(["%PDF-1.4"], "cv-baru.pdf", { type: "application/pdf"
 const renderSection = (resume: OwnerResume | null) => {
   const { container } = render(
     <UIPrimitivesProvider>
-      <ResumeSection expectedUserId="user-1" resume={resume} onImported={vi.fn()} />
+      <ResumeSection
+        expectedUserId="user-1"
+        resume={resume}
+        onImported={vi.fn()}
+        hasOpenInput={() => false}
+        onImportStarted={vi.fn()}
+        onImportFailed={vi.fn()}
+      />
     </UIPrimitivesProvider>,
   );
   return container.querySelector<HTMLInputElement>('input[type="file"]')!;

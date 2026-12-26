@@ -130,10 +130,16 @@ export function ResumeSection({
   expectedUserId,
   resume,
   onImported,
+  hasOpenInput,
+  onImportStarted,
+  onImportFailed,
 }: {
   expectedUserId: string;
   resume: OwnerResume | null;
   onImported: (importedBio: string | undefined) => void;
+  hasOpenInput: () => boolean;
+  onImportStarted: () => void;
+  onImportFailed: () => void;
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -341,6 +347,9 @@ export function ResumeSection({
           expectedUserId={expectedUserId}
           onImported={onImported}
           onFinished={closeReading}
+          hasOpenInput={hasOpenInput}
+          onImportStarted={onImportStarted}
+          onImportFailed={onImportFailed}
         />
       ) : null}
 

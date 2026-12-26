@@ -81,3 +81,20 @@ describe("the Indonesian side", () => {
     expect(sentence).toBe(expected);
   });
 });
+
+describe("the sentence of an import over an open form", () => {
+  it.each([
+    [
+      "Indonesian",
+      files.cvReading.formStillOpen,
+      "Simpan atau tutup isian yang sedang terbuka dulu, supaya isinya tidak hilang.",
+    ],
+    [
+      "English",
+      PROFILE_FILE_WORDS.en.cvReading.formStillOpen,
+      "Save or close the form that is still open first, so nothing you typed is lost.",
+    ],
+  ])("is written in %s", (_language, sentence, expected) => {
+    expect(sentence).toBe(expected);
+  });
+});

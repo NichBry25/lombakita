@@ -29,7 +29,7 @@ import {
   type PersonalDataCardHandle,
   type PersonalDataValues,
 } from "./personal-data-card";
-import { ProfileCollectionsEditor } from "./profile-collections-editor";
+import { ProfileCollectionsEditor, type OpenInputHandle } from "./profile-collections-editor";
 import { AvatarUpload, BannerUpload, ResumeSection } from "./profile-media-controls";
 
 type Props = {
@@ -114,13 +114,17 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
     personalDataHasUnsavedChanges;
 
   // The collections editor keeps its entries in state from the first render, so after a CV import
-  // it is mounted again when the refreshed collections arrive.
+  // it is mounted again when the refreshed collections arrive. Input typed into it in between would
+  // be lost, so its forms rest from the start of the import until then.
   const [collectionsEditorKey, setCollectionsEditorKey] = useState(0);
+  const [isCvImportPending, setIsCvImportPending] = useState(false);
+  const collectionsRef = useRef<OpenInputHandle>(null);
   const isAwaitingImportedCollections = useRef(false);
   useEffect(() => {
     if (!isAwaitingImportedCollections.current) return;
     isAwaitingImportedCollections.current = false;
     setCollectionsEditorKey((key) => key + 1);
+    setIsCvImportPending(false);
   }, [profile.collections]);
 
   // The import saved the bio on the server when it carried one, so the form shows it as saved.
@@ -272,12 +276,17 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
         expectedUserId={expectedUserId}
         resume={profile.resume}
         onImported={showImportedProfile}
+        hasOpenInput={() => collectionsRef.current?.hasOpenInput() === true}
+        onImportStarted={() => setIsCvImportPending(true)}
+        onImportFailed={() => setIsCvImportPending(false)}
       />
 
       <ProfileCollectionsEditor
         key={collectionsEditorKey}
         expectedUserId={expectedUserId}
         initial={profile.collections}
+        handleRef={collectionsRef}
+        isCvImportPending={isCvImportPending}
       />
 
       <FormActionBar>
