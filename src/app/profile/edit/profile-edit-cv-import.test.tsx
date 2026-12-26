@@ -9,6 +9,7 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { OwnerProfileResponse } from "@/server/user-profile/profile-core";
 import {
   emptyProfileCollections,
+  type OwnerResume,
   type ProfileCollections,
 } from "@/server/user-profile/profile-collections-core";
 import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
@@ -17,10 +18,12 @@ const { refresh, push } = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() })
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
 
+import type { PersonalDataValues } from "./personal-data-card";
 import { ProfileEditShell } from "./profile-edit-shell";
 
 const USER_ID = "user-1";
 const IMPORT_ADDRESS = "/api/v1/users/me/profile/resume-import";
+const PROFILE_ADDRESS = "/api/v1/users/me/profile";
 const FORM_STILL_OPEN =
   "Simpan atau tutup isian yang sedang terbuka dulu, supaya isinya tidak hilang.";
 
@@ -35,7 +38,50 @@ const experienceNamed = (title: string): ProfileCollections["experiences"][numbe
   description: null,
 });
 
-const profileWith = (experienceTitle: string) =>
+const STORED_RESUME: OwnerResume = {
+  fileName: "cv.pdf",
+  sizeBytes: 2048,
+  mimeType: "application/pdf",
+  isPublic: false,
+  downloadUrl: null,
+};
+
+const PERSONAL_DATA: PersonalDataValues = {
+  fullName: "Dimas Pratama",
+  phoneNumber: "081234567890",
+  occupation: "college_student",
+  dateOfBirth: "2000-01-31",
+};
+
+const LISTS_BESIDE_EXPERIENCES: Partial<ProfileCollections> = {
+  educations: [
+    {
+      id: "education-1",
+      school: "Universitas Uji",
+      degree: null,
+      fieldOfStudy: null,
+      startYear: null,
+      endYear: null,
+      description: null,
+    },
+  ],
+  certifications: [
+    {
+      id: "certification-1",
+      name: "Sertifikat Uji",
+      issuer: null,
+      issueDate: null,
+      expiryDate: null,
+      credentialId: null,
+      credentialUrl: null,
+      fileName: null,
+      fileUrl: null,
+    },
+  ],
+  socialLinks: [{ id: "link-1", platform: "github", url: "https://github.com/dimas" }],
+};
+
+const profileWith = (experienceTitle: string, resume: OwnerResume | null = null) =>
   ({
     username: "dimas",
     email: "dimas@example.test",
@@ -48,9 +94,10 @@ const profileWith = (experienceTitle: string) =>
     location: { status: "empty", value: null },
     avatarUrl: { status: "empty", value: null },
     bannerUrl: { status: "empty", value: null },
-    resume: null,
+    resume,
     collections: {
       ...emptyProfileCollections(),
+      ...LISTS_BESIDE_EXPERIENCES,
       experiences: [experienceNamed(experienceTitle)],
     },
   }) as unknown as OwnerProfileResponse;
@@ -61,15 +108,15 @@ const jsonResponse = (status: number, body: unknown) =>
 const fetchMock = vi.fn();
 let answerImport: (response: Response) => void = () => {};
 
-const pageOf = (profile: OwnerProfileResponse) => (
+const pageOf = (profile: OwnerProfileResponse, personalData: PersonalDataValues | null = null) => (
   <UIPrimitivesProvider>
-    <ProfileEditShell profile={profile} expectedUserId={USER_ID} personalData={null} />
+    <ProfileEditShell profile={profile} expectedUserId={USER_ID} personalData={personalData} />
   </UIPrimitivesProvider>
 );
 
 // Uploads a first resume and waits for the panel that shows what was read from it.
-const openCvPanel = async () => {
-  const page = render(pageOf(profileWith("Magang Lama")));
+const openCvPanel = async (personalData: PersonalDataValues | null = null) => {
+  const page = render(pageOf(profileWith("Magang Lama"), personalData));
   const resumeInput = page.container.querySelector<HTMLInputElement>('input[accept*="pdf"]')!;
   const file = new File(["%PDF-1.4"], "cv.pdf", { type: "application/pdf" });
   fireEvent.change(resumeInput, { target: { files: [file] } });
@@ -98,14 +145,55 @@ const ADD_BUTTONS = [
   "Tambah tautan",
 ];
 
-const restOfTheForms = () => ({
+const editButtonNames = (experienceTitle: string): string[] => [
+  `Ubah pengalaman ${experienceTitle}`,
+  "Ubah pendidikan Universitas Uji",
+  "Ubah sertifikasi Sertifikat Uji",
+  "Ubah tautan GitHub",
+];
+
+const barSaveButton = (): HTMLButtonElement => {
+  const barEnd = document.querySelector<HTMLElement>(".form-action-bar-end")!;
+  return within(barEnd).getByRole("button", { name: "Simpan" }) as HTMLButtonElement;
+};
+
+const removeResumeButton = () =>
+  screen.queryByRole("button", { name: "Hapus resume" }) as HTMLButtonElement | null;
+
+// Which controls of the page are disabled. The button that removes a resume reads null while the
+// page shows none.
+const disabledControls = (experienceTitle = "Magang Lama") => ({
   addButtons: ADD_BUTTONS.map((name) => buttonNamed(name).disabled),
-  editButton: buttonNamed("Ubah pengalaman Magang Lama").disabled,
+  editButtons: editButtonNames(experienceTitle).map((name) => buttonNamed(name).disabled),
+  skillAddButton: buttonNamed("Tambah keahlian").disabled,
   skillField: skillField().disabled,
+  resumeButton: buttonNamed("Resume").disabled,
+  removeResumeButton: removeResumeButton()?.disabled ?? null,
+  barSaveButton: barSaveButton().disabled,
 });
 
-const RESTING = { addButtons: [true, true, true, true], editButton: true, skillField: true };
-const FREE = { addButtons: [false, false, false, false], editButton: false, skillField: false };
+const everyControl = (isDisabled: boolean, resume: OwnerResume | null) => ({
+  addButtons: [isDisabled, isDisabled, isDisabled, isDisabled],
+  editButtons: [isDisabled, isDisabled, isDisabled, isDisabled],
+  skillAddButton: isDisabled,
+  skillField: isDisabled,
+  resumeButton: isDisabled,
+  removeResumeButton: resume ? isDisabled : null,
+  barSaveButton: isDisabled,
+});
+
+const profileSaveCount = (): number =>
+  fetchMock.mock.calls.filter(
+    ([address, init]) => address === PROFILE_ADDRESS && init?.method === "PATCH",
+  ).length;
+
+const submitProfileForm = () => {
+  fireEvent.submit(document.querySelector("form.profile-edit-form")!);
+};
+
+const pressEnterInPersonalData = () => {
+  fireEvent.keyDown(document.getElementById("candidate-full-name")!, { key: "Enter" });
+};
 
 beforeEach(() => {
   fetchMock.mockImplementation(async (address: string) => {
@@ -171,30 +259,70 @@ describe("a press on the import while the page holds input", () => {
   });
 });
 
-describe("the forms of the page during an import", () => {
-  it("rest from the press until the new lists stand on the page", async () => {
+describe.each([
+  ["the stored resume stands on it", STORED_RESUME],
+  ["it shows no stored resume yet", null],
+])("the controls of the page during an import while %s", (_case, resume) => {
+  // The page reads itself again after the upload, which is when the stored resume appears.
+  const openCvPanelOfThisCase = async () => {
     const page = await openCvPanel();
-    expect(restOfTheForms()).toEqual(FREE);
+    page.rerender(pageOf(profileWith("Magang Lama", resume)));
+    return page;
+  };
+
+  it("rest from the press until the new lists stand on the page", async () => {
+    const page = await openCvPanelOfThisCase();
+    expect(disabledControls()).toEqual(everyControl(false, resume));
 
     await pressImport();
-    expect(restOfTheForms()).toEqual(RESTING);
+    expect(disabledControls()).toEqual(everyControl(true, resume));
 
     await act(async () => answerImport(jsonResponse(200, {})));
-    expect(restOfTheForms()).toEqual(RESTING);
+    expect(disabledControls()).toEqual(everyControl(true, resume));
 
-    page.rerender(pageOf(profileWith("Magang Baru")));
+    page.rerender(pageOf(profileWith("Magang Baru", resume)));
 
-    expect(buttonNamed("Ubah pengalaman Magang Baru").disabled).toBe(false);
-    expect(ADD_BUTTONS.map((name) => buttonNamed(name).disabled)).toEqual(FREE.addButtons);
-    expect(skillField().disabled).toBe(false);
+    expect(disabledControls("Magang Baru")).toEqual(everyControl(false, resume));
   });
 
   it("are free again after a failed import", async () => {
-    await openCvPanel();
+    await openCvPanelOfThisCase();
     await pressImport();
+    expect(disabledControls()).toEqual(everyControl(true, resume));
 
     await act(async () => answerImport(jsonResponse(500, {})));
 
-    expect(restOfTheForms()).toEqual(FREE);
+    expect(disabledControls()).toEqual(everyControl(false, resume));
+  });
+});
+
+describe.each([
+  ["the submit of the profile form", submitProfileForm],
+  ["Enter in a field of the personal data card", pressEnterInPersonalData],
+])("a save asked by %s during an import", (_case, askToSave) => {
+  it("is sent only once the new lists stand on the page", async () => {
+    const page = await openCvPanel(PERSONAL_DATA);
+    await pressImport();
+
+    await act(async () => askToSave());
+    expect(profileSaveCount()).toBe(0);
+
+    await act(async () => answerImport(jsonResponse(200, {})));
+    await act(async () => askToSave());
+    expect(profileSaveCount()).toBe(0);
+
+    page.rerender(pageOf(profileWith("Magang Baru"), PERSONAL_DATA));
+    await act(async () => askToSave());
+    expect(profileSaveCount()).toBe(1);
+  });
+
+  it("is sent after a failed import", async () => {
+    await openCvPanel(PERSONAL_DATA);
+    await pressImport();
+    await act(async () => answerImport(jsonResponse(500, {})));
+
+    await act(async () => askToSave());
+
+    expect(profileSaveCount()).toBe(1);
   });
 });

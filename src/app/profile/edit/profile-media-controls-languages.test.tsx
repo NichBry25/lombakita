@@ -59,6 +59,7 @@ const renderResume = (resume: OwnerResume | null): HTMLElement =>
       hasOpenInput={() => false}
       onImportStarted={vi.fn()}
       onImportFailed={vi.fn()}
+      isCvImportPending={false}
     />,
   );
 

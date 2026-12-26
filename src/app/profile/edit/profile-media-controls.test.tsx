@@ -40,6 +40,7 @@ const renderSection = (resume: OwnerResume | null) => {
         hasOpenInput={() => false}
         onImportStarted={vi.fn()}
         onImportFailed={vi.fn()}
+        isCvImportPending={false}
       />
     </UIPrimitivesProvider>,
   );

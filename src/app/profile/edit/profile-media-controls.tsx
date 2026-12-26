@@ -133,6 +133,7 @@ export function ResumeSection({
   hasOpenInput,
   onImportStarted,
   onImportFailed,
+  isCvImportPending,
 }: {
   expectedUserId: string;
   resume: OwnerResume | null;
@@ -140,6 +141,9 @@ export function ResumeSection({
   hasOpenInput: () => boolean;
   onImportStarted: () => void;
   onImportFailed: () => void;
+  // While true the stored resume is neither replaced nor removed. A second reading that fails
+  // would free the page's forms before the first import ends.
+  isCvImportPending: boolean;
 }) {
   const router = useRouter();
   const { addToast } = useToast();
@@ -151,6 +155,8 @@ export function ResumeSection({
   const [runningAction, setRunningAction] = useState<ResumeAction | null>(null);
   const uploadProgress = useUploadProgress();
   const isBusy = runningAction !== null;
+  const isPickDisabled = isCvImportPending || (isBusy && runningAction !== "upload");
+  const isRemoveDisabled = isCvImportPending || (isBusy && runningAction !== "remove");
   // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
   const [readingCount, setReadingCount] = useState(0);
   const [isReadingOpen, setIsReadingOpen] = useState(false);
@@ -295,7 +301,7 @@ export function ResumeSection({
                 variant="outline"
                 size="sm"
                 loading={runningAction === "upload"}
-                disabled={isBusy && runningAction !== "upload"}
+                disabled={isPickDisabled}
                 onClick={() => inputRef.current?.click()}
                 leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
               >
@@ -306,7 +312,7 @@ export function ResumeSection({
                 label={words.removeName}
                 variant="outline"
                 loading={runningAction === "remove"}
-                disabled={isBusy && runningAction !== "remove"}
+                disabled={isRemoveDisabled}
                 onClick={onRemove}
               />
             </div>
@@ -330,7 +336,7 @@ export function ResumeSection({
             variant="outline"
             size="sm"
             loading={runningAction === "upload"}
-            disabled={isBusy && runningAction !== "upload"}
+            disabled={isPickDisabled}
             onClick={() => inputRef.current?.click()}
             leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
           >
