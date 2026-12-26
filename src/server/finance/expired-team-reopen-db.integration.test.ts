@@ -27,6 +27,8 @@ import {
   users,
 } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
+import { logger } from "@/lib/logger";
+import { markInstitutionSuspended } from "@/server/moderation/moderation-service";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import {
@@ -447,6 +449,43 @@ describe.skipIf(skipWithoutDatabase)("reopening a team whose payment lapsed", ()
     });
   });
 
+  it("takes no lock for a team whose close has passed", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedLapsedTeam(tx);
+      const locked: string[] = [];
+      lockState.beforeLock = (teamId) => {
+        locked.push(teamId);
+      };
+
+      await reopenExpiredTeams(AFTER_CLOSE, tx);
+
+      expect(locked).not.toContain(seed.teamId);
+    });
+  });
+
+  it("writes one log line that names each team it opened", async () => {
+    const info = vi.spyOn(logger, "info");
+    try {
+      await inRollback(async (tx) => {
+        const seed = await seedLapsedTeam(tx);
+        info.mockClear();
+
+        await reopenExpiredTeams(REOPEN_AT, tx);
+        await reopenExpiredTeams(REOPEN_AT, tx);
+
+        const openedLines = info.mock.calls.filter(
+          ([message, meta]) =>
+            message === "team.reopen.team_opened" && meta?.teamId === seed.teamId,
+        );
+        expect(openedLines).toEqual([
+          ["team.reopen.team_opened", { teamId: seed.teamId, competitionId: seed.competitionId }],
+        ]);
+      });
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   it("opens a team whose captain deleted the account", async () => {
     await inRollback(async (tx) => {
       const seed = await seedLapsedTeam(tx);
@@ -530,37 +569,61 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
+    // Delivers the notice of the real expiry and returns what a member reads in the inbox.
+    const deliverExpiryNotice = async (tx: Database, seed: SeededTeam): Promise<string> => {
+      const [payload] = enqueueSpies.enqueuePaymentOutcome.mock.calls
+        .map(([enqueued]) => enqueued)
+        .filter((enqueued) => enqueued.paymentId === seed.paymentId);
+
+      deliveryState.database = tx;
+      try {
+        await processPaymentOutcomeJob({
+          id: "job-outcome",
+          data: payload,
+        } as unknown as PaymentOutcomeJob);
+      } finally {
+        deliveryState.database = null;
+      }
+
+      const [notice] = await tx
+        .select({ body: notifications.body })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.userId, seed.memberUserId),
+            eq(notifications.type, "payment_outcome"),
+          ),
+        );
+      return notice!.body;
+    };
+
     it("writes the sentence into the notice of the real expiry", async () => {
       vi.useFakeTimers({ toFake: ["Date"], now: REOPEN_AT });
       try {
         await inRollback(async (tx) => {
           const seed = await seedLapsedTeam(tx);
-          const [payload] = enqueueSpies.enqueuePaymentOutcome.mock.calls
-            .map(([enqueued]) => enqueued)
-            .filter((enqueued) => enqueued.paymentId === seed.paymentId);
 
-          deliveryState.database = tx;
-          try {
-            await processPaymentOutcomeJob({
-              id: "job-outcome",
-              data: payload,
-            } as unknown as PaymentOutcomeJob);
-          } finally {
-            deliveryState.database = null;
-          }
+          const body = await deliverExpiryNotice(tx, seed);
 
-          const [notice] = await tx
-            .select({ body: notifications.body })
-            .from(notifications)
-            .where(
-              and(
-                eq(notifications.userId, seed.memberUserId),
-                eq(notifications.type, "payment_outcome"),
-              ),
-            );
-          expect(notice!.body).toContain(
-            "Tim dapat mendaftar lagi selama pendaftaran masih dibuka.",
-          );
+          expect(body).toContain("Tim dapat mendaftar lagi selama pendaftaran masih dibuka.");
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("promises no new registration while the institution is suspended", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: REOPEN_AT });
+      try {
+        await inRollback(async (tx) => {
+          const seed = await seedLapsedTeam(tx);
+          await markInstitutionSuspended(tx as never, seed.institutionId, "diperiksa", SWEEP_AT);
+
+          const body = await deliverExpiryNotice(tx, seed);
+          await reopenExpiredTeams(REOPEN_AT, tx);
+
+          expect(body).not.toContain("Tim dapat mendaftar lagi");
+          expect(await teamStatusOf(tx, seed.teamId)).toBe("forming");
         });
       } finally {
         vi.useRealTimers();
@@ -610,6 +673,16 @@ const purgeMarkedRows = async (control: Connection): Promise<void> => {
   await control.sql`delete from users where username like ${username}`;
 };
 
+const countMarkedSurvivors = async (control: Connection): Promise<number> => {
+  const [row] = await control.sql<{ count: string }[]>`
+    select (
+      (select count(*) from competitions where slug like ${`${MARKER}-%`}) +
+      (select count(*) from institutions where slug like ${`${MARKER}-%`}) +
+      (select count(*) from users where username like ${`${MARKER}_%`})
+    ) as count`;
+  return Number(row!.count);
+};
+
 const awaitBlockedBy = async (control: Connection, waiterPid: number, holderPid: number) => {
   const deadline = Date.now() + BARRIER_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -631,16 +704,28 @@ describe.skipIf(skipWithoutDatabase)("a change that commits while the pass waits
   let holder: Connection;
   let racer: Connection;
 
+  const purgeOnSignal = () => {
+    void purgeMarkedRows(control).catch(() => undefined);
+  };
+
   beforeAll(async () => {
     control = openConnection();
     holder = openConnection();
     racer = openConnection();
     await purgeMarkedRows(control);
+    process.on("SIGINT", purgeOnSignal);
+    process.on("SIGTERM", purgeOnSignal);
   });
 
   afterAll(async () => {
-    await purgeMarkedRows(control);
-    for (const connection of [racer, holder, control]) await connection.sql.end({ timeout: 5 });
+    process.off("SIGINT", purgeOnSignal);
+    process.off("SIGTERM", purgeOnSignal);
+    try {
+      await purgeMarkedRows(control);
+      expect(await countMarkedSurvivors(control), "committed rows were left behind").toBe(0);
+    } finally {
+      for (const connection of [racer, holder, control]) await connection.sql.end({ timeout: 5 });
+    }
   });
 
   it.each([

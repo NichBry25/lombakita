@@ -5,13 +5,14 @@ assertServerOnly("server/finance/expired-team-reopen-service");
 // A team whose payment deadline passed stays submitted with every registration cancelled, so its
 // captain cannot register it again. While it still could register, it is put back to forming.
 
-import { and, eq, exists, ne, not } from "drizzle-orm";
+import { and, eq, exists, gt, ne, not } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
   competitions,
   financePaymentEvents,
   financePayments,
+  institutions,
   teams,
   users,
 } from "@/server/db/schema";
@@ -118,7 +119,8 @@ export const meetsReopenConditions = async (
 
 /**
  * Whether the team of this registration may register again, for the notice of its expiry. The pass
- * may have run before the notice is written, so a forming team counts too.
+ * may have run before the notice is written, so a forming team counts too. A suspended institution
+ * takes no new registration, so the answer is no while it lasts.
  */
 export const mayExpiredTeamRegisterAgain = async (
   registrationId: string,
@@ -126,21 +128,30 @@ export const mayExpiredTeamRegisterAgain = async (
   db: Database = getDb(),
 ): Promise<boolean> => {
   const [team] = await db
-    .select({ id: teams.id, status: teams.status, captainStatus: users.status })
+    .select({
+      id: teams.id,
+      status: teams.status,
+      captainStatus: users.status,
+      institutionSuspendedAt: institutions.suspendedAt,
+    })
     .from(competitionRegistrations)
     .innerJoin(teams, eq(teams.id, competitionRegistrations.teamId))
     .innerJoin(users, eq(users.id, teams.captainId))
+    .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .where(eq(competitionRegistrations.id, registrationId))
     .limit(1);
 
   if (!team) return false;
   if (team.status !== "submitted" && team.status !== "forming") return false;
   if (team.captainStatus === "deactivated") return false;
+  if (team.institutionSuspendedAt !== null) return false;
   return meetsReopenConditions(team.id, now, db);
 };
 
 // Over-inclusive on purpose: every condition is read again under the lock of the team's competition.
-const selectLapsedTeams = async (db: Database): Promise<LapsedTeam[]> => {
+// A passed close is left out here already, so that such a team takes no lock on every run.
+const selectLapsedTeams = async (now: Date, db: Database): Promise<LapsedTeam[]> => {
   const expiredRow = db
     .select({ id: competitionRegistrations.id })
     .from(competitionRegistrations)
@@ -163,7 +174,15 @@ const selectLapsedTeams = async (db: Database): Promise<LapsedTeam[]> => {
   return db
     .select({ id: teams.id, competitionId: teams.competitionId })
     .from(teams)
-    .where(and(eq(teams.status, "submitted"), exists(expiredRow), not(exists(liveRow))));
+    .innerJoin(teamCabang, teamCabangJoinOn())
+    .where(
+      and(
+        eq(teams.status, "submitted"),
+        gt(teamCabang.registrationEndAt, now),
+        exists(expiredRow),
+        not(exists(liveRow)),
+      ),
+    );
 };
 
 const reopenLapsedTeam = async (team: LapsedTeam, now: Date, db: Database): Promise<boolean> =>
@@ -185,12 +204,17 @@ export const reopenExpiredTeams = async (
   now: Date = new Date(),
   db: Database = getDb(),
 ): Promise<number> => {
-  const lapsedTeams = await selectLapsedTeams(db);
+  const lapsedTeams = await selectLapsedTeams(now, db);
   let reopened = 0;
 
   for (const team of lapsedTeams) {
     try {
-      if (await reopenLapsedTeam(team, now, db)) reopened += 1;
+      if (!(await reopenLapsedTeam(team, now, db))) continue;
+      reopened += 1;
+      logger.info("team.reopen.team_opened", {
+        teamId: team.id,
+        competitionId: team.competitionId,
+      });
     } catch (error) {
       logger.warn("team.reopen.team_failed", {
         teamId: team.id,
