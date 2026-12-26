@@ -209,7 +209,7 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     memberRemoved: "Member removed.",
     stepDown: {
       title: "Step down as owner?",
-      body: "You become a staff member of this institution. Another owner can change your role or remove you after that.",
+      body: "You become a staff member of this institution. After that, owners and other staff members can change your role or remove you.",
       keepButton: "Go back",
       stepDownButton: "Step down as owner",
     },

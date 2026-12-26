@@ -448,7 +448,8 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     previousButton: "Back",
     nextButton: "Continue",
     saveButton: "Save",
-    participantsNotified: "Participants are notified of changes that affect them.",
+    participantsNotified:
+      "Participants are notified of most changes, such as a new schedule, location or description.",
     autosave: { idle: "", saving: "Saving…", saved: "Saved", failed: "Could not save" },
   },
 };

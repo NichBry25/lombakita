@@ -309,7 +309,10 @@ describe("the hosted AI Fill at work on an English page", () => {
   });
 
   it.each([
-    ["repost_reading_rate_limited", "This post has been read too many times. Try again later."],
+    [
+      "repost_reading_rate_limited",
+      "The automatic reading has been used too many times. Try again later.",
+    ],
     ["no_such_code", "Kalimat dari server."],
   ])("shows the refusal of a reading answered %s", async (code, sentence) => {
     stubFetch({ answers: { [`POST ${BASE}/reading`]: () => refusedWith(code) } });

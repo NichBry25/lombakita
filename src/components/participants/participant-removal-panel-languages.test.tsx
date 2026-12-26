@@ -84,7 +84,7 @@ describe("removing a participant in English", () => {
     expect(screen.getByRole("heading", { name: "Remove participant" })).toBeTruthy();
     expect(
       screen.getByText(
-        "The participant is told, with your reason, and cannot register again. You can undo the removal within 24 hours, as long as registration has not closed.",
+        "The participant is told, with your reason, and cannot register again. In most cases you can undo the removal within 24 hours, as long as registration has not closed.",
       ),
     ).toBeTruthy();
   });

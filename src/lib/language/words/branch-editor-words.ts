@@ -270,7 +270,8 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
     onlyBranchFreeLine:
       "This competition is free. The registration fee is set in the Details and participants section.",
     paymentWindowLabel: "Payment deadline",
-    paymentWindowHint: "A participant who has not paid by this deadline loses their registration.",
+    paymentWindowHint:
+      "A participant who has not paid and sent a proof of transfer by this deadline loses their registration.",
     paymentWindowUnit: (days) => (days === "1" ? "day" : "days"),
     loadingFeeName: "Loading the registration fee",
     feeStateOptions: repostFeeStateOptionsOf(OPTION_LABELS_EN),

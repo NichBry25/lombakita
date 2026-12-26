@@ -542,7 +542,9 @@ describe("the page of a published competition in English", () => {
     await openPublished(1);
 
     expect(screen.getByRole("navigation", { name: "Competition sections" })).toBeTruthy();
-    expect(subLine()).toBe("Participants are notified of changes that affect them.");
+    expect(subLine()).toBe(
+      "Participants are notified of most changes, such as a new schedule, location or description.",
+    );
     expect(screen.getByText("Published")).toBeTruthy();
     expect(button("Save")).toBeTruthy();
     expect(button("Back to Lomba Contoh 2026")).toBeTruthy();

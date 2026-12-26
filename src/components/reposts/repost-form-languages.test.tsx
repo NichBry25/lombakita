@@ -536,7 +536,7 @@ const REFUSALS: Array<[string, string, string]> = [
   [
     "repost_reading_rate_limited",
     "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
-    "This post has been read too many times. Try again later.",
+    "The automatic reading has been used too many times. Try again later.",
   ],
   [
     "repost_reading_nothing_to_read",
@@ -591,7 +591,7 @@ const WAITS: Array<[string, string, string, string]> = [
     "repost_reading_rate_limited",
     "7200",
     "Pembacaan postingan sudah terlalu sering. Coba lagi dalam 2 jam.",
-    "This post has been read too many times. Try again in 2 hours.",
+    "The automatic reading has been used too many times. Try again in 2 hours.",
   ],
 ];
 

@@ -179,8 +179,9 @@ export const PARTICIPANT_LIST_WORDS: WordsByLanguage<ParticipantListWords> = {
     allFilter: "All",
     missingDocumentsFilter: "Missing documents",
     unmetDocuments: {
-      heading: "Incomplete documents",
-      beforeStart: "Before the event starts, remove participants whose documents are not complete.",
+      heading: "Documents not yet accepted",
+      beforeStart:
+        "Check these documents, then remove participants who do not meet the requirements before the event starts.",
       afterStart: "The event has started. Participants can no longer be removed.",
     },
     teamMembers: {

@@ -254,11 +254,11 @@ describe("the settings in English", () => {
   it.each([
     [
       "rename",
-      "The new name differs from the name that was checked, so this institution loses its checkmark. Without the checkmark, new paid competitions cannot be published and participants of paid competitions that are running cannot pay.",
+      "The new name differs from the name that was checked, so this institution loses its checkmark. Without the checkmark, new paid competitions cannot be published and running competitions take no new paid registrations. Participants who already have a payment waiting can still pay.",
     ],
     [
       "website",
-      "Changing the website of a verified institution removes its checkmark until it passes a check again. Without the checkmark, new paid competitions cannot be published and participants of paid competitions that are running cannot pay.",
+      "Changing the website of a verified institution removes its checkmark until it passes a check again. Without the checkmark, new paid competitions cannot be published and running competitions take no new paid registrations. Participants who already have a payment waiting can still pay.",
     ],
   ])("asks before a %s removes the checkmark", async (kind, body) => {
     writeSettings = refused("institution_tick_removal_unconfirmed");

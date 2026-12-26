@@ -93,7 +93,7 @@ const TICK_REMOVAL_UNCONFIRMED_EN = "This change removes the checkmark. Approve 
 const TICK_REMOVAL_CONSEQUENCE_ID =
   "Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
 const TICK_REMOVAL_CONSEQUENCE_EN =
-  "Without the checkmark, new paid competitions cannot be published and participants of paid competitions that are running cannot pay.";
+  "Without the checkmark, new paid competitions cannot be published and running competitions take no new paid registrations. Participants who already have a payment waiting can still pay.";
 
 export const INSTITUTION_SETTINGS_WORDS: WordsByLanguage<InstitutionSettingsWords> = {
   id: {

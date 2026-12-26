@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -214,5 +214,26 @@ describe("a change of the language of the competition list", () => {
 
     expect(fetchMock.mock.calls.length).toBe(readsBefore);
     expect(screen.getByText("Judul poster")).toBeTruthy();
+  });
+
+  it("says in English why the waiting first read was refused", async () => {
+    let answerTheRead = () => {};
+    const theReadWaits = new Promise<void>((resolve) => {
+      answerTheRead = resolve;
+    });
+    const refusedRead = vi.fn(async () => {
+      await theReadWaits;
+      return jsonResponse(403, { error: { code: "forbidden", message: "x" } });
+    });
+    vi.stubGlobal("fetch", refusedRead);
+    const view = render(pageIn("id"));
+    await waitFor(() => expect(refusedRead).toHaveBeenCalled());
+
+    view.rerender(pageIn("en"));
+    answerTheRead();
+
+    expect(
+      await screen.findByText("You do not have access to the competitions of this institution."),
+    ).toBeTruthy();
   });
 });

@@ -95,7 +95,7 @@ describe("the payment window in English", () => {
       "Prices are set per fee period in the Details and participants section. Here you set the payment deadline.",
     );
     expect(document.body.textContent).toContain(
-      "A participant who has not paid by this deadline loses their registration.",
+      "A participant who has not paid and sent a proof of transfer by this deadline loses their registration.",
     );
     fireEvent.change(screen.getByLabelText(/^Payment deadline/), { target: { value: "1" } });
     expect(screen.getByText("day")).toBeTruthy();

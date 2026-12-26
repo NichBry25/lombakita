@@ -107,8 +107,8 @@ describe("asking many participants for a document in English", () => {
     const names = within(screen.getByRole("listbox"))
       .getAllByRole("option")
       .map((option) => option.textContent);
-    expect(names).toEqual(["All", "Incomplete documents"]);
-    fireEvent.click(screen.getByRole("option", { name: "Incomplete documents" }));
+    expect(names).toEqual(["All", "Documents not yet accepted"]);
+    fireEvent.click(screen.getByRole("option", { name: "Documents not yet accepted" }));
 
     expect(screen.getByText("No matching participants.")).toBeTruthy();
   });
@@ -119,7 +119,7 @@ describe("asking many participants for a document in English", () => {
     fireEvent.click(screen.getByRole("button", { name: "Select all participants (25)" }));
 
     expect(
-      screen.getByText("25 participants selected, including participants on other pages."),
+      screen.getByText("25 participants selected, including participants not shown on this page."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Clear selection" })).toBeTruthy();
     expect(

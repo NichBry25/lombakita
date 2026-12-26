@@ -36,7 +36,7 @@ type RepostRefusalWords = {
 };
 
 const READING_TOO_OFTEN_ID = "Pembacaan postingan sudah terlalu sering.";
-const READING_TOO_OFTEN_EN = "This post has been read too many times.";
+const READING_TOO_OFTEN_EN = "The automatic reading has been used too many times.";
 
 export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
   id: {

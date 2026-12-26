@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -330,7 +330,7 @@ describe("a published competition page in English", () => {
   it.each([
     [
       daysFromNow(-1),
-      "Registration has closed. The competition can no longer be unpublished. Use the available decision about the minimum number of participants.",
+      "Registration has closed. The competition can no longer be unpublished. If a decision about the minimum number of participants is still open, make that decision instead.",
     ],
     [
       daysFromNow(5),
@@ -877,22 +877,59 @@ describe("a change of the language of a paid draft page", () => {
     </LanguageProvider>
   );
 
-  it("does not read the competition again and keeps the ticked fee approval", async () => {
+  const pageWithTickedApprovalInIndonesian = async () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(pageIn("id"));
     const approval = await screen.findByRole("checkbox", {
       name: "Saya menyetujui rincian biaya layanan di atas.",
     });
     fireEvent.click(approval);
+    return view;
+  };
+
+  const approvalInEnglish = () =>
+    screen.getByRole("checkbox", {
+      name: "I approve the service fee details above.",
+    }) as HTMLInputElement;
+
+  it("does not read the competition again and keeps the ticked fee approval", async () => {
+    const view = await pageWithTickedApprovalInIndonesian();
     const readsBefore = readsOfTheCompetition();
 
     view.rerender(pageIn("en"));
     await act(() => wait(READ_DELAY_MS * 4));
 
     expect(readsOfTheCompetition()).toBe(readsBefore);
-    const approvalAfter = screen.getByRole("checkbox", {
-      name: "I approve the service fee details above.",
-    }) as HTMLInputElement;
-    expect(approvalAfter.checked).toBe(true);
+    expect(approvalInEnglish().checked).toBe(true);
+  });
+
+  it("keeps the ticked fee approval standing", async () => {
+    const view = await pageWithTickedApprovalInIndonesian();
+
+    view.rerender(pageIn("en"));
+    await act(() => wait(READ_DELAY_MS * 4));
+
+    expect(approvalInEnglish().checked).toBe(true);
+  });
+
+  it("says in English why the waiting first read was refused", async () => {
+    let answerTheRead = () => {};
+    const theReadWaits = new Promise<void>((resolve) => {
+      answerTheRead = resolve;
+    });
+    const refusedRead = vi.fn(async () => {
+      await theReadWaits;
+      return refusal("forbidden");
+    });
+    vi.stubGlobal("fetch", refusedRead);
+    const view = render(pageIn("id"));
+    await waitFor(() => expect(refusedRead).toHaveBeenCalled());
+
+    view.rerender(pageIn("en"));
+    answerTheRead();
+
+    expect(
+      await screen.findByText("You do not have access to the competitions of this institution."),
+    ).toBeTruthy();
   });
 });

@@ -262,7 +262,7 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
       selectedAcrossPages: (selectedCount) =>
         selectedCount === 1
           ? "1 participant selected, not shown on this page."
-          : `${selectedCount} participants selected, including participants on other pages.`,
+          : `${selectedCount} participants selected, including participants not shown on this page.`,
       firstSelected: (selectedCount, targetCount) =>
         selectedCount === 1
           ? `The first participant of ${targetCount} is selected. Send this batch, then repeat for the rest.`
@@ -273,7 +273,7 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
       searchButton: "Search",
       documentsFilterName: "Documents",
       allFilter: "All",
-      unmetFilter: "Incomplete documents",
+      unmetFilter: "Documents not yet accepted",
       noMatch: "No matching participants.",
       pagingName: "Pages of participants to request documents from",
       teamScopeLabel: "For team participants, requested from",

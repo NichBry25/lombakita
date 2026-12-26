@@ -393,7 +393,7 @@ describe("the participant list on an English page", () => {
   it.each([
     [
       new Date(Date.now() + 7 * DAY_MS),
-      "Before the event starts, remove participants whose documents are not complete.",
+      "Check these documents, then remove participants who do not meet the requirements before the event starts.",
     ],
     [
       new Date(Date.now() - DAY_MS),
@@ -421,7 +421,7 @@ describe("the participant list on an English page", () => {
 
     await showPage();
 
-    const section = screen.getByRole("region", { name: "Incomplete documents" });
+    const section = screen.getByRole("region", { name: "Documents not yet accepted" });
     expect(within(section).getByText(sentence)).toBeTruthy();
     expect(within(section).getByText("Kartu pelajar")).toBeTruthy();
     expect(within(section).getByText("Rejected")).toBeTruthy();
