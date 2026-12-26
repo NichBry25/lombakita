@@ -707,15 +707,20 @@ describe("the messages of the page in English", () => {
   });
 
   it.each([
-    ["en", "Save", "Topics could not be saved. Ditolak."],
-    ["id", "Simpan", "Topik belum tersimpan. Ditolak."],
-  ] as const)("names in %s the part that was not saved", async (language, save, sentence) => {
-    await open({ language, part: <RefusedPart /> });
+    ["en", "Save your changes before you publish", "Save", "Topics could not be saved. Ditolak."],
+    ["id", "Simpan perubahan sebelum menerbitkan", "Simpan", "Topik belum tersimpan. Ditolak."],
+  ] as const)(
+    "names in %s the part that was not saved",
+    async (language, unsaved, save, sentence) => {
+      await open({ language, part: <RefusedPart /> });
+      // The part reports itself after the page shows, and Save reaches it only from then on.
+      await screen.findByText(unsaved);
 
-    press(save);
+      press(save);
 
-    expect(await screen.findByText(sentence)).toBeTruthy();
-  });
+      expect(await screen.findByText(sentence)).toBeTruthy();
+    },
+  );
 
   it("says that the branches could not be loaded", async () => {
     await open({ step: 3 }, { cabang: null });
