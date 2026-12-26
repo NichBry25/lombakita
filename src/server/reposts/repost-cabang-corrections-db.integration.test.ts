@@ -499,8 +499,8 @@ const publishedRequest = async (tx: Database, fields: Body): Promise<ContactRequ
 
 const refusalOf = ({ status, body }: Reply) => ({
   status,
-  message: body.error.message,
-  fields: body.error.details.fields,
+  message: body.error?.message,
+  fields: body.error?.details.fields,
 });
 
 const listedCabang = async (requestId: string): Promise<QueueCabang[]> => {
