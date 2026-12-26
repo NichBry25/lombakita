@@ -18,6 +18,8 @@ import {
 } from "@/server/db/schema";
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
+import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
+import { carriesOwnValues } from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { RepostError, invalidRepostValue } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
@@ -234,6 +236,41 @@ const assertSourceFieldsNotChangedUnderClaim = async (
 const sameJson = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
+// The values of a cabang that staff alone may change once they removed the poster's own contact,
+// each with the name a refusal gives it.
+const CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL = [
+  { value: "description", lockedName: "categoryDescriptions" },
+  { value: "prizes", lockedName: "categoryPrizes" },
+  { value: "guidebookUrl", lockedName: "categoryGuidebookUrls" },
+  { value: "guidebookFileId", lockedName: "categoryGuidebookFiles" },
+] as const;
+
+// The row the save would leave, as far as the values of the cabang are read from it.
+const rowLeftBySave = (repost: RepostRow, input: RepostInput): RepostRow => {
+  const sendsValuesOnCabang = input.categories?.some(carriesOwnValues) ?? false;
+  if (sendsValuesOnCabang) return { ...repost, cabangFieldsMovedAt: new Date() };
+  return { ...repost, ...buildRepostPatch(repost, input) } as RepostRow;
+};
+
+const findCabangValuesChangedBySave = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  changedFields: readonly string[],
+): Promise<string[]> => {
+  const stored = await loadRepostCategories(tx, repost.id);
+  const before = viewRepostCabang(repost, stored);
+  const after = viewRepostCabang(rowLeftBySave(repost, input), input.categories ?? stored);
+  const changed = CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL.filter(({ value }) => {
+    const valuesBefore = before.map((cabang) => cabang[value] ?? null);
+    const valuesAfter = after.map((cabang) => cabang[value] ?? null);
+    // The row's own guidebook link shows again when an old version of the site saves the repost.
+    const writesRowLink = value === "guidebookUrl" && changedFields.includes("guidebookUrl");
+    return !sameJson(valuesBefore, valuesAfter) || writesRowLink;
+  });
+  return changed.map(({ lockedName }) => lockedName);
+};
+
 // The fields of a save that differ from what is stored among those staff alone may change once they
 // removed the poster's own contact. A save that sends back the stored values changes none.
 const findFieldsChangedAgainstContactRemoval = async (
@@ -248,13 +285,8 @@ const findFieldsChangedAgainstContactRemoval = async (
     const storedContacts = await loadRepostContacts(tx, repost.id);
     if (!sameJson(storedContacts, input.contacts)) changed.push("contacts");
   }
-  if (input.categories !== undefined) {
-    const storedCategories = await loadRepostCategories(tx, repost.id);
-    const storedDescriptions = storedCategories.map((category) => category.description);
-    const sentDescriptions = input.categories.map((category) => category.description);
-    if (!sameJson(storedDescriptions, sentDescriptions)) changed.push("categoryDescriptions");
-  }
-  return changed;
+  const changedCabangValues = await findCabangValuesChangedBySave(tx, repost, input, changedFields);
+  return [...changed, ...changedCabangValues];
 };
 
 const assertSaveKeepsWhatStaffRemoved = async (

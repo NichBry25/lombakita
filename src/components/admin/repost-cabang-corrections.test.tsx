@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+
+// The correction fields the staff dialogs share, rendered through a small form of their own.
+
+import { useState, type FormEvent } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cabangCorrectionBodyOf,
+  CabangCorrectionFields,
+  type CabangCorrectionBody,
+  type CabangCorrectionContent,
+} from "./repost-cabang-corrections";
+
+const FILE_OPEN_PATH = "/api/v1/competitions/comp_one/guidebook/file_1";
+const EMPTY_TITLE_MESSAGE = "Isi nama hadiah.";
+const EMPTY_DESCRIPTION_MESSAGE = "Isi keterangan hadiah.";
+const CONTACT_MESSAGE = "Baris hadiah tidak boleh berisi tautan atau nomor telepon.";
+
+const ESSAY: CabangCorrectionContent = {
+  id: "category_1",
+  title: "Cabang Esai",
+  description: "Deskripsi esai.",
+  registrationUrl: "https://lomba.test/esai",
+  guidebookUrl: null,
+  guidebookFile: {
+    id: "file_1",
+    fileName: "panduan-esai.pdf",
+    uploadedAt: "2027-01-02T03:00:00.000Z",
+    openPath: FILE_OPEN_PATH,
+  },
+  prizes: [
+    { title: "Juara 1", description: "Piala emas" },
+    { title: "Juara 2", description: "Piala perak" },
+    { title: "Juara 3", description: "Piala perunggu" },
+  ],
+};
+
+const POSTER: CabangCorrectionContent = {
+  id: "category_2",
+  title: "",
+  description: null,
+  registrationUrl: null,
+  guidebookUrl: "https://lomba.test/panduan",
+  guidebookFile: null,
+  prizes: [],
+};
+
+type FormProps = {
+  categories: CabangCorrectionContent[];
+  withRegistrationUrl?: boolean;
+};
+
+function CorrectionForm({ categories, withRegistrationUrl = false }: FormProps) {
+  const [edited, setEdited] = useState<Record<string, CabangCorrectionBody>>({});
+  const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setHasTriedToSubmit(true);
+  };
+  return (
+    <form noValidate onSubmit={submit}>
+      <CabangCorrectionFields
+        categories={categories}
+        edited={edited}
+        onChange={setEdited}
+        withRegistrationUrl={withRegistrationUrl}
+        showsErrors={hasTriedToSubmit}
+        idPrefix="test"
+      />
+      <button type="submit">Kirim</button>
+    </form>
+  );
+}
+
+const fieldOf = (label: string): HTMLInputElement => screen.getByLabelText(label);
+const clickButton = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const typeInto = (label: string, value: string) =>
+  fireEvent.change(fieldOf(label), { target: { value } });
+
+afterEach(cleanup);
+
+describe("the correction fields of a cabang", () => {
+  it("names each field after its cabang when there are two and alone when there is one", () => {
+    render(<CorrectionForm categories={[ESSAY, POSTER]} withRegistrationUrl />);
+
+    for (const label of [
+      "Tautan pendaftaran: Cabang Esai",
+      "Tautan buku panduan: Cabang Esai",
+      "Hapus berkas buku panduan: Cabang Esai",
+      "Nama hadiah 1: Cabang Esai",
+      "Hadiah 1: Cabang Esai",
+      "Deskripsi cabang: Cabang Esai",
+      "Tautan pendaftaran: Cabang 2",
+      "Tautan buku panduan: Cabang 2",
+      "Deskripsi cabang: Cabang 2",
+    ]) {
+      expect(fieldOf(label), label).toBeTruthy();
+    }
+    expect(screen.getByRole("button", { name: "Hapus hadiah 1: Cabang Esai" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Lihat berkas buku panduan: Cabang Esai" }),
+    ).toBeTruthy();
+    cleanup();
+
+    render(<CorrectionForm categories={[ESSAY]} />);
+
+    for (const label of [
+      "Tautan buku panduan",
+      "Hapus berkas buku panduan",
+      "Nama hadiah 1",
+      "Hadiah 1",
+      "Deskripsi singkat",
+    ]) {
+      expect(fieldOf(label), label).toBeTruthy();
+    }
+    expect(screen.getByRole("button", { name: "Hapus hadiah 1" })).toBeTruthy();
+    expect(screen.queryByLabelText(/Tautan pendaftaran/)).toBeNull();
+    expect(screen.queryByLabelText(/Cabang/)).toBeNull();
+  });
+
+  it("gives only what staff changed", () => {
+    const categories = [ESSAY, POSTER];
+
+    expect(cabangCorrectionBodyOf(categories, {})).toEqual({});
+    expect(
+      cabangCorrectionBodyOf(categories, {
+        category_1: { description: ESSAY.description!, prizes: [...ESSAY.prizes] },
+        category_2: { description: "", guidebookUrl: POSTER.guidebookUrl! },
+      }),
+    ).toEqual({});
+    expect(
+      cabangCorrectionBodyOf(categories, { category_2: { description: "Deskripsi baru." } }),
+    ).toEqual({ category_2: { description: "Deskripsi baru." } });
+    expect(
+      cabangCorrectionBodyOf(categories, { category_1: { removeGuidebookFile: true } }),
+    ).toEqual({ category_1: { removeGuidebookFile: true } });
+    expect(
+      cabangCorrectionBodyOf(categories, {
+        category_1: { prizes: ESSAY.prizes.slice(1) },
+        category_2: { guidebookUrl: "" },
+      }),
+    ).toEqual({
+      category_1: { prizes: ESSAY.prizes.slice(1) },
+      category_2: { guidebookUrl: "" },
+    });
+  });
+
+  it("removing a row numbers the rest again and moves focus", async () => {
+    render(<CorrectionForm categories={[ESSAY]} />);
+
+    clickButton("Hapus hadiah 1");
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hapus hadiah 1" })),
+    );
+    expect(fieldOf("Nama hadiah 1").value).toBe("Juara 2");
+    expect(fieldOf("Nama hadiah 2").value).toBe("Juara 3");
+    expect(screen.queryByLabelText("Nama hadiah 3")).toBeNull();
+
+    clickButton("Hapus hadiah 1");
+    clickButton("Hapus hadiah 1");
+
+    await waitFor(() => expect(document.activeElement).toBe(fieldOf("Deskripsi singkat")));
+    expect(screen.queryByLabelText("Nama hadiah 1")).toBeNull();
+  });
+
+  it("shows the error of a changed row and none for an untouched one", () => {
+    const storedWithContact: CabangCorrectionContent = {
+      ...ESSAY,
+      prizes: [{ title: "Juara 1", description: "Hubungi 0812-3456-7890" }, ...ESSAY.prizes],
+    };
+    render(<CorrectionForm categories={[storedWithContact]} />);
+    typeInto("Nama hadiah 2", "");
+    typeInto("Hadiah 3", "");
+    typeInto("Hadiah 4", "Daftar di https://lomba.test");
+
+    expect(screen.queryByText(EMPTY_TITLE_MESSAGE)).toBeNull();
+    clickButton("Kirim");
+
+    expect(screen.getByText(EMPTY_TITLE_MESSAGE)).toBeTruthy();
+    expect(screen.getByText(EMPTY_DESCRIPTION_MESSAGE)).toBeTruthy();
+    expect(screen.getAllByText(CONTACT_MESSAGE)).toHaveLength(1);
+    expect(fieldOf("Nama hadiah 2").getAttribute("aria-invalid")).toBe("true");
+    expect(fieldOf("Hadiah 1").getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("opens the file only while the repost shows it", () => {
+    render(<CorrectionForm categories={[ESSAY]} />);
+
+    const link = screen.getByRole("link", { name: "Lihat berkas buku panduan" });
+    expect(link.getAttribute("href")).toBe(FILE_OPEN_PATH);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.textContent).toBe("Lihat");
+    cleanup();
+
+    const hidden = { ...ESSAY, guidebookFile: { ...ESSAY.guidebookFile!, openPath: null } };
+    render(<CorrectionForm categories={[hidden]} />);
+
+    expect(screen.queryByRole("link")).toBeNull();
+    const fileLine = screen.getByText(/panduan-esai\.pdf/);
+    expect(fileLine.textContent).toContain("Diunggah");
+    expect(fileLine.querySelector("time")?.getAttribute("datetime")).toBe(
+      "2027-01-02T03:00:00.000Z",
+    );
+  });
+
+  it("stops a description at 2000 characters", () => {
+    render(<CorrectionForm categories={[ESSAY]} />);
+
+    expect(fieldOf("Deskripsi singkat").getAttribute("maxlength")).toBe("2000");
+  });
+});

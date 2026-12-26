@@ -10,7 +10,7 @@
 // place says so.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, eq, inArray, ne, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +25,7 @@ const routeState = vi.hoisted(() => ({
   actorUserId: null as string | null,
   actorRole: "candidate" as string,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  deletedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
 }));
 
@@ -49,7 +50,9 @@ vi.mock("@/server/storage/r2.client", () => ({
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
-  deleteObject: async () => undefined,
+  deleteObject: async (fileKey: string) => {
+    routeState.deletedKeys.push(fileKey);
+  },
 }));
 
 vi.mock("@/server/db/client", async (importOriginal) => {
@@ -121,6 +124,7 @@ const INSTAGRAM_HANDLE = "himpunanuji";
 const CONTACT_NAME = "Panitia Uji Staf";
 const STAFF_NOTE = "Diperiksa staf lewat surel penyelenggara.";
 const NEW_REGISTRATION_URL = "https://lomba.example/daftar-koreksi";
+const LOMBA_DESCRIPTION = "Deskripsi lomba uji klaim.";
 const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
 const REQUEST_REASON = "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.";
 const REQUESTER_IP = "198.51.100.9";
@@ -154,6 +158,7 @@ beforeEach(() => {
   routeState.actorUserId = null;
   routeState.actorRole = "candidate";
   routeState.storedObjects.clear();
+  routeState.deletedKeys.length = 0;
   routeState.windowCounts.clear();
 });
 
@@ -502,11 +507,47 @@ const createPublished = async (lane: Lane, fields: Body = lombaFields()): Promis
 };
 
 // A published staff repost. The session is left on the staff member who posted it.
-const createStaffRepost = async (tx: Database): Promise<string> => {
+const createStaffRepost = async (tx: Database, fields: Body = lombaFields()): Promise<string> => {
   const poster = await seedStaff(tx, "penulis");
   actAs(poster, "platform_ops");
-  return createPublished(staffLane);
+  return createPublished(staffLane, fields);
 };
+
+const categoryRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+const cabangIdAt = async (tx: Database, competitionId: string, position: number) => {
+  const cabang = (await categoryRowsOf(tx, competitionId))[position];
+  if (!cabang) throw new Error("No cabang row");
+  return cabang.id;
+};
+
+const oneCabang = (title: string, overrides: Body = {}): Body => ({
+  title,
+  registrationEnd: { date: futureDate(10), time: null },
+  audience: ["sma_smk"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["olympiad"],
+  ...overrides,
+});
+
+// A repost saved with its values on the cabang, so the row holds no sign-up link of its own.
+const movedListingFields = (): Body =>
+  lombaFields({
+    registrationUrl: undefined,
+    location: undefined,
+    categories: [
+      oneCabang("Cabang Olimpiade", {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        guidebookFileId: null,
+      }),
+    ],
+  });
 
 // A published manual repost. The session is left on the poster.
 const createManualRepost = async (
@@ -561,8 +602,11 @@ type Dispute = {
 };
 
 // The first claim passes at once and moves the repost. The second is stored disputed.
-const buildMovedThenDisputed = async (tx: Database): Promise<Dispute> => {
-  const competitionId = await createStaffRepost(tx);
+const buildMovedThenDisputed = async (
+  tx: Database,
+  fields: Body = lombaFields(),
+): Promise<Dispute> => {
+  const competitionId = await createStaffRepost(tx, fields);
   const first = await seedClaimant(tx, "pertama");
   actAs(first.user);
   const moved = await fileClaim(
@@ -872,10 +916,11 @@ describeDb("the decision of a dispute (real database)", () => {
       actAs(staff, "platform_ops");
       vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
       const overturned = await decideClaim(dispute.secondClaimId, {
         action: "overturn",
         note: STAFF_NOTE,
-        corrections: { registrationUrl: NEW_REGISTRATION_URL },
+        corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
       });
 
       expect(overturned.status).toBe(200);
@@ -914,6 +959,124 @@ describeDb("the decision of a dispute (real database)", () => {
       );
       expect(audit).toHaveLength(1);
       expect(audit[0]?.targetInstitutionId).toBe(dispute.second.workspaceId);
+    });
+  });
+
+  it("an overturn corrects the sign-up link of one cabang and leaves an old listing with no correction unmoved", async () => {
+    await inRollback(async (tx) => {
+      const fields = lombaFields({
+        description: LOMBA_DESCRIPTION,
+        categories: [oneCabang("Cabang Olimpiade"), oneCabang("Cabang Debat")],
+      });
+      const corrected = await buildMovedThenDisputed(tx, fields);
+      const storedUrl = (await rowOf(tx, corrected.competitionId)).registrationUrl;
+      const secondCabangId = await cabangIdAt(tx, corrected.competitionId, 1);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturned = await decideClaim(corrected.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: {
+          categories: { [secondCabangId]: { registrationUrl: NEW_REGISTRATION_URL } },
+        },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect((await rowOf(tx, corrected.competitionId)).cabangFieldsMovedAt).not.toBeNull();
+      const cabang = await categoryRowsOf(tx, corrected.competitionId);
+      expect(cabang.map((row) => row.registrationUrl)).toEqual([storedUrl, NEW_REGISTRATION_URL]);
+
+      const untouched = await buildMovedThenDisputed(tx, {
+        ...fields,
+        originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      });
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturnedWithNone = await decideClaim(untouched.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: {},
+      });
+
+      expect(overturnedWithNone.status).toBe(200);
+      const row = await rowOf(tx, untouched.competitionId);
+      expect(row.cabangFieldsMovedAt).toBeNull();
+      expect(row.description).toBe(LOMBA_DESCRIPTION);
+    });
+  });
+
+  it("an overturn that takes the repost down may leave a cabang with no link", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const first = await seedClaimant(tx, "pertama");
+      actAs(first.user);
+      const moved = await fileClaim(
+        competitionId,
+        moveClaimBody("organization_email", first.workspaceId),
+      );
+      expect(moved.body.outcome).toBe("moved");
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
+      expect(disputed.body.outcome).toBe("disputed");
+      actAs(await seedStaff(tx), "platform_ops");
+      const cabangId = await cabangIdAt(tx, competitionId, 0);
+
+      const overturned = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: "" } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.map((row) => row.registrationUrl)).toEqual([null]);
+    });
+  });
+
+  it("an overturn that moves a live repost refuses the same correction", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      actAs(await seedStaff(tx), "platform_ops");
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: "" } } },
+      });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_cabang_link_required");
+      expect((await claimRowOf(tx, dispute.firstClaimId)).status).toBe("approved");
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+    });
+  });
+
+  it("an overturn deletes the guidebook file it corrects", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx, movedListingFields());
+      expect((await rowOf(tx, dispute.competitionId)).cabangFieldsMovedAt).not.toBeNull();
+      await plantNamedGuidebookFile(tx, dispute.competitionId);
+      actAs(await seedStaff(tx), "platform_ops");
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
+
+      const overturned = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { removeGuidebookFile: true } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect(await guidebookHoldingsOf(tx, dispute.competitionId)).toEqual({
+        fileIds: [],
+        namedIds: [null],
+      });
+      expect(routeState.deletedKeys).toContain(
+        `repost-guidebooks/${dispute.competitionId}/panduan.pdf`,
+      );
     });
   });
 
@@ -1605,6 +1768,7 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         "overturnedClaimId",
         "previousInstitutionId",
         "documentIndex",
+        "cabangFields",
       ]);
       const staff = await seedStaff(tx);
 
@@ -1643,12 +1807,13 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         (await decideClaim(secondFiled.body.claimId, { action: "keep", note: STAFF_NOTE })).status,
       ).toBe(200);
       expect((await readDocument(firstFiled.body.claimId, "0")).status).toBe(200);
+      const cabangId = await cabangIdAt(tx, competitionId, 0);
       expect(
         (
           await decideClaim(thirdFiled.body.claimId, {
             action: "overturn",
             note: STAFF_NOTE,
-            corrections: { registrationUrl: NEW_REGISTRATION_URL },
+            corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
           })
         ).status,
       ).toBe(200);

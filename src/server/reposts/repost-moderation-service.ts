@@ -3,15 +3,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-moderation-service");
 
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
-import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { getDb, type Database } from "@/server/db/client";
 import {
-  competitionCategories,
   competitionReports,
   competitionImages,
   competitions,
   institutions,
   competitionContacts,
+  repostGuidebookFiles,
   repostTakedownRequests,
 } from "@/server/db/schema";
 import {
@@ -23,7 +22,14 @@ import {
   resolvePlatformOpsActor,
   type ResolvedPlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
-import { isTakenDownByClaim } from "@/server/reposts/repost-claim-approval";
+import {
+  loadViewedRepostCabang,
+  parseCabangCorrections,
+  storeCabangCorrections,
+  type CabangCorrections,
+} from "@/server/reposts/repost-cabang-corrections";
+import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
+import { isTakenDownByClaim, readRepostRow } from "@/server/reposts/repost-claim-approval";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
@@ -79,17 +85,33 @@ export type TakedownDecision =
       // Staff's pick among the contacts of the repost, used only when the request's own contact is gone.
       contactId: string | null;
       removeImageIds: string[];
-      description: string | null;
-      categoryDescriptions: Record<string, string | null>;
+      categories: CabangCorrections;
     }
   | { action: "dismiss"; note: string | null };
 
 export type TakedownQueueContact = { id: string; name: string; roleLabel: string | null };
 
+export type TakedownQueueGuidebookFile = {
+  id: string;
+  fileName: string;
+  uploadedAt: Date;
+  // Null while the public file address would answer that the file does not exist.
+  openPath: string | null;
+};
+
+export type TakedownQueueCabang = {
+  id: string;
+  title: string;
+  description: string | null;
+  registrationUrl: string | null;
+  guidebookUrl: string | null;
+  guidebookFile: TakedownQueueGuidebookFile | null;
+  prizes: RepostPrizeRow[];
+};
+
 export type TakedownQueueRepostContent = {
   images: CompetitionImageView[];
-  description: string;
-  categories: { id: string; title: string; description: string | null }[];
+  categories: TakedownQueueCabang[];
 };
 
 export type TakedownQueueRequest = {
@@ -169,42 +191,6 @@ export const readImageIds = (body: Body): string[] => {
   return removeImageIds;
 };
 
-const assertDescriptionFits = (text: string, field: string): void => {
-  if (text.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    throw invalidRepostValue(
-      field,
-      `Deskripsi maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
-    );
-  }
-};
-
-export const readLombaDescription = (body: Body): string | null => {
-  const { description } = body;
-  if (description === undefined || description === null) return null;
-  if (typeof description !== "string") {
-    throw invalidRepostValue("description", "Deskripsi harus berupa teks.");
-  }
-  assertDescriptionFits(description, "description");
-  return description;
-};
-
-export const readCategoryDescriptions = (body: Body): Record<string, string | null> => {
-  const { categoryDescriptions } = body;
-  if (categoryDescriptions === undefined) return {};
-  if (!isBody(categoryDescriptions)) {
-    throw invalidRepostValue("categoryDescriptions", "Deskripsi tidak valid.");
-  }
-  const descriptions: Record<string, string | null> = {};
-  for (const [categoryId, text] of Object.entries(categoryDescriptions)) {
-    if (text !== null && typeof text !== "string") {
-      throw invalidRepostValue("categoryDescriptions", "Deskripsi harus berupa teks.");
-    }
-    if (text !== null) assertDescriptionFits(text, "categoryDescriptions");
-    descriptions[categoryId] = text === null || text.trim() === "" ? null : text;
-  }
-  return descriptions;
-};
-
 const parseTakedownDecision = (input: unknown): TakedownDecision => {
   if (!isBody(input)) throw invalidRepostValue("body", "Isi permintaan tidak valid.");
   if (input.action === "take_down") {
@@ -220,8 +206,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
       note: readOptionalNote(input),
       contactId: readChosenContactId(input),
       removeImageIds: readImageIds(input),
-      description: readLombaDescription(input),
-      categoryDescriptions: readCategoryDescriptions(input),
+      categories: parseCabangCorrections(input, { withRegistrationUrl: false }),
     };
   }
   if (input.action === "dismiss") return { action: "dismiss", note: readOptionalNote(input) };
@@ -388,35 +373,16 @@ export const removeImagesAndCloseGap = async (
   };
 };
 
-export const writeDescriptions = async (
+// Once the values stand on the cabang, the general description and the guidebook link of the row are
+// kept nowhere, so nothing staff removed can be read from them again.
+const clearGeneralValuesOfRow = async (
   { tx, repost }: ModerationContext,
-  edit: Pick<
-    Extract<TakedownDecision, { action: "remove_contact" }>,
-    "description" | "categoryDescriptions"
-  >,
   now: Date,
 ): Promise<void> => {
-  if (edit.description !== null) {
-    await tx
-      .update(competitions)
-      .set({ description: edit.description, updatedAt: now })
-      .where(eq(competitions.id, repost.id));
-  }
-  for (const [categoryId, description] of Object.entries(edit.categoryDescriptions)) {
-    const updated = await tx
-      .update(competitionCategories)
-      .set({ description, updatedAt: now })
-      .where(
-        and(
-          eq(competitionCategories.id, categoryId),
-          eq(competitionCategories.competitionId, repost.id),
-        ),
-      )
-      .returning({ id: competitionCategories.id });
-    if (updated.length === 0) {
-      throw invalidRepostValue("categoryDescriptions", "Deskripsi tidak ditemukan di lomba ini.");
-    }
-  }
+  await tx
+    .update(competitions)
+    .set({ description: "", guidebookUrl: null, updatedAt: now })
+    .where(eq(competitions.id, repost.id));
 };
 
 type DecisionOutcome = {
@@ -528,17 +494,26 @@ const decideRemoveContact = async (
   }
   const contactId = await deleteNamedContact(context, request, decision.contactId);
   const images = await removeImagesAndCloseGap(context, decision.removeImageIds);
-  await writeDescriptions(context, decision, now);
+  // Runs with no corrections too, because this call is what moves an old listing onto its cabang.
+  const corrected = await storeCabangCorrections(context.tx, context.repost, decision.categories);
+  // After the save, which writes the first cabang's guidebook link into the row.
+  await clearGeneralValuesOfRow(context, now);
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
     reason: decision.note ?? undefined,
-    metadata: { requestId, contactId, imageIds: images.removedIds, decision: "remove_contact" },
+    metadata: {
+      requestId,
+      contactId,
+      imageIds: images.removedIds,
+      decision: "remove_contact",
+      cabangFields: corrected.cabangFields,
+    },
   });
   const isLive = context.repost.takenDownAt === null;
   return {
     status: "done",
     searchSync: isLive ? "upsert" : null,
     removedImageKeys: images.removedKeys,
-    removedGuidebookFiles: [],
+    removedGuidebookFiles: corrected.removedGuidebookFiles,
     posterToTell: null,
   };
 };
@@ -750,7 +725,6 @@ type OpenRequestRow = {
   id: string;
   competitionId: string;
   title: string;
-  lombaDescription: string;
   institutionSlug: string;
   competitionSlug: string;
   channel: RepostRow["channel"];
@@ -769,7 +743,6 @@ const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
       id: repostTakedownRequests.id,
       competitionId: competitions.id,
       title: competitions.title,
-      lombaDescription: competitions.description,
       institutionSlug: institutions.slug,
       competitionSlug: competitions.slug,
       channel: competitions.channel,
@@ -788,21 +761,47 @@ const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
     .where(eq(repostTakedownRequests.status, "open"))
     .orderBy(asc(repostTakedownRequests.createdAt), asc(repostTakedownRequests.id));
 
+// The storage key stays on the server: staff open a file through its public address.
+const loadGuidebookFiles = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+): Promise<Map<string, TakedownQueueGuidebookFile>> => {
+  const rows = await tx
+    .select({
+      id: repostGuidebookFiles.id,
+      fileName: repostGuidebookFiles.fileName,
+      uploadedAt: repostGuidebookFiles.uploadedAt,
+    })
+    .from(repostGuidebookFiles)
+    .where(eq(repostGuidebookFiles.competitionId, repost.id));
+  const isOpenable = repost.status === "published" && repost.takenDownAt === null;
+  return new Map(
+    rows.map((file) => {
+      const openPath = isOpenable ? `/api/v1/competitions/${repost.id}/guidebook/${file.id}` : null;
+      return [file.id, { ...file, openPath }];
+    }),
+  );
+};
+
+/** What staff may correct on a repost: its images and what each cabang holds. */
 export const loadRepostContent = async (
   tx: TransactionClient,
-  row: Pick<OpenRequestRow, "competitionId" | "lombaDescription">,
+  competitionId: string,
 ): Promise<TakedownQueueRepostContent> => {
-  const categories = await tx
-    .select({
-      id: competitionCategories.id,
-      title: competitionCategories.title,
-      description: competitionCategories.description,
-    })
-    .from(competitionCategories)
-    .where(eq(competitionCategories.competitionId, row.competitionId))
-    .orderBy(asc(competitionCategories.position));
-  const images = await listCompetitionImages(row.competitionId, tx);
-  return { images, description: row.lombaDescription, categories };
+  const repost = await readRepostRow(tx, competitionId);
+  const { categoryIds, cabang } = await loadViewedRepostCabang(tx, repost);
+  const filesById = await loadGuidebookFiles(tx, repost);
+  const categories = cabang.map((values, position) => ({
+    id: categoryIds[position]!,
+    title: values.title,
+    description: values.description,
+    registrationUrl: values.registrationUrl ?? null,
+    guidebookUrl: values.guidebookUrl ?? null,
+    guidebookFile: filesById.get(values.guidebookFileId ?? "") ?? null,
+    prizes: values.prizes ?? [],
+  }));
+  const images = await listCompetitionImages(competitionId, tx);
+  return { images, categories };
 };
 
 const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {
@@ -845,7 +844,7 @@ const toQueueRequest = async (
     createdAt: row.createdAt,
     contact: contactOf(row),
     contactChoices: await loadContactChoices(tx, row),
-    repostContent: isContactRequest ? await loadRepostContent(tx, row) : null,
+    repostContent: isContactRequest ? await loadRepostContent(tx, row.competitionId) : null,
   };
 };
 

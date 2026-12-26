@@ -9,6 +9,7 @@ export type RepostErrorCode =
   | "repost_registration_closed"
   | "repost_link_exists"
   | "repost_link_removed"
+  | "repost_cabang_link_required"
   | "repost_not_draft"
   | "repost_not_published"
   | "repost_already_taken_down"

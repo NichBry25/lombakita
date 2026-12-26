@@ -34,8 +34,17 @@ import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
+import {
+  parseCabangCorrections,
+  storeCabangCorrections,
+  type CabangCorrections,
+} from "@/server/reposts/repost-cabang-corrections";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
-import { parseRepostInput, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  deleteGuidebookObjectsAfterCommit,
+  type StoredGuidebookObject,
+} from "@/server/reposts/repost-guidebook-store";
 import {
   deleteObjectAfterCommit,
   storageUnavailableError,
@@ -45,13 +54,10 @@ import {
   isRestorable,
   loadRepostContent,
   operatorIsPosterError,
-  readCategoryDescriptions,
   readImageIds,
-  readLombaDescription,
   readOptionalNote,
   readRequiredNote,
   removeImagesAndCloseGap,
-  writeDescriptions,
   type ModerationContext,
   type TakedownQueueRepostContent,
 } from "@/server/reposts/repost-moderation-service";
@@ -73,7 +79,6 @@ import {
   isSlugCollision,
   searchSyncOf,
   type SearchSync,
-  writeRepostInput,
 } from "@/server/reposts/repost-write-steps";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
 import { QUEUE_PAGE_SIZE, sliceToQueuePage } from "@/lib/pagination/queue-page";
@@ -109,10 +114,7 @@ export type ClaimDecisionOutcome = ClaimApprovalOutcome | "refused" | "overturne
 export type FinishedDecision = { outcome: ClaimDecisionOutcome; searchSync: SearchSync | null };
 
 export type OverturnCorrections = {
-  // Either empty or { registrationUrl }, parsed and link-checked as the staff save of a repost does.
-  registrationInput: RepostInput;
-  description: string | null;
-  categoryDescriptions: Record<string, string | null>;
+  categories: CabangCorrections;
   removeImageIds: string[];
 };
 
@@ -122,9 +124,7 @@ export type ClaimStaffDecision =
   | { action: "keep"; note: string | null }
   | { action: "overturn"; note: string; corrections: OverturnCorrections };
 
-export type ClaimQueueOverturnContent = TakedownQueueRepostContent & {
-  registrationUrl: string | null;
-};
+export type ClaimQueueOverturnContent = TakedownQueueRepostContent;
 
 export type ClaimQueueItem = {
   id: string;
@@ -170,6 +170,7 @@ type DecisionResult = {
   outcome: ClaimDecisionOutcome;
   searchSync: SearchSyncAction | null;
   removedImageKeys: string[];
+  removedGuidebookFiles: StoredGuidebookObject[];
   // Built inside the transaction from what it read, and run after the commit.
   tellAfterCommit: () => Promise<void>;
 };
@@ -177,21 +178,15 @@ type DecisionResult = {
 // ── Reading a decision ───────────────────────────────────────────────────────────────────────
 
 const NO_CORRECTIONS: OverturnCorrections = {
-  registrationInput: {},
-  description: null,
-  categoryDescriptions: {},
+  categories: {},
   removeImageIds: [],
 };
 
 const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
   if (input === undefined || input === null) return NO_CORRECTIONS;
   if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
-  const registrationInput =
-    "registrationUrl" in input ? parseRepostInput({ registrationUrl: input.registrationUrl }) : {};
   return {
-    registrationInput,
-    description: readLombaDescription(input),
-    categoryDescriptions: readCategoryDescriptions(input),
+    categories: parseCabangCorrections(input, { withRegistrationUrl: true }),
     removeImageIds: readImageIds(input),
   };
 };
@@ -284,6 +279,7 @@ const finishAfterCommit = async (
   await Promise.all(
     result.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
+  await deleteGuidebookObjectsAfterCommit(result.removedGuidebookFiles);
   await result.tellAfterCommit();
   return { outcome: result.outcome, searchSync: searchSyncOf(competitionId, result.searchSync) };
 };
@@ -360,6 +356,7 @@ const refusedResult = ({ claim, repost }: ClaimContext, note: string | null): De
   outcome: "refused",
   searchSync: null,
   removedImageKeys: [],
+  removedGuidebookFiles: [],
   tellAfterCommit: () =>
     enqueueClaimRefusedNotice({
       competitionId: repost.id,
@@ -397,6 +394,7 @@ export const approveClaimAsStaff = (
       outcome,
       searchSync: searchSyncAfterApproval(outcome),
       removedImageKeys: [],
+      removedGuidebookFiles: [],
       tellAfterCommit: () => enqueueClaimApprovalNotices(noticeFacts),
     };
   });
@@ -541,20 +539,24 @@ const approveDisputeAfterTakeDown = async (
   return approveDisputeOnClearedRow(context, now);
 };
 
+// A repost whose cabang staff correct nothing of is not moved.
 const applyOverturnCorrections = async (
   context: ClaimContext,
   corrections: OverturnCorrections,
-  now: Date,
-): Promise<string[]> => {
+): Promise<{
+  removedImageKeys: string[];
+  removedGuidebookFiles: StoredGuidebookObject[];
+  cabangFields: string[];
+}> => {
   const { tx, repost } = context;
   const current = await readRepostRow(tx, repost.id);
   const currentContext: ModerationContext = { ...context, repost: current };
-  if (Object.keys(corrections.registrationInput).length > 0) {
-    await writeRepostInput(tx, current, corrections.registrationInput);
-  }
-  await writeDescriptions(currentContext, corrections, now);
+  const correctsCabang = Object.keys(corrections.categories).length > 0;
+  const corrected = correctsCabang
+    ? await storeCabangCorrections(tx, current, corrections.categories)
+    : { cabangFields: [], removedGuidebookFiles: [] };
   const images = await removeImagesAndCloseGap(currentContext, corrections.removeImageIds);
-  return images.removedKeys;
+  return { removedImageKeys: images.removedKeys, ...corrected };
 };
 
 /**
@@ -589,7 +591,7 @@ export const overturnFirstClaim = (
     await context.tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
-    const removedImageKeys = await applyOverturnCorrections(context, corrections, now);
+    const corrected = await applyOverturnCorrections(context, corrections);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
       note,
@@ -597,12 +599,14 @@ export const overturnFirstClaim = (
         claimId: disputedClaimId,
         overturnedClaimId: approvedClaim.id,
         previousInstitutionId,
+        cabangFields: corrected.cabangFields,
       },
     });
     return {
       outcome: "overturned",
       searchSync,
-      removedImageKeys,
+      removedImageKeys: corrected.removedImageKeys,
+      removedGuidebookFiles: corrected.removedGuidebookFiles,
       tellAfterCommit: () =>
         enqueueClaimOverturnNotices({
           competitionId: context.repost.id,
@@ -702,8 +706,6 @@ type OpenClaimRow = {
   sourceAccount: string | null;
   originalPostUrl: string | null;
   organizerWebsiteUrl: string | null;
-  registrationUrl: string | null;
-  lombaDescription: string;
 };
 
 const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
@@ -729,8 +731,6 @@ const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
       sourceAccount: competitions.sourceAccount,
       originalPostUrl: competitions.originalPostUrl,
       organizerWebsiteUrl: competitions.organizerWebsiteUrl,
-      registrationUrl: competitions.registrationUrl,
-      lombaDescription: competitions.description,
     })
     .from(repostClaims)
     .innerJoin(users, eq(users.id, repostClaims.claimantUserId))
@@ -812,17 +812,6 @@ const staffCheckLineOf = (method: ClaimMethod, channel: RepostChannel): string |
   return STAFF_CHECK_LINES.staffCheckOnStaffRepost;
 };
 
-const readOverturnContent = async (
-  tx: TransactionClient,
-  row: OpenClaimRow,
-): Promise<ClaimQueueOverturnContent> => {
-  const content = await loadRepostContent(tx, {
-    competitionId: row.competitionId,
-    lombaDescription: row.lombaDescription,
-  });
-  return { ...content, registrationUrl: row.registrationUrl };
-};
-
 const toClaimQueueItem = async (
   tx: TransactionClient,
   row: OpenClaimRow,
@@ -859,7 +848,7 @@ const toClaimQueueItem = async (
     sourceChangedAfterPublishAt: sourceChangeTimes.get(row.competitionId) ?? null,
     staffCheck: staffCheckLineOf(row.method, row.channel),
     approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
-    overturnContent: isDisputed ? await readOverturnContent(tx, row) : null,
+    overturnContent: isDisputed ? await loadRepostContent(tx, row.competitionId) : null,
   };
 };
 

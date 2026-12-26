@@ -339,13 +339,14 @@ const publishedIncompleteError = (fields: string[]): RepostError =>
 
 // Read before the write, because the table's own check would answer a half-empty published row with
 // a raw constraint error. The stored cabang are complete already, so they are read again only when
-// the save carries a new list.
+// the save carries a new list. A repost that is taken down need not be complete, so a removal always
+// goes through.
 const assertPublishedRepostStaysComplete = (
   repost: RepostRow,
   patch: RepostPatch,
   input: RepostInput,
 ): void => {
-  if (repost.status !== "published") return;
+  if (repost.status !== "published" || repost.takenDownAt !== null) return;
   const merged = { ...repost, ...patch } as RepostRow;
   const missing = findMissingLombaFields(merged);
   if (input.categories !== undefined) {

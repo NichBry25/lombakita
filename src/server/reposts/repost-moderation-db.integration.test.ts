@@ -333,8 +333,7 @@ type ReplyBody = {
       contactChoices: { id: string; name: string }[];
       repostContent: {
         images: { id: string }[];
-        description: string;
-        categories: { id: string; title: string }[];
+        categories: { id: string; title: string; description: string | null }[];
       } | null;
     }[];
     takenDown: { competitionId: string; takenDownKind: string }[];
@@ -1185,8 +1184,7 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const decided = await decide(request.body.id, {
         action: "remove_contact",
         removeImageIds: [imageIds[0]],
-        description: "Deskripsi lomba baru.",
-        categoryDescriptions: { [secondCabang.id]: "Deskripsi cabang dua baru." },
+        categories: { [secondCabang.id]: { description: "Deskripsi cabang dua baru." } },
       });
 
       expect(decided.status).toBe(200);
@@ -1196,12 +1194,12 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       expect(images.map((image) => image.id)).toEqual([imageIds[1]]);
       expect(images[0]?.position).toBe(0);
       expect(routeState.deletedKeys).toEqual([removedKey]);
-      expect((await rowOf(tx, competitionId)).description).toBe("Deskripsi lomba baru.");
+      expect((await rowOf(tx, competitionId)).description).toBe("");
       const cabang = await categoryRowsOf(tx, competitionId);
       expect(cabang.map((row) => row.description)).toEqual([
         CABANG_ONE_DESCRIPTION,
         "Deskripsi cabang dua baru.",
-        null,
+        LOMBA_DESCRIPTION,
       ]);
       expect((await requestRowOf(tx, request.body.id)).status).toBe("done");
       expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
@@ -1225,23 +1223,22 @@ describeDb("the staff decision on a takedown request (real database)", () => {
         scope: "own_contact_only",
         contactId: firstContact.id,
       });
-      const refusalTextOf = async (categoryDescriptions: unknown): Promise<string> => {
-        const refused = await decide(request.body.id, {
-          action: "remove_contact",
-          categoryDescriptions,
-        });
+      const refusalTextOf = async (categories: unknown): Promise<string> => {
+        const refused = await decide(request.body.id, { action: "remove_contact", categories });
         expect(refused.status).toBe(400);
         return refused.body.error.message;
       };
 
       expect({
         notAnObject: await refusalTextOf("Deskripsi baru"),
-        notText: await refusalTextOf({ [ownCabang.id]: 5 }),
-        ofAnotherRepost: await refusalTextOf({ [otherCabang.id]: "Deskripsi baru" }),
+        notText: await refusalTextOf({ [ownCabang.id]: { description: 5 } }),
+        ofAnotherRepost: await refusalTextOf({
+          [otherCabang.id]: { description: "Deskripsi baru" },
+        }),
       }).toEqual({
-        notAnObject: "Deskripsi tidak valid.",
-        notText: "Deskripsi harus berupa teks.",
-        ofAnotherRepost: "Deskripsi tidak ditemukan di lomba ini.",
+        notAnObject: "Koreksi tidak valid.",
+        notText: "Deskripsi cabang harus berupa teks.",
+        ofAnotherRepost: "Cabang tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
       });
     });
   });
@@ -1309,12 +1306,12 @@ describeDb("the staff decision on a takedown request (real database)", () => {
             : category,
         ),
       });
-      const resent = await save({
-        description: LOMBA_DESCRIPTION,
-        contacts: storedContacts,
-        categories: storedCategories,
-      });
+      const generalText = await save({ description: LOMBA_DESCRIPTION });
+      const resent = await save({ contacts: storedContacts, categories: storedCategories });
 
+      expect(generalText.status).toBe(409);
+      expect(generalText.body.error.code).toBe("repost_field_locked");
+      expect(generalText.body.error.details.fields).toContain("description");
       expect(addedContact.status).toBe(409);
       expect(addedContact.body.error.code).toBe("repost_field_locked");
       expect(addedContact.body.error.details.fields).toEqual(["contacts"]);
@@ -1396,8 +1393,8 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       expect(listed).toHaveLength(1);
       expect(listed[0]?.contact?.name).toBe(CONTACT_ONE.name);
       expect(listed[0]?.repostContent?.images).toHaveLength(2);
-      expect(listed[0]?.repostContent?.description).toBe(LOMBA_DESCRIPTION);
       expect(listed[0]?.repostContent?.categories).toHaveLength(3);
+      expect(listed[0]?.repostContent?.categories[0]?.description).toBe(CABANG_ONE_DESCRIPTION);
       expect(queue.body.queue.requests.map((request) => request.id)).not.toContain(
         downRequest.body.id,
       );
