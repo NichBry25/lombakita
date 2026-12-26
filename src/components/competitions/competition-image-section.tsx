@@ -1,11 +1,16 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Button, FormError, Icon, IconButton, UploadProgressBar } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { REPOST_IMAGE_RULES } from "@/lib/reposts/repost-image-rules";
@@ -34,15 +39,13 @@ type CompetitionImageSectionProps = LombaOfImages & {
   onImagesAdded?: (lombaId: string) => void;
 };
 
-const UPLOAD_FALLBACK = "Gambar gagal diunggah. Coba lagi.";
-const REMOVE_FALLBACK = "Gagal menghapus gambar. Coba lagi.";
-const REORDER_FALLBACK = "Gagal mengubah urutan gambar. Coba lagi.";
 const IMAGE_INPUT_ID = "repost-image-input";
 
-const fileRefusalOf = (file: File): string | null => {
+const fileRefusalOf = (file: File, language: AppLanguage): string | null => {
+  const words = wordsIn(COMPETITION_SECTION_WORDS, language).images;
   const allowedTypes: readonly string[] = REPOST_IMAGE_RULES.mimeTypes;
-  if (!allowedTypes.includes(file.type)) return "Gambar harus berupa JPEG, PNG, atau WebP.";
-  if (file.size > REPOST_IMAGE_RULES.maxBytes) return "Ukuran gambar melebihi 8 MB.";
+  if (!allowedTypes.includes(file.type)) return words.wrongType;
+  if (file.size > REPOST_IMAGE_RULES.maxBytes) return words.tooLarge;
   return null;
 };
 
@@ -71,6 +74,8 @@ export function CompetitionImageSection({
 }: CompetitionImageSectionProps) {
   const { openModal } = useModal();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(COMPETITION_SECTION_WORDS).images;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState(initialImages);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +91,7 @@ export function CompetitionImageSection({
       jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
     );
     if (!grantResponse.ok) {
-      setError((await toRefusal(grantResponse, UPLOAD_FALLBACK)).message);
+      setError((await toRefusal(grantResponse, words.uploadFallback, undefined, language)).message);
       return null;
     }
     const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
@@ -97,7 +102,7 @@ export function CompetitionImageSection({
       progress: uploadProgress,
     });
     if (!put.ok) {
-      setError(UPLOAD_FALLBACK);
+      setError(words.uploadFallback);
       return null;
     }
     const attachResponse = await repostApiFetch(
@@ -106,7 +111,9 @@ export function CompetitionImageSection({
       jsonRequest("POST", { fileKey: grant.fileKey }),
     );
     if (!attachResponse.ok) {
-      setError((await toRefusal(attachResponse, UPLOAD_FALLBACK)).message);
+      setError(
+        (await toRefusal(attachResponse, words.uploadFallback, undefined, language)).message,
+      );
       return null;
     }
     const attached = (await attachResponse.json()) as { image: CompetitionImageItem };
@@ -119,7 +126,8 @@ export function CompetitionImageSection({
     uploadProgress.begin(files);
     try {
       // A refused file is told before anything is created, so a refused poster makes no lomba.
-      const firstRefusal = files.map(fileRefusalOf).find((refusal) => refusal !== null);
+      const refusals = files.map((file) => fileRefusalOf(file, language));
+      const firstRefusal = refusals.find((refusal) => refusal !== null);
       if (firstRefusal) {
         setError(firstRefusal);
         return;
@@ -130,10 +138,10 @@ export function CompetitionImageSection({
       let count = countBefore;
       for (const file of files) {
         if (count >= MAX_REPOST_IMAGES) {
-          setError(errorMessageFor("repost_image_limit", {}, UPLOAD_FALLBACK));
+          setError(errorMessageFor("repost_image_limit", {}, words.uploadFallback));
           return;
         }
-        const refusal = fileRefusalOf(file);
+        const refusal = fileRefusalOf(file, language);
         if (refusal) {
           setError(refusal);
           return;
@@ -145,7 +153,7 @@ export function CompetitionImageSection({
       }
       if (count > countBefore) onImagesAdded?.(lombaId);
     } catch {
-      setError(NETWORK_ERROR_MESSAGE);
+      setError(words.networkFailed);
     } finally {
       uploadProgress.end();
       setPendingAction(null);
@@ -169,12 +177,12 @@ export function CompetitionImageSection({
         jsonRequest("PUT", { imageIds: reordered.map((image) => image.id) }),
       );
       if (!response.ok) {
-        setError((await toRefusal(response, REORDER_FALLBACK)).message);
+        setError((await toRefusal(response, words.reorderFallback, undefined, language)).message);
         return;
       }
       setImages(reordered);
     } catch {
-      setError(NETWORK_ERROR_MESSAGE);
+      setError(words.networkFailed);
     } finally {
       setPendingAction(null);
     }
@@ -188,25 +196,26 @@ export function CompetitionImageSection({
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
-        return { ok: false, message: (await toRefusal(response, REMOVE_FALLBACK)).message };
+        const refusal = await toRefusal(response, words.removeFallback, undefined, language);
+        return { ok: false, message: refusal.message };
       }
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: words.networkFailed };
     }
     setImages((previous) => previous.filter((image) => image.id !== imageId));
-    addToast({ type: "success", message: "Gambar dihapus." });
+    addToast({ type: "success", message: words.removed });
     return { ok: true };
   };
 
   const openRemove = (imageId: string, number: number) => {
     openModal({
-      title: `Hapus gambar ${number}?`,
-      body: "Gambar ini dilepas dari lomba dan berkasnya dihapus.",
+      title: words.removeTitle(number),
+      body: words.removeBody,
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.cancelButton },
         {
-          label: "Hapus gambar",
+          label: words.removeButton,
           variant: "primary",
           tone: "danger",
           onClick: () => sendRemove(imageId),
@@ -232,7 +241,7 @@ export function CompetitionImageSection({
           </Heading>
         </div>
         <span className="muted-copy" id="repost-image-count">
-          {`${images.length} dari ${MAX_REPOST_IMAGES} gambar`}
+          {words.count(images.length, MAX_REPOST_IMAGES)}
         </span>
       </div>
       <p className="form-help">{helpText}</p>
@@ -243,9 +252,9 @@ export function CompetitionImageSection({
               {image.previewUrl ? (
                 // The address is a short-lived presigned link, so the optimiser cannot cache it.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={image.previewUrl} alt={`Gambar ${index + 1}`} loading="lazy" />
+                <img src={image.previewUrl} alt={words.altText(index + 1)} loading="lazy" />
               ) : (
-                <span className="muted-copy">Pratinjau tidak tersedia.</span>
+                <span className="muted-copy">{words.noPreview}</span>
               )}
               <div className="repost-image-tile-actions">
                 {(["desktop", "phone"] as const).map((layout) => (
@@ -254,7 +263,7 @@ export function CompetitionImageSection({
                     className={`repost-image-move-${layout}`}
                     variant="outline"
                     icon={layout === "phone" ? "arrow-up" : "arrow-left"}
-                    label={`Pindahkan gambar ${index + 1} lebih awal`}
+                    label={words.moveEarlierName(index + 1)}
                     disabled={index === 0 || isBusy}
                     loading={pendingAction === `move:${image.id}:left`}
                     onClick={() => void move(index, index - 1)}
@@ -266,7 +275,7 @@ export function CompetitionImageSection({
                     className={`repost-image-move-${layout}`}
                     variant="outline"
                     icon={layout === "phone" ? "arrow-down" : "arrow-right"}
-                    label={`Pindahkan gambar ${index + 1} lebih akhir`}
+                    label={words.moveLaterName(index + 1)}
                     disabled={index === images.length - 1 || isBusy}
                     loading={pendingAction === `move:${image.id}:right`}
                     onClick={() => void move(index, index + 1)}
@@ -276,7 +285,7 @@ export function CompetitionImageSection({
                   variant="outline"
                   tone="danger"
                   icon="trash"
-                  label={`Hapus gambar ${index + 1}`}
+                  label={words.removeName(index + 1)}
                   disabled={isBusy}
                   onClick={() => openRemove(image.id, index + 1)}
                 />
@@ -285,7 +294,7 @@ export function CompetitionImageSection({
           ))}
         </ul>
       ) : (
-        <p className="muted-copy">Belum ada gambar.</p>
+        <p className="muted-copy">{words.empty}</p>
       )}
       <input
         id={IMAGE_INPUT_ID}
@@ -304,11 +313,11 @@ export function CompetitionImageSection({
           disabled={isFull || (isBusy && pendingAction !== "upload")}
           onClick={() => fileInputRef.current?.click()}
         >
-          Unggah
+          {words.chooseButton}
         </Button>
       </div>
       <UploadProgressBar progress={uploadProgress} />
-      <p className="form-help">JPEG, PNG, atau WebP, maksimal 8 MB per gambar.</p>
+      <p className="form-help">{words.fileRules}</p>
       {error ? <FormError id="repost-image-error">{error}</FormError> : null}
     </Wrapper>
   );

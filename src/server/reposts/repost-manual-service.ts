@@ -8,6 +8,7 @@ import {
   SOURCE_FIELDS_LOCKED_BY_CLAIM,
   SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
 } from "@/lib/reposts/repost-source-fields";
+import { POSTER_TAKEDOWN_REASON } from "@/lib/reposts/repost-takedown-reasons";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -59,8 +60,6 @@ import {
   writeRepostInput,
   type RepostEditDetail,
 } from "@/server/reposts/repost-write-steps";
-
-const POSTER_TAKEDOWN_REASON = "Diturunkan oleh pengunggah.";
 
 const WITHOUT_HOST_TRUST_CHECK = { requireHostTrust: false } as const;
 

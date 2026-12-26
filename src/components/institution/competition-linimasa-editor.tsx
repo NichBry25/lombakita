@@ -2,6 +2,8 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   FormInput,
   FormLabel,
@@ -16,6 +18,11 @@ import type {
   ScheduleCabangDate,
   ScheduleMainPoint,
 } from "@/components/institution/competition-editor-parts";
+import { DATE_LOCALES, spellShortMonth } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { TIMELINE_EDITOR_WORDS } from "@/lib/language/words/timeline-editor-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 
 /** A stage as the editor holds it. `anchorGap` keeps a stage without a date in the gap it was added. */
 export type StageRow = {
@@ -34,15 +41,6 @@ export type StageRow = {
 export type StageGap = "beforeEvent" | "duringEvent";
 
 type Region = "beforeClose" | StageGap | "afterEvent";
-
-// The same two suggestions for every competition (ruled 8A).
-const SUGGESTED_STAGE_BY_GAP: Record<StageGap, string> = {
-  beforeEvent: "Babak penyisihan",
-  duringEvent: "Babak final",
-};
-
-const LINIMASA_HINT =
-  "Klik titik untuk mengubah detailnya. Tahapan diurutkan menurut tanggal mulai.";
 
 type PointKey = string;
 
@@ -83,34 +81,46 @@ const latestCabangMoment = (dates: ScheduleCabangDate[]): number | null => {
   return moments.length > 0 ? Math.max(...moments) : null;
 };
 
-const dayMonthYear = new Intl.DateTimeFormat("id-ID", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-const dayMonth = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short" });
-const dayOnly = new Intl.DateTimeFormat("id-ID", { day: "numeric" });
-const monthYear = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric" });
-const wibDateTime = new Intl.DateTimeFormat("id-ID", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Asia/Jakarta",
-});
+const dateFormatsIn = (language: AppLanguage) => {
+  const locale = DATE_LOCALES[language];
+  return {
+    dayMonthYear: new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }),
+    dayMonth: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
+    dayOnly: new Intl.DateTimeFormat(locale, { day: "numeric" }),
+    monthYear: new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" }),
+    wibDateTime: new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Jakarta",
+    }),
+  };
+};
+
+const TIMELINE_DATE_FORMATS: Record<AppLanguage, ReturnType<typeof dateFormatsIn>> = {
+  id: dateFormatsIn("id"),
+  en: dateFormatsIn("en"),
+};
 
 // "29 Nov 2026", "23–26 Des" within one month, "31 Des – 2 Jan" across months.
-const dateTextOf = (at: number, endAt: number | null): string => {
+const dateTextOf = (at: number, endAt: number | null, language: AppLanguage): string => {
+  const { dayMonthYear, dayMonth, dayOnly, monthYear } = TIMELINE_DATE_FORMATS[language];
+  const spelled = (text: string) => spellShortMonth(text, language);
   const start = new Date(at);
   if (endAt === null || dayMonthYear.format(start) === dayMonthYear.format(new Date(endAt))) {
-    return dayMonthYear.format(start);
+    return spelled(dayMonthYear.format(start));
   }
   const end = new Date(endAt);
   if (monthYear.format(start) === monthYear.format(end)) {
-    return `${dayOnly.format(start)}–${dayMonth.format(end)}`;
+    return spelled(`${dayOnly.format(start)}–${dayMonth.format(end)}`);
   }
-  return `${dayMonth.format(start)} – ${dayMonth.format(end)}`;
+  return `${spelled(dayMonth.format(start))} – ${spelled(dayMonth.format(end))}`;
 };
 
 const toLocalInputValue = (moment: number): string => {
@@ -163,19 +173,25 @@ const gapEntry = (
   gap: StageGap,
   stagesInGap: TrackPoint[],
   offersSuggestion: boolean,
-): TrackEntry => ({
-  kind: "gap",
-  key: `gap-${gap}`,
-  gap,
-  suggestion: offersSuggestion && stagesInGap.length === 0 ? SUGGESTED_STAGE_BY_GAP[gap] : null,
-});
+  language: AppLanguage,
+): TrackEntry => {
+  const { suggestedStage } = wordsIn(TIMELINE_EDITOR_WORDS, language);
+  return {
+    kind: "gap",
+    key: `gap-${gap}`,
+    gap,
+    suggestion: offersSuggestion && stagesInGap.length === 0 ? suggestedStage[gap] : null,
+  };
+};
 
 /** Every point of the Linimasa in date order, with a gap where a stage can be added. */
 const trackEntriesOf = (
   schedule: CompetitionSchedule,
   stages: StageRow[],
   canAddStages: boolean,
+  language: AppLanguage,
 ): TrackEntry[] => {
+  const words = wordsIn(TIMELINE_EDITOR_WORDS, language);
   const registrationStart = mainPointOf(schedule, "registrationStart");
   const eventStart = mainPointOf(schedule, "eventStart");
   const eventEnd = mainPointOf(schedule, "eventEnd");
@@ -183,14 +199,14 @@ const trackEntriesOf = (
     kind: "cabang",
     key: "registrationClose",
     at: earliestCabangMoment(schedule.registrationCloses),
-    label: "Pendaftaran tutup",
+    label: words.registrationClosePoint,
     dates: schedule.registrationCloses,
   };
   const results: TrackPoint = {
     kind: "cabang",
     key: "results",
     at: latestCabangMoment(schedule.resultAnnouncements),
-    label: "Pengumuman hasil",
+    label: words.resultsPoint,
     dates: schedule.resultAnnouncements,
   };
   const bounds: Boundaries = {
@@ -201,7 +217,7 @@ const trackEntriesOf = (
   const regions = stagePointsOf(stages, bounds);
   const suggests = schedule.offersSuggestedStages;
   const gapOf = (gap: StageGap): TrackEntry[] =>
-    canAddStages ? [gapEntry(gap, regions[gap], suggests)] : [];
+    canAddStages ? [gapEntry(gap, regions[gap], suggests, language)] : [];
   return [
     ...mainTrackPoint(registrationStart),
     ...regions.beforeClose,
@@ -265,12 +281,14 @@ function PointButton({
   isSelected: boolean;
   onSelect: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(TIMELINE_EDITOR_WORDS);
   const label =
     entry.kind === "main"
       ? entry.point.label
       : entry.kind === "cabang"
         ? entry.label
-        : entry.stage.title || "Tahapan baru";
+        : entry.stage.title || words.newStage;
   const endAt = entry.kind === "stage" ? entry.endAt : null;
   return (
     <button
@@ -285,12 +303,14 @@ function PointButton({
       <span className="linimasa-edit-label">{label}</span>
       {entry.at !== null ? (
         <span className="linimasa-edit-date data-text">
-          <time dateTime={new Date(entry.at).toISOString()}>{dateTextOf(entry.at, endAt)}</time>
+          <time dateTime={new Date(entry.at).toISOString()}>
+            {dateTextOf(entry.at, endAt, language)}
+          </time>
         </span>
       ) : entry.kind === "stage" ? (
-        <span className="linimasa-edit-date">Tanpa tanggal</span>
+        <span className="linimasa-edit-date">{words.noDate}</span>
       ) : (
-        <span className="linimasa-edit-missing">Belum diatur</span>
+        <span className="linimasa-edit-missing">{words.notSet}</span>
       )}
     </button>
   );
@@ -298,17 +318,18 @@ function PointButton({
 
 // Every gap on the line is the same dashed dot with a plus. A suggested stage carries its name under it.
 function GapButton({ suggestion, onAdd }: { suggestion: string | null; onAdd: () => void }) {
+  const words = useWords(TIMELINE_EDITOR_WORDS);
   return (
     <button type="button" className="linimasa-edit-suggestion" onClick={onAdd}>
       <span className="linimasa-edit-dot" aria-hidden="true">
         <Icon name="plus" size="sm" />
       </span>
       {suggestion === null ? (
-        <span className="sr-only">Tambah tahapan</span>
+        <span className="sr-only">{words.addStageName}</span>
       ) : (
         <>
           <span className="linimasa-edit-label">{suggestion}</span>
-          <span className="sr-only">, tambahkan sebagai tahapan</span>
+          <span className="sr-only">{words.addSuggestionSuffix}</span>
         </>
       )}
     </button>
@@ -316,11 +337,14 @@ function GapButton({ suggestion, onAdd }: { suggestion: string | null; onAdd: ()
 }
 
 function TodayPill({ now }: { now: number }) {
+  const language = useLanguage();
+  const words = useWords(TIMELINE_EDITOR_WORDS);
+  const today = TIMELINE_DATE_FORMATS[language].dayMonth.format(new Date(now));
   return (
     <li className="linimasa-edit-today" aria-hidden="true">
       <span>
-        Hari ini ·{" "}
-        <time dateTime={new Date(now).toISOString()}>{dayMonth.format(new Date(now))}</time>
+        {words.todayLead}{" "}
+        <time dateTime={new Date(now).toISOString()}>{spellShortMonth(today, language)}</time>
       </span>
     </li>
   );
@@ -343,6 +367,8 @@ const todayIndexOf = (entries: TrackEntry[], now: number): number | null => {
 // ---------------------------------------------------------------------------------- Panels
 
 function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headingId: string }) {
+  const words = useWords(TIMELINE_EDITOR_WORDS);
+  const { required } = useWords(UI_WORDS).fieldMarker;
   const inputId = `linimasa-${point.key}`;
   const errorId = `${inputId}-error`;
   const describedBy = [point.error ? errorId : null, point.lockId].filter(Boolean).join(" ");
@@ -355,14 +381,14 @@ function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headin
             <span className="form-label-marker" aria-hidden="true">
               {" *"}
             </span>
-            <span className="sr-only"> (wajib)</span>
+            <span className="sr-only">{required}</span>
           </>
         ) : null}
       </h3>
       <div className="form-field linimasa-edit-date-field">
         <span className="form-label-row">
           <label className="form-label" id={`${inputId}-label`} htmlFor={inputId}>
-            Tanggal dan jam
+            {words.dateAndTime}
           </label>
           {point.lockHint}
         </span>
@@ -388,8 +414,11 @@ function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headin
   );
 }
 
-const cabangDateText = (date: ScheduleCabangDate): string =>
-  wibDateTime.format(new Date(momentOfCabangDate(date)));
+const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string => {
+  const { wibDateTime } = TIMELINE_DATE_FORMATS[language];
+  const text = wibDateTime.format(new Date(momentOfCabangDate(date)));
+  return spellShortMonth(text, language);
+};
 
 function CabangPointPanel({
   label,
@@ -402,6 +431,8 @@ function CabangPointPanel({
   cabangStepHref: string;
   headingId: string;
 }) {
+  const language = useLanguage();
+  const words = useWords(TIMELINE_EDITOR_WORDS);
   return (
     <div className="stack-md">
       <h3 id={headingId} className="linimasa-edit-panel-title">
@@ -414,18 +445,18 @@ function CabangPointPanel({
               <dt>{date.cabangTitle}</dt>
               <dd className="data-text">
                 <time dateTime={new Date(momentOfCabangDate(date)).toISOString()}>
-                  {cabangDateText(date)}
+                  {cabangDateText(date, language)}
                 </time>
               </dd>
             </div>
           ))}
         </dl>
       ) : (
-        <p className="muted-copy">Belum diatur.</p>
+        <p className="muted-copy">{words.notSetLine}</p>
       )}
       <p className="form-help">
-        {"Tanggal ini diatur di setiap cabang. "}
-        <Link href={cabangStepHref}>Ubah di Detail dan peserta</Link>
+        {words.branchDatesLead}
+        <Link href={cabangStepHref}>{words.changeBranchDatesLink}</Link>
       </p>
     </div>
   );
@@ -444,16 +475,17 @@ function StagePanel({
   onChange: (patch: Partial<StageRow>) => void;
   onRemove: () => void;
 }) {
+  const words = useWords(TIMELINE_EDITOR_WORDS);
   return (
     <div className="stack-md">
       <div className="linimasa-edit-panel-head">
         <h3 id={headingId} className="linimasa-edit-panel-title">
-          {stage.title || "Tahapan baru"}
+          {stage.title || words.newStage}
         </h3>
-        <span className="status-badge">Tahapan</span>
+        <span className="status-badge">{words.stageBadge}</span>
         <IconButton
           icon="trash"
-          label={`Hapus tahapan ${index + 1}`}
+          label={words.deleteStageName(index + 1)}
           variant="outline"
           className="remove-row-button"
           onClick={onRemove}
@@ -462,7 +494,7 @@ function StagePanel({
       <div className="form-grid">
         <div className="form-field">
           <FormLabel htmlFor={`round-title-${index}`} required>
-            Nama tahapan
+            {words.stageName}
           </FormLabel>
           <FormInput
             id={`round-title-${index}`}
@@ -472,17 +504,17 @@ function StagePanel({
           />
         </div>
         <div className="form-field">
-          <FormLabel htmlFor={`round-platform-${index}`}>Format</FormLabel>
+          <FormLabel htmlFor={`round-platform-${index}`}>{words.format}</FormLabel>
           <FormInput
             id={`round-platform-${index}`}
             value={stage.platformLabel}
             maxLength={80}
-            placeholder="Online atau offline"
+            placeholder={words.formatPlaceholder}
             onChange={(event) => onChange({ platformLabel: event.target.value })}
           />
         </div>
         <div className="form-field">
-          <FormLabel htmlFor={`round-start-${index}`}>Mulai</FormLabel>
+          <FormLabel htmlFor={`round-start-${index}`}>{words.start}</FormLabel>
           <FormInput
             id={`round-start-${index}`}
             type="datetime-local"
@@ -491,7 +523,7 @@ function StagePanel({
           />
         </div>
         <div className="form-field">
-          <FormLabel htmlFor={`round-end-${index}`}>Selesai</FormLabel>
+          <FormLabel htmlFor={`round-end-${index}`}>{words.end}</FormLabel>
           <FormInput
             id={`round-end-${index}`}
             type="datetime-local"
@@ -501,7 +533,7 @@ function StagePanel({
         </div>
       </div>
       <div className="form-field">
-        <FormLabel htmlFor={`round-desc-${index}`}>Deskripsi</FormLabel>
+        <FormLabel htmlFor={`round-desc-${index}`}>{words.description}</FormLabel>
         <FormTextarea
           id={`round-desc-${index}`}
           rows={3}
@@ -544,7 +576,9 @@ export function LinimasaEditorCard({
   // Shown under the line while the stages load or failed to load.
   stageStatus: ReactNode;
 }) {
-  const entries = trackEntriesOf(schedule, stages, canAddStages);
+  const language = useLanguage();
+  const words = useWords(TIMELINE_EDITOR_WORDS);
+  const entries = trackEntriesOf(schedule, stages, canAddStages, language);
   const points = entries.filter((entry): entry is TrackPoint => entry.kind !== "gap");
   const states = pointStatesOf(points, nowMoment);
   const todayIndex = todayIndexOf(entries, nowMoment);
@@ -610,9 +644,9 @@ export function LinimasaEditorCard({
       <div className="section-heading">
         <span className="form-label-row">
           <h2 id="linimasa-edit-heading" className="section-title">
-            Linimasa
+            {words.heading}
           </h2>
-          <InfoHint text={LINIMASA_HINT} />
+          <InfoHint text={words.hint} />
         </span>
       </div>
       {/* The line opens on today, with the dates just behind it in view. */}

@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
+import { DEIDENTIFIED_REPOST_TAKEDOWN_REASON } from "@/lib/reposts/repost-takedown-reasons";
 import { getDb, type Database } from "@/server/db/client";
 import { pgErrorCode } from "@/server/db/pg-error-code";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
@@ -978,8 +979,6 @@ const assertSoleOwnedSetUnchangedSinceRehearsal = (
 
   throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
 };
-
-const DEIDENTIFIED_REPOST_TAKEDOWN_REASON = "Pemilik institusi menghapus akunnya.";
 
 // The objects under the account's claim prefix are deleted by the storage stage, so the keys that
 // named them go too.

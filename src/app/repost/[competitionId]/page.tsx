@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/ui";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
+import { wordsIn } from "@/lib/language/words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { RepostError } from "@/server/reposts/repost-error";
@@ -11,11 +13,10 @@ import {
   listPostAsWorkspaces,
   type ManualRepostDetail,
 } from "@/server/reposts/repost-manual-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const REPOST_API_PATH = "/api/v1/reposts";
 const LIST_HREF = "/repost";
-const CLAIMED_MESSAGE = "Repost ini sudah diklaim penyelenggara dan tidak bisa diubah dari sini.";
-const TAKEN_DOWN_MESSAGE = "Repost ini sudah diturunkan dan tidak bisa diubah.";
 
 // Null means a claim took the repost out of the poster's hands.
 const loadDetailOrNotFound = async (
@@ -43,12 +44,23 @@ export default async function EditManualRepostPage({
 
   const poster = { userId: session.user.id, role: session.user.role };
   const detail = await loadDetailOrNotFound(poster, competitionId);
+  const language = await readRequestLanguage();
+  const words = wordsIn(REPOST_FORM_WORDS, language).page;
 
   if (detail === null || detail.repost.claimedAt !== null) {
     return (
       <main className="page-shell app-page admin-page">
-        <PageHeader title="Repost saya" backHref={LIST_HREF} backName="Repost saya" />
-        <RepostLockedNotice message={CLAIMED_MESSAGE} listHref={LIST_HREF} />
+        <PageHeader
+          title={words.ownListName}
+          backHref={LIST_HREF}
+          backName={words.ownListName}
+          language={language}
+        />
+        <RepostLockedNotice
+          message={words.claimedNotice}
+          listHref={LIST_HREF}
+          language={language}
+        />
       </main>
     );
   }
@@ -62,11 +74,16 @@ export default async function EditManualRepostPage({
       {repost.takenDownAt !== null ? (
         <>
           <PageHeader
-            title={repost.title === "" ? "Repost tanpa judul" : repost.title}
+            title={repost.title === "" ? words.untitledTitle : repost.title}
             backHref={LIST_HREF}
-            backName="Repost saya"
+            backName={words.ownListName}
+            language={language}
           />
-          <RepostLockedNotice message={TAKEN_DOWN_MESSAGE} listHref={LIST_HREF} />
+          <RepostLockedNotice
+            message={words.takenDownNotice}
+            listHref={LIST_HREF}
+            language={language}
+          />
         </>
       ) : (
         <RepostForm

@@ -110,7 +110,7 @@ export const renderStaffRepostListPage = async (
   const now = new Date();
 
   const rows: TableRowData[] = reposts.map((repost) => {
-    const status = repostListStatusOf(repost, now);
+    const status = repostListStatusOf(repost, now, "id");
     const nameLink = (
       <TableNameLink href={`/admin/reposts/${repost.id}`}>
         {repost.title === "" ? "Tanpa judul" : repost.title}
@@ -123,7 +123,7 @@ export const renderStaffRepostListPage = async (
           repost.repostOrigin === "instagram_worker" ? (
             <span className="cluster">
               {nameLink}
-              <FromInstagramBadge />
+              <FromInstagramBadge language="id" />
             </span>
           ) : (
             nameLink

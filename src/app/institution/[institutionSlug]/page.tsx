@@ -30,6 +30,7 @@ import { readRequestLanguage } from "@/server/language/request-language";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
+import { INSTITUTION_FRAME_WORDS } from "@/lib/language/words/institution-frame-words";
 import { ORGANIZER_PUBLIC_WORDS } from "@/lib/language/words/organizer-public-words";
 import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { searchAlternatesOf } from "@/lib/language/search-addresses";
@@ -165,7 +166,8 @@ export default async function InstitutionHubPage({
     ? await resolveChargingReadiness(verificationSummary.institutionId)
     : null;
 
-  const sections = institutionSectionsOf(slug, viewerIsOwner);
+  const sections = institutionSectionsOf(slug, viewerIsOwner, language);
+  const words = wordsIn(INSTITUTION_FRAME_WORDS, language);
 
   return (
     <main className="page-shell app-page institution-hub-page">
@@ -173,10 +175,11 @@ export default async function InstitutionHubPage({
         tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
         title={institutionName}
         backHref="/recruiter-dashboard"
-        backName="Dasbor penyelenggara"
+        backName={words.dashboardName}
+        language={language}
         endLink={{
           href: addressInLanguage(language, `${base}?tampilan=${PUBLIC_VIEW_PARAM}`),
-          label: "Lihat halaman publik",
+          label: words.publicViewLink,
           icon: "eye",
         }}
       />
@@ -188,7 +191,7 @@ export default async function InstitutionHubPage({
         />
       ) : null}
 
-      <nav aria-label="Fitur institusi">
+      <nav aria-label={words.sectionsName}>
         <ul className="hub-grid institution-hub-grid">
           {sections.map((section) => (
             <li key={section.href}>

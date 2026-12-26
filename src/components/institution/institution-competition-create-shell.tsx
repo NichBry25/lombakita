@@ -15,24 +15,15 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { COMPETITION_CONTACTS_HINT } from "@/components/institution/competition-contacts-editor";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
-  CompetitionTopicTile,
   DraftStepSubLine,
   UnsavedDraftStepNav,
   type EditSectionLink,
 } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
-import {
-  DOKUMEN_LOMBA_HEADING,
-  DOKUMEN_LOMBA_HELP_LINE,
-  HOSTED_POSTER_HEADING,
-  HOSTED_POSTER_HELP_TEXT,
-} from "@/components/institution/dokumen-lomba-texts";
-import {
-  GUIDEBOOK_LINK_HINT,
-  GUIDEBOOK_LINK_SCHEME_MESSAGE,
-} from "@/components/institution/hosted-reading-panel";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import { getCompetitionStepHref } from "@/components/institution/competition-steps";
@@ -41,23 +32,16 @@ import {
   saveCompetitionTopics,
 } from "@/components/institution/competition-topics-editor";
 import { sessionFetch } from "@/lib/session/session-fetch";
-
-const COMPETITION_CREATE_ERROR_MESSAGES: Record<string, string> = {
-  recruiter_role_not_verified:
-    "Verifikasi akun penyelenggara Anda terlebih dahulu untuk membuat lomba.",
-  recruiter_tier_insufficient: "Selesaikan verifikasi penyelenggara untuk dapat membuat lomba.",
-  competition_invalid_value: "Periksa judul, slug, dan topik lalu coba lagi.",
-  competition_topics_invalid: "Pilih minimal satu topik.",
-  competition_topics_invalid_value: "Pilih topik dari daftar yang tersedia.",
-  competition_topics_duplicate: "Satu topik hanya dapat dipilih sekali.",
-  competition_topics_too_many: "Maksimal 5 topik.",
-  competition_slug_taken: "Slug ini sudah dipakai lomba lain di institusi ini. Pilih slug lain.",
-  institution_suspended: "Institusi ini sedang ditangguhkan oleh tim Lombakita.",
-};
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
+import { ORGANIZER_COMPETITIONS_WORDS } from "@/lib/language/words/organizer-competitions-words";
 
 // A refused guidebook link says what is wrong with it. Any other refusal gets the sentence of
 // its code.
-const extractErrorMessage = async (response: Response): Promise<string> => {
+const extractErrorMessage = async (response: Response, language: AppLanguage): Promise<string> => {
+  const words = wordsIn(ORGANIZER_COMPETITIONS_WORDS, language);
   try {
     const payload = (await response.json()) as {
       error?: { code?: string; details?: { fields?: string[] } };
@@ -66,11 +50,14 @@ const extractErrorMessage = async (response: Response): Promise<string> => {
     const refusedFields = payload.error?.details?.fields ?? [];
     const refusesGuidebookLink =
       code === "competition_invalid_value" && refusedFields.includes("guidebookUrl");
-    if (refusesGuidebookLink) return GUIDEBOOK_LINK_SCHEME_MESSAGE;
-    const message = code ? COMPETITION_CREATE_ERROR_MESSAGES[code] : undefined;
-    return message ?? "Permintaan gagal diproses.";
+    if (refusesGuidebookLink) {
+      return wordsIn(COMPETITION_EDITOR_WORDS, language).guidebookLinkScheme;
+    }
+    const refusals: Record<string, string> = words.create.refusals;
+    const message = code ? refusals[code] : undefined;
+    return message ?? words.requestFailed;
   } catch {
-    return "Permintaan gagal diproses.";
+    return words.requestFailed;
   }
 };
 
@@ -109,12 +96,13 @@ type CreateDestination = "next-step" | "documents" | "contacts";
 const BASICS_SECTION_ID = "informasi-utama";
 const DOCUMENTS_SECTION_ID = "dokumen-kompetisi";
 const CONTACTS_SECTION_ID = "kontak-peserta";
-const CONTACTS_HEADING = "Kontak panitia";
 
-const STEP_ONE_SECTIONS: EditSectionLink[] = [
-  { id: BASICS_SECTION_ID, label: "Informasi utama", isMissing: false },
-  { id: DOCUMENTS_SECTION_ID, label: DOKUMEN_LOMBA_HEADING, isMissing: false },
-  { id: CONTACTS_SECTION_ID, label: CONTACTS_HEADING, isMissing: false },
+type CreateWords = (typeof ORGANIZER_COMPETITIONS_WORDS)["id"]["create"];
+
+const stepOneSectionsOf = (words: CreateWords, documentsHeading: string): EditSectionLink[] => [
+  { id: BASICS_SECTION_ID, label: words.basicsHeading, isMissing: false },
+  { id: DOCUMENTS_SECTION_ID, label: documentsHeading, isMissing: false },
+  { id: CONTACTS_SECTION_ID, label: words.contactsHeading, isMissing: false },
 ];
 
 const hrefOfDestination = (
@@ -133,7 +121,6 @@ const hrefOfDestination = (
 
 const COMPETITION_API_BASE_PATH = "/api/v1/competitions";
 const TITLE_MIN_LENGTH = 5;
-const DRAFT_NEEDS_MESSAGE = "Isi Judul dan pilih minimal satu topik terlebih dahulu.";
 
 export const InstitutionCompetitionCreateShell = ({
   institutionSlug,
@@ -152,6 +139,13 @@ export const InstitutionCompetitionCreateShell = ({
   const { runAndNavigate } = usePageTransition();
   const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
   const router = useRouter();
+  const language = useLanguage();
+  const competitionsWords = useWords(ORGANIZER_COMPETITIONS_WORDS);
+  const words = competitionsWords.create;
+  const { notSent } = competitionsWords;
+  const editorWords = useWords(COMPETITION_EDITOR_WORDS);
+  const documentsHeading = editorWords.sections.documents;
+  const sectionWords = useWords(COMPETITION_SECTION_WORDS);
   // The draft once a poster, a card button or Lanjut made it, or is making it. Every later press
   // reuses it, so two presses at once or a failed upload after the creation never make a second.
   const creationRef = useRef<Promise<CreatedCompetition | null> | null>(null);
@@ -183,12 +177,12 @@ export const InstitutionCompetitionCreateShell = ({
         body: JSON.stringify(body),
       });
     } catch {
-      addToast({ type: "error", message: "Gagal mengirim permintaan karena gangguan koneksi." });
+      addToast({ type: "error", message: notSent });
       return null;
     }
 
     if (!response.ok) {
-      const message = await extractErrorMessage(response);
+      const message = await extractErrorMessage(response, language);
       addToast({ type: "error", message });
       return null;
     }
@@ -202,7 +196,7 @@ export const InstitutionCompetitionCreateShell = ({
     if (createdRef.current !== null) return createdRef.current;
     if (creationRef.current !== null) return creationRef.current;
     if (title.trim().length < TITLE_MIN_LENGTH || topics.length === 0) {
-      addToast({ type: "error", message: DRAFT_NEEDS_MESSAGE });
+      addToast({ type: "error", message: words.draftNeeds });
       return null;
     }
     draftFieldsRef.current = startScreenFields();
@@ -241,11 +235,11 @@ export const InstitutionCompetitionCreateShell = ({
         },
       );
     } catch {
-      addToast({ type: "error", message: "Gagal mengirim permintaan karena gangguan koneksi." });
+      addToast({ type: "error", message: notSent });
       return null;
     }
     if (!response.ok) {
-      addToast({ type: "error", message: await extractErrorMessage(response) });
+      addToast({ type: "error", message: await extractErrorMessage(response, language) });
       return null;
     }
     const data = (await response.json()) as { competition: CreatedCompetition };
@@ -264,13 +258,13 @@ export const InstitutionCompetitionCreateShell = ({
     const topicsChanged = !haveSameTopics(sent.topics, now.topics);
     if (Object.keys(changed).length === 0 && !topicsChanged) return draft;
     if (now.title.length < TITLE_MIN_LENGTH || now.topics.length === 0) {
-      addToast({ type: "error", message: DRAFT_NEEDS_MESSAGE });
+      addToast({ type: "error", message: words.draftNeeds });
       return null;
     }
     const saved = await sendChangedTextFields(draft, changed);
     if (saved === null) return null;
     if (topicsChanged) {
-      const result = await saveCompetitionTopics(expectedUserId, draft.id, now.topics);
+      const result = await saveCompetitionTopics(expectedUserId, draft.id, now.topics, language);
       if (!result.ok) {
         addToast({ type: "error", message: result.errorMessage });
         return null;
@@ -296,7 +290,7 @@ export const InstitutionCompetitionCreateShell = ({
   };
 
   const onCreate = (destination: CreateDestination) => {
-    void runAndNavigate(() => createAndOpen(destination), { message: "Membuat lomba…" });
+    void runAndNavigate(() => createAndOpen(destination), { message: words.creating });
   };
 
   // The first poster saves the draft, and once it is stored the page goes on as the draft's own
@@ -329,15 +323,15 @@ export const InstitutionCompetitionCreateShell = ({
     <main className="page-shell app-page competition-form-page" data-layout="steps">
       <TileHeader
         tile={<CompetitionTopicTile topic={topics[0] ?? null} />}
-        title="Buat lomba"
+        title={words.title}
         subLine={<DraftStepSubLine step={1} hasRequiredFields />}
       />
       <div className="competition-edit-layout">
-        <UnsavedDraftStepNav sections={STEP_ONE_SECTIONS} />
+        <UnsavedDraftStepNav sections={stepOneSectionsOf(words, documentsHeading)} />
         <div className="competition-edit-content" data-sections="bare">
           <section className="ui-page-section" id={BASICS_SECTION_ID}>
             <div className="ui-page-section-heading">
-              <h2>Informasi utama</h2>
+              <h2>{words.basicsHeading}</h2>
             </div>
             <form
               onSubmit={(event) => {
@@ -347,7 +341,7 @@ export const InstitutionCompetitionCreateShell = ({
               className="stack-md"
             >
               <label className="form-field">
-                <FormLabelText required>Judul</FormLabelText>
+                <FormLabelText required>{words.titleLabel}</FormLabelText>
                 <FormInput
                   type="text"
                   value={title}
@@ -356,11 +350,11 @@ export const InstitutionCompetitionCreateShell = ({
                   minLength={5}
                   maxLength={200}
                 />
-                <span className="form-help">5 sampai 200 karakter.</span>
+                <span className="form-help">{words.titleHelp}</span>
               </label>
 
               <label className="form-field">
-                <FormLabelText optional>Deskripsi</FormLabelText>
+                <FormLabelText optional>{words.descriptionLabel}</FormLabelText>
                 <FormTextarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -370,17 +364,17 @@ export const InstitutionCompetitionCreateShell = ({
               </label>
 
               <label className="form-field">
-                <FormLabelText optional>Slug</FormLabelText>
+                <FormLabelText optional>{words.slugLabel}</FormLabelText>
                 <FormInput type="text" value={slug} onChange={(e) => setSlug(e.target.value)} />
-                <span className="form-help">Gunakan huruf kecil, angka, dan tanda hubung.</span>
+                <span className="form-help">{words.slugHelp}</span>
               </label>
 
               <div className="form-field">
                 <span className="form-label-row">
                   <label className="form-label" htmlFor="competition-guidebook">
-                    Tautan buku panduan
+                    {words.guidebookLabel}
                   </label>
-                  <InfoHint text={GUIDEBOOK_LINK_HINT} />
+                  <InfoHint text={editorWords.guidebookLinkHint} />
                 </span>
                 {/* Text and not url, so a link without a scheme reaches the server and its sentence shows. */}
                 <FormInput
@@ -410,17 +404,17 @@ export const InstitutionCompetitionCreateShell = ({
             <div className="ui-page-section-heading">
               <span className="form-label-row">
                 <h2 className="section-title" id="create-documents-heading">
-                  {DOKUMEN_LOMBA_HEADING}
+                  {documentsHeading}
                 </h2>
-                <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+                <InfoHint text={sectionWords.documentsPart.helpLine} />
               </span>
             </div>
             <CompetitionImageSection
               competitionId={null}
               createCompetitionId={async () => (await ensureDraft())?.id ?? null}
               apiBasePath={COMPETITION_API_BASE_PATH}
-              heading={HOSTED_POSTER_HEADING}
-              helpText={HOSTED_POSTER_HELP_TEXT}
+              heading={editorWords.poster.heading}
+              helpText={editorWords.poster.help}
               initialImages={[]}
               expectedUserId={expectedUserId}
               embedded
@@ -434,9 +428,9 @@ export const InstitutionCompetitionCreateShell = ({
                 loading={pendingDestination === "documents"}
                 disabled={isCreating && pendingDestination !== "documents"}
                 leadingIcon={<Icon name="upload" />}
-                aria-label="Unggah buku panduan"
+                aria-label={words.uploadName}
               >
-                Unggah
+                {words.uploadButton}
               </Button>
             </div>
           </section>
@@ -449,15 +443,15 @@ export const InstitutionCompetitionCreateShell = ({
             <div className="ui-page-section-heading">
               <span className="form-label-row">
                 <h2 className="section-title" id="create-contacts-heading">
-                  {CONTACTS_HEADING}
+                  {words.contactsHeading}
                 </h2>
-                <InfoHint text={COMPETITION_CONTACTS_HINT} />
+                <InfoHint text={sectionWords.contacts.hint} />
               </span>
               <IconButton
                 type="button"
                 variant="outline"
                 icon="plus"
-                label="Isi kontak panitia"
+                label={words.fillContactsName}
                 onClick={() => onCreate("contacts")}
                 loading={pendingDestination === "contacts"}
                 disabled={isCreating && pendingDestination !== "contacts"}
@@ -472,7 +466,7 @@ export const InstitutionCompetitionCreateShell = ({
           variant="plain"
           size="back"
           icon="arrow-left"
-          label="Kembali ke Lomba"
+          label={words.backName}
           onClick={onBack}
         />
         <div className="form-action-bar-end">
@@ -482,7 +476,7 @@ export const InstitutionCompetitionCreateShell = ({
             loading={pendingDestination === "next-step"}
             disabled={isCreating && pendingDestination !== "next-step"}
           >
-            Lanjut
+            {words.continueButton}
             <Icon name="arrow-right" size="sm" />
           </Button>
         </div>

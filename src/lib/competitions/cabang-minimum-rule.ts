@@ -1,4 +1,6 @@
-import { MINIMUM_ONLY_LOWERED_MESSAGE } from "@/lib/competitions/publish-locks";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 
 // A number appearing or disappearing is not a lowering, so a minimum can neither be given to a
 // cabang that had none nor be taken away.
@@ -19,12 +21,14 @@ export const isMinimumOpenToLowering = (
 export const minimumEditMessageOf = (
   typedValue: string,
   storedMinimum: number | null,
+  language: AppLanguage,
 ): string | null => {
+  const { minimumOnlyLowered } = wordsIn(PUBLISH_LOCK_WORDS, language);
   const trimmed = typedValue.trim();
-  if (trimmed === "") return storedMinimum === null ? null : MINIMUM_ONLY_LOWERED_MESSAGE;
+  if (trimmed === "") return storedMinimum === null ? null : minimumOnlyLowered;
   const typedNumber = Number(trimmed);
-  if (!Number.isFinite(typedNumber)) return MINIMUM_ONLY_LOWERED_MESSAGE;
+  if (!Number.isFinite(typedNumber)) return minimumOnlyLowered;
   if (typedNumber === storedMinimum) return null;
   if (isMinimumLowered(storedMinimum, typedNumber)) return null;
-  return MINIMUM_ONLY_LOWERED_MESSAGE;
+  return minimumOnlyLowered;
 };

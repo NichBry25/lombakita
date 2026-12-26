@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { TileHeader } from "@/components/ui";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";

@@ -53,7 +53,7 @@ vi.mock("../detail-reviews", () => ({
   reviewsPagePathOf: (institutionSlug: string, slug: string) =>
     `/competitions/${institutionSlug}/${slug}/ulasan`,
 }));
-vi.mock("@/components/institution/competition-edit-frame", () => ({
+vi.mock("@/components/institution/competition-topic-tile", () => ({
   CompetitionTopicTile: () => null,
 }));
 

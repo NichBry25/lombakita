@@ -99,7 +99,7 @@ describe("the resume section in English", () => {
       screen.getByRole("checkbox", { name: "Show the resume on the public profile" }),
     ).toBeTruthy();
     expect(hintNamed("About a public resume")).toBe(
-      "If you check this box, everyone can see the CV on your profile. Remove your phone number and address from it first if you do not want them to be seen.",
+      "The CV is shown to everyone on your profile while this box is checked. Remove your phone number and address from it if you do not want them to be seen.",
     );
   });
 

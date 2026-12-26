@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
+import { LanguageProvider } from "@/components/language/language-context";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { formatRupiah } from "@/lib/finance/payment-display";
@@ -426,6 +427,82 @@ describe("the hosted reading panel", () => {
     expect(onSaved).not.toHaveBeenCalled();
     // The refusal stays in the pop-up, which stays open on its last page.
     expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+  });
+});
+
+describe("the hosted reading panel on an English page", () => {
+  const mountEnglishPanel = () =>
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <HostedReadingPanel
+            competitionId={COMPETITION_ID}
+            expectedUserId="user_host"
+            isPublished={false}
+            startsOpen
+            isReadOnly={false}
+            currentValues={CURRENT_VALUES}
+            onSaved={onSaved}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+  const readFilesInEnglish = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "AI Fill" }));
+    await screen.findByText(/^Page 1 of/);
+  };
+
+  const saveFromLastEnglishPage = async () => {
+    while (screen.queryByRole("button", { name: "Next" }) !== null) {
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    }
+    fireEvent.click(await screen.findByRole("button", { name: "Save selected" }));
+  };
+
+  it("names the documents section and its help in English", () => {
+    mountEnglishPanel();
+
+    expect(screen.getByRole("heading", { name: "Competition documents" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Upload a poster, then add a guidebook or a competition website link if there is one. The reading result is only a suggestion and is saved only after you choose it and save it.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Guidebook and competition website")).toBeTruthy();
+  });
+
+  it.each([
+    ["categories", "Could not save the competition branches. Try again."],
+    ["contacts", "Could not save the contacts. Try again."],
+  ])("gives its own English sentence to a refused %s save without one", async (part, sentence) => {
+    vi.unstubAllGlobals();
+    stubFetch({
+      [`PUT ${BASE}/${part}`]: jsonResponse(409, { error: { code: "no_such_code" } }),
+    });
+    mountEnglishPanel();
+    await readFilesInEnglish();
+
+    await saveFromLastEnglishPage();
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+
+  it("hands its language to the refusal of a branch save", async () => {
+    vi.unstubAllGlobals();
+    stubFetch({
+      [`PUT ${BASE}/categories`]: jsonResponse(409, {
+        error: { code: "competition_organizer_contact_missing" },
+      }),
+    });
+    mountEnglishPanel();
+    await readFilesInEnglish();
+
+    await saveFromLastEnglishPage();
+
+    expect(
+      await screen.findByText("Add at least one committee contact before you save."),
+    ).toBeTruthy();
   });
 });
 

@@ -10,6 +10,7 @@ import { getRedirectError } from "next/dist/client/components/redirect";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import { Feedback, FormPageSkeleton, PageHeader } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 
@@ -407,7 +408,10 @@ describe("the poster form loading screens", () => {
     const newPage = NewRepostLoading();
 
     expect(newPage.type).toBe(FormPageSkeleton);
-    expect(newPage.props).toEqual({ label: "Memuat formulir repost", fields: 8 });
+    expect(newPage.props).toEqual({
+      label: { id: "Memuat formulir repost", en: "Loading repost form" },
+      fields: 8,
+    });
   });
 
   it("the edit page shows the form skeleton the staff edit page shows", () => {
@@ -415,7 +419,8 @@ describe("the poster form loading screens", () => {
     const staff = EditStaffLoading();
 
     expect(poster.type).toBe(FormPageSkeleton);
-    expect(poster.props).toEqual(staff.props);
+    expect(poster.props).toEqual({ ...staff.props, label: loadingNamePairOf("repost") });
+    expect(loadingNamePairOf("repost").id).toBe(staff.props.label);
   });
 });
 

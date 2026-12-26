@@ -238,13 +238,16 @@ const TIMELINE_INPUT_FIELDS: Partial<Record<CompetitionTimelineField, LombaField
 
 // The registration close belongs to the cabang, so it is left out of the order check here.
 const assertTimelineInOrder = (merged: RepostRow): void => {
-  const [error] = validateCompetitionTimeline({
-    registrationStartAt: merged.registrationStartAt,
-    registrationEndAt: null,
-    eventStartAt: merged.eventStartAt,
-    eventEndAt: merged.eventEndAt,
-    resultAnnouncementAt: merged.resultAnnouncementAt,
-  });
+  const [error] = validateCompetitionTimeline(
+    {
+      registrationStartAt: merged.registrationStartAt,
+      registrationEndAt: null,
+      eventStartAt: merged.eventStartAt,
+      eventEndAt: merged.eventEndAt,
+      resultAnnouncementAt: merged.resultAnnouncementAt,
+    },
+    "id",
+  );
   if (!error) return;
   const field = TIMELINE_INPUT_FIELDS[error.field] ?? "eventStartDate";
   throw invalidRepostValue(field, error.message);

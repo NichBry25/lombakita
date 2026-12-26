@@ -276,7 +276,7 @@ export const CANDIDATE_DASHBOARD_WORDS: WordsByLanguage<CandidateDashboardWords>
     },
     results: {
       heading: "Competition history",
-      dashboardName: "Candidate dashboard",
+      dashboardName: "Candidate Dashboard",
       emptyTitle: "No published results yet",
       emptyDescription: "The final decision will appear here after the organizer publishes it.",
       pagingName: "Competition history pages",

@@ -1,5 +1,6 @@
 import { TablePageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function ParticipantsLoading() {
-  return <TablePageSkeleton label="Memuat peserta" rows={8} columns={5} />;
+  return <TablePageSkeleton label={loadingNamePairOf("participants")} rows={8} columns={5} />;
 }

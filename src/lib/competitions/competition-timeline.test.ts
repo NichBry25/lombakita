@@ -11,17 +11,20 @@ const chronologicalTimeline = () => ({
 
 describe("validateCompetitionTimeline", () => {
   it("accepts the complete chronological sequence", () => {
-    expect(validateCompetitionTimeline(chronologicalTimeline())).toEqual([]);
+    expect(validateCompetitionTimeline(chronologicalTimeline(), "id")).toEqual([]);
   });
 
   it("rejects every reversed adjacent timeline boundary", () => {
-    const errors = validateCompetitionTimeline({
-      registrationStartAt: "2026-08-10T09:00",
-      registrationEndAt: "2026-08-09T09:00",
-      eventStartAt: "2026-08-07T09:00",
-      eventEndAt: "2026-08-06T09:00",
-      resultAnnouncementAt: "2026-08-05T09:00",
-    });
+    const errors = validateCompetitionTimeline(
+      {
+        registrationStartAt: "2026-08-10T09:00",
+        registrationEndAt: "2026-08-09T09:00",
+        eventStartAt: "2026-08-07T09:00",
+        eventEndAt: "2026-08-06T09:00",
+        resultAnnouncementAt: "2026-08-05T09:00",
+      },
+      "id",
+    );
 
     expect(errors.map(({ field }) => field)).toEqual(
       expect.arrayContaining([
@@ -38,11 +41,14 @@ describe("validateCompetitionTimeline", () => {
     const eventStartAtOrBefore = ["2026-08-10T09:00", "2026-08-09T09:00"];
 
     for (const eventStartAt of eventStartAtOrBefore) {
-      const errors = validateCompetitionTimeline({
-        ...chronologicalTimeline(),
-        registrationEndAt,
-        eventStartAt,
-      });
+      const errors = validateCompetitionTimeline(
+        {
+          ...chronologicalTimeline(),
+          registrationEndAt,
+          eventStartAt,
+        },
+        "id",
+      );
 
       expect(errors).toContainEqual({
         field: "eventStartAt",
@@ -53,11 +59,14 @@ describe("validateCompetitionTimeline", () => {
   });
 
   it("requires strictly later start/end boundaries", () => {
-    const errors = validateCompetitionTimeline({
-      ...chronologicalTimeline(),
-      registrationEndAt: "2026-08-01T09:00",
-      eventEndAt: "2026-08-15T09:00",
-    });
+    const errors = validateCompetitionTimeline(
+      {
+        ...chronologicalTimeline(),
+        registrationEndAt: "2026-08-01T09:00",
+        eventEndAt: "2026-08-15T09:00",
+      },
+      "id",
+    );
 
     expect(errors).toEqual(
       expect.arrayContaining([

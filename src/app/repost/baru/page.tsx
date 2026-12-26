@@ -3,26 +3,35 @@ import { RepostForm, type RepostFormBack } from "@/components/reposts/repost-for
 import { EMPTY_REPOST_FORM_VALUES } from "@/components/reposts/repost-form-values";
 import { sessionHasRole } from "@/lib/access/roles";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { requireActiveSessionPage, requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { RepostError } from "@/server/reposts/repost-error";
 import { assertAccountMayActOnReposts } from "@/server/reposts/repost-manual-mutation";
 import { listPostAsWorkspaces } from "@/server/reposts/repost-manual-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const PAGE_PATH = "/repost/baru";
-const PAGE_TITLE = "Repost baru";
 const POSTER_API_PATH = "/api/v1/reposts";
 const POSTER_LIST_HREF = "/repost";
 const STAFF_API_PATH = "/api/platform-ops/reposts";
 const STAFF_LIST_HREF = "/admin/reposts";
 const CAME_FROM_LIST = "daftar";
-const CHOOSER_BACK: RepostFormBack = { href: "/tambah-lomba", label: "Kembali ke Tambah lomba" };
+const CHOOSER_HREF = "/tambah-lomba";
 
 // The form is reached from the chooser or from a list of reposts, and its back button returns there.
-const backOf = (cameFrom: string | undefined, listHref: string): RepostFormBack =>
-  cameFrom === CAME_FROM_LIST
-    ? { href: listHref, label: "Kembali ke daftar repost" }
-    : CHOOSER_BACK;
+const backOf = (
+  cameFrom: string | undefined,
+  listHref: string,
+  language: AppLanguage,
+): RepostFormBack => {
+  const words = wordsIn(REPOST_FORM_WORDS, language).page;
+  if (cameFrom === CAME_FROM_LIST) return { href: listHref, label: words.backToList };
+  return { href: addressInLanguage(language, CHOOSER_HREF), label: words.backToAddCompetition };
+};
 
 const loadPosterRefusalMessage = async (userId: string): Promise<string | null> => {
   try {
@@ -44,6 +53,8 @@ export default async function NewRepostPage({
 }) {
   const session = await requireActiveSessionPage({ callbackPath: PAGE_PATH });
   const { dari: cameFrom } = await searchParams;
+  const language = await readRequestLanguage();
+  const words = wordsIn(REPOST_FORM_WORDS, language).page;
   const initialValues = {
     ...EMPTY_REPOST_FORM_VALUES,
     sourceTakenOn: formatWibDateStamp(new Date()),
@@ -54,14 +65,14 @@ export default async function NewRepostPage({
     return (
       <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
         <RepostForm
-          heading={PAGE_TITLE}
+          heading={words.newTitle}
           competitionId={null}
           status="new"
           initialValues={initialValues}
           apiBasePath={STAFF_API_PATH}
           listHref={STAFF_LIST_HREF}
           editHrefBase={STAFF_LIST_HREF}
-          back={backOf(cameFrom, STAFF_LIST_HREF)}
+          back={backOf(cameFrom, STAFF_LIST_HREF, language)}
         />
       </main>
     );
@@ -72,11 +83,11 @@ export default async function NewRepostPage({
   if (refusalMessage !== null) {
     return (
       <main className="page-shell app-page admin-page">
-        <PageHeader title={PAGE_TITLE} />
+        <PageHeader title={words.newTitle} />
         <Feedback tone="warning">{refusalMessage}</Feedback>
         <div>
-          <ButtonLink href="/competitions" variant="outline">
-            Lihat daftar lomba
+          <ButtonLink href={addressInLanguage(language, "/competitions")} variant="outline">
+            {words.seeCompetitionList}
           </ButtonLink>
         </div>
       </main>
@@ -87,14 +98,14 @@ export default async function NewRepostPage({
   return (
     <main className="page-shell app-page admin-page competition-form-page" data-layout="steps">
       <RepostForm
-        heading={PAGE_TITLE}
+        heading={words.newTitle}
         competitionId={null}
         status="new"
         initialValues={initialValues}
         apiBasePath={POSTER_API_PATH}
         listHref={POSTER_LIST_HREF}
         editHrefBase={POSTER_LIST_HREF}
-        back={backOf(cameFrom, POSTER_LIST_HREF)}
+        back={backOf(cameFrom, POSTER_LIST_HREF, language)}
         poster={{ expectedUserId: userId, postAsOptions, lockedOrganizerName: null }}
       />
     </main>

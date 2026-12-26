@@ -1,30 +1,43 @@
-// The choices of the repost form and their labels. Client-safe: it imports types only.
+// The choices of the repost form. Client-safe: it imports types only.
 import type { repostFeeBasisEnum, repostSourcePlatformEnum } from "@/server/db/schema";
 
 export type RepostSourcePlatform = (typeof repostSourcePlatformEnum.enumValues)[number];
 export type RepostFeeBasis = (typeof repostFeeBasisEnum.enumValues)[number];
 export type RepostFeeState = "free" | "stated" | "not_stated";
 
-export const REPOST_SOURCE_PLATFORM_OPTIONS: ReadonlyArray<{
-  value: RepostSourcePlatform;
-  label: string;
-}> = [
+// The labels that differ by language. A platform's name is the same in both.
+export type RepostOptionLabels = {
+  otherPlatform: string;
+  free: string;
+  paid: string;
+  feeNotStated: string;
+  perPerson: string;
+  perTeam: string;
+};
+
+export const repostSourcePlatformOptionsOf = (
+  labels: RepostOptionLabels,
+): ReadonlyArray<{ value: RepostSourcePlatform; label: string }> => [
   { value: "instagram", label: "Instagram" },
   { value: "tiktok", label: "TikTok" },
   { value: "x", label: "X" },
   { value: "linkedin", label: "LinkedIn" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "facebook", label: "Facebook" },
-  { value: "other", label: "Lainnya" },
+  { value: "other", label: labels.otherPlatform },
 ];
 
-export const REPOST_FEE_STATE_OPTIONS: ReadonlyArray<{ value: RepostFeeState; label: string }> = [
-  { value: "free", label: "Gratis" },
-  { value: "stated", label: "Berbayar" },
-  { value: "not_stated", label: "Tidak disebutkan" },
+export const repostFeeStateOptionsOf = (
+  labels: RepostOptionLabels,
+): ReadonlyArray<{ value: RepostFeeState; label: string }> => [
+  { value: "free", label: labels.free },
+  { value: "stated", label: labels.paid },
+  { value: "not_stated", label: labels.feeNotStated },
 ];
 
-export const REPOST_FEE_BASIS_OPTIONS: ReadonlyArray<{ value: RepostFeeBasis; label: string }> = [
-  { value: "per_person", label: "Per orang" },
-  { value: "per_team", label: "Per tim" },
+export const repostFeeBasisOptionsOf = (
+  labels: RepostOptionLabels,
+): ReadonlyArray<{ value: RepostFeeBasis; label: string }> => [
+  { value: "per_person", label: labels.perPerson },
+  { value: "per_team", label: labels.perTeam },
 ];

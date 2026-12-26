@@ -488,21 +488,174 @@ describe("the organization email field in English", () => {
     ).toBeTruthy();
   });
 
-  it("a locked code keeps the server's sentence on an English page", async () => {
-    const sentSentence =
-      "Terlalu banyak percobaan kode untuk domain email ini hari ini. Coba lagi besok.";
+  it("a locked code shows the English sentence of its cause on an English page", async () => {
     answerFor[CODE_URL] = sentCode;
-    answerFor[CONFIRM_URL] = refusal(422, "organization_email_code_locked", sentSentence);
+    answerFor[CONFIRM_URL] = refusal(
+      422,
+      "organization_email_code_locked",
+      DOMAIN_TRY_LIMIT_MESSAGE,
+    );
     renderEnglishField();
     sendEnglishCode();
     await confirmEnglishCode();
 
-    expect(await screen.findByText(sentSentence)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Too many code attempts for this email domain today. Try again tomorrow.",
+      ),
+    ).toBeTruthy();
 
     answerFor[CONFIRM_URL] = refusal(422, "organization_email_code_locked", "raw server text");
     await confirmEnglishCode();
 
-    expect(await screen.findByText("Kode salah 5 kali. Minta kode baru.")).toBeTruthy();
+    expect(await screen.findByText("The code was wrong 5 times. Request a new code.")).toBeTruthy();
+
+    answerFor[CONFIRM_URL] = refusal(
+      422,
+      "organization_email_code_locked",
+      CODE_CHECK_UNAVAILABLE_MESSAGE,
+    );
+    await confirmEnglishCode();
+
+    expect(
+      await screen.findByText(
+        "The code cannot be checked right now. Wait a few minutes before you try again, or request a new code.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("raw server text")).toBeNull();
+  });
+
+  it("links the guide in English and names a broken connection", async () => {
+    answerFor[CODE_URL] = () => {
+      throw new TypeError("network down");
+    };
+    renderEnglishField();
+
+    const guideLink = document.querySelector("#organization-email-help a");
+    expect(guideLink?.getAttribute("href")).toBe("/en/panduan#tepercaya");
+
+    sendEnglishCode();
+
+    expect(
+      await screen.findByText("Could not send the request because of a connection problem."),
+    ).toBeTruthy();
+  });
+});
+
+const EMAIL_REFUSAL_ROWS: Array<{
+  code: string;
+  control: "send" | "confirm";
+  details?: Record<string, number>;
+  id: string;
+  en: string;
+}> = [
+  {
+    code: "organization_email_invalid",
+    control: "send",
+    id: "Alamat email belum benar. Periksa lagi penulisannya.",
+    en: "The email address is not correct yet. Check the spelling again.",
+  },
+  {
+    code: "organization_email_free_domain",
+    control: "send",
+    id: "Pakai email dengan domain organisasi Anda, bukan email pribadi seperti Gmail atau email sementara.",
+    en: "Use an email with your organization's domain, not a personal email such as Gmail or a temporary email.",
+  },
+  {
+    code: "organization_email_daily_limit",
+    control: "send",
+    id: "Batas pengiriman kode hari ini sudah tercapai. Coba lagi besok.",
+    en: "Today's limit for sending codes has been reached. Try again tomorrow.",
+  },
+  {
+    code: "organization_email_code_expired",
+    control: "confirm",
+    id: "Kode sudah kedaluwarsa. Minta kode baru.",
+    en: "The code has expired. Request a new code.",
+  },
+  {
+    code: "organization_email_code_locked",
+    control: "confirm",
+    id: "Kode salah 5 kali. Minta kode baru.",
+    en: "The code was wrong 5 times. Request a new code.",
+  },
+  {
+    code: "organization_email_no_code",
+    control: "confirm",
+    id: "Belum ada kode yang aktif. Minta kode terlebih dahulu.",
+    en: "There is no active code yet. Request a code first.",
+  },
+  {
+    code: "organization_email_taken",
+    control: "confirm",
+    id: "Email ini sudah dipakai akun lain. Satu email organisasi hanya untuk satu akun.",
+    en: "This email is already used by another account. One organization email is for one account only.",
+  },
+  {
+    code: "organization_email_resend_too_soon",
+    control: "send",
+    details: { retryAfterSeconds: 1 },
+    id: "Tunggu 1 detik sebelum meminta kode baru.",
+    en: "Wait 1 second before you request a new code.",
+  },
+  {
+    code: "organization_email_resend_too_soon",
+    control: "send",
+    details: { retryAfterSeconds: 9 },
+    id: "Tunggu 9 detik sebelum meminta kode baru.",
+    en: "Wait 9 seconds before you request a new code.",
+  },
+  {
+    code: "organization_email_code_invalid",
+    control: "confirm",
+    details: { attemptsLeft: 3 },
+    id: "Kode tidak cocok. Sisa percobaan: 3.",
+    en: "The code does not match. Attempts left: 3.",
+  },
+  {
+    code: "unmapped_refusal_code",
+    control: "confirm",
+    id: "Kode belum dapat dicocokkan. Coba lagi beberapa saat.",
+    en: "The code cannot be checked right now. Try again in a moment.",
+  },
+  {
+    code: "unmapped_refusal_code",
+    control: "send",
+    id: "Kode belum dapat dikirim. Coba lagi beberapa saat.",
+    en: "The code cannot be sent right now. Try again in a moment.",
+  },
+];
+
+const EMAIL_FIELD_NAMES = {
+  id: { send: "Kirim kode", confirm: "Cocokkan" },
+  en: { send: "Send code", confirm: "Confirm" },
+} as const;
+
+describe.each(["id", "en"] as const)("every refusal in both languages, %s", (language) => {
+  it.each(EMAIL_REFUSAL_ROWS)("shows the sentence of $code after $control", async (row) => {
+    const answer = refusal(422, row.code, "raw server text", row.details);
+    answerFor[CODE_URL] = row.control === "send" ? answer : sentCode;
+    answerFor[CONFIRM_URL] = answer;
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <OrganizationEmailField expectedUserId="user-42" />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.change(document.getElementById("organization-email")!, {
+      target: { value: ADDRESS },
+    });
+    fireEvent.click(screen.getByRole("button", { name: EMAIL_FIELD_NAMES[language].send }));
+
+    if (row.control === "confirm") {
+      fireEvent.change(await screen.findByLabelText(/^(Kode 6 angka|6-digit code)/), {
+        target: { value: "123456" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: EMAIL_FIELD_NAMES[language].confirm }));
+    }
+
+    expect(await screen.findByText(row[language])).toBeTruthy();
     expect(screen.queryByText("raw server text")).toBeNull();
   });
 });

@@ -29,7 +29,8 @@ import {
   TAKEDOWN_DECISION_ERROR_COPY,
   useFocusOnRefusedSubmit,
 } from "@/components/admin/repost-takedown-queue";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
+import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
@@ -185,7 +186,8 @@ const documentUrlOf = (claimId: string, documentIndex: number): string =>
 
 const platformLabelOf = (platform: string | null): string | null => {
   if (platform === null) return null;
-  const option = REPOST_SOURCE_PLATFORM_OPTIONS.find((candidate) => candidate.value === platform);
+  const options = repostSourcePlatformOptionsOf(REPOST_FORM_WORDS.id.optionLabels);
+  const option = options.find((candidate) => candidate.value === platform);
   return option === undefined ? platform : option.label;
 };
 

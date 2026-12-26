@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Feedback,
   FormField,
@@ -22,20 +24,18 @@ import {
   helpIdOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import {
   originalPostLinkIsOptional,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
-import {
-  DOKUMEN_LOMBA_HEADING,
-  DOKUMEN_LOMBA_HELP_LINE,
-} from "@/components/institution/dokumen-lomba-texts";
-import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
-import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import { competitionLocationOptionsIn } from "@/lib/competitions/locations";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
-import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 
 export type RepostSectionProps = {
   values: RepostFormValues;
@@ -108,11 +108,12 @@ function LombaTextField({
   isLocked = false,
   checkNote,
 }: LombaTextFieldProps) {
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   if (isLocked) {
     return (
       <LockedField
         field={field}
-        label={REPOST_FIELD_LABELS[field]}
+        label={fieldLabels[field]}
         value={values[field]}
         required={required}
       />
@@ -122,7 +123,7 @@ function LombaTextField({
     <RepostTextField
       errorKey={field}
       errors={errors}
-      label={REPOST_FIELD_LABELS[field]}
+      label={fieldLabels[field]}
       value={values[field]}
       onChange={(value) => onChange(field, value)}
       required={required}
@@ -164,14 +165,14 @@ function SourcePlatformField({
   ...sectionProps
 }: RepostSectionProps & { isLocked: boolean }) {
   const { values, errors, onChange } = sectionProps;
+  const { sourcePlatformOptions } = useWords(BRANCH_EDITOR_WORDS);
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   if (isLocked) {
-    const chosen = REPOST_SOURCE_PLATFORM_OPTIONS.find(
-      (option) => option.value === values.sourcePlatform,
-    );
+    const chosen = sourcePlatformOptions.find((option) => option.value === values.sourcePlatform);
     return (
       <LockedField
         field="sourcePlatform"
-        label={REPOST_FIELD_LABELS.sourcePlatform}
+        label={fieldLabels.sourcePlatform}
         value={chosen?.label ?? ""}
         required
       />
@@ -181,17 +182,14 @@ function SourcePlatformField({
     <RepostChoiceField
       errorKey="sourcePlatform"
       errors={errors}
-      label={REPOST_FIELD_LABELS.sourcePlatform}
+      label={fieldLabels.sourcePlatform}
       value={values.sourcePlatform}
       onChange={(value) => onChange("sourcePlatform", value)}
-      options={REPOST_SOURCE_PLATFORM_OPTIONS}
+      options={sourcePlatformOptions}
       required
     />
   );
 }
-
-const CAPTION_HINT =
-  "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.";
 
 function SourceGroup({
   caption,
@@ -208,10 +206,13 @@ function SourceGroup({
   areSourceFieldsLocked: boolean;
 }) {
   const { values } = sectionProps;
+  const words = useWords(REPOST_FORM_WORDS).fields;
+  const documentsHeading = useWords(COMPETITION_EDITOR_WORDS).sections.documents;
+  const documentsHelp = useWords(COMPETITION_SECTION_WORDS).documentsPart.helpLine;
   const linkIsOptional = originalPostLinkIsOptional(values.sourcePlatform);
 
   return (
-    <FormCard headingId="repost-source-heading" heading="Postingan asli">
+    <FormCard headingId="repost-source-heading" heading={words.sourceHeading}>
       <div className="form-grid">
         <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
         {values.sourcePlatform === "other" ? (
@@ -226,7 +227,7 @@ function SourceGroup({
           {...sectionProps}
           field="sourceAccount"
           required
-          help="Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi."
+          help={words.sourceAccountHelp}
           isLocked={areSourceFieldsLocked}
         />
         <LombaTextField
@@ -235,7 +236,7 @@ function SourceGroup({
           type="url"
           inputMode="url"
           required={!linkIsOptional}
-          help={linkIsOptional ? "Siaran WhatsApp tidak punya tautan publik." : undefined}
+          help={linkIsOptional ? words.noPublicLinkHelp : undefined}
           isLocked={areSourceFieldsLocked}
         />
         <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" required />
@@ -243,9 +244,9 @@ function SourceGroup({
       <FormField>
         <span className="form-label-row">
           <FormLabel htmlFor={fieldIdOf("caption")} optional>
-            Keterangan postingan
+            {words.captionLabel}
           </FormLabel>
-          <InfoHint id={helpIdOf("caption")} text={CAPTION_HINT} />
+          <InfoHint id={helpIdOf("caption")} text={words.captionHint} />
         </span>
         <FormTextarea
           id={fieldIdOf("caption")}
@@ -258,9 +259,9 @@ function SourceGroup({
       <section className="repost-dokumen-panel stack-md" aria-labelledby="repost-dokumen-heading">
         <span className="form-label-row">
           <h3 className="section-title" id="repost-dokumen-heading">
-            {DOKUMEN_LOMBA_HEADING}
+            {documentsHeading}
           </h3>
-          <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+          <InfoHint text={documentsHelp} />
         </span>
         {posterPart}
         {readingControl}
@@ -286,11 +287,12 @@ function OrganizerNameField({
   isLocked,
   ...sectionProps
 }: RepostSectionProps & { isLocked: boolean }) {
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   if (!isLocked) return <LombaTextField {...sectionProps} field="organizerDisplayName" />;
   return (
     <LockedField
       field="organizerDisplayName"
-      label={REPOST_FIELD_LABELS.organizerDisplayName}
+      label={fieldLabels.organizerDisplayName}
       value={sectionProps.values.organizerDisplayName}
     />
   );
@@ -305,15 +307,18 @@ function AboutGroup({
 }: AboutGroupProps) {
   const { values, errors, onChange } = sectionProps;
   const isOnline = values.location === "online";
+  const language = useLanguage();
+  const words = useWords(REPOST_FORM_WORDS).fields;
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
 
   return (
-    <FormCard headingId="repost-about-heading" heading="Tentang lomba">
+    <FormCard headingId="repost-about-heading" heading={words.aboutHeading}>
       <LombaTextField {...sectionProps} field="title" required />
       {postAs ? (
         <RepostChoiceField
           errorKey="postAsInstitutionId"
           errors={errors}
-          label="Posting sebagai"
+          label={words.postAsLabel}
           value={postAs.value}
           onChange={postAs.onChange}
           options={postAs.options}
@@ -329,7 +334,7 @@ function AboutGroup({
       />
       <FormField>
         <FormLabel htmlFor={fieldIdOf("description")} optional>
-          {REPOST_FIELD_LABELS.description}
+          {fieldLabels.description}
         </FormLabel>
         <FormTextareaWithLimit
           id={fieldIdOf("description")}
@@ -344,10 +349,10 @@ function AboutGroup({
         <RepostChoiceField
           errorKey="location"
           errors={errors}
-          label={REPOST_FIELD_LABELS.location}
+          label={fieldLabels.location}
           value={values.location}
           onChange={(value) => onChange("location", value)}
-          options={COMPETITION_LOCATION_OPTIONS}
+          options={competitionLocationOptionsIn(language)}
           checkNote={values.location === "" ? checkNotes.location : undefined}
         />
         {isOnline || values.location === "" ? null : (
@@ -358,19 +363,17 @@ function AboutGroup({
   );
 }
 
-const CABANG_CLOSING_HINT =
-  "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.";
-
 function ScheduleGroup({
   checkNotes,
   ...sectionProps
 }: RepostSectionProps & { checkNotes: LombaCheckNotes }) {
   const hasSeveralCabang = sectionProps.values.categories.length >= 2;
+  const words = useWords(REPOST_FORM_WORDS).fields;
   return (
     <FormCard
       headingId="repost-schedule-heading"
-      heading="Pendaftaran dan jadwal"
-      hint={hasSeveralCabang ? CABANG_CLOSING_HINT : undefined}
+      heading={words.scheduleHeading}
+      hint={hasSeveralCabang ? words.branchClosingHint : undefined}
     >
       <LombaTextField
         {...sectionProps}
@@ -423,22 +426,17 @@ function ScheduleGroup({
   );
 }
 
-const CONTACTS_HINT = `Orang yang bisa dihubungi, sebanyak-banyaknya ${MAX_REPOST_CONTACTS}.`;
-
-const REPOST_CONTACT_LABELS = {
-  name: (position: number) => `Nama kontak ${position}`,
-  phone: (position: number) => `Telepon kontak ${position}`,
-  role: (position: number) => `Peran kontak ${position}`,
-};
-
 function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
+  const contactWords = useWords(COMPETITION_SECTION_WORDS).contacts;
+  const words = useWords(REPOST_FORM_WORDS).fields;
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   const isFull = values.contacts.length >= MAX_REPOST_CONTACTS;
   return (
     <section className="content-section stack-md" aria-labelledby="repost-contacts-heading">
       <div className="section-heading cabang-card-heading">
         <span className="form-label-row">
-          <h2 id="repost-contacts-heading">{REPOST_FIELD_LABELS.contacts}</h2>
-          <InfoHint text={CONTACTS_HINT} />
+          <h2 id="repost-contacts-heading">{fieldLabels.contacts}</h2>
+          <InfoHint text={words.contactsHint(MAX_REPOST_CONTACTS)} />
         </span>
         <span className="cabang-card-actions">
           <span className="form-counter">{`${values.contacts.length}/${MAX_REPOST_CONTACTS}`}</span>
@@ -446,8 +444,8 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
             type="button"
             variant="outline"
             icon="plus"
-            label="Tambah kontak"
-            tooltip={isFull ? `Paling banyak ${MAX_REPOST_CONTACTS} kontak` : undefined}
+            label={contactWords.addName}
+            tooltip={isFull ? words.contactLimit(MAX_REPOST_CONTACTS) : undefined}
             disabled={isFull}
             onClick={() => onChange("contacts", [...values.contacts, EMPTY_CONTACT_ROW])}
           />
@@ -459,7 +457,7 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
         onChange={(contacts) => onChange("contacts", contacts)}
         idPrefix="repost-contact"
         phoneAndRoleRequired={false}
-        labels={REPOST_CONTACT_LABELS}
+        labels={words.contactLabels}
       />
     </section>
   );
@@ -485,11 +483,10 @@ export function RepostLombaSection({
   areSourceFieldsLocked?: boolean;
   checkNotes: LombaCheckNotes;
 }) {
+  const words = useWords(REPOST_FORM_WORDS).fields;
   return (
     <>
-      {areSourceFieldsLocked ? (
-        <Feedback tone="info">{SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE}</Feedback>
-      ) : null}
+      {areSourceFieldsLocked ? <Feedback tone="info">{words.lockedByClaim}</Feedback> : null}
       <SourceGroup
         {...sectionProps}
         caption={caption}

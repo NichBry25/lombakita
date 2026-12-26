@@ -15,40 +15,17 @@ import {
   Icon,
   SideScrollRow,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { ShortDateWithTime } from "@/components/ui/local-date";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
-import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { PROOF_CHECK_WORDS } from "@/lib/language/words/proof-check-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
-import { errorMessageFor, OWN_PROOF_VERDICT_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import { readErrorCode } from "@/lib/session/session-fetch";
-
-type RefusalAction = "open" | "decision";
-
-const PROOF_ERROR_COPY: Partial<Record<string, string>> = {
-  forbidden: "Hanya pemilik atau staf institusi yang dapat meninjau bukti transfer.",
-  manual_proof_not_found: "Bukti transfer tidak ditemukan.",
-  manual_proof_upload_unavailable:
-    "Penyimpanan berkas tidak tersedia, jadi bukti transfer belum dapat dibuka. Coba lagi nanti.",
-  manual_proof_action_unrecognised:
-    "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  manual_proof_not_pending:
-    "Bukti transfer ini tidak sedang menunggu tinjauan, mungkin sudah ditinjau.",
-  payment_proof_own_place: OWN_PROOF_VERDICT_MESSAGE,
-  manual_proof_payment_not_found: "Pembayaran tidak ditemukan.",
-  manual_proof_registration_cancelled:
-    "Pendaftaran ini sudah dibatalkan, sehingga bukti transfer tidak dapat diproses.",
-  manual_proof_lane_closed:
-    "Pembayaran ini sudah selesai, sehingga bukti transfer tidak dapat diproses.",
-  manual_proof_reason_required:
-    "Penolakan harus menyertakan alasan agar peserta tahu apa yang perlu diperbaiki.",
-};
-
-const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  open: "Bukti transfer tidak dapat dibuka. Coba lagi.",
-  decision: "Keputusan gagal disimpan. Coba lagi.",
-};
 
 export type OrganiserProofView = {
   proofId: string;
@@ -88,6 +65,8 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(PROOF_CHECK_WORDS);
   // Keyed by proof id and action, so the spinner sits on the control that was pressed. A shared
   // boolean would spin every row's buttons at once.
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -103,7 +82,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
         const code = await readErrorCode(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, PROOF_ERROR_COPY, REFUSAL_FALLBACK.open),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.open),
         });
         return;
       }
@@ -111,7 +90,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
       const { url } = (await response.json()) as { url: string };
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "Gagal membuka bukti transfer karena gangguan koneksi." });
+      addToast({ type: "error", message: words.proofNotOpened });
     } finally {
       setPendingAction(null);
     }
@@ -135,7 +114,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
         const code = await readErrorCode(response);
         return {
           ok: false,
-          message: errorMessageFor(code, PROOF_ERROR_COPY, REFUSAL_FALLBACK.decision),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.decision),
         };
       }
 
@@ -143,7 +122,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Keputusan gagal disimpan karena gangguan koneksi." };
+      return { ok: false, message: words.decisionNotSent };
     }
   };
 
@@ -160,14 +139,14 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
     // Verifying cannot be undone here, so focus starts on the safe choice and an Enter on open
     // cancels.
     openModal({
-      title: "Verifikasi bukti transfer?",
+      title: words.verifyTitle,
       body: (
         <>
           <p>
-            {`Anda menyatakan telah menerima ${formatRupiah(proof.owedAmount, proof.currency)} dari ` +
-              `${proof.payerDisplayName}. Pastikan dana sudah terlihat pada mutasi rekening ` +
-              `institusi Anda sebelum memverifikasi. Setelah diverifikasi, koreksi hanya dapat ` +
-              `dilakukan oleh tim Lombakita.`}
+            {words.verifyStatement(
+              formatRupiah(proof.owedAmount, proof.currency, language),
+              proof.payerDisplayName,
+            )}
           </p>
           <ButtonLink
             variant="link"
@@ -176,18 +155,17 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
             target="_blank"
             rel="noopener noreferrer"
           >
-            Baca ketentuan pembayaran
+            {words.paymentRulesLink}
           </ButtonLink>
         </>
       ),
       initialFocus: "safe",
       actions: [
-        { label: "Batal" },
+        { label: words.cancel },
         {
-          label: "Verifikasi",
+          label: words.verify,
           variant: "primary",
-          onClick: () =>
-            sendVerdict(proof.proofId, { action: "verify" }, "Pembayaran diverifikasi."),
+          onClick: () => sendVerdict(proof.proofId, { action: "verify" }, words.verified),
         },
       ],
     });
@@ -197,11 +175,11 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
   // form owns its fields and the footer submits it.
   const openRejectForm = (proof: OrganiserProofView) => {
     openModal({
-      title: "Tolak bukti transfer?",
+      title: words.rejectTitle,
       wide: true,
       formId: rejectFormId(proof.proofId),
       body: <RejectForm proof={proof} onSubmit={sendVerdict} />,
-      actions: [{ label: "Batal" }, { label: "Tolak", variant: "primary" }],
+      actions: [{ label: words.cancel }, { label: words.reject, variant: "primary" }],
     });
   };
 
@@ -211,8 +189,8 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
         <EmptyState
           kind="nothing-yet"
           size="compact"
-          title="Belum ada bukti transfer"
-          description="Bukti transfer akan muncul di sini setelah peserta mengunggahnya."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       </section>
     );
@@ -226,9 +204,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
         const sentBySomeoneElse =
           proof.sentByDisplayName !== null && proof.sentByDisplayName !== proof.payerDisplayName;
         const priorAttemptsLine =
-          proof.priorAttempts > 0
-            ? `${proof.priorAttempts} bukti sebelumnya sudah ditinjau untuk pembayaran ini.`
-            : null;
+          proof.priorAttempts > 0 ? words.priorAttempts(proof.priorAttempts) : null;
 
         return (
           <li key={proof.proofId} className="page-card proof-card">
@@ -236,25 +212,25 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
               <h2>{proof.payerDisplayName}</h2>
               <span className="page-card-head-action">
                 <span className="status-badge" data-status={PROOF_STATUS_TONES[proof.status]}>
-                  {PROOF_STATUS_LABELS[proof.status]}
+                  {words.statuses[proof.status]}
                 </span>
               </span>
             </div>
 
             <dl className="stat-columns">
               <div>
-                <dt>Jumlah</dt>
-                <dd>{formatRupiah(proof.owedAmount, proof.currency)}</dd>
+                <dt>{words.amountLabel}</dt>
+                <dd>{formatRupiah(proof.owedAmount, proof.currency, language)}</dd>
               </div>
               <div>
-                <dt>Dikirim</dt>
+                <dt>{words.sentAtLabel}</dt>
                 <dd className="stat-columns-date">
                   <ShortDateWithTime value={proof.submittedAt} />
                   {wasSentAfterDeadline(proof) ? (
                     <>
                       {" "}
                       <span className="status-badge" data-status="overdue">
-                        Terlambat
+                        {words.late}
                       </span>
                     </>
                   ) : null}
@@ -262,7 +238,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
               </div>
               {proof.dueAt ? (
                 <div>
-                  <dt>Batas waktu</dt>
+                  <dt>{words.deadlineLabel}</dt>
                   <dd className="stat-columns-date">
                     <ShortDateWithTime value={proof.dueAt} />
                   </dd>
@@ -270,7 +246,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
               ) : null}
               {sentBySomeoneElse ? (
                 <div>
-                  <dt>Dikirim oleh</dt>
+                  <dt>{words.sentByLabel}</dt>
                   <dd className="stat-columns-date">{proof.sentByDisplayName}</dd>
                 </div>
               ) : null}
@@ -293,7 +269,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                     loading={viewing}
                     onClick={() => void openProofFile(proof.proofId)}
                   >
-                    Lihat bukti
+                    {words.viewProof}
                   </Button>
                   <span className="record-meta">{formatFileSize(proof.fileSizeBytes)}</span>
                 </div>
@@ -302,12 +278,10 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
 
             {proof.status === "rejected" && proof.rejectionReason ? (
               <dl className="proof-card-rule proof-card-reason">
-                <dt>Alasan</dt>
+                <dt>{words.reasonLabel}</dt>
                 <dd>
                   {asSentence(proof.rejectionReason)}
-                  {proof.resubmissionAllowed
-                    ? " Peserta masih dapat mengirim bukti baru."
-                    : " Peserta tidak dapat mengirim ulang."}
+                  {proof.resubmissionAllowed ? words.mayResend : words.mayNotResend}
                 </dd>
               </dl>
             ) : null}
@@ -326,13 +300,13 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                       type="button"
                       variant="outline"
                       size="sm"
-                      aria-label="Tolak pembayaran"
+                      aria-label={words.rejectName}
                       onClick={() => openRejectForm(proof)}
                     >
-                      Tolak
+                      {words.reject}
                     </Button>
                     <Button type="button" size="sm" onClick={() => confirmVerify(proof)}>
-                      Verifikasi
+                      {words.verify}
                     </Button>
                   </div>
                 ) : null}
@@ -368,6 +342,7 @@ function RejectForm({
   ) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const words = useWords(PROOF_CHECK_WORDS);
   const [reason, setReason] = useState("");
   const [barred, setBarred] = useState(false);
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
@@ -386,7 +361,7 @@ function RejectForm({
       onSubmit(
         proof.proofId,
         { action: "reject", reason: trimmedReason, resubmissionAllowed: !barred },
-        "Bukti transfer ditolak.",
+        words.rejected,
       ),
     );
   };
@@ -398,23 +373,23 @@ function RejectForm({
       onSubmit={submit}
       className="stack-md reject-proof-form"
     >
-      <DetailList rows={[{ label: "Peserta", value: proof.payerDisplayName }]} />
+      <DetailList rows={[{ label: words.participantLabel, value: proof.payerDisplayName }]} />
 
       <FormField>
         <FormLabel htmlFor={reasonId} required>
-          Alasan penolakan
+          {words.rejectionReasonLabel}
         </FormLabel>
         <FormTextarea
           id={reasonId}
           value={reason}
           rows={3}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Contoh: nominal transfer tidak sesuai dengan biaya pendaftaran."
+          placeholder={words.rejectionReasonPlaceholder}
           aria-invalid={showsReasonError ? true : undefined}
           aria-describedby={showsReasonError ? reasonErrorId : undefined}
         />
         {showsReasonError ? (
-          <FormError id={reasonErrorId}>{PROOF_ERROR_COPY.manual_proof_reason_required}</FormError>
+          <FormError id={reasonErrorId}>{words.refusals.manual_proof_reason_required}</FormError>
         ) : null}
       </FormField>
 
@@ -423,7 +398,7 @@ function RejectForm({
         checked={barred}
         onChange={(event) => setBarred(event.target.checked)}
       >
-        Peserta tidak boleh mengirim bukti baru
+        {words.barTick}
       </CheckboxField>
     </form>
   );

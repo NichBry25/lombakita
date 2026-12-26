@@ -19,7 +19,7 @@ import {
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
-import { REPOST_FEE_STATE_OPTIONS } from "@/components/reposts/repost-form-options";
+import { repostFeeStateOptionsOf } from "@/components/reposts/repost-form-options";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import {
@@ -27,6 +27,7 @@ import {
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   applyRepostReadingChecks,
   type ReadingSource,
@@ -752,7 +753,7 @@ describe("the refusal a forbidden save shows", () => {
       { status: 403 },
     );
 
-    const refusal = await toRefusal(response, "Gagal menyimpan.");
+    const refusal = await toRefusal(response, "Gagal menyimpan.", undefined, "id");
 
     expect(refusal.message).toBe("Anda tidak punya akses untuk mengubah repost ini.");
   });
@@ -1424,13 +1425,18 @@ describe("the copy of every reading and upload address refusal", () => {
   ];
 
   it.each(COPY_OF_CODE)("writes %s as its own Indonesian sentence", async (code, status, copy) => {
-    const refusal = await toRefusal(refusalResponse(status, code), "fallback");
+    const refusal = await toRefusal(refusalResponse(status, code), "fallback", undefined, "id");
 
     expect(refusal.message).toBe(copy);
   });
 
   it("falls back to the server's own sentence for a code with no copy of its own", async () => {
-    const refusal = await toRefusal(refusalResponse(400, "repost_invalid_value"), "fallback");
+    const refusal = await toRefusal(
+      refusalResponse(400, "repost_invalid_value"),
+      "fallback",
+      undefined,
+      "id",
+    );
 
     expect(refusal.message).toBe("server text");
   });
@@ -1445,6 +1451,8 @@ describe("the copy of every reading and upload address refusal", () => {
       const refusal = await toRefusal(
         refusalResponse(429, "repost_reading_rate_limited", header),
         "fallback",
+        undefined,
+        "id",
       );
 
       expect(refusal.message).toBe("Pembacaan postingan sudah terlalu sering. Coba lagi nanti.");
@@ -3038,7 +3046,9 @@ describe("Perlu dicek from a reading", () => {
     await readAndUse();
 
     expect(within(categoriesSection()).getAllByText(SOURCES_DIFFER_NOTE)).toHaveLength(1);
-    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    const freeLabel = repostFeeStateOptionsOf(REPOST_FORM_WORDS.id.optionLabels).find(
+      (option) => option.value === "free",
+    )!.label;
     fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
     expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
   });
@@ -3167,7 +3177,9 @@ describe("Perlu dicek from a reading", () => {
       name: new RegExp(REPOST_CATEGORY_FIELD_LABELS.feeState),
     });
     expect((feeChoices.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
-    const freeLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === "free")!.label;
+    const freeLabel = repostFeeStateOptionsOf(REPOST_FORM_WORDS.id.optionLabels).find(
+      (option) => option.value === "free",
+    )!.label;
     fireEvent.click(within(categoriesSection()).getByRole("radio", { name: freeLabel }));
     expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
     const idsAfter = (feeChoices.getAttribute("aria-describedby") ?? "").split(" ");

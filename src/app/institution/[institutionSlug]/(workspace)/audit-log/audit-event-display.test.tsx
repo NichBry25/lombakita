@@ -10,10 +10,9 @@ const summaryText = (
   metadata: unknown,
   participantRemoval: ParticipantRemovalNames | null = null,
 ): string =>
-  renderToStaticMarkup(<>{auditEventSummary(action, metadata, participantRemoval)}</>).replace(
-    /<[^>]+>/g,
-    "",
-  );
+  renderToStaticMarkup(
+    <>{auditEventSummary(action, metadata, participantRemoval, "id")}</>,
+  ).replace(/<[^>]+>/g, "");
 
 describe("audit event names", () => {
   it.each([
@@ -30,15 +29,15 @@ describe("audit event names", () => {
     ["document_request.cancelled", "Permintaan dokumen dibatalkan"],
     ["document_request.file_accessed", "Berkas permintaan dokumen dibuka"],
   ])("names %s in Indonesian", (action, name) => {
-    expect(auditEventName(action)).toBe(name);
+    expect(auditEventName(action, "id")).toBe(name);
   });
 
   it("names an attached guidebook", () => {
-    expect(auditEventName("repost.guidebook_attached")).toBe("Buku panduan repost ditambahkan");
+    expect(auditEventName("repost.guidebook_attached", "id")).toBe("Buku panduan repost ditambahkan");
   });
 
   it("keeps the English reading of an action it has no name for", () => {
-    expect(auditEventName("institution.archived")).toBe("Institution archived");
+    expect(auditEventName("institution.archived", "id")).toBe("Institution archived");
   });
 });
 
@@ -110,13 +109,15 @@ describe("audit event summaries", () => {
     ["document_request.file_accessed", { fileId: "f", disposition: "inline" }],
     ["institution.archived", { anything: "x" }],
   ])("has no summary for %s", (action, metadata) => {
-    expect(auditEventSummary(action, metadata)).toBeNull();
+    expect(auditEventSummary(action, metadata, null, "id")).toBeNull();
   });
 
   it("has no summary when the field the rule needs is missing", () => {
-    expect(auditEventSummary("member.role_changed", { from: "institution_staff" })).toBeNull();
-    expect(auditEventSummary("payment_proof.file_accessed", {})).toBeNull();
-    expect(auditEventSummary("member.removed", null)).toBeNull();
+    expect(
+      auditEventSummary("member.role_changed", { from: "institution_staff" }, null, "id"),
+    ).toBeNull();
+    expect(auditEventSummary("payment_proof.file_accessed", {}, null, "id")).toBeNull();
+    expect(auditEventSummary("member.removed", null, null, "id")).toBeNull();
   });
 });
 
