@@ -72,7 +72,7 @@ const assertRegisteredTeamOpen = async (
   if (row.teamStatus !== "submitted") {
     throw new TeamError("team_state_conflict", "Team state changed. Reload and retry.");
   }
-  // A team of a paid cabang still needs every member joined before it registers, so it takes no change after.
+  // A team of a paid cabang still needs every member joined before it registers, so it takes no new member after.
   if (row.isPaid && paidTeams === "refused") {
     throw new TeamError("team_not_forming", "Team is no longer in forming state");
   }
