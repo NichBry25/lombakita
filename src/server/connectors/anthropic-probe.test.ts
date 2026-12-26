@@ -31,6 +31,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
 
 import Anthropic from "@anthropic-ai/sdk";
 import { serverEnv } from "@/config/env.server";
+import { HOSTED_READING_SCHEMA } from "@/server/competitions/hosted-reading-request";
 import { isAnthropicConfigured, probeAnthropic } from "@/server/connectors/anthropic-probe";
 import { runConnectorProbe } from "@/server/connectors/shared";
 import { READING_MODEL, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
@@ -103,7 +104,7 @@ describe("probeAnthropic", () => {
     expect(isAnthropicConfigured()).toBe(false);
   });
 
-  it("lists one model, then sends the person's and the worker's reading request with a one-token cap, and passes when the service answers", async () => {
+  it("lists one model, then sends the person's, the worker's and the hosted reading request with a one-token cap, and passes when the service answers", async () => {
     sdk.list.mockResolvedValue({ data: [] });
     sdk.create.mockResolvedValue(FORMAT_CHECK_ANSWER);
 
@@ -111,9 +112,10 @@ describe("probeAnthropic", () => {
 
     expect(sdk.list).toHaveBeenCalledWith({ limit: 1 });
     expect(sdk.clientOptions[0]).toMatchObject({ apiKey: FAKE_KEY, maxRetries: 0 });
-    expect(sdk.create).toHaveBeenCalledTimes(2);
+    expect(sdk.create).toHaveBeenCalledTimes(3);
     const person = sentRequest(0);
     const worker = sentRequest(1);
+    const hosted = sentRequest(2);
     const outputConfig = { format: { type: "json_schema", schema: READING_SCHEMA } };
     expect(person).toMatchObject({ model: READING_MODEL, max_tokens: 1 });
     expect(person.output_config).toEqual(outputConfig);
@@ -132,6 +134,12 @@ describe("probeAnthropic", () => {
     expect(worker.thinking).toEqual({ type: "disabled" });
     expect(captionTextOf(person)).toContain(FORMAT_CHECK_CAPTION);
     expect(captionTextOf(worker)).toContain(FORMAT_CHECK_CAPTION);
+    expect(hosted).toMatchObject({ model: READING_MODEL, max_tokens: 1 });
+    expect(hosted.output_config).toEqual({
+      format: { type: "json_schema", schema: HOSTED_READING_SCHEMA },
+    });
+    expect(hosted).not.toHaveProperty("thinking");
+    expect(captionTextOf(hosted)).toContain(FORMAT_CHECK_CAPTION);
   });
 
   it("fails on a key the service refuses, names the status and never prints the key", async () => {
@@ -172,6 +180,21 @@ describe("probeAnthropic", () => {
     );
     expect(sdk.create).toHaveBeenCalledTimes(2);
     expect(sentRequest(1).thinking).toEqual({ type: "disabled" });
+  });
+
+  it("fails when only the hosted reading request is refused", async () => {
+    sdk.list.mockResolvedValue({ data: [] });
+    sdk.create.mockResolvedValueOnce(FORMAT_CHECK_ANSWER);
+    sdk.create.mockResolvedValueOnce(FORMAT_CHECK_ANSWER);
+    sdk.create.mockRejectedValueOnce(refusedFormat());
+
+    const refusal = await probeAnthropic().catch((error: Error) => error);
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toContain(
+      "anthropic refused the reading request (status 400, invalid_request_error)",
+    );
+    expect(sdk.create).toHaveBeenCalledTimes(3);
   });
 
   it("names a lost connection during a reading request as unreachable, not as a refused format", async () => {

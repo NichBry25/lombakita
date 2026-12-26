@@ -113,18 +113,26 @@ const textBlockOf = (
 
 const readingParamsOf = (
   content: Anthropic.ContentBlockParam[],
+  schema: Record<string, unknown>,
 ): Anthropic.MessageCreateParamsNonStreaming => ({
   model: READING_MODEL,
   max_tokens: READING_MAX_OUTPUT_TOKENS,
   messages: [{ role: "user", content }],
-  output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
+  output_config: { format: { type: "json_schema", schema } },
 });
 
-/** The one model request: the images first, then one text block with the caption, the document text, the website text and the instruction. */
+/** One model request: the images first, then one text block with the caption, the document text, the website text and the instruction. */
+export const readingParamsFrom = (
+  inputs: ReadingInputs,
+  instruction: string,
+  schema: Record<string, unknown>,
+): Anthropic.MessageCreateParamsNonStreaming =>
+  readingParamsOf([...inputs.imageBlocks, textBlockOf(inputs, instruction)], schema);
+
 export const buildReadingParams = (
   inputs: ReadingInputs,
 ): Anthropic.MessageCreateParamsNonStreaming =>
-  readingParamsOf([...inputs.imageBlocks, textBlockOf(inputs, READING_INSTRUCTION)]);
+  readingParamsFrom(inputs, READING_INSTRUCTION, READING_SCHEMA);
 
 const labelledImageBlocksOf = (
   imageBlocks: Anthropic.ImageBlockParam[],
@@ -244,8 +252,7 @@ export const buildWorkerReadingParams = (
   const labelledImages = labelledImageBlocksOf(inputs.imageBlocks);
   const textBlock = textBlockOf(inputs, workerReadingInstruction());
   return {
-    ...readingParamsOf([...labelledImages, textBlock]),
+    ...readingParamsOf([...labelledImages, textBlock], workerReadingSchema()),
     thinking: { type: "disabled" },
-    output_config: { format: { type: "json_schema", schema: workerReadingSchema() } },
   };
 };

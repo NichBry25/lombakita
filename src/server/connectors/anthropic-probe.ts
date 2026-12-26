@@ -1,5 +1,6 @@
 import { serverEnv } from "@/config/env.server";
 import Anthropic from "@anthropic-ai/sdk";
+import { buildHostedReadingParams } from "@/server/competitions/hosted-reading-request";
 import { buildAnthropicClient } from "@/server/reposts/repost-reading-model";
 import {
   buildReadingParams,
@@ -52,10 +53,10 @@ const sendFormatCheck = async (
 };
 
 /**
- * Lists one model with the configured key, then sends the reading request of a person and of the
- * worker with a one-token answer cap and a fixed test caption. A revoked or mistyped key fails the
- * list. An answer format the service refuses fails a request, before any deployment is built. The
- * two requests bill a few thousand input tokens.
+ * Lists one model with the configured key, then sends the reading request of a person, of the
+ * worker and of a hosted lomba with a one-token answer cap and a fixed test caption. A revoked or
+ * mistyped key fails the list. An answer format the service refuses fails a request, before any
+ * deployment is built. The three requests bill a few thousand input tokens.
  */
 export const probeAnthropic = async (): Promise<void> => {
   const apiKey = serverEnv.anthropicApiKey;
@@ -65,4 +66,5 @@ export const probeAnthropic = async (): Promise<void> => {
   await listOneModel(client);
   await sendFormatCheck(client, buildReadingParams(FORMAT_CHECK_INPUTS));
   await sendFormatCheck(client, buildWorkerReadingParams(FORMAT_CHECK_INPUTS));
+  await sendFormatCheck(client, buildHostedReadingParams(FORMAT_CHECK_INPUTS));
 };

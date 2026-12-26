@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-reading-service");
 
+import type Anthropic from "@anthropic-ai/sdk";
 import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
@@ -54,6 +55,7 @@ import {
   buildReadingParams,
   buildWorkerReadingParams,
   type ReadingBody,
+  type ReadingInputs,
 } from "@/server/reposts/repost-reading-request";
 import {
   readWebsitePage,
@@ -140,18 +142,19 @@ export const sentSourcesOf = (caption: string, material: ReadingMaterial): Readi
   return sources;
 };
 
+/** What the one model request of a reading is built from. */
+export const readingInputsOf = (caption: string, material: ReadingMaterial): ReadingInputs => ({
+  caption,
+  documentText: material.documentText,
+  websiteText: material.website.text,
+  imageBlocks: material.images.blocks,
+});
+
 /** Sends the one model request and returns the model's answer as parsed JSON. */
 export const askReader = async (
-  caption: string,
-  material: ReadingMaterial,
+  params: Anthropic.MessageCreateParamsNonStreaming,
   usage: ReadingUsage,
 ): Promise<unknown> => {
-  const params = buildReadingParams({
-    caption,
-    documentText: material.documentText,
-    websiteText: material.website.text,
-    imageBlocks: material.images.blocks,
-  });
   const message = await sendReadingRequest(params).catch((error: unknown) => {
     throw toReadingFailure(error);
   });
@@ -241,7 +244,8 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     await writeStaffReadingAudit(actor.userId, repost, counts, db);
   }
 
-  const answer = await askReader(caption, material, usage);
+  const params = buildReadingParams(readingInputsOf(caption, material));
+  const answer = await askReader(params, usage);
   const today = calendarMonthInWib(now);
   const built = buildProposal(answer, today);
   const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);

@@ -9,6 +9,7 @@ import {
   buildHostedProposal,
   type HostedProposal,
 } from "@/server/competitions/hosted-reading-proposal";
+import { buildHostedReadingParams } from "@/server/competitions/hosted-reading-request";
 import { getDb, type Database } from "@/server/db/client";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bounds";
@@ -27,6 +28,7 @@ import type { ReadingBody } from "@/server/reposts/repost-reading-request";
 import {
   askReader,
   gatherReadingMaterial,
+  readingInputsOf,
   runAndLogReading,
   sentSourcesOf,
 } from "@/server/reposts/repost-reading-service";
@@ -113,7 +115,8 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
     db,
     progress,
   );
-  const answer = await askReader("", material, usage);
+  const params = buildHostedReadingParams(readingInputsOf("", material));
+  const answer = await askReader(params, usage);
   const today = calendarMonthInWib(now);
   const built = buildHostedProposal(answer, today, currentDescription);
   const checked = applyHostedReadingChecks(answer, built, sentSourcesOf("", material), today);

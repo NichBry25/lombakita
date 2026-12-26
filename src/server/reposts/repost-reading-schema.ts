@@ -9,7 +9,7 @@ export const READING_MAX_OUTPUT_TOKENS = 16_000;
 const TEXT = { type: "string" };
 // 0 means the post does not print the number. A nullable integer would be a union, and unions
 // grow the compiled grammar of the answer format past the size the service accepts.
-const INTEGER_OR_ZERO = { type: "integer" };
+export const INTEGER_OR_ZERO = { type: "integer" };
 
 // The parts of a date exactly as the post prints them. The year is 0 when none is printed:
 // code completes it, the model never does.
@@ -34,10 +34,15 @@ const FEE_WAVE = {
   required: ["amount_idr", "until"],
 };
 
-const CABANG = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
+/**
+ * The answer schema of a reading. The given prize properties stand in each cabang between fee_basis
+ * and topics, and every property of the answer and of a cabang is required.
+ */
+export const readingSchemaWith = <PrizeProperties extends Record<string, object>>(
+  prizeProperties: PrizeProperties,
+  checksDescription: string,
+) => {
+  const cabangProperties = {
     competition_title: TEXT,
     registration_link: TEXT,
     guidebook_link: TEXT,
@@ -58,37 +63,32 @@ const CABANG = {
     fee_state: { type: "string", enum: ["free", "stated", "not_stated"] },
     fee_waves: { type: "array", items: FEE_WAVE },
     fee_basis: { type: "string", enum: ["per_person", "per_team", ""] },
-    prize_total_idr: INTEGER_OR_ZERO,
-    prize_first_idr: INTEGER_OR_ZERO,
+    ...prizeProperties,
     topics: { type: "array", items: { type: "string", enum: [...COMPETITION_TOPIC_VALUES] } },
     description: TEXT,
-  },
-  required: [
-    "competition_title",
-    "registration_link",
-    "guidebook_link",
-    "contacts",
-    "location_type",
-    "city",
-    "registration_open",
-    "registration_close",
-    "registration_close_time",
-    "event_start",
-    "event_end",
-    "submission_deadline",
-    "result_date",
-    "audience",
-    "mode",
-    "team_min",
-    "team_max",
-    "fee_state",
-    "fee_waves",
-    "fee_basis",
-    "prize_total_idr",
-    "prize_first_idr",
-    "topics",
-    "description",
-  ],
+  };
+  const cabang = {
+    type: "object",
+    additionalProperties: false,
+    properties: cabangProperties,
+    required: Object.keys(cabangProperties),
+  };
+  const properties = {
+    competition_name: TEXT,
+    organizer_name: TEXT,
+    source_account: TEXT,
+    organizer_instagram_handle: TEXT,
+    organizer_website: TEXT,
+    cabang: { type: "array", items: cabang },
+    awarding_date: DATE_PARTS,
+    reading_checks: { type: "array", description: checksDescription, items: TEXT },
+  };
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties,
+    required: Object.keys(properties),
+  };
 };
 
 export const READING_CHECKS_DESCRIPTION =
@@ -114,30 +114,10 @@ export const READING_CHECKS_DESCRIPTION =
   "A source that does not state the field is not listed. " +
   "Leave the array empty when there is nothing to list.";
 
-export const READING_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    competition_name: TEXT,
-    organizer_name: TEXT,
-    source_account: TEXT,
-    organizer_instagram_handle: TEXT,
-    organizer_website: TEXT,
-    cabang: { type: "array", items: CABANG },
-    awarding_date: DATE_PARTS,
-    reading_checks: { type: "array", description: READING_CHECKS_DESCRIPTION, items: TEXT },
-  },
-  required: [
-    "competition_name",
-    "organizer_name",
-    "source_account",
-    "organizer_instagram_handle",
-    "organizer_website",
-    "cabang",
-    "awarding_date",
-    "reading_checks",
-  ],
-};
+export const READING_SCHEMA = readingSchemaWith(
+  { prize_total_idr: INTEGER_OR_ZERO, prize_first_idr: INTEGER_OR_ZERO },
+  READING_CHECKS_DESCRIPTION,
+);
 
 export const READING_INSTRUCTION =
   "The post is its caption, its images, an attached document when one is given, and a page of " +
