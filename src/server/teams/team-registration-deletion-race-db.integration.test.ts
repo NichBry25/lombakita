@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// An account deletion holds the account row while a team registration reads its members, or while a
-// captain offers the role to that account. A second connection holds that row as the deletion does,
-// so the other write has to wait for it.
+// An account deletion holds the account row while a team registration reads its members, while a
+// captain offers the role to that account or from it, or while that account accepts the role. A
+// second connection holds that row as the deletion does, so the other write has to wait for it.
 //
 // The rows are committed, because a second connection cannot contend over rows it cannot see, and
 // are deleted again.
@@ -14,7 +14,7 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { seedPerson, seedTeam, seedTeamCompetition } from "@/server/testing/team-seed";
-import { offerCaptainRole } from "@/server/teams/team-captain-offer-service";
+import { acceptCaptainOffer, offerCaptainRole } from "@/server/teams/team-captain-offer-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -176,5 +176,76 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
     expect(await offer).toMatchObject({ code: "captain_offer_target_invalid" });
     const offers = await control.sql`select id from team_captain_offers where team_id = ${teamId}`;
     expect(offers).toHaveLength(0);
+  }, 60_000);
+
+  it("waits for the deletion and then leaves no offer of the deleted captain open", async () => {
+    const database = control.db as unknown as Database;
+    const competition = await seedTeamCompetition(database, MARKER, {
+      minTeamSize: 2,
+      maxTeamSize: 4,
+    });
+    const captain = await seedPerson(database, MARKER);
+    const member = await seedPerson(database, MARKER);
+    const teamId = await seedTeam(database, competition, captain, [member]);
+    const holderPid = await backendPidOf(holder);
+    const racerPid = await backendPidOf(racer);
+    let offer: Promise<unknown> | undefined;
+
+    await holder.sql.begin(async (tx) => {
+      await tx.unsafe("select id from users where id = $1 for update", [captain.id]);
+      await tx.unsafe("update users set status = 'deactivated' where id = $1", [captain.id]);
+      offer = offerCaptainRole(
+        captain.id,
+        teamId,
+        { userId: member.id },
+        racer.db as unknown as Database,
+      ).catch((error: unknown) => error);
+      await awaitBlockedBy(control, racerPid, holderPid);
+    });
+
+    const answer = await offer;
+    const open = await control.sql`
+      select id from team_captain_offers where team_id = ${teamId} and status = 'open'`;
+    expect(open).toHaveLength(0);
+    expect(answer).toMatchObject({ code: "team_not_captain" });
+  }, 60_000);
+
+  it("waits for the deletion before it writes the offer a deleted account accepts", async () => {
+    const database = control.db as unknown as Database;
+    const competition = await seedTeamCompetition(database, MARKER, {
+      minTeamSize: 2,
+      maxTeamSize: 4,
+    });
+    const captain = await seedPerson(database, MARKER);
+    const leaving = await seedPerson(database, MARKER);
+    const teamId = await seedTeam(database, competition, captain, [leaving]);
+    const offered = await offerCaptainRole(captain.id, teamId, { userId: leaving.id }, database);
+    if (!offered.ok) throw new Error(`the offer was refused with ${offered.code}`);
+    const holderPid = await backendPidOf(holder);
+    const racerPid = await backendPidOf(racer);
+    let accept: Promise<unknown> | undefined;
+
+    await holder.sql.begin(async (tx) => {
+      await tx.unsafe("select id from users where id = $1 for update", [leaving.id]);
+      await tx.unsafe("update users set status = 'deactivated' where id = $1", [leaving.id]);
+      accept = acceptCaptainOffer(
+        offered.offerId,
+        leaving.id,
+        racer.db as unknown as Database,
+      ).catch((error: unknown) => error);
+      await awaitBlockedBy(control, racerPid, holderPid);
+      // A row the accept has already written is locked by it, and this read then fails at once.
+      const unwritten = await control.sql`
+        select id from team_captain_offers where id = ${offered.offerId} for update nowait`;
+      expect(unwritten).toHaveLength(1);
+    });
+
+    expect(await accept).toMatchObject({ code: "captain_offer_not_open" });
+    const [offer] = await control.sql<{ status: string }[]>`
+      select status from team_captain_offers where id = ${offered.offerId}`;
+    expect(offer?.status).toBe("open");
+    const [team] = await control.sql<{ captain_id: string }[]>`
+      select captain_id from teams where id = ${teamId}`;
+    expect(team?.captain_id).toBe(captain.id);
   }, 60_000);
 });

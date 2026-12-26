@@ -13,24 +13,28 @@ export const REGISTRATION_RATE_LIMIT = {
   keyPrefix: "rl:registration:",
 } as const;
 
-const registrationRateLimitedResponse = (retryAfterSeconds: number): NextResponse =>
+const rateLimitedResponse = (retryAfterSeconds: number): NextResponse =>
   NextResponse.json(
     { error: { code: "rate_limited", message: RATE_LIMITED_MESSAGE } },
     { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } },
   );
 
 /**
- * Refuses the request when `userId` has spent the registration budget of this window. Returns the
- * refusal to send, or null when the request is allowed.
+ * Refuses the request when `userId` has spent `budget` in this window. Returns the refusal to send,
+ * or null when the request is allowed.
  */
-export const assertRegistrationRequestAllowed = async (
+export const assertAccountBudgetAllows = async (
+  budget: { limit: number; windowSeconds: number; keyPrefix: string },
   userId: string,
 ): Promise<NextResponse | null> => {
   const result = await checkFixedWindowLimit({
-    key: `${REGISTRATION_RATE_LIMIT.keyPrefix}${userId}`,
-    limit: REGISTRATION_RATE_LIMIT.limit,
-    windowSeconds: REGISTRATION_RATE_LIMIT.windowSeconds,
+    key: `${budget.keyPrefix}${userId}`,
+    limit: budget.limit,
+    windowSeconds: budget.windowSeconds,
   });
   if (result.allowed) return null;
-  return registrationRateLimitedResponse(result.retryAfterSeconds);
+  return rateLimitedResponse(result.retryAfterSeconds);
 };
+
+export const assertRegistrationRequestAllowed = (userId: string): Promise<NextResponse | null> =>
+  assertAccountBudgetAllows(REGISTRATION_RATE_LIMIT, userId);

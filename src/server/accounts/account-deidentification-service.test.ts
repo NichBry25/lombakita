@@ -12,13 +12,21 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import { describe, expect, it, vi } from "vitest";
+import type { Database } from "@/server/db/client";
 import {
+  deidentifyAccount,
   DeidentificationError,
   deidentificationObjectPrefixes,
   parseDeidentifyInput,
   type DeidentifyAccountInput,
 } from "./account-deidentification-service";
+
+vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  isR2Available: () => true,
+}));
 
 const USER = "user-1";
 const INSTITUTION = "inst-1";
@@ -238,5 +246,29 @@ describe("the order the writing transaction takes its locks in", () => {
       "the writing transaction takes the target's row before the institution's owner-membership " +
         "lock: two writers can then hold one lock each and wait for the other",
     ).toBeLessThan(rowLockAt);
+  });
+});
+
+describe("a deletion that the database aborts", () => {
+  it.each([
+    ["a deadlock", "40P01"],
+    ["a serialization failure", "40001"],
+  ])("answers deidentify_retry for %s, as the query builder wraps it", async (_case, code) => {
+    const aborted = new DrizzleQueryError(
+      "select 1",
+      [],
+      Object.assign(new Error("aborted"), { code }),
+    );
+    // The first transaction reads the refusals. The second is the rehearsal, which the abort ends.
+    const transaction = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(aborted);
+
+    const deletion = deidentifyAccount(
+      "operator-1",
+      USER,
+      { confirmUsername: "target_user", reason: "permintaan melalui email" },
+      { transaction } as unknown as Database,
+    );
+
+    await expect(deletion).rejects.toMatchObject({ code: "deidentify_retry", status: 503 });
   });
 });

@@ -17,6 +17,7 @@ import {
 import { logger } from "@/lib/logger";
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { getDb, type Database } from "@/server/db/client";
+import { pgErrorCode } from "@/server/db/pg-error-code";
 import {
   accounts,
   candidateProfiles,
@@ -2111,16 +2112,6 @@ const constraintNameOf = (error: unknown): string | null => {
   return typeof constraint === "string" ? constraint : null;
 };
 
-const sqlStateOf = (error: unknown): string | null => {
-  if (typeof error !== "object" || error === null) {
-    return null;
-  }
-
-  const code = (error as { code?: unknown }).code;
-
-  return typeof code === "string" ? code : null;
-};
-
 // Postgres aborts a transaction that loses a lock conflict, and both classes of abort are transient:
 // `40P01` is a deadlock detected and `40001` a serialization failure. Neither is a fault in this
 // service and neither leaves anything written — the abort IS the rollback — so the operator is told
@@ -2128,9 +2119,9 @@ const sqlStateOf = (error: unknown): string | null => {
 const TRANSIENT_TRANSACTION_SQLSTATES: readonly string[] = ["40P01", "40001"];
 
 const isTransientTransactionAbort = (error: unknown): boolean => {
-  const state = sqlStateOf(error);
+  const state = pgErrorCode(error);
 
-  return state !== null && TRANSIENT_TRANSACTION_SQLSTATES.includes(state);
+  return state !== undefined && TRANSIENT_TRANSACTION_SQLSTATES.includes(state);
 };
 
 /**
@@ -2197,7 +2188,7 @@ export const deidentifyAccount = async (
     }
 
     logger.error("deidentify_rehearsal_failed", {
-      code: sqlStateOf(error),
+      code: pgErrorCode(error),
       constraint: constraintNameOf(error),
     });
 
@@ -2273,7 +2264,7 @@ export const deidentifyAccount = async (
 
     logger.error("deidentify_commit_failed", {
       accountId,
-      code: sqlStateOf(error),
+      code: pgErrorCode(error),
     });
 
     throw new DeidentificationError(
