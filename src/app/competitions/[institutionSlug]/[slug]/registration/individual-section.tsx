@@ -66,6 +66,8 @@ const refusalMessagesOf = (language: AppLanguage): Record<string, string> => {
     institution_suspended: sharedRefusals.institution_suspended,
     competition_frozen: sharedRefusals.competition_frozen,
     competition_registration_paused: sharedRefusals.competition_registration_paused,
+    registration_fee_changed: sharedRefusals.registration_fee_changed,
+    rate_limited: sharedRefusals.rate_limited,
     competition_not_found: wordsIn(COMPETITION_ACTION_WORDS, language).save.competitionNotFound,
     [SESSION_MISMATCH_CODE]: sharedRefusals.session_user_mismatch,
   };

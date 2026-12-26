@@ -17,35 +17,44 @@ const CLOSES_AT = "2026-12-15T16:59:00.000Z";
 
 const CAPTAIN_ROW = {
   membershipId: "m-1",
-  userId: CAPTAIN,
   role: "captain",
-  displayName: "Rani",
-  email: "rani@example.test",
+  name: "Rani",
+  isViewer: true,
+  accountDeleted: false,
 };
 const MEMBER_ROW = {
   membershipId: "m-2",
-  userId: MEMBER,
   role: "member",
-  displayName: "Sari",
-  email: "sari@example.test",
+  name: "Sari",
+  isViewer: false,
+  accountDeleted: false,
 };
 const THIRD_ROW = {
   membershipId: "m-3",
-  userId: "user-third",
   role: "member",
-  displayName: "Tono",
-  email: "tono@example.test",
+  name: "Tono",
+  isViewer: false,
+  accountDeleted: false,
 };
 
 const INVITATION = {
   id: "inv-1",
-  tokenHash: "hash-1",
-  invitedEmail: "budi@example.test",
+  invitee: "budi@example.test",
   expiresAt: CLOSES_AT,
 };
 
-const FORMING_TEAM = { id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status: "forming" };
+const FORMING_TEAM = { id: "team-1", name: "Tim Uji", viewerIsCaptain: true, status: "forming" };
 const REGISTERED_TEAM = { ...FORMING_TEAM, status: "submitted" };
+
+// What the server tells the card when the member above is the one looking.
+const viewedByMember = (team: typeof FORMING_TEAM): Partial<CardProps> => ({
+  expectedUserId: MEMBER,
+  initialTeam: { ...team, viewerIsCaptain: false },
+  initialMembers: [
+    { ...CAPTAIN_ROW, isViewer: false },
+    { ...MEMBER_ROW, isViewer: true },
+  ],
+});
 
 type CardProps = ComponentProps<typeof CompetitionTeamSection>;
 
@@ -155,7 +164,7 @@ const ACTIONS: Record<ActionName, Action> = {
   },
   withdrawOffer: (language, overrides) => {
     renderCard(language, {
-      captainOffer: { id: "offer-1", toUserId: MEMBER, toName: "Sari" },
+      captainOffer: { id: "offer-1", toName: "Sari" },
       ...overrides,
     });
     pressButton(CONTROL_NAMES[language].takeBack);
@@ -170,7 +179,7 @@ const ACTIONS: Record<ActionName, Action> = {
     pressLastButton(CONTROL_NAMES[language].disband);
   },
   leave: (language, overrides) => {
-    renderCard(language, { expectedUserId: MEMBER, ...overrides });
+    renderCard(language, { ...viewedByMember(FORMING_TEAM), ...overrides });
     pressButton(CONTROL_NAMES[language].leave);
     pressLastButton(CONTROL_NAMES[language].leave);
   },
@@ -211,6 +220,18 @@ const neverAnswer = () =>
 type Refusal = [action: ActionName, code: string, english: string, indonesian: string];
 
 const REFUSALS: Refusal[] = [
+  [
+    "register",
+    "registration_fee_changed",
+    "The registration fee has changed. Reload the page to see the current fee.",
+    "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+  ],
+  [
+    "register",
+    "rate_limited",
+    "Too many requests. Try again in a few minutes.",
+    "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+  ],
   [
     "create",
     "forbidden",
@@ -774,7 +795,7 @@ describe("the team card in English", () => {
   });
 
   it("shows a member of a forming team how to leave and who can register", async () => {
-    renderCard("en", { expectedUserId: MEMBER });
+    renderCard("en", viewedByMember(FORMING_TEAM));
 
     expect(screen.getByRole("button", { name: "Leave" })).toBeTruthy();
     expect(
@@ -783,12 +804,12 @@ describe("the team card in English", () => {
   });
 
   it.each([
-    { viewer: "the captain", viewerId: CAPTAIN, captainSentence: true },
-    { viewer: "a member", viewerId: MEMBER, captainSentence: false },
-  ])("tells $viewer of a registered free team", ({ viewerId, captainSentence }) => {
+    { viewer: "the captain", captainSentence: true },
+    { viewer: "a member", captainSentence: false },
+  ])("tells $viewer of a registered free team", ({ captainSentence }) => {
     renderCard("en", {
-      expectedUserId: viewerId,
       initialTeam: REGISTERED_TEAM,
+      ...(captainSentence ? {} : viewedByMember(REGISTERED_TEAM)),
       isFreeCompetition: true,
       registrationClosesAt: CLOSES_AT,
     });
@@ -806,7 +827,7 @@ describe("the team card in English", () => {
 
   it("shows an open captain offer", () => {
     renderCard("en", {
-      captainOffer: { id: "offer-1", toUserId: MEMBER, toName: "Sari $& {name}" },
+      captainOffer: { id: "offer-1", toName: "Sari $& {name}" },
     });
 
     expect(screen.getByText("Waiting for Sari $& {name} to accept the captain role.")).toBeTruthy();
@@ -925,7 +946,7 @@ describe("the pop-ups in English", () => {
   });
 
   it("asks before a member leaves the team", () => {
-    renderCard("en", { expectedUserId: MEMBER });
+    renderCard("en", viewedByMember(FORMING_TEAM));
 
     pressButton("Leave");
 

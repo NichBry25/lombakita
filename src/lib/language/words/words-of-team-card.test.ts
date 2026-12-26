@@ -87,3 +87,29 @@ describe("the reason of a status in English", () => {
     );
   });
 });
+
+describe("a deleted account and a sent invitation", () => {
+  it.each([
+    [
+      "the name of a deleted account",
+      "deletedAccount",
+      "Akun ini sudah dihapus.",
+      "This account has been deleted.",
+    ],
+    [
+      "the spoken name of its removal",
+      "removeDeletedAccount",
+      "Keluarkan akun yang sudah dihapus dari tim",
+      "Remove the deleted account from the team",
+    ],
+    [
+      "what a member reads of a sent invitation",
+      "invitationSent",
+      "Undangan terkirim",
+      "Invitation sent",
+    ],
+  ] as const)("words %s", (_case, key, indonesian, english) => {
+    expect(TEAM_CARD_WORDS.id[key]).toBe(indonesian);
+    expect(TEAM_CARD_WORDS.en[key]).toBe(english);
+  });
+});

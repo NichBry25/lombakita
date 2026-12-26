@@ -572,6 +572,16 @@ const REGISTER_REFUSALS: Refusal[] = [
     "The organizer of this competition cannot receive payments yet, so paid registrations cannot be processed. Contact the organizer.",
     "Penyelenggara lomba ini belum dapat menerima pembayaran, jadi pendaftaran berbayar belum bisa diproses. Hubungi penyelenggara.",
   ],
+  [
+    "registration_fee_changed",
+    "The registration fee has changed. Reload the page to see the current fee.",
+    "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+  ],
+  [
+    "rate_limited",
+    "Too many requests. Try again in a few minutes.",
+    "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+  ],
 ];
 
 const CANCEL_REFUSALS: Refusal[] = [
@@ -807,5 +817,55 @@ describe("the individual card in English", () => {
     fireEvent.click(mainButton);
 
     expect(await screen.findByText("Registration canceled.")).toBeTruthy();
+  });
+});
+
+describe("the fee a person's registration states", () => {
+  it.each([75000, 0, null])("sends %s, the fee the section was given", async (shownFeeAmount) => {
+    vi.mocked(sessionFetch).mockClear();
+    renderRegisterCard("cat_1", shownFeeAmount);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    await waitFor(() => expect(sessionFetch).toHaveBeenCalledTimes(1));
+    expect(sessionFetch).toHaveBeenCalledWith(
+      "user-1",
+      "/api/v1/competitions/comp-1/registrations",
+      expect.objectContaining({
+        body: JSON.stringify({ categoryId: "cat_1", expectedFeeAmount: shownFeeAmount }),
+      }),
+    );
+  });
+
+  it("says the fee changed when the server refuses it", async () => {
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "registration_fee_changed" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1", 50000);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(
+      await screen.findByText(
+        "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("a person's registration over the request limit", () => {
+  it("says there were too many requests", async () => {
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "rate_limited" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(
+      await screen.findByText("Terlalu banyak permintaan. Coba lagi dalam beberapa menit."),
+    ).toBeTruthy();
   });
 });

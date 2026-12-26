@@ -2,7 +2,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { CompetitionTeamSection } from "./team-section";
 
 vi.mock("next/navigation", () => ({
@@ -29,35 +31,37 @@ const members = [
   {
     membershipId: "m-3",
     role: "member",
-    name: DELETED_LABEL,
+    name: null,
     isViewer: false,
     accountDeleted: true,
   },
 ];
 
-const renderTeam = (status: "forming" | "submitted") =>
+const renderTeam = (status: "forming" | "submitted", language: AppLanguage = "id") =>
   render(
-    <UIPrimitivesProvider>
-      <CompetitionTeamSection
-        competitionId="comp-1"
-        competitionMode="team"
-        minTeamSize={2}
-        maxTeamSize={3}
-        registrationOpen
-        expectedUserId="user-captain"
-        initialTeam={{ id: "team-1", name: "Tim Uji", viewerIsCaptain: true, status }}
-        initialMembers={members}
-        initialPendingInvitations={[]}
-        captainOffer={null}
-        offersCaptainRole
-        registrationWithheld={false}
-        cancellationClosedByPaymentProof={false}
-        isFreeCompetition
-        openInvitationCount={0}
-        registrationClosesAt={null}
-        registerAgainClosedByPaymentProof={false}
-      />
-    </UIPrimitivesProvider>,
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <CompetitionTeamSection
+          competitionId="comp-1"
+          competitionMode="team"
+          minTeamSize={2}
+          maxTeamSize={3}
+          registrationOpen
+          expectedUserId="user-captain"
+          initialTeam={{ id: "team-1", name: "Tim Uji", viewerIsCaptain: true, status }}
+          initialMembers={members}
+          initialPendingInvitations={[]}
+          captainOffer={null}
+          offersCaptainRole
+          registrationWithheld={false}
+          cancellationClosedByPaymentProof={false}
+          isFreeCompetition
+          openInvitationCount={0}
+          registrationClosesAt={null}
+          registerAgainClosedByPaymentProof={false}
+        />
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
   );
 
 const seatLine = () => screen.getByText(/kursi terpakai/).textContent;
@@ -91,5 +95,16 @@ describe("a member whose account is deleted on the team section", () => {
     });
 
     expect(remove).toBeTruthy();
+  });
+});
+
+describe("a member whose account is deleted on the team section in English", () => {
+  it("is named and offered for removal in English", () => {
+    renderTeam("forming", "en");
+
+    expect(screen.getByText("This account has been deleted.")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Remove the deleted account from the team" }),
+    ).toBeTruthy();
   });
 });

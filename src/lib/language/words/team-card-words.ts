@@ -1,3 +1,4 @@
+import { DELETED_ACCOUNT_LABEL } from "@/lib/teams/deleted-account-copy";
 import type { WordsByLanguage } from "../words";
 
 type TeamRefusalCode =
@@ -58,8 +59,13 @@ export type TeamCardWords = {
   handOverCaptain: string;
   handOverCaptainTo: (name: string) => string;
   removeFromTeam: (name: string) => string;
+  // Stands where the name of a member whose account is deleted would be.
+  deletedAccount: string;
+  removeDeletedAccount: string;
   leave: string;
   sentHeading: string;
+  // Stands where a member who is not the captain would read whom an invitation is for.
+  invitationSent: string;
   cancelInvitation: string;
   invite: string;
   inviteePlaceholder: string;
@@ -121,8 +127,11 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     handOverCaptain: "Serahkan peran kapten",
     handOverCaptainTo: (name) => `Serahkan peran kapten kepada ${name}`,
     removeFromTeam: (name) => `Keluarkan ${name} dari tim`,
+    deletedAccount: DELETED_ACCOUNT_LABEL,
+    removeDeletedAccount: "Keluarkan akun yang sudah dihapus dari tim",
     leave: "Tinggalkan",
     sentHeading: "Terkirim",
+    invitationSent: "Undangan terkirim",
     cancelInvitation: "Batalkan",
     invite: "Undang",
     inviteePlaceholder: "Username atau Email",
@@ -225,8 +234,11 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     handOverCaptain: "Hand over the captain role",
     handOverCaptainTo: (name) => `Hand over the captain role to ${name}`,
     removeFromTeam: (name) => `Remove ${name} from the team`,
+    deletedAccount: "This account has been deleted.",
+    removeDeletedAccount: "Remove the deleted account from the team",
     leave: "Leave",
     sentHeading: "Invitations sent",
+    invitationSent: "Invitation sent",
     cancelInvitation: "Cancel invitation",
     invite: "Invite",
     inviteePlaceholder: "Username or email",

@@ -34,7 +34,8 @@ import { LocalDate } from "@/components/ui/local-date";
 type Member = {
   membershipId: string;
   role: "captain" | "member" | string;
-  name: string;
+  // Null for a member whose account is deleted.
+  name: string | null;
   isViewer: boolean;
   accountDeleted: boolean;
 };
@@ -121,6 +122,8 @@ const teamErrorCopyOf = (language: AppLanguage): SurfaceCopy => {
     institution_suspended: sharedRefusals.institution_suspended,
     competition_frozen: sharedRefusals.competition_frozen,
     competition_registration_paused: sharedRefusals.competition_registration_paused,
+    registration_fee_changed: sharedRefusals.registration_fee_changed,
+    rate_limited: sharedRefusals.rate_limited,
     registration_payment_unavailable: registrationRefusals.registration_payment_unavailable,
   };
 };
@@ -460,16 +463,16 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
 
   const onCancelInvite = (invitationId: string) =>
     executeAction(
-      `cancel-invite:${tokenHash}`,
+      `cancel-invite:${invitationId}`,
       words.failures.cancelInvitation,
-      `/api/v1/teams/${team.id}/invitations/${tokenHash}`,
+      `/api/v1/teams/${team.id}/invitations/${invitationId}`,
       { method: "DELETE" },
       teamErrorCopy,
     );
 
   const onOfferCaptainRole = (membershipId: string) =>
     executeAction(
-      `offer-captain:${toUserId}`,
+      `offer-captain:${membershipId}`,
       words.failures.offerCaptain,
       `/api/v1/teams/${team.id}/captain-offers`,
       {
@@ -608,6 +611,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       ],
     });
 
+  const memberName = (member: Member): string => member.name ?? words.deletedAccount;
   const showsBar = isCaptain && (status === "forming" || status === "submitted");
 
   return (
@@ -673,7 +677,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                     {m.accountDeleted ? (
                       <Icon name="user" size="sm" />
                     ) : (
-                      m.name.charAt(0).toUpperCase()
+                      memberName(m).charAt(0).toUpperCase()
                     )}
                   </span>
                   <span className="team-person-name">
@@ -700,7 +704,11 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                     {isCaptain && m.role !== "captain" && status === "forming" && (
                       <IconButton
                         icon="trash"
-                        label={words.removeFromTeam(memberName(m))}
+                        label={
+                          m.accountDeleted
+                            ? words.removeDeletedAccount
+                            : words.removeFromTeam(memberName(m))
+                        }
                         onClick={() => onRemoveMember(m.membershipId)}
                         loading={pendingAction === `remove-member:${m.membershipId}`}
                         disabled={busy}
@@ -734,7 +742,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                     <span className="team-avatar" data-pending="true" aria-hidden="true">
                       <Icon name="mail" size="sm" />
                     </span>
-                    <span className="team-person-name">{p.invitee ?? "Undangan terkirim"}</span>
+                    <span className="team-person-name">{p.invitee ?? words.invitationSent}</span>
                     {isCaptain && takesInviteCancel && (
                       <span className="team-person-actions">
                         <Button

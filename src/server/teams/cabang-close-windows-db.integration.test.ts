@@ -935,7 +935,8 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       expect(await markerOf(tx, fisika.teamId)).toBeNull();
       await runReminderJobAt(tx, kimia.captain, RA, kimia.teamId, fixture.competitionId);
       const title = "Pendaftaran Olimpiade Sains Nasional ditutup dalam 24 jam";
-      const kimiaBody = reminderBody(KIMIA_CLOSE, kimiaInvitee.username, 1, 2);
+      // The start of the username of the invited account, which every seeded candidate shares.
+      const kimiaBody = reminderBody(KIMIA_CLOSE, "ca•••", 1, 2);
       expect(await notificationsOf(tx, kimia.captain.id)).toEqual([
         { type: "team_join_reminder", title, body: kimiaBody },
       ]);
@@ -948,7 +949,7 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
 
       expect(await markerOf(tx, fisika.teamId)).toBe(FISIKA_CLOSE.getTime());
       await runReminderJobAt(tx, fisika.captain, RB, fisika.teamId, fixture.competitionId);
-      const fisikaBody = reminderBody(FISIKA_CLOSE, fisikaInvitee.username, 1, 3);
+      const fisikaBody = reminderBody(FISIKA_CLOSE, "ca•••", 1, 3);
       expect(await notificationsOf(tx, fisika.captain.id)).toEqual([
         { type: "team_join_reminder", title, body: fisikaBody },
       ]);

@@ -87,7 +87,6 @@ import { getPublicCompetitionDetail } from "@/server/competitions/competition-pu
 import { claimPendingInvitationsForUser } from "@/server/invitations/claim-service";
 
 const MARKER = "teamview";
-const DELETED_LABEL = "Akun ini sudah dihapus.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -273,7 +272,8 @@ const readPageProps = async (tx: Tx, world: World, viewerId: string): Promise<Bo
     userId: viewerId,
     now: new Date(),
   });
-  const section = elementOfType(RegistrationSections({ state }), CompetitionTeamSection);
+  const sections = RegistrationSections({ state, language: "id" });
+  const section = elementOfType(sections, CompetitionTeamSection);
   return section!.props as Body;
 };
 
@@ -300,7 +300,7 @@ const expectedRoster = async (tx: Tx, world: World, viewerId: string) => {
   const rows = [
     { person: world.captain, role: "captain", name: "Kapten Uji", accountDeleted: false },
     { person: world.member, role: "member", name: world.member.username, accountDeleted: false },
-    { person: world.deleted, role: "member", name: DELETED_LABEL, accountDeleted: true },
+    { person: world.deleted, role: "member", name: null, accountDeleted: true },
   ];
   const roster = [];
   for (const { person, role, name, accountDeleted } of rows) {
@@ -355,7 +355,7 @@ describe.skipIf(skipWithoutDatabase)("what a viewer of a team is given (real dat
     });
   }, 60_000);
 
-  it("names to the captain a username for an older account and the address otherwise", async () => {
+  it("names to the captain the start of an older account's username and the address otherwise", async () => {
     await inRollback(async (tx) => {
       const world = await seedViewedTeam(tx);
 
@@ -363,11 +363,7 @@ describe.skipIf(skipWithoutDatabase)("what a viewer of a team is given (real dat
 
       const invitations = answer.body.pendingInvitations as InvitationSeen[];
       const invitees = invitations.map((invitation) => invitation.invitee).sort();
-      const expected = [
-        world.usernameInvitee.username,
-        world.typedAddress,
-        world.lateInvitee.email,
-      ].sort();
+      const expected = ["te•••", world.typedAddress, world.lateInvitee.email].sort();
       expect(invitees).toEqual(expected);
     });
   }, 60_000);

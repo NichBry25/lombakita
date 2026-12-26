@@ -394,7 +394,7 @@ export const InstitutionTeamShell = ({
     const otherRoles = offeredRoles.filter((role) => role !== member.role);
     const roleItems = otherRoles.map((role) => ({
       key: role,
-      label: `Jadikan ${getInstitutionRoleLabel(role).toLowerCase()}`,
+      label: `Jadikan ${getInstitutionRoleLabel(role, "id").toLowerCase()}`,
       onSelect: () => void onRoleChange(member.membershipId, role),
     }));
 
@@ -436,30 +436,7 @@ export const InstitutionTeamShell = ({
         email: member.email,
         role: getInstitutionRoleLabel(member.role, "id"),
         joinedAt: <LocalDate value={member.joinedAt} format="shortDate" />,
-        actions: hasNoActions ? null : (
-          <div className="table-actions">
-            <MenuButton
-              icon="edit"
-              label={`Ubah peran ${displayName}`}
-              tooltip="Ubah peran"
-              loading={isChangingRole}
-              disabled={isActing}
-              items={otherRoles.map((role) => ({
-                key: role,
-                label: `Jadikan ${getInstitutionRoleLabel(role, "id").toLowerCase()}`,
-                onSelect: () => void onRoleChange(member.membershipId, role),
-              }))}
-            />
-            <IconButton
-              icon="trash"
-              label={`Hapus anggota ${displayName}`}
-              variant="outline"
-              tone="danger"
-              disabled={isActing}
-              onClick={() => confirmRemoveMember(member)}
-            />
-          </div>
-        ),
+        actions: buildMemberActions(member),
       },
     };
   };

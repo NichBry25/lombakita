@@ -5,7 +5,6 @@ assertServerOnly("server/teams/team-view");
 // What one viewer may see of a team. Each field is named here, so that a column the server reads for
 // its own work never reaches a browser.
 
-import { DELETED_ACCOUNT_LABEL } from "@/lib/teams/deleted-account-copy";
 import type { TeamMembershipRole, TeamStatus } from "@/server/db/schema";
 import type {
   TeamInvitationEntry,
@@ -28,7 +27,8 @@ export type ViewerTeamRecord = {
 export type ViewerTeamMember = {
   membershipId: string;
   role: TeamMembershipRole;
-  name: string;
+  // Null for a deleted account. The surface that shows the team words it.
+  name: string | null;
   isViewer: boolean;
   accountDeleted: boolean;
 };
@@ -45,12 +45,13 @@ export type ViewerTeam = {
 export type ViewerCaptainOffer = { id: string; toName: string };
 
 // The stored row does not say whether the captain typed an address or a username. An account made
-// after the invitation can only have been invited by its address.
+// after the invitation can only have been invited by its address. An older account's full username
+// would tell whose a typed address is, so only its first two characters are shown.
 export const inviteeShownToCaptain = (invitation: TeamInvitationEntry): string => {
   const { inviteeAccount } = invitation;
   if (inviteeAccount === null) return invitation.invitedEmail;
   if (inviteeAccount.createdAt > invitation.createdAt) return invitation.invitedEmail;
-  return inviteeAccount.username;
+  return `${inviteeAccount.username.slice(0, 2)}•••`;
 };
 
 const toViewerTeamRecord = (team: TeamRecord, viewerUserId: string): ViewerTeamRecord => ({
@@ -67,7 +68,7 @@ const toViewerTeamRecord = (team: TeamRecord, viewerUserId: string): ViewerTeamR
 // The username of a deleted account holds its account id, so it is never used as the name.
 const toViewerTeamMember = (member: TeamRosterEntry, viewerUserId: string): ViewerTeamMember => {
   const accountDeleted = member.accountStatus === "deactivated";
-  const name = accountDeleted ? DELETED_ACCOUNT_LABEL : (member.displayName ?? member.username);
+  const name = accountDeleted ? null : (member.displayName ?? member.username);
   return {
     membershipId: member.membershipId,
     role: member.role,
