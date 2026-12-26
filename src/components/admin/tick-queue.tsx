@@ -1,6 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   ButtonLink,
@@ -24,17 +34,17 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
+import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
 import {
-  resolveVerificationRefusalMessage,
-  VERIFICATION_REFUSAL_COPY,
-} from "@/lib/institutions/verification-refusal-copy";
-import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verification-status-labels";
+  INSTITUTION_VERIFICATION_WORDS,
+  type SystemReasonName,
+} from "@/lib/language/words/institution-verification-words";
+import { TICK_QUEUE_WORDS } from "@/lib/language/words/tick-queue-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionType, InstitutionVerificationStatus } from "@/server/db/schema";
-import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verification-requirements";
 import { QueueCard } from "./queue-card";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
@@ -154,51 +164,34 @@ const REVOKE_FORM_ID = "tick-revoke-form";
 const REASON_FIELD_ID = "tick-reason";
 const REASON_ERROR_ID = "tick-reason-error";
 
-const REASON_REQUIRED_MESSAGE = VERIFICATION_REFUSAL_COPY.verification_reason_required;
+const tickWordsIn = (language: AppLanguage) => wordsIn(TICK_QUEUE_WORDS, language);
 
-const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean verifikasi.";
-const QUEUE_LOAD_NETWORK_MESSAGE = "Terjadi kesalahan.";
-const DETAIL_LOAD_FALLBACK = "Gagal memuat detail pengajuan.";
-const DETAIL_LOAD_NETWORK_MESSAGE = "Terjadi kesalahan saat memuat detail.";
-const DECISION_NETWORK_MESSAGE = "Terjadi kesalahan saat memproses keputusan.";
-
-const DECISION_FALLBACK: Record<"approved" | "rejected", string> = {
-  approved: "Pengajuan gagal disetujui. Coba lagi.",
-  rejected: "Pengajuan gagal ditolak. Coba lagi.",
+const documentColumnsOf = (language: AppLanguage): readonly TableColumn[] => {
+  const { columns } = tickWordsIn(language).review;
+  return [
+    { key: "type", header: columns.type, kind: "name" },
+    { key: "fileName", header: columns.fileName, kind: "text" },
+    { key: "format", header: columns.format, kind: "text" },
+  ];
 };
 
-const NAME_OK_FALLBACK = "Nama gagal ditandai sesuai. Coba lagi.";
-const REQUIRE_PROOF_FALLBACK = "Bukti nama gagal diminta. Coba lagi.";
-const REVOKE_FALLBACK = "Centang gagal dicabut. Coba lagi.";
+// The resolver answers in Indonesian, so its sentence is found again by its text.
+const verificationRefusalIn = (sentence: string, language: AppLanguage): string => {
+  const indonesian = tickWordsIn("id").verificationRefusals;
+  const key = Object.keys(indonesian).find((candidate) => indonesian[candidate] === sentence);
+  if (key === undefined) return sentence;
+  return tickWordsIn(language).verificationRefusals[key] ?? sentence;
+};
 
-const APPROVED_TRUSTED_MESSAGE =
-  "Disetujui. Institusi ini kini mendapat centang dan pengirimnya tepercaya.";
-const APPROVED_MESSAGE = "Disetujui. Institusi ini kini mendapat centang.";
-const TURNED_DOWN_MESSAGE = "Permintaan ditolak dan keluar dari antrean.";
-const NAME_OK_MESSAGE = "Nama ditandai sesuai.";
-const REQUIRE_PROOF_MESSAGE = "Bukti nama diminta. Batasnya 28 hari dari sekarang.";
-const REVOKE_MESSAGE = "Centang dicabut.";
-
-const NAME_OK_SENTENCE = "Centang tetap ada, dan lomba berbayar institusi ini dapat tayang.";
-const REQUIRE_PROOF_SENTENCE =
-  "Pemilik punya 28 hari untuk mengirim bukti nama lewat dokumen. Jika tidak ada bukti, centang hilang pada hari ke-29.";
-const REVOKE_SENTENCE =
-  "Institusi ini kehilangan centang dan hanya bisa mendapatkannya lagi lewat dokumen.";
-
-const TRUSTED_ON_APPROVAL_NOTE = "Jika disetujui, pengirim juga menjadi penyelenggara tepercaya.";
-const LINK_COPIED_MESSAGE = "Tautan disalin.";
-const LINK_COPY_FAILED_MESSAGE = "Tautan gagal disalin. Salin dengan tangan.";
-const LAST_LEFT_VERIFIED_HEADING = "Terakhir kehilangan centang";
-const SIBLING_CLOSED_BY_STAFF =
-  "Institusi lain milik pemilik yang sama dicabut centangnya oleh staf.";
-const SIBLING_CLOSED_AUTOMATICALLY =
-  "Institusi lain milik pemilik yang sama kehilangan centang secara otomatis.";
-
-const DOCUMENT_COLUMNS: readonly TableColumn[] = [
-  { key: "type", header: "Tipe", kind: "name" },
-  { key: "fileName", header: "Nama file", kind: "text" },
-  { key: "format", header: "Format", kind: "text" },
-];
+// A note the server wrote itself is stored in Indonesian, so it is found by its text. Any other
+// text stays as stored.
+const storedNoteIn = (stored: string, language: AppLanguage): string => {
+  const indonesianNotes = wordsIn(INSTITUTION_VERIFICATION_WORDS, "id").systemReasons;
+  const names = Object.keys(indonesianNotes) as SystemReasonName[];
+  const name = names.find((candidate) => indonesianNotes[candidate] === stored);
+  if (name === undefined) return stored;
+  return wordsIn(INSTITUTION_VERIFICATION_WORDS, language).systemReasons[name];
+};
 
 // The moment is taken here, when the answer arrives, so the waiting days of every card agree and a
 // render stays pure.
@@ -208,31 +201,50 @@ const queueStateOf = (loaded: TickQueuePage | null, url: string): QueueState => 
 };
 
 // The one place a refusal of any decision of this queue becomes the operator's words.
-const refusalMessageOf = async (response: Response, fallback: string): Promise<string> => {
+const refusalMessageOf = async (
+  response: Response,
+  fallback: string,
+  language: AppLanguage,
+): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string; message?: string; details?: { cause?: unknown } };
   } | null;
-  return resolveVerificationRefusalMessage(payload?.error, fallback);
+  const sentence = resolveVerificationRefusalMessage(payload?.error, fallback);
+  return verificationRefusalIn(sentence, language);
 };
 
-const closureSentenceOf = (cause: TickQueueClosureItem["cause"]): string =>
-  VERIFICATION_REFUSAL_COPY[`institution_tick_closed_needs_documents:${cause}`] ?? "";
-
-const siblingSentenceOf = (cause: TickQueueClosureItem["cause"]): string =>
-  cause === "staff" ? SIBLING_CLOSED_BY_STAFF : SIBLING_CLOSED_AUTOMATICALLY;
-
-const approvalMessageOf = (trustedSubmitter: boolean | undefined): string =>
-  trustedSubmitter === true ? APPROVED_TRUSTED_MESSAGE : APPROVED_MESSAGE;
-
-const paidDraftRowOf = (draft: NonNullable<TickNameCheckItem["paidDraft"]>) => {
-  const fee = formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR");
-  return { label: "Lomba berbayar", value: `${draft.title} · ${fee}` };
+const closureSentenceOf = (cause: TickQueueClosureItem["cause"], language: AppLanguage): string => {
+  const sentences = tickWordsIn(language).verificationRefusals;
+  return sentences[`institution_tick_closed_needs_documents:${cause}`] ?? "";
 };
 
-const nameCheckReasonRowsOf = (item: TickNameCheckItem) => {
-  if (item.paidDraft !== null) return [paidDraftRowOf(item.paidDraft)];
+const siblingSentenceOf = (cause: TickQueueClosureItem["cause"], language: AppLanguage): string => {
+  const { siblingClosures } = tickWordsIn(language);
+  return cause === "staff" ? siblingClosures.staff : siblingClosures.automatic;
+};
+
+const approvalMessageOf = (
+  trustedSubmitter: boolean | undefined,
+  language: AppLanguage,
+): string => {
+  const words = tickWordsIn(language);
+  return trustedSubmitter === true ? words.approvedTrusted : words.approved;
+};
+
+const paidDraftRowOf = (
+  draft: NonNullable<TickNameCheckItem["paidDraft"]>,
+  language: AppLanguage,
+) => {
+  const fee = formatRupiah(draft.feeAmount, draft.feeCurrency ?? "IDR", language);
+  const label = tickWordsIn(language).paidCompetitionLabel;
+  return { label, value: `${draft.title} · ${fee}` };
+};
+
+const nameCheckReasonRowsOf = (item: TickNameCheckItem, language: AppLanguage) => {
+  if (item.paidDraft !== null) return [paidDraftRowOf(item.paidDraft, language)];
   if (item.reportedCompetition !== null) {
-    return [{ label: "Lomba dilaporkan", value: item.reportedCompetition.title }];
+    const label = tickWordsIn(language).reportedCompetitionLabel;
+    return [{ label, value: item.reportedCompetition.title }];
   }
   return [];
 };
@@ -250,11 +262,13 @@ function ReviewPanelBody({
   // Which decision is in flight, so the spinner lands on the button the reviewer pressed.
   const [pendingDecision, setPendingDecision] = useState<"approved" | "rejected" | null>(null);
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(TICK_QUEUE_WORDS);
 
   const documentRows: TableRowData[] = detail.documents.map((doc) => ({
     key: doc.id,
     cells: {
-      type: DOCUMENT_TYPE_LABELS[doc.documentType] ?? formatDisplayToken(doc.documentType),
+      type: words.documentNames[doc.documentType] ?? formatDisplayToken(doc.documentType),
       fileName: doc.originalFileName,
       format: doc.contentType,
     },
@@ -269,20 +283,21 @@ function ReviewPanelBody({
         body: JSON.stringify({ decision, reviewerNotes: notes.trim() || null }),
       });
       if (!response.ok) {
-        addToast({
-          type: "error",
-          message: await refusalMessageOf(response, DECISION_FALLBACK[decision]),
-        });
+        const fallback = decision === "approved" ? words.approveFallback : words.turnDownFallback;
+        const message = await refusalMessageOf(response, fallback, language);
+        addToast({ type: "error", message });
         return;
       }
       const answer = (await response.json()) as { trustedSubmitter?: boolean };
       const message =
-        decision === "approved" ? approvalMessageOf(answer.trustedSubmitter) : TURNED_DOWN_MESSAGE;
+        decision === "approved"
+          ? approvalMessageOf(answer.trustedSubmitter, language)
+          : words.turnedDown;
       addToast({ type: "success", message });
       closeModal();
       onReviewed();
     } catch {
-      addToast({ type: "error", message: DECISION_NETWORK_MESSAGE });
+      addToast({ type: "error", message: words.decisionConnectionFailed });
     } finally {
       setPendingDecision(null);
     }
@@ -292,37 +307,42 @@ function ReviewPanelBody({
     <div className="stack-md admin-review-panel">
       <p className="muted-copy">
         <strong>{detail.institutionDisplayName}</strong> →{" "}
-        {INSTITUTION_TYPE_LABELS[detail.targetInstitutionType]}
+        {words.institutionTypes[detail.targetInstitutionType]}
         {detail.proposedDisplayName && (
           <span className="admin-proposed-name">
-            Nama: &ldquo;{detail.proposedDisplayName}&rdquo;
+            {words.review.proposedName(detail.proposedDisplayName)}
           </span>
         )}
       </p>
 
       {detail.documents.length > 0 && (
         <div className="stack-sm">
-          <FormLabelText as="p">Dokumen</FormLabelText>
-          <Table label="Dokumen" columns={DOCUMENT_COLUMNS} rows={documentRows} stacked />
+          <FormLabelText as="p">{words.review.documentsName}</FormLabelText>
+          <Table
+            label={words.review.documentsName}
+            columns={documentColumnsOf(language)}
+            rows={documentRows}
+            stacked
+          />
         </div>
       )}
 
       <div className="form-field">
         <FormLabel htmlFor="reviewer-notes-textarea" optional>
-          Catatan reviewer
+          {words.review.notesLabel}
         </FormLabel>
         <FormTextarea
           id="reviewer-notes-textarea"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
-          placeholder="Catatan untuk pemilik institusi..."
+          placeholder={words.review.notesPlaceholder}
         />
       </div>
 
       <div className="modal-actions">
         <Button variant="outline" onClick={() => closeModal()} disabled={pendingDecision !== null}>
-          Batal
+          {words.review.dismissButton}
         </Button>
         <Button
           variant="primary"
@@ -330,14 +350,14 @@ function ReviewPanelBody({
           loading={pendingDecision === "rejected"}
           disabled={pendingDecision !== null}
         >
-          Tolak
+          {words.review.turnDownButton}
         </Button>
         <Button
           onClick={() => void submitDecision("approved")}
           loading={pendingDecision === "approved"}
           disabled={pendingDecision !== null}
         >
-          Setujui
+          {words.review.approveButton}
         </Button>
       </div>
     </div>
@@ -360,6 +380,8 @@ function ReasonForm({
   onSubmit: (reason: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const words = useWords(TICK_QUEUE_WORDS);
+  const reasonRequiredMessage = words.verificationRefusals.verification_reason_required;
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
@@ -391,7 +413,7 @@ function ReasonForm({
           required={isReasonRequired}
           optional={!isReasonRequired}
         >
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
         {hasLimit ? (
           <FormTextareaWithLimit
@@ -399,7 +421,7 @@ function ReasonForm({
             value={reason}
             maxLength={REASON_MAX_LENGTH}
             rows={4}
-            error={showsReasonError ? REASON_REQUIRED_MESSAGE : undefined}
+            error={showsReasonError ? reasonRequiredMessage : undefined}
             onChange={(event) => setReason(event.target.value)}
           />
         ) : (
@@ -413,7 +435,7 @@ function ReasonForm({
               onChange={(event) => setReason(event.target.value)}
             />
             {showsReasonError ? (
-              <FormError id={REASON_ERROR_ID}>{REASON_REQUIRED_MESSAGE}</FormError>
+              <FormError id={REASON_ERROR_ID}>{reasonRequiredMessage}</FormError>
             ) : null}
           </>
         )}
@@ -423,38 +445,43 @@ function ReasonForm({
 }
 
 function SiblingClosures({ closures }: { closures: TickQueueClosureItem[] }) {
+  const language = useLanguage();
   if (closures.length === 0) return null;
   return (
     <Feedback tone="warning">
       {closures.map((closure, index) => (
-        <p key={`${closure.closedInstitutionId}-${index}`}>{siblingSentenceOf(closure.cause)}</p>
+        <p key={`${closure.closedInstitutionId}-${index}`}>
+          {siblingSentenceOf(closure.cause, language)}
+        </p>
       ))}
     </Feedback>
   );
 }
 
 function LastLeftVerified({ entry }: { entry: NonNullable<TickRequestItem["lastLeftVerified"]> }) {
+  const language = useLanguage();
+  const words = useWords(TICK_QUEUE_WORDS);
+  const labels = words.lastLeftVerified;
   const rows = [
-    { label: "Ke", value: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.toStatus] },
-    ...(entry.reason === null ? [] : [{ label: "Alasan", value: entry.reason }]),
-    ...(entry.actorUserId === null ? [] : [{ label: "Aktor", value: entry.actorUserId }]),
-    { label: "Waktu", value: <LocalDate value={entry.createdAt} format="shortDateTimeAt" /> },
+    { label: labels.toStatus, value: words.statusNames[entry.toStatus] },
+    ...(entry.reason === null
+      ? []
+      : [{ label: labels.reason, value: storedNoteIn(entry.reason, language) }]),
+    ...(entry.actorUserId === null ? [] : [{ label: labels.actor, value: entry.actorUserId }]),
+    { label: labels.at, value: <LocalDate value={entry.createdAt} format="shortDateTimeAt" /> },
   ];
   return (
     <div className="stack-xs">
-      <h4>{LAST_LEFT_VERIFIED_HEADING}</h4>
+      <h4>{labels.heading}</h4>
       <DetailList rows={rows} />
     </div>
   );
 }
 
-const REQUEST_PATH_LABELS: Record<TickRequestItem["requestedPath"], string> = {
-  instagram: "Verifikasi lewat Instagram",
-  documents: "Verifikasi lewat dokumen",
+const requestMetaLineOf = (item: TickRequestItem, language: AppLanguage): string => {
+  const { requestPaths } = tickWordsIn(language);
+  return [item.institutionSlug, requestPaths[item.requestedPath]].join(" · ");
 };
-
-const requestMetaLineOf = (item: TickRequestItem): string =>
-  [item.institutionSlug, REQUEST_PATH_LABELS[item.requestedPath]].join(" · ");
 
 function InstagramSteps({
   institutionDisplayName,
@@ -466,13 +493,14 @@ function InstagramSteps({
   instagramUrl: string;
 }) {
   const { addToast } = useToast();
+  const words = useWords(TICK_QUEUE_WORDS).instagram;
 
   const copyPageUrl = async () => {
     try {
       await navigator.clipboard.writeText(pageUrl);
-      addToast({ type: "success", message: LINK_COPIED_MESSAGE });
+      addToast({ type: "success", message: words.copied });
     } catch {
-      addToast({ type: "error", message: LINK_COPY_FAILED_MESSAGE });
+      addToast({ type: "error", message: words.copyFailed });
     }
   };
 
@@ -481,7 +509,7 @@ function InstagramSteps({
       <li className="queue-card-step">
         <span className="queue-card-step-number">1</span>
         <div className="queue-card-step-text">
-          <span className="muted-copy">Buka profil Instagram ini</span>
+          <span className="muted-copy">{words.openStep}</span>
           <span className="queue-card-step-value" title={instagramUrl}>
             {instagramUrl}
           </span>
@@ -492,13 +520,13 @@ function InstagramSteps({
           rel="noopener noreferrer"
           icon="link"
           variant="outline"
-          label={`Buka profil Instagram ${institutionDisplayName}`}
+          label={words.openName(institutionDisplayName)}
         />
       </li>
       <li className="queue-card-step">
         <span className="queue-card-step-number">2</span>
         <div className="queue-card-step-text">
-          <span className="muted-copy">Pastikan tautan ini ada di bio</span>
+          <span className="muted-copy">{words.linkStep}</span>
           <span className="queue-card-step-value" title={pageUrl}>
             {pageUrl}
           </span>
@@ -506,7 +534,7 @@ function InstagramSteps({
         <IconButton
           icon="copy"
           variant="outline"
-          label={`Salin tautan halaman ${institutionDisplayName}`}
+          label={words.copyName(institutionDisplayName)}
           onClick={() => void copyPageUrl()}
         />
       </li>
@@ -522,12 +550,17 @@ function ShortenedValue({ text }: { text: string }) {
   );
 }
 
-const requestFactRowsOf = (item: TickRequestItem) => [
-  ...(item.submitterEmail === null
-    ? []
-    : [{ label: "Pengirim", value: <ShortenedValue text={item.submitterEmail} /> }]),
-  ...(item.requestedPath === "documents" ? [{ label: "Dokumen", value: item.documentCount }] : []),
-];
+const requestFactRowsOf = (item: TickRequestItem, language: AppLanguage) => {
+  const words = tickWordsIn(language);
+  return [
+    ...(item.submitterEmail === null
+      ? []
+      : [{ label: words.senderLabel, value: <ShortenedValue text={item.submitterEmail} /> }]),
+    ...(item.requestedPath === "documents"
+      ? [{ label: words.documentCountLabel, value: item.documentCount }]
+      : []),
+  ];
+};
 
 function QueueCardFacts({
   rows,
@@ -543,7 +576,8 @@ function QueueCardFacts({
 const HEADER_PAIRS_CLASS = "queue-card-facts queue-card-pairs";
 
 function TickRequestMain({ item }: { item: TickRequestItem }) {
-  const factRows = requestFactRowsOf(item);
+  const language = useLanguage();
+  const factRows = requestFactRowsOf(item, language);
   const showsInstagramSteps = item.requestedPath === "instagram" && item.instagramUrl !== null;
   const showsRow = showsInstagramSteps || factRows.length > 0;
   return (
@@ -566,7 +600,7 @@ function TickRequestMain({ item }: { item: TickRequestItem }) {
       ) : null}
       {item.closure !== null ? (
         <Feedback tone="warning">
-          <p>{closureSentenceOf(item.closure.cause)}</p>
+          <p>{closureSentenceOf(item.closure.cause, language)}</p>
         </Feedback>
       ) : null}
       {item.lastLeftVerified !== null ? <LastLeftVerified entry={item.lastLeftVerified} /> : null}
@@ -576,15 +610,17 @@ function TickRequestMain({ item }: { item: TickRequestItem }) {
 }
 
 function TickRequestStatus({ item, now }: { item: TickRequestItem; now: Date }) {
+  const language = useLanguage();
+  const words = useWords(TICK_QUEUE_WORDS);
   const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
       <WaitingBadge
         overdue={item.overdue}
-        label={waitingLabelOf(item.overdue, waitingDays, "id")}
+        label={waitingLabelOf(item.overdue, waitingDays, language)}
       />
       <p>
-        {"Dikirim "}
+        {words.sentLead}
         <strong>
           <LocalDate value={item.submittedAt} format="shortDateTime" />
         </strong>
@@ -604,10 +640,12 @@ function TickRequestCard({
   isOpeningReview: boolean;
   onReview: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(TICK_QUEUE_WORDS);
   return (
     <QueueCard
       title={item.institutionDisplayName}
-      meta={requestMetaLineOf(item)}
+      meta={requestMetaLineOf(item, language)}
       main={<TickRequestMain item={item} />}
       status={<TickRequestStatus item={item} now={now} />}
       actions={
@@ -615,11 +653,11 @@ function TickRequestCard({
           {item.submitterWouldBeTrusted ? (
             <p className="queue-card-note-line">
               <Icon name="info" />
-              {TRUSTED_ON_APPROVAL_NOTE}
+              {words.trustedOnApprovalNote}
             </p>
           ) : null}
           <Button type="button" size="sm" loading={isOpeningReview} onClick={onReview}>
-            Tinjau
+            {words.reviewButton}
           </Button>
         </>
       }
@@ -627,13 +665,17 @@ function TickRequestCard({
   );
 }
 
-const nameCheckFactRowsOf = (item: TickNameCheckItem) => [
-  ...(item.tickDomain === null ? [] : [{ label: "Domain centang", value: item.tickDomain }]),
-  ...(item.ownerEmailDomains.length === 0
-    ? []
-    : [{ label: "Domain Email organisasi pemilik", value: item.ownerEmailDomains.join(", ") }]),
-  ...nameCheckReasonRowsOf(item),
-];
+const nameCheckFactRowsOf = (item: TickNameCheckItem, language: AppLanguage) => {
+  const words = tickWordsIn(language);
+  const ownerDomains = item.ownerEmailDomains.join(", ");
+  return [
+    ...(item.tickDomain === null ? [] : [{ label: words.tickDomainLabel, value: item.tickDomain }]),
+    ...(item.ownerEmailDomains.length === 0
+      ? []
+      : [{ label: words.ownerEmailDomainsLabel, value: ownerDomains }]),
+    ...nameCheckReasonRowsOf(item, language),
+  ];
+};
 
 function TickNameCheckCard({
   item,
@@ -648,13 +690,15 @@ function TickNameCheckCard({
   onRequireProof: () => void;
   onNameOk: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(TICK_QUEUE_WORDS);
   const waitingDays = waitingDaysOf(item.since, now);
   return (
     <QueueCard
       title={item.institutionDisplayName}
       meta={item.institutionSlug}
       headerAside={
-        <QueueCardFacts rows={nameCheckFactRowsOf(item)} className={HEADER_PAIRS_CLASS} />
+        <QueueCardFacts rows={nameCheckFactRowsOf(item, language)} className={HEADER_PAIRS_CLASS} />
       }
       main={
         item.siblingClosures.length === 0 ? null : (
@@ -663,9 +707,9 @@ function TickNameCheckCard({
       }
       status={
         <>
-          <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays, "id")} />
+          <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays, language)} />
           <p>
-            {"Menunggu sejak "}
+            {words.waitingSinceLead}
             <strong>
               <LocalDate value={item.since} format="shortDate" />
             </strong>
@@ -676,14 +720,14 @@ function TickNameCheckCard({
         <>
           <div className="queue-card-destructive">
             <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
-              Cabut centang
+              {words.revokeButton}
             </Button>
           </div>
           <Button type="button" variant="outline" size="sm" onClick={onRequireProof}>
-            Minta bukti nama
+            {words.requireProofButton}
           </Button>
           <Button type="button" size="sm" leadingIcon={<Icon name="check" />} onClick={onNameOk}>
-            Nama sesuai
+            {words.nameOkButton}
           </Button>
         </>
       }
@@ -700,9 +744,13 @@ function TickProofCard({
   onRevoke: () => void;
   onNameOk: () => void;
 }) {
+  const words = useWords(TICK_QUEUE_WORDS);
   const rows = [
-    { label: "Batas bukti", value: <LocalDate value={item.nameProofDueAt} format="shortDate" /> },
-    ...(item.reminded ? [{ label: "Pengingat", value: "Terkirim" }] : []),
+    {
+      label: words.proofDueLabel,
+      value: <LocalDate value={item.nameProofDueAt} format="shortDate" />,
+    },
+    ...(item.reminded ? [{ label: words.reminderLabel, value: words.reminderSent }] : []),
   ];
   return (
     <QueueCard
@@ -714,11 +762,11 @@ function TickProofCard({
         <>
           <div className="queue-card-destructive">
             <Button type="button" variant="outline" size="sm" onClick={onRevoke}>
-              Cabut centang
+              {words.revokeButton}
             </Button>
           </div>
           <Button type="button" size="sm" onClick={onNameOk}>
-            Nama sesuai
+            {words.nameOkButton}
           </Button>
         </>
       }
@@ -735,6 +783,7 @@ function TickSection({
   isEmpty: boolean;
   children: ReactNode;
 }) {
+  const words = useWords(TICK_QUEUE_WORDS);
   return (
     <section className="stack-md">
       <h2>{title}</h2>
@@ -742,8 +791,8 @@ function TickSection({
         <EmptyState
           kind="queue-clear"
           size="compact"
-          title="Antrean sudah bersih"
-          description="Tidak ada yang menunggu."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       ) : (
         <ul className="stack-md">{children}</ul>
@@ -781,6 +830,13 @@ export function TickQueue({
 } = {}) {
   const { addToast } = useToast();
   const { openModal, closeModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(TICK_QUEUE_WORDS);
+  // The loaders read the language from here, so a change of language does not load the queue again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingReviewId, setOpeningReviewId] = useState<string | null>(null);
   const { page, pageSize, pagingPropsFor } = useServerPagedRows(
@@ -796,13 +852,15 @@ export function TickQueue({
     try {
       const response = await fetch(queueUrl);
       if (!response.ok) {
-        addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
+        const message = tickWordsIn(languageRef.current).queueLoadFailed;
+        addToast({ type: "error", message });
         return null;
       }
       const payload = (await response.json()) as { tickQueue: TickQueueItems; total?: number };
       return { items: payload.tickQueue, total: payload.total ?? 0 };
     } catch {
-      addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
+      const message = tickWordsIn(languageRef.current).queueConnectionFailed;
+      addToast({ type: "error", message });
       return null;
     }
   }, [addToast, queueUrl]);
@@ -830,12 +888,13 @@ export function TickQueue({
     try {
       const response = await fetch(`${SUBMISSION_URL}/${submissionId}`);
       if (!response.ok) {
-        addToast({ type: "error", message: DETAIL_LOAD_FALLBACK });
+        const message = tickWordsIn(languageRef.current).detailLoadFailed;
+        addToast({ type: "error", message });
         return;
       }
       const payload = (await response.json()) as { submission: SubmissionDetail };
       openModal({
-        title: "Tinjau pengajuan",
+        title: tickWordsIn(languageRef.current).review.title,
         body: (
           <ReviewPanelBody
             detail={payload.submission}
@@ -847,7 +906,8 @@ export function TickQueue({
         actions: [],
       });
     } catch {
-      addToast({ type: "error", message: DETAIL_LOAD_NETWORK_MESSAGE });
+      const message = tickWordsIn(languageRef.current).detailConnectionFailed;
+      addToast({ type: "error", message });
     } finally {
       setOpeningReviewId(null);
     }
@@ -864,16 +924,17 @@ export function TickQueue({
           body: JSON.stringify(decision.body),
         });
         if (!response.ok) {
-          return { ok: false, message: await refusalMessageOf(response, decision.fallback) };
+          const message = await refusalMessageOf(response, decision.fallback, language);
+          return { ok: false, message };
         }
         addToast({ type: "success", message: decision.successMessage });
         reload();
         return { ok: true };
       } catch {
-        return { ok: false, message: NETWORK_ERROR_MESSAGE };
+        return { ok: false, message: words.requestNotSent };
       }
     },
-    [addToast, reload],
+    [addToast, reload, language, words],
   );
 
   const nameCheckUrlOf = (institutionId: string): string =>
@@ -886,24 +947,27 @@ export function TickQueue({
         url: nameCheckUrlOf(institutionId),
         method: "POST",
         body,
-        successMessage: NAME_OK_MESSAGE,
-        fallback: NAME_OK_FALLBACK,
+        successMessage: words.nameOkDone,
+        fallback: words.nameOkFallback,
       });
     };
     openModal({
-      title: "Nama sesuai?",
+      title: words.nameOk.title,
       wide: true,
       formId: NAME_OK_FORM_ID,
       body: (
         <ReasonForm
           formId={NAME_OK_FORM_ID}
-          sentence={NAME_OK_SENTENCE}
+          sentence={words.nameOk.sentence}
           isReasonRequired={isProofRunning}
           hasLimit
           onSubmit={sendNameOk}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Nama sesuai", variant: "primary" }],
+      actions: [
+        { label: words.nameOk.dismissButton },
+        { label: words.nameOk.confirmButton, variant: "primary" },
+      ],
     });
   };
 
@@ -913,23 +977,26 @@ export function TickQueue({
         url: nameCheckUrlOf(institutionId),
         method: "POST",
         body: { decision: "require_proof", reason },
-        successMessage: REQUIRE_PROOF_MESSAGE,
-        fallback: REQUIRE_PROOF_FALLBACK,
+        successMessage: words.requireProofDone,
+        fallback: words.requireProofFallback,
       });
     openModal({
-      title: "Minta bukti nama?",
+      title: words.requireProof.title,
       wide: true,
       formId: REQUIRE_PROOF_FORM_ID,
       body: (
         <ReasonForm
           formId={REQUIRE_PROOF_FORM_ID}
-          sentence={REQUIRE_PROOF_SENTENCE}
+          sentence={words.requireProof.sentence}
           isReasonRequired
           hasLimit
           onSubmit={sendRequireProof}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Minta bukti nama", variant: "primary" }],
+      actions: [
+        { label: words.requireProof.dismissButton },
+        { label: words.requireProof.confirmButton, variant: "primary" },
+      ],
     });
   };
 
@@ -945,23 +1012,26 @@ export function TickQueue({
         url: `${VERIFY_URL}/${encodeURIComponent(institutionId)}/verify`,
         method: "PATCH",
         body: { targetStatus: "rejected", reason },
-        successMessage: REVOKE_MESSAGE,
-        fallback: REVOKE_FALLBACK,
+        successMessage: words.revokeDone,
+        fallback: words.revokeFallback,
       });
     openModal({
-      title: `Cabut centang ${institutionDisplayName}?`,
+      title: words.revoke.title(institutionDisplayName),
       wide: true,
       formId: REVOKE_FORM_ID,
       body: (
         <ReasonForm
           formId={REVOKE_FORM_ID}
-          sentence={REVOKE_SENTENCE}
+          sentence={words.revoke.sentence}
           isReasonRequired
           hasLimit={false}
           onSubmit={sendRevoke}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Cabut centang", variant: "primary", tone: "danger" }],
+      actions: [
+        { label: words.revoke.dismissButton },
+        { label: words.revoke.confirmButton, variant: "primary", tone: "danger" },
+      ],
     });
   };
 
@@ -971,7 +1041,7 @@ export function TickQueue({
         className="content-section stack-sm"
         role="status"
         aria-busy="true"
-        aria-label="Memuat antrean verifikasi"
+        aria-label={words.loadingName}
       >
         <Skeleton variant="media" />
         <Skeleton variant="media" />
@@ -984,9 +1054,9 @@ export function TickQueue({
     return (
       <EmptyState
         kind="not-found"
-        title="Antrean belum dapat dimuat"
-        description="Muat ulang untuk mencoba lagi."
-        action={{ label: "Muat ulang", onSelect: reload }}
+        title={words.failedTitle}
+        description={words.failedDescription}
+        action={{ label: words.reloadButton, onSelect: reload }}
       />
     );
   }
@@ -1001,14 +1071,14 @@ export function TickQueue({
     <div className="stack-md">
       {institutionSlug === undefined ? null : (
         <p className="search-result-line" role="status">
-          {`Permintaan centang dari ${institutionSlug}`}
+          {words.requestsOf(institutionSlug)}
           <ButtonLink href={ALL_REQUESTS_HREF} variant="link" size="sm">
-            Tampilkan semua
+            {words.showAll}
           </ButtonLink>
         </p>
       )}
       {shows("requests") ? (
-        <TickSection title="Permintaan centang" isEmpty={requests.length === 0}>
+        <TickSection title={words.sections.requests} isEmpty={requests.length === 0}>
           {requests.map((item) => (
             <TickRequestCard
               key={item.submissionId}
@@ -1021,7 +1091,7 @@ export function TickQueue({
         </TickSection>
       ) : null}
       {shows("nameChecks") ? (
-        <TickSection title="Pemeriksaan nama" isEmpty={nameChecks.length === 0}>
+        <TickSection title={words.sections.nameChecks} isEmpty={nameChecks.length === 0}>
           {nameChecks.map((item) => (
             <TickNameCheckCard
               key={item.institutionId}
@@ -1035,7 +1105,7 @@ export function TickQueue({
         </TickSection>
       ) : null}
       {shows("runningProofs") ? (
-        <TickSection title="Bukti nama berjalan" isEmpty={runningProofs.length === 0}>
+        <TickSection title={words.sections.runningProofs} isEmpty={runningProofs.length === 0}>
           {runningProofs.map((item) => (
             <TickProofCard
               key={item.institutionId}
@@ -1048,7 +1118,7 @@ export function TickQueue({
       ) : null}
       {section === undefined ? null : (
         <TablePaging
-          label="Halaman antrean centang"
+          label={words.pagingName}
           className="card-list-paging"
           {...pagingPropsFor(shownCount)}
         />

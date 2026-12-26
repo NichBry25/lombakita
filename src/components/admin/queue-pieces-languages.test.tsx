@@ -26,9 +26,9 @@ describe("how long an entry waits, in both languages", () => {
     [false, 0, "Menunggu hari ini", "Waiting since today"],
     [false, 1, "Menunggu 1 hari", "Waiting 1 day"],
     [false, 8, "Menunggu 8 hari", "Waiting 8 days"],
-    [true, 0, "Terlambat hari ini", "Overdue today"],
-    [true, 1, "Terlambat 1 hari", "1 day overdue"],
-    [true, 11, "Terlambat 11 hari", "11 days overdue"],
+    [true, 0, "Terlambat hari ini", "Overdue, waiting since today"],
+    [true, 1, "Terlambat 1 hari", "Overdue, waiting 1 day"],
+    [true, 11, "Terlambat 11 hari", "Overdue, waiting 11 days"],
   ])("overdue %s after %i days", (overdue, days, indonesian, english) => {
     expect(waitingLabelOf(overdue, days, "id")).toBe(indonesian);
     expect(waitingLabelOf(overdue, days, "en")).toBe(english);

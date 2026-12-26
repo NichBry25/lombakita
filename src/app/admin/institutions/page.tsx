@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -88,15 +88,14 @@ const searchedForText = (search: InstitutionSearch): string | null => {
   return search.kind === "text" ? search.query : search.name;
 };
 
-const institutionSuggestionsOf = (body: unknown, language: AppLanguage): SearchSuggestion[] => {
-  const kind = listWordsIn(language).suggestionKind;
-  return (body as ListResponse).institutions.map((row) => ({
+// The kind is added where the list is drawn, so a change of language reads no suggestions again.
+const institutionSuggestionsOf = (body: unknown): SearchSuggestion[] =>
+  (body as ListResponse).institutions.map((row) => ({
     id: row.slug,
-    kind,
+    kind: "",
     label: row.displayName,
     detail: row.slug,
   }));
-};
 
 // The resolver answers in Indonesian, so its sentence is found again by its text.
 const verificationRefusalIn = (sentence: string, language: AppLanguage): string => {
@@ -477,10 +476,11 @@ export default function AdminInstitutionsPage() {
   const language = useLanguage();
   const words = useWords(STAFF_INSTITUTION_WORDS).list;
   const loadingName = useWords(UI_WORDS).loadingNames.staffInstitutions;
-  const suggestionsInLanguage = useCallback(
-    (body: unknown) => institutionSuggestionsOf(body, language),
-    [language],
-  );
+  // The loader reads the language from here, so a change of language does not load the list again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [rows, setRows] = useState<InstitutionRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -498,8 +498,12 @@ export default function AdminInstitutionsPage() {
     typed,
     (query) =>
       `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
-    suggestionsInLanguage,
+    institutionSuggestionsOf,
   );
+  const suggestionsInLanguage = suggestions.map((suggestion) => ({
+    ...suggestion,
+    kind: words.suggestionKind,
+  }));
   // Rows each carry their own controls, so the key records which row-action is running.
   const [pendingRowAction, setPendingRowAction] = useState<string | null>(null);
 
@@ -528,11 +532,11 @@ export default function AdminInstitutionsPage() {
       const res = await fetch(`/api/admin/institutions?${params}`);
       if (!isNewestRead()) return;
       if (res.status === 403) {
-        failRead(words.accessDenied);
+        failRead(listWordsIn(languageRef.current).accessDenied);
         return;
       }
       if (!res.ok) {
-        failRead(words.loadFailed);
+        failRead(listWordsIn(languageRef.current).loadFailed);
         return;
       }
       const data: ListResponse = await res.json();
@@ -541,11 +545,11 @@ export default function AdminInstitutionsPage() {
       setTotal(data.total);
       setRowsPage(page);
     } catch {
-      if (isNewestRead()) failRead(words.loadWentWrong);
+      if (isNewestRead()) failRead(listWordsIn(languageRef.current).loadWentWrong);
     } finally {
       if (isNewestRead()) setLoading(false);
     }
-  }, [page, pageSize, statusFilter, sort, search, addToast, words]);
+  }, [page, pageSize, statusFilter, sort, search, addToast]);
 
   useEffect(() => {
     void fetchInstitutions();
@@ -734,7 +738,7 @@ export default function AdminInstitutionsPage() {
           placeholder={words.searchPlaceholder}
           value={typed}
           onValueChange={setTyped}
-          suggestions={suggestions}
+          suggestions={suggestionsInLanguage}
           suggestionsLoading={suggestionsLoading}
           onSearch={(query) => {
             setSearch(query === "" ? { kind: "all" } : { kind: "text", query });

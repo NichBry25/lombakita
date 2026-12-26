@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
   TablePaging,
   useServerPagedRows,
   type TablePagingValues,
 } from "@/components/dashboard/table-parts";
+import { wordsIn } from "@/lib/language/words";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
@@ -177,6 +179,12 @@ function WatchListBody({
 export function HostTrustWatchList() {
   const { addToast } = useToast();
   const words = useWords(STAFF_INSTITUTION_WORDS).watch;
+  const language = useLanguage();
+  // The read takes the language from here, so a change of language does not load the list again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [state, setState] = useState<WatchState>({ status: "loading" });
   const { page, pageSize, pagingPropsFor } = useServerPagedRows(
     QUEUE_PAGE_SIZE,
@@ -195,13 +203,16 @@ export function HostTrustWatchList() {
     let active = true;
     void fetchWatchList(watchUrl).then((loaded) => {
       if (!active) return;
-      if (loaded === null) addToast({ type: "error", message: words.failedMessage });
+      if (loaded === null) {
+        const message = wordsIn(STAFF_INSTITUTION_WORDS, languageRef.current).watch.failedMessage;
+        addToast({ type: "error", message });
+      }
       setState(watchStateOf(loaded, watchUrl));
     });
     return () => {
       active = false;
     };
-  }, [addToast, watchUrl, words]);
+  }, [addToast, watchUrl]);
 
   return (
     <section className="content-section">

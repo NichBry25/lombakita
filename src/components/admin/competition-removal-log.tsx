@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { wordsIn } from "@/lib/language/words";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 
@@ -105,6 +107,12 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
   const { addToast } = useToast();
   const words = useWords(STAFF_INSTITUTION_WORDS).removalLog;
   const loadingName = useWords(UI_WORDS).loadingNames.removalLog;
+  const language = useLanguage();
+  // The loader reads the language from here, so a change of language does not load the log again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [log, setLog] = useState<LogState>({ status: "loading" });
   const latestRequestId = useRef(0);
 
@@ -120,16 +128,20 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
           `${LOG_URL}?competitionId=${encodeURIComponent(competitionId)}&page=${page}`,
         );
         if (!response.ok) {
-          addToast({ type: "error", message: words.loadFailed });
+          const message = wordsIn(STAFF_INSTITUTION_WORDS, languageRef.current).removalLog
+            .loadFailed;
+          addToast({ type: "error", message });
           return null;
         }
         return (await response.json()) as LogPage;
       } catch {
-        addToast({ type: "error", message: words.connectionFailed });
+        const message = wordsIn(STAFF_INSTITUTION_WORDS, languageRef.current).removalLog
+          .connectionFailed;
+        addToast({ type: "error", message });
         return null;
       }
     },
-    [addToast, competitionId, words],
+    [addToast, competitionId],
   );
 
   // Every request takes the next id, and only the newest request may change the list: a slower

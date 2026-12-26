@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -624,6 +624,54 @@ const renameRefusals: Array<[string, string, string]> = [
   ],
 ];
 
+const pageIn = (language: AppLanguage) => (
+  <LanguageProvider language={language}>
+    <UIPrimitivesProvider>
+      <AdminInstitutionsPage />
+    </UIPrimitivesProvider>
+  </LanguageProvider>
+);
+
+const readCount = () => vi.mocked(fetch).mock.calls.length;
+
+describe("a change of the language on the list of institutions", () => {
+  it("reads nothing again, keeps the log open and shows the new language", async () => {
+    rows = [rowFixture()];
+    const { rerender } = render(pageIn("en"));
+    await screen.findByRole("region", { name: "Institutions" });
+    const search = screen.getByRole("combobox", { name: "Search institutions" });
+    fireEvent.change(search, { target: { value: "Komunitas" } });
+    await screen.findByRole("option", { name: /Komunitas Lama/ });
+    fireEvent.click(within(openMenu("Komunitas Lama")).getByRole("menuitem", { name: "View log" }));
+    await screen.findByText("No audit log yet.");
+    const readsBefore = readCount();
+
+    rerender(pageIn("id"));
+    // Longer than the pause after typing, so a read of the suggestions would have been sent.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+
+    expect(readCount()).toBe(readsBefore);
+    expect(screen.getByText("Belum ada log audit.")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Komunitas Lama/ }).textContent).toBe(
+      "InstitusiKomunitas Lamakomunitas-lama",
+    );
+  });
+
+  it("says a failure of a read in the language of the moment it fails", async () => {
+    let answerList: (response: Response) => void = () => {};
+    listAnswer = () =>
+      new Promise<Response>((resolve) => {
+        answerList = resolve;
+      });
+    const { rerender } = render(pageIn("en"));
+
+    rerender(pageIn("id"));
+    await act(async () => answerList(json({}, 500)));
+
+    expect(await screen.findByText("Gagal memuat data institusi.")).toBeTruthy();
+  });
+});
+
 const bothLanguages = (indonesian: string, english: string) =>
   [
     ["id", indonesian],
@@ -631,9 +679,20 @@ const bothLanguages = (indonesian: string, english: string) =>
   ] as const;
 
 describe("every refusal in both languages", () => {
-  it.each(verificationRefusals)(
-    "says the refusal %s %s of a tick decision",
-    async (code, cause, indonesian, english) => {
+  const namedRefusals = verificationRefusals.map(
+    ([code, cause, indonesian, english]) =>
+      [
+        cause === undefined ? code : `${code} by ${cause}`,
+        code,
+        cause,
+        indonesian,
+        english,
+      ] as const,
+  );
+
+  it.each(namedRefusals)(
+    "says the refusal %s of a tick decision",
+    async (_name, code, cause, indonesian, english) => {
       const details = cause === undefined ? undefined : { cause };
       verifyAnswer = () => json({ error: { code, details } }, 409);
 

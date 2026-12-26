@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { CompetitionRemovalLog, type ParticipantRemovalLogItem } from "./competition-removal-log";
 
 const removal: ParticipantRemovalLogItem = {
@@ -60,6 +61,46 @@ const showInEnglish = () =>
 
 const factNamesOfCard = (card: Element): (string | null)[] =>
   Array.from(card.querySelectorAll("dt")).map((term) => term.textContent);
+
+const logIn = (language: AppLanguage) => (
+  <LanguageProvider language={language}>
+    <UIPrimitivesProvider>
+      <CompetitionRemovalLog competitionId="comp_a" />
+    </UIPrimitivesProvider>
+  </LanguageProvider>
+);
+
+describe("a change of the language on the removal log", () => {
+  it("reads nothing again, keeps the further pages and shows the new language", async () => {
+    answer = pageOf([removal], true);
+    const { rerender } = render(logIn("en"));
+    const more = await screen.findByRole("button", { name: "Load more" });
+    answer = pageOf([memberUndone], true);
+    fireEvent.click(more);
+    await screen.findByText("Undone", { selector: ".status-badge" });
+    const readsBefore = vi.mocked(fetch).mock.calls.length;
+
+    rerender(logIn("id"));
+
+    expect(vi.mocked(fetch).mock.calls.length).toBe(readsBefore);
+    const list = screen.getByRole("region", { name: "Penghapusan peserta" });
+    expect(list.querySelectorAll("li")).toHaveLength(2);
+  });
+
+  it("says a failure of a read in the language of the moment it fails", async () => {
+    let answerLog: (response: Response) => void = () => {};
+    answer = () =>
+      new Promise<Response>((resolve) => {
+        answerLog = resolve;
+      });
+    const { rerender } = render(logIn("en"));
+
+    rerender(logIn("id"));
+    await act(async () => answerLog(new Response("{}", { status: 500 })));
+
+    expect(await screen.findByText("Gagal memuat log penghapusan peserta.")).toBeTruthy();
+  });
+});
 
 describe("the removal log on an English page", () => {
   it("names the loading state", () => {

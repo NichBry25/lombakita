@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { HostTrustWatchList, type HostTrustWatchItem } from "./host-trust-watch-list";
 
 const HEADING = "Domain watch";
@@ -41,6 +42,44 @@ const showInEnglish = () =>
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );
+
+const watchIn = (language: AppLanguage) => (
+  <LanguageProvider language={language}>
+    <UIPrimitivesProvider>
+      <HostTrustWatchList />
+    </UIPrimitivesProvider>
+  </LanguageProvider>
+);
+
+describe("a change of the language on the domain watch", () => {
+  it("reads nothing again, keeps the table and shows the new language", async () => {
+    answer = listOf([citra], 1);
+    const { rerender } = render(watchIn("en"));
+    await screen.findByRole("region", { name: HEADING });
+    const readsBefore = vi.mocked(fetch).mock.calls.length;
+
+    rerender(watchIn("id"));
+
+    expect(vi.mocked(fetch).mock.calls.length).toBe(readsBefore);
+    expect(screen.getByRole("region", { name: "Pantauan domain" })).toBeTruthy();
+    expect(screen.getByText("Citra Lestari")).toBeTruthy();
+  });
+
+  it("says a failure of a read in the language of the moment it fails", async () => {
+    let answerList: (response: Response) => void = () => {};
+    answer = () =>
+      new Promise<Response>((resolve) => {
+        answerList = resolve;
+      });
+    const { rerender } = render(watchIn("en"));
+
+    rerender(watchIn("id"));
+    await act(async () => answerList(new Response("{}", { status: 500 })));
+
+    const message = "Daftar pantauan belum dapat dimuat. Muat ulang halaman.";
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
+});
 
 describe("the domain watch on an English page", () => {
   it("names the loading state", () => {

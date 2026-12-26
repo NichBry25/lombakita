@@ -219,8 +219,8 @@ export const STAFF_FRAME_WORDS: WordsByLanguage<StaffFrameWords> = {
     waiting: {
       waitingToday: "Waiting since today",
       waitingDays: (days) => `Waiting ${daysEn(days)}`,
-      overdueToday: "Overdue today",
-      overdueDays: (days) => `${daysEn(days)} overdue`,
+      overdueToday: "Overdue, waiting since today",
+      overdueDays: (days) => `Overdue, waiting ${daysEn(days)}`,
     },
     deadline: {
       endsToday: "Ends today",
