@@ -1,6 +1,7 @@
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_PAYMENT_WORDS } from "@/lib/language/words/candidate-payment-words";
 import { PROFILE_FILE_WORDS } from "@/lib/language/words/profile-file-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import type { UploadProgress } from "@/lib/media/upload-progress";
@@ -41,11 +42,13 @@ const localValidationError = (
   language: AppLanguage,
 ): string | null => {
   const { refusals } = wordsIn(PROFILE_FILE_WORDS, language);
+  const sendingWords = wordsIn(CANDIDATE_PAYMENT_WORDS, language);
   if (kind === "resume" && isLegacyWordDocument(file.name, file.type)) {
     return refusals.profile_resume_doc_unsupported;
   }
   const rules = PROFILE_FILE_RULES[kind];
   if (!rules.mimeTypes.includes(file.type)) return refusals.profile_file_type_not_allowed;
+  if (file.size === 0) return sendingWords.emptyFile;
   if (file.size > rules.maxBytes) return refusals.profile_file_too_large;
   return null;
 };

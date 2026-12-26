@@ -1,4 +1,5 @@
 import { PAYMENT_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { EMPTY_FILE_MESSAGE, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import type { PaymentDisplayStatus } from "@/lib/finance/payment-display";
 import type { WordsByLanguage } from "../words";
 
@@ -70,7 +71,8 @@ export type CandidatePaymentWords = {
   teamOneTransfer: string;
   teamProofSentBy: (name: string) => string;
   refusals: Record<PaymentProofRefusalCode, string>;
-  uploadAddressRefusals: { rate_limited: string };
+  // The size is one the page cannot send, where the same code on a sent file is about the file.
+  uploadAddressRefusals: { rate_limited: string; manual_proof_file_size_invalid: string };
   recordRefusals: { manual_proof_object_key_invalid: string };
   // The browser's check of a chosen file says the upload address's object key sentence too.
   refusalsNamingFormats: {
@@ -185,6 +187,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     },
     uploadAddressRefusals: {
       rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
+      manual_proof_file_size_invalid: RELOAD_THEN_UPLOAD_MESSAGE,
     },
     recordRefusals: {
       manual_proof_object_key_invalid:
@@ -197,7 +200,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
         `Isi berkas bukan ${formats}. Coba unggah tangkapan layar (screenshot) bukti transfer.`,
     },
     fileTooLarge: (size) => `Ukuran berkas melebihi ${size}.`,
-    emptyFile: "Berkas kosong. Pilih berkas lain.",
+    emptyFile: EMPTY_FILE_MESSAGE,
   },
   en: {
     cardTitle: "Payment",
@@ -295,6 +298,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     },
     uploadAddressRefusals: {
       rate_limited: "Too many upload requests. Try again in a few minutes.",
+      manual_proof_file_size_invalid: "Reload the page, then upload the file again.",
     },
     recordRefusals: {
       manual_proof_object_key_invalid:

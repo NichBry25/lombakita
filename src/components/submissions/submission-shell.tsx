@@ -84,6 +84,7 @@ const submissionErrorCopyOf = ({
 const uploadUrlErrorCopyOf = (sources: SubmissionRefusalSources): SurfaceCopy => ({
   ...submissionErrorCopyOf(sources),
   ...sources.sendingWords.uploadAddressRefusals,
+  submission_invalid_payload: sources.words.uploadAddressRefusals.submission_invalid_payload,
   submission_invalid_file_type:
     sources.words.uploadAddressRefusals.submission_invalid_file_type(SUBMISSION_FORMAT_HINT),
 });
