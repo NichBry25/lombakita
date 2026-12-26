@@ -403,6 +403,10 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     ? shownColumns.filter((column) => !JUDGING_COLUMN_KEYS.includes(column.key))
     : shownColumns;
 
+  // A host with an entry gets no export area, so only the payments link is left for the block.
+  const showsSummaryActions = !readerIsEntrant || isPaid;
+  const reviewSubLine = readerIsEntrant ? undefined : "Tinjau pendaftaran, karya, dan hasil.";
+
   const exportArea = exportsWithheld ? (
     <p className="participant-summary-withheld">
       <Icon name="lock" size="sm" aria-hidden="true" />
@@ -422,7 +426,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         <TileHeader
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           title={truncateText(cabang.title, 38)}
-          subLine={`Cabang ${cabang.title} di ${competitionTitle}. Tinjau pendaftaran, karya, dan hasil.`}
+          subLine={[`Cabang ${cabang.title} di ${competitionTitle}.`, reviewSubLine]
+            .filter(Boolean)
+            .join(" ")}
           backHref={competitionPath}
           backName={competitionTitle}
         />
@@ -431,7 +437,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           // The name is capped so a long title cannot push the heading across the whole page.
           title={`Peserta ${truncateText(competitionTitle, 38)}`}
-          subLine="Tinjau pendaftaran, karya, dan hasil."
+          subLine={reviewSubLine}
           backHref={competitionPath}
           backName={competitionTitle}
         />
@@ -481,28 +487,30 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             <dd>{result.counts.withSubmissions}</dd>
           </div>
         </dl>
-        <div className="participant-summary-actions">
-          {readerIsEntrant ? null : exportArea}
-          <div className="participant-summary-buttons">
-            {/* Shown only on a PAID competition. A free one has no bukti transfer and never will,
-                so the link would lead every organiser who tried it to a permanently empty queue. */}
-            {isPaid ? (
-              <ButtonLink href={paymentsHref} variant="outline">
-                Verifikasi pembayaran
-              </ButtonLink>
-            ) : null}
-            {showsPublishAll && cabang ? (
-              <CabangResultsPublishButton
-                institutionSlug={institutionSlug}
-                competitionId={competitionId}
-                categoryId={cabang.id}
-                categoryTitle={cabang.title}
-                isOnlyCabang={categories.length === 1}
-                publishWaitMessage={publishWaitMessage}
-              />
-            ) : null}
+        {showsSummaryActions ? (
+          <div className="participant-summary-actions">
+            {readerIsEntrant ? null : exportArea}
+            <div className="participant-summary-buttons">
+              {/* Shown only on a PAID competition. A free one has no bukti transfer and never will,
+                  so the link would lead every organiser who tried it to a permanently empty queue. */}
+              {isPaid ? (
+                <ButtonLink href={paymentsHref} variant="outline">
+                  Verifikasi pembayaran
+                </ButtonLink>
+              ) : null}
+              {showsPublishAll && cabang ? (
+                <CabangResultsPublishButton
+                  institutionSlug={institutionSlug}
+                  competitionId={competitionId}
+                  categoryId={cabang.id}
+                  categoryTitle={cabang.title}
+                  isOnlyCabang={categories.length === 1}
+                  publishWaitMessage={publishWaitMessage}
+                />
+              ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
       </section>
 
       {readerIsEntrant ? null : (

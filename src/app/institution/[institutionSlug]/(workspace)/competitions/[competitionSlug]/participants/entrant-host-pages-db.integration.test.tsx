@@ -6,10 +6,13 @@
 // runs its real code behind a spy. Client components that need a browser context are stand-ins.
 
 import type { ReactNode } from "react";
+import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { Database } from "@/server/db/client";
+import { competitions } from "@/server/db/schema";
 import { skipWithoutDatabase } from "@/server/testing/database-url";
+import { copyCompetitionSettingsToCabang } from "@/server/testing/hosted-cabang-seed";
 import {
   ALLOWED_HOSTS,
   REFUSED_HOSTS,
@@ -186,6 +189,16 @@ const renderList = async ({ world }: Scene, searchParams: Record<string, string>
   return renderToStaticMarkup(page);
 };
 
+const chargeForEntry = async ({ tx, world }: Scene): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ feeAmount: 50_000, feeCurrency: "IDR", paymentWindowDays: 3 })
+    .where(eq(competitions.id, world.competition.id));
+  await copyCompetitionSettingsToCabang(tx, world.competition.id);
+};
+
+const REVIEW_LINE = "Tinjau pendaftaran, karya, dan hasil.";
+
 describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an entry", () => {
   describe.each(REFUSED_HOSTS)("for a host who $host", ({ build }) => {
     it("opens a rival's detail page with the notice and calls none of its five reads", async () => {
@@ -225,6 +238,37 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
     });
   });
 
+  describe.each(REFUSED_HOSTS)("on the list of a host who $host", ({ build }) => {
+    it("offers no review in the line under the title", async () => {
+      await inScene(build, async (scene) => {
+        const html = await renderList(scene);
+
+        expect(html).not.toContain(REVIEW_LINE);
+      });
+    });
+
+    it("leaves no block of actions in the summary of a free lomba", async () => {
+      await inScene(build, async (scene) => {
+        const html = await renderList(scene);
+
+        expect(html).toContain("participant-summary");
+        expect(html).not.toContain("participant-summary-actions");
+      });
+    });
+
+    it("keeps the link to the transfer proofs, and its block, in a paid lomba", async () => {
+      await inScene(build, async (scene) => {
+        await chargeForEntry(scene);
+
+        const html = await renderList(scene);
+
+        expect(html).toContain("participant-summary-actions");
+        expect(html).toContain("Verifikasi pembayaran");
+        expect(html).not.toContain("/export/");
+      });
+    });
+  });
+
   it("opens the notice for the host's own registration too", async () => {
     await inScene(buildHostWithOwnEntry, async (scene) => {
       const own = await renderList(scene);
@@ -256,6 +300,8 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
         expect(list).toContain('data-stub="batch-form"');
         expect(list).toContain('data-stub="publish-all"');
         expect(list).toContain(">Catatan<");
+        expect(list).toContain(REVIEW_LINE);
+        expect(list).toContain("participant-summary-actions");
       });
     });
   });

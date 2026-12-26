@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
 import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
 import { notFound, redirect } from "next/navigation";
 
 const DB = { name: "the-database" };
@@ -503,6 +504,17 @@ describe("the organizer participants page per cabang", () => {
         backHref: COMPETITION_PATH,
         backName: "Lomba Puisi 2027",
       }),
+    );
+  });
+
+  it("names the cabang and offers no review to a host who holds an entry", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_2");
+    vi.mocked(holdsEntryInCompetition).mockResolvedValueOnce(true);
+
+    await renderPage({ cabang: "cat_2" });
+
+    expect(mockTileHeader).toHaveBeenCalledWith(
+      expect.objectContaining({ subLine: "Cabang Fisika di Lomba Puisi 2027." }),
     );
   });
 
