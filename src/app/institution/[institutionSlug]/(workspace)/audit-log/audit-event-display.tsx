@@ -30,6 +30,7 @@ const EVENT_NAMES: Record<string, string> = {
   "repost.image_attached": "Gambar repost ditambahkan",
   "repost.image_removed": "Gambar repost dihapus",
   "repost.images_reordered": "Urutan gambar repost diubah",
+  "repost.guidebook_attached": "Buku panduan repost ditambahkan",
 };
 
 const DOCUMENT_REVIEW_VERDICT_LABELS: Record<string, string> = {

@@ -29,6 +29,7 @@ export const MANUAL_REPOST_AUDIT_ACTIONS = {
   imageAttached: "repost.image_attached",
   imageRemoved: "repost.image_removed",
   imagesReordered: "repost.images_reordered",
+  guidebookAttached: "repost.guidebook_attached",
 } as const;
 
 export const hostTrustRemovedError = (): RepostError =>

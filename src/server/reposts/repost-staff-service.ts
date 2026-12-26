@@ -12,6 +12,10 @@ import { closeInstantOf, type RepostCabangInput } from "@/server/reposts/repost-
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
+  deleteGuidebookObjectsAfterCommit,
+  removeEveryGuidebookFile,
+} from "@/server/reposts/repost-guidebook-store";
+import {
   findMissingPublishFields,
   type RepostInput,
   type RepostRow,
@@ -174,20 +178,28 @@ export const clearWorkerMissingImages = (
 
 /**
  * Saves fields of a draft or a published repost, and the whole cabang list when the request has one.
+ * A guidebook file the new list drops is deleted from storage once the save has committed.
  * The caller asks for the search update after this returns.
  */
-export const updateRepost = (
+export const updateRepost = async (
   actorUserId: string,
   competitionId: string,
   input: RepostInput,
   db: Database = getDb(),
-): Promise<RepostRow> =>
-  runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
+): Promise<RepostRow> => {
+  const outcome = await runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
     assertRepostNotTakenDown(context.repost);
-    const { saved, auditMetadata } = await writeRepostInput(context.tx, context.repost, input);
+    const { saved, auditMetadata, removedGuidebookFiles } = await writeRepostInput(
+      context.tx,
+      context.repost,
+      input,
+    );
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, { metadata: auditMetadata });
-    return saved;
+    return { saved, removedGuidebookFiles };
   });
+  await deleteGuidebookObjectsAfterCommit(outcome.removedGuidebookFiles);
+  return outcome.saved;
+};
 
 /**
  * Publishes a complete draft under the link check of the write steps.
@@ -281,26 +293,35 @@ export const getTakedownActorName = async (
   return row.name ?? row.username;
 };
 
-/** Deletes a draft. A published repost is taken down and never deleted. */
-export const deleteStaffRepostDraft = (
+/** Deletes a draft and its guidebook files. A published repost is taken down and never deleted. */
+export const deleteStaffRepostDraft = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<void> =>
-  runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
-    const { tx, repost } = context;
-    if (repost.status !== "draft") {
-      throw new RepostError("repost_not_draft", 409, "Hanya draf yang bisa dihapus.");
-    }
+): Promise<void> => {
+  const removedFiles = await runStaffRepostMutation(
+    actorUserId,
+    competitionId,
+    db,
+    async (context) => {
+      const { tx, repost } = context;
+      if (repost.status !== "draft") {
+        throw new RepostError("repost_not_draft", 409, "Hanya draf yang bisa dihapus.");
+      }
 
-    await tx
-      .update(competitions)
-      .set({ deletedAt: now, updatedAt: now })
-      .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
-    await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
-    await writeAuditRow(context, REPOST_AUDIT_EVENTS.draftDeleted);
-  });
+      await tx
+        .update(competitions)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
+      await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
+      const removed = await removeEveryGuidebookFile(tx, [repost.id]);
+      await writeAuditRow(context, REPOST_AUDIT_EVENTS.draftDeleted);
+      return removed;
+    },
+  );
+  await deleteGuidebookObjectsAfterCommit(removedFiles);
+};
 
 export type StaffRepostListItem = {
   id: string;

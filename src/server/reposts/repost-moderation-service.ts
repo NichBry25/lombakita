@@ -28,6 +28,11 @@ import { isBody, readText, type Body } from "@/server/reposts/repost-body-reader
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
+  deleteGuidebookObjectsAfterCommit,
+  removeEveryGuidebookFile,
+  type StoredGuidebookObject,
+} from "@/server/reposts/repost-guidebook-store";
+import {
   deleteObjectAfterCommit,
   listCompetitionImages,
   rewriteImagesInOrder,
@@ -418,6 +423,7 @@ type DecisionOutcome = {
   status: "done" | "dismissed";
   searchSync: "upsert" | "remove" | null;
   removedImageKeys: string[];
+  removedGuidebookFiles: StoredGuidebookObject[];
   // The poster to tell of a takedown, read inside the transaction. Null when nobody is told.
   posterToTell: string | null;
   // Set only when the poster is told with other words than a plain takedown.
@@ -481,6 +487,8 @@ const decideTakeDown = async (
       now,
     });
   }
+  // A takedown on the organiser's request is final, so no restore can want the files back.
+  const removedGuidebookFiles = await removeEveryGuidebookFile(context.tx, [context.repost.id]);
   await closeEveryOpenRequestOfRepost(context, now);
   const conversion = isConversion
     ? { convertedFromKind: "staff", previousReason: context.repost.takenDownReason }
@@ -498,6 +506,7 @@ const decideTakeDown = async (
     status: "done",
     searchSync: "remove",
     removedImageKeys: [],
+    removedGuidebookFiles,
     posterToTell: posterOf(context.repost),
     ...(isConversion ? { takedownNoticeKind: "poster_takedown_final" as const } : {}),
   };
@@ -529,6 +538,7 @@ const decideRemoveContact = async (
     status: "done",
     searchSync: isLive ? "upsert" : null,
     removedImageKeys: images.removedKeys,
+    removedGuidebookFiles: [],
     posterToTell: null,
   };
 };
@@ -544,7 +554,13 @@ const decideDismiss = async (
     reason: decision.note ?? undefined,
     metadata: { requestId, decision: "dismiss" },
   });
-  return { status: "dismissed", searchSync: null, removedImageKeys: [], posterToTell: null };
+  return {
+    status: "dismissed",
+    searchSync: null,
+    removedImageKeys: [],
+    removedGuidebookFiles: [],
+    posterToTell: null,
+  };
 };
 
 const applyDecision = (
@@ -594,6 +610,7 @@ export const decideTakedownRequest = async (
   await Promise.all(
     outcome.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
+  await deleteGuidebookObjectsAfterCommit(outcome.removedGuidebookFiles);
   await enqueueTakedownNotice(competitionId, outcome.posterToTell, outcome.takedownNoticeKind);
   return {
     request: { id: requestId, status: outcome.status },

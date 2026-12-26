@@ -583,6 +583,38 @@ const buildMovedThenDisputed = async (tx: Database): Promise<Dispute> => {
   };
 };
 
+// Planted directly: a guidebook file and the pointer a save writes. No takedown case here uploads one.
+const plantNamedGuidebookFile = async (tx: Database, competitionId: string): Promise<string> => {
+  const [file] = await tx
+    .insert(schema.repostGuidebookFiles)
+    .values({
+      competitionId,
+      r2Key: `repost-guidebooks/${competitionId}/panduan.pdf`,
+      fileName: "panduan.pdf",
+      contentType: "application/pdf",
+      byteSize: 1000,
+    })
+    .returning({ id: schema.repostGuidebookFiles.id });
+  if (!file) throw new Error("No file row");
+  await tx
+    .update(schema.competitionCategories)
+    .set({ guidebookFileId: file.id })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return file.id;
+};
+
+const guidebookHoldingsOf = async (tx: Database, competitionId: string) => {
+  const files = await tx
+    .select({ id: schema.repostGuidebookFiles.id })
+    .from(schema.repostGuidebookFiles)
+    .where(eq(schema.repostGuidebookFiles.competitionId, competitionId));
+  const cabang = await tx
+    .select({ fileId: schema.competitionCategories.guidebookFileId })
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return { fileIds: files.map((row) => row.id), namedIds: cabang.map((row) => row.fileId) };
+};
+
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
 // ── Approval and refusal ─────────────────────────────────────────────────────────────────────
@@ -1229,6 +1261,27 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(refusedRestore.body.error.code).toBe("repost_not_restorable");
       expect(refusedClaim.status).toBe(404);
       expect(refusedClaim.body.error.code).toBe("repost_not_found");
+    });
+  });
+
+  it("a take down claim keeps the guidebook file, and a restore shows it on its cabang again", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const fileId = await plantNamedGuidebookFile(tx, competitionId);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+      const held = { fileIds: [fileId], namedIds: [fileId] };
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(held);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const restored = await restore(competitionId);
+
+      expect(restored.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(held);
     });
   });
 

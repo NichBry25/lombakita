@@ -33,6 +33,10 @@ describe("audit event names", () => {
     expect(auditEventName(action)).toBe(name);
   });
 
+  it("names an attached guidebook", () => {
+    expect(auditEventName("repost.guidebook_attached")).toBe("Buku panduan repost ditambahkan");
+  });
+
   it("keeps the English reading of an action it has no name for", () => {
     expect(auditEventName("institution.archived")).toBe("Institution archived");
   });

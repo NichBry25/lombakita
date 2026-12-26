@@ -38,6 +38,11 @@ import {
 } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
+  listGuidebookFileIdsNamedByCabang,
+  removeUnnamedGuidebookFiles,
+  type StoredGuidebookObject,
+} from "@/server/reposts/repost-guidebook-store";
+import {
   awardingOrderBreakOf,
   type AwardingOrderBreak,
 } from "@/server/reposts/repost-awarding-order";
@@ -424,7 +429,12 @@ const differingCabangFields = (
   return [...fields].sort();
 };
 
-type SaveResult = { saved: RepostRow; auditMetadata: Record<string, unknown> };
+type SaveResult = {
+  saved: RepostRow;
+  auditMetadata: Record<string, unknown>;
+  // The files whose rows this save deleted. The caller deletes their objects once it has committed.
+  removedGuidebookFiles: StoredGuidebookObject[];
+};
 
 // A draft is kept only under a name (DEC-0351). An unnamed one exists only while a new form reads a
 // poster before its Judul, is listed nowhere, and is deleted when its form is left or by the
@@ -499,8 +509,12 @@ export const writeRepostInput = async (
     }
     await replaceContacts(tx, repost.id, input.contacts);
   }
+  let removedGuidebookFiles: StoredGuidebookObject[] = [];
   if (input.categories !== undefined) {
+    // Only a file the stored cabang named is deleted, so a file attached and not yet named stays.
+    const namedBefore = await listGuidebookFileIdsNamedByCabang(tx, repost.id);
     await replaceRepostCategories(tx, repost.id, input.categories);
+    removedGuidebookFiles = await removeUnnamedGuidebookFiles(tx, repost.id, namedBefore);
     saved = await writeLombaCloseFrom(tx, repost.id, input.categories);
     const before = holdsValuesOnCabang ? viewRepostCabang(repost, storedCabang) : storedCabang;
     const cabangFields = differingCabangFields(before, input.categories);
@@ -511,7 +525,7 @@ export const writeRepostInput = async (
   }
 
   auditMetadata.fields = changedFields;
-  return { saved, auditMetadata };
+  return { saved, auditMetadata, removedGuidebookFiles };
 };
 
 const assertRegistrationStillOpen = (repost: RepostRow, now: Date): void => {
