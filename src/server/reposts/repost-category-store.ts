@@ -9,14 +9,22 @@ import {
   competitionCategories,
   competitionCategoryFeeWaves,
   competitionCategoryTopics,
+  competitionPrizes,
+  competitions,
 } from "@/server/db/schema";
 import {
+  cabangDateColumns,
+  carriesOwnValues,
   closeInstantOf,
+  wibStampOrNull,
   type RepostCabangInput,
+  type RepostCabangOwnFields,
   type RepostCategoryInput,
   type RepostFeeWaveInput,
+  type RepostPrizeRow,
 } from "@/server/reposts/repost-category-fields";
 import type { DateAndTime } from "@/server/reposts/repost-body-readers";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { wibClockTimeOf } from "@/server/reposts/repost-wib";
 
 type CategoryDb = Pick<Database, "select" | "insert" | "delete">;
@@ -50,7 +58,49 @@ export const toCategoryInput = (
   description: row.description,
 });
 
-/** The cabang of one repost in form order, in the shape a request carries them, the two not-stated flags last as the request reader puts them. */
+const ownValuesOfRow = (row: CategoryRow, prizes: RepostPrizeRow[]): RepostCabangOwnFields => ({
+  registrationUrl: row.registrationUrl,
+  guidebookUrl: row.guidebookUrl,
+  guidebookFileId: row.guidebookFileId,
+  registrationStartDate: wibStampOrNull(row.registrationStartAt),
+  eventStartDate: wibStampOrNull(row.eventStartAt),
+  eventEndDate: wibStampOrNull(row.eventEndAt),
+  resultAnnouncementDate: wibStampOrNull(row.resultAnnouncementAt),
+  location: row.location,
+  locationCity: row.locationCity,
+  prizes,
+});
+
+const areValuesOnCabang = async (db: CategoryDb, competitionId: string): Promise<boolean> => {
+  const [repost] = await db
+    .select({ cabangFieldsMovedAt: competitions.cabangFieldsMovedAt })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  return repost !== undefined && repost.cabangFieldsMovedAt !== null;
+};
+
+const loadOwnValuesByCabang = async (
+  db: CategoryDb,
+  rows: readonly CategoryRow[],
+): Promise<Map<string, RepostCabangOwnFields>> => {
+  const categoryIds = rows.map((row) => row.id);
+  const prizeRows = await db
+    .select()
+    .from(competitionPrizes)
+    .where(inArray(competitionPrizes.categoryId, categoryIds))
+    .orderBy(asc(competitionPrizes.sortOrder));
+  return new Map(
+    rows.map((row) => {
+      const prizes = prizeRows
+        .filter((prize) => prize.categoryId === row.id)
+        .map((prize) => ({ title: prize.title, description: prize.description ?? "" }));
+      return [row.id, ownValuesOfRow(row, prizes)];
+    }),
+  );
+};
+
+/** The cabang of one repost in form order, in the shape a request carries them: the two not-stated flags, then each cabang's own values once they stand on the cabang. */
 export const loadRepostCategories = async (
   db: CategoryDb,
   competitionId: string,
@@ -73,6 +123,9 @@ export const loadRepostCategories = async (
     .from(competitionCategoryFeeWaves)
     .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
     .orderBy(asc(competitionCategoryFeeWaves.position));
+  const ownValuesByCabang = (await areValuesOnCabang(db, competitionId))
+    ? await loadOwnValuesByCabang(db, rows)
+    : null;
 
   return rows.map((row) => ({
     ...toCategoryInput(
@@ -84,6 +137,7 @@ export const loadRepostCategories = async (
     ),
     audienceNotStated: row.audienceNotStated,
     topicsNotStated: row.topicsNotStated,
+    ...ownValuesByCabang?.get(row.id),
   }));
 };
 
@@ -114,7 +168,24 @@ export const toCategoryValues = (
   };
 };
 
-/** The row of a repost cabang: the columns a hosted cabang shares, then the two not-stated flags. */
+// A cabang with its own values holds its prizes as text rows, so it keeps no rupiah amount.
+const ownColumnsOf = (category: RepostCabangInput) => {
+  if (!carriesOwnValues(category)) return {};
+  const registrationUrl = category.registrationUrl ?? null;
+  return {
+    registrationUrl,
+    registrationUrlKey: registrationUrl === null ? null : repostLinkKey(registrationUrl),
+    guidebookUrl: category.guidebookUrl ?? null,
+    guidebookFileId: category.guidebookFileId ?? null,
+    ...cabangDateColumns(category),
+    location: category.location ?? null,
+    locationCity: category.locationCity ?? null,
+    prizeTotalAmount: null,
+    prizeFirstAmount: null,
+  };
+};
+
+/** The row of a repost cabang: the columns a hosted cabang shares, the two not-stated flags, then its own values. */
 const repostCabangRowValues = (
   competitionId: string,
   category: RepostCabangInput,
@@ -123,7 +194,26 @@ const repostCabangRowValues = (
   ...toCategoryValues(competitionId, category, position),
   audienceNotStated: category.audienceNotStated,
   topicsNotStated: category.topicsNotStated,
+  ...ownColumnsOf(category),
 });
+
+const insertPrizeRows = async (
+  tx: CategoryDb,
+  competitionId: string,
+  categoryId: string,
+  prizes: readonly RepostPrizeRow[],
+): Promise<void> => {
+  if (prizes.length === 0) return;
+  await tx.insert(competitionPrizes).values(
+    prizes.map((prize, sortOrder) => ({
+      competitionId,
+      categoryId,
+      sortOrder,
+      title: prize.title,
+      description: prize.description,
+    })),
+  );
+};
 
 export const insertCategoryChildren = async (
   tx: CategoryDb,
@@ -149,8 +239,8 @@ export const insertCategoryChildren = async (
 
 /**
  * Replaces the whole cabang list of one repost. The caller holds the competition row lock and sits
- * in a READ COMMITTED transaction, which the deferred check of the database needs. Topics and fee
- * waves go with the cabang they belong to.
+ * in a READ COMMITTED transaction, which the deferred check of the database needs. Topics, fee
+ * waves and prize rows go with the cabang they belong to.
  */
 export const replaceRepostCategories = async (
   tx: CategoryDb,
@@ -167,5 +257,6 @@ export const replaceRepostCategories = async (
       .returning({ id: competitionCategories.id });
     if (!row) throw new Error("Failed to insert a cabang");
     await insertCategoryChildren(tx, row.id, category);
+    await insertPrizeRows(tx, competitionId, row.id, category.prizes ?? []);
   }
 };

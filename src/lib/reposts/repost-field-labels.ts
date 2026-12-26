@@ -41,6 +41,16 @@ export const REPOST_CATEGORY_FIELD_LABELS = {
   minimumParticipantEntries: "Minimum peserta",
   groupLinks: "Tautan grup",
   resultAnnouncement: "Tanggal pengumuman hasil",
+  registrationUrl: "Tautan pendaftaran",
+  guidebookUrl: "Tautan buku panduan",
+  guidebookFileId: "Berkas buku panduan",
+  registrationStartDate: "Pendaftaran dibuka",
+  eventStartDate: "Acara mulai",
+  eventEndDate: "Acara selesai",
+  resultAnnouncementDate: "Pengumuman hasil",
+  location: "Lokasi",
+  locationCity: "Kota",
+  prizes: "Hadiah",
 } as const;
 
 export const REPOST_FEE_WAVE_FIELD_LABELS = {
@@ -87,6 +97,10 @@ export const categoryFieldKey = (position: number, field: string): string =>
 /** The request key of a fee wave field, for example categories.2.feeWaves.0.endsOn. */
 export const feeWaveFieldKey = (position: number, wave: number, field: string): string =>
   `categories.${position}.feeWaves.${wave}.${field}`;
+
+/** The request key of a prize row field, for example categories.2.prizes.0.title. */
+export const prizeRowFieldKey = (position: number, row: number, field: string): string =>
+  `categories.${position}.prizes.${row}.${field}`;
 
 /** The request key of a group link field, for example categories.2.groupLinks.0.url. */
 export const groupLinkFieldKey = (position: number, link: number, field: string): string =>

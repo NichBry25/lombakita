@@ -17,6 +17,7 @@ import {
   type FieldRef,
 } from "@/server/reposts/repost-body-readers";
 import {
+  cabangDateColumns,
   findMissingCategoryFields,
   readCategories,
   type RepostCabangInput,
@@ -249,6 +250,14 @@ const assertTimelineInOrder = (merged: RepostRow): void => {
   throw invalidRepostValue(field, error.message);
 };
 
+// The database clears the marker on a write that gives the row its sign-up key, and the checks that
+// run before the write must see the same.
+const clearedMarkerOfRowSignUpKey = (current: RepostRow, direct: RepostPatch): RepostPatch => {
+  if (current.registrationUrlKey !== null) return {};
+  if (direct.registrationUrlKey === null || direct.registrationUrlKey === undefined) return {};
+  return { cabangFieldsMovedAt: null };
+};
+
 /** The columns a save writes, with the pairs the table checks settled against the stored row. */
 export const buildRepostPatch = (current: RepostRow, input: RepostInput): RepostPatch => {
   const direct: RepostPatch = {
@@ -258,8 +267,28 @@ export const buildRepostPatch = (current: RepostRow, input: RepostInput): Repost
   };
   const merged = { ...current, ...direct } as RepostRow;
   assertTimelineInOrder(merged);
-  return { ...direct, ...settlePairedColumns(merged), updatedAt: new Date() };
+  return {
+    ...direct,
+    ...settlePairedColumns(merged),
+    ...clearedMarkerOfRowSignUpKey(current, direct),
+    updatedAt: new Date(),
+  };
 };
+
+/**
+ * The columns of the repost row that repeat the first cabang of a save whose values stand on the
+ * cabang. The row keeps no sign-up key then, so the link is held by the cabang alone.
+ */
+export const mirrorColumnsOfFirstCabang = (first: RepostCabangInput, now: Date): RepostPatch => ({
+  cabangFieldsMovedAt: now,
+  registrationUrl: first.registrationUrl ?? null,
+  registrationUrlKey: null,
+  guidebookUrl: first.guidebookUrl ?? null,
+  ...cabangDateColumns(first),
+  awardingAt: null,
+  location: first.location ?? null,
+  locationCity: first.locationCity ?? null,
+});
 
 const isBlank = (value: string | null): boolean => value === null || value.trim() === "";
 
@@ -269,14 +298,13 @@ const isBlank = (value: string | null): boolean => value === null || value.trim(
  */
 export const findMissingLombaFields = (row: RepostRow): string[] => {
   const missing: string[] = [];
-  if (row.sourcePlatform === null) missing.push("sourcePlatform");
-  if (isBlank(row.sourceAccount)) missing.push("sourceAccount");
-  if (row.sourcePlatform !== "whatsapp" && row.originalPostUrl === null) {
-    missing.push("originalPostUrl");
-  }
-  if (row.sourceTakenOn === null) missing.push("sourceTakenOn");
   if (row.title.trim().length < MIN_TITLE_LENGTH) missing.push("title");
-  if (row.registrationUrl === null) missing.push("registrationUrl");
+  if (isBlank(row.organizerDisplayName) && isBlank(row.sourceAccount)) {
+    missing.push("organizerDisplayName");
+  }
+  if (row.cabangFieldsMovedAt === null && row.registrationUrl === null) {
+    missing.push("registrationUrl");
+  }
   return missing;
 };
 
@@ -284,4 +312,7 @@ export const findMissingLombaFields = (row: RepostRow): string[] => {
 export const findMissingPublishFields = (
   row: RepostRow,
   categories: readonly RepostCabangInput[],
-): string[] => [...findMissingLombaFields(row), ...findMissingCategoryFields(categories)];
+): string[] => [
+  ...findMissingLombaFields(row),
+  ...findMissingCategoryFields(categories, row.cabangFieldsMovedAt !== null),
+];

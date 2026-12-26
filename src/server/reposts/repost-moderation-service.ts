@@ -33,7 +33,7 @@ import {
   rewriteImagesInOrder,
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
-import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { assertStoredRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import {
   assertRepostNotTakenDown,
   withDatabaseRefusalsMapped,
@@ -705,12 +705,7 @@ export const restoreRepost = async (
       throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
     }
     await assertRepostWorkspaceNotSuspended(tx, repost);
-    await assertRepostLinksFree(
-      tx,
-      repost.id,
-      [repost.originalPostUrlKey, repost.registrationUrlKey],
-      "reserving",
-    );
+    await assertStoredRepostLinksFree(tx, repost);
     const claimColumnsToClear = isTakenDownByClaim(repost)
       ? { claimedAt: null, claimedByUserId: null }
       : {};

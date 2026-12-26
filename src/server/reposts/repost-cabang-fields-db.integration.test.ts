@@ -1,0 +1,903 @@
+// @vitest-environment node
+
+// The values each cabang of a repost holds for itself, through the real route handlers, against real
+// rows. Every test runs in a transaction that is rolled back. A row is planted directly where no
+// route of this file writes it: an account, a guidebook file and the state of another repost.
+
+import { randomUUID } from "node:crypto";
+import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
+import type { AppRole } from "@/lib/access/roles";
+import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  actorRole: "platform_ops" as string,
+  windowCounts: new Map<string, number>(),
+}));
+
+// after() needs the request scope of the framework, so its task runs at once here.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => void task(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  const spiedEnqueues = Object.fromEntries(
+    Object.keys(actual)
+      .filter((name) => name.startsWith("enqueue"))
+      .map((name) => [name, vi.fn(async () => ({}))]),
+  );
+  return { ...actual, ...spiedEnqueues };
+});
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+});
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
+    if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
+    const session = {
+      user: {
+        id: routeState.actorUserId,
+        role: routeState.actorRole,
+        verifiedRoles: [],
+        mfaStatus: "satisfied",
+      },
+    } as unknown as AuthenticatedSession;
+    return assertSessionRole(session, allowedRoles);
+  },
+}));
+
+// A fixed window kept in memory: the first `limit` calls of a key are allowed and the rest refused.
+vi.mock("@/server/redis/rate-limit", () => ({
+  checkFixedWindowLimit: async (input: { key: string; limit: number; windowSeconds: number }) => {
+    const count = (routeState.windowCounts.get(input.key) ?? 0) + 1;
+    routeState.windowCounts.set(input.key, count);
+    return count <= input.limit
+      ? { allowed: true, retryAfterSeconds: 0 }
+      : { allowed: false, retryAfterSeconds: input.windowSeconds };
+  },
+}));
+
+import { POST as createRoute } from "@/app/api/platform-ops/reposts/route";
+import { PATCH as patchRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
+import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
+import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
+import { POST as moderationTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/moderation-takedown/route";
+import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
+import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { REPOST_AUDIT_EVENTS, getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ORGANIZER_DOMAIN = "himti.org";
+const FOREIGN_FILE_MESSAGE = "Berkas buku panduan tidak ditemukan pada repost ini.";
+
+const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
+const db = client ? drizzle(client, { schema }) : null;
+afterAll(async () => {
+  await client?.end();
+});
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> => {
+  if (!db) throw new Error("No test database");
+  try {
+    await db.transaction(async (tx) => {
+      routeState.transaction = tx as unknown as Database;
+      await test(tx as unknown as Database);
+      (tx as Tx).rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  } finally {
+    routeState.transaction = null;
+  }
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  routeState.transaction = null;
+  routeState.actorUserId = null;
+  routeState.actorRole = "platform_ops";
+  routeState.windowCounts.clear();
+});
+
+const freshPart = (): string => randomUUID().slice(0, 8);
+
+// ── Planted rows ─────────────────────────────────────────────────────────────────────────────
+
+const seedUser = async (tx: Database, label: string, role: AppRole): Promise<string> => {
+  const suffix = freshPart();
+  const [row] = await tx
+    .insert(schema.users)
+    .values({
+      email: `${label}_${suffix}@example.test`,
+      username: `${label}_${suffix}`,
+      role,
+      emailVerified: new Date(),
+      candidateVerifiedAt: new Date(),
+    })
+    .returning({ id: schema.users.id });
+  if (!row) throw new Error("No user row");
+  return row.id;
+};
+
+const actAs = (userId: string, role: AppRole): void => {
+  routeState.actorUserId = userId;
+  routeState.actorRole = role;
+};
+
+const stageStaff = async (tx: Database): Promise<string> => {
+  const staffId = await seedUser(tx, "ops_cabang", "platform_ops");
+  actAs(staffId, "platform_ops");
+  return staffId;
+};
+
+const seedClaimant = async (tx: Database): Promise<{ userId: string; workspaceId: string }> => {
+  const suffix = freshPart();
+  const userId = await seedUser(tx, "penyelenggara", "candidate");
+  await tx.insert(schema.hostOrganizationEmails).values({
+    userId,
+    email: `pengurus_${suffix}@${ORGANIZER_DOMAIN}`,
+    domain: ORGANIZER_DOMAIN,
+    confirmedAt: new Date(),
+  });
+  const [workspace] = await tx
+    .insert(schema.institutions)
+    .values({
+      displayName: `Himpunan Resmi ${suffix}`,
+      slug: `ruang-${suffix}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id });
+  if (!workspace) throw new Error("No workspace row");
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: workspace.id,
+    userId,
+    membershipRole: "institution_owner",
+  });
+  return { userId, workspaceId: workspace.id };
+};
+
+const houseWorkspaceIdOf = async (tx: Database): Promise<string> => {
+  const [row] = await tx
+    .select({ id: schema.institutions.id })
+    .from(schema.institutions)
+    .where(eq(schema.institutions.isHouseWorkspace, true));
+  if (!row) throw new Error("No house workspace row");
+  return row.id;
+};
+
+const plantGuidebookFile = async (tx: Database, competitionId: string): Promise<string> => {
+  const [row] = await tx
+    .insert(schema.repostGuidebookFiles)
+    .values({
+      competitionId,
+      r2Key: `repost-guidebooks/${competitionId}/${freshPart()}.pdf`,
+      fileName: "panduan.pdf",
+      contentType: "application/pdf",
+      byteSize: 1000,
+    })
+    .returning({ id: schema.repostGuidebookFiles.id });
+  if (!row) throw new Error("No file row");
+  return row.id;
+};
+
+type Holding = {
+  cabangUrl?: string;
+  rowUrl?: string;
+  isMoved: boolean;
+  takenDownKind?: "organizer_request" | "staff";
+};
+
+const keyOfUrl = (url: string): string => url.replace("https://", "");
+
+// A published repost that holds a sign-up link, by its row or by its one cabang.
+const plantHolder = async (tx: Database, holding: Holding): Promise<string> => {
+  const suffix = freshPart();
+  const closeAt = new Date(Date.now() + 14 * DAY_MS);
+  const [row] = await tx
+    .insert(schema.competitions)
+    .values({
+      institutionId: await houseWorkspaceIdOf(tx),
+      slug: `pemegang-${suffix}`,
+      title: `Repost Pemegang ${suffix}`,
+      channel: "staff_repost",
+      status: "published",
+      publishedAt: new Date(),
+      organizerDisplayName: "Penyelenggara Ditanam",
+      registrationUrl: holding.rowUrl ?? null,
+      registrationUrlKey: holding.rowUrl ? keyOfUrl(holding.rowUrl) : null,
+      cabangFieldsMovedAt: holding.isMoved ? new Date() : null,
+      registrationEndAt: closeAt,
+      registrationEndHasTime: true,
+      ...(holding.takenDownKind
+        ? {
+            takenDownAt: new Date(),
+            takenDownKind: holding.takenDownKind,
+            takenDownReason: "Diturunkan.",
+          }
+        : {}),
+    })
+    .returning({ id: schema.competitions.id });
+  if (!row) throw new Error("No holder row");
+  await tx.insert(schema.competitionCategories).values({
+    competitionId: row.id,
+    position: 0,
+    title: "Cabang pemegang",
+    registrationEndAt: closeAt,
+    registrationEndHasTime: true,
+    audience: ["umum"],
+    feeState: "free",
+    topicsNotStated: true,
+    registrationUrl: holding.cabangUrl ?? null,
+    registrationUrlKey: holding.cabangUrl ? keyOfUrl(holding.cabangUrl) : null,
+  });
+  return row.id;
+};
+
+const plantLiveCabangHolder = (tx: Database, cabangUrl: string): Promise<string> =>
+  plantHolder(tx, { cabangUrl, isMoved: true });
+
+// ── Reads ────────────────────────────────────────────────────────────────────────────────────
+
+const rowOf = async (tx: Database, competitionId: string) => {
+  const [row] = await tx
+    .select()
+    .from(schema.competitions)
+    .where(eq(schema.competitions.id, competitionId));
+  if (!row) throw new Error("No competition row");
+  return row;
+};
+
+const cabangRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+const prizeRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select({
+      categoryId: schema.competitionPrizes.categoryId,
+      sortOrder: schema.competitionPrizes.sortOrder,
+      title: schema.competitionPrizes.title,
+      description: schema.competitionPrizes.description,
+      cashAmount: schema.competitionPrizes.cashAmount,
+    })
+    .from(schema.competitionPrizes)
+    .innerJoin(
+      schema.competitionCategories,
+      eq(schema.competitionCategories.id, schema.competitionPrizes.categoryId),
+    )
+    .where(eq(schema.competitionPrizes.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position), asc(schema.competitionPrizes.sortOrder));
+
+const updateAuditRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.platformOpsAuditLogs)
+    .where(
+      and(
+        eq(schema.platformOpsAuditLogs.eventType, REPOST_AUDIT_EVENTS.updated),
+        sql`${schema.platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+      ),
+    );
+
+const claimStatusOf = async (tx: Database, claimId: string): Promise<string> => {
+  const [row] = await tx
+    .select({ status: schema.repostClaims.status })
+    .from(schema.repostClaims)
+    .where(eq(schema.repostClaims.id, claimId));
+  if (!row) throw new Error("No claim row");
+  return row.status;
+};
+
+const checkDeferredConstraints = (tx: Database) => tx.execute(sql`set constraints all immediate`);
+
+// ── Calls through the real handlers ──────────────────────────────────────────────────────────
+
+type ReplyBody = {
+  repost: { id: string };
+  claimId: string;
+  outcome: string;
+  error: { code: string; message: string; details: { fields: string[] } };
+};
+
+type Reply = { status: number; body: ReplyBody };
+
+const reply = async (response: Response): Promise<Reply> => ({
+  status: response.status,
+  body: (await response.json()) as ReplyBody,
+});
+
+const jsonRequest = (method: string, body?: unknown): Request =>
+  new Request("http://localhost/api/test", {
+    method,
+    headers: {
+      "content-type": "application/json",
+      ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
+
+type Body = Record<string, unknown>;
+
+const postDraft = async (body: Body): Promise<Reply> =>
+  reply(await createRoute(jsonRequest("POST", body)));
+
+const patchRepost = async (competitionId: string, body: Body): Promise<Reply> =>
+  reply(await patchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
+
+const publishRepost = async (competitionId: string): Promise<Reply> =>
+  reply(await publishRoute(jsonRequest("POST"), paramsOf(competitionId)));
+
+const restoreRepost = async (competitionId: string): Promise<Reply> =>
+  reply(await restoreRoute(jsonRequest("POST"), paramsOf(competitionId)));
+
+const takeDownAsStaff = async (competitionId: string): Promise<Reply> =>
+  reply(
+    await moderationTakedownRoute(
+      jsonRequest("POST", { note: "Diturunkan staf.", releaseLinks: false }),
+      paramsOf(competitionId),
+    ),
+  );
+
+const fileClaim = async (competitionId: string, body: Body): Promise<Reply> =>
+  reply(await claimRoute(jsonRequest("POST", body), paramsOf(competitionId)));
+
+const overturn = async (claimId: string): Promise<Reply> =>
+  reply(
+    await decideClaimRoute(jsonRequest("POST", { action: "overturn", note: "Diperiksa staf." }), {
+      params: Promise.resolve({ claimId }),
+    }),
+  );
+
+// ── Request bodies ───────────────────────────────────────────────────────────────────────────
+
+const futureDate = (days: number): string =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+const freshSignUpUrl = (): string => `https://lomba.example/daftar/${freshPart()}`;
+
+const oldShapeCabang = (overrides: Body = {}): Body => ({
+  title: "Cabang Poster",
+  registrationEnd: { date: futureDate(20), time: null },
+  audience: ["umum"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["design"],
+  ...overrides,
+});
+
+const newShapeCabang = (overrides: Body = {}): Body =>
+  oldShapeCabang({ registrationUrl: freshSignUpUrl(), ...overrides });
+
+const lombaFields = (categories: Body[], overrides: Body = {}): Body => ({
+  title: `Lomba Desain Poster ${freshPart()}`,
+  organizerDisplayName: "Himpunan Contoh",
+  categories,
+  ...overrides,
+});
+
+const createDraft = async (body: Body): Promise<string> => {
+  const created = await postDraft(body);
+  expect(created.status).toBe(201);
+  return created.body.repost.id;
+};
+
+const createPublished = async (body: Body): Promise<string> => {
+  const competitionId = await createDraft(body);
+  expect((await publishRepost(competitionId)).status).toBe(200);
+  return competitionId;
+};
+
+const wibMidnight = (date: string): Date => new Date(`${date}T00:00:00+07:00`);
+const wibLastMinute = (date: string): Date => new Date(`${date}T23:59:00+07:00`);
+
+describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () => {
+  it("a new shape save writes the cabang, the prize rows, the marker and the mirror", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const first = {
+        registrationUrl: freshSignUpUrl(),
+        guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
+        guidebookFileId: null,
+        registrationStartDate: futureDate(1),
+        eventStartDate: futureDate(30),
+        eventEndDate: futureDate(31),
+        resultAnnouncementDate: futureDate(40),
+        location: "offline",
+        locationCity: "Bandung",
+        prizes: [
+          { title: "Juara 1", description: "Rp 2.000.000" },
+          { title: "Juara 2", description: "Rp 1.000.000" },
+        ],
+      };
+      const second = {
+        registrationUrl: freshSignUpUrl(),
+        guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
+        guidebookFileId: null,
+        registrationStartDate: futureDate(2),
+        eventStartDate: futureDate(32),
+        eventEndDate: futureDate(33),
+        resultAnnouncementDate: futureDate(41),
+        location: "hybrid",
+        locationCity: "Surabaya",
+        prizes: [
+          { title: "Favorit", description: "e-sertifikat" },
+          { title: "Peserta", description: "Kaus" },
+        ],
+      };
+
+      const competitionId = await createDraft(
+        lombaFields([newShapeCabang(first), newShapeCabang({ title: "Cabang Debat", ...second })]),
+      );
+
+      const cabang = await cabangRowsOf(tx, competitionId);
+      expect(cabang).toHaveLength(2);
+      for (const [position, sent] of [first, second].entries()) {
+        expect(cabang[position]).toMatchObject({
+          registrationUrl: sent.registrationUrl,
+          registrationUrlKey: keyOfUrl(sent.registrationUrl),
+          guidebookUrl: sent.guidebookUrl,
+          guidebookFileId: null,
+          registrationStartAt: wibMidnight(sent.registrationStartDate),
+          eventStartAt: wibMidnight(sent.eventStartDate),
+          eventEndAt: wibLastMinute(sent.eventEndDate),
+          resultAnnouncementAt: wibMidnight(sent.resultAnnouncementDate),
+          location: sent.location,
+          locationCity: sent.locationCity,
+          prizeTotalAmount: null,
+          prizeFirstAmount: null,
+        });
+      }
+      expect(await prizeRowsOf(tx, competitionId)).toEqual(
+        [first, second].flatMap((sent, position) =>
+          sent.prizes.map((prize, sortOrder) => ({
+            categoryId: cabang[position]?.id,
+            sortOrder,
+            ...prize,
+            cashAmount: null,
+          })),
+        ),
+      );
+      const row = await rowOf(tx, competitionId);
+      expect(row.cabangFieldsMovedAt).toBeInstanceOf(Date);
+      expect(row).toMatchObject({
+        registrationUrl: first.registrationUrl,
+        registrationUrlKey: null,
+        guidebookUrl: first.guidebookUrl,
+        registrationStartAt: wibMidnight(first.registrationStartDate),
+        eventStartAt: wibMidnight(first.eventStartDate),
+        eventEndAt: wibLastMinute(first.eventEndDate),
+        resultAnnouncementAt: wibMidnight(first.resultAnnouncementDate),
+        location: first.location,
+        locationCity: first.locationCity,
+        awardingAt: null,
+      });
+      const detail = await getStaffRepostDetail(competitionId, tx);
+      expect(detail.categories[0]).toMatchObject(first);
+      expect(detail.categories[1]).toMatchObject(second);
+    });
+  });
+
+  it("an old shape save leaves the marker null and the row as before", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const registrationUrl = freshSignUpUrl();
+      const body = lombaFields([oldShapeCabang()], { registrationUrl, location: "online" });
+
+      const competitionId = await createDraft(body);
+      expect((await patchRepost(competitionId, body)).status).toBe(200);
+
+      expect(await rowOf(tx, competitionId)).toMatchObject({
+        cabangFieldsMovedAt: null,
+        registrationUrl,
+        registrationUrlKey: keyOfUrl(registrationUrl),
+        location: "online",
+      });
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      expect(cabang).toMatchObject({
+        registrationUrl: null,
+        registrationUrlKey: null,
+        location: null,
+      });
+      expect(await prizeRowsOf(tx, competitionId)).toEqual([]);
+    });
+  });
+
+  it("an old shape save with a sign-up link brings a moved repost back", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const registrationUrl = freshSignUpUrl();
+      const moved = () => lombaFields([newShapeCabang({ registrationUrl })]);
+      const back = () => lombaFields([oldShapeCabang()], { registrationUrl });
+      const draftId = await createDraft(moved());
+      expect((await rowOf(tx, draftId)).cabangFieldsMovedAt).not.toBeNull();
+
+      expect((await patchRepost(draftId, back())).status).toBe(200);
+      expect((await rowOf(tx, draftId)).cabangFieldsMovedAt).toBeNull();
+
+      const publishedId = await createPublished(
+        lombaFields([newShapeCabang({ registrationUrl: freshSignUpUrl() })]),
+      );
+      const [cabang] = await cabangRowsOf(tx, publishedId);
+      const saved = await patchRepost(publishedId, {
+        ...back(),
+        registrationUrl: cabang?.registrationUrl,
+      });
+
+      expect(saved.status).toBe(200);
+      expect((await rowOf(tx, publishedId)).cabangFieldsMovedAt).toBeNull();
+    });
+  });
+
+  it("a moved repost publishes with a guidebook file alone", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const fileDraftId = await createDraft(
+        lombaFields([newShapeCabang({ registrationUrl: null })]),
+      );
+      const guidebookFileId = await plantGuidebookFile(tx, fileDraftId);
+      const named = await patchRepost(fileDraftId, {
+        categories: [newShapeCabang({ registrationUrl: null, guidebookFileId })],
+      });
+      expect(named.status).toBe(200);
+      const linkDraftId = await createDraft(
+        lombaFields([
+          newShapeCabang({
+            registrationUrl: null,
+            guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
+          }),
+        ]),
+      );
+      const bareDraftId = await createDraft(
+        lombaFields([newShapeCabang(), newShapeCabang({ registrationUrl: null })]),
+      );
+
+      const withFile = await publishRepost(fileDraftId);
+      const withLink = await publishRepost(linkDraftId);
+      const withNone = await publishRepost(bareDraftId);
+      await checkDeferredConstraints(tx);
+
+      expect(withFile.status).toBe(200);
+      expect((await rowOf(tx, fileDraftId)).status).toBe("published");
+      expect(withLink.status).toBe(200);
+      expect((await rowOf(tx, linkDraftId)).status).toBe("published");
+      expect(withNone.body.error.details.fields).toEqual(["categories.1.registrationUrl"]);
+    });
+  });
+
+  it("a published moved repost refuses a save that empties a cabang's links", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const first = newShapeCabang();
+      const competitionId = await createPublished(lombaFields([first, newShapeCabang()]));
+
+      const emptied = await patchRepost(competitionId, {
+        categories: [first, newShapeCabang({ registrationUrl: null })],
+      });
+
+      expect(emptied.body.error.code).toBe("repost_publish_incomplete");
+      expect(emptied.body.error.details.fields).toEqual(["categories.1.registrationUrl"]);
+    });
+  });
+
+  it("a repost needs a name or a source account", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const noSource = { sourceTakenOn: null };
+
+      const namedId = await createPublished(lombaFields([newShapeCabang()], noSource));
+      const accountId = await createPublished(
+        lombaFields([newShapeCabang()], {
+          ...noSource,
+          organizerDisplayName: null,
+          sourceAccount: "@himpunancontoh",
+        }),
+      );
+      const neitherId = await createDraft(
+        lombaFields([newShapeCabang()], { ...noSource, organizerDisplayName: null }),
+      );
+      const neither = await publishRepost(neitherId);
+      const nulled = await patchRepost(namedId, {
+        organizerDisplayName: null,
+        sourceAccount: null,
+      });
+
+      for (const publishedId of [namedId, accountId]) {
+        expect(await rowOf(tx, publishedId)).toMatchObject({
+          status: "published",
+          sourcePlatform: null,
+          sourceTakenOn: null,
+          originalPostUrl: null,
+        });
+      }
+      expect(neither.body.error.details.fields).toEqual(["organizerDisplayName"]);
+      expect(nulled.body.error.code).toBe("repost_publish_incomplete");
+      expect(nulled.body.error.details.fields).toEqual(["organizerDisplayName"]);
+      expect((await rowOf(tx, namedId)).organizerDisplayName).toBe("Himpunan Contoh");
+    });
+  });
+
+  it("a cabang with no topic is stored as not stated and publishes", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const oldShapeId = await createDraft(
+        lombaFields([oldShapeCabang({ topics: [] })], { registrationUrl: freshSignUpUrl() }),
+      );
+      const newShapeId = await createDraft(lombaFields([newShapeCabang({ topics: [] })]));
+      const unflaggedId = await createDraft(lombaFields([newShapeCabang()]));
+      const [unflagged] = await cabangRowsOf(tx, unflaggedId);
+      if (!unflagged) throw new Error("No cabang row");
+      await tx
+        .delete(schema.competitionCategoryTopics)
+        .where(eq(schema.competitionCategoryTopics.categoryId, unflagged.id));
+
+      for (const competitionId of [oldShapeId, newShapeId]) {
+        expect((await cabangRowsOf(tx, competitionId))[0]?.topicsNotStated).toBe(true);
+        expect((await publishRepost(competitionId)).status).toBe(200);
+      }
+      expect((await cabangRowsOf(tx, unflaggedId))[0]?.topicsNotStated).toBe(false);
+      expect((await publishRepost(unflaggedId)).status).toBe(200);
+      expect((await cabangRowsOf(tx, unflaggedId))[0]?.topicsNotStated).toBe(true);
+      await checkDeferredConstraints(tx);
+    });
+  });
+
+  it("a save names the changed cabang fields", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createDraft(
+        lombaFields([oldShapeCabang()], {
+          registrationUrl: freshSignUpUrl(),
+          guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
+          registrationStartDate: futureDate(1),
+          eventStartDate: futureDate(30),
+          location: "offline",
+          locationCity: "Bandung",
+          description: "Deskripsi umum lomba",
+        }),
+      );
+      const stored = await loadRepostCategories(tx, competitionId);
+      const viewed = viewRepostCabang(await rowOf(tx, competitionId), stored);
+      const categories = viewed.map((cabang) => ({
+        ...cabang,
+        registrationUrl: freshSignUpUrl(),
+      }));
+
+      expect((await patchRepost(competitionId, { categories })).status).toBe(200);
+      const firstRows = await updateAuditRowsOf(tx, competitionId);
+      expect((await patchRepost(competitionId, { categories })).status).toBe(200);
+      const allRows = await updateAuditRowsOf(tx, competitionId);
+
+      expect(firstRows).toHaveLength(1);
+      expect(firstRows[0]?.metadata).toMatchObject({ cabangFields: ["registrationUrl"] });
+      const secondRows = allRows.filter((row) => row.id !== firstRows[0]?.id);
+      expect(secondRows).toHaveLength(1);
+      expect(secondRows[0]?.metadata).not.toHaveProperty("cabang");
+      expect(secondRows[0]?.metadata).not.toHaveProperty("cabangFields");
+    });
+  });
+
+  it("a save refuses the guidebook file of another repost", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const otherId = await createDraft(lombaFields([newShapeCabang()]));
+      const foreignFileId = await plantGuidebookFile(tx, otherId);
+      const competitionId = await createDraft(lombaFields([newShapeCabang()]));
+      const before = await cabangRowsOf(tx, competitionId);
+
+      const refused = await patchRepost(competitionId, {
+        categories: [newShapeCabang({ title: "Diubah", guidebookFileId: foreignFileId })],
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_invalid_value");
+      expect(refused.body.error.message).toBe(FOREIGN_FILE_MESSAGE);
+      expect(refused.body.error.details.fields).toEqual(["categories.0.guidebookFileId"]);
+      expect(await cabangRowsOf(tx, competitionId)).toEqual(before);
+    });
+  });
+
+  it("a repost whose every cabang link is listed is refused at publish", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const firstUrl = freshSignUpUrl();
+      const secondUrl = freshSignUpUrl();
+      const listedId = await createDraft(
+        lombaFields([
+          newShapeCabang({ registrationUrl: firstUrl }),
+          newShapeCabang({ registrationUrl: secondUrl }),
+        ]),
+      );
+      const oneCabangUrl = freshSignUpUrl();
+      const oneCabangId = await createDraft(
+        lombaFields([newShapeCabang({ registrationUrl: oneCabangUrl })]),
+      );
+      const halfUrl = freshSignUpUrl();
+      const halfId = await createDraft(
+        lombaFields([newShapeCabang({ registrationUrl: halfUrl }), newShapeCabang()]),
+      );
+      await plantLiveCabangHolder(tx, firstUrl);
+      await plantHolder(tx, { rowUrl: secondUrl, isMoved: false });
+      await plantLiveCabangHolder(tx, oneCabangUrl);
+      await plantLiveCabangHolder(tx, halfUrl);
+
+      const listed = await publishRepost(listedId);
+      const oneCabang = await publishRepost(oneCabangId);
+      const half = await publishRepost(halfId);
+
+      expect(listed.body.error.code).toBe("repost_link_exists");
+      expect((await rowOf(tx, listedId)).status).toBe("draft");
+      expect(oneCabang.body.error.code).toBe("repost_link_exists");
+      expect(half.status).toBe(200);
+    });
+  });
+
+  it("a link of a removed listing is refused and the cabang named", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const removals = [
+        {
+          takenDownKind: "organizer_request" as const,
+          reason: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+        },
+        {
+          takenDownKind: "staff" as const,
+          reason: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+        },
+      ];
+
+      for (const { takenDownKind, reason } of removals) {
+        const removedUrl = freshSignUpUrl();
+        const competitionId = await createDraft(
+          lombaFields([
+            newShapeCabang(),
+            newShapeCabang({ title: "Cabang Debat", registrationUrl: removedUrl }),
+          ]),
+        );
+        await plantHolder(tx, { cabangUrl: removedUrl, isMoved: true, takenDownKind });
+
+        const refused = await publishRepost(competitionId);
+
+        expect(refused.body.error.code).toBe("repost_link_removed");
+        expect(refused.body.error.message).toBe(`Cabang "Cabang Debat": ${reason}`);
+        expect(refused.body.error.details.fields).toEqual(["categories.1.registrationUrl"]);
+      }
+    });
+  });
+
+  it("a save of a listing is not locked by a later catalogue", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const registrationUrl = freshSignUpUrl();
+      const cabang = newShapeCabang({ registrationUrl });
+      const competitionId = await createPublished(lombaFields([cabang]));
+      await plantLiveCabangHolder(tx, registrationUrl);
+      const heldUrl = freshSignUpUrl();
+      await plantLiveCabangHolder(tx, heldUrl);
+
+      const again = await patchRepost(competitionId, { categories: [cabang] });
+      const changed = await patchRepost(competitionId, {
+        categories: [newShapeCabang({ registrationUrl: heldUrl })],
+      });
+      const oldShape = await patchRepost(competitionId, {
+        registrationUrl,
+        categories: [oldShapeCabang()],
+      });
+
+      expect(again.status).toBe(200);
+      expect(changed.body.error.code).toBe("repost_link_exists");
+      expect(oldShape.status).toBe(200);
+    });
+  });
+
+  it("a restore checks every cabang link", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const urls = [freshSignUpUrl(), freshSignUpUrl()];
+      const competitionId = await createPublished(
+        lombaFields(urls.map((registrationUrl) => newShapeCabang({ registrationUrl }))),
+      );
+      expect((await takeDownAsStaff(competitionId)).status).toBe(200);
+      for (const url of urls) await plantLiveCabangHolder(tx, url);
+
+      const restored = await restoreRepost(competitionId);
+
+      expect(restored.body.error.code).toBe("repost_link_exists");
+      expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
+    });
+  });
+
+  const buildDispute = async (
+    tx: Database,
+    firstClaimAction: "move" | "take_down",
+  ): Promise<{ firstClaimId: string; secondClaimId: string; signUpUrl: string }> => {
+    const staffId = await stageStaff(tx);
+    const signUpUrl = freshSignUpUrl();
+    const competitionId = await createPublished(
+      lombaFields([newShapeCabang({ registrationUrl: signUpUrl })], {
+        organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+      }),
+    );
+    const first = await seedClaimant(tx);
+    actAs(first.userId, "candidate");
+    const firstClaim = await fileClaim(competitionId, {
+      method: "organization_email",
+      claimAction: firstClaimAction,
+      ...(firstClaimAction === "move" ? { targetInstitutionId: first.workspaceId } : {}),
+    });
+    expect(firstClaim.body.outcome).toBe(firstClaimAction === "move" ? "moved" : "taken_down");
+    const second = await seedClaimant(tx);
+    actAs(second.userId, "candidate");
+    const secondClaim = await fileClaim(competitionId, {
+      method: "staff_check",
+      claimAction: "move",
+      targetInstitutionId: second.workspaceId,
+    });
+    expect(secondClaim.body.outcome).toBe("disputed");
+    actAs(staffId, "platform_ops");
+    return {
+      firstClaimId: firstClaim.body.claimId,
+      secondClaimId: secondClaim.body.claimId,
+      signUpUrl,
+    };
+  };
+
+  it("an overturn checks every cabang link", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildDispute(tx, "move");
+      await plantLiveCabangHolder(tx, dispute.signUpUrl);
+
+      const overturned = await overturn(dispute.secondClaimId);
+
+      expect(overturned.body.error.code).toBe("repost_link_exists");
+      expect(await claimStatusOf(tx, dispute.firstClaimId)).toBe("approved");
+      expect(await claimStatusOf(tx, dispute.secondClaimId)).toBe("disputed");
+    });
+  });
+
+  it("a dispute approved after a takedown checks every cabang link", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildDispute(tx, "take_down");
+      await plantLiveCabangHolder(tx, dispute.signUpUrl);
+
+      const overturned = await overturn(dispute.secondClaimId);
+
+      expect(overturned.body.error.code).toBe("repost_link_exists");
+      expect(await claimStatusOf(tx, dispute.firstClaimId)).toBe("approved");
+      expect(await claimStatusOf(tx, dispute.secondClaimId)).toBe("disputed");
+    });
+  });
+
+  it("an unmoved repost holds no link through its cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const registrationUrl = freshSignUpUrl();
+      await plantHolder(tx, { cabangUrl: registrationUrl, isMoved: false });
+
+      const competitionId = await createDraft(lombaFields([newShapeCabang({ registrationUrl })]));
+
+      expect((await publishRepost(competitionId)).status).toBe(200);
+    });
+  });
+});

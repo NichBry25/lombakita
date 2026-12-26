@@ -370,6 +370,7 @@ const completeCabang = (overrides: Partial<RepostCabangInput> = {}): RepostCaban
 
 const inputWith = (cabang: RepostCabangInput): RepostInput => ({
   title: "Olimpiade Sains Uji Lengkap",
+  organizerDisplayName: "Himpunan Uji",
   registrationUrl: `https://lomba.example/daftar/${crypto.randomUUID()}`,
   categories: [cabang],
 });

@@ -49,24 +49,21 @@ export type WorkerDraftColumns = {
   organizerInstagramHandle: string | null;
 };
 
-const SOURCE_FIELD_KEYS = ["sourcePlatform", "sourceAccount", "originalPostUrl", "sourceTakenOn"];
 const MISSING_IMAGES_KEY = "images";
 
 const hasClosedBy = (cabang: RepostCabangInput, now: Date): boolean =>
   cabang.registrationEnd !== null &&
   closeInstantOf(cabang.registrationEnd).getTime() <= now.getTime();
 
-// The publish check without the source fields the worker cannot know, a key of its own for each past
-// close, and "images" until the worker attaches one.
+// The publish check, a key of its own for each past close, and "images" until the worker attaches
+// one.
 const missingFieldsOfWorkerDraft = async (
   tx: TransactionClient,
   saved: RepostRow,
   now: Date,
 ): Promise<string[]> => {
   const cabang = await loadRepostCategories(tx, saved.id);
-  const missing = findMissingPublishFields(saved, cabang).filter(
-    (key) => !SOURCE_FIELD_KEYS.includes(key),
-  );
+  const missing = findMissingPublishFields(saved, cabang);
   const pastCloses = cabang.flatMap((category, position) =>
     hasClosedBy(category, now) ? [`categories.${position}.registrationEndPast`] : [],
   );

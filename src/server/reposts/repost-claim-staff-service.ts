@@ -67,7 +67,7 @@ import {
   writeAuditRow,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { assertStoredRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import { loadHouseWorkspaceId, loadRepostForUpdate } from "@/server/reposts/repost-store";
 import {
   isSlugCollision,
@@ -536,8 +536,7 @@ const approveDisputeAfterTakeDown = async (
     })
     .where(eq(competitions.id, repost.id));
   if (claim.claimAction === "move") {
-    const linkKeys = [repost.originalPostUrlKey, repost.registrationUrlKey];
-    await assertRepostLinksFree(tx, repost.id, linkKeys, "listings_only");
+    await assertStoredRepostLinksFree(tx, repost);
   }
   return approveDisputeOnClearedRow(context, now);
 };
@@ -576,6 +575,11 @@ export const overturnFirstClaim = (
     await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
     assertNoTakedownOtherThanClaim(context.repost);
     const previousInstitutionId = context.repost.institutionId;
+    // Both claims keep the listing on air, so its links must still be free for the new owner. A
+    // dispute after a takedown checks them on its own path.
+    if (approvedClaim.claimAction === "move" && context.claim.claimAction === "move") {
+      await assertStoredRepostLinksFree(context.tx, context.repost);
+    }
 
     await setClaimDecision(context, approvedClaim.id, ["approved"], "overturned", now);
     const { searchSync } =

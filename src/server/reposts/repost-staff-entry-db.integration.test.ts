@@ -873,7 +873,6 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
     ["registrationEnd", { registrationEnd: null }],
     ["audience", { audience: [] }],
     ["feeState", { feeState: null }],
-    ["topics", { topics: [] }],
   ];
 
   it.each(BLANKED_CABANG_FIELDS)(
@@ -1183,10 +1182,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
 
 const BLANKED_LOMBA_FIELDS: Array<[string, Record<string, unknown>]> = [
   ["title", { title: "Uji" }],
-  ["sourcePlatform", { sourcePlatform: null }],
-  ["originalPostUrl", { originalPostUrl: null }],
-  ["sourceAccount", { sourceAccount: null }],
-  ["sourceTakenOn", { sourceTakenOn: null }],
+  ["organizerDisplayName", { organizerDisplayName: null, sourceAccount: null }],
   ["registrationUrl", { registrationUrl: null }],
 ];
 
@@ -1263,11 +1259,14 @@ describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)"
       const competitionId = await createCompleteDraft(tx);
       await publishRepost(competitionId);
 
-      const refused = await patchRepost(competitionId, { sourceAccount: null });
+      const refused = await patchRepost(competitionId, {
+        organizerDisplayName: null,
+        sourceAccount: null,
+      });
 
       expect(refused.status).toBe(400);
       expect(refused.body.error.code).toBe("repost_publish_incomplete");
-      expect(refused.body.error.details.fields).toEqual(["sourceAccount"]);
+      expect(refused.body.error.details.fields).toEqual(["organizerDisplayName"]);
       expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@himpunancontoh");
     });
   });
@@ -2015,10 +2014,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await topicRowsOfCabang(tx, markedCabang.id)).toHaveLength(0);
         expect(refused.status).toBe(400);
         expect(refused.body.error.code).toBe("repost_publish_incomplete");
-        expect(refused.body.error.details.fields).toEqual([
-          "categories.0.audience",
-          "categories.0.topics",
-        ]);
+        expect(refused.body.error.details.fields).toEqual(["categories.0.audience"]);
         expect((await rowOf(tx, unmarkedId)).status).toBe("draft");
       });
     });
@@ -2042,14 +2038,13 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await publishRepost(audienceOnlyId)).status).toBe(200);
         expect((await publishRepost(topicsOnlyId)).status).toBe(200);
         const missingAudience = await publishRepost(topicFlagForAudienceId);
-        const missingTopics = await publishRepost(audienceFlagForTopicsId);
+        const unflaggedTopics = await publishRepost(audienceFlagForTopicsId);
 
         expect(missingAudience.status).toBe(400);
         expect(missingAudience.body.error.details.fields).toEqual(["categories.0.audience"]);
         expect((await rowOf(tx, topicFlagForAudienceId)).status).toBe("draft");
-        expect(missingTopics.status).toBe(400);
-        expect(missingTopics.body.error.details.fields).toEqual(["categories.0.topics"]);
-        expect((await rowOf(tx, audienceFlagForTopicsId)).status).toBe("draft");
+        expect(unflaggedTopics.status).toBe(200);
+        expect((await rowOf(tx, audienceFlagForTopicsId)).status).toBe("published");
       });
     });
 
@@ -2169,10 +2164,8 @@ describe.skipIf(skipWithoutDatabase)(
         expect(refused.status).toBe(400);
         expect(refused.body.error.code).toBe("repost_publish_incomplete");
         expect(refused.body.error.details.fields).toEqual([
-          "sourcePlatform",
-          "sourceAccount",
-          "originalPostUrl",
           "title",
+          "organizerDisplayName",
           "registrationUrl",
           "categories",
         ]);

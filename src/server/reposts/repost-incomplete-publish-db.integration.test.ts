@@ -267,7 +267,7 @@ describe.skipIf(skipWithoutDatabase)("the publish of an incomplete draft (real d
       expect(refused.status).toBe(400);
       expect(refused.body.error.code).toBe("repost_publish_incomplete");
       expect(refused.body.error.message).toBe("Lengkapi isian yang wajib diisi.");
-      expect(refused.body.error.details.fields).toEqual(["sourceAccount", "categories.0.title"]);
+      expect(refused.body.error.details.fields).toEqual(["categories.0.title"]);
       expect((await rowOf(tx, competitionId)).status).toBe("draft");
     });
   });
