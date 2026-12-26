@@ -1,6 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   DetailList,
@@ -19,11 +29,14 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
+import { competitionReportReasonLabelsOf } from "@/lib/competitions/competition-freeze-copy";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
-import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
-import { STAFF_TAKEDOWN_LINKS_HELP } from "@/lib/reposts/repost-source-fields";
+import { competitionGuidelinesIn } from "@/lib/competitions/competition-guidelines";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { REPORT_QUEUE_WORDS } from "@/lib/language/words/report-queue-words";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
 import { DeadlineDates, DeadlineProgressBar } from "./deadline-bar";
 import { EmptyValue } from "./empty-value";
@@ -117,111 +130,25 @@ const GUIDELINE_FIELD_ID = "report-decision-guideline";
 const GUIDELINE_ERROR_ID = "report-decision-guideline-error";
 const NOTE_FIELD_ID = "report-decision-note";
 
-const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean laporan.";
-const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
-const NEW_REPORTS_HEADING = "Laporan baru";
-const FROZEN_HEADING = "Sedang dibekukan";
-const NO_REPORTS_MESSAGE = "Tidak ada laporan yang menunggu.";
-const NO_FROZEN_MESSAGE = "Tidak ada lomba yang sedang dibekukan.";
-const TRANSFER_IN_FLIGHT_LINE = "Ada bukti transfer yang menunggu atau sudah diverifikasi.";
-const NAME_CHECK_PENDING_BADGE = "Nama belum diperiksa";
-const FROZEN_AUTOMATICALLY_WORDS = "Dibekukan otomatis";
-const VIEWER_CONFLICTED_LINE =
-  "Anda tidak bisa menangani laporan ini karena Anda terkait dengan institusi ini. Panggil staf lain.";
-const WORKSPACE_SUSPENDED_LINE =
-  "Institusi ini ditangguhkan. Pulihkan di Moderasi, atau batalkan lomba ini karena penipuan.";
-const FRAUD_RETRY_MESSAGE =
-  "Institusi ini sedang membuat atau mengubah lomba. Coba lagi. Jika tetap gagal, tangguhkan dulu institusi ini di Moderasi.";
-const NOTE_TO_ORGANIZER_HELP =
-  "Catatan ini dikirim ke penyelenggara. Jangan tulis nama atau isi laporan pelapor.";
-const GUIDELINE_MISSING_MESSAGE = "Pilih pedoman yang dilanggar.";
-const NOTE_MISSING_MESSAGE = "Isi catatan, maksimal 1000 karakter.";
+const reportWordsIn = (language: AppLanguage) => wordsIn(REPORT_QUEUE_WORDS, language);
 
-const COMPETITION_STATE_LINES: Record<"frozen" | "cancelled" | "unavailable", string> = {
-  frozen: "Lomba ini sudah dibekukan.",
-  cancelled: "Lomba ini sudah dibatalkan.",
-  unavailable: "Lomba ini tidak lagi terbit.",
-};
-
-const CLOSE_SENTENCE =
-  "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.";
-const FREEZE_SENTENCE =
-  "Lomba keluar dari daftar dan pencarian. Pendaftaran baru dan bukti transfer baru ditolak. Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer. Peserta dan penyelenggara diberi tahu.";
-const LIFT_SENTENCE =
-  "Lomba kembali tampil, kecuali batas pendaftaran terlewat selama pemeriksaan. Peserta dan penyelenggara diberi tahu.";
-const FRAUD_SENTENCE =
-  "Semua pendaftaran dibatalkan, semua tim dibubarkan dan institusi penyelenggara ditangguhkan. Bukti transfer tidak diubah. Lomba lain yang masih berjalan dari institusi ini ikut dibekukan. Tindakan ini tidak dapat diurungkan.";
-
-const REPOST_TAKEDOWN_SENTENCE =
-  "Repost keluar dari daftar, halaman dan pencarian. Semua kontaknya dihapus dan semua laporan yang masih terbuka ditandai sudah ditindak.";
-
-const CONTACT_REMOVE_FALLBACK = "Kontak gagal dihapus. Coba lagi.";
-
-const CLOSED_MESSAGE = "Laporan ditutup.";
-const REPOST_TAKEN_DOWN_MESSAGE = "Repost diturunkan.";
-const FROZEN_MESSAGE = "Lomba dibekukan.";
-const LIFTED_MESSAGE = "Pembekuan dicabut. Lomba tampil lagi di daftar.";
-const LIFTED_WAITING_MESSAGE =
-  "Pembekuan dicabut. Lomba menunggu penyelenggara memperbarui jadwal.";
-const FRAUD_CANCELLED_MESSAGE = "Lomba dibatalkan karena penipuan. Institusinya ditangguhkan.";
-
-const DECISION_FALLBACK = {
-  close: "Laporan gagal ditutup. Coba lagi.",
-  freeze: "Lomba gagal dibekukan. Coba lagi.",
-  lift: "Pembekuan gagal dicabut. Coba lagi.",
-  fraud: "Lomba gagal dibatalkan. Coba lagi.",
-  repostTakedown: "Repost gagal diturunkan. Coba lagi.",
-} as const;
-
-// The refusals of the four decision routes in the operator's words. The operator actor's codes are
-// copied because src/server/platform-ops/operator-actor.ts loads the database client and this is a
-// client component.
-const REPORT_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
-  report_nothing_open:
-    "Laporan ini sudah ditangani. Muat ulang halaman untuk melihat antrean terbaru.",
-  report_decision_note_required: NOTE_MISSING_MESSAGE,
-  report_guideline_required: GUIDELINE_MISSING_MESSAGE,
-  report_guideline_unknown:
-    "Pedoman itu tidak ada dalam daftar. Muat ulang halaman lalu pilih lagi.",
-  report_competition_not_found: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  competition_not_found: "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  competition_not_freezable:
-    "Lomba ini tidak lagi terbit atau sudah dibatalkan, jadi tidak dapat dibekukan.",
-  competition_already_frozen:
-    "Lomba ini sudah dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
-  competition_not_frozen:
-    "Lomba ini tidak lagi dibekukan. Muat ulang halaman untuk melihat antrean terbaru.",
-  competition_already_cancelled:
-    "Lomba ini sudah dibatalkan. Muat ulang halaman untuk melihat antrean terbaru.",
-  freeze_lift_workspace_suspended: WORKSPACE_SUSPENDED_LINE,
-  fraud_cancel_retry: FRAUD_RETRY_MESSAGE,
-  repost_invalid_value: NOTE_MISSING_MESSAGE,
-  repost_already_taken_down:
-    "Repost ini sudah diturunkan. Muat ulang halaman untuk melihat antrean terbaru.",
-  repost_not_found: "Repost tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  operator_actor_is_target: "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
-  operator_actor_conflicted: VIEWER_CONFLICTED_LINE,
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-};
-
-const GUIDELINE_OPTIONS = COMPETITION_GUIDELINES.map(({ code, text }) => ({
-  value: code,
-  label: text,
-}));
+const guidelineOptionsOf = (language: AppLanguage) =>
+  competitionGuidelinesIn(language).map(({ code, text }) => ({ value: code, label: text }));
 
 const queueStateOf = (loaded: ReportQueuePage | null, url: string): QueueState => {
   if (loaded === null) return { status: "failed" };
   return { status: "ready", ...loaded, url, loadedAt: new Date() };
 };
 
-const decisionRefusalOf = async (response: Response, fallback: string): Promise<string> => {
+const decisionRefusalOf = async (
+  response: Response,
+  fallback: string,
+  language: AppLanguage,
+): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string };
   } | null;
-  return errorMessageFor(payload?.error?.code, REPORT_DECISION_ERROR_COPY, fallback);
+  return errorMessageFor(payload?.error?.code, reportWordsIn(language).refusals, fallback);
 };
 
 const decisionUrlOf = (competitionId: string, route: string): string =>
@@ -252,6 +179,8 @@ function DecisionForm({
   onSubmit: (guidelineItem: string | null, note: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const language = useLanguage();
+  const words = useWords(REPORT_QUEUE_WORDS);
   const [guidelineItem, setGuidelineItem] = useState("");
   const [note, setNote] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
@@ -285,34 +214,34 @@ function DecisionForm({
       {needsGuideline ? (
         <FormField>
           <FormLabel htmlFor={GUIDELINE_FIELD_ID} required>
-            Pedoman
+            {words.guidelineLabel}
           </FormLabel>
           <SelectField
             id={GUIDELINE_FIELD_ID}
-            label="Pedoman"
+            label={words.guidelineLabel}
             required
-            options={GUIDELINE_OPTIONS}
+            options={guidelineOptionsOf(language)}
             value={guidelineItem}
             onChange={setGuidelineItem}
             aria-invalid={showsGuidelineError}
             aria-describedby={showsGuidelineError ? GUIDELINE_ERROR_ID : undefined}
           />
           {showsGuidelineError ? (
-            <FormError id={GUIDELINE_ERROR_ID}>{GUIDELINE_MISSING_MESSAGE}</FormError>
+            <FormError id={GUIDELINE_ERROR_ID}>{words.guidelineMissing}</FormError>
           ) : null}
         </FormField>
       ) : null}
       <FormField>
         <FormLabel htmlFor={NOTE_FIELD_ID} required>
-          Catatan
+          {words.noteLabel}
         </FormLabel>
-        {showsOrganizerHelp ? <FormHelp>{NOTE_TO_ORGANIZER_HELP}</FormHelp> : null}
+        {showsOrganizerHelp ? <FormHelp>{words.noteToOrganizerHelp}</FormHelp> : null}
         <FormTextareaWithLimit
           id={NOTE_FIELD_ID}
           value={note}
           maxLength={DECISION_NOTE_MAX_LENGTH}
           rows={4}
-          error={showsNoteError ? NOTE_MISSING_MESSAGE : undefined}
+          error={showsNoteError ? words.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
         />
       </FormField>
@@ -320,20 +249,27 @@ function DecisionForm({
   );
 }
 
-const reportPairRowsOf = (report: ReportQueueReport) => [
-  { label: "Alasan", value: COMPETITION_REPORT_REASON_LABELS[report.reason] },
-  { label: "Tanggal", value: <LocalDate value={report.createdAt} format="shortDate" /> },
-  ...(report.reporterEmail === null ? [] : [{ label: "Pelapor", value: report.reporterEmail }]),
-  ...(report.note === null ? [] : [{ label: "Catatan", value: report.note }]),
-];
+const reportPairRowsOf = (report: ReportQueueReport, language: AppLanguage) => {
+  const labels = reportWordsIn(language).reportFacts;
+  const reason = competitionReportReasonLabelsOf(language)[report.reason];
+  return [
+    { label: labels.reason, value: reason },
+    { label: labels.date, value: <LocalDate value={report.createdAt} format="shortDate" /> },
+    ...(report.reporterEmail === null
+      ? []
+      : [{ label: labels.reporter, value: report.reporterEmail }]),
+    ...(report.note === null ? [] : [{ label: labels.note, value: report.note }]),
+  ];
+};
 
 function ReportPairRows({ reports }: { reports: ReportQueueReport[] }) {
+  const language = useLanguage();
   return (
     <div className="queue-card-pair-rows">
       {reports.map((report) => (
         <DetailList
           key={report.id}
-          rows={reportPairRowsOf(report)}
+          rows={reportPairRowsOf(report, language)}
           layout="stacked"
           className="queue-card-facts queue-card-pairs"
         />
@@ -342,24 +278,29 @@ function ReportPairRows({ reports }: { reports: ReportQueueReport[] }) {
   );
 }
 
-const newReportMetaOf = (group: ReportQueueGroup): string =>
-  `${group.institutionDisplayName} \u00B7 ${group.reports.length} laporan`;
+const newReportMetaOf = (group: ReportQueueGroup, language: AppLanguage): string => {
+  const reportCount = reportWordsIn(language).reportCount(group.reports.length);
+  return `${group.institutionDisplayName} \u00B7 ${reportCount}`;
+};
 
 function ReportList({ reports }: { reports: ReportQueueReport[] }) {
+  const language = useLanguage();
+  const words = useWords(REPORT_QUEUE_WORDS);
   if (reports.length === 0) return null;
+  const reasonLabels = competitionReportReasonLabelsOf(language);
   return (
     <>
-      <p className="muted-copy">{`${reports.length} laporan`}</p>
+      <p className="muted-copy">{words.reportCount(reports.length)}</p>
       <ul className="stack-xs">
         {reports.map((report) => (
           <li key={report.id}>
             <p>
-              <strong>{COMPETITION_REPORT_REASON_LABELS[report.reason]}</strong>
+              <strong>{reasonLabels[report.reason]}</strong>
               {" · "}
               <LocalDate value={report.createdAt} format="shortDate" />
             </p>
             {report.reporterEmail === null ? null : (
-              <p className="muted-copy">{`Pelapor: ${report.reporterEmail}`}</p>
+              <p className="muted-copy">{words.reporterLine(report.reporterEmail)}</p>
             )}
             {report.note === null ? null : <p>{report.note}</p>}
           </li>
@@ -382,6 +323,8 @@ function ContactRemovalList({
   canRemove: boolean;
 }) {
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(REPORT_QUEUE_WORDS);
   const [shown, setShown] = useState(contacts);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
@@ -392,13 +335,14 @@ function ContactRemovalList({
         method: "POST",
       });
       if (!response.ok) {
-        const message = await decisionRefusalOf(response, CONTACT_REMOVE_FALLBACK);
+        const fallback = words.removeContactFailed;
+        const message = await decisionRefusalOf(response, fallback, language);
         addToast({ type: "error", message });
         return;
       }
       setShown((current) => current.filter((contact) => contact.id !== contactId));
     } catch {
-      addToast({ type: "error", message: CONTACT_REMOVE_FALLBACK });
+      addToast({ type: "error", message: words.removeContactFailed });
     } finally {
       setRemovingId(null);
     }
@@ -406,7 +350,7 @@ function ContactRemovalList({
 
   if (shown.length === 0) return <EmptyValue />;
   return (
-    <ul className="stack-xs" aria-label="Kontak panitia">
+    <ul className="stack-xs" aria-label={words.contactsName}>
       {shown.map((contact) => (
         <li key={contact.id} className="cluster">
           <span>
@@ -421,7 +365,7 @@ function ContactRemovalList({
               disabled={removingId !== null}
               onClick={() => void removeContact(contact.id)}
             >
-              Hapus kontak
+              {words.removeContactButton}
             </Button>
           ) : null}
         </li>
@@ -441,23 +385,24 @@ function RepostGroupActions({
   onClose: () => void;
   onTakeDown: () => void;
 }) {
+  const words = useWords(REPORT_QUEUE_WORDS);
   const canEdit = group.channel === "staff_repost" && group.claimedAt === null;
   return (
     <>
       <Button type="button" variant="outline" size="sm" onClick={onClose}>
-        Tutup laporan
+        {words.closeButton}
       </Button>
       {canEdit ? (
         <IconButtonLink
           href={`/admin/reposts/${encodeURIComponent(group.competitionId)}`}
           icon="edit"
           variant="outline"
-          label={`Ubah ${group.title}`}
+          label={words.editName(group.title)}
           className="panel-icon-button"
         />
       ) : null}
       <Button type="button" variant="outline" tone="danger" size="sm" onClick={onTakeDown}>
-        Turunkan repost
+        {words.takeDownButton}
       </Button>
     </>
   );
@@ -472,14 +417,15 @@ function HostedGroupActions({
   onClose: () => void;
   onFreeze: () => void;
 }) {
+  const words = useWords(REPORT_QUEUE_WORDS);
   return (
     <>
       <Button type="button" variant="outline" size="sm" onClick={onClose}>
-        Tutup laporan
+        {words.closeButton}
       </Button>
       {group.competitionState === "live" ? (
         <Button type="button" variant="outline" tone="danger" size="sm" onClick={onFreeze}>
-          Bekukan
+          {words.freezeButton}
         </Button>
       ) : null}
     </>
@@ -497,7 +443,8 @@ function ReportGroupActions({
   onFreeze: () => void;
   onTakeDownRepost: () => void;
 }) {
-  if (group.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
+  const words = useWords(REPORT_QUEUE_WORDS);
+  if (group.viewerConflicted) return <Feedback tone="info">{words.viewerConflicted}</Feedback>;
   if (group.channel === "hosted") {
     return <HostedGroupActions group={group} onClose={onClose} onFreeze={onFreeze} />;
   }
@@ -513,12 +460,13 @@ function ContactRows({
   contacts: ReportQueueContact[];
   canRemove: boolean;
 }) {
+  const words = useWords(REPORT_QUEUE_WORDS);
   if (contacts.length === 0) return null;
   return (
     <DetailList
       rows={[
         {
-          label: "Kontak panitia",
+          label: words.contactsName,
           value: (
             <ContactRemovalList
               competitionId={competitionId}
@@ -540,10 +488,11 @@ const hasReportGroupMain = (group: ReportQueueGroup): boolean =>
   group.competitionState !== "live" || group.contacts.length > 0;
 
 function ReportGroupMain({ group }: { group: ReportQueueGroup }) {
+  const words = useWords(REPORT_QUEUE_WORDS);
   return (
     <>
       {group.competitionState === "live" ? null : (
-        <p>{COMPETITION_STATE_LINES[group.competitionState]}</p>
+        <p>{words.competitionStates[group.competitionState]}</p>
       )}
       <ContactRows
         competitionId={group.competitionId}
@@ -556,13 +505,14 @@ function ReportGroupMain({ group }: { group: ReportQueueGroup }) {
 
 // A staff repost has an admin page of its own. Any other lomba leads to its public page, and only
 // while that page opens for a visitor.
-const titleHrefOf = (group: ReportQueueGroup): string | undefined => {
+const titleHrefOf = (group: ReportQueueGroup, language: AppLanguage): string | undefined => {
   if (group.channel === "staff_repost") {
     return `/admin/reposts/${encodeURIComponent(group.competitionId)}`;
   }
   if (!group.isPubliclyVisible) return undefined;
   const institutionSlug = encodeURIComponent(group.institutionSlug);
-  return `/competitions/${institutionSlug}/${encodeURIComponent(group.competitionSlug)}`;
+  const competitionSlug = encodeURIComponent(group.competitionSlug);
+  return addressInLanguage(language, `/competitions/${institutionSlug}/${competitionSlug}`);
 };
 
 function ReportGroupCard({
@@ -578,22 +528,26 @@ function ReportGroupCard({
   onFreeze: () => void;
   onTakeDownRepost: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(REPORT_QUEUE_WORDS);
   const waitingDays = waitingDaysOf(group.oldestOpenAt, now);
   return (
     <QueueCard
       title={group.title}
-      titleHref={titleHrefOf(group)}
-      meta={group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group)}
+      titleHref={titleHrefOf(group, language)}
+      meta={
+        group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group, language)
+      }
       headerAside={group.reports.length === 0 ? null : <ReportPairRows reports={group.reports} />}
       main={hasReportGroupMain(group) ? <ReportGroupMain group={group} /> : null}
       status={
         <>
           <WaitingBadge
             overdue={group.overdue}
-            label={waitingLabelOf(group.overdue, waitingDays, "id")}
+            label={waitingLabelOf(group.overdue, waitingDays, language)}
           />
           <p>
-            {"Masuk "}
+            {words.receivedLead}
             <strong>
               <LocalDate value={group.oldestOpenAt} format="shortDate" />
             </strong>
@@ -621,7 +575,8 @@ function FrozenCompetitionActions({
   onLift: () => void;
   onFraudCancel: () => void;
 }) {
-  if (item.viewerConflicted) return <Feedback tone="info">{VIEWER_CONFLICTED_LINE}</Feedback>;
+  const words = useWords(REPORT_QUEUE_WORDS);
+  if (item.viewerConflicted) return <Feedback tone="info">{words.viewerConflicted}</Feedback>;
   const cancelButton = (
     <Button
       type="button"
@@ -631,7 +586,7 @@ function FrozenCompetitionActions({
       leadingIcon={<Icon name="close" />}
       onClick={onFraudCancel}
     >
-      Batalkan karena penipuan
+      {words.fraudButton}
     </Button>
   );
   if (item.workspaceSuspended) return cancelButton;
@@ -639,15 +594,15 @@ function FrozenCompetitionActions({
     <>
       <div className="queue-card-destructive">{cancelButton}</div>
       <Button type="button" variant="outline" size="sm" onClick={onLift}>
-        Cabut pembekuan
+        {words.liftButton}
       </Button>
     </>
   );
 }
 
-const frozenMetaOf = (item: ReportQueueFrozen): string => {
+const frozenMetaOf = (item: ReportQueueFrozen, language: AppLanguage): string => {
   if (item.frozenWithFraudOf === null) return item.institutionDisplayName;
-  return `${item.institutionDisplayName} · ${FROZEN_AUTOMATICALLY_WORDS}`;
+  return `${item.institutionDisplayName} · ${reportWordsIn(language).frozenAutomatically}`;
 };
 
 function FrozenCompetitionCard({
@@ -661,16 +616,18 @@ function FrozenCompetitionCard({
   onLift: () => void;
   onFraudCancel: () => void;
 }) {
+  const language = useLanguage();
+  const words = useWords(REPORT_QUEUE_WORDS);
   const staffNoteRows =
-    item.frozenReason === null ? [] : [{ label: "Catatan staf", value: item.frozenReason }];
+    item.frozenReason === null ? [] : [{ label: words.staffNoteLabel, value: item.frozenReason }];
   return (
     <QueueCard
       title={item.title}
-      meta={frozenMetaOf(item)}
+      meta={frozenMetaOf(item, language)}
       titleNote={
         item.frozenWithFraudOf === null
           ? null
-          : `Ikut dibekukan karena penipuan pada “${item.frozenWithFraudOf.title}”.`
+          : words.frozenWithFraudOf(item.frozenWithFraudOf.title)
       }
       headerAside={<DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />}
       main={
@@ -694,10 +651,10 @@ function FrozenCompetitionCard({
             canRemove={!item.viewerConflicted}
           />
           {item.workspaceSuspended ? (
-            <Feedback tone="warning">{WORKSPACE_SUSPENDED_LINE}</Feedback>
+            <Feedback tone="warning">{words.workspaceSuspended}</Feedback>
           ) : null}
           {item.transferInFlight ? (
-            <Feedback tone="warning">{TRANSFER_IN_FLIGHT_LINE}</Feedback>
+            <Feedback tone="warning">{words.transferInFlight}</Feedback>
           ) : null}
         </>
       }
@@ -705,11 +662,11 @@ function FrozenCompetitionCard({
         <>
           <WaitingBadge
             overdue={item.overdue}
-            label={deadlineLabelOf(item.decisionDueAt, now, "id")}
+            label={deadlineLabelOf(item.decisionDueAt, now, language)}
           />
           {item.nameCheckPending ? (
             <span className="status-badge" data-status="closing">
-              {NAME_CHECK_PENDING_BADGE}
+              {words.nameCheckPending}
             </span>
           ) : null}
         </>
@@ -733,6 +690,7 @@ function ReportSection({
   isEmpty: boolean;
   children: ReactNode;
 }) {
+  const words = useWords(REPORT_QUEUE_WORDS);
   return (
     <section className="stack-md">
       <h2>{title}</h2>
@@ -740,7 +698,7 @@ function ReportSection({
         <EmptyState
           kind="queue-clear"
           size="compact"
-          title="Antrean sudah bersih"
+          title={words.emptyTitle}
           description={emptySentence}
         />
       ) : (
@@ -758,6 +716,13 @@ export type ReportQueueSection = "groups" | "frozen";
 export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(REPORT_QUEUE_WORDS);
+  // The loader reads the language from here, so a change of language does not load the queue again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const { page, pageSize, pagingPropsFor } = useServerPagedRows(
     QUEUE_PAGE_SIZE,
@@ -773,7 +738,8 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     try {
       const response = await fetch(queueUrl);
       if (!response.ok) {
-        addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
+        const message = reportWordsIn(languageRef.current).loadFailed;
+        addToast({ type: "error", message });
         return null;
       }
       const payload = (await response.json()) as {
@@ -782,7 +748,8 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
       };
       return { items: payload.reportQueue, total: payload.total ?? 0 };
     } catch {
-      addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
+      const message = reportWordsIn(languageRef.current).loadConnectionFailed;
+      addToast({ type: "error", message });
       return null;
     }
   }, [addToast, queueUrl]);
@@ -812,14 +779,16 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
           body: JSON.stringify(decision.body),
         });
         if (!response.ok) {
-          return { ok: false, message: await decisionRefusalOf(response, decision.fallback) };
+          const { fallback } = decision;
+          const message = await decisionRefusalOf(response, fallback, languageRef.current);
+          return { ok: false, message };
         }
         const answer: unknown = await response.json().catch(() => null);
         addToast({ type: "success", message: decision.successMessageOf(answer) });
         void reload();
         return { ok: true };
       } catch {
-        return { ok: false, message: NETWORK_ERROR_MESSAGE };
+        return { ok: false, message: reportWordsIn(languageRef.current).networkFailed };
       }
     },
     [addToast, reload],
@@ -827,13 +796,13 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const openClose = (group: ReportQueueGroup) => {
     openModal({
-      title: "Tutup laporan ini?",
+      title: words.close.title,
       wide: true,
       formId: CLOSE_FORM_ID,
       body: (
         <DecisionForm
           formId={CLOSE_FORM_ID}
-          sentence={CLOSE_SENTENCE}
+          sentence={words.close.sentence}
           warning={null}
           needsGuideline={false}
           showsOrganizerHelp={false}
@@ -841,25 +810,25 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
             sendDecision({
               url: decisionUrlOf(group.competitionId, "reports/close"),
               body: { reportIds: reportIdsOf(group.reports), note },
-              successMessageOf: () => CLOSED_MESSAGE,
-              fallback: DECISION_FALLBACK.close,
+              successMessageOf: () => words.close.done,
+              fallback: words.close.fallback,
             })
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Tutup laporan", variant: "primary" }],
+      actions: [{ label: words.goBackButton }, { label: words.closeButton, variant: "primary" }],
     });
   };
 
   const openFreeze = (group: ReportQueueGroup) => {
     openModal({
-      title: "Bekukan lomba ini?",
+      title: words.freeze.title,
       wide: true,
       formId: FREEZE_FORM_ID,
       body: (
         <DecisionForm
           formId={FREEZE_FORM_ID}
-          sentence={FREEZE_SENTENCE}
+          sentence={words.freeze.sentence}
           warning={null}
           needsGuideline
           showsOrganizerHelp
@@ -867,39 +836,42 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
             sendDecision({
               url: decisionUrlOf(group.competitionId, "freeze"),
               body: { reportIds: reportIdsOf(group.reports), guidelineItem, note },
-              successMessageOf: () => FROZEN_MESSAGE,
-              fallback: DECISION_FALLBACK.freeze,
-            })
-          }
-        />
-      ),
-      actions: [{ label: "Batal" }, { label: "Bekukan", variant: "primary", tone: "danger" }],
-    });
-  };
-
-  const openRepostTakedown = (group: ReportQueueGroup) => {
-    openModal({
-      title: "Turunkan repost ini?",
-      wide: true,
-      formId: REPOST_TAKEDOWN_FORM_ID,
-      body: (
-        <RepostTakedownNoteForm
-          formId={REPOST_TAKEDOWN_FORM_ID}
-          sentence={REPOST_TAKEDOWN_SENTENCE}
-          fixedLinksHelp={STAFF_TAKEDOWN_LINKS_HELP}
-          onSubmit={(note) =>
-            sendDecision({
-              url: `${REPOSTS_URL}/${encodeURIComponent(group.competitionId)}/moderation-takedown`,
-              body: { note },
-              successMessageOf: () => REPOST_TAKEN_DOWN_MESSAGE,
-              fallback: DECISION_FALLBACK.repostTakedown,
+              successMessageOf: () => words.freeze.done,
+              fallback: words.freeze.fallback,
             })
           }
         />
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Turunkan repost", variant: "primary", tone: "danger" },
+        { label: words.cancelButton },
+        { label: words.freezeButton, variant: "primary", tone: "danger" },
+      ],
+    });
+  };
+
+  const openRepostTakedown = (group: ReportQueueGroup) => {
+    openModal({
+      title: words.repostTakedown.title,
+      wide: true,
+      formId: REPOST_TAKEDOWN_FORM_ID,
+      body: (
+        <RepostTakedownNoteForm
+          formId={REPOST_TAKEDOWN_FORM_ID}
+          sentence={words.repostTakedown.sentence}
+          fixedLinksHelp={words.repostTakedown.linksHelp}
+          onSubmit={(note) =>
+            sendDecision({
+              url: `${REPOSTS_URL}/${encodeURIComponent(group.competitionId)}/moderation-takedown`,
+              body: { note },
+              successMessageOf: () => words.repostTakedown.done,
+              fallback: words.repostTakedown.fallback,
+            })
+          }
+        />
+      ),
+      actions: [
+        { label: words.goBackButton },
+        { label: words.takeDownButton, variant: "primary", tone: "danger" },
       ],
     });
   };
@@ -908,16 +880,16 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     const liftSuccessMessageOf = (answer: unknown): string => {
       const dateCheckRequired = (answer as { dateCheckRequired?: boolean } | null)
         ?.dateCheckRequired;
-      return dateCheckRequired === true ? LIFTED_WAITING_MESSAGE : LIFTED_MESSAGE;
+      return dateCheckRequired === true ? words.lift.doneWaiting : words.lift.done;
     };
     openModal({
-      title: "Cabut pembekuan?",
+      title: words.lift.title,
       wide: true,
       formId: LIFT_FORM_ID,
       body: (
         <DecisionForm
           formId={LIFT_FORM_ID}
-          sentence={LIFT_SENTENCE}
+          sentence={words.lift.sentence}
           warning={null}
           needsGuideline={false}
           showsOrganizerHelp
@@ -926,40 +898,40 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
               url: decisionUrlOf(item.competitionId, "unfreeze"),
               body: { note },
               successMessageOf: liftSuccessMessageOf,
-              fallback: DECISION_FALLBACK.lift,
+              fallback: words.lift.fallback,
             })
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Cabut pembekuan", variant: "primary" }],
+      actions: [{ label: words.goBackButton }, { label: words.liftButton, variant: "primary" }],
     });
   };
 
   const openFraudCancel = (item: ReportQueueFrozen) => {
     openModal({
-      title: "Batalkan lomba karena penipuan?",
+      title: words.fraud.title,
       wide: true,
       formId: FRAUD_FORM_ID,
       body: (
         <DecisionForm
           formId={FRAUD_FORM_ID}
-          sentence={FRAUD_SENTENCE}
-          warning={item.transferInFlight ? TRANSFER_IN_FLIGHT_LINE : null}
+          sentence={words.fraud.sentence}
+          warning={item.transferInFlight ? words.transferInFlight : null}
           needsGuideline
           showsOrganizerHelp
           onSubmit={(guidelineItem, note) =>
             sendDecision({
               url: decisionUrlOf(item.competitionId, "fraud-cancel"),
               body: { reportIds: openReportIdsOf(item.reports), guidelineItem, note },
-              successMessageOf: () => FRAUD_CANCELLED_MESSAGE,
-              fallback: DECISION_FALLBACK.fraud,
+              successMessageOf: () => words.fraud.done,
+              fallback: words.fraud.fallback,
             })
           }
         />
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Batalkan karena penipuan", variant: "primary", tone: "danger" },
+        { label: words.goBackButton },
+        { label: words.fraudButton, variant: "primary", tone: "danger" },
       ],
     });
   };
@@ -970,7 +942,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         className="content-section stack-sm"
         role="status"
         aria-busy="true"
-        aria-label="Memuat antrean laporan"
+        aria-label={words.loadingName}
       >
         <Skeleton variant="media" />
         <Skeleton variant="media" />
@@ -983,9 +955,9 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     return (
       <EmptyState
         kind="not-found"
-        title="Antrean belum dapat dimuat"
-        description="Muat ulang untuk mencoba lagi."
-        action={{ label: "Muat ulang", onSelect: () => void reload() }}
+        title={words.failedTitle}
+        description={words.failedDescription}
+        action={{ label: words.reloadButton, onSelect: () => void reload() }}
       />
     );
   }
@@ -1000,8 +972,8 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     <div className="stack-md">
       {shows("groups") ? (
         <ReportSection
-          title={NEW_REPORTS_HEADING}
-          emptySentence={NO_REPORTS_MESSAGE}
+          title={words.newHeading}
+          emptySentence={words.noReports}
           isEmpty={groups.length === 0}
         >
           {groups.map((group) => (
@@ -1018,8 +990,8 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
       ) : null}
       {shows("frozen") ? (
         <ReportSection
-          title={FROZEN_HEADING}
-          emptySentence={NO_FROZEN_MESSAGE}
+          title={words.frozenHeading}
+          emptySentence={words.noFrozen}
           isEmpty={frozen.length === 0}
         >
           {frozen.map((item) => (
@@ -1035,7 +1007,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
       ) : null}
       {section === undefined ? null : (
         <TablePaging
-          label="Halaman antrean laporan"
+          label={words.pagingName}
           className="card-list-paging"
           {...pagingPropsFor(shownCount)}
         />
