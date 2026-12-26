@@ -1,4 +1,4 @@
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { errorMessageFor, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import type { TickPageClosureCause } from "@/server/institution-verification/tick-service";
 import { DOCUMENT_TYPE_LABELS } from "@/server/institution-verification/verification-requirements";
@@ -18,6 +18,7 @@ type OwnerRefusalCode =
   | "verification_document_type_not_required"
   | "verification_document_type_repeated"
   | "verification_document_file_type_not_allowed"
+  | "verification_document_too_large"
   | "verification_submission_already_pending"
   | "institution_tick_no_organization_email"
   | "institution_tick_no_website"
@@ -31,6 +32,9 @@ type OwnerRefusalCode =
 type VerificationRefusalWords = {
   fallback: string;
   refusals: Record<OwnerRefusalCode, string>;
+  // One code, two sentences: the submission of documents is refused this way only for a payload its
+  // own page cannot send.
+  documentSubmissionRefusals: { invalid_payload: string };
   closures: Record<TickPageClosureCause, string>;
   // The parts of a closure sentence that change for another workspace of the owner, and for a
   // personal workspace. Each is a piece of both sentences of `closures`.
@@ -68,6 +72,7 @@ export const VERIFICATION_REFUSAL_WORDS: WordsByLanguage<VerificationRefusalWord
         "Satu jenis dokumen terkirim lebih dari sekali. Muat ulang halaman lalu kirim lagi.",
       verification_document_file_type_not_allowed:
         "Format berkas tidak didukung. Gunakan PDF, JPG, JPEG, PNG, atau WEBP.",
+      verification_document_too_large: "Ukuran berkas melebihi 50 MB.",
       verification_submission_already_pending:
         "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
       institution_tick_no_organization_email: "Konfirmasi email organisasi Anda dulu.",
@@ -86,6 +91,9 @@ export const VERIFICATION_REFUSAL_WORDS: WordsByLanguage<VerificationRefusalWord
         "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.",
       institution_tick_already_held:
         "Institusi ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.",
+    },
+    documentSubmissionRefusals: {
+      invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
     },
     closures: {
       staff: sharedSentenceId("institution_tick_path_a_closed:staff"),
@@ -118,6 +126,7 @@ export const VERIFICATION_REFUSAL_WORDS: WordsByLanguage<VerificationRefusalWord
         "One kind of document was sent more than once. Reload the page, then send again.",
       verification_document_file_type_not_allowed:
         "This file format is not supported. Use a file in one of these formats: PDF, JPG, JPEG, PNG, WEBP.",
+      verification_document_too_large: "The file is larger than 50 MB.",
       verification_submission_already_pending:
         "A verification request for this institution is still waiting for review.",
       institution_tick_no_organization_email: "Confirm your organization email first.",
@@ -134,6 +143,9 @@ export const VERIFICATION_REFUSAL_WORDS: WordsByLanguage<VerificationRefusalWord
         "The link is not correct yet. Use a profile link from Instagram, TikTok, X, Facebook, LinkedIn, YouTube or Threads.",
       institution_tick_already_held:
         "This institution already has the checkmark. Send documents if staff ask for a name proof.",
+    },
+    documentSubmissionRefusals: {
+      invalid_payload: "Reload the page, then upload the file again.",
     },
     closures: {
       staff:

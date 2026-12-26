@@ -58,6 +58,19 @@ const runRedisCommand = async <T>(
   return run(redis);
 };
 
+// A counter with no expiry is one whose EXPIRE was lost, and it would count for ever. An expiry that
+// is there is left alone, so that no request can shorten or lengthen a window.
+const setExpiryWhenMissing = async (
+  redis: ReturnType<typeof getRedisClient>,
+  key: string,
+  windowSeconds: number,
+): Promise<void> => {
+  const ttl = await redis.ttl(key);
+  if (ttl < 0) {
+    await redis.expire(key, windowSeconds);
+  }
+};
+
 export type FixedWindowResult = {
   allowed: boolean;
   retryAfterSeconds: number;
@@ -166,11 +179,14 @@ export const checkFixedWindowLimitFailClosed = async (
   }
 };
 
-// Read-only failed-attempt check. Returns true when the recorded failure count for `key` has reached
-// `limit`. Fail-open: any Redis error (or absent Redis) returns false (not limited).
+// Failed-attempt check. Returns true when the recorded failure count for `key` has reached `limit`,
+// and then gives a counter that has no expiry one, because no further attempt is recorded for it.
+// Fail-open: an error reading the count (or absent Redis) returns false (not limited). An error of
+// the expiry repair is reported and leaves the answer as it is.
 export const isFailedAttemptLimited = async (params: {
   key: string;
   limit: number;
+  windowSeconds: number;
 }): Promise<boolean> => {
   if (!serverEnv.redisUrl) {
     return false;
@@ -180,7 +196,13 @@ export const isFailedAttemptLimited = async (params: {
     return await runRedisCommand(async (redis) => {
       const raw = await redis.get(params.key);
       const count = raw ? Number.parseInt(raw, 10) : 0;
-      return Number.isFinite(count) && count >= params.limit;
+      const limited = Number.isFinite(count) && count >= params.limit;
+      if (limited) {
+        await setExpiryWhenMissing(redis, params.key, params.windowSeconds).catch((error) =>
+          reportRedisDegradation("failed-attempt-expiry-repair", error),
+        );
+      }
+      return limited;
     });
   } catch (error) {
     reportRedisDegradation("failed-attempt-check", error);
@@ -188,8 +210,8 @@ export const isFailedAttemptLimited = async (params: {
   }
 };
 
-// Records one failed attempt: INCR the counter, arm the TTL on the first failure. Fail-open: a Redis
-// error is reported and swallowed (a missed record never blocks the auth response).
+// Records one failed attempt: INCR the counter and arm the TTL whenever the key has none. Fail-open:
+// a Redis error is reported and swallowed (a missed record never blocks the auth response).
 export const recordFailedAttempt = async (params: {
   key: string;
   windowSeconds: number;
@@ -200,10 +222,8 @@ export const recordFailedAttempt = async (params: {
 
   try {
     await runRedisCommand(async (redis) => {
-      const count = await redis.incr(params.key);
-      if (count === 1) {
-        await redis.expire(params.key, params.windowSeconds);
-      }
+      await redis.incr(params.key);
+      await setExpiryWhenMissing(redis, params.key, params.windowSeconds);
     });
   } catch (error) {
     reportRedisDegradation("failed-attempt-record", error);
@@ -271,12 +291,7 @@ export const recordFailedAttemptFailClosed = async (params: {
   try {
     await runRedisCommand(async (redis) => {
       await redis.incr(params.key);
-      const ttl = await redis.ttl(params.key);
-      // ttl < 0 means the key has no expiry: a new key, or a lost EXPIRE. Re-arm it so the counter
-      // can never become a permanent lockout.
-      if (ttl < 0) {
-        await redis.expire(params.key, params.windowSeconds);
-      }
+      await setExpiryWhenMissing(redis, params.key, params.windowSeconds);
     });
   } catch (error) {
     reportRedisDegradation("failed-attempt-record-fail-closed", error);

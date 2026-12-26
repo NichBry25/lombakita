@@ -32,7 +32,7 @@ const startUploadingAResume = async () => {
     "id",
   );
   await vi.waitFor(() => expect(uploads).toHaveLength(1));
-  return { upload: uploads[0]!, progress, outcome, fetchMock };
+  return { upload: uploads[0]!, progress, outcome, fetchMock, file };
 };
 
 describe("uploading a profile file", () => {
@@ -110,6 +110,11 @@ describe("the sentence of each refusal code of a profile file, in both languages
       "profile_resume_not_found",
       "CV tidak ditemukan. Unggah ulang CV Anda.",
       "The CV was not found. Upload your CV again.",
+    ],
+    [
+      "profile_file_invalid_payload",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
     ],
     [
       "profile_file_type_not_allowed",
@@ -236,6 +241,12 @@ describe("a failure of a profile file that has no code, in both languages", () =
       "This file type is not supported.",
     ],
     [
+      "an empty file",
+      new File([], "cv.pdf", { type: "application/pdf" }),
+      "Berkas kosong. Pilih berkas lain.",
+      "The file is empty. Choose another file.",
+    ],
+    [
       "a file over the limit",
       new File([new Uint8Array(10 * 1024 * 1024 + 1)], "cv.pdf", { type: "application/pdf" }),
       "Ukuran berkas melebihi batas.",
@@ -291,5 +302,55 @@ describe("a failure of a profile file that has no code, in both languages", () =
 
       expect(outcome).toEqual({ ok: false, message });
     }
+  });
+});
+
+describe("asking for the upload address of a profile file", () => {
+  it("names the size of the very file that goes to storage", async () => {
+    const { upload, fetchMock, file, outcome } = await startUploadingAResume();
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+
+    expect(JSON.parse(String(init.body))).toEqual({
+      fileName: "cv.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 10,
+    });
+    expect(upload.body).toBe(file);
+
+    upload.answer(200);
+    await outcome;
+  });
+
+  it("says to load the page again when the request is refused as incomplete", async () => {
+    answerInTurn(jsonResponse(400, { error: { code: "profile_file_invalid_payload" } }));
+
+    expect(await uploadResumeIn("id")).toEqual({
+      ok: false,
+      message: "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+    });
+  });
+});
+
+describe("choosing an empty profile file", () => {
+  it.each([
+    ["avatar", "image/png", "me.png"],
+    ["banner", "image/png", "cover.png"],
+    ["resume", "application/pdf", "cv.pdf"],
+    ["certification", "application/pdf", "proof.pdf"],
+  ] as const)("refuses it for the %s before any request", async (kind, mimeType, fileName) => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const outcome = await uploadProfileFile(
+      "user-1",
+      kind,
+      { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
+      new File([], fileName, { type: mimeType }),
+      createUploadProgress(),
+      "id",
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(outcome).toEqual({ ok: false, message: "Berkas kosong. Pilih berkas lain." });
   });
 });

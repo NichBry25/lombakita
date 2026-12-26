@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Suspense, use, useState } from "react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { OwnerResume } from "@/server/user-profile/profile-collections-core";
 import { stubStorageUploads } from "@/test/fake-storage-upload";
@@ -212,5 +213,107 @@ describe("the progress of a resume upload", () => {
     expect(remove!.getAttribute("aria-busy")).toBeNull();
 
     await act(async () => upload.answer(200));
+  });
+});
+
+describe("changing whether the resume is public", () => {
+  it("disables the box and shows a spinner beside it until the answer", async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    );
+    renderSection(STORED_RESUME);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Tampilkan resume di profil publik",
+    });
+    const row = box.closest(".pf-resume-check")!;
+    expect(row.querySelector(".spinner")).toBeNull();
+
+    fireEvent.click(box);
+
+    expect(box.disabled).toBe(true);
+    expect(box.getAttribute("aria-busy")).toBe("true");
+    expect(row.querySelector(".spinner")).not.toBeNull();
+
+    await act(async () => answer(new Response("{}")));
+
+    expect(box.disabled).toBe(false);
+    expect(box.getAttribute("aria-busy")).toBeNull();
+    expect(row.querySelector(".spinner")).toBeNull();
+  });
+});
+
+// A refresh of the page stays pending until the server answers, and only then shows the new resume,
+// as the refresh of the router does.
+const renderRefreshablePage = () => {
+  let serveRefreshedPage: (resume: OwnerResume) => void = () => {};
+  const RefreshablePage = () => {
+    const [served, setServed] = useState<OwnerResume | Promise<OwnerResume>>(STORED_RESUME);
+    const resume = served instanceof Promise ? use(served) : served;
+    mocks.refresh.mockImplementationOnce(() => {
+      const refreshed = new Promise<OwnerResume>((resolve) => {
+        serveRefreshedPage = resolve;
+      });
+      setServed(refreshed);
+    });
+    return (
+      <ResumeSection
+        expectedUserId="user-1"
+        resume={resume}
+        onImported={vi.fn()}
+        hasOpenInput={() => false}
+        onImportStarted={vi.fn()}
+        onImportFailed={vi.fn()}
+        isCvImportPending={false}
+      />
+    );
+  };
+  render(
+    <UIPrimitivesProvider>
+      <Suspense fallback={null}>
+        <RefreshablePage />
+      </Suspense>
+    </UIPrimitivesProvider>,
+  );
+  return (resume: OwnerResume) => serveRefreshedPage(resume);
+};
+
+describe("the page refresh after the visibility is saved", () => {
+  it("keeps the box disabled and the info button away until the new value shows", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    const serveRefreshedPage = renderRefreshablePage();
+    const box = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Tampilkan resume di profil publik",
+    });
+    const row = box.closest<HTMLElement>(".pf-resume-check")!;
+    const infoButton = () =>
+      within(row).queryByRole("button", { name: "Info tentang resume publik" });
+    expect(infoButton()).not.toBeNull();
+
+    await act(async () => fireEvent.click(box));
+
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(true);
+    expect(box.getAttribute("aria-busy")).toBe("true");
+    expect(row.querySelector(".spinner")).not.toBeNull();
+    expect(infoButton()).toBeNull();
+
+    await act(async () => serveRefreshedPage({ ...STORED_RESUME, isPublic: true }));
+
+    expect(box.checked).toBe(true);
+    expect(box.disabled).toBe(false);
+    expect(box.getAttribute("aria-busy")).toBeNull();
+    expect(row.querySelector(".spinner")).toBeNull();
+    expect(infoButton()).not.toBeNull();
   });
 });

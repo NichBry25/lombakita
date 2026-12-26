@@ -119,7 +119,7 @@ const requestLogoUploadUrl = (tx: Tx, userId: string, slug: string) =>
     userId,
     slug,
     "logo",
-    { contentType: "image/png" },
+    { contentType: "image/png", sizeBytes: 1024 },
     tx as unknown as Database,
   );
 

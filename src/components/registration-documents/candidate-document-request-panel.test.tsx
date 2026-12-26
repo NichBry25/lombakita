@@ -218,8 +218,20 @@ describe("the progress of sending a document", () => {
     const send = screen.getByRole("button", { name: "Kirim" });
     fireEvent.click(send);
     await vi.waitFor(() => expect(uploads).toHaveLength(1));
-    return { upload: uploads[0]!, send };
+    return { upload: uploads[0]!, send, file };
   };
+
+  it("names the size of the very file that goes to storage", async () => {
+    const { upload, file } = await startSending();
+    const [, init] = vi.mocked(fetch).mock.calls[0]!;
+
+    expect(JSON.parse(String(init?.body))).toEqual({
+      originalFileName: "ktp.pdf",
+      contentType: "application/pdf",
+      fileSizeBytes: 3,
+    });
+    expect(upload.body).toBe(file);
+  });
 
   it.each([
     [200, "Dokumen berhasil diunggah."],
@@ -234,5 +246,28 @@ describe("the progress of sending a document", () => {
 
     expect(await screen.findByText(sentence)).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+});
+
+describe("a request for the upload address that is refused as incomplete", () => {
+  it("says to load the page again", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "document_request_invalid_value" } }), {
+            status: 400,
+          }),
+      ),
+    );
+    const { container } = renderPanel(false);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["%PDF-1.4"], "kartu.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+
+    expect(
+      await screen.findByText("Muat ulang halaman, lalu unggah berkas sekali lagi."),
+    ).toBeTruthy();
   });
 });

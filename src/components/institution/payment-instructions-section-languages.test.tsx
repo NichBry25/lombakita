@@ -249,6 +249,18 @@ describe("every refusal in both languages", () => {
       "This format is not supported. Use one of these formats: PNG, JPG or WEBP.",
     ],
     [
+      "payment_instructions_qris_size_invalid",
+      "grant",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
+    ],
+    [
+      "payment_instructions_qris_too_large",
+      "grant",
+      "Berkas terlalu besar (1 KB). Maksimal 5.0 MB.",
+      "The file is too large (1 KB). The maximum is 5.0 MB.",
+    ],
+    [
       "payment_instructions_upload_unavailable",
       "grant",
       "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
@@ -321,4 +333,32 @@ describe("every refusal in both languages", () => {
 
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
+});
+
+describe("a QRIS file that the page does not send", () => {
+  it.each([
+    ["id", 0, "Berkas kosong. Pilih berkas lain."],
+    ["en", 0, "The file is empty. Choose another file."],
+    ["id", 6 * 1024 * 1024, "Berkas terlalu besar (6.0 MB). Maksimal 5.0 MB."],
+    ["en", 6 * 1024 * 1024, "The file is too large (6.0 MB). The maximum is 5.0 MB."],
+  ] as const)(
+    "asks for no upload address in %s for a file of %i bytes",
+    async (language, sizeBytes, sentence) => {
+      stubRoutes({ grant: refusalAnswer("rate_limited") });
+      drawSection(language);
+      await waitForForm();
+      const file = qrisImage();
+      Object.defineProperty(file, "size", { value: sizeBytes });
+
+      chooseFile(file);
+      await act(async () => {});
+
+      const askedAddresses = vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => String(url))
+        .filter((url) => url.endsWith("/qris-upload-url"));
+      expect(askedAddresses).toEqual([]);
+      expect(screen.getByText(sentence)).toBeTruthy();
+    },
+  );
 });

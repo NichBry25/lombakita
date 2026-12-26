@@ -81,12 +81,13 @@ export const isR2Available = (): boolean => {
 // directly to R2. Caller is responsible for checking `isR2Available()` first; this throws if the
 // bucket is unconfigured. When a mime type is given, the content type is part of the signed
 // request and appears in the signed header list. When it is null, nothing about the type is signed.
-// When a byte length is given, it is signed too, so storage refuses a PUT of any other size.
+// A byte length is signed too, so storage refuses a PUT of any other size. When it is null, no size
+// is signed.
 export const generatePresignedPutUrl = async (
   fileKey: string,
   fileMimeType: string | null,
   expirySeconds: number,
-  declaredByteLength?: number,
+  declaredByteLength: number | null,
 ): Promise<string> => {
   if (!serverEnv.r2Bucket) {
     throw new Error("R2_BUCKET is not configured");
@@ -96,14 +97,14 @@ export const generatePresignedPutUrl = async (
     Bucket: serverEnv.r2Bucket,
     Key: fileKey,
     ContentType: fileMimeType ?? undefined,
-    ContentLength: declaredByteLength,
+    ContentLength: declaredByteLength ?? undefined,
   });
 
   // The option is conditional because the presigner lists content-type as signed even when the
   // command carries no ContentType.
   const signedHeaderNames = [
     ...(fileMimeType === null ? [] : ["content-type"]),
-    ...(declaredByteLength === undefined ? [] : ["content-length"]),
+    ...(declaredByteLength === null ? [] : ["content-length"]),
   ];
   const signableHeaders = signedHeaderNames.length === 0 ? undefined : new Set(signedHeaderNames);
 

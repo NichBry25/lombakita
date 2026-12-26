@@ -1,4 +1,5 @@
 import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import type { RegistrationDocumentDisplayStatus } from "@/lib/registration-documents/request-status";
 import type { WordsByLanguage } from "../words";
 
@@ -45,6 +46,8 @@ type DocumentRequestWords = {
   uploadConnectionFailed: string;
   statuses: Record<RegistrationDocumentDisplayStatus, string>;
   refusals: Record<DocumentRequestRefusalCode, string>;
+  // The upload address is refused this way only for a payload its own page cannot send.
+  uploadAddressRefusals: { document_request_invalid_value: string };
   // One code, two sentences: what a missing file means depends on the request that was refused.
   finalizeRefusals: { document_request_file_not_found: string };
   deleteRefusals: { document_request_file_not_found: string };
@@ -105,6 +108,9 @@ export const DOCUMENT_REQUEST_WORDS: WordsByLanguage<DocumentRequestWords> = {
       document_request_not_found: "Permintaan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
       document_request_wrong_status:
         "Status permintaan ini sudah berubah. Muat ulang halaman lalu coba lagi.",
+    },
+    uploadAddressRefusals: {
+      document_request_invalid_value: RELOAD_THEN_UPLOAD_MESSAGE,
     },
     finalizeRefusals: {
       document_request_file_not_found: "Berkas belum selesai terunggah. Unggah ulang berkas Anda.",
@@ -167,6 +173,9 @@ export const DOCUMENT_REQUEST_WORDS: WordsByLanguage<DocumentRequestWords> = {
       document_request_not_found: "The request was not found. Reload the page, then try again.",
       document_request_wrong_status:
         "The status of this request has changed. Reload the page, then try again.",
+    },
+    uploadAddressRefusals: {
+      document_request_invalid_value: "Reload the page, then upload the file again.",
     },
     finalizeRefusals: {
       document_request_file_not_found:

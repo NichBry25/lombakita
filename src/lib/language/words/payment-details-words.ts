@@ -1,3 +1,4 @@
+import { RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import { QRIS_FORMAT_HINT } from "@/lib/finance/qris-file";
 import type { ChargingBlocker } from "@/server/finance/charging-readiness";
 import type { WordsByLanguage } from "../words";
@@ -10,6 +11,7 @@ type PaymentDetailsRefusalCode =
   | "rate_limited"
   | "forbidden"
   | "payment_instructions_qris_format_unsupported"
+  | "payment_instructions_qris_size_invalid"
   | "payment_instructions_upload_unavailable"
   | "payment_instructions_qris_missing"
   | "payment_instructions_view_unavailable"
@@ -40,6 +42,7 @@ export type PaymentDetailsWords = {
   refusals: Record<PaymentDetailsRefusalCode, string>;
   fallbacks: Record<RefusalAction, string>;
   qrisNotOpened: string;
+  qrisEmpty: string;
   qrisTooLarge: (size: string, sizeLimit: string) => string;
   qrisNotStored: string;
   qrisUploaded: string;
@@ -86,6 +89,7 @@ export const PAYMENT_DETAILS_WORDS: WordsByLanguage<PaymentDetailsWords> = {
       rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
       forbidden: "Hanya pemilik institusi yang dapat mengatur informasi pembayaran.",
       payment_instructions_qris_format_unsupported: `Format tidak didukung. Gunakan ${QRIS_FORMAT_HINT}.`,
+      payment_instructions_qris_size_invalid: RELOAD_THEN_UPLOAD_MESSAGE,
       payment_instructions_upload_unavailable:
         "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       payment_instructions_qris_missing: "Belum ada QRIS yang tersimpan.",
@@ -103,6 +107,7 @@ export const PAYMENT_DETAILS_WORDS: WordsByLanguage<PaymentDetailsWords> = {
       view: "QRIS gagal dibuka. Coba lagi.",
     },
     qrisNotOpened: "QRIS gagal dibuka karena gangguan koneksi.",
+    qrisEmpty: CANDIDATE_PAYMENT_WORDS.id.emptyFile,
     qrisTooLarge: (size, sizeLimit) => `Berkas terlalu besar (${size}). Maksimal ${sizeLimit}.`,
     qrisNotStored: "QRIS gagal diunggah ke penyimpanan.",
     qrisUploaded: "QRIS terunggah. Simpan untuk menerapkannya.",
@@ -161,6 +166,7 @@ export const PAYMENT_DETAILS_WORDS: WordsByLanguage<PaymentDetailsWords> = {
       rate_limited: "Too many upload requests. Try again in a few minutes.",
       forbidden: "Only an owner of the institution can set the payment details.",
       payment_instructions_qris_format_unsupported: `This format is not supported. Use one of these formats: ${ENGLISH_QRIS_FORMATS}.`,
+      payment_instructions_qris_size_invalid: "Reload the page, then upload the file again.",
       payment_instructions_upload_unavailable:
         "File uploads are not available right now. Try again later.",
       payment_instructions_qris_missing: "There is no saved QRIS yet.",
@@ -179,6 +185,7 @@ export const PAYMENT_DETAILS_WORDS: WordsByLanguage<PaymentDetailsWords> = {
       view: "Could not open the QRIS. Try again.",
     },
     qrisNotOpened: "Could not open the QRIS because of a connection problem.",
+    qrisEmpty: CANDIDATE_PAYMENT_WORDS.en.emptyFile,
     qrisTooLarge: (size, sizeLimit) =>
       `The file is too large (${size}). The maximum is ${sizeLimit}.`,
     qrisNotStored: "Could not upload the QRIS to storage.",

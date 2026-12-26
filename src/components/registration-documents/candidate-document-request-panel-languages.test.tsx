@@ -132,11 +132,6 @@ describe("every refusal in both languages", () => {
       "Your account is not a candidate account. Sign in with a candidate account to continue.",
     ],
     [
-      "document_request_invalid_value",
-      "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
-      "The file details are incomplete. Choose the file again, then send it.",
-    ],
-    [
       "document_request_file_type_not_allowed",
       "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.",
       "This format is not supported. Upload a PDF, JPG, PNG or WebP.",
@@ -176,6 +171,21 @@ describe("every refusal in both languages", () => {
   // As [request, code, Indonesian, English].
   const REFUSALS: ReadonlyArray<readonly [RequestName, string, string, string]> = [
     ...REQUESTS.flatMap((request) => SHARED_REFUSALS.map((row) => [request, ...row] as const)),
+    [
+      "upload address",
+      "document_request_invalid_value",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
+    ],
+    ...(["open", "delete", "finalize"] as const).map(
+      (request) =>
+        [
+          request,
+          "document_request_invalid_value",
+          "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
+          "The file details are incomplete. Choose the file again, then send it.",
+        ] as const,
+    ),
     [
       "upload address",
       "rate_limited",

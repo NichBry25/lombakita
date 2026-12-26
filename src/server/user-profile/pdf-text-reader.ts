@@ -107,9 +107,10 @@ const readInThread = (
   onThreadEnded: () => void,
 ): Promise<string> =>
   new Promise((resolve) => {
-    const memoryAtStart = process.memoryUsage.rss();
+    let memoryAtStart: number;
     let thread: PdfThread;
     try {
+      memoryAtStart = process.memoryUsage.rss();
       // A copy, because the thread takes over the buffer it is given and the caller keeps its own.
       const copiedBytes = new Uint8Array(bytes);
       const { mostPages, mostCharacters } = limits;

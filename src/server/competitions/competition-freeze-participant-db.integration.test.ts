@@ -1091,7 +1091,7 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
         competitionId,
         registration.id,
         candidateId,
-        { fileName: "karya.pdf" },
+        { fileName: "karya.pdf", sizeBytes: 1024 },
         tx,
         entryAt,
       );
@@ -1118,7 +1118,7 @@ describe.skipIf(skipWithoutDatabase)("participant paths under a freeze (real dat
           competitionId,
           registration.id,
           candidateId,
-          { fileName: "karya-2.pdf" },
+          { fileName: "karya-2.pdf", sizeBytes: 1024 },
           tx,
           actionAt,
         ),

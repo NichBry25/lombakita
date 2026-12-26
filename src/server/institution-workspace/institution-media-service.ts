@@ -75,7 +75,7 @@ export const generateInstitutionMediaUploadUrl = async (
   userId: string,
   institutionSlug: string,
   kind: InstitutionMediaKind,
-  file: { contentType: string },
+  file: { contentType: string; sizeBytes: number },
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<InstitutionMediaUploadGrant> => {
@@ -87,6 +87,7 @@ export const generateInstitutionMediaUploadUrl = async (
     fileKey,
     file.contentType,
     UPLOAD_URL_EXPIRY_SECONDS,
+    file.sizeBytes,
   );
 
   return {
