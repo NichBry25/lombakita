@@ -20,6 +20,7 @@ import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-
 import {
   COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  RATE_LIMITED_MESSAGE,
   REGISTRATION_FEE_CHANGED_MESSAGE,
 } from "@/lib/errors/error-copy";
 
@@ -92,6 +93,7 @@ const ERROR_MESSAGES: Record<string, string> = {
     "Penyelenggara tidak mengizinkan pembatalan untuk lomba ini.",
   cancellation_window_closed: "Batas waktu pembatalan telah terlewat.",
   registration_fee_changed: REGISTRATION_FEE_CHANGED_MESSAGE,
+  rate_limited: RATE_LIMITED_MESSAGE,
   [SESSION_MISMATCH_CODE]: SESSION_MISMATCH_MESSAGE,
 };
 

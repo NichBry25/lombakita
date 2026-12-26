@@ -481,3 +481,19 @@ describe("the fee a person's registration states", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a person's registration over the request limit", () => {
+  it("says there were too many requests", async () => {
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "rate_limited" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(
+      await screen.findByText("Terlalu banyak permintaan. Coba lagi dalam beberapa menit."),
+    ).toBeTruthy();
+  });
+});

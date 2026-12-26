@@ -338,3 +338,16 @@ describe("the fee a team's registration states", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a team's registration over the request limit", () => {
+  it("says there were too many requests", async () => {
+    renderTeam(CAPTAIN);
+    stubRefusal("rate_limited", 429);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
+
+    expect(
+      await screen.findByText("Terlalu banyak permintaan. Coba lagi dalam beberapa menit."),
+    ).toBeTruthy();
+  });
+});

@@ -13,6 +13,7 @@ import {
   RegistrationPaymentError,
   toRegistrationPaymentErrorResponse,
 } from "@/server/registrations/registration-payment-core";
+import { assertRegistrationRequestAllowed } from "@/server/registrations/registration-rate-limit";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
@@ -23,6 +24,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     // candidate role, and createIndividualRegistration refuses them.
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
+    const limited = await assertRegistrationRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { competitionId } = await context.params;
     const { categoryId, expectedFeeAmount } = await readRegistrationRequestBody(request);
     const registration = await createIndividualRegistration(

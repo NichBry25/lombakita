@@ -9,6 +9,7 @@ import {
   RegistrationPaymentError,
   toRegistrationPaymentErrorResponse,
 } from "@/server/registrations/registration-payment-core";
+import { assertRegistrationRequestAllowed } from "@/server/registrations/registration-rate-limit";
 import { TeamError, toTeamErrorResponse } from "@/server/teams/team-core";
 import {
   cancelTeamRegistration,
@@ -23,6 +24,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
   try {
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
+    const limited = await assertRegistrationRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { competitionId, teamId } = await context.params;
     const { expectedFeeAmount } = await readRegistrationRequestBody(request);
     const result = await submitTeamRegistration(

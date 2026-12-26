@@ -1,6 +1,8 @@
 import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
 import { SESSION_MISMATCH_CODE, SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 
+export const RATE_LIMITED_MESSAGE = "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.";
+
 // What a surface says when a request was refused. The server's own message is written for a log, so a
 // surface shows its own copy for the codes it expects, this shared copy for the codes any route can
 // send, and its own fallback sentence for everything else. repost_link_removed has no entry here
@@ -13,7 +15,7 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Anda tidak punya akses untuk tindakan ini.",
   mfa_enrolment_required: "Aktifkan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
   mfa_challenge_required: "Selesaikan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
-  rate_limited: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+  rate_limited: RATE_LIMITED_MESSAGE,
   competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
   competition_not_hosted:
     "Lomba ini dikelola di luar Lombakita. Pendaftaran dan pembayaran dilakukan lewat tautan penyelenggara.",
