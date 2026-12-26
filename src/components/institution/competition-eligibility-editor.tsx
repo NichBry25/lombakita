@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Feedback, FormTextarea, InfoHint } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
@@ -8,30 +10,10 @@ import {
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
-import {
-  COMPETITION_AUDIENCE_CANNOT_BE_EMPTIED_REASON,
-  COMPETITION_CHANGED_DURING_EDIT_REASON,
-  PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-} from "@/lib/competitions/publish-locks";
-import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
-
-const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  competition_eligibility_invalid_payload:
-    "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  competition_eligibility_invalid_value:
-    "Informasi kelayakan terlalu panjang. Persingkat lalu coba lagi.",
-  competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
-  competition_audience_cannot_be_emptied: COMPETITION_AUDIENCE_CANNOT_BE_EMPTIED_REASON,
-  competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-};
-
-const SAVE_FALLBACK = "Gagal menyimpan informasi. Coba lagi.";
 
 export const CompetitionEligibilityEditor = ({
   competitionId,
@@ -41,6 +23,14 @@ export const CompetitionEligibilityEditor = ({
   expectedUserId: string;
 }) => {
   const { addToast } = useToast();
+  const language = useLanguage();
+  const sectionWords = useWords(COMPETITION_SECTION_WORDS);
+  const words = sectionWords.audience;
+  // The loader reads the language from here, so a change of language does not load the note again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [note, setNote] = useState("");
   const [savedNote, setSavedNote] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -54,7 +44,8 @@ export const CompetitionEligibilityEditor = ({
         credentials: "include",
       });
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal memuat informasi kelayakan." });
+        const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).audience;
+        addToast({ type: "error", message: loadFailed });
         return;
       }
       const loaded = (await response.json()) as { eligibilityNote: string | null };
@@ -62,7 +53,8 @@ export const CompetitionEligibilityEditor = ({
       setSavedNote(loaded.eligibilityNote ?? "");
       setHasLoaded(true);
     } catch {
-      addToast({ type: "error", message: "Gagal memuat informasi kelayakan." });
+      const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).audience;
+      addToast({ type: "error", message: loadFailed });
     } finally {
       setIsLoading(false);
     }
@@ -88,12 +80,15 @@ export const CompetitionEligibilityEditor = ({
       );
       if (!response.ok) {
         const code = await readErrorCode(response);
-        return { ok: false, errorMessage: errorMessageFor(code, SAVE_ERROR_COPY, SAVE_FALLBACK) };
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback),
+        };
       }
       setSavedNote(sentNote);
       return { ok: true };
     } catch {
-      return { ok: false, errorMessage: "Gagal menyimpan informasi karena gangguan koneksi." };
+      return { ok: false, errorMessage: words.networkFailed };
     }
   };
 
@@ -103,26 +98,26 @@ export const CompetitionEligibilityEditor = ({
     <section className="content-section stack-md" aria-labelledby="competition-eligibility-heading">
       <span className="form-label-row">
         <h2 id="competition-eligibility-heading" className="section-title">
-          Kelayakan
+          {words.heading}
         </h2>
-        <InfoHint text="Bersifat deskriptif dan tidak membatasi siapa pun untuk mendaftar." />
+        <InfoHint text={words.hint} />
       </span>
 
       {isLoading ? (
-        <p className="muted-copy">Memuat…</p>
+        <p className="muted-copy">{sectionWords.loading}</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("eligibility")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("eligibility", language)}</Feedback>
       ) : (
         <div className="form-field">
           <label className="sr-only" htmlFor="competition-eligibility-note">
-            Catatan kelayakan
+            {words.noteLabel}
           </label>
           <FormTextarea
             id="competition-eligibility-note"
             rows={4}
             value={note}
             maxLength={2000}
-            placeholder="Contoh: diutamakan untuk siswa SMA/SMK."
+            placeholder={words.notePlaceholder}
             onChange={(event) => setNote(event.target.value)}
           />
         </div>

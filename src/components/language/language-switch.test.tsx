@@ -3,8 +3,15 @@ import { act, startTransition } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+const auth = vi.hoisted(() => ({
+  status: "unauthenticated" as "unauthenticated" | "loading" | "authenticated",
+  session: null as { user: { id: string } } | null,
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: auth.session, status: auth.status }),
+}));
 
 import { LanguageProvider } from "./language-context";
 import { LanguageSwitch } from "./language-switch";
@@ -300,5 +307,116 @@ describe("LanguageSwitch on a page with an English address", () => {
 
     expect(assign.mock.calls).toEqual([["/en/panduan?q=robot#daftar"]]);
     expect(reload.mock.calls).toEqual([[]]);
+  });
+});
+
+describe("LanguageSwitch and the account", () => {
+  const send = vi.fn();
+
+  beforeEach(() => {
+    auth.status = "authenticated";
+    auth.session = { user: { id: "user_1" } };
+    send.mockReset();
+    send.mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", send);
+  });
+
+  afterEach(() => {
+    auth.status = "unauthenticated";
+    auth.session = null;
+  });
+
+  const sentRequests = () =>
+    send.mock.calls.map(([address, init]) => ({
+      address,
+      method: init.method,
+      expectedUser: init.headers.get("X-Expected-User-Id"),
+      contentType: init.headers.get("content-type"),
+      body: init.body,
+      keepalive: init.keepalive,
+    }));
+
+  it("sends one request with the chosen language when signed in", () => {
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(sentRequests()).toEqual([
+      {
+        address: "/api/v1/users/me/language",
+        method: "PUT",
+        expectedUser: "user_1",
+        contentType: "application/json",
+        body: '{"language":"en"}',
+        keepalive: true,
+      },
+    ]);
+  });
+
+  it("sends none on a second press on the chosen language", async () => {
+    const finishRebuild = holdThePageRebuild();
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+    fireEvent.click(radio("English"));
+
+    expect(send).toHaveBeenCalledTimes(1);
+    await finishRebuild();
+    router.refresh.mockReset();
+  });
+
+  it("sends none when signed out", () => {
+    auth.status = "unauthenticated";
+    auth.session = null;
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(send).not.toHaveBeenCalled();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends none while the session loads", () => {
+    auth.status = "loading";
+    auth.session = null;
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(send).not.toHaveBeenCalled();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the request is refused", () => Promise.resolve(new Response(null, { status: 409 }))],
+    ["the connection is lost", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("changes the page also when %s", async (_case, answer) => {
+    send.mockImplementation(answer);
+    render(<LanguageSwitch />);
+
+    await act(async () => {
+      fireEvent.click(radio("English"));
+    });
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the choice before it loads the other address of a public page", () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", {
+      pathname: "/competitions",
+      search: "",
+      hash: "",
+      assign,
+      reload: vi.fn(),
+    });
+    render(<LanguageSwitch />);
+
+    fireEvent.click(radio("English"));
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls).toEqual([["/en/competitions"]]);
+    expect(send.mock.invocationCallOrder[0]).toBeLessThan(assign.mock.invocationCallOrder[0]!);
   });
 });

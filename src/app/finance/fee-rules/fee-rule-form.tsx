@@ -236,7 +236,7 @@ export function FeeRuleForm() {
             required
           />
           <FormHelp>
-            100 basis poin = 1%. Saat ini {formatBasisPoints(toAmount(basisPoints))}.
+            100 basis poin = 1%. Saat ini {formatBasisPoints(toAmount(basisPoints), "id")}.
           </FormHelp>
         </FormField>
 
@@ -303,7 +303,10 @@ export function FeeRuleForm() {
           />
           <FormHelp>
             Paling cepat{" "}
-            <time dateTime={earliestStart.toISOString()}>{formatFeeRuleStart(earliestStart)}</time>.
+            <time dateTime={earliestStart.toISOString()}>
+              {formatFeeRuleStart(earliestStart, "id")}
+            </time>
+            .
           </FormHelp>
         </FormField>
       </div>

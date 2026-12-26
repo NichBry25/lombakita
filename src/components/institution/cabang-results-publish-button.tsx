@@ -2,36 +2,37 @@
 
 import { useId } from "react";
 import { useRouter } from "next/navigation";
+import { useWords } from "@/components/language/use-words";
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
-
-const PUBLISH_FAILED_MESSAGE = "Hasil gagal diterbitkan. Coba lagi.";
-const NOTHING_TO_PUBLISH_TOAST = "Belum ada hasil draf untuk diterbitkan.";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
 const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
 const REFUSAL_CODES_WITH_OWN_MESSAGE = [CATEGORY_NOT_FOUND_CODE, BEFORE_EVENT_END_CODE];
 
 type PublishAllCounts = { publishedCount: number; skippedWithoutLabelCount: number };
 
-const publishedToastFor = ({
-  publishedCount,
-  skippedWithoutLabelCount,
-}: PublishAllCounts): string => {
-  if (publishedCount === 0) return NOTHING_TO_PUBLISH_TOAST;
-  const published = `${publishedCount} hasil diterbitkan.`;
+type ResultsWords = (typeof ORGANIZER_COMPETITION_PAGE_WORDS)["id"]["results"];
+
+const publishedToastFor = (
+  { publishedCount, skippedWithoutLabelCount }: PublishAllCounts,
+  words: ResultsWords,
+): string => {
+  if (publishedCount === 0) return words.nothingToPublish;
+  const published = words.published(publishedCount);
   if (skippedWithoutLabelCount === 0) return published;
-  return `${published} ${skippedWithoutLabelCount} draf tanpa hasil dilewati.`;
+  return `${published} ${words.skipped(skippedWithoutLabelCount)}`;
 };
 
-const refusalMessageFrom = async (response: Response): Promise<string> => {
+const refusalMessageFrom = async (response: Response, words: ResultsWords): Promise<string> => {
   try {
     const body = (await response.json()) as { error?: { code?: string; message?: string } };
     const code = body.error?.code;
     const speaksForItself = code !== undefined && REFUSAL_CODES_WITH_OWN_MESSAGE.includes(code);
     if (speaksForItself && typeof body.error?.message === "string") return body.error.message;
-    return PUBLISH_FAILED_MESSAGE;
+    return words.publishFailed;
   } catch {
-    return PUBLISH_FAILED_MESSAGE;
+    return words.publishFailed;
   }
 };
 
@@ -56,6 +57,8 @@ export function CabangResultsPublishButton({
   const { openModal } = useModal();
   const { addToast } = useToast();
   const waitMessageId = useId();
+  const pageWords = useWords(ORGANIZER_COMPETITION_PAGE_WORDS);
+  const words = pageWords.results;
 
   // Plain fetch: the route acts on other people's results and reads no expected-user header.
   const requestPublishAll = async (): Promise<ModalOutcome> => {
@@ -66,25 +69,23 @@ export function CabangResultsPublishButton({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ categoryId }),
       });
-      if (!response.ok) return { ok: false, message: await refusalMessageFrom(response) };
+      if (!response.ok) return { ok: false, message: await refusalMessageFrom(response, words) };
       const counts = (await response.json()) as PublishAllCounts;
-      addToast({ type: "success", message: publishedToastFor(counts) });
+      addToast({ type: "success", message: publishedToastFor(counts, words) });
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: PUBLISH_FAILED_MESSAGE };
+      return { ok: false, message: words.publishFailed };
     }
   };
 
   const confirmPublishAll = () => {
     openModal({
-      title: isOnlyCabang ? "Terbitkan semua hasil?" : "Terbitkan semua hasil cabang ini?",
-      body: isOnlyCabang
-        ? "Semua hasil berstatus draf diterbitkan dan setiap peserta diberi tahu. Draf tanpa hasil dilewati."
-        : `Semua hasil berstatus draf di cabang ${categoryTitle} diterbitkan dan setiap peserta diberi tahu. Draf tanpa hasil dilewati.`,
+      title: isOnlyCabang ? words.publishAllTitle : words.publishBranchTitle,
+      body: isOnlyCabang ? words.publishAllBody : words.publishBranchBody(categoryTitle),
       actions: [
-        { label: "Batal" },
-        { label: "Terbitkan", variant: "primary", onClick: requestPublishAll },
+        { label: pageWords.cancel },
+        { label: words.publishButton, variant: "primary", onClick: requestPublishAll },
       ],
     });
   };
@@ -99,7 +100,7 @@ export function CabangResultsPublishButton({
         disabled={isWaiting}
         aria-describedby={isWaiting ? waitMessageId : undefined}
       >
-        Terbitkan semua hasil
+        {words.publishAllButton}
       </Button>
       {isWaiting ? (
         <p id={waitMessageId} className="participant-summary-withheld">

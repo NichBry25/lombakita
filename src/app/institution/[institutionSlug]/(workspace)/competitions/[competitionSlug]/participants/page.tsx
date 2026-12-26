@@ -43,12 +43,17 @@ import {
   isDocumentAskingPausedUntilStart,
 } from "@/server/registration-documents/registration-document-core";
 import {
-  DOCUMENT_REQUEST_STATUS_LABELS,
+  documentRequestStatusLabelsOf,
   documentRequestTone,
 } from "@/lib/registration-documents/request-status";
+import { readRequestLanguage } from "@/server/language/request-language";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { BatchDocumentRequestForm } from "./batch-document-request-form";
 import { UnmetDocumentsSection } from "./unmet-documents-section";
-import { REVIEW_STATUS_LABELS, reviewStatusFilterOf } from "./review-status-labels";
+import { reviewStatusFilterOf } from "./review-status-labels";
 import { ParticipantTeamMembers } from "./participant-team-members";
 import {
   ButtonLink,
@@ -62,7 +67,7 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
 import { chosenRowsText, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
@@ -70,22 +75,17 @@ import { parsePageParam } from "@/lib/pagination/page-param";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import { formatDisplayToken } from "@/lib/text/capitalize";
-import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const REGISTRATION_STATUS_LABELS: Record<string, string> = {
-  confirmed: "Dikonfirmasi",
-  cancelled: "Dibatalkan",
+const getRegistrationStatusLabel = (status: string, language: AppLanguage): string => {
+  const { registrationStatuses } = wordsIn(PARTICIPANT_LIST_WORDS, language);
+  const names: Partial<Record<string, string>> = registrationStatuses;
+  return names[status] ?? formatDisplayToken(status);
 };
-
-const REMOVED_STATUS_LABEL = "Dihapus";
-
-const getRegistrationStatusLabel = (status: string): string =>
-  REGISTRATION_STATUS_LABELS[status] ?? formatDisplayToken(status);
 
 const registrationStatusTone = (status: ParticipantRecord["status"]): string => {
   if (status === "confirmed") return "open";
@@ -93,34 +93,50 @@ const registrationStatusTone = (status: ParticipantRecord["status"]): string => 
   return "awaiting";
 };
 
-const describeSubmission = (submission: ParticipantRecord["submission"]): string => {
-  if (submission === null) return "Tidak ada";
-  return "Diunggah";
+const describeSubmission = (
+  submission: ParticipantRecord["submission"],
+  language: AppLanguage,
+): string => {
+  const { submissionStates } = wordsIn(PARTICIPANT_LIST_WORDS, language);
+  if (submission === null) return submissionStates.none;
+  return submissionStates.uploaded;
 };
 
-const PARTICIPANT_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Peserta", kind: "name" },
-  { key: "type", header: "Tipe", kind: "text" },
-  { key: "status", header: "Status", kind: "pill" },
-  { key: "members", header: "Anggota", kind: "number" },
-  { key: "submission", header: "Karya", kind: "text" },
-  { key: "review", header: "Catatan", kind: "pill" },
-  { key: "documents", header: "Dokumen", kind: "pill" },
-  { key: "registeredAt", header: "Terdaftar", kind: "date" },
-];
+const participantColumnsOf = (language: AppLanguage): readonly TableColumn[] => {
+  const words = wordsIn(PARTICIPANT_LIST_WORDS, language);
+  return [
+    { key: "name", header: words.participantColumn, kind: "name" },
+    { key: "type", header: words.typeName, kind: "text" },
+    { key: "status", header: words.statusName, kind: "pill" },
+    { key: "members", header: words.membersColumn, kind: "number" },
+    { key: "submission", header: words.submissionColumn, kind: "text" },
+    { key: "review", header: words.notesName, kind: "pill" },
+    { key: "documents", header: words.documentsName, kind: "pill" },
+    { key: "registeredAt", header: words.registeredColumn, kind: "date" },
+  ];
+};
 
-const PAYMENT_COLUMN: TableColumn = { key: "payment", header: "Pembayaran", kind: "pill" };
+const paidCabangColumnsOf = (language: AppLanguage): readonly TableColumn[] => {
+  const { paymentName } = wordsIn(PARTICIPANT_LIST_WORDS, language);
+  const paymentColumn: TableColumn = { key: "payment", header: paymentName, kind: "pill" };
+  return participantColumnsOf(language).flatMap((column) =>
+    column.key === "status" ? [column, paymentColumn] : [column],
+  );
+};
 
-const PAID_CABANG_COLUMNS: readonly TableColumn[] = PARTICIPANT_COLUMNS.flatMap((column) =>
-  column.key === "status" ? [column, PAYMENT_COLUMN] : [column],
-);
-
-function PaymentStateBadge({ paymentState }: { paymentState: ParticipantRecord["paymentState"] }) {
+function PaymentStateBadge({
+  paymentState,
+  language,
+}: {
+  paymentState: ParticipantRecord["paymentState"];
+  language: AppLanguage;
+}) {
   if (paymentState === "not_required") return null;
   const isPaid = paymentState === "paid";
+  const { paymentStates } = wordsIn(PARTICIPANT_LIST_WORDS, language);
   return (
     <span className="status-badge" data-status={isPaid ? "open" : "awaiting"}>
-      {isPaid ? "Sudah bayar" : "Belum bayar"}
+      {isPaid ? paymentStates.paid : paymentStates.unpaid}
     </span>
   );
 }
@@ -270,10 +286,15 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     listDocumentRequestTargets(institutionId, competitionId, db, categoryId),
     listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
   ]);
+  const language = await readRequestLanguage();
+  const words = wordsIn(PARTICIPANT_LIST_WORDS, language);
+  const { reviewStatuses } = wordsIn(RESULT_FORM_WORDS, language);
+  const documentStatusNames = documentRequestStatusLabelsOf(language);
+
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
   const publishWaitMessage = hasEventEnded(eventEndAt, new Date())
     ? null
-    : bulkPublishWaitMessageOf(eventEndAt);
+    : bulkPublishWaitMessageOf(eventEndAt, language);
   const askingPausedUntilStart = isDocumentAskingPausedUntilStart(
     {
       status: competitionStatus,
@@ -293,7 +314,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     if (participant.registrationType === "team" && participant.team) {
       return participant.team.teamName;
     }
-    return participant.candidate?.displayName ?? participant.candidate?.username ?? "Peserta";
+    return (
+      participant.candidate?.displayName ??
+      participant.candidate?.username ??
+      words.unnamedParticipant
+    );
   };
 
   const buildParticipantRow = (participant: ParticipantRecord): TableRowData => {
@@ -307,30 +332,31 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         name: (
           <TableNameLink
             href={`${path}/${participant.registrationId}`}
-            aria-label={`Tinjau pendaftaran ${name}`}
+            aria-label={words.reviewRegistrationName(name)}
           >
             {name}
           </TableNameLink>
         ),
-        type: participant.registrationType === "team" ? "Tim" : "Individu",
+        type:
+          participant.registrationType === "team"
+            ? words.participantTypes.team
+            : words.participantTypes.individual,
         status: (
           <span className="status-badge" data-status={registrationStatusTone(participant.status)}>
             {participant.removedByHost
-              ? REMOVED_STATUS_LABEL
-              : getRegistrationStatusLabel(participant.status)}
+              ? words.registrationStatuses.removed
+              : getRegistrationStatusLabel(participant.status, language)}
           </span>
         ),
-        payment: <PaymentStateBadge paymentState={participant.paymentState} />,
+        payment: <PaymentStateBadge paymentState={participant.paymentState} language={language} />,
         members: team ? (
-          <TableExpandToggle label={`Daftar anggota ${team.teamName}`}>
+          <TableExpandToggle label={words.teamMembersName(team.teamName)}>
             {team.activeMemberCount}
           </TableExpandToggle>
         ) : null,
-        submission: describeSubmission(participant.submission),
+        submission: describeSubmission(participant.submission, language),
         review: (
-          <span className="status-badge">
-            {REVIEW_STATUS_LABELS[participant.internalReviewStatus]}
-          </span>
+          <span className="status-badge">{reviewStatuses[participant.internalReviewStatus]}</span>
         ),
         documents: latestRequest ? (
           <span
@@ -342,12 +368,12 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               now: new Date(),
             })}
           >
-            {DOCUMENT_REQUEST_STATUS_LABELS[latestRequest.display.status]}
+            {documentStatusNames[latestRequest.display.status]}
           </span>
         ) : null,
         registeredAt: <LocalDate value={participant.registeredAt} format="shortDate" />,
       },
-      band: team ? <ParticipantTeamMembers team={team} /> : undefined,
+      band: team ? <ParticipantTeamMembers team={team} language={language} /> : undefined,
     };
   };
 
@@ -380,18 +406,20 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         <TileHeader
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           title={truncateText(cabang.title, 38)}
-          subLine={`Cabang ${cabang.title} di ${competitionTitle}. Tinjau pendaftaran, karya, dan hasil.`}
+          subLine={words.branchSubLine(cabang.title, competitionTitle)}
           backHref={competitionPath}
           backName={competitionTitle}
+          language={language}
         />
       ) : (
         <TileHeader
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           // The name is capped so a long title cannot push the heading across the whole page.
-          title={`Peserta ${truncateText(competitionTitle, 38)}`}
-          subLine="Tinjau pendaftaran, karya, dan hasil."
+          title={words.heading(truncateText(competitionTitle, 38))}
+          subLine={words.subLine}
           backHref={competitionPath}
           backName={competitionTitle}
+          language={language}
         />
       )}
 
@@ -414,26 +442,29 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         />
       ) : null}
 
-      <section className="brand-band palm-block participant-summary" aria-label="Ringkasan peserta">
+      <section
+        className="brand-band palm-block participant-summary"
+        aria-label={words.summary.name}
+      >
         <dl className="stat-columns">
           <div>
-            <dt>Total</dt>
+            <dt>{words.summary.total}</dt>
             <dd>{result.counts.total}</dd>
           </div>
           <div>
-            <dt>Dikonfirmasi</dt>
+            <dt>{words.registrationStatuses.confirmed}</dt>
             <dd>{result.counts.confirmed}</dd>
           </div>
           <div>
-            <dt>Dibatalkan</dt>
+            <dt>{words.registrationStatuses.cancelled}</dt>
             <dd>{result.counts.cancelled}</dd>
           </div>
           <div>
-            <dt>{REMOVED_STATUS_LABEL}</dt>
+            <dt>{words.registrationStatuses.removed}</dt>
             <dd>{result.counts.removed}</dd>
           </div>
           <div>
-            <dt>Ada karya</dt>
+            <dt>{words.summary.withSubmission}</dt>
             <dd>{result.counts.withSubmissions}</dd>
           </div>
         </dl>
@@ -441,19 +472,29 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           {exportsWithheld ? (
             <p className="participant-summary-withheld">
               <Icon name="lock" size="sm" aria-hidden="true" />
-              {SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}
+              {words.exports.withheld}
             </p>
           ) : (
-            <SideScrollRow as="nav" className="participant-summary-exports" aria-label="Ekspor">
+            <SideScrollRow
+              as="nav"
+              className="participant-summary-exports"
+              aria-label={words.exports.name}
+            >
               <ExportDownloadLink
                 href={`${exportBasePath}/registrants${exportQuery}`}
-                label="Pendaftar"
+                label={words.exports.registrants}
+                fallbackFileName="pendaftar.csv"
               />
               <ExportDownloadLink
                 href={`${exportBasePath}/submissions${exportQuery}`}
-                label="Karya"
+                label={words.exports.submissions}
+                fallbackFileName="karya.csv"
               />
-              <ExportDownloadLink href={`${exportBasePath}/results${exportQuery}`} label="Hasil" />
+              <ExportDownloadLink
+                href={`${exportBasePath}/results${exportQuery}`}
+                label={words.exports.results}
+                fallbackFileName="hasil.csv"
+              />
             </SideScrollRow>
           )}
           <div className="participant-summary-buttons">
@@ -461,7 +502,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
                 so the link would lead every organiser who tried it to a permanently empty queue. */}
             {isPaid ? (
               <ButtonLink href={paymentsHref} variant="outline">
-                Verifikasi pembayaran
+                {words.paymentsLink}
               </ButtonLink>
             ) : null}
             {showsPublishAll && cabang ? (
@@ -482,6 +523,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         entries={unmetDocumentEntries}
         eventHasStarted={eventHasStarted}
         participantsPath={path}
+        language={language}
       />
 
       <BatchDocumentRequestForm
@@ -492,7 +534,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         askingPausedUntilStart={askingPausedUntilStart}
       />
 
-      <section className="ui-page-section participants-card" aria-label="Daftar peserta">
+      <section className="ui-page-section participants-card" aria-label={words.listName}>
         <ParticipantsFilterForm
           path={path}
           cabang={cabangParam}
@@ -510,35 +552,35 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             hears the new count. The empty state appears together with its text and is never
             announced. */}
         <p className="sr-only" role="status">
-          {`${result.pagination.totalCount} peserta`}
+          {words.participantCount(result.pagination.totalCount)}
         </p>
 
         {result.pagination.totalCount === 0 && !hasActiveFilter ? (
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada peserta"
-            description="Peserta akan muncul di sini setelah ada yang mendaftar."
+            title={words.emptyTitle}
+            description={words.emptyDescription}
           />
         ) : result.pagination.totalCount === 0 ? (
           <EmptyState
             kind="no-match"
             size="compact"
-            title="Belum ada peserta yang cocok"
-            description="Coba ubah pencarian atau filter untuk melihat peserta lain."
-            action={{ label: "Bersihkan filter", href: clearFiltersHref }}
+            title={words.noMatchTitle}
+            description={words.noMatchDescription}
+            action={{ label: words.clearFilters, href: clearFiltersHref }}
           />
         ) : (
           <Table
-            label="Peserta"
-            columns={cabangIsPaid ? PAID_CABANG_COLUMNS : PARTICIPANT_COLUMNS}
+            label={words.tableName}
+            columns={cabangIsPaid ? paidCabangColumnsOf(language) : participantColumnsOf(language)}
             rows={participantRows}
             stacked
           />
         )}
 
         <TablePaging
-          label="Halaman peserta"
+          label={words.pagingName}
           className="card-list-paging"
           firstIndex={(result.pagination.page - 1) * limit}
           shownCount={result.participants.length}

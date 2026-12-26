@@ -2,19 +2,10 @@
 
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
-import { HOST_CHECK_WITHDRAWN_TOAST_TEXT } from "@/components/institution/competition-publish-messages";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { useWords } from "@/components/language/use-words";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import { HOST_CHECK_WORDS } from "@/lib/language/words/host-check-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
-
-const WITHDRAW_ERROR_COPY: Partial<Record<string, string>> = {
-  host_check_not_pending: "Permintaan ini sudah tidak menunggu keputusan. Muat ulang halaman.",
-  competition_not_found: "Lomba tidak ditemukan.",
-};
-
-const WITHDRAW_FALLBACK = "Permintaan gagal ditarik. Coba lagi.";
-
-const CONFIRM_BODY =
-  "Staf tidak akan memeriksa draf ini lagi. Setelah ditarik, draf bisa diubah dan dikirim untuk diperiksa lagi.";
 
 // An owner or staff member of the workspace takes back the pending check on this draft, whoever
 // opened it, so the draft can be edited again. Both shells that show a pending check render it, so
@@ -35,6 +26,7 @@ export const WithdrawHostCheckButton = ({
 }) => {
   const { openModal } = useModal();
   const { addToast } = useToast();
+  const words = useWords(HOST_CHECK_WORDS);
 
   const withdrawHostCheck = async (): Promise<ModalOutcome> => {
     const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/host-check`;
@@ -44,26 +36,26 @@ export const WithdrawHostCheckButton = ({
         const code = await readErrorCode(response);
         return {
           ok: false,
-          message: errorMessageFor(code, WITHDRAW_ERROR_COPY, WITHDRAW_FALLBACK),
+          message: errorMessageFor(code, words.refusals, words.failed),
         };
       }
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: words.notSent };
     }
-    addToast({ type: "success", message: HOST_CHECK_WITHDRAWN_TOAST_TEXT });
+    addToast({ type: "success", message: words.withdrawn });
     onWithdrawn();
     return { ok: true };
   };
 
   const confirmWithdraw = () => {
     openModal({
-      title: "Tarik permintaan ini?",
-      body: CONFIRM_BODY,
+      title: words.confirmTitle,
+      body: words.confirmBody,
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.keepButton },
         {
-          label: "Tarik Permintaan",
+          label: words.withdrawButton,
           variant: "primary",
           tone: "danger",
           onClick: withdrawHostCheck,
@@ -74,7 +66,7 @@ export const WithdrawHostCheckButton = ({
 
   return (
     <Button variant="outline" tone="danger" size="sm" disabled={disabled} onClick={confirmWithdraw}>
-      Tarik Permintaan
+      {words.withdrawButton}
     </Button>
   );
 };

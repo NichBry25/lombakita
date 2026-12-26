@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
+import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
@@ -13,6 +13,7 @@ import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-wo
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
@@ -309,7 +310,8 @@ export const signedInSideDateOf = (
 };
 
 const sourceLineOf = (repost: PublicRepostDetail, language: AppLanguage): string => {
-  const platformOption = REPOST_SOURCE_PLATFORM_OPTIONS.find(
+  const { optionLabels } = wordsIn(REPOST_FORM_WORDS, language);
+  const platformOption = repostSourcePlatformOptionsOf(optionLabels).find(
     (option) => option.value === repost.sourcePlatform,
   );
   const platformLabel =

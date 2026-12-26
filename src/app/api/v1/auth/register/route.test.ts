@@ -24,6 +24,7 @@ vi.mock("@/server/auth/credentials-auth", async (importOriginal) => {
 });
 
 import { POST } from "@/app/api/v1/auth/register/route";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 describe("POST /api/v1/auth/register", () => {
   afterEach(() => {
@@ -52,11 +53,34 @@ describe("POST /api/v1/auth/register", () => {
 
     expect(response.status).toBe(200);
     expect(body.registration.email).toBe("candidate@example.com");
-    expect(registerUserWithCredentials).toHaveBeenCalledWith({
-      name: "Candidate",
+    expect(registerUserWithCredentials).toHaveBeenCalledWith(
+      {
+        name: "Candidate",
+        email: "candidate@example.com",
+        password: "very-strong-password",
+      },
+      undefined,
+      "id",
+    );
+  });
+
+  it("hands the language of the request to the sign-up", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    registerUserWithCredentials.mockResolvedValue({
       email: "candidate@example.com",
-      password: "very-strong-password",
+      verificationRequired: true,
+      alreadyVerified: false,
     });
+
+    const request = new Request("http://localhost/api/v1/auth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Candidate", email: "candidate@example.com" }),
+    });
+
+    await POST(request);
+
+    expect(registerUserWithCredentials).toHaveBeenCalledWith(expect.anything(), undefined, "en");
   });
 
   it("accepts an unknown ?as= value and still calls the sign-up", async () => {

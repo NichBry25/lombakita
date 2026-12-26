@@ -1,5 +1,6 @@
 import { DetailPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function ParticipantReviewLoading() {
-  return <DetailPageSkeleton label="Memuat detail peserta" withRail={false} />;
+  return <DetailPageSkeleton label={loadingNamePairOf("participantDetails")} withRail={false} />;
 }

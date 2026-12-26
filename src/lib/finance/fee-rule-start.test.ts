@@ -49,10 +49,10 @@ describe("formatFeeRuleStart and formatFeeRuleStartShort", () => {
   it("writes a start with its time and its zone", () => {
     const start = new Date("2027-01-03T08:00:00.000Z");
 
-    expect(formatFeeRuleStart(start)).toBe("3 Januari 2027 pukul 15.00 WIB");
-    expect(formatFeeRuleStartShort(start)).toBe("3 Jan 2027, 15.00 WIB");
-    expect(formatFeeRuleStartShort("2027-01-03T08:00:00.000Z")).toBe("3 Jan 2027, 15.00 WIB");
-    expect(formatFeeRuleStartShort(new Date("2026-12-17T17:00:00.000Z"))).toBe(
+    expect(formatFeeRuleStart(start, "id")).toBe("3 Januari 2027 pukul 15.00 WIB");
+    expect(formatFeeRuleStartShort(start, "id")).toBe("3 Jan 2027, 15.00 WIB");
+    expect(formatFeeRuleStartShort("2027-01-03T08:00:00.000Z", "id")).toBe("3 Jan 2027, 15.00 WIB");
+    expect(formatFeeRuleStartShort(new Date("2026-12-17T17:00:00.000Z"), "id")).toBe(
       "18 Des 2026, 00.00 WIB",
     );
   });

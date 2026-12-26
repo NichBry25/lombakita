@@ -13,6 +13,7 @@ import {
   Skeleton,
   UploadProgressBar,
 } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
 import { useToast } from "@/components/ui/primitives";
 import {
   EMPTY_FILE_MESSAGE,
@@ -21,37 +22,11 @@ import {
 } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
+import { PAYMENT_DETAILS_WORDS } from "@/lib/language/words/payment-details-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
-import { QRIS_FORMAT_HINT, QRIS_MAX_BYTES, qrisMimeTypeForFileName } from "@/lib/finance/qris-file";
+import { QRIS_MAX_BYTES, qrisMimeTypeForFileName } from "@/lib/finance/qris-file";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
-
-type RefusalAction = "grant" | "save" | "view";
-
-const PAYMENT_INSTRUCTIONS_ERROR_COPY: Partial<Record<string, string>> = {
-  rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
-  forbidden: "Hanya pemilik institusi yang dapat mengatur informasi pembayaran.",
-  payment_instructions_qris_format_unsupported: `Format tidak didukung. Gunakan ${QRIS_FORMAT_HINT}.`,
-  payment_instructions_qris_size_invalid: RELOAD_THEN_UPLOAD_MESSAGE,
-  payment_instructions_upload_unavailable:
-    "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  payment_instructions_qris_missing: "Belum ada QRIS yang tersimpan.",
-  payment_instructions_view_unavailable: "QRIS sedang tidak dapat dibuka. Coba lagi nanti.",
-  payment_instructions_incomplete:
-    "Isi nama bank, nomor rekening, dan nama pemilik rekening, atau unggah QRIS.",
-  payment_instructions_qris_key_invalid: "Berkas QRIS tidak valid. Unggah ulang QRIS lalu simpan.",
-  payment_instructions_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi informasi pembayaran tidak dapat Anda ubah. Minta pemilik lain di institusi ini mengubahnya, atau hubungi staf Lombakita lewat halaman Kontak.",
-};
-
-const qrisTooLargeMessage = (sizeBytes: number): string =>
-  `Berkas terlalu besar (${formatFileSize(sizeBytes)}). Maksimal ${formatFileSize(QRIS_MAX_BYTES)}.`;
-
-const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  grant: "QRIS gagal diunggah. Coba lagi.",
-  save: "Informasi pembayaran gagal disimpan. Coba lagi.",
-  view: "QRIS gagal dibuka. Coba lagi.",
-};
 
 type Instructions = {
   bankName: string | null;
@@ -108,6 +83,7 @@ export function PaymentInstructionsSection({
   onUnsavedChange: (hasUnsavedChanges: boolean) => void;
 }) {
   const { addToast } = useToast();
+  const words = useWords(PAYMENT_DETAILS_WORDS);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<Instructions>(EMPTY);
@@ -164,7 +140,7 @@ export function PaymentInstructionsSection({
         const code = await readErrorCode(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, PAYMENT_INSTRUCTIONS_ERROR_COPY, REFUSAL_FALLBACK.view),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.view),
         });
         return;
       }
@@ -172,7 +148,7 @@ export function PaymentInstructionsSection({
       const { url } = (await response.json()) as { url: string };
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "QRIS gagal dibuka karena gangguan koneksi." });
+      addToast({ type: "error", message: words.qrisNotOpened });
     } finally {
       setIsOpeningQris(false);
     }
@@ -182,7 +158,10 @@ export function PaymentInstructionsSection({
     // These checks are repeated on the server. They run here as well so the organiser is told before
     // a file leaves their machine, rather than after an upload that was always going to be refused.
     if (qrisMimeTypeForFileName(file.name) === null) {
-      addToast({ type: "error", message: `Format tidak didukung. Gunakan ${QRIS_FORMAT_HINT}.` });
+      addToast({
+        type: "error",
+        message: words.refusals.payment_instructions_qris_format_unsupported,
+      });
       return;
     }
     if (file.size === 0) {
@@ -190,7 +169,10 @@ export function PaymentInstructionsSection({
       return;
     }
     if (file.size > QRIS_MAX_BYTES) {
-      addToast({ type: "error", message: qrisTooLargeMessage(file.size) });
+      addToast({
+        type: "error",
+        message: words.qrisTooLarge(formatFileSize(file.size), formatFileSize(QRIS_MAX_BYTES)),
+      });
       return;
     }
 
@@ -211,7 +193,7 @@ export function PaymentInstructionsSection({
         };
         addToast({
           type: "error",
-          message: errorMessageFor(code, grantErrorCopy, REFUSAL_FALLBACK.grant),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.grant),
         });
         return;
       }
@@ -230,16 +212,16 @@ export function PaymentInstructionsSection({
       });
 
       if (!put.ok) {
-        addToast({ type: "error", message: "QRIS gagal diunggah ke penyimpanan." });
+        addToast({ type: "error", message: words.qrisNotStored });
         return;
       }
 
       // Held in form state, not saved yet. The key becomes this institution's published QRIS only
       // when the organiser saves, so an upload they change their mind about is simply never used.
       setForm((prev) => ({ ...prev, qrisR2Key: grant.r2Key }));
-      addToast({ type: "success", message: "QRIS terunggah. Simpan untuk menerapkannya." });
+      addToast({ type: "success", message: words.qrisUploaded });
     } catch {
-      addToast({ type: "error", message: "QRIS gagal diunggah karena gangguan koneksi." });
+      addToast({ type: "error", message: words.qrisNotUploaded });
     } finally {
       uploadProgress.end();
       setIsUploading(false);
@@ -262,19 +244,16 @@ export function PaymentInstructionsSection({
         const code = await readErrorCode(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, PAYMENT_INSTRUCTIONS_ERROR_COPY, REFUSAL_FALLBACK.save),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.save),
         });
         return "stopped";
       }
 
       setSavedForm(form);
-      addToast({ type: "success", message: "Informasi pembayaran disimpan." });
+      addToast({ type: "success", message: words.saved });
       return "saved";
     } catch {
-      addToast({
-        type: "error",
-        message: "Informasi pembayaran gagal disimpan karena gangguan koneksi.",
-      });
+      addToast({ type: "error", message: words.notSaved });
       return "stopped";
     } finally {
       setIsSaving(false);
@@ -290,7 +269,7 @@ export function PaymentInstructionsSection({
   if (isLoading) {
     return (
       <section className="content-section">
-        <div className="stack-md" aria-label="Memuat informasi pembayaran">
+        <div className="stack-md" aria-label={words.loadingName}>
           <Skeleton variant="title" />
           <Skeleton variant="media" />
         </div>
@@ -305,24 +284,20 @@ export function PaymentInstructionsSection({
     <section className="content-section">
       <div className="section-heading">
         <div>
-          <h2>Informasi pembayaran</h2>
+          <h2>{words.heading}</h2>
         </div>
       </div>
 
-      <Feedback tone="warning" lead="Periksa nomor rekening sebelum menyimpan.">
-        Dana peserta masuk langsung ke rekening ini, dan transfer ke rekening yang salah tidak dapat
-        ditarik kembali.
+      <Feedback tone="warning" lead={words.checkNumberLead}>
+        {words.moneyGoesStraight}
         <div>
           <ButtonLink variant="link" size="sm" href="/syarat-ketentuan#biaya-pendaftaran">
-            Baca ketentuan pembayaran
+            {words.paymentRulesLink}
           </ButtonLink>
         </div>
       </Feedback>
 
-      <p className="muted-copy">
-        Isi rekening bank, unggah QRIS, atau keduanya. Lomba berbayar hanya dapat dibuka setelah
-        salah satunya terisi.
-      </p>
+      <p className="muted-copy">{words.fillOneOfBoth}</p>
 
       <form
         className="stack-md"
@@ -337,7 +312,7 @@ export function PaymentInstructionsSection({
             required={bankDetailsRequired}
             optional={!bankDetailsRequired}
           >
-            Nama bank
+            {words.bankNameLabel}
           </FormLabel>
           <FormInput
             id="pi-bank-name"
@@ -354,7 +329,7 @@ export function PaymentInstructionsSection({
             required={bankDetailsRequired}
             optional={!bankDetailsRequired}
           >
-            Nomor rekening
+            {words.accountNumberLabel}
           </FormLabel>
           <FormInput
             id="pi-account-number"
@@ -366,7 +341,7 @@ export function PaymentInstructionsSection({
             placeholder="1370012345678"
             onChange={(event) => update("accountNumber")(event.target.value)}
           />
-          <p className="form-help">Tulis tanpa spasi atau tanda hubung.</p>
+          <p className="form-help">{words.accountNumberHelp}</p>
         </div>
 
         <div className="form-field">
@@ -375,7 +350,7 @@ export function PaymentInstructionsSection({
             required={bankDetailsRequired}
             optional={!bankDetailsRequired}
           >
-            Nama pemilik rekening
+            {words.accountHolderLabel}
           </FormLabel>
           <FormInput
             id="pi-account-holder"
@@ -384,9 +359,7 @@ export function PaymentInstructionsSection({
             placeholder="Yayasan Seed Academy"
             onChange={(event) => update("accountHolderName")(event.target.value)}
           />
-          <p className="form-help">
-            Harus sama persis dengan nama pada rekening, agar peserta yakin tidak salah tujuan.
-          </p>
+          <p className="form-help">{words.accountHolderHelp}</p>
         </div>
 
         {/* The same upload row every other file field in the app uses: a button that opens the
@@ -406,11 +379,9 @@ export function PaymentInstructionsSection({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Unggah
+              {words.chooseQrisFile}
             </Button>
-            <span className="form-help">
-              {form.qrisR2Key ? "QRIS tersimpan. Unggah lagi untuk mengganti." : "Belum ada QRIS."}
-            </span>
+            <span className="form-help">{form.qrisR2Key ? words.qrisOnFile : words.noQrisYet}</span>
             {showsSavedQris ? (
               <Button
                 type="button"
@@ -418,10 +389,10 @@ export function PaymentInstructionsSection({
                 size="sm"
                 leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                 loading={isOpeningQris}
-                aria-label="Lihat QRIS"
+                aria-label={words.viewQrisName}
                 onClick={() => void openSavedQris()}
               >
-                Lihat
+                {words.viewQris}
               </Button>
             ) : null}
           </div>
@@ -439,21 +410,19 @@ export function PaymentInstructionsSection({
               if (file) void uploadQris(file);
             }}
           />
-          <p className="form-help">
-            {`${QRIS_FORMAT_HINT}, maks ${formatFileSize(QRIS_MAX_BYTES)}. Unggah gambar utuh, karena QRIS yang terpotong tidak dapat dipindai.`}
-          </p>
+          <p className="form-help">{words.qrisHelp(formatFileSize(QRIS_MAX_BYTES))}</p>
         </div>
 
         <div className="form-field">
           <FormLabel htmlFor="pi-note" optional>
-            Catatan untuk peserta
+            {words.noteLabel}
           </FormLabel>
           <FormTextarea
             id="pi-note"
             rows={3}
             value={form.instructionsNote ?? ""}
             maxLength={500}
-            placeholder="Cantumkan nama lengkap dan nama lomba pada berita transfer."
+            placeholder={words.notePlaceholder}
             onChange={(event) => update("instructionsNote")(event.target.value)}
           />
         </div>

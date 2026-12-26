@@ -136,14 +136,14 @@ const statusCellOf = (rule: FeeRuleRow): ReactNode => {
 };
 
 const feeRuleStartCellOf = (start: string): ReactNode => (
-  <time dateTime={start}>{formatFeeRuleStartShort(start)}</time>
+  <time dateTime={start}>{formatFeeRuleStartShort(start, "id")}</time>
 );
 
 const toTableRow = (rule: FeeRuleRow): TableRowData => ({
   key: rule.id,
   cells: {
     scope: scopeCellOf(rule),
-    rate: formatBasisPoints(rule.basisPoints),
+    rate: formatBasisPoints(rule.basisPoints, "id"),
     flatAmount: formatMinorUnits(rule.flatAmount, rule.currency),
     minimum:
       rule.minimumFeeAmount === null

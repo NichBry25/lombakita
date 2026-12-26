@@ -7,12 +7,18 @@ import {
   type TimelineDeadline,
 } from "@/app/candidate-dashboard/deadline-timeline";
 import { NearestDeadline } from "@/app/candidate-dashboard/nearest-deadline";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { ORGANIZER_DASHBOARD_WORDS } from "@/lib/language/words/organizer-dashboard-words";
+import { ROLE_LABEL_WORDS } from "@/lib/language/words/role-label-words";
 import { greetingFirstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
 import type { UpcomingDeadline } from "@/server/candidate-registrations/deadline-utils";
 import { readHostDashboard } from "@/server/host-dashboard/host-dashboard-service";
 import { readHostStatusForAccount } from "@/server/host-trust/host-check-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 import type { UserInstitutionMembership } from "@/server/institution-workspace/institution-service";
 import { readAccountNameByUserId } from "@/server/user-profile/profile-service";
 import { hostDeadlinesOf, hostTasksOf, lombaRowsOf } from "./host-dashboard-view";
@@ -26,11 +32,14 @@ function HostSummary({
   taskCount,
   deadlines,
   now,
+  language,
 }: {
   taskCount: number;
   deadlines: UpcomingDeadline[];
   now: Date;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language);
   const nearest = deadlines.find(
     (deadline) => daysFromToday(deadline.date, now) <= SUMMARY_WINDOW_DAYS,
   );
@@ -38,37 +47,48 @@ function HostSummary({
     <p className="dashboard-summary">
       {taskCount > 0 ? (
         <>
-          <strong>{`${taskCount} hal`}</strong> menunggu Anda.{" "}
+          <strong>{words.taskCount(taskCount)}</strong>
+          {words.taskCountTail(taskCount)}{" "}
         </>
       ) : null}
       {nearest ? (
         <>
-          Paling dekat: <NearestDeadline deadline={nearest} now={now} language="id" />.
+          {words.nearestLead}
+          <NearestDeadline deadline={nearest} now={now} language={language} />.
         </>
       ) : (
-        "Tidak ada tenggat dalam dua minggu ke depan."
+        words.noDeadlineSoon
       )}
     </p>
   );
 }
 
-function InstitutionCard({ institution }: { institution: UserInstitutionMembership }) {
+function InstitutionCard({
+  institution,
+  language,
+}: {
+  institution: UserInstitutionMembership;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language);
+  const roleNames = wordsIn(ROLE_LABEL_WORDS, language).institution;
+  const roleName = institution.isOwner ? roleNames.institution_owner : roleNames.institution_staff;
   const href = institution.isSuspended
     ? `/institution/${institution.slug}`
     : `/institution/${institution.slug}/competitions`;
   return (
     <LinkCard
       as="li"
-      href={href}
+      href={addressInLanguage(language, href)}
       title={institution.displayName}
       leading={<InstitutionLogoTile logoUrl={institution.logoUrl} />}
     >
       <span className="record-meta">
-        {institution.isOwner ? "Pemilik" : "Staf"} · {institution.staffCount} anggota
+        {roleName} · {words.institutions.memberCount(institution.staffCount)}
       </span>
       {institution.isSuspended ? (
         <span className="status-badge" data-status="closed">
-          Ditangguhkan
+          {words.suspendedStatus}
         </span>
       ) : null}
     </LinkCard>
@@ -88,7 +108,10 @@ export default async function RecruiterDashboardPage() {
     getCandidateProfile(session.user.id),
   ]);
 
-  const tasks = hostTasksOf(dashboard, hostStatus, now);
+  const language = await readRequestLanguage();
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language);
+
+  const tasks = hostTasksOf(dashboard, hostStatus, now, language);
   const deadlines = hostDeadlinesOf(dashboard, now);
   const timelineDeadlines: TimelineDeadline[] = deadlines.map((deadline) => ({
     kind: deadline.label,
@@ -103,19 +126,19 @@ export default async function RecruiterDashboardPage() {
     <main className="page-shell app-page recruiter-dashboard">
       <div className="dashboard-intro">
         <PageHeader
-          title={firstName ? `Halo, ${firstName}.` : "Halo."}
+          title={firstName ? words.greeting(firstName) : words.greetingWithoutName}
           className="dashboard-greeting"
         />
-        <HostSummary taskCount={tasks.length} deadlines={deadlines} now={now} />
+        <HostSummary taskCount={tasks.length} deadlines={deadlines} now={now} language={language} />
       </div>
 
       {tasks.length === 0 ? (
-        <PageSection title="Perlu tindakan">
+        <PageSection title={words.tasks.heading}>
           <EmptyState
             kind="queue-clear"
             size="compact"
-            title="Tidak ada yang menunggu Anda"
-            description="Bukti transfer, dokumen peserta dan hasil yang perlu Anda tangani akan muncul di sini."
+            title={words.tasks.nothingWaitsTitle}
+            description={words.tasks.nothingWaitsDescription}
           />
         </PageSection>
       ) : (
@@ -123,39 +146,43 @@ export default async function RecruiterDashboardPage() {
       )}
 
       {deadlines.length === 0 ? (
-        <PageSection title="Tenggat mendatang">
+        <PageSection title={words.deadlines.heading}>
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Tidak ada tenggat mendatang"
-            description="Terbitkan lomba untuk melihat tenggatnya di sini."
+            title={words.deadlines.emptyTitle}
+            description={words.deadlines.emptyDescription}
           />
         </PageSection>
       ) : (
         <DeadlineTimeline deadlines={timelineDeadlines} nowIso={now.toISOString()} />
       )}
 
-      <LombaTable rows={lombaRowsOf(dashboard, now)} nowIso={now.toISOString()} />
+      <LombaTable rows={lombaRowsOf(dashboard, now, language)} nowIso={now.toISOString()} />
 
       <PageSection
-        title="Institusi Anda"
+        title={words.institutions.heading}
         action={
           <IconButtonLink
             href="/institution/create"
             icon="plus"
             variant="fill"
-            label="Buat institusi"
+            label={words.institutions.createName}
           />
         }
       >
         {dashboard.institutions.length > 0 ? (
           <ul className="saved-card-grid">
             {dashboard.institutions.map((institution) => (
-              <InstitutionCard key={institution.institutionId} institution={institution} />
+              <InstitutionCard
+                key={institution.institutionId}
+                institution={institution}
+                language={language}
+              />
             ))}
           </ul>
         ) : (
-          <p className="muted-copy">Anda belum tergabung dalam institusi mana pun.</p>
+          <p className="muted-copy">{words.institutions.none}</p>
         )}
       </PageSection>
 

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { AccessError } from "@/server/auth/access-core";
@@ -16,7 +17,10 @@ import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, TileHeader } from "@/components/ui";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
+import { wordsIn } from "@/lib/language/words";
+import { PROOF_CHECK_WORDS } from "@/lib/language/words/proof-check-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { PaymentQueueControls } from "./payment-queue-controls";
 import {
   filterPaymentProofs,
@@ -32,10 +36,11 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export const metadata = {
-  title: "Verifikasi pembayaran",
-  description: "Tinjau bukti transfer peserta untuk lomba berbayar.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(PROOF_CHECK_WORDS, language);
+  return { title, description };
+}
 
 /**
  * The organiser's bukti transfer queue for one competition.
@@ -101,6 +106,9 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
   // Counted over the whole queue, so Cari and Status never change how much work is waiting.
   const awaitingCount = proofs.filter((proof) => proof.status === "pending_review").length;
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(PROOF_CHECK_WORDS, language);
+
   const cabangParam = namesCabang ? cabang.id : null;
   const filters = readPaymentQueueFilters(sp);
   // The queue of one competition is read whole and narrowed here. The read is already scoped to
@@ -117,32 +125,30 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
     <main className="page-shell app-page card-stack-page payments-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={primaryTopic} />}
-        title="Verifikasi pembayaran"
-        subLine={namesCabang ? `Cabang ${cabang.title} di ${competitionTitle}` : competitionTitle}
+        title={words.title}
+        subLine={
+          namesCabang ? words.cabangOfCompetition(cabang.title, competitionTitle) : competitionTitle
+        }
         backHref={competitionPath}
         backName={competitionTitle}
+        language={language}
         endLink={{
           href: namesCabang
             ? `${competitionPath}/participants?cabang=${encodeURIComponent(cabang.id)}`
             : `${competitionPath}/participants`,
-          label: "Peserta",
+          label: words.participantsLink,
           icon: "users",
         }}
       />
 
-      <section
-        className="brand-band palm-block payments-summary"
-        aria-label="Ringkasan bukti transfer"
-      >
+      <section className="brand-band palm-block payments-summary" aria-label={words.summaryName}>
         {awaitingCount > 0 ? (
           <p className="payments-summary-count">
-            <span className="data-text">{awaitingCount}</span> bukti transfer menunggu keputusan
-            Anda.
+            <span className="data-text">{awaitingCount}</span>
+            {words.awaitingTail(awaitingCount)}
           </p>
         ) : null}
-        <p className="payments-summary-instruction">
-          Cocokkan setiap bukti transfer dengan mutasi rekening Anda sebelum memberi keputusan.
-        </p>
+        <p className="payments-summary-instruction">{words.compareBeforeDeciding}</p>
       </section>
 
       {proofs.length > 0 ? (
@@ -154,10 +160,10 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
           <EmptyState
             kind="no-match"
             size="compact"
-            title="Tidak ada bukti transfer yang cocok"
-            description="Coba nama lain atau pilih status lain."
+            title={words.noMatchTitle}
+            description={words.noMatchDescription}
             action={{
-              label: "Bersihkan filter",
+              label: words.clearFilters,
               href: paymentQueueHref(path, cabangParam, {
                 q: "",
                 status: null,
@@ -190,7 +196,7 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
       )}
 
       <TablePaging
-        label="Halaman bukti transfer"
+        label={words.pagingName}
         className="card-list-paging"
         firstIndex={(shown.page - 1) * pageSize}
         shownCount={shown.items.length}
@@ -205,7 +211,9 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
         }}
       />
       {filtering ? (
-        <p className="sr-only" role="status">{`${matching.length} bukti transfer cocok`}</p>
+        <p className="sr-only" role="status">
+          {words.matchCount(matching.length)}
+        </p>
       ) : null}
     </main>
   );

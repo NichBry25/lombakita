@@ -322,13 +322,16 @@ const timelineFailuresOfCategory = (
   category: HostedCategoryInput,
   index: number,
 ): PublishValidationFailure[] =>
-  validateCompetitionTimeline({
-    registrationStartAt: candidate.registrationStartAt,
-    registrationEndAt: instantOrNull(category.registrationEnd),
-    eventStartAt: candidate.eventStartAt,
-    eventEndAt: candidate.eventEndAt,
-    resultAnnouncementAt: instantOrNull(category.resultAnnouncement),
-  }).map((error) => ({
+  validateCompetitionTimeline(
+    {
+      registrationStartAt: candidate.registrationStartAt,
+      registrationEndAt: instantOrNull(category.registrationEnd),
+      eventStartAt: candidate.eventStartAt,
+      eventEndAt: candidate.eventEndAt,
+      resultAnnouncementAt: instantOrNull(category.resultAnnouncement),
+    },
+    "id",
+  ).map((error) => ({
     field: categoryFieldKey(index, CABANG_KEY_OF_TIMELINE_FIELD[error.field] ?? error.field),
     code: "out_of_order" as const,
     message: error.message,

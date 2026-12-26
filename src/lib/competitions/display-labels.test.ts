@@ -71,21 +71,21 @@ describe("COMPETITION_STATUS_LABELS", () => {
   });
 
   it("resolves each stored value to its own label", () => {
-    expect(getCompetitionStatusLabel("draft")).toBe("Draf");
-    expect(getCompetitionStatusLabel("published")).toBe("Terbit");
-    expect(getCompetitionStatusLabel("archived")).toBe("Diarsipkan");
+    expect(getCompetitionStatusLabel("draft", "id")).toBe("Draf");
+    expect(getCompetitionStatusLabel("published", "id")).toBe("Terbit");
+    expect(getCompetitionStatusLabel("archived", "id")).toBe("Diarsipkan");
   });
 
   it("renders nothing for a null or absent status rather than the word 'null'", () => {
-    expect(getCompetitionStatusLabel(null)).toBe("");
-    expect(getCompetitionStatusLabel(undefined)).toBe("");
-    expect(getCompetitionStatusLabel("")).toBe("");
+    expect(getCompetitionStatusLabel(null, "id")).toBe("");
+    expect(getCompetitionStatusLabel(undefined, "id")).toBe("");
+    expect(getCompetitionStatusLabel("", "id")).toBe("");
   });
 
   it("formats an unrecognized value without exposing the raw token", () => {
     // A value from a newer enum this build does not know about must still read as words rather
     // than as `pending_review`.
-    expect(getCompetitionStatusLabel("pending_review")).toBe("Pending review");
+    expect(getCompetitionStatusLabel("pending_review", "id")).toBe("Pending review");
   });
 
   it("leaves no label empty, so nothing renders as a blank cell", () => {

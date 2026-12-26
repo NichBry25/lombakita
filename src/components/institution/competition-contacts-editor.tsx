@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Feedback, IconButton, InfoHint } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   ContactRowsEditor,
   EMPTY_CONTACT_ROW,
@@ -16,13 +18,12 @@ import type { RepostFieldErrors } from "@/components/reposts/repost-field-contro
 import {
   formatContactPhone,
   MAX_COMPETITION_CONTACTS,
-  MAX_CONTACT_NAME_LENGTH,
-  MAX_CONTACT_ROLE_LENGTH,
   type CompetitionContactView,
 } from "@/lib/competitions/competition-contacts";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 type ContactsLoad = {
@@ -31,39 +32,13 @@ type ContactsLoad = {
   suggestion: { mobileNumber: string | null } | null;
 };
 
-const DRAFT_NOTICE =
-  "Dengan menerbitkan, Anda menyatakan setiap orang di daftar ini setuju kontaknya tampil untuk umum dan dapat muncul di mesin pencari.";
-const LIVE_NOTICE =
-  "Dengan menyimpan, Anda menyatakan setiap orang di daftar ini setuju kontaknya tampil untuk umum dan dapat muncul di mesin pencari.";
-const SAVE_FALLBACK = "Kontak gagal disimpan. Coba lagi.";
-export const COMPETITION_CONTACTS_HINT = `Orang yang bisa dihubungi peserta, sebanyak-banyaknya ${MAX_COMPETITION_CONTACTS}. Nomor tampil di halaman lomba dan membuka WhatsApp.`;
+type ContactsWords = (typeof COMPETITION_SECTION_WORDS)[AppLanguage]["contacts"];
 
-const CONTACTS_REQUIRED_MESSAGE = "Tambahkan minimal satu kontak panitia.";
-const TOO_MANY_CONTACTS_MESSAGE = `Maksimal ${MAX_COMPETITION_CONTACTS} kontak panitia.`;
-const NAME_REQUIRED_MESSAGE = "Nama kontak wajib diisi.";
-const NAME_TOO_LONG_MESSAGE = `Nama kontak terlalu panjang. Maksimal ${MAX_CONTACT_NAME_LENGTH} karakter.`;
-const ROLE_REQUIRED_MESSAGE = "Peran kontak wajib diisi.";
-const ROLE_TOO_LONG_MESSAGE = `Peran kontak terlalu panjang. Maksimal ${MAX_CONTACT_ROLE_LENGTH} karakter.`;
-const PHONE_INVALID_MESSAGE =
-  "Nomor belum valid. Tulis nomor dengan awalan 0, 62, atau kode negara dengan tanda +, misalnya 0812 3456 7890.";
-const PHONE_REMOVED_MESSAGE =
-  "Nomor ini sudah dihapus atas permintaan pemiliknya dan tidak dapat ditampilkan lagi.";
-
-const SAVE_COPY: Partial<Record<string, string>> = {
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  competition_not_found: "Lomba tidak ditemukan.",
-  competition_invalid_payload:
-    "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  competition_contacts_required: CONTACTS_REQUIRED_MESSAGE,
-};
-
-const HOSTED_CONTACT_LABELS = {
-  name: () => "Nama",
-  phone: () => "WhatsApp atau telepon",
-  role: () => "Peran",
-};
+const hostedContactLabelsOf = (words: ContactsWords) => ({
+  name: () => words.nameLabel,
+  phone: () => words.phoneLabel,
+  role: () => words.roleLabel,
+});
 
 const toRowValues = (contacts: CompetitionContactView[]): ContactRowValues[] =>
   contacts.map((contact) => ({
@@ -92,18 +67,20 @@ const fieldMessageOf = (
   field: string,
   reason: string | null,
   sentRows: ContactRowValues[],
+  language: AppLanguage,
 ): string | null => {
+  const words = wordsIn(COMPETITION_SECTION_WORDS, language).contacts;
   const [, positionText, key] = field.split(".");
   const row = sentRows[Number(positionText)];
   if (!row) return null;
   if (key === "phone") {
-    return reason === "contact_number_removed" ? PHONE_REMOVED_MESSAGE : PHONE_INVALID_MESSAGE;
+    return reason === "contact_number_removed" ? words.phoneRemoved : words.phoneInvalid;
   }
   if (key === "name") {
-    return trimmedLengthOf(row.name) === 0 ? NAME_REQUIRED_MESSAGE : NAME_TOO_LONG_MESSAGE;
+    return trimmedLengthOf(row.name) === 0 ? words.nameRequired : words.nameTooLong;
   }
   if (key === "roleLabel") {
-    return trimmedLengthOf(row.roleLabel) === 0 ? ROLE_REQUIRED_MESSAGE : ROLE_TOO_LONG_MESSAGE;
+    return trimmedLengthOf(row.roleLabel) === 0 ? words.roleRequired : words.roleTooLong;
   }
   return null;
 };
@@ -113,7 +90,9 @@ type SaveRefusal = { message: string; fieldErrors: RepostFieldErrors };
 const readRefusal = async (
   response: Response,
   sentRows: ContactRowValues[],
+  language: AppLanguage,
 ): Promise<SaveRefusal> => {
+  const words = wordsIn(COMPETITION_SECTION_WORDS, language).contacts;
   let code: string | null = null;
   let field: string | null = null;
   let reason: string | null = null;
@@ -129,13 +108,13 @@ const readRefusal = async (
   if (code === "competition_contacts_invalid" && field !== null) {
     const isListRefusal = field === `contacts.${MAX_COMPETITION_CONTACTS}`;
     const message = isListRefusal
-      ? TOO_MANY_CONTACTS_MESSAGE
-      : fieldMessageOf(field, reason, sentRows);
+      ? words.tooMany
+      : fieldMessageOf(field, reason, sentRows, language);
     if (message !== null) {
       return { message, fieldErrors: { [isListRefusal ? "contacts" : field]: message } };
     }
   }
-  const message = errorMessageFor(code, SAVE_COPY, SAVE_FALLBACK);
+  const message = errorMessageFor(code, words.saveRefusals, words.saveFallback);
   const isListRefusal = code === "competition_contacts_required";
   return { message, fieldErrors: isListRefusal ? { contacts: message } : {} };
 };
@@ -147,6 +126,9 @@ export const CompetitionContactsEditor = ({
   competitionId: string;
   expectedUserId: string;
 }) => {
+  const language = useLanguage();
+  const sectionWords = useWords(COMPETITION_SECTION_WORDS);
+  const words = sectionWords.contacts;
   const [rows, setRows] = useState<ContactRowValues[]>([]);
   // Read when a save answers, because the save function holds only the rows it sent.
   const rowsOnScreenRef = useRef(rows);
@@ -220,7 +202,7 @@ export const CompetitionContactsEditor = ({
         body: JSON.stringify({ contacts: sentRows }),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, sentRows);
+        const refusal = await readRefusal(response, sentRows, language);
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
       }
@@ -231,36 +213,36 @@ export const CompetitionContactsEditor = ({
       await applySavedContacts(sentRows, storedContacts);
       return { ok: true };
     } catch {
-      return { ok: false, errorMessage: NETWORK_ERROR_MESSAGE };
+      return { ok: false, errorMessage: words.networkFailed };
     }
   };
 
-  useCompetitionEditorPart("contact", isDirty, saveContacts, "Kontak panitia");
+  useCompetitionEditorPart("contact", isDirty, saveContacts, words.partLabel);
 
   return (
     <section className="content-section stack-md" aria-labelledby="competition-contacts-heading">
       <div className="section-heading">
         <span className="form-label-row">
           <h2 id="competition-contacts-heading" className="section-title">
-            Kontak panitia
+            {words.heading}
           </h2>
-          <InfoHint text={COMPETITION_CONTACTS_HINT} />
+          <InfoHint text={words.hint} />
         </span>
         {hasLoaded && !isLoading && rows.length < MAX_COMPETITION_CONTACTS ? (
           <IconButton
             type="button"
             variant="outline"
             icon="plus"
-            label="Tambah kontak"
+            label={words.addName}
             onClick={() => setRows([...rows, EMPTY_CONTACT_ROW])}
           />
         ) : null}
       </div>
 
       {isLoading ? (
-        <p className="muted-copy">Memuat…</p>
+        <p className="muted-copy">{sectionWords.loading}</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("contact")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("contact", language)}</Feedback>
       ) : (
         <div className="stack-md">
           <ContactRowsEditor
@@ -269,10 +251,10 @@ export const CompetitionContactsEditor = ({
             onChange={setRows}
             idPrefix="competition-contact"
             phoneAndRoleRequired
-            labels={HOSTED_CONTACT_LABELS}
+            labels={hostedContactLabelsOf(words)}
           />
           {/* The consent stays in view, last in the section, so nothing above it moves when it shows. */}
-          <p className="form-help">{isDraft ? DRAFT_NOTICE : LIVE_NOTICE}</p>
+          <p className="form-help">{isDraft ? words.draftNotice : words.liveNotice}</p>
         </div>
       )}
     </section>

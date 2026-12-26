@@ -1,45 +1,19 @@
 import type { ReactNode } from "react";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { AUDIT_LOG_WORDS } from "@/lib/language/words/audit-log-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { ParticipantRemovalNames } from "@/server/institution-workspace/audit-log-query";
-import { REVIEW_STATUS_LABELS } from "@/app/institution/[institutionSlug]/(workspace)/competitions/[competitionSlug]/participants/review-status-labels";
 
 type AuditMetadata = Record<string, unknown>;
 
-const EVENT_NAMES: Record<string, string> = {
-  "member.role_changed": "Peran anggota diubah",
-  "member.removed": "Anggota dihapus",
-  "participant.removed": "Peserta dihapus",
-  "participant.removal_undone": "Penghapusan peserta dibatalkan",
-  result_published: "Hasil dipublikasikan",
-  result_unpublished: "Publikasi hasil dibatalkan",
-  review_status_changed: "Catatan diperbarui",
-  "submission.file_accessed": "Berkas karya dibuka",
-  "payment_proof.file_accessed": "Bukti pembayaran dibuka",
-  "document_request.created": "Permintaan dokumen dibuat",
-  "document_request.reviewed": "Permintaan dokumen ditinjau",
-  "document_request.deadline_extended": "Tenggat permintaan diperpanjang",
-  "document_request.cancelled": "Permintaan dokumen dibatalkan",
-  "document_request.file_accessed": "Berkas permintaan dokumen dibuka",
-  "repost.created": "Repost dibuat",
-  "repost.updated": "Repost diubah",
-  "repost.published": "Repost ditayangkan",
-  "repost.taken_down": "Repost diturunkan",
-  "repost.draft_deleted": "Draf repost dihapus",
-  "repost.image_attached": "Gambar repost ditambahkan",
-  "repost.image_removed": "Gambar repost dihapus",
-  "repost.images_reordered": "Urutan gambar repost diubah",
-};
-
-const DOCUMENT_REVIEW_VERDICT_LABELS: Record<string, string> = {
-  accept: "Diterima",
-  reject: "Ditolak",
-};
-
 // An action with no name yet keeps its English reading, so a new event is never hidden.
-export const auditEventName = (action: string): string =>
-  EVENT_NAMES[action] ?? formatDisplayToken(action);
+export const auditEventName = (action: string, language: AppLanguage): string => {
+  const names: Partial<Record<string, string>> = wordsIn(AUDIT_LOG_WORDS, language).eventNames;
+  return names[action] ?? formatDisplayToken(action);
+};
 
 const asMetadata = (value: unknown): AuditMetadata => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
@@ -57,66 +31,79 @@ const numberField = (metadata: AuditMetadata, key: string): number | null => {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 };
 
-const roleChangeSummary = (metadata: AuditMetadata): string | null => {
+const roleChangeSummary = (metadata: AuditMetadata, language: AppLanguage): string | null => {
   const from = textField(metadata, "from");
   const to = textField(metadata, "to");
   if (!from || !to) return null;
-  return `${getInstitutionRoleLabel(from, "id")} menjadi ${getInstitutionRoleLabel(to, "id")}`;
+  const fromRoleName = getInstitutionRoleLabel(from, language);
+  const toRoleName = getInstitutionRoleLabel(to, language);
+  return wordsIn(AUDIT_LOG_WORDS, language).roleChange(fromRoleName, toRoleName);
 };
 
-const removedMemberSummary = (metadata: AuditMetadata): string | null => {
+const removedMemberSummary = (metadata: AuditMetadata, language: AppLanguage): string | null => {
   const removedRole = textField(metadata, "removedRole");
   if (!removedRole) return null;
-  return `Peran saat dihapus: ${getInstitutionRoleLabel(removedRole, "id")}`;
+  const roleName = getInstitutionRoleLabel(removedRole, language);
+  return wordsIn(AUDIT_LOG_WORDS, language).removedRole(roleName);
 };
 
-const publishedResultSummary = (metadata: AuditMetadata): string | null => {
+const publishedResultSummary = (metadata: AuditMetadata, language: AppLanguage): string | null => {
   const resultLabel = textField(metadata, "resultLabel");
   if (!resultLabel) return null;
-  return `Hasil: ${resultLabel}`;
+  return wordsIn(AUDIT_LOG_WORDS, language).publishedResult(resultLabel);
 };
 
 // A review that saved only its notes stores no new status, and the notes themselves are not stored.
-const reviewStatusSummary = (metadata: AuditMetadata): string => {
+const reviewStatusSummary = (metadata: AuditMetadata, language: AppLanguage): string => {
+  const words = wordsIn(AUDIT_LOG_WORDS, language);
   const newStatus = textField(metadata, "newStatus");
-  if (!newStatus) return "Catatan diperbarui";
-  const label = REVIEW_STATUS_LABELS[newStatus as keyof typeof REVIEW_STATUS_LABELS];
-  return `Status baru: ${label ?? formatDisplayToken(newStatus)}`;
+  if (!newStatus) return words.notesUpdated;
+  const statusNames: Partial<Record<string, string>> = words.reviewStatuses;
+  return words.newReviewStatus(statusNames[newStatus] ?? formatDisplayToken(newStatus));
 };
 
-const submissionFileSummary = (metadata: AuditMetadata): string | null => {
+const submissionFileSummary = (metadata: AuditMetadata, language: AppLanguage): string | null => {
   const fileName = textField(metadata, "fileName");
   const version = numberField(metadata, "version");
   if (!fileName || version === null) return null;
-  return `${fileName}, versi ${version}`;
+  return wordsIn(AUDIT_LOG_WORDS, language).fileVersion(fileName, version);
 };
 
-// `attempt` counts from zero, so the first submission reads "Percobaan 1".
-const paymentProofSummary = (metadata: AuditMetadata): string | null => {
+// `attempt` counts from zero, so the first submission reads as attempt 1.
+const paymentProofSummary = (metadata: AuditMetadata, language: AppLanguage): string | null => {
   const attempt = numberField(metadata, "attempt");
   if (attempt === null) return null;
-  return `Percobaan ${attempt + 1}`;
+  return wordsIn(AUDIT_LOG_WORDS, language).proofAttempt(attempt + 1);
 };
 
-const documentReviewSummary = (metadata: AuditMetadata): string | null => {
+const documentReviewSummary = (metadata: AuditMetadata, language: AppLanguage): string | null => {
   const verdict = textField(metadata, "verdict");
   if (!verdict) return null;
-  return DOCUMENT_REVIEW_VERDICT_LABELS[verdict] ?? null;
+  const verdictNames: Partial<Record<string, string>> = wordsIn(
+    AUDIT_LOG_WORDS,
+    language,
+  ).documentVerdicts;
+  return verdictNames[verdict] ?? null;
 };
 
-const extendedDeadlineSummary = (metadata: AuditMetadata): ReactNode => {
+const extendedDeadlineSummary = (metadata: AuditMetadata, language: AppLanguage): ReactNode => {
   const dueAt = textField(metadata, "dueAt");
   if (!dueAt || Number.isNaN(new Date(dueAt).getTime())) return null;
   return (
     <>
-      Tenggat baru <LocalDate value={dueAt} format="shortDateTime" />
+      {wordsIn(AUDIT_LOG_WORDS, language).newDeadlineLead}
+      <LocalDate value={dueAt} format="shortDateTime" />
     </>
   );
 };
 
-const removedParticipantSummary = (removal: ParticipantRemovalNames | null): string | null => {
+const removedParticipantSummary = (
+  removal: ParticipantRemovalNames | null,
+  language: AppLanguage,
+): string | null => {
   if (removal === null) return null;
-  return `${removal.removedNames.join(", ")} dari ${removal.competitionTitle}`;
+  const participantNames = removal.removedNames.join(", ");
+  return wordsIn(AUDIT_LOG_WORDS, language).removedFrom(participantNames, removal.competitionTitle);
 };
 
 // One short line built from the fields the event carries. Free text such as a rejection note is
@@ -125,31 +112,32 @@ const removedParticipantSummary = (removal: ParticipantRemovalNames | null): str
 export const auditEventSummary = (
   action: string,
   rawMetadata: unknown,
-  participantRemoval: ParticipantRemovalNames | null = null,
+  participantRemoval: ParticipantRemovalNames | null,
+  language: AppLanguage,
 ): ReactNode => {
   const metadata = asMetadata(rawMetadata);
   switch (action) {
     case "participant.removed":
     case "participant.removal_undone":
-      return removedParticipantSummary(participantRemoval);
+      return removedParticipantSummary(participantRemoval, language);
     case "member.role_changed":
-      return roleChangeSummary(metadata);
+      return roleChangeSummary(metadata, language);
     case "member.removed":
-      return removedMemberSummary(metadata);
+      return removedMemberSummary(metadata, language);
     case "result_published":
-      return publishedResultSummary(metadata);
+      return publishedResultSummary(metadata, language);
     case "review_status_changed":
-      return reviewStatusSummary(metadata);
+      return reviewStatusSummary(metadata, language);
     case "submission.file_accessed":
-      return submissionFileSummary(metadata);
+      return submissionFileSummary(metadata, language);
     case "payment_proof.file_accessed":
-      return paymentProofSummary(metadata);
+      return paymentProofSummary(metadata, language);
     case "document_request.created":
       return textField(metadata, "title");
     case "document_request.reviewed":
-      return documentReviewSummary(metadata);
+      return documentReviewSummary(metadata, language);
     case "document_request.deadline_extended":
-      return extendedDeadlineSummary(metadata);
+      return extendedDeadlineSummary(metadata, language);
     default:
       return null;
   }

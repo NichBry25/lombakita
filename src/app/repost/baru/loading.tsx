@@ -1,5 +1,6 @@
 import { FormPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function Loading() {
-  return <FormPageSkeleton label="Memuat formulir repost" fields={8} />;
+  return <FormPageSkeleton label={loadingNamePairOf("repostForm")} fields={8} />;
 }

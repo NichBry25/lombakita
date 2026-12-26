@@ -396,4 +396,24 @@ describe("oauth-finalize authorize — sign-in error signal", () => {
     );
     expect(reportUnexpectedErrorMock).toHaveBeenCalledWith("oauth finalize", error);
   });
+
+  it("hands the language of the request to the finish", async () => {
+    const authorize = await loadOAuthFinalizeAuthorize();
+    // Imported after the providers, so that it is the instance auth.config holds.
+    const { readRequestLanguage } = await import("@/server/language/request-language");
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    authorizeOAuthFinalizeMock.mockResolvedValue({
+      id: "user_1",
+      email: "user@example.com",
+      role: "candidate",
+    });
+
+    await authorize({ carrier: "c", role: "candidate" });
+
+    expect(authorizeOAuthFinalizeMock).toHaveBeenCalledWith(
+      { carrier: "c", role: "candidate" },
+      undefined,
+      "en",
+    );
+  });
 });
