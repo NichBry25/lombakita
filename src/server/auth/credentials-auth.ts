@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, isNull, ne } from "drizzle-orm";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import {
   generateUsername,
@@ -325,6 +326,7 @@ const usernameFailureError = (error: unknown, email: string): CredentialsAuthErr
 export const registerUserWithCredentials = async (
   payload: unknown,
   db: Database = getDb(),
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): Promise<{
   email: string;
   verificationRequired: boolean;
@@ -377,6 +379,7 @@ export const registerUserWithCredentials = async (
           email: input.email,
           name: input.name,
           username,
+          language,
           ...roleColumns,
         })
         .returning({ id: users.id });

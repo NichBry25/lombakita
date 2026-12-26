@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { Icon, Spinner } from "@/components/ui";
 import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/language/english-address";
 import { languageCookieTextOf, languageNamedInCookies } from "@/lib/language/language-cookie";
 import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
+import { sessionFetch } from "@/lib/session/session-fetch";
 import { useLanguage } from "./language-context";
 import { useWords } from "./use-words";
 
@@ -18,6 +20,17 @@ const OPTION_LETTERS: Record<AppLanguage, string> = { id: "ID", en: "EN" };
 
 function saveLanguageCookie(language: AppLanguage) {
   document.cookie = languageCookieTextOf(language);
+}
+
+// keepalive lets the request outlive a page that is loaded again at once. Nothing waits for the
+// answer: after a refusal or a lost connection the account keeps its older language.
+function saveChoiceOnAccount(userId: string, language: AppLanguage) {
+  void sessionFetch(userId, "/api/v1/users/me/language", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ language }),
+    keepalive: true,
+  }).catch(() => {});
 }
 
 // The address of the current page in the given language, or null when the page has one address.
@@ -65,6 +78,7 @@ function useReloadOrEndTheWaitOnRestore(
 
 export function LanguageSwitch() {
   const router = useRouter();
+  const { data: session, status: sessionStatus } = useSession();
   const pageLanguage = useLanguage();
   const words = useWords(LANGUAGE_SWITCH_WORDS);
   const [isRebuildingPage, startRebuildingPage] = useTransition();
@@ -84,6 +98,7 @@ export function LanguageSwitch() {
   function chooseLanguage(choice: AppLanguage) {
     if (choice === shownLanguage) return;
     saveLanguageCookie(choice);
+    if (sessionStatus === "authenticated") saveChoiceOnAccount(session.user.id, choice);
     const otherAddress = currentPageAddressIn(choice);
     // A public page is loaded as a whole document at its other address.
     if (otherAddress !== null) {

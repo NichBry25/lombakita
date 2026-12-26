@@ -25,6 +25,7 @@ import { consumeMfaElevationGrant } from "@/server/auth/mfa/mfa-elevation";
 import { hasVerifiedMfaFactorSql } from "@/server/auth/mfa/mfa-factor-sql";
 import { resolveMfaStatus } from "@/server/auth/mfa/mfa-status";
 import { isSessionRevoked } from "@/server/auth/session-revocation";
+import { giveBrowserSavedLanguageOf } from "@/server/auth/sign-in-language";
 import {
   clearFailedAttempts,
   isFailedAttemptLimited,
@@ -33,6 +34,7 @@ import {
 import { getDb } from "@/server/db/client";
 import { accounts, sessions, users, verificationTokens } from "@/server/db/schema";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { reportUnexpectedError } from "@/server/observability/report-unexpected-error";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -368,19 +370,22 @@ export const authOptions: NextAuthOptions = {
         dateOfBirth: { label: "Date of birth", type: "text" },
       },
       async authorize(credentials) {
-        const finalized = await authorizeOAuthFinalize(credentials).catch((error: unknown) => {
-          // Surface a distinct, non-leaking signal for the client; the message propagates via
-          // next-auth's credentials error path (same mechanism as the email-password provider).
-          // account_conflict has four different causes, so it answers the generic signal: an
-          // "account exists" sentence would be wrong for three of them.
-          if (error instanceof OAuthFinalizeError && error.code !== "account_conflict") {
-            throw new Error(error.code);
-          }
-          if (!(error instanceof OAuthFinalizeError)) {
-            reportUnexpectedError("oauth finalize", error);
-          }
-          throw new Error("OAUTH_FINALIZE_FAILED");
-        });
+        const language = await readRequestLanguage();
+        const finalized = await authorizeOAuthFinalize(credentials, undefined, language).catch(
+          (error: unknown) => {
+            // Surface a distinct, non-leaking signal for the client; the message propagates via
+            // next-auth's credentials error path (same mechanism as the email-password provider).
+            // account_conflict has four different causes, so it answers the generic signal: an
+            // "account exists" sentence would be wrong for three of them.
+            if (error instanceof OAuthFinalizeError && error.code !== "account_conflict") {
+              throw new Error(error.code);
+            }
+            if (!(error instanceof OAuthFinalizeError)) {
+              reportUnexpectedError("oauth finalize", error);
+            }
+            throw new Error("OAUTH_FINALIZE_FAILED");
+          },
+        );
 
         return {
           id: finalized.id,
@@ -635,11 +640,12 @@ export const authOptions: NextAuthOptions = {
   },
 
   events: {
-    signIn({ user }) {
+    async signIn({ user }) {
       logger.info("Auth sign-in completed", {
         userId: user.id,
         role: typeof user.role === "string" && isAppRole(user.role) ? user.role : "invalid",
       });
+      await giveBrowserSavedLanguageOf(user.id);
     },
     signOut({ session }) {
       logger.info("Auth sign-out completed", {
