@@ -183,7 +183,8 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
   describe.each(REFUSED_HOSTS)("for a host who $host", ({ build }) => {
     it("opens a rival's detail page with the notice and calls none of its five reads", async () => {
       await inScene(build, async (scene) => {
-        const html = await renderDetail(scene);
+        // A page that calls a refused read rejects, so the calls are counted whatever the render did.
+        const html = await renderDetail(scene).catch(() => "");
 
         for (const service of DETAIL_SERVICES) expect(service).not.toHaveBeenCalled();
         expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);
@@ -200,7 +201,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
 
     it("shows the list with the notice, without the document reads, the batch form, the exports or publish-all", async () => {
       await inScene(build, async (scene) => {
-        const html = await renderList(scene);
+        const html = await renderList(scene).catch(() => "");
 
         for (const service of LIST_DOCUMENT_SERVICES) expect(service).not.toHaveBeenCalled();
         expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);

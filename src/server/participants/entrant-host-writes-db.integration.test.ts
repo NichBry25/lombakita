@@ -196,8 +196,8 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry writes about a r
         const answer = await attempt(scene);
 
         const after = await readStoredState(scene);
-        expect(after, POST_STATE).toEqual(before);
         await expect(refusalOf(answer)).resolves.toEqual(REFUSED);
+        expect(after, POST_STATE).toEqual(before);
       });
     });
 
@@ -213,8 +213,8 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry writes about a r
         );
 
         const after = await readStoredState(scene);
-        expect(after, POST_STATE).toEqual(before);
         await expect(refusalOf(answer)).resolves.toEqual(REFUSED);
+        expect(after, POST_STATE).toEqual(before);
       });
     });
 
