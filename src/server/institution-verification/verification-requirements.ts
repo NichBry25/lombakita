@@ -139,6 +139,22 @@ export const PERSONAL_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "email.com",
   "windowslive.com",
   "telkom.net",
+  "zohomail.eu",
+  "zohomail.in",
+  "zoho.in",
+  "ya.ru",
+  "yandex.ua",
+  "yandex.com.tr",
+  "internet.ru",
+  "tutamail.com",
+  "keemail.me",
+  "fastmail.us",
+  "duck.com",
+  "mozmail.com",
+  "posteo.de",
+  "mailbox.org",
+  "hanmail.net",
+  "sina.com",
 ]);
 
 const PERSONAL_PROVIDER_BRAND_LABELS: ReadonlySet<string> = new Set([
