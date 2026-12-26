@@ -1240,13 +1240,15 @@ const main = async () => {
       })
     : { status: 0, body: "skipped: no team id" };
   const teamInviteId = teamInvite.body?.invitation?.id ?? teamInvite.body?.id ?? null;
-  const teamInviteEmail = teamInvite.body?.invitation?.invitedEmail ?? "(absent)";
+  const teamInvitee = teamInvite.body?.invitation?.invitee ?? "(absent)";
   record(
     "TEAM-02",
-    "Team invite by USERNAME resolves to the right account's email",
-    `${USERS.candC.email}`,
-    `${teamInvite.status} ${teamInviteEmail}`,
-    teamInvite.status === 201 && teamInviteEmail === USERS.candC.email,
+    "Team invite by USERNAME answers with what was typed and no address",
+    `${USERS.candC.username}`,
+    `${teamInvite.status} ${teamInvitee}`,
+    teamInvite.status === 201 &&
+      teamInvitee === USERS.candC.username &&
+      !bodyHasValue(teamInvite.body, USERS.candC.email),
   );
 
   // The response carries no status field, so the targeted-vs-pending_claim branch is asserted where

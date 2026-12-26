@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   PAYMENT_LEDGER_STATUS_LABELS,
-  PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_TONES,
   derivePaymentDisplayStatus,
   formatCurrencyCode,
   formatRupiah,
+  paymentStatusLabelsOf,
   type PaymentDisplayStatus,
 } from "@/lib/finance/payment-display";
 
@@ -66,9 +66,23 @@ describe("derivePaymentDisplayStatus", () => {
     ];
 
     for (const status of all) {
-      expect(PAYMENT_STATUS_LABELS[status], `${status} has no label`).toBeTruthy();
+      expect(paymentStatusLabelsOf("id")[status], `${status} has no label`).toBeTruthy();
       expect(PAYMENT_STATUS_TONES[status], `${status} has no tone`).toBeTruthy();
     }
+  });
+});
+
+describe("the status names in English", () => {
+  it("names every display status", () => {
+    expect(paymentStatusLabelsOf("en")).toEqual({
+      awaiting_transfer: "Waiting for payment",
+      awaiting_review: "Waiting for verification",
+      rejected_resubmittable: "New proof needed",
+      rejected_final: "Rejected",
+      paid: "Paid",
+      expired: "Expired",
+      refunded: "Refunded",
+    });
   });
 });
 
@@ -96,7 +110,7 @@ describe("formatRupiah", () => {
 
 // MANUAL-D50: the finance console names the LEDGER's state, and names it in Indonesian.
 //
-// This is a second map rather than a reuse of PAYMENT_STATUS_LABELS, because the two answer
+// This is a second map rather than a reuse of paymentStatusLabelsOf, because the two answer
 // different questions: that one answers "what do I have to do next", which is a payer's question,
 // and reads `pending` as "Menunggu pembayaran". A finance_ops reader looking at the same row is
 // asking what the money did.
@@ -114,8 +128,8 @@ describe("PAYMENT_LEDGER_STATUS_LABELS", () => {
   it("agrees with the payer-facing map wherever the two names mean the same thing", () => {
     // `expired` and `refunded` are the same fact to either reader. If these ever diverge, one of the
     // two surfaces is telling its reader something the other denies.
-    expect(PAYMENT_LEDGER_STATUS_LABELS.expired).toBe(PAYMENT_STATUS_LABELS.expired);
-    expect(PAYMENT_LEDGER_STATUS_LABELS.refunded).toBe(PAYMENT_STATUS_LABELS.refunded);
+    expect(PAYMENT_LEDGER_STATUS_LABELS.expired).toBe(paymentStatusLabelsOf("id").expired);
+    expect(PAYMENT_LEDGER_STATUS_LABELS.refunded).toBe(paymentStatusLabelsOf("id").refunded);
   });
 
   it("leaves no label empty, so nothing renders as a blank cell", () => {

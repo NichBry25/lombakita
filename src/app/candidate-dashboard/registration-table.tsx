@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   SegmentedCountFilter,
   TablePaging,
@@ -17,15 +19,12 @@ import {
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
 import { countdownLabelOf, daysFromToday, isNearDeadline } from "./dashboard-dates";
 
 export type NextDateKind = "registration_closes" | "event_starts" | "event_ends";
-
-const NEXT_DATE_NAMES: Record<NextDateKind, string> = {
-  registration_closes: "Pendaftaran ditutup",
-  event_starts: "Acara dimulai",
-  event_ends: "Acara berakhir",
-};
 
 export type DashboardRegistrationRow = {
   id: string;
@@ -33,7 +32,7 @@ export type DashboardRegistrationRow = {
   competitionTitle: string;
   // The cabang of the registration, or the team name of a team registration.
   subtitle: string | null;
-  // Kapten or Anggota on a team registration.
+  // The role on a team registration, captain or member, as the words the cell shows.
   teamRole: string | null;
   cancelled: boolean;
   // The next date of the registration that has not passed, as an ISO string.
@@ -54,11 +53,7 @@ export type DashboardRegistrationRow = {
 type KindFilter = "all" | "individual" | "team";
 type SortDirection = "ascending" | "descending";
 
-const KIND_FILTERS: { id: KindFilter; label: string }[] = [
-  { id: "all", label: "Semua" },
-  { id: "individual", label: "Individu" },
-  { id: "team", label: "Tim" },
-];
+const KIND_FILTERS: { id: KindFilter }[] = [{ id: "all" }, { id: "individual" }, { id: "team" }];
 
 const matchesKind = (row: DashboardRegistrationRow, filter: KindFilter): boolean =>
   filter === "all" || row.kind === filter;
@@ -95,6 +90,8 @@ const orderedRowsOf = (
 };
 
 function CompetitionCell({ row }: { row: DashboardRegistrationRow }) {
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).table;
+
   return (
     <span className="registration-table-competition">
       <InstitutionLogoTile logoUrl={row.logoUrl} />
@@ -103,7 +100,7 @@ function CompetitionCell({ row }: { row: DashboardRegistrationRow }) {
         {row.subtitle ? <span className="record-meta">{row.subtitle}</span> : null}
         {row.cancelled ? (
           <span className="status-badge" data-status="closed">
-            Dibatalkan
+            {words.canceledBadge}
           </span>
         ) : null}
       </span>
@@ -112,20 +109,24 @@ function CompetitionCell({ row }: { row: DashboardRegistrationRow }) {
 }
 
 function KindCell({ row }: { row: DashboardRegistrationRow }) {
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).table;
+
   return (
     <span className="registration-table-stack">
-      <span>{row.kind === "team" ? "Tim" : "Individu"}</span>
+      <span>{words.kindNames[row.kind]}</span>
       {row.teamRole ? <span className="record-meta">{row.teamRole}</span> : null}
     </span>
   );
 }
 
 function DateCell({ row, now }: { row: DashboardRegistrationRow; now: Date }) {
+  const language = useLanguage();
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS);
   if (row.nextDate === null || row.nextDateKind === null) {
-    return <span className="record-meta">Tanpa tenggat aktif</span>;
+    return <span className="record-meta">{words.days.noActiveDeadline}</span>;
   }
   const days = daysFromToday(new Date(row.nextDate), now);
-  const kindName = NEXT_DATE_NAMES[row.nextDateKind];
+  const kindName = words.table.nextDateNames[row.nextDateKind];
   // On a phone each fact is its own "label: value" line: the date under the name of its kind, the
   // countdown under Berikutnya. The labels show only there, and the kind name under the date hides.
   return (
@@ -136,12 +137,12 @@ function DateCell({ row, now }: { row: DashboardRegistrationRow; now: Date }) {
       </span>
       <span className="record-meta registration-table-kind-name">{kindName}</span>
       <span className="registration-table-fact registration-table-fact-first">
-        <span className="registration-table-fact-label">Berikutnya: </span>
+        <span className="registration-table-fact-label">{words.table.nextFactLead}</span>
         <span
           className="registration-table-countdown"
           data-near={isNearDeadline(days) || undefined}
         >
-          {countdownLabelOf(days)}
+          {countdownLabelOf(days, language)}
         </span>
       </span>
     </span>
@@ -149,12 +150,13 @@ function DateCell({ row, now }: { row: DashboardRegistrationRow; now: Date }) {
 }
 
 function ActivityCell({ row }: { row: DashboardRegistrationRow }) {
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).table;
   if (row.activity === null) return null;
   return (
     <span className="registration-table-stack">
       <span className="registration-table-activity" data-new={row.isNew || undefined}>
         {row.activity.label}
-        {row.isNew ? <span className="registration-table-new">Baru</span> : null}
+        {row.isNew ? <span className="registration-table-new">{words.newMark}</span> : null}
       </span>
       <span className="record-meta">
         <LocalDate value={row.activity.at} format="dayMonthShortNumeric" />
@@ -164,6 +166,8 @@ function ActivityCell({ row }: { row: DashboardRegistrationRow }) {
 }
 
 function SubmissionLink({ row }: { row: DashboardRegistrationRow }) {
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).table;
+
   return (
     <ButtonLink
       href={row.submissionHref}
@@ -171,12 +175,16 @@ function SubmissionLink({ row }: { row: DashboardRegistrationRow }) {
       size="sm"
       leadingIcon={<Icon name={row.submissionOpen ? "upload" : "eye"} size="sm" />}
     >
-      {row.submissionOpen ? "Kirim karya" : "Lihat karya"}
+      {row.submissionOpen ? words.sendSubmissionLink : words.viewSubmissionLink}
     </ButtonLink>
   );
 }
 
-const tableRowOf = (row: DashboardRegistrationRow, now: Date): TableRowData => ({
+const tableRowOf = (
+  row: DashboardRegistrationRow,
+  now: Date,
+  language: AppLanguage,
+): TableRowData => ({
   key: row.id,
   highlighted: row.isNew,
   cells: {
@@ -190,7 +198,7 @@ const tableRowOf = (row: DashboardRegistrationRow, now: Date): TableRowData => (
         href={row.openHref}
         icon="chevron-right"
         variant="plain"
-        label={`Buka ${row.competitionTitle}`}
+        label={wordsIn(CANDIDATE_DASHBOARD_WORDS, language).table.openName(row.competitionTitle)}
       />
     ),
   },
@@ -204,6 +212,8 @@ export function RegistrationTable({
   rows: DashboardRegistrationRow[];
   nowIso: string;
 }) {
+  const language = useLanguage();
+  const words = useWords(CANDIDATE_DASHBOARD_WORDS).table;
   const now = new Date(nowIso);
   const [filter, setFilter] = useState<KindFilter>("all");
   const [direction, setDirection] = useState<SortDirection>("ascending");
@@ -229,11 +239,11 @@ export function RegistrationTable({
   };
 
   const columns: TableColumn[] = [
-    { key: "competition", header: "Lomba", kind: "name", wide: true },
-    { key: "kind", header: "Jenis" },
+    { key: "competition", header: words.competitionColumn, kind: "name", wide: true },
+    { key: "kind", header: words.kindColumn },
     {
       key: "date",
-      header: "Berikutnya",
+      header: words.nextDateColumn,
       nowrap: true,
       sort: {
         direction,
@@ -241,9 +251,9 @@ export function RegistrationTable({
           setDirection((current) => (current === "ascending" ? "descending" : "ascending")),
       },
     },
-    { key: "activity", header: "Aktivitas terkini" },
-    { key: "submission", header: "Karya", kind: "control", hideHeader: true },
-    { key: "open", header: "Buka", kind: "control", hideHeader: true },
+    { key: "activity", header: words.activityColumn },
+    { key: "submission", header: words.submissionColumn, kind: "control", hideHeader: true },
+    { key: "open", header: words.openColumn, kind: "control", hideHeader: true },
   ];
 
   const footer = (
@@ -256,27 +266,27 @@ export function RegistrationTable({
             aria-expanded={showsCancelled}
             aria-label={
               showsCancelled
-                ? `Sembunyikan ${cancelledCount} pendaftaran yang dibatalkan`
-                : `Tampilkan ${cancelledCount} pendaftaran yang dibatalkan`
+                ? words.hideCanceledName(cancelledCount)
+                : words.showCanceledName(cancelledCount)
             }
             onClick={() => {
               setShowsCancelled((current) => !current);
               returnToFirstPage();
             }}
           >
-            <span>{`Dibatalkan (${cancelledCount})`}</span>
+            <span>{words.canceledToggle(cancelledCount)}</span>
             <Icon name="chevron-down" size="sm" className="ui-table-chevron" />
           </button>
         ) : null}
       </div>
-      <TablePaging label="Halaman pendaftaran" {...pagingProps} />
+      <TablePaging label={words.pagingName} {...pagingProps} />
       <ButtonLink
         href="/candidate-dashboard/results"
         variant="link"
         size="sm"
-        aria-label="Lihat riwayat lomba"
+        aria-label={words.historyLinkName}
       >
-        Riwayat
+        {words.historyLink}
         <Icon name="chevron-right" size="sm" />
       </ButtonLink>
     </div>
@@ -286,14 +296,14 @@ export function RegistrationTable({
     <section className="content-section registration-table" aria-labelledby="registrations-heading">
       <div className="section-heading registration-table-heading">
         <div className="registration-table-title-row">
-          <h2 id="registrations-heading">Pendaftaran Anda</h2>
+          <h2 id="registrations-heading">{words.heading}</h2>
           {newCount > 0 ? (
-            <span className="registration-table-news">{`${newCount} pembaruan`}</span>
+            <span className="registration-table-news">{words.updateCount(newCount)}</span>
           ) : null}
         </div>
         <SegmentedCountFilter
-          label="Jenis pendaftaran"
-          options={KIND_FILTERS}
+          label={words.kindFilterName}
+          options={KIND_FILTERS.map(({ id }) => ({ id, label: words.kindNames[id] }))}
           counts={counts}
           selected={filter}
           onChange={changeFilter}
@@ -303,20 +313,20 @@ export function RegistrationTable({
         <EmptyState
           kind="nothing-yet"
           size="compact"
-          title="Belum ada pendaftaran"
-          description="Lomba yang Anda ikuti, sendiri atau bersama tim, akan muncul di sini."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       ) : pageRows.length === 0 ? (
         // Every registration of this filter is cancelled and hidden: the bar still offers them.
         <div className="ui-table-frame registration-table-empty">
-          <p className="registration-table-none">Tidak ada pendaftaran aktif.</p>
+          <p className="registration-table-none">{words.noActiveRegistration}</p>
           <div className="ui-table-footer">{footer}</div>
         </div>
       ) : (
         <Table
-          label="Pendaftaran Anda"
+          label={words.heading}
           columns={columns}
-          rows={pageRows.map((row) => tableRowOf(row, now))}
+          rows={pageRows.map((row) => tableRowOf(row, now, language))}
           stacked
           footer={footer}
         />

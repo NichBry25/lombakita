@@ -34,7 +34,15 @@ const NEW_FILE = new File(["%PDF-1.4"], "cv-baru.pdf", { type: "application/pdf"
 const renderSection = (resume: OwnerResume | null) => {
   const { container } = render(
     <UIPrimitivesProvider>
-      <ResumeSection expectedUserId="user-1" resume={resume} onImported={vi.fn()} />
+      <ResumeSection
+        expectedUserId="user-1"
+        resume={resume}
+        onImported={vi.fn()}
+        hasOpenInput={() => false}
+        onImportStarted={vi.fn()}
+        onImportFailed={vi.fn()}
+        isCvImportPending={false}
+      />
     </UIPrimitivesProvider>,
   );
   return container.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -68,6 +76,7 @@ describe("replacing a stored resume", () => {
       { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
       NEW_FILE,
       expect.anything(),
+      "id",
     );
   });
 

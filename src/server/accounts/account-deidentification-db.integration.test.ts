@@ -23,6 +23,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomInt, randomUUID } from "node:crypto";
 import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -158,6 +159,7 @@ import {
   DeidentificationError,
   selectDocumentRequestIdsDeidentificationWrites,
 } from "./account-deidentification-service";
+import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import {
   closeCompetitionReports,
@@ -2377,7 +2379,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         await addMember(tx, target, workspace, coOwner, "institution_owner");
         const addressed = await plantUsernameSlug(tx, workspace, target);
         await changeMemberRole(
-          coOwner.id,
+          target.id,
           addressed.slug,
           (await readMembership(tx, workspace.id, target)).id,
           "institution_staff",
@@ -2412,10 +2414,18 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         );
         await addMember(tx, target, workspace, coOwner, "institution_owner");
         const addressed = await plantUsernameSlug(tx, workspace, target);
+        const targetMembershipId = (await readMembership(tx, workspace.id, target)).id;
+        await changeMemberRole(
+          target.id,
+          addressed.slug,
+          targetMembershipId,
+          "institution_staff",
+          tx as unknown as Database,
+        );
         await removeMember(
           coOwner.id,
           addressed.slug,
-          (await readMembership(tx, workspace.id, target)).id,
+          targetMembershipId,
           tx as unknown as Database,
         );
         const before = await readWorkspaceRow(tx, workspace.id);
@@ -3383,7 +3393,12 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           });
           const legacyKey = `registration-documents/${t.competition}/${t.captainRegistration}/${request}/legacy.pdf`;
           await plantLegacyFile(tx, request, legacyKey, null);
-          const offer = await offerCaptainRole(t.f.target, t.team, t.teammate, asDatabase(tx));
+          const offer = await offerCaptainRole(
+            t.f.target,
+            t.team,
+            { userId: t.teammate },
+            asDatabase(tx),
+          );
           if (!offer.ok) throw new Error("the captain offer was refused");
           const accepted = await acceptCaptainOffer(offer.offerId, t.teammate, asDatabase(tx));
           expect(accepted.ok).toBe(true);
@@ -3636,6 +3651,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       //     broken by the scrub, which is the violation this test is here to provoke.
       const constraint = `deident_probe_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
       const ddl = postgres(TEST_DDL_DATABASE_URL!, { max: 1 });
+      const loggedError = vi.spyOn(logger, "error");
 
       try {
         await ddl.unsafe(
@@ -3654,6 +3670,11 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
             "deidentify_rehearsal_failed",
             500,
           );
+
+          expect(loggedError).toHaveBeenCalledWith("deidentify_rehearsal_failed", {
+            code: "23514",
+            constraint,
+          });
 
           // Storage runs after the rehearsal, so a failing rehearsal must not have reached it.
           expect(r2.deleted).toEqual([]);
@@ -3679,6 +3700,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           );
         });
       } finally {
+        loggedError.mockRestore();
         await ddl.unsafe(`alter table user_profiles drop constraint if exists "${constraint}"`);
         await ddl.end();
       }
@@ -3693,6 +3715,50 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       } finally {
         await check.end();
       }
+    });
+  });
+
+  describe("a transient abort of the committing writes", () => {
+    it("answers deidentify_retry and says that the files are deleted", async () => {
+      await inRollback(async (tx) => {
+        const f = await buildFixture(tx);
+        const loggedError = vi.spyOn(logger, "error");
+        const aborted = new DrizzleQueryError(
+          "select 1",
+          [],
+          Object.assign(new Error("aborted"), { code: "40P01" }),
+        );
+
+        const error = await expectCode(
+          run(
+            tx,
+            f.operator,
+            f.target,
+            { confirmUsername: f.targetUsername, reason: "permintaan pemilik" },
+            {
+              beforeTransaction: {
+                nth: 3,
+                run: async () => {
+                  throw aborted;
+                },
+              },
+            },
+          ),
+          "deidentify_retry",
+          503,
+        );
+
+        expect(error.message).toBe(
+          "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.",
+        );
+        expect(loggedError).toHaveBeenCalledWith("deidentify_commit_failed", {
+          accountId: f.target,
+          code: "40P01",
+        });
+        expect(r2.deleted).toContain(`avatars/${f.target}/a.jpg`);
+        expect((await readUser(tx, f.target))!.status).toBe("active");
+        loggedError.mockRestore();
+      });
     });
   });
 
@@ -3879,8 +3945,9 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         const before = await readWorkspaceRow(tx, workspace.id);
         const keys = profileObjectKeys(workspace);
 
-        // The other owner is removed after the files stage and before the commit, through the
-        // member service, so the commit finds a workspace owned alone that no stage listed.
+        // The other owner steps down and is removed after the files stage and before the commit,
+        // through the member service, so the commit finds a workspace owned alone that no stage
+        // listed.
         await expectCode(
           run(
             tx,
@@ -3891,6 +3958,13 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
               beforeTransaction: {
                 nth: 3,
                 run: async () => {
+                  await changeMemberRole(
+                    coOwner.id,
+                    workspace.slug,
+                    coOwnerMembershipId,
+                    "institution_staff",
+                    tx as unknown as Database,
+                  );
                   await removeMember(
                     target.id,
                     workspace.slug,

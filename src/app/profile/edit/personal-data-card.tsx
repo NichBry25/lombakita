@@ -4,25 +4,23 @@ import { useEffect, useImperativeHandle, useState, type KeyboardEvent, type Ref 
 import { useRouter } from "next/navigation";
 import { FormInput, FormLabel, InfoHint, SelectField } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import {
-  readErrorCode,
-  sessionFetch,
-  SESSION_MISMATCH_CODE,
-  SESSION_MISMATCH_MESSAGE,
-} from "@/lib/session/session-fetch";
+import { useWords } from "@/components/language/use-words";
+import { CANDIDATE_ONBOARDING_WORDS } from "@/lib/language/words/candidate-onboarding-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { PROFILE_EDIT_WORDS } from "@/lib/language/words/profile-edit-words";
+import { readErrorCode, sessionFetch, SESSION_MISMATCH_CODE } from "@/lib/session/session-fetch";
+import type { CandidateOccupation } from "@/server/db/schema";
 
 // The address /profile/edit#data-pribadi opens the page at this card.
 export const PERSONAL_DATA_CARD_ID = "data-pribadi";
 
-const PERSONAL_DATA_HINT = "Data ini tidak pernah tampil di profil publik Anda.";
-
-const OCCUPATION_OPTIONS = [
-  { value: "school_student", label: "Pelajar (SMA/SMK/sederajat)" },
-  { value: "college_student", label: "Mahasiswa" },
-  { value: "new_graduate", label: "Lulusan baru" },
-  { value: "professional", label: "Profesional / bekerja" },
-  { value: "other", label: "Lainnya" },
-] as const;
+const OCCUPATION_VALUES: readonly CandidateOccupation[] = [
+  "school_student",
+  "college_student",
+  "new_graduate",
+  "professional",
+  "other",
+];
 
 export type PersonalDataValues = {
   fullName: string;
@@ -60,6 +58,13 @@ export function PersonalDataCard({
 }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const { privateDetails: words } = useWords(PROFILE_EDIT_WORDS);
+  const candidateWords = useWords(CANDIDATE_ONBOARDING_WORDS);
+  const refusalWords = useWords(COMPETITION_REFUSAL_WORDS);
+  const occupationOptions = OCCUPATION_VALUES.map((value) => ({
+    value,
+    label: candidateWords.occupationNames[value],
+  }));
 
   const [fullName, setFullName] = useState(initial.fullName);
   const [phoneNumber, setPhoneNumber] = useState(initial.phoneNumber);
@@ -87,19 +92,17 @@ export function PersonalDataCard({
       if (!res.ok) {
         const code = (await readErrorCode(res)) ?? `http_${res.status}`;
         const message =
-          code === SESSION_MISMATCH_CODE
-            ? SESSION_MISMATCH_MESSAGE
-            : "Gagal menyimpan data. Periksa kembali isian Anda.";
+          code === SESSION_MISMATCH_CODE ? refusalWords.session_user_mismatch : words.saveRefused;
         addToast({ type: "error", message });
         return "stopped";
       }
 
       setSaved(current);
-      addToast({ type: "success", message: "Data pribadi berhasil disimpan." });
+      addToast({ type: "success", message: words.savedToast });
       router.refresh();
       return "saved";
     } catch {
-      addToast({ type: "error", message: "Gagal menyimpan data karena gangguan koneksi." });
+      addToast({ type: "error", message: words.connectionFailed });
       return "stopped";
     }
   };
@@ -125,15 +128,15 @@ export function PersonalDataCard({
     >
       <div className="page-card-head">
         <span className="form-label-row">
-          <h2 id="personal-data-heading">Data pribadi</h2>
-          <InfoHint text={PERSONAL_DATA_HINT} label="Info data pribadi" />
+          <h2 id="personal-data-heading">{words.heading}</h2>
+          <InfoHint text={words.hint} label={words.hintName} />
         </span>
       </div>
       <div className="profile-edit-form" onKeyDown={requestSaveOnEnter}>
         <div className="pf-field-pair">
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="candidate-full-name" required>
-              Nama lengkap
+              {candidateWords.fullNameLabel}
             </FormLabel>
             <FormInput
               id="candidate-full-name"
@@ -145,7 +148,7 @@ export function PersonalDataCard({
           </div>
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="candidate-phone" required>
-              Nomor telepon
+              {candidateWords.phoneNumberLabel}
             </FormLabel>
             <FormInput
               id="candidate-phone"
@@ -158,21 +161,21 @@ export function PersonalDataCard({
         <div className="pf-field-pair">
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="candidate-occupation" required>
-              Status saat ini
+              {candidateWords.occupationLabel}
             </FormLabel>
             <SelectField
               id="candidate-occupation"
-              label="Status saat ini"
+              label={candidateWords.occupationLabel}
               required
               value={occupation}
-              placeholder="Pilih status Anda"
-              options={[...OCCUPATION_OPTIONS]}
+              placeholder={candidateWords.occupationPlaceholder}
+              options={occupationOptions}
               onChange={setOccupation}
             />
           </div>
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="candidate-dob" required>
-              Tanggal lahir
+              {candidateWords.dateOfBirthLabel}
             </FormLabel>
             <FormInput
               id="candidate-dob"

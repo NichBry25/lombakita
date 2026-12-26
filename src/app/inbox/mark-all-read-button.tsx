@@ -3,14 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { INBOX_WORDS } from "@/lib/language/words/inbox-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import { useToast } from "@/components/ui/primitives";
-
-const MARK_ALL_READ_FALLBACK = "Gagal menandai semua notifikasi sebagai dibaca. Coba lagi.";
 
 export function MarkAllReadButton({ expectedUserId }: { expectedUserId: string }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const words = useWords(INBOX_WORDS).notificationButtons;
+  const refusalWords = useWords(COMPETITION_REFUSAL_WORDS);
   const [pending, setPending] = useState(false);
 
   const onClick = async () => {
@@ -20,20 +23,20 @@ export function MarkAllReadButton({ expectedUserId }: { expectedUserId: string }
         method: "POST",
       });
       if (!res.ok) {
-        addToast({ type: "error", message: MARK_ALL_READ_FALLBACK });
+        addToast({ type: "error", message: words.markAllReadFailed });
         setPending(false);
         return;
       }
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Terjadi kesalahan jaringan. Coba lagi." });
+      addToast({ type: "error", message: refusalWords.networkWentWrong });
     }
     setPending(false);
   };
 
   return (
     <Button type="button" onClick={onClick} loading={pending} variant="link" size="sm">
-      Tandai semua dibaca
+      {words.markAllReadButton}
     </Button>
   );
 }

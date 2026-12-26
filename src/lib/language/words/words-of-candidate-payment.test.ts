@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { CANDIDATE_PAYMENT_WORDS } from "./candidate-payment-words";
+
+const payment = CANDIDATE_PAYMENT_WORDS.id;
+
+describe("the Indonesian side", () => {
+  it.each([
+    ["the card title", payment.cardTitle, "Pembayaran"],
+    ["the waiting status", payment.statuses.awaiting_transfer, "Menunggu pembayaran"],
+    ["the review status", payment.statuses.awaiting_review, "Menunggu verifikasi"],
+    ["the new proof status", payment.statuses.rejected_resubmittable, "Perlu bukti baru"],
+    ["the rejected status", payment.statuses.rejected_final, "Ditolak"],
+    ["the paid status", payment.statuses.paid, "Lunas"],
+    ["the expired status", payment.statuses.expired, "Kedaluwarsa"],
+    ["the refunded status", payment.statuses.refunded, "Dikembalikan"],
+    [
+      "the rejection that allows a new proof",
+      payment.rejectionReasonThenUpload("Buram."),
+      "Alasan: Buram. Unggah bukti yang baru sebelum batas waktu.",
+    ],
+    [
+      "the rejection that allows none",
+      payment.rejectionReasonThenContact("Buram."),
+      "Alasan: Buram. Hubungi penyelenggara sebelum batas waktu di atas. Jika terlewat, pendaftaran ini dibatalkan secara otomatis.",
+    ],
+    ["the rise of the price", payment.nextPriceBeforeDate("Rp 1"), "Naik jadi Rp 1 pada"],
+    ["the days left", payment.timeLeft.days(2), "2 hari lagi"],
+    ["the last minute", payment.timeLeft.underAMinute, "kurang dari semenit lagi"],
+    ["the formats and the limit", payment.formatsAndSizeLimit("PDF"), "PDF (maks. 10 MB)."],
+    ["the file picker", payment.chooseFile, "Unggah"],
+    ["the send button", payment.send, "Kirim"],
+    [
+      "the sender of a team",
+      payment.teamProofSentBy("Budi"),
+      "Bukti transfer sudah dikirim oleh Budi.",
+    ],
+    [
+      "the transfer on hold",
+      payment.transferOnHold,
+      "Jangan transfer dulu. Lomba ini sedang diperiksa staf Lombakita. Kami akan memberi tahu Anda setelah pemeriksaan selesai.",
+    ],
+    ["the empty file", payment.emptyFile, "Berkas kosong. Pilih berkas lain."],
+    ["the file over the limit", payment.fileTooLarge("10 MB"), "Ukuran berkas melebihi 10 MB."],
+  ])("keeps %s", (_name, actualText, expectedText) => {
+    expect(actualText).toBe(expectedText);
+  });
+});

@@ -43,7 +43,7 @@ function HostSummary({
       ) : null}
       {nearest ? (
         <>
-          Paling dekat: <NearestDeadline deadline={nearest} now={now} />.
+          Paling dekat: <NearestDeadline deadline={nearest} now={now} language="id" />.
         </>
       ) : (
         "Tidak ada tenggat dalam dua minggu ke depan."

@@ -1,3 +1,6 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { INBOX_WORDS } from "@/lib/language/words/inbox-words";
 import type { TeamCaptainOfferStatus } from "@/server/db/schema";
 import {
   CAPTAIN_OFFER_REFUSAL_MESSAGES,
@@ -74,12 +77,14 @@ export const buildCaptainOfferReceivedNotice = (input: {
   body: `${input.captainName} menawarkan peran kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}. Buka Kotak masuk untuk menerima atau menolak.`,
 });
 
-export const buildCaptainOfferInboxBody = (input: {
-  captainName: string;
-  teamName: string;
-  competitionTitle: string;
-}): string =>
-  `${input.captainName} menawarkan peran kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}.`;
+export const buildCaptainOfferInboxBody = (
+  input: {
+    captainName: string;
+    teamName: string;
+    competitionTitle: string;
+  },
+  language: AppLanguage,
+): string => wordsIn(INBOX_WORDS, language).captainOfferBody(input);
 
 export const buildCaptainOfferAnsweredNotice = (input: {
   answer: "accepted" | "declined" | "lapsed";

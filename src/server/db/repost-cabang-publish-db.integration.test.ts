@@ -663,6 +663,49 @@ const NEW_TOPIC_LINES = [
   "        )",
 ].join("\n");
 
+const OLD_SELECT_LINE =
+  '  SELECT "channel", "status", "deleted_at", "registration_end_at", "registration_end_has_time"';
+
+const NEW_SELECT_LINES = [
+  '  SELECT "channel", "status", "deleted_at", "registration_end_at", "registration_end_has_time",',
+  '    "taken_down_at", "cabang_fields_moved_at", "registration_url"',
+].join("\n");
+
+const OLD_EARLY_RETURN_LINES = [
+  `  IF repost."channel" = 'hosted' OR repost."status" <> 'published' OR repost."deleted_at" IS NOT NULL THEN`,
+  "    RETURN;",
+  "  END IF;",
+].join("\n");
+
+const NEW_EARLY_RETURN_LINES = [
+  OLD_EARLY_RETURN_LINES,
+  '  IF repost."taken_down_at" IS NOT NULL THEN',
+  "    RETURN;",
+  "  END IF;",
+].join("\n");
+
+const OLD_CLOSING_LINES = ["  END IF;", "END;"].join("\n");
+
+const NEW_CLOSING_LINES = [
+  "  END IF;",
+  "  IF EXISTS (",
+  '    SELECT 1 FROM "competition_categories" c',
+  '    WHERE c."competition_id" = parent_id',
+  `      AND coalesce(c."registration_url", '') !~ '[^[:space:]]'`,
+  `      AND coalesce(c."guidebook_url", '') !~ '[^[:space:]]'`,
+  '      AND c."guidebook_file_id" IS NULL',
+  "      AND (",
+  '        repost."cabang_fields_moved_at" IS NOT NULL',
+  `        OR coalesce(repost."registration_url", '') !~ '[^[:space:]]'`,
+  "      )",
+  "  ) THEN",
+  "    RAISE EXCEPTION 'repost_categories_invalid'",
+  "      USING ERRCODE = 'check_violation',",
+  "            CONSTRAINT = 'repost_categories_require_complete';",
+  "  END IF;",
+  "END;",
+].join("\n");
+
 const publishCommits = async (
   planted: PlantedRepost,
   change: (tx: Tx, cabangId: string) => Promise<void>,
@@ -708,7 +751,7 @@ const markTopicsNotStated = async (tx: Tx, cabangId: string): Promise<void> => {
 };
 
 describe.skipIf(skipWithoutDatabase)("the not-stated flags at commit", () => {
-  it("the function body is the 0098 body with the two conditions of 0120", async () => {
+  it("the function body is the 0098 body with the conditions of 0120 and the cabang link rule", async () => {
     const stored = await rowsOf(
       database(),
       sql`select pg_get_functiondef('repost_categories_require_complete(text)'::regprocedure) as definition`,
@@ -725,7 +768,18 @@ describe.skipIf(skipWithoutDatabase)("the not-stated flags at commit", () => {
       'OR c."audience" IS NULL',
       'OR (c."audience" IS NULL AND NOT c."audience_not_stated")',
     );
-    const expectedBody = replaceOnce(withAudienceCondition, OLD_TOPIC_COUNT_LINES, NEW_TOPIC_LINES);
+    const withTopicCondition = replaceOnce(
+      withAudienceCondition,
+      OLD_TOPIC_COUNT_LINES,
+      NEW_TOPIC_LINES,
+    );
+    const withReadColumns = replaceOnce(withTopicCondition, OLD_SELECT_LINE, NEW_SELECT_LINES);
+    const withRemovedReturn = replaceOnce(
+      withReadColumns,
+      OLD_EARLY_RETURN_LINES,
+      NEW_EARLY_RETURN_LINES,
+    );
+    const expectedBody = replaceOnce(withRemovedReturn, OLD_CLOSING_LINES, NEW_CLOSING_LINES);
 
     expect(storedBody).toBe(expectedBody);
   });

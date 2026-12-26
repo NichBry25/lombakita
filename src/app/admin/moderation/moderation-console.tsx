@@ -229,9 +229,9 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
 const ELEVATION_TARGET_TIER = "elevated";
 
 // Every refusal of the de-identification action that has one fixed sentence. The codes absent from
-// this map are the ones that count or name the institutions, teams or competitions still standing in
-// the way: only the server knows those, and its message already has them substituted, so it is shown
-// as it arrives.
+// this map are the ones whose sentence only the server knows, so its message is shown as it arrives:
+// those that count or name the institutions, teams or competitions still standing in the way, and
+// deidentify_retry, whose sentence says whether the files are already deleted.
 const DEIDENTIFY_ERROR_COPY: Partial<Record<string, string>> = {
   deidentify_invalid_payload: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
   deidentify_reason_required: "Alasan wajib diisi.",
@@ -251,10 +251,10 @@ const DEIDENTIFY_ERROR_COPY: Partial<Record<string, string>> = {
   deidentify_storage_failed: "Sebagian berkas gagal dihapus. Jalankan lagi untuk menyelesaikan.",
   deidentify_rehearsal_failed:
     "Penghapusan tidak dapat diproses. Tidak ada data yang diubah. Laporkan ke tim teknis.",
-  deidentify_retry: "Sedang ada perubahan lain pada akun atau institusi ini. Coba lagi.",
 };
 
 const DEIDENTIFY_SERVER_MESSAGE_CODES = [
+  "deidentify_retry",
   "deidentify_last_owner",
   "deidentify_team_captain",
   "deidentify_sole_institution_has_transfer_awaiting_review",

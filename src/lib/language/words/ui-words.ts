@@ -89,6 +89,14 @@ type UiWords = {
     changePasswordPage: string;
     twoStepEnrolment: string;
     twoStepChallenge: string;
+    candidateDashboard: string;
+    registration: string;
+    results: string;
+    registrationForm: string;
+    inbox: string;
+    profile: string;
+    profileEditor: string;
+    savedCompetitions: string;
   };
   uploadProgress: {
     barName: string;
@@ -182,6 +190,14 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       changePasswordPage: "Memuat halaman ubah password",
       twoStepEnrolment: "Memuat pengaktifan verifikasi dua langkah",
       twoStepChallenge: "Memuat verifikasi dua langkah",
+      candidateDashboard: "Memuat dasbor kandidat",
+      registration: "Memuat pendaftaran",
+      results: "Memuat hasil",
+      registrationForm: "Memuat formulir pendaftaran",
+      inbox: "Memuat kotak masuk",
+      profile: "Memuat profil",
+      profileEditor: "Memuat editor profil",
+      savedCompetitions: "Memuat lomba tersimpan",
     },
     uploadProgress: {
       barName: "Berkas sedang diunggah",
@@ -273,6 +289,14 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       changePasswordPage: "Loading change password page",
       twoStepEnrolment: "Loading two-step verification setup",
       twoStepChallenge: "Loading two-step verification",
+      candidateDashboard: "Loading candidate dashboard",
+      registration: "Loading registration",
+      results: "Loading results",
+      registrationForm: "Loading registration form",
+      inbox: "Loading inbox",
+      profile: "Loading profile",
+      profileEditor: "Loading profile editor",
+      savedCompetitions: "Loading saved competitions",
     },
     uploadProgress: {
       barName: "File is uploading",

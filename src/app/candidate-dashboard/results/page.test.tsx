@@ -27,6 +27,8 @@ vi.mock("@/server/institution-workspace/institution-media-urls", () => ({
 }));
 
 import CandidateResultsPage from "./page";
+import { LanguageProvider } from "@/components/language/language-context";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const resultsOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
@@ -62,5 +64,33 @@ describe("the candidate results list", () => {
 
     expect(markup).not.toContain("Halaman riwayat lomba");
     expect(markup).not.toContain("registration-table-paging");
+  });
+});
+
+describe("the candidate results list in English", () => {
+  const renderInEnglish = async (count: number): Promise<string> => {
+    mockListCandidatePublishedResults.mockResolvedValue(resultsOf(count));
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    return renderToStaticMarkup(
+      <LanguageProvider language="en">{await CandidateResultsPage()}</LanguageProvider>,
+    );
+  };
+
+  it("names the page, its back arrow, its paging and each result", async () => {
+    const markup = await renderInEnglish(11);
+
+    expect(markup).toContain("Competition history");
+    expect(markup).toContain('aria-label="Back to Candidate dashboard"');
+    expect(markup).toContain('aria-label="Competition history pages"');
+    expect(markup).toContain('<span class="record-meta">Result</span>');
+  });
+
+  it("shows the empty state", async () => {
+    const markup = await renderInEnglish(0);
+
+    expect(markup).toContain("No published results yet");
+    expect(markup).toContain(
+      "The final decision will appear here after the organizer publishes it.",
+    );
   });
 });

@@ -2,15 +2,26 @@ import { ButtonLink, Card } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { getCompetitionParticipationStateLabel } from "@/lib/competitions/competition-participation";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
-import { NOT_STATED_TEXT } from "../repost-category-section";
 
-const CLOSED_BADGE_TEXT = "Pendaftaran ditutup";
-
-const closedBadgeTextOf = (cabang: RepostCategoryView, now: Date): string | null => {
-  if (cabang.cancelledAt !== null) return getCompetitionParticipationStateLabel("cancelled");
+const hasClosed = (cabang: RepostCategoryView, now: Date): boolean => {
   const close = cabang.registrationEndAt;
-  if (close !== null && close.getTime() < now.getTime()) return CLOSED_BADGE_TEXT;
+  return close !== null && close.getTime() < now.getTime();
+};
+
+const closedBadgeTextOf = (
+  cabang: RepostCategoryView,
+  now: Date,
+  language: AppLanguage,
+): string | null => {
+  if (cabang.cancelledAt !== null) {
+    return getCompetitionParticipationStateLabel("cancelled", language);
+  }
+  if (hasClosed(cabang, now)) return wordsIn(COMPETITION_PAGE_WORDS, language).registrationClosed;
   return null;
 };
 
@@ -18,23 +29,34 @@ function CabangChoiceCard({
   cabang,
   registrationPath,
   now,
+  language,
 }: {
   cabang: RepostCategoryView;
   registrationPath: string;
   now: Date;
+  language: AppLanguage;
 }) {
-  const modeText = cabang.mode ? getCompetitionModeLabel(cabang.mode) : NOT_STATED_TEXT;
-  const badgeText = closedBadgeTextOf(cabang, now);
+  const words = wordsIn(REGISTRATION_PAGE_WORDS, language);
+  const pageWords = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const modeText = cabang.mode
+    ? getCompetitionModeLabel(cabang.mode, language)
+    : pageWords.notStated;
+  const closeWord = hasClosed(cabang, now)
+    ? pageWords.registrationClosed
+    : pageWords.registrationCloses;
+  const badgeText = closedBadgeTextOf(cabang, now, language);
   return (
     <Card as="li" className="content-section stack-md">
       <div className="ui-link-card-main">
         <span className="record-row-title">{cabang.title}</span>
         <span className="record-meta">
-          {`${modeText} · Pendaftaran ditutup `}
           {cabang.registrationEndAt ? (
-            <LocalDate value={cabang.registrationEndAt} format="longDateTime" />
+            <>
+              {`${modeText} · ${closeWord} `}
+              <LocalDate value={cabang.registrationEndAt} format="longDateTime" />
+            </>
           ) : (
-            NOT_STATED_TEXT
+            `${modeText} · ${words.closeDateNotStated}`
           )}
         </span>
       </div>
@@ -48,9 +70,9 @@ function CabangChoiceCard({
           href={`${registrationPath}?cabang=${encodeURIComponent(cabang.id)}`}
           variant="outline"
           size="sm"
-          aria-label={`Pilih cabang ${cabang.title}`}
+          aria-label={words.chooseBranchName(cabang.title)}
         >
-          Pilih cabang
+          {words.chooseBranch}
         </ButtonLink>
       </div>
     </Card>
@@ -63,10 +85,12 @@ export function CabangChoiceList({
   cabang,
   registrationPath,
   now,
+  language,
 }: {
   cabang: RepostCategoryView[];
   registrationPath: string;
   now: Date;
+  language: AppLanguage;
 }) {
   return (
     <ul className="record-list">
@@ -76,6 +100,7 @@ export function CabangChoiceList({
           cabang={entry}
           registrationPath={registrationPath}
           now={now}
+          language={language}
         />
       ))}
     </ul>

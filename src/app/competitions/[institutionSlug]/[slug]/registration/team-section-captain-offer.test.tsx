@@ -12,20 +12,20 @@ vi.mock("next/navigation", () => ({
 const CAPTAIN = "user-captain";
 const MEMBER = "user-member";
 
-const members = [
+const membersSeenBy = (viewerId: string) => [
   {
     membershipId: "m-1",
-    userId: CAPTAIN,
     role: "captain",
-    displayName: "Kapten",
-    email: "kapten@example.com",
+    name: "Kapten",
+    isViewer: viewerId === CAPTAIN,
+    accountDeleted: false,
   },
   {
     membershipId: "m-2",
-    userId: MEMBER,
     role: "member",
-    displayName: "Anggota",
-    email: "anggota@example.com",
+    name: "Anggota",
+    isViewer: viewerId === MEMBER,
+    accountDeleted: false,
   },
 ];
 
@@ -33,7 +33,7 @@ const renderTeamAs = (
   viewerId: string,
   extra: {
     offersCaptainRole?: boolean;
-    captainOffer?: { id: string; toUserId: string; toName: string } | null;
+    captainOffer?: { id: string; toName: string } | null;
   },
 ) =>
   render(
@@ -45,8 +45,13 @@ const renderTeamAs = (
         maxTeamSize={4}
         registrationOpen
         expectedUserId={viewerId}
-        initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status: "submitted" }}
-        initialMembers={members}
+        initialTeam={{
+          id: "team-1",
+          name: "Tim Uji",
+          viewerIsCaptain: viewerId === CAPTAIN,
+          status: "submitted",
+        }}
+        initialMembers={membersSeenBy(viewerId)}
         initialPendingInvitations={[]}
         registrationWithheld={false}
         cancellationClosedByPaymentProof={false}
@@ -82,7 +87,7 @@ describe("the captain's hand-over on the team section", () => {
     expect(screen.queryByRole("button", { name: /Serahkan peran kapten/ })).toBeNull();
   });
 
-  it("sends the offer to the team's offer endpoint with the member's id", async () => {
+  it("sends the offer to the team's offer endpoint with the membership id", async () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     renderTeamAs(CAPTAIN, { offersCaptainRole: true });
@@ -92,13 +97,13 @@ describe("the captain's hand-over on the team section", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/teams/team-1/captain-offers");
-    expect(init.body).toBe(JSON.stringify({ toUserId: MEMBER }));
+    expect(init.body).toBe(JSON.stringify({ membershipId: "m-2" }));
   });
 
   it("shows the pending offer with a way to take it back, and no second offer", () => {
     renderTeamAs(CAPTAIN, {
       offersCaptainRole: true,
-      captainOffer: { id: "offer-1", toUserId: MEMBER, toName: "Anggota" },
+      captainOffer: { id: "offer-1", toName: "Anggota" },
     });
 
     expect(screen.getByText("Menunggu Anggota menerima peran kapten.")).toBeTruthy();
@@ -110,7 +115,7 @@ describe("the captain's hand-over on the team section", () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     renderTeamAs(CAPTAIN, {
-      captainOffer: { id: "offer-1", toUserId: MEMBER, toName: "Anggota" },
+      captainOffer: { id: "offer-1", toName: "Anggota" },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Tarik tawaran" }));
@@ -122,7 +127,7 @@ describe("the captain's hand-over on the team section", () => {
 
   it("does not show the pending offer to a member", () => {
     renderTeamAs(MEMBER, {
-      captainOffer: { id: "offer-1", toUserId: MEMBER, toName: "Anggota" },
+      captainOffer: { id: "offer-1", toName: "Anggota" },
     });
 
     expect(screen.queryByText(/menerima peran kapten/)).toBeNull();

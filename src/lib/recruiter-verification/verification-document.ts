@@ -5,6 +5,10 @@
 // authoritative at finalize time, where the rules are re-checked against the object's real size
 // and its magic-byte-detected type.
 
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { DOCUMENT_REQUEST_WORDS } from "@/lib/language/words/document-request-words";
+
 export const VERIFICATION_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 
 // Allowed content types. Every entry is safe to render inline in a browser tab (PDF and raster
@@ -94,24 +98,28 @@ export const buildContentDisposition = (
 // Client-side pre-validation of a selected file. Returns a localized error message when the file
 // is not acceptable, or null when it passes the extension/type/size rules. The authoritative check
 // is the server finalize step; this only spares the user a round-trip.
-export const preValidateVerificationDocument = (file: {
-  name: string;
-  type: string;
-  size: number;
-}): string | null => {
+export const preValidateVerificationDocument = (
+  file: {
+    name: string;
+    type: string;
+    size: number;
+  },
+  language: AppLanguage,
+): string | null => {
+  const words = wordsIn(DOCUMENT_REQUEST_WORDS, language);
   const extension = getFileExtension(file.name);
   const mimeForExtension = mimeTypeForExtension(extension);
   if (!mimeForExtension) {
-    return "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.";
+    return words.refusals.document_request_file_type_not_allowed;
   }
   if (file.type && isAllowedDocumentMimeType(file.type) && file.type !== mimeForExtension) {
-    return "Tipe berkas tidak cocok dengan ekstensinya.";
+    return words.typeMismatch;
   }
   if (file.size <= 0) {
-    return "Berkas kosong.";
+    return words.emptyFile;
   }
   if (file.size > VERIFICATION_DOCUMENT_MAX_BYTES) {
-    return "Ukuran berkas melebihi batas 10 MB.";
+    return words.refusals.document_request_file_too_large;
   }
   return null;
 };

@@ -4,12 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
 
-const { requireSessionRole, createIndividualRegistration } = vi.hoisted(() => ({
-  requireSessionRole: vi.fn(),
-  createIndividualRegistration: vi.fn(),
-}));
+const { requireSessionRole, createIndividualRegistration, checkFixedWindowLimit } = vi.hoisted(
+  () => ({
+    requireSessionRole: vi.fn(),
+    createIndividualRegistration: vi.fn(),
+    checkFixedWindowLimit: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
+  }),
+);
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
+vi.mock("@/server/redis/rate-limit", () => ({ checkFixedWindowLimit }));
 vi.mock("@/server/registrations/registration-service", () => ({ createIndividualRegistration }));
 
 import { POST } from "./route";
@@ -64,6 +68,27 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+    );
+  });
+
+  it("passes the fee the page showed to the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    createIndividualRegistration.mockResolvedValue(sampleRegistration);
+
+    const res = await POST(
+      makeRequestWithBody(JSON.stringify({ categoryId: "cat_1", expectedFeeAmount: 75000 })),
+      makeContext(),
+    );
+
+    expect(res.status).toBe(201);
+    expect(createIndividualRegistration).toHaveBeenCalledWith(
+      "stud_1",
+      "comp_1",
+      undefined,
+      undefined,
+      "cat_1",
+      75000,
     );
   });
 
@@ -82,6 +107,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       undefined,
       undefined,
       "cat_1",
+      undefined,
     );
 
     const notJson = await POST(makeRequestWithBody("not json"), makeContext());
@@ -92,6 +118,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
     );
 
     const emptyObject = await POST(makeRequestWithBody("{}"), makeContext());
@@ -99,6 +126,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
     expect(createIndividualRegistration).toHaveBeenLastCalledWith(
       "stud_1",
       "comp_1",
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -205,6 +233,38 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
           "Penyelenggara lomba ini sedang dinonaktifkan, jadi pendaftaran baru belum dapat diterima.",
         details: {},
       },
+    });
+  });
+});
+
+describe("the request limit of a person's registration", () => {
+  it("refuses with 429 once the budget is spent, and never touches the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    checkFixedWindowLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 120 });
+
+    const res = await POST(makeRequest(), makeContext());
+
+    expect(createIndividualRegistration).not.toHaveBeenCalled();
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(await res.json()).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+      },
+    });
+  });
+
+  it("counts 30 requests in 10 minutes for each account", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    createIndividualRegistration.mockResolvedValue({ id: "reg_1" });
+
+    await POST(makeRequest(), makeContext());
+
+    expect(checkFixedWindowLimit).toHaveBeenCalledWith({
+      key: "rl:registration:stud_1",
+      limit: 30,
+      windowSeconds: 600,
     });
   });
 });

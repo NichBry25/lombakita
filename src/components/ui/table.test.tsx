@@ -390,3 +390,25 @@ describe("Table in English", () => {
     expect(within(emptyRow).getAllByText("None")).toHaveLength(2);
   });
 });
+
+describe("Table cells and their column", () => {
+  it("writes the column key beside the header on a control cell and a text cell", () => {
+    const keyedColumns: readonly TableColumn[] = [
+      { key: "note", header: "Catatan", kind: "text" },
+      { key: "open", header: "Buka", kind: "control", hideHeader: true },
+    ];
+    render(
+      <Table
+        label="Peserta"
+        columns={keyedColumns}
+        rows={[{ key: "a", cells: { note: "x", open: "Lihat" } }]}
+      />,
+    );
+
+    const [textCell, controlCell] = screen.getAllByRole("cell");
+    expect(textCell?.getAttribute("data-column")).toBe("note");
+    expect(textCell?.getAttribute("data-label")).toBe("Catatan");
+    expect(controlCell?.getAttribute("data-column")).toBe("open");
+    expect(controlCell?.getAttribute("data-label")).toBe("Buka");
+  });
+});

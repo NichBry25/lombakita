@@ -287,6 +287,22 @@ const loadActiveMemberships = async (
     .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "active")));
 };
 
+// The members whose account is not deleted: the ones who still make up the team.
+const loadLiveMemberUserIds = async (tx: TransactionClient, teamId: string): Promise<string[]> => {
+  const members = await tx
+    .select({ userId: teamMemberships.userId })
+    .from(teamMemberships)
+    .innerJoin(users, eq(users.id, teamMemberships.userId))
+    .where(
+      and(
+        eq(teamMemberships.teamId, teamId),
+        eq(teamMemberships.status, "active"),
+        ne(users.status, "deactivated"),
+      ),
+    );
+  return members.map((member) => member.userId);
+};
+
 const loadRemovableTeamRows = async (
   tx: TransactionClient,
   teamId: string,
@@ -325,8 +341,7 @@ const assertPaymentAllowsRemovingAlone = async (
 };
 
 const planCaptainHandOver = (
-  team: SubmittedTeam,
-  members: ActiveMembership[],
+  remainingLiveUserIds: string[],
   rows: PlannedRow[],
   newCaptainUserId: string | null,
 ): CaptainHandOver => {
@@ -334,11 +349,9 @@ const planCaptainHandOver = (
     throw new ParticipantRemovalError("team_removal_new_captain_required");
   }
 
-  const isActiveOtherMember = members.some(
-    (member) => member.userId === newCaptainUserId && member.userId !== team.captainId,
-  );
+  const isRemainingLiveMember = remainingLiveUserIds.includes(newCaptainUserId);
   const newCaptainRow = rows.find((row) => row.userId === newCaptainUserId);
-  if (!isActiveOtherMember || !newCaptainRow) {
+  if (!isRemainingLiveMember || !newCaptainRow) {
     throw new ParticipantRemovalError("team_removal_new_captain_invalid");
   }
 
@@ -369,7 +382,9 @@ const planTeamRemoval = async (
     };
   }
 
-  if (removalLeavesTeamBelowMinimum(members.length, cabang.minTeamSize)) {
+  const liveUserIds = await loadLiveMemberUserIds(tx, team.id);
+  const remainingLiveUserIds = liveUserIds.filter((userId) => userId !== target.studentId);
+  if (removalLeavesTeamBelowMinimum(remainingLiveUserIds.length, cabang.minTeamSize)) {
     throw new ParticipantRemovalError("team_removal_needs_whole_team");
   }
 
@@ -377,7 +392,7 @@ const planTeamRemoval = async (
   await assertPaymentAllowsRemovingAlone(tx, target, isCaptain, anchorRegistrationId);
 
   const handOver = isCaptain
-    ? planCaptainHandOver(team, members, rows, request.newCaptainUserId)
+    ? planCaptainHandOver(remainingLiveUserIds, rows, request.newCaptainUserId)
     : null;
   if (!isCaptain && request.newCaptainUserId !== null) {
     throw new ParticipantRemovalError("team_removal_new_captain_invalid");
@@ -1296,10 +1311,8 @@ const describeRemovableRegistration = async (
     .from(teams)
     .where(eq(teams.id, registration.teamId))
     .limit(1);
-  const members = await loadActiveMemberships(tx, registration.teamId);
-  const otherUserIds = members
-    .map((member) => member.userId)
-    .filter((userId) => userId !== registration.studentId);
+  const liveUserIds = await loadLiveMemberUserIds(tx, registration.teamId);
+  const otherUserIds = liveUserIds.filter((userId) => userId !== registration.studentId);
   const names = otherUserIds.length > 0 ? await loadDisplayNames(tx, otherUserIds) : new Map();
 
   return {

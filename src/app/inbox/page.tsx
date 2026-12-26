@@ -15,8 +15,11 @@ import { EmptyState, InfoHint, PageHeader } from "@/components/ui";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { LocalDate } from "@/components/ui/local-date";
 import { buildCaptainOfferInboxBody } from "@/server/teams/team-captain-offer-core";
-
-const TEAM_INVITE_OPEN_UNTIL_HINT = "Undangan ini berlaku sampai pendaftaran ditutup.";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
+import { INBOX_WORDS } from "@/lib/language/words/inbox-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 type InviteItem = Exclude<InboxItem, { kind: "notification" }>;
 type NotificationItem = Extract<InboxItem, { kind: "notification" }>;
@@ -30,6 +33,8 @@ export default async function InboxPage() {
     redirect("/auth/login?callbackUrl=/inbox");
   }
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(INBOX_WORDS, language).page;
   const db = getDb();
   const [items, unreadCount] = await Promise.all([
     listUserInbox(session.user.id, db),
@@ -41,11 +46,11 @@ export default async function InboxPage() {
   return (
     <main className="page-shell app-page inbox-page">
       <PageHeader
-        title="Kotak masuk"
+        title={wordsIn(HEADER_WORDS, language).inboxName}
         titleMark={
           unreadCount > 0 ? (
             <span className="status-badge data-text" data-status="closing">
-              {unreadCount} belum dibaca
+              {words.unreadCount(unreadCount)}
             </span>
           ) : null
         }
@@ -54,8 +59,8 @@ export default async function InboxPage() {
       {items.length === 0 ? (
         <EmptyState
           kind="nothing-yet"
-          title="Kotak masuk masih tenang"
-          description="Notifikasi, undangan institusi, dan undangan tim akan muncul di sini."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       ) : null}
 
@@ -64,10 +69,15 @@ export default async function InboxPage() {
           className="brand-band palm-block inbox-invite-block"
           aria-labelledby="inbox-invites-heading"
         >
-          <h2 id="inbox-invites-heading">Undangan</h2>
+          <h2 id="inbox-invites-heading">{words.invitationsHeading}</h2>
           <ul className="inbox-rows">
             {invites.map((item) => (
-              <InviteRow key={`${item.kind}:${item.id}`} item={item} userId={session.user.id} />
+              <InviteRow
+                key={`${item.kind}:${item.id}`}
+                item={item}
+                userId={session.user.id}
+                language={language}
+              />
             ))}
           </ul>
         </section>
@@ -79,7 +89,7 @@ export default async function InboxPage() {
           aria-labelledby="inbox-notes-heading"
         >
           <div className="page-card-head">
-            <h2 id="inbox-notes-heading">Notifikasi</h2>
+            <h2 id="inbox-notes-heading">{words.notificationsHeading}</h2>
             {notifications.some((item) => item.readAt === null) ? (
               <span className="page-card-head-action">
                 <MarkAllReadButton expectedUserId={session.user.id} />
@@ -88,7 +98,12 @@ export default async function InboxPage() {
           </div>
           <ul className="inbox-rows">
             {notifications.map((item) => (
-              <NotificationRow key={item.id} item={item} userId={session.user.id} />
+              <NotificationRow
+                key={item.id}
+                item={item}
+                userId={session.user.id}
+                language={language}
+              />
             ))}
           </ul>
         </section>
@@ -129,13 +144,22 @@ function InboxDate({
   );
 }
 
-function NotificationRow({ item, userId }: { item: NotificationItem; userId: string }) {
+function NotificationRow({
+  item,
+  userId,
+  language,
+}: {
+  item: NotificationItem;
+  userId: string;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(INBOX_WORDS, language).page;
   const isUnread = item.readAt === null;
   const text = (
     <>
       <h3>
         {item.title}
-        {isUnread ? <span className="sr-only"> (belum dibaca)</span> : null}
+        {isUnread ? <span className="sr-only">{words.unreadName}</span> : null}
       </h3>
       <p>{item.body}</p>
     </>
@@ -163,14 +187,23 @@ function NotificationRow({ item, userId }: { item: NotificationItem; userId: str
   );
 }
 
-function InviteRow({ item, userId }: { item: InviteItem; userId: string }) {
+function InviteRow({
+  item,
+  userId,
+  language,
+}: {
+  item: InviteItem;
+  userId: string;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(INBOX_WORDS, language).page;
   if (item.kind === "institution_invite") {
     return (
       <li className="inbox-row">
-        <InboxDate value={item.expiresAt} caption="Kedaluwarsa" />
+        <InboxDate value={item.expiresAt} caption={words.expiresCaption} />
         <div className="inbox-row-text">
           <h3>{item.institutionName}</h3>
-          <p>Peran: {getInstitutionRoleLabel(item.invitedRole)}</p>
+          <p>{words.roleLine(getInstitutionRoleLabel(item.invitedRole, language))}</p>
         </div>
         <InboxInviteActions kind="institution" invitationId={item.id} expectedUserId={userId} />
       </li>
@@ -183,11 +216,14 @@ function InviteRow({ item, userId }: { item: InviteItem; userId: string }) {
         <div className="inbox-row-text">
           <h3>{item.teamName}</h3>
           <p>
-            {buildCaptainOfferInboxBody({
-              captainName: item.captainName,
-              teamName: item.teamName,
-              competitionTitle: item.competitionTitle,
-            })}
+            {buildCaptainOfferInboxBody(
+              {
+                captainName: item.captainName,
+                teamName: item.teamName,
+                competitionTitle: item.competitionTitle,
+              },
+              language,
+            )}
           </p>
         </div>
         <InboxInviteActions kind="captain_offer" invitationId={item.id} expectedUserId={userId} />
@@ -198,12 +234,12 @@ function InviteRow({ item, userId }: { item: InviteItem; userId: string }) {
     <li className="inbox-row">
       <InboxDate
         value={item.expiresAt}
-        caption="Berlaku hingga"
-        captionHint={TEAM_INVITE_OPEN_UNTIL_HINT}
+        caption={words.validUntilCaption}
+        captionHint={words.openUntilCloseHint}
       />
       <div className="inbox-row-text">
         <h3>{item.teamName}</h3>
-        <p>Lomba: {item.competitionTitle}</p>
+        <p>{words.competitionLine(item.competitionTitle)}</p>
       </div>
       <InboxInviteActions kind="team" invitationId={item.id} expectedUserId={userId} />
     </li>

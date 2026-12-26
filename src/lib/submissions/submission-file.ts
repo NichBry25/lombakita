@@ -11,7 +11,10 @@
 // is only ever a scan. It is not a superset in spirit — the same rule holds, that every accepted
 // format has a magic-byte signature the server can confirm.
 
-import { EMPTY_FILE_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_PAYMENT_WORDS } from "@/lib/language/words/candidate-payment-words";
+import { SUBMISSION_WORDS } from "@/lib/language/words/submission-words";
 
 export const SUBMISSION_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -110,15 +113,20 @@ const formatMegabytes = (bytes: number): string => {
  * acceptable, or null when it passes the extension and size rules. The authoritative check is the
  * server's byte inspection at record time; this only spares the candidate a failed upload.
  */
-export const preValidateSubmissionFile = (file: { name: string; size: number }): string | null => {
+export const preValidateSubmissionFile = (
+  file: { name: string; size: number },
+  language: AppLanguage,
+): string | null => {
+  const words = wordsIn(SUBMISSION_WORDS, language);
+  const sendingWords = wordsIn(CANDIDATE_PAYMENT_WORDS, language);
   if (submissionFormatForFileName(file.name) === null) {
-    return `Format tidak didukung. Unggah ${SUBMISSION_FORMAT_HINT}, atau kemas berkas Anda sebagai ZIP.`;
+    return words.uploadAddressRefusals.submission_invalid_file_type(SUBMISSION_FORMAT_HINT);
   }
   if (file.size > SUBMISSION_MAX_BYTES) {
-    return `Ukuran berkas melebihi ${formatMegabytes(SUBMISSION_MAX_BYTES)}.`;
+    return sendingWords.fileTooLarge(formatMegabytes(SUBMISSION_MAX_BYTES));
   }
   if (file.size === 0) {
-    return EMPTY_FILE_MESSAGE;
+    return sendingWords.emptyFile;
   }
   return null;
 };

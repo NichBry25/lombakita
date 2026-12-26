@@ -11,13 +11,11 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
  * How many active `institution_owner` memberships an institution has.
  *
  * The one definition of that count. An institution with zero of them is unadministrable — nobody can
- * publish, invite or change anything — so both callers refuse on it: `changeMemberRole` when a
- * demotion would take the last one away, and `reinstateInstitution` when a suspended institution
- * has nobody left to run it. A second copy of this query is a second answer to a question where a
- * wrong one strands an institution.
+ * publish, invite or change anything — so `reinstateInstitution` refuses when a suspended
+ * institution has nobody left to run it. A second copy of this query is a second answer to a
+ * question where a wrong one strands an institution.
  *
- * Counted in SQL rather than by fetching the rows: the number is all either caller needs, and the
- * rows carry a user id neither of them reads.
+ * Counted in SQL rather than by fetching the rows: the number is all the caller needs.
  */
 export const countActiveOwners = async (
   tx: TransactionClient,

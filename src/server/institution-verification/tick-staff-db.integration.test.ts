@@ -131,7 +131,7 @@ import {
   acceptInstitutionInvitationForUser,
   createInstitutionInvitation,
 } from "@/server/institution-invitations/invitation-service";
-import { removeMember } from "@/server/institution-members/member-service";
+import { changeMemberRole, removeMember } from "@/server/institution-members/member-service";
 import {
   confirmOrganizationEmailCode,
   issueOrganizationEmailCode,
@@ -625,6 +625,8 @@ describe.skipIf(skipWithoutDatabase)(
               eq(schema.institutionMemberships.userId, leaver),
             ),
           );
+        // Only the owner themselves leaves the owner role.
+        await changeMemberRole(leaver, owner.slug, membership!.id, "institution_staff", tx);
         await removeMember(owner.ownerId, owner.slug, membership!.id, tx);
 
         const leftResult = await approve(tx, staffId, leaverRequest);

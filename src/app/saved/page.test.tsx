@@ -48,6 +48,8 @@ vi.mock("./saved-controls", () => ({
 }));
 
 import SavedCompetitionsPage from "./page";
+import { LanguageProvider } from "@/components/language/language-context";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -221,5 +223,129 @@ describe("the saved list page", () => {
 
       expect(mockListSavedCompetitions.mock.calls[0]?.[1].page).toBe(1);
     });
+  });
+});
+
+describe("the saved list in English", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const renderInEnglish = async (
+    data: unknown[],
+    searchParams: Record<string, string> = {},
+    total = data.length,
+  ): Promise<string> => {
+    mockRequireSelfServicePage.mockResolvedValue({ user: { id: "user_1" } });
+    mockListSavedCompetitions.mockResolvedValue({
+      data,
+      meta: { total, page: 1, limit: 20, totalPages: Math.ceil(total / 20) },
+    });
+    mockListSavedCompetitionNames.mockResolvedValue({ titles: ["Lomba Uji"], organizers: [] });
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    const page = await SavedCompetitionsPage({ searchParams: Promise.resolve(searchParams) });
+    return renderToStaticMarkup(<LanguageProvider language="en">{page}</LanguageProvider>);
+  };
+
+  it("names the page and hands the language to each card", async () => {
+    const html = await renderInEnglish([savedItemOf(new Date(Date.now() + 5 * DAY_MS))]);
+
+    expect(html).toContain("Saved competitions");
+    expect(html).toContain('href="/en/competitions/acme/lomba-uji"');
+    expect(html).toContain("Closes <time");
+  });
+
+  it("names the paging of a list of two pages", async () => {
+    const html = await renderInEnglish([savedItemOf(null)], {}, 25);
+
+    expect(html).toContain('aria-label="Saved competition pages"');
+  });
+
+  it("sends an empty list to the English competition list", async () => {
+    const html = await renderInEnglish([]);
+
+    expect(html).toContain("No saved competitions yet");
+    expect(html).toContain("Use the save button on a competition page to fill this list.");
+    expect(html).toMatch(
+      /<a href="\/en\/competitions"[^>]*><span>Explore competitions<\/span><\/a>/,
+    );
+  });
+
+  it("offers Clear filters on a search with no result", async () => {
+    const html = await renderInEnglish([], { q: "none" });
+
+    expect(html).toContain("No competitions match");
+    expect(html).toContain("Try another keyword or choose another status.");
+    expect(html).toMatch(/<a href="\/saved"[^>]*><span>Clear filters<\/span><\/a>/);
+  });
+
+  it.each([
+    [1, "1 competition matches"],
+    [2, "2 competitions match"],
+  ])("counts %i matches above the list", async (matchCount, matchLine) => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <SavedControls
+          filters={{ q: "uji", status: "open", pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: ["Lomba Uji"], organizers: [] }}
+          matchCount={matchCount}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain(matchLine);
+    expect(html).toContain("Show all");
+    expect(html).toContain("Competition title or organizer");
+    expect(html).toContain(">Open<");
+  });
+
+  it("tags each suggestion of the search field in English", async () => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+    const suggestionOf = (kind: string, label: string): string =>
+      `<span class="search-suggest-kind">${kind}</span><span class="search-suggest-text">` +
+      `<span class="search-suggest-label">${label}</span>`;
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <SavedControls
+          filters={{ q: "uji", status: "", pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: ["Lomba Uji"], organizers: ["Lembaga Uji"] }}
+          matchCount={1}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain(suggestionOf("Competition", "Lomba Uji"));
+    expect(html).toContain(suggestionOf("Organizer", "Lembaga Uji"));
+  });
+});
+
+describe("the status choices of the saved list in each language", () => {
+  it.each([
+    ["id", "", "Semua"],
+    ["id", "open", "Dibuka"],
+    ["id", "closing", "Segera ditutup"],
+    ["id", "closed", "Ditutup"],
+    ["en", "", "All"],
+    ["en", "open", "Open"],
+    ["en", "closing", "Closing soon"],
+    ["en", "closed", "Closed"],
+  ] as const)("in %s names the status %j", async (language, status, label) => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language={language}>
+        <SavedControls
+          filters={{ q: "", status, pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: [], organizers: [] }}
+          matchCount={0}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain(`>${label}<`);
   });
 });

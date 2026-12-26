@@ -12,8 +12,7 @@ const CLOSES_AT = "2026-12-15T16:59:00.000Z";
 
 const PENDING_INVITATION = {
   id: "inv-1",
-  tokenHash: "hash-1",
-  invitedEmail: "sari@example.test",
+  invitee: "sari@example.test",
   expiresAt: CLOSES_AT,
 };
 
@@ -22,6 +21,7 @@ type TeamOptions = {
   status?: "forming" | "submitted";
   isFreeCompetition: boolean;
   registrationOpen?: boolean;
+  registrationWindowOpen?: boolean;
   openInvitationCount?: number;
   registrationClosesAt?: string | null;
   pendingInvitations?: (typeof PENDING_INVITATION)[];
@@ -32,6 +32,7 @@ const renderTeam = ({
   status = "forming",
   isFreeCompetition,
   registrationOpen = true,
+  registrationWindowOpen = registrationOpen,
   openInvitationCount = 0,
   registrationClosesAt = null,
   pendingInvitations = [],
@@ -44,22 +45,28 @@ const renderTeam = ({
         minTeamSize={3}
         maxTeamSize={3}
         registrationOpen={registrationOpen}
+        registrationWindowOpen={registrationWindowOpen}
         expectedUserId={viewerId}
-        initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status }}
+        initialTeam={{
+          id: "team-1",
+          name: "Tim Uji",
+          viewerIsCaptain: viewerId === CAPTAIN,
+          status,
+        }}
         initialMembers={[
           {
             membershipId: "m-1",
-            userId: CAPTAIN,
             role: "captain",
-            displayName: "Kapten",
-            email: "kapten@example.test",
+            name: "Kapten",
+            isViewer: viewerId === CAPTAIN,
+            accountDeleted: false,
           },
           {
             membershipId: "m-2",
-            userId: "user-member",
             role: "member",
-            displayName: "Anggota",
-            email: "anggota@example.test",
+            name: "Anggota",
+            isViewer: viewerId === "user-member",
+            accountDeleted: false,
           },
         ]}
         initialPendingInvitations={pendingInvitations}
@@ -150,17 +157,47 @@ describe("the team section of a free competition", () => {
     expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
   });
 
-  it("shows a registered paid team no invite controls, as today", () => {
+  it.each([
+    ["the organiser can take payment", true],
+    ["the organiser cannot take payment", false],
+  ])(
+    "lets the captain of a registered paid team cancel an invite and not invite, when %s",
+    (_case, registrationOpen) => {
+      renderTeam({
+        status: "submitted",
+        isFreeCompetition: false,
+        registrationOpen,
+        registrationWindowOpen: true,
+        registrationClosesAt: CLOSES_AT,
+        pendingInvitations: [PENDING_INVITATION],
+      });
+
+      expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Undang" })).toBeNull();
+      expect(pageText()).not.toContain("Tim sudah terdaftar.");
+    },
+  );
+
+  it("gives a member of a registered paid team no cancel", () => {
     renderTeam({
+      viewerId: "user-member",
       status: "submitted",
       isFreeCompetition: false,
-      registrationClosesAt: CLOSES_AT,
       pendingInvitations: [PENDING_INVITATION],
     });
 
-    expect(screen.queryByRole("button", { name: "Undang" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
-    expect(pageText()).not.toContain("Tim sudah terdaftar.");
+  });
+
+  it("gives the captain of a registered paid team no cancel once registration has closed", () => {
+    renderTeam({
+      status: "submitted",
+      isFreeCompetition: false,
+      registrationOpen: false,
+      pendingInvitations: [PENDING_INVITATION],
+    });
+
+    expect(screen.queryByRole("button", { name: "Batalkan" })).toBeNull();
   });
 
   it("closes invites on a registered free team once registration has closed", () => {

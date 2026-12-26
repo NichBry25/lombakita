@@ -7,6 +7,10 @@ import {
   PageHeader,
   PageSection,
 } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
+import { HOME_WORDS } from "@/lib/language/words/home-words";
 import { greetingFirstNameOf } from "@/lib/text/first-name";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getCandidateProfile } from "@/server/candidate/candidate-profile-service";
@@ -20,6 +24,7 @@ import {
   deriveUpcomingDeadlines,
   type UpcomingDeadline,
 } from "@/server/candidate-registrations/deadline-utils";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { logoUrlOf, resolveLogoUrls } from "@/server/institution-workspace/institution-logo-urls";
 import {
   listSavedCompetitions,
@@ -94,16 +99,18 @@ const registrationRowOf = (
   reg: CandidateRegistrationListItem,
   now: Date,
   logoUrls: Map<string, string | null>,
+  language: AppLanguage,
 ): DashboardRegistrationRow => {
+  const words = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).overview;
   const isTeam = reg.registrationType === "team";
-  const activity = registrationActivityOf(reg);
+  const activity = registrationActivityOf(reg, language);
   const next = nextTimelineDateOf(reg, now);
   return {
     id: reg.id,
     kind: isTeam ? "team" : "individual",
     competitionTitle: reg.competitionTitle,
     subtitle: isTeam ? teamSubtitleOf(reg) : reg.cabangTitle,
-    teamRole: isTeam ? (reg.isCaptain ? "Kapten" : "Anggota") : null,
+    teamRole: isTeam ? (reg.isCaptain ? words.captain : words.member) : null,
     cancelled: reg.registrationStatus === "cancelled",
     nextDate: next?.date.toISOString() ?? null,
     nextDateKind: next?.kind ?? null,
@@ -121,18 +128,29 @@ const deadlineTitleOf = (deadline: UpcomingDeadline): string =>
     ? `${deadline.competitionTitle} · ${deadline.cabangTitle}`
     : deadline.competitionTitle;
 
-function DeadlineSummary({ deadlines, now }: { deadlines: UpcomingDeadline[]; now: Date }) {
+function DeadlineSummary({
+  deadlines,
+  now,
+  language,
+}: {
+  deadlines: UpcomingDeadline[];
+  now: Date;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).overview;
   const soon = deadlines.filter(
     (deadline) => daysFromToday(deadline.date, now) <= SUMMARY_WINDOW_DAYS,
   );
   const nearest = soon[0];
   if (!nearest) {
-    return <p className="dashboard-summary">Tidak ada tenggat dalam dua minggu ke depan.</p>;
+    return <p className="dashboard-summary">{words.noDeadlineSoon}</p>;
   }
   return (
     <p className="dashboard-summary">
-      Ada <strong>{`${soon.length} tenggat`}</strong> dalam dua minggu ke depan. Yang paling dekat:{" "}
-      <NearestDeadline deadline={nearest} now={now} />.
+      {words.deadlinesSoonLead}
+      <strong>{words.deadlineCount(soon.length)}</strong>
+      {words.deadlinesSoonTail} <NearestDeadline deadline={nearest} now={now} language={language} />
+      .
     </p>
   );
 }
@@ -159,6 +177,8 @@ export default async function CandidateDashboardPage() {
     callbackPath: "/candidate-dashboard",
     missingRoleRedirect: "/auth/verify-role?as=candidate",
   });
+  const language = await readRequestLanguage();
+  const words = wordsIn(CANDIDATE_DASHBOARD_WORDS, language);
   const now = new Date();
 
   const [ownRegistrations, savedResult, profile] = await Promise.all([
@@ -178,7 +198,9 @@ export default async function CandidateDashboardPage() {
     ...savedCards.map((item) => item.institutionLogoR2Key),
   ]);
 
-  const registrationRows = registrations.map((reg) => registrationRowOf(reg, now, logoUrls));
+  const registrationRows = registrations.map((reg) =>
+    registrationRowOf(reg, now, logoUrls, language),
+  );
   const timelineDeadlines: TimelineDeadline[] = upcomingDeadlines.map((deadline) => ({
     kind: deadline.label,
     date: deadline.date.toISOString(),
@@ -194,7 +216,9 @@ export default async function CandidateDashboardPage() {
           page description. */}
       <div className="dashboard-intro">
         <PageHeader
-          title={firstName ? `Halo, ${firstName}.` : "Halo."}
+          title={
+            firstName ? words.overview.greeting(firstName) : words.overview.greetingWithoutName
+          }
           className="dashboard-greeting"
           action={{
             kind: "icon",
@@ -203,21 +227,21 @@ export default async function CandidateDashboardPage() {
                 href="/profile/edit#data-pribadi"
                 icon="user"
                 variant="outline"
-                label="Data pribadi"
+                label={words.overview.personalDetailsLink}
               />
             ),
           }}
         />
-        <DeadlineSummary deadlines={upcomingDeadlines} now={now} />
+        <DeadlineSummary deadlines={upcomingDeadlines} now={now} language={language} />
       </div>
 
       {upcomingDeadlines.length === 0 ? (
-        <PageSection title="Tenggat mendatang">
+        <PageSection title={words.timeline.heading}>
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Tidak ada tenggat mendatang"
-            description="Daftar lomba untuk melihat tenggatnya di sini."
+            title={words.overview.noUpcomingTitle}
+            description={words.overview.noUpcomingDescription}
           />
         </PageSection>
       ) : (
@@ -227,11 +251,11 @@ export default async function CandidateDashboardPage() {
       <RegistrationTable rows={registrationRows} nowIso={now.toISOString()} />
 
       <PageSection
-        title="Tersimpan"
+        title={words.overview.savedHeading}
         action={
           savedResult.data.length > 0 ? (
             <ButtonLink href="/saved" variant="link" size="sm">
-              Lihat semua
+              {wordsIn(HOME_WORDS, language).allCompetitionsText}
               <Icon name="chevron-right" size="sm" />
             </ButtonLink>
           ) : null
@@ -241,12 +265,12 @@ export default async function CandidateDashboardPage() {
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada lomba yang disimpan"
-            description="Simpan peluang dari halaman detail untuk membacanya kembali di sini."
+            title={words.overview.noSavedTitle}
+            description={words.overview.noSavedDescription}
           />
         ) : (
           <>
-            <p className="record-meta">{`${savedResult.meta.total} lomba`}</p>
+            <p className="record-meta">{words.overview.savedCount(savedResult.meta.total)}</p>
             <ul className="saved-card-grid">
               {savedCards.map((item) => (
                 <SavedCard
@@ -254,6 +278,7 @@ export default async function CandidateDashboardPage() {
                   item={item}
                   logoUrl={logoUrlOf(logoUrls, item.institutionLogoR2Key)}
                   now={now}
+                  language={language}
                 />
               ))}
             </ul>

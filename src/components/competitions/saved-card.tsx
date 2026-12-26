@@ -11,21 +11,36 @@ import {
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseLabel,
 } from "@/lib/competitions/competition-phase";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
+import { SAVED_WORDS } from "@/lib/language/words/saved-words";
 import type { SavedCompetitionItem } from "@/server/saved-competitions/saved-competition-service";
 
-function CloseLine({ closesAt, now }: { closesAt: Date | null; now: Date }) {
+function CloseLine({
+  closesAt,
+  now,
+  language,
+}: {
+  closesAt: Date | null;
+  now: Date;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(SAVED_WORDS, language).card;
   if (closesAt === null) {
-    return <span className="record-meta">Tanpa tenggat aktif</span>;
+    const { noActiveDeadline } = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).days;
+    return <span className="record-meta">{noActiveDeadline}</span>;
   }
   if (closesAt <= now) {
     return (
       <span className="record-meta">
-        Tutup <LocalDate value={closesAt} format="shortDate" />{" "}
+        {words.closedLead} <LocalDate value={closesAt} format="shortDate" />{" "}
         <span
           className="status-badge"
           data-status={getCompetitionPhaseBadgeStatus("registration_closed")}
         >
-          {getCompetitionPhaseLabel("registration_closed")}
+          {getCompetitionPhaseLabel("registration_closed", language)}
         </span>
       </span>
     );
@@ -33,10 +48,10 @@ function CloseLine({ closesAt, now }: { closesAt: Date | null; now: Date }) {
   const days = daysFromToday(closesAt, now);
   return (
     <span className="record-meta">
-      Tutup <LocalDate value={closesAt} format="shortDate" />
+      {words.closesLead} <LocalDate value={closesAt} format="shortDate" />
       {" · "}
       <strong className="saved-card-countdown" data-near={isNearDeadline(days) || undefined}>
-        {countdownLabelOf(days)}
+        {countdownLabelOf(days, language)}
       </strong>
     </span>
   );
@@ -47,10 +62,12 @@ export function SavedCard({
   item,
   logoUrl,
   now,
+  language,
 }: {
   item: SavedCompetitionItem;
   logoUrl: string | null;
   now: Date;
+  language: AppLanguage;
 }) {
   const body = (
     <>
@@ -59,10 +76,10 @@ export function SavedCard({
         <span className="saved-card-title">{item.title}</span>
         <span className="record-meta">{item.institutionName}</span>
         {item.savedStatus === "available" ? (
-          <CloseLine closesAt={item.registrationEndAt} now={now} />
+          <CloseLine closesAt={item.registrationEndAt} now={now} language={language} />
         ) : (
           <span className="status-badge" data-status="closed">
-            Tidak tersedia
+            {wordsIn(SAVED_WORDS, language).card.unavailable}
           </span>
         )}
       </span>
@@ -79,7 +96,7 @@ export function SavedCard({
     <li>
       <Link
         className="ui-card saved-card saved-card-link"
-        href={`/competitions/${item.institutionSlug}/${item.slug}`}
+        href={addressInLanguage(language, `/competitions/${item.institutionSlug}/${item.slug}`)}
       >
         {body}
       </Link>

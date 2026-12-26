@@ -11,6 +11,7 @@ import {
   getTeamForCompetitionAndCandidate,
   resolveTeamCategoryId,
 } from "@/server/teams/team-service";
+import { toViewerTeam } from "@/server/teams/team-view";
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
 
@@ -57,7 +58,8 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       getDb(),
       categoryId,
     );
-    return NextResponse.json({ team: result });
+    const team = result === null ? null : toViewerTeam(result, session.user.id);
+    return NextResponse.json({ team });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);
     return toAccessDeniedResponse(error);

@@ -85,8 +85,8 @@ import {
 // would depend on which surface the organiser happened to use.
 
 export type SetCompetitionFeeInput = {
-  // Integer smallest unit (@/lib/finance/money). 0 or null both mean free.
-  feeAmount: number | null;
+  // Integer smallest unit (@/lib/finance/money). Only 0 means free.
+  feeAmount: number;
   // Required whenever the fee is non-zero; ignored and cleared when it is not.
   feeCurrency: string | null;
   // Optional. Left unchanged when omitted.
@@ -143,7 +143,7 @@ export const setCompetitionFee = async (
   );
   assertCompetitionIsHosted(competition, competitionNotHostedError);
 
-  const feeAmount = input.feeAmount ?? 0;
+  const { feeAmount } = input;
 
   if (!isMinorUnitAmount(feeAmount) || feeAmount < 0) {
     throw new CompetitionError(

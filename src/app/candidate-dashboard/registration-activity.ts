@@ -1,20 +1,8 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
 import type { CandidateRegistrationListItem } from "@/server/candidate-registrations/candidate-registration-service";
 import type { NotificationType } from "@/server/notifications/notification-types";
-
-// The notices that point at a registration (DEC-0346, DEC-0358), named as the dashboard row shows them.
-const LINKED_NOTICE_LABELS: Partial<Record<NotificationType, string>> = {
-  result_published: "Hasil dipublikasikan",
-  registration_document_requested: "Permintaan dokumen",
-  registration_documents_requested: "Permintaan dokumen",
-  registration_document_reviewed: "Dokumen ditinjau",
-  payment_outcome: "Hasil pembayaran",
-  participant_removed: "Dihapus penyelenggara",
-  competition_cancelled: "Lomba dibatalkan",
-  competition_event_start_moved: "Jadwal acara berubah",
-  participant_removal_undone: "Penghapusan dibatalkan",
-};
-
-const OTHER_NOTICE_LABEL = "Pembaruan";
 
 export type RegistrationActivity = { label: string; at: Date };
 
@@ -24,16 +12,19 @@ export type RegistrationActivity = { label: string; at: Date };
  */
 export const registrationActivityOf = (
   registration: CandidateRegistrationListItem,
+  language: AppLanguage,
 ): RegistrationActivity | null => {
+  const words = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).activity;
   const notice = registration.newestActivity;
   if (notice !== null) {
-    return { label: LINKED_NOTICE_LABELS[notice.type] ?? OTHER_NOTICE_LABEL, at: notice.createdAt };
+    const linkedLabels: Partial<Record<NotificationType, string>> = words.linkedNotices;
+    return { label: linkedLabels[notice.type] ?? words.otherNotice, at: notice.createdAt };
   }
   if (registration.registrationStatus === "cancelled" && registration.cancelledAt !== null) {
-    return { label: "Pendaftaran dibatalkan", at: registration.cancelledAt };
+    return { label: words.registrationCanceled, at: registration.cancelledAt };
   }
   if (registration.registrationStatus === "confirmed") {
-    return { label: "Pendaftaran dikonfirmasi", at: registration.registeredAt };
+    return { label: words.registrationConfirmed, at: registration.registeredAt };
   }
   return null;
 };

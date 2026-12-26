@@ -700,7 +700,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
     expect(owners[0]!.n, "the institution was left with no active owner").toBe(1);
   }, 60_000);
 
-  it("refuses whichever of a de-identification and a demotion would leave the institution ownerless", async () => {
+  it("refuses whichever of a de-identification and a step down would leave the institution ownerless", async () => {
     const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
     const operator = randomUUID();
     const ownerOne = randomUUID();
@@ -775,7 +775,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
           { confirmUsername: ownerOneUsername, reason: "permintaan pemilik" },
           racerOne.db,
         ),
-        changeMemberRole(ownerOne, slug, ownerTwoMembership, "institution_staff", racerTwo.db),
+        changeMemberRole(ownerTwo, slug, ownerTwoMembership, "institution_staff", racerTwo.db),
       ]),
     );
 
@@ -785,8 +785,8 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       .map((result) => (result as PromiseRejectedResult).reason);
 
     // WHICH operation loses is a coin toss and the test does not pretend otherwise: the advisory lock
-    // orders the two. A demotion that goes first leaves the deletion a single remaining owner, and a
-    // deletion that goes first leaves the demoter no longer an owner. What is not a coin toss is that
+    // orders the two. A step down that goes first leaves the deletion a single remaining owner, and a
+    // deletion that goes first leaves no other acting owner to step down beside. What is not a coin toss is that
     // exactly one of them is refused and that the institution still has an owner afterwards.
     expect(fulfilled.length).toBe(1);
     expect(rejected.length).toBe(1);
@@ -795,7 +795,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
 
     expect(
       (refusal instanceof DeidentificationError && refusal.code === "deidentify_last_owner") ||
-        (refusal instanceof MemberError && refusal.code === "member_owner_action_forbidden"),
+        (refusal instanceof MemberError && refusal.code === "member_last_acting_owner"),
       `the losing operation was refused for the wrong reason: ${String(refusal)}`,
     ).toBe(true);
 
@@ -1044,7 +1044,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
       },
     ]);
 
-    // Two owners, so the removal is allowed while it runs and the institution is never left
+    // Two owners, so the de-identification is allowed and the institution is never left
     // ownerless — the last-owner refusal is the other test's subject, not this one's.
     await control.db.insert(schema.institutions).values({
       id: institution,
@@ -1541,9 +1541,13 @@ describe.skipIf(skipWithoutDatabase)(
         ownerA.id,
         "institution_owner",
       );
-      await plantRaceMembership(workspace.id, ownerB.id, "institution_owner");
+      const ownerBMembership = await plantRaceMembership(
+        workspace.id,
+        ownerB.id,
+        "institution_owner",
+      );
 
-      return { ownerA, ownerB, workspace, ownerAMembership };
+      return { ownerA, ownerB, workspace, ownerAMembership, ownerBMembership };
     };
 
     const moveOwnerAToStaff = (
@@ -1551,7 +1555,7 @@ describe.skipIf(skipWithoutDatabase)(
       connection: Connection,
     ) =>
       changeMemberRole(
-        seeded.ownerB.id,
+        seeded.ownerA.id,
         seeded.workspace.slug,
         seeded.ownerAMembership,
         "institution_staff",
@@ -1568,7 +1572,7 @@ describe.skipIf(skipWithoutDatabase)(
       expect((refusal as MemberError).httpStatus).toBe(403);
     };
 
-    it("refuses a promotion to owner that waits while its actor is moved to staff", async () => {
+    it("refuses a promotion to owner that waits while its actor steps down", async () => {
       const suffix = newRaceSuffix();
       const seeded = await plantTwoOwnerWorkspace("qp", suffix);
       const { ownerA, workspace } = seeded;
@@ -1599,7 +1603,7 @@ describe.skipIf(skipWithoutDatabase)(
       expectOwnerActionRefusal(promotion);
     }, 60_000);
 
-    it("refuses a removal of an owner that waits while its actor is moved to staff", async () => {
+    it("refuses a removal of another owner that waits while its actor steps down", async () => {
       const suffix = newRaceSuffix();
       const seeded = await plantTwoOwnerWorkspace("qr", suffix);
       const { ownerA, workspace } = seeded;
@@ -1620,10 +1624,47 @@ describe.skipIf(skipWithoutDatabase)(
 
       expect(stored).toEqual({ status: "active", membership_role: "institution_owner" });
       expect(demotion?.status).toBe("fulfilled");
-      expectOwnerActionRefusal(removal);
+      expect(removal?.status).toBe("rejected");
+      expect((removal as PromiseRejectedResult).reason).toMatchObject({
+        code: "member_owner_protected",
+        httpStatus: 403,
+      });
     }, 60_000);
 
-    it("refuses the accept of an owner invitation that waits while its sender is moved to staff", async () => {
+    it("lets exactly one of two owners who step down at once", async () => {
+      const suffix = newRaceSuffix();
+      const seeded = await plantTwoOwnerWorkspace("sd", suffix);
+      const { ownerB, workspace, ownerBMembership } = seeded;
+      r2.deleted = [];
+
+      const results = await parkOnOwnerMembershipLock(workspace.id, () =>
+        Promise.allSettled([
+          moveOwnerAToStaff(seeded, racerOne),
+          changeMemberRole(
+            ownerB.id,
+            workspace.slug,
+            ownerBMembership,
+            "institution_staff",
+            racerTwo.db,
+          ),
+        ]),
+      );
+
+      const refusals = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason] : [],
+      );
+      expect(refusals).toHaveLength(1);
+      expect(refusals[0]).toMatchObject({ code: "member_last_acting_owner", httpStatus: 409 });
+
+      const owners = await control.sql<{ n: number }[]>`
+        select count(*)::int as n from institution_memberships
+        where institution_id = ${workspace.id}
+          and membership_role = 'institution_owner'
+          and status = 'active'`;
+      expect(owners[0]!.n, "the institution was left with no active owner").toBe(1);
+    }, 60_000);
+
+    it("refuses the accept of an owner invitation that waits while its sender steps down", async () => {
       const suffix = newRaceSuffix();
       const seeded = await plantTwoOwnerWorkspace("qi", suffix);
       const { ownerA, workspace } = seeded;

@@ -3,15 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconButton } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { INBOX_WORDS } from "@/lib/language/words/inbox-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { useToast } from "@/components/ui/primitives";
 
-const DELETE_NOTIFICATION_ERROR_COPY: Partial<Record<string, string>> = {
-  notification_not_found: "Notifikasi ini sudah tidak ada. Muat ulang halaman.",
-};
-
-const DELETE_NOTIFICATION_FALLBACK = "Gagal menghapus notifikasi. Coba lagi.";
+const deleteNotificationErrorCopyOf = (
+  refusals: (typeof INBOX_WORDS)[AppLanguage]["refusals"],
+): Partial<Record<string, string>> => ({
+  notification_not_found: refusals.notification_not_found,
+});
 
 export function DeleteNotificationButton({
   notificationId,
@@ -22,6 +26,9 @@ export function DeleteNotificationButton({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const inboxWords = useWords(INBOX_WORDS);
+  const refusalWords = useWords(COMPETITION_REFUSAL_WORDS);
+  const words = inboxWords.notificationButtons;
   const [pending, setPending] = useState(false);
 
   const onClick = async () => {
@@ -36,8 +43,8 @@ export function DeleteNotificationButton({
           type: "error",
           message: errorMessageFor(
             code,
-            DELETE_NOTIFICATION_ERROR_COPY,
-            DELETE_NOTIFICATION_FALLBACK,
+            deleteNotificationErrorCopyOf(inboxWords.refusals),
+            words.deleteFailed,
           ),
         });
         setPending(false);
@@ -45,7 +52,7 @@ export function DeleteNotificationButton({
       }
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Terjadi kesalahan jaringan. Coba lagi." });
+      addToast({ type: "error", message: refusalWords.networkWentWrong });
       setPending(false);
     }
   };
@@ -53,7 +60,7 @@ export function DeleteNotificationButton({
   return (
     <IconButton
       icon="trash"
-      label="Hapus notifikasi"
+      label={words.deleteButtonName}
       variant="outline"
       onClick={onClick}
       loading={pending}

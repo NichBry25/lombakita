@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
   Button,
   EmptyState,
@@ -13,6 +14,7 @@ import {
   Skeleton,
   Table,
   TileHeader,
+  type MenuButtonItem,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
@@ -24,6 +26,8 @@ import {
   COMPETITIONS_CHANGING_RETRY_MESSAGE,
   errorMessageFor,
   MEMBER_HOLDS_PLACE_MESSAGE,
+  MEMBER_LAST_ACTING_OWNER_MESSAGE,
+  MEMBER_OWNER_PROTECTED_MESSAGE,
 } from "@/lib/errors/error-copy";
 import { readErrorCode } from "@/lib/session/session-fetch";
 
@@ -67,11 +71,10 @@ const TEAM_ERROR_COPY: Partial<Record<string, string>> = {
   member_self_action: "Anda tidak dapat mengubah peran atau menghapus akun Anda sendiri.",
   role_escalation_forbidden:
     "Akun ini harus menyelesaikan verifikasi penyelenggara sebelum dapat menjadi pemilik atau staf.",
-  last_owner_demotion_forbidden: "Institusi harus memiliki paling sedikit satu pemilik.",
+  member_owner_protected: MEMBER_OWNER_PROTECTED_MESSAGE,
+  member_last_acting_owner: MEMBER_LAST_ACTING_OWNER_MESSAGE,
   member_holds_competition_place: MEMBER_HOLDS_PLACE_MESSAGE,
   member_role_retry: COMPETITIONS_CHANGING_RETRY_MESSAGE,
-  member_last_admin:
-    "Pemilik terakhir tidak dapat dihapus. Institusi harus memiliki paling sedikit satu pemilik.",
   invitation_invalid_identifier: "Masukkan username atau alamat email yang valid.",
   invitation_invalid_role: "Peran undangan tidak valid. Muat ulang halaman lalu coba lagi.",
   invitation_recipient_not_found: "Tidak ada akun dengan username ini.",
@@ -144,7 +147,7 @@ export const InstitutionTeamShell = ({
   logoUrl,
   actorIsOwner,
 }: Props) => {
-  // The server refuses a non-owner any change to the owner role, so the page offers none.
+  // The server refuses a non-owner the grant of the owner role, so the page offers none.
   const offeredRoles = actorIsOwner
     ? ROLE_OPTIONS
     : ROLE_OPTIONS.filter((role) => role !== "institution_owner");
@@ -159,6 +162,7 @@ export const InstitutionTeamShell = ({
   const [inviteRole, setInviteRole] = useState<MemberRole>("institution_staff");
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const router = useRouter();
 
   const loadMembers = useCallback(async () => {
     setIsLoadingMembers(true);
@@ -202,7 +206,7 @@ export const InstitutionTeamShell = ({
     return () => window.clearTimeout(id);
   }, [loadMembers, loadInvitations]);
 
-  const onRoleChange = async (membershipId: string, newRole: MemberRole) => {
+  const onRoleChange = async (membershipId: string, newRole: MemberRole): Promise<boolean> => {
     setPendingAction(`${membershipId}:role:${newRole}`);
 
     const response = await fetch(
@@ -223,11 +227,37 @@ export const InstitutionTeamShell = ({
         type: "error",
         message: errorMessageFor(code, TEAM_ERROR_COPY, TEAM_FALLBACK.role),
       });
-      return;
+      return false;
     }
 
     addToast({ type: "success", message: "Peran berhasil diperbarui." });
     void loadMembers();
+    return true;
+  };
+
+  const stepDownAsOwner = async (membershipId: string) => {
+    const steppedDown = await onRoleChange(membershipId, "institution_staff");
+    if (!steppedDown) return;
+    setInviteRole("institution_staff");
+    // The page reads the actor's rights again, so no owner action stays on screen.
+    router.refresh();
+  };
+
+  const confirmStepDown = (membershipId: string) => {
+    openModal({
+      title: "Mundur sebagai pemilik?",
+      body: "Anda menjadi staf institusi ini. Pemilik lain dapat mengubah peran Anda atau mengeluarkan Anda setelah itu.",
+      alert: true,
+      actions: [
+        { label: "Batal" },
+        {
+          label: "Mundur sebagai pemilik",
+          variant: "primary",
+          tone: "danger",
+          onClick: () => stepDownAsOwner(membershipId),
+        },
+      ],
+    });
   };
 
   // The confirm pop-up shows the waiting and the failure, so this reports an outcome.
@@ -330,13 +360,69 @@ export const InstitutionTeamShell = ({
     });
   };
 
-  const buildMemberRow = (member: Member): TableRowData => {
-    const displayName = member.name ?? member.email;
-    const isSelf = member.userId === actorUserId;
+  const buildRoleMenu = (member: Member, items: MenuButtonItem[]) => {
     const isActing = pendingAction?.startsWith(`${member.membershipId}:`) ?? false;
     const isChangingRole = pendingAction?.startsWith(`${member.membershipId}:role:`) ?? false;
+
+    return (
+      <MenuButton
+        icon="edit"
+        label={`Ubah peran ${member.name ?? member.email}`}
+        tooltip="Ubah peran"
+        loading={isChangingRole}
+        disabled={isActing}
+        items={items}
+      />
+    );
+  };
+
+  // The own row of an owner offers one thing, to step down.
+  const buildOwnOwnerActions = (member: Member) => (
+    <div className="table-actions">
+      {buildRoleMenu(member, [
+        {
+          key: "step-down",
+          label: "Mundur sebagai pemilik",
+          onSelect: () => confirmStepDown(member.membershipId),
+        },
+      ])}
+    </div>
+  );
+
+  const buildOtherMemberActions = (member: Member) => {
+    const isActing = pendingAction?.startsWith(`${member.membershipId}:`) ?? false;
     const otherRoles = offeredRoles.filter((role) => role !== member.role);
-    const hasNoActions = isSelf || (member.role === "institution_owner" && !actorIsOwner);
+    const roleItems = otherRoles.map((role) => ({
+      key: role,
+      label: `Jadikan ${getInstitutionRoleLabel(role, "id").toLowerCase()}`,
+      onSelect: () => void onRoleChange(member.membershipId, role),
+    }));
+
+    return (
+      <div className="table-actions">
+        {buildRoleMenu(member, roleItems)}
+        <IconButton
+          icon="trash"
+          label={`Hapus anggota ${member.name ?? member.email}`}
+          variant="outline"
+          tone="danger"
+          disabled={isActing}
+          onClick={() => confirmRemoveMember(member)}
+        />
+      </div>
+    );
+  };
+
+  const buildMemberActions = (member: Member) => {
+    const isSelf = member.userId === actorUserId;
+    const isOwner = member.role === "institution_owner";
+    if (isSelf && isOwner) return buildOwnOwnerActions(member);
+    if (isSelf || isOwner) return null;
+    return buildOtherMemberActions(member);
+  };
+
+  const buildMemberRow = (member: Member): TableRowData => {
+    const isSelf = member.userId === actorUserId;
 
     return {
       key: member.membershipId,
@@ -348,32 +434,9 @@ export const InstitutionTeamShell = ({
           </>
         ),
         email: member.email,
-        role: getInstitutionRoleLabel(member.role),
+        role: getInstitutionRoleLabel(member.role, "id"),
         joinedAt: <LocalDate value={member.joinedAt} format="shortDate" />,
-        actions: hasNoActions ? null : (
-          <div className="table-actions">
-            <MenuButton
-              icon="edit"
-              label={`Ubah peran ${displayName}`}
-              tooltip="Ubah peran"
-              loading={isChangingRole}
-              disabled={isActing}
-              items={otherRoles.map((role) => ({
-                key: role,
-                label: `Jadikan ${getInstitutionRoleLabel(role).toLowerCase()}`,
-                onSelect: () => void onRoleChange(member.membershipId, role),
-              }))}
-            />
-            <IconButton
-              icon="trash"
-              label={`Hapus anggota ${displayName}`}
-              variant="outline"
-              tone="danger"
-              disabled={isActing}
-              onClick={() => confirmRemoveMember(member)}
-            />
-          </div>
-        ),
+        actions: buildMemberActions(member),
       },
     };
   };
@@ -382,7 +445,7 @@ export const InstitutionTeamShell = ({
     key: invitation.id,
     cells: {
       email: invitation.invitedEmail,
-      role: getInstitutionRoleLabel(invitation.invitedRole),
+      role: getInstitutionRoleLabel(invitation.invitedRole, "id"),
       expiresAt: <LocalDate value={invitation.expiresAt} format="shortDate" />,
       actions: (
         <IconButton
@@ -465,7 +528,7 @@ export const InstitutionTeamShell = ({
             onChange={(value) => setInviteRole(value as MemberRole)}
             options={offeredRoles.map((role) => ({
               value: role,
-              label: getInstitutionRoleLabel(role),
+              label: getInstitutionRoleLabel(role, "id"),
             }))}
           />
           <Button type="submit" loading={isInviting}>

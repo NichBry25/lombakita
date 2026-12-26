@@ -262,22 +262,23 @@ const seedHost = async (tx: Database): Promise<Host> => {
   return { ownerId, institutionId: institution!.id, institutionSlug: institution!.slug };
 };
 
-type Candidate = { id: string; email: string };
+type Candidate = { id: string; email: string; username: string };
 
 // A candidate no workspace holds.
 const seedCandidate = async (tx: Database, label: string): Promise<Candidate> => {
   const id = uniqueSuffix();
   const email = `cabangwindows_${label}_${id}@example.test`.toLowerCase();
+  const username = `cabangwindows_${label}_${id}`.toLowerCase();
   const [user] = await tx
     .insert(users)
     .values({
       email,
-      username: `cabangwindows_${label}_${id}`.toLowerCase(),
+      username,
       emailVerified: new Date(),
       candidateVerifiedAt: new Date(),
     })
     .returning({ id: users.id });
-  return { id: user!.id, email };
+  return { id: user!.id, email, username };
 };
 
 // ── Routes ───────────────────────────────────────────────────────────────────────────────────
@@ -812,13 +813,13 @@ const runReminderJobAt = async (
 
 const reminderBody = (
   close: Date,
-  inviteeEmail: string,
+  inviteeName: string,
   missingCount: number,
   minTeamSize: number,
 ): string =>
   [
     `Pendaftaran ditutup pada ${formatWib(close, "longDateTime")} WIB.`,
-    `Undangan untuk ${inviteeEmail} belum diterima.`,
+    `Undangan untuk ${inviteeName} belum diterima.`,
     `Tim Anda masih membutuhkan ${missingCount} anggota lagi untuk mencapai jumlah minimal ${minTeamSize} anggota.`,
     "Jika sampai saat itu jumlah anggota masih kurang, pendaftaran tim dibatalkan secara otomatis.",
     "Anda masih dapat membatalkan undangan dan mengundang orang lain sebelum pendaftaran ditutup.",
@@ -934,7 +935,8 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       expect(await markerOf(tx, fisika.teamId)).toBeNull();
       await runReminderJobAt(tx, kimia.captain, RA, kimia.teamId, fixture.competitionId);
       const title = "Pendaftaran Olimpiade Sains Nasional ditutup dalam 24 jam";
-      const kimiaBody = reminderBody(KIMIA_CLOSE, kimiaInvitee.email, 1, 2);
+      // The start of the username of the invited account, which every seeded candidate shares.
+      const kimiaBody = reminderBody(KIMIA_CLOSE, "ca•••", 1, 2);
       expect(await notificationsOf(tx, kimia.captain.id)).toEqual([
         { type: "team_join_reminder", title, body: kimiaBody },
       ]);
@@ -947,7 +949,7 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
 
       expect(await markerOf(tx, fisika.teamId)).toBe(FISIKA_CLOSE.getTime());
       await runReminderJobAt(tx, fisika.captain, RB, fisika.teamId, fixture.competitionId);
-      const fisikaBody = reminderBody(FISIKA_CLOSE, fisikaInvitee.email, 1, 3);
+      const fisikaBody = reminderBody(FISIKA_CLOSE, "ca•••", 1, 3);
       expect(await notificationsOf(tx, fisika.captain.id)).toEqual([
         { type: "team_join_reminder", title, body: fisikaBody },
       ]);
@@ -965,14 +967,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const refused = await offerCaptainRole(
         kimiaA.captain.id,
         kimiaA.teamId,
-        kimiaA.members[0]!.id,
+        { userId: kimiaA.members[0]!.id },
         tx,
         T13,
       );
       const accepted = await offerCaptainRole(
         fisikaA.captain.id,
         fisikaA.teamId,
-        fisikaA.members[0]!.id,
+        { userId: fisikaA.members[0]!.id },
         tx,
         T13,
       );
@@ -986,14 +988,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const kimiaCOffer = await offerCaptainRole(
         kimiaC.captain.id,
         kimiaC.teamId,
-        kimiaC.members[0]!.id,
+        { userId: kimiaC.members[0]!.id },
         tx,
         T5,
       );
       const fisikaCOffer = await offerCaptainRole(
         fisikaC.captain.id,
         fisikaC.teamId,
-        fisikaC.members[0]!.id,
+        { userId: fisikaC.members[0]!.id },
         tx,
         T5,
       );
@@ -1033,14 +1035,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const kimiaOffer = await offerCaptainRole(
         kimia.captain.id,
         kimia.teamId,
-        kimiaMember.id,
+        { userId: kimiaMember.id },
         tx,
         T5,
       );
       const fisikaOffer = await offerCaptainRole(
         fisika.captain.id,
         fisika.teamId,
-        fisikaMember.id,
+        { userId: fisikaMember.id },
         tx,
         T5,
       );

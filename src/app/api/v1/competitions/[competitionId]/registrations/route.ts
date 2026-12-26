@@ -5,6 +5,7 @@ import {
 } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
 import {
+  readRegistrationRequestBody,
   RegistrationError,
   toRegistrationErrorResponse,
 } from "@/server/registrations/registration-core";
@@ -12,15 +13,10 @@ import {
   RegistrationPaymentError,
   toRegistrationPaymentErrorResponse,
 } from "@/server/registrations/registration-payment-core";
+import { assertRegistrationRequestAllowed } from "@/server/registrations/registration-rate-limit";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
-
-const readRequestedCategoryId = async (request: Request): Promise<unknown> => {
-  const body: unknown = await request.json().catch(() => null);
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
-  return (body as { categoryId?: unknown }).categoryId;
-};
 
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
   try {
@@ -28,14 +24,17 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     // candidate role, and createIndividualRegistration refuses them.
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
+    const limited = await assertRegistrationRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { competitionId } = await context.params;
-    const requestedCategoryId = await readRequestedCategoryId(request);
+    const { categoryId, expectedFeeAmount } = await readRegistrationRequestBody(request);
     const registration = await createIndividualRegistration(
       session.user.id,
       competitionId,
       undefined,
       undefined,
-      requestedCategoryId,
+      categoryId,
+      expectedFeeAmount,
     );
     return NextResponse.json({ registration }, { status: 201 });
   } catch (error) {

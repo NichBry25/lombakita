@@ -10,7 +10,9 @@
 // pre-validation with localized copy) so a reader who knows one knows the other. They share no
 // data, because their answers differ.
 
-import { EMPTY_FILE_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_PAYMENT_WORDS } from "@/lib/language/words/candidate-payment-words";
 
 type PaymentProofFormat = {
   mimeType: string;
@@ -80,18 +82,19 @@ const formatMegabytes = (bytes: number): string => {
  * only: the server re-derives the type from the filename at presign and the organiser sees the
  * bytes. This exists to spare a candidate a failed upload, not to decide anything.
  */
-export const preValidatePaymentProofFile = (file: {
-  name: string;
-  size: number;
-}): string | null => {
+export const preValidatePaymentProofFile = (
+  file: { name: string; size: number },
+  language: AppLanguage,
+): string | null => {
+  const words = wordsIn(CANDIDATE_PAYMENT_WORDS, language);
   if (formatForFileName(file.name) === null) {
-    return `Format tidak didukung. Unggah bukti transfer dalam format ${PAYMENT_PROOF_FORMAT_HINT}.`;
+    return words.refusalsNamingFormats.manual_proof_object_key_invalid(PAYMENT_PROOF_FORMAT_HINT);
   }
   if (file.size > PAYMENT_PROOF_MAX_BYTES) {
-    return `Ukuran berkas melebihi ${formatMegabytes(PAYMENT_PROOF_MAX_BYTES)}.`;
+    return words.fileTooLarge(formatMegabytes(PAYMENT_PROOF_MAX_BYTES));
   }
   if (file.size === 0) {
-    return EMPTY_FILE_MESSAGE;
+    return words.emptyFile;
   }
   return null;
 };

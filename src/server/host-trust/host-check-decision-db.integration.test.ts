@@ -2203,7 +2203,7 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
       const secondOwner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
       await plantOwnerMembership(tx, workspace.institutionId, secondOwner);
       const membershipId = await membershipIdOf(tx, workspace.institutionId, owner);
-      await changeMemberRole(secondOwner, workspace.slug, membershipId, "institution_staff", tx);
+      await changeMemberRole(owner, workspace.slug, membershipId, "institution_staff", tx);
       const consentRows = await feeConsentRowsOf(tx, checkId);
       const operator = await plantOperator(tx, OPERATOR_ADDRESS);
 
