@@ -20,6 +20,7 @@ const {
   mockListInstitutionAdminUserIds,
   mockResolvePaymentGroupMemberUserIds,
   mockResolveMemberUserIdsCancelledByExpiry,
+  mockMayExpiredTeamRegisterAgain,
 } = vi.hoisted(() => ({
   mockGetDb: vi.fn(),
   mockWriteNotification: vi.fn(),
@@ -28,6 +29,7 @@ const {
   mockListInstitutionAdminUserIds: vi.fn(),
   mockResolvePaymentGroupMemberUserIds: vi.fn(),
   mockResolveMemberUserIdsCancelledByExpiry: vi.fn(),
+  mockMayExpiredTeamRegisterAgain: vi.fn(),
 }));
 
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
@@ -49,6 +51,9 @@ vi.mock("@/server/finance/paid-registration", () => ({
 }));
 vi.mock("@/server/finance/payment-expiry-service", () => ({
   resolveMemberUserIdsCancelledByExpiry: mockResolveMemberUserIdsCancelledByExpiry,
+}));
+vi.mock("@/server/finance/expired-team-reopen-service", () => ({
+  mayExpiredTeamRegisterAgain: mockMayExpiredTeamRegisterAgain,
 }));
 
 import {
@@ -129,6 +134,7 @@ const outcomeJob = (overrides: Partial<PaymentOutcomePayload> = {}): PaymentOutc
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockMayExpiredTeamRegisterAgain.mockResolvedValue(false);
 });
 
 describe("the bukti transfer submission notice", () => {
@@ -311,6 +317,35 @@ describe("the payment verdict notice", () => {
     // The words that would make a deadline read as a verdict.
     expect(body).not.toContain("ditolak");
     expect(body).not.toContain("Penyelenggara menolak");
+  });
+
+  it.each([
+    ["adds that the team can register again while it still can", true],
+    ["adds no such sentence when the team cannot register again", false],
+  ])("an expiry notice %s", async (_case, mayRegisterAgain) => {
+    mockMayExpiredTeamRegisterAgain.mockResolvedValue(mayRegisterAgain);
+    mockResolveMemberUserIdsCancelledByExpiry.mockResolvedValue(["u_1"]);
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+
+    await processPaymentOutcomeJob(outcomeJob({ outcome: "expired" }));
+
+    const [, , , , body] = mockWriteNotification.mock.calls[0]!;
+    expect(String(body).includes("Tim dapat mendaftar lagi selama pendaftaran masih dibuka.")).toBe(
+      mayRegisterAgain,
+    );
+    expect(mockMayExpiredTeamRegisterAgain.mock.calls[0]![0]).toBe("reg_1");
+    expect(mockSendPaymentOutcomeEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ teamMayRegisterAgain: mayRegisterAgain }),
+    );
+  });
+
+  it("asks about registering again for an expiry alone", async () => {
+    mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }], []]));
+
+    await processPaymentOutcomeJob(outcomeJob({ outcome: "verified" }));
+
+    expect(mockMayExpiredTeamRegisterAgain).not.toHaveBeenCalled();
   });
 
   it("tells an expiry only to the members whose registration it cancelled", async () => {

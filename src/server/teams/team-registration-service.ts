@@ -669,6 +669,21 @@ export const submitTeamRegistration = async (
   return submitResult;
 };
 
+// False when the team was no longer submitted. The team's registration rows are the caller's.
+export const setSubmittedTeamToForming = async (
+  tx: TransactionClient,
+  teamId: string,
+  mutationAt: Date,
+): Promise<boolean> => {
+  const updated = await tx
+    .update(teams)
+    .set({ status: "forming", updatedAt: mutationAt })
+    .where(and(eq(teams.id, teamId), eq(teams.status, "submitted")))
+    .returning({ id: teams.id });
+
+  return updated.length === 1;
+};
+
 // Today's team cancellation, shared by the captain's cancel and the registration close check, so
 // both leave the team in forming with its joined members. The caller holds the participation lock.
 export const revertSubmittedTeamToForming = async (
@@ -698,13 +713,9 @@ export const revertSubmittedTeamToForming = async (
       status: competitionRegistrations.status,
     });
 
-  const teamUpdate = await tx
-    .update(teams)
-    .set({ status: "forming", updatedAt: mutationAt })
-    .where(and(eq(teams.id, teamId), eq(teams.status, "submitted")))
-    .returning({ id: teams.id });
+  const isForming = await setSubmittedTeamToForming(tx, teamId, mutationAt);
 
-  if (teamUpdate.length !== 1) {
+  if (!isForming) {
     throw new TeamError(
       "team_state_conflict",
       "Team state changed during cancellation — reload and retry",
