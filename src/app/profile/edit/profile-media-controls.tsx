@@ -157,7 +157,8 @@ export function ResumeSection({
   // Pending until the page rendered again by the server, with the saved value, is on screen.
   const [isShowingSavedVisibility, startShowingSavedVisibility] = useTransition();
   const uploadProgress = useUploadProgress();
-  const isBusy = runningAction !== null;
+  const isSavingVisibility = runningAction === "visibility" || isShowingSavedVisibility;
+  const isBusy = runningAction !== null || isShowingSavedVisibility;
   const isPickDisabled = isCvImportPending || (isBusy && runningAction !== "upload");
   const isRemoveDisabled = isCvImportPending || (isBusy && runningAction !== "remove");
   // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
@@ -330,7 +331,12 @@ export function ResumeSection({
             >
               {words.publicCheckbox}
             </CheckboxField>
-            <InfoHint text={words.privacyNote} label={words.privacyHintName} />
+            {/* The spinner takes the place of the ⓘ so that the label does not wrap on a phone. */}
+            {isSavingVisibility ? (
+              <Spinner size="sm" />
+            ) : (
+              <InfoHint text={words.privacyNote} label={words.privacyHintName} />
+            )}
           </div>
         </>
       ) : (

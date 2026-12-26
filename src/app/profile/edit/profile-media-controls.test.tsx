@@ -262,7 +262,17 @@ const renderRefreshablePage = () => {
       });
       setServed(refreshed);
     });
-    return <ResumeSection expectedUserId="user-1" resume={resume} onImported={vi.fn()} />;
+    return (
+      <ResumeSection
+        expectedUserId="user-1"
+        resume={resume}
+        onImported={vi.fn()}
+        hasOpenInput={() => false}
+        onImportStarted={vi.fn()}
+        onImportFailed={vi.fn()}
+        isCvImportPending={false}
+      />
+    );
   };
   render(
     <UIPrimitivesProvider>
