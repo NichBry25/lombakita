@@ -3003,7 +3003,7 @@ describe.skipIf(skipWithoutDatabase)(
     const priceIt = async (
       tx: Tx,
       tenant: Tenant,
-      feeAmount: number | null = 75_000,
+      feeAmount: number = 75_000,
       overrides: Record<string, unknown> = {},
     ) => {
       const { setCompetitionFee } = await import("@/server/competitions/competition-fee-service");
@@ -3012,7 +3012,7 @@ describe.skipIf(skipWithoutDatabase)(
         tenant.competitionId,
         {
           feeAmount,
-          feeCurrency: feeAmount === null || feeAmount === 0 ? null : "IDR",
+          feeCurrency: feeAmount === 0 ? null : "IDR",
           // Enabling a price requires the organiser to have acknowledged the platform's rate. The
           // gate itself gets its own tests below; here it is satisfied so the OTHER gates are what
           // each test is measuring.
@@ -3124,6 +3124,28 @@ describe.skipIf(skipWithoutDatabase)(
           feeAmount: null,
           feeCurrency: null,
         });
+      });
+    });
+
+    it.each([
+      ["a null amount", null],
+      ["a missing amount", undefined],
+    ])("REFUSES %s and keeps the stored price", async (_label, feeAmount) => {
+      await inRollback(async (tx) => {
+        const fixture = await seedFixture(tx);
+        await removeRegistrationAndCabang(tx, fixture);
+        await grantOwnership(tx, fixture);
+        await priceIt(tx, fixture);
+
+        const outcome = await priceIt(tx, fixture, 75_000, { feeAmount }).catch(
+          (error: unknown) => error,
+        );
+
+        expect(await readFee(tx, fixture.competitionId)).toEqual({
+          feeAmount: 75_000,
+          feeCurrency: "IDR",
+        });
+        expect(outcome).toMatchObject({ code: "competition_invalid_value", httpStatus: 400 });
       });
     });
 

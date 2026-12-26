@@ -1101,7 +1101,7 @@ describe.skipIf(skipWithoutDatabase)(
           setCompetitionFee(
             fixture.userId,
             fixture.competitionId,
-            { feeAmount: null, feeCurrency: null },
+            { feeAmount: 0, feeCurrency: null },
             racerOne.db as never,
           ),
         );
@@ -2023,7 +2023,7 @@ describe.skipIf(skipWithoutDatabase)(
           setCompetitionFee(
             fixture.ownerUserId,
             fixture.competitionId,
-            { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
+            { feeAmount: 0, feeCurrency: null, paymentWindowDays: 5 },
             racerOne.db as never,
           ),
         );
