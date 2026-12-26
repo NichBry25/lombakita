@@ -1,7 +1,8 @@
 // @vitest-environment node
 //
-// An account deletion holds the account row while a team registration reads its members. A second
-// connection holds that row as the deletion does, so the registration has to wait for it.
+// An account deletion holds the account row while a team registration reads its members, or while a
+// captain offers the role to that account. A second connection holds that row as the deletion does,
+// so the other write has to wait for it.
 //
 // The rows are committed, because a second connection cannot contend over rows it cannot see, and
 // are deleted again.
@@ -13,6 +14,7 @@ import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { seedPerson, seedTeam, seedTeamCompetition } from "@/server/testing/team-seed";
+import { offerCaptainRole } from "@/server/teams/team-captain-offer-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -38,6 +40,9 @@ const purgeMarkedRows = async (control: Connection): Promise<void> => {
 
   await control.sql`
     delete from competition_registrations where competition_id in (${markedCompetitions})`;
+  await control.sql`
+    delete from team_captain_offers where team_id in
+      (select id from teams where competition_id in (${markedCompetitions}))`;
   await control.sql`
     delete from team_memberships where team_id in
       (select id from teams where competition_id in (${markedCompetitions}))`;
@@ -73,10 +78,10 @@ const awaitBlockedBy = async (control: Connection, waiterPid: number, holderPid:
     if (rows.some((row) => Number(row.pid) === holderPid)) return;
     await new Promise((resolve) => setTimeout(resolve, BARRIER_POLL_MS));
   }
-  throw new Error("the registration never waited for the account row");
+  throw new Error("the write never waited for the account row");
 };
 
-describe.skipIf(skipWithoutDatabase)("a team registration during an account deletion", () => {
+describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", () => {
   let control: Connection;
   let holder: Connection;
   let racer: Connection;
@@ -141,5 +146,35 @@ describe.skipIf(skipWithoutDatabase)("a team registration during an account dele
       select user_id from team_memberships where team_id = ${teamId} and status = 'active'`;
     const activeUserIds = active.map((row) => row.user_id).sort();
     expect(activeUserIds).toEqual([captain.id, staying.id].sort());
+  }, 60_000);
+
+  it("waits for the deletion and then refuses the offer of the captain role to that person", async () => {
+    const database = control.db as unknown as Database;
+    const competition = await seedTeamCompetition(database, MARKER, {
+      minTeamSize: 2,
+      maxTeamSize: 4,
+    });
+    const captain = await seedPerson(database, MARKER);
+    const leaving = await seedPerson(database, MARKER);
+    const teamId = await seedTeam(database, competition, captain, [leaving]);
+    const holderPid = await backendPidOf(holder);
+    const racerPid = await backendPidOf(racer);
+    let offer: Promise<unknown> | undefined;
+
+    await holder.sql.begin(async (tx) => {
+      await tx.unsafe("select id from users where id = $1 for update", [leaving.id]);
+      await tx.unsafe("update users set status = 'deactivated' where id = $1", [leaving.id]);
+      offer = offerCaptainRole(
+        captain.id,
+        teamId,
+        { userId: leaving.id },
+        racer.db as unknown as Database,
+      ).catch((error: unknown) => error);
+      await awaitBlockedBy(control, racerPid, holderPid);
+    });
+
+    expect(await offer).toMatchObject({ code: "captain_offer_target_invalid" });
+    const offers = await control.sql`select id from team_captain_offers where team_id = ${teamId}`;
+    expect(offers).toHaveLength(0);
   }, 60_000);
 });

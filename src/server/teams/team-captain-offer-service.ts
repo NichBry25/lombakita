@@ -336,12 +336,15 @@ const resolveOfferTargetUserId = async (
   return membership.userId;
 };
 
+// The key share lock on the account row makes a deletion wait for this transaction, or makes this
+// read wait for the deletion and then see it.
 const isDeletedAccount = async (tx: TransactionClient, userId: string): Promise<boolean> => {
   const [account] = await tx
     .select({ status: users.status })
     .from(users)
     .where(eq(users.id, userId))
-    .limit(1);
+    .limit(1)
+    .for("key share");
   return account?.status === "deactivated";
 };
 
