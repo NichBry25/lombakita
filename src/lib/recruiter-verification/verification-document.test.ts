@@ -95,31 +95,60 @@ describe("buildContentDisposition", () => {
 describe("preValidateVerificationDocument", () => {
   it("accepts an allowed file within the size cap", () => {
     expect(
-      preValidateVerificationDocument({ name: "proof.pdf", type: "application/pdf", size: 1000 }),
+      preValidateVerificationDocument(
+        { name: "proof.pdf", type: "application/pdf", size: 1000 },
+        "id",
+      ),
     ).toBeNull();
   });
   it("rejects a disallowed extension", () => {
     expect(
-      preValidateVerificationDocument({ name: "x.svg", type: "image/svg+xml", size: 10 }),
+      preValidateVerificationDocument({ name: "x.svg", type: "image/svg+xml", size: 10 }, "id"),
     ).toMatch(/Format tidak didukung/);
   });
   it("rejects a declared type that disagrees with the extension", () => {
-    expect(preValidateVerificationDocument({ name: "x.pdf", type: "image/png", size: 10 })).toMatch(
-      /tidak cocok/,
-    );
+    expect(
+      preValidateVerificationDocument({ name: "x.pdf", type: "image/png", size: 10 }, "id"),
+    ).toMatch(/tidak cocok/);
   });
   it("rejects an oversize file", () => {
     expect(
-      preValidateVerificationDocument({
-        name: "x.pdf",
-        type: "application/pdf",
-        size: VERIFICATION_DOCUMENT_MAX_BYTES + 1,
-      }),
+      preValidateVerificationDocument(
+        {
+          name: "x.pdf",
+          type: "application/pdf",
+          size: VERIFICATION_DOCUMENT_MAX_BYTES + 1,
+        },
+        "id",
+      ),
     ).toMatch(/10 MB/);
   });
   it("rejects an empty file", () => {
     expect(
-      preValidateVerificationDocument({ name: "x.pdf", type: "application/pdf", size: 0 }),
+      preValidateVerificationDocument({ name: "x.pdf", type: "application/pdf", size: 0 }, "id"),
     ).toMatch(/kosong/);
+  });
+});
+
+describe("preValidateVerificationDocument in English", () => {
+  it.each([
+    [
+      "an extension that is not allowed",
+      { name: "x.svg", type: "image/svg+xml", size: 10 },
+      "This format is not supported. Upload a PDF, JPG, PNG or WebP.",
+    ],
+    [
+      "a declared type that disagrees with the extension",
+      { name: "x.pdf", type: "image/png", size: 10 },
+      "The type of the file does not match its extension.",
+    ],
+    ["an empty file", { name: "x.pdf", type: "application/pdf", size: 0 }, "The file is empty."],
+    [
+      "an oversize file",
+      { name: "x.pdf", type: "application/pdf", size: VERIFICATION_DOCUMENT_MAX_BYTES + 1 },
+      "The file is larger than the limit of 10 MB.",
+    ],
+  ])("says why %s is refused", (_case, file, sentence) => {
+    expect(preValidateVerificationDocument(file, "en")).toBe(sentence);
   });
 });

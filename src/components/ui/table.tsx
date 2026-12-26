@@ -196,6 +196,7 @@ function TableCell({
       <td
         data-kind={kind}
         data-label={column.header}
+        data-column={column.key}
         data-empty={isEmpty ? "true" : undefined}
         style={cellStyle}
         {...columnAttributes(column)}
@@ -211,6 +212,7 @@ function TableCell({
     <td
       data-kind={kind}
       data-label={column.header}
+      data-column={column.key}
       data-empty={isEmpty ? "true" : undefined}
       style={cellStyle}
       {...columnAttributes(column)}

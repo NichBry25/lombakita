@@ -15,8 +15,16 @@ import {
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { formatWib } from "@/lib/dates/date-format";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import {
+  CANDIDATE_PAYMENT_WORDS,
+  type CandidatePaymentWords,
+} from "@/lib/language/words/candidate-payment-words";
+import { COMPETITION_ACTION_WORDS } from "@/lib/language/words/competition-action-words";
+import { DOCUMENT_REQUEST_WORDS } from "@/lib/language/words/document-request-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -26,7 +34,7 @@ import {
   preValidateVerificationDocument,
 } from "@/lib/recruiter-verification/verification-document";
 import {
-  DOCUMENT_REQUEST_STATUS_LABELS,
+  documentRequestStatusLabelsOf,
   documentRequestTone,
   type RegistrationDocumentDisplayStatus,
 } from "@/lib/registration-documents/request-status";
@@ -55,43 +63,43 @@ export type CandidateDocumentRequest = {
 
 type SurfaceCopy = Partial<Record<string, string>>;
 
-const OPEN_FILE_FALLBACK = "Gagal membuka berkas. Coba lagi.";
-const UPLOADS_CLOSED_AT_START_MESSAGE = "Unggahan dokumen ditutup saat acara dimulai.";
+type DocumentRequestWords = (typeof DOCUMENT_REQUEST_WORDS)["id"];
 
-const DOCUMENT_FILE_ERROR_COPY: SurfaceCopy = {
-  document_uploads_closed: UPLOADS_CLOSED_AT_START_MESSAGE,
-  document_registration_cancelled: "Pendaftaran ini sudah dibatalkan.",
-  forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  document_request_invalid_value: "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
-  document_request_file_type_not_allowed: "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.",
-  document_request_file_invalid: "Berkas ditolak saat verifikasi. Coba berkas lain.",
-  document_request_file_too_large: "Ukuran berkas melebihi batas 10 MB.",
-  document_request_not_found: "Permintaan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  document_request_wrong_status:
-    "Status permintaan ini sudah berubah. Muat ulang halaman lalu coba lagi.",
-  document_request_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
-};
+const documentFileErrorCopyOf = (
+  words: DocumentRequestWords,
+  sendingWords: CandidatePaymentWords,
+): SurfaceCopy => ({
+  document_uploads_closed: words.uploadsClosedAtStart,
+  ...words.refusals,
+  forbidden: sendingWords.refusals.forbidden,
+  document_request_storage_unavailable: sendingWords.refusals.manual_proof_upload_unavailable,
+  competition_frozen: words.uploadsPaused,
+});
 
-const DOCUMENT_UPLOAD_URL_ERROR_COPY: SurfaceCopy = {
-  ...DOCUMENT_FILE_ERROR_COPY,
-  rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
-};
+const uploadUrlErrorCopyOf = (
+  words: DocumentRequestWords,
+  sendingWords: CandidatePaymentWords,
+): SurfaceCopy => ({
+  ...documentFileErrorCopyOf(words, sendingWords),
+  ...sendingWords.uploadAddressRefusals,
+});
 
 // On finalize a missing file means the upload never landed; on delete it means the row is gone.
-const DOCUMENT_FINALIZE_ERROR_COPY: SurfaceCopy = {
-  ...DOCUMENT_FILE_ERROR_COPY,
-  document_request_file_not_found: "Berkas belum selesai terunggah. Unggah ulang berkas Anda.",
-};
+const finalizeErrorCopyOf = (
+  words: DocumentRequestWords,
+  sendingWords: CandidatePaymentWords,
+): SurfaceCopy => ({
+  ...documentFileErrorCopyOf(words, sendingWords),
+  ...words.finalizeRefusals,
+});
 
-const DOCUMENT_DELETE_ERROR_COPY: SurfaceCopy = {
-  ...DOCUMENT_FILE_ERROR_COPY,
-  document_request_file_not_found: "Dokumen tidak ditemukan. Muat ulang halaman.",
-};
-
-const DOCUMENT_UPLOAD_URL_FALLBACK = "Gagal menyiapkan unggahan. Coba lagi.";
-const DOCUMENT_FINALIZE_FALLBACK = "Gagal menyimpan dokumen. Coba lagi.";
-const DOCUMENT_DELETE_FALLBACK = "Gagal menghapus dokumen. Coba lagi.";
+const deleteErrorCopyOf = (
+  words: DocumentRequestWords,
+  sendingWords: CandidatePaymentWords,
+): SurfaceCopy => ({
+  ...documentFileErrorCopyOf(words, sendingWords),
+  ...words.deleteRefusals,
+});
 
 const refusalMessage = async (
   response: Response,
@@ -130,37 +138,33 @@ export function CandidateDocumentRequestPanel({
   uploadsPaused: boolean;
   requests: CandidateDocumentRequest[];
 }) {
+  const words = useWords(DOCUMENT_REQUEST_WORDS);
   if (requests.length === 0) return null;
 
   const anyClosedAtStart = requests.some(
     (request) => request.uploadsClosedAtStart && canUpload(request.status),
   );
   const footer = uploadsPaused ? (
-    <StepCardNote icon="pause-circle">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>
+    <StepCardNote icon="pause-circle">{words.uploadsPaused}</StepCardNote>
   ) : anyClosedAtStart ? (
-    <StepCardNote icon="info">{UPLOADS_CLOSED_AT_START_MESSAGE}</StepCardNote>
+    <StepCardNote icon="info">{words.uploadsClosedAtStart}</StepCardNote>
   ) : undefined;
 
   return (
     <StepCard
       step={step}
-      title="Dokumen diminta"
+      title={words.cardTitle}
       headingId="document-requests-heading"
-      description={
-        <span className="document-request-description">
-          Penyelenggara meminta dokumen untuk memastikan Anda memenuhi ketentuan lomba. Pendaftaran
-          Anda tetap aktif selama proses ini.
-        </span>
-      }
+      description={<span className="document-request-description">{words.cardDescription}</span>}
       footer={footer}
     >
       <table className="document-table">
         <thead>
           <tr>
-            <th scope="col">Dokumen</th>
-            <th scope="col">Batas waktu</th>
-            <th scope="col">Berkas</th>
-            <th scope="col">Status</th>
+            <th scope="col">{words.documentColumn}</th>
+            <th scope="col">{words.deadlineColumn}</th>
+            <th scope="col">{words.fileColumn}</th>
+            <th scope="col">{words.statusColumn}</th>
           </tr>
         </thead>
         {requests.map((request) => (
@@ -176,12 +180,6 @@ export function CandidateDocumentRequestPanel({
   );
 }
 
-const timeFormat = new Intl.DateTimeFormat("id-ID", {
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Asia/Jakarta",
-});
-
 function DocumentRequestRows({
   expectedUserId,
   uploadsPaused,
@@ -193,6 +191,10 @@ function DocumentRequestRows({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(DOCUMENT_REQUEST_WORDS);
+  const sendingWords = useWords(CANDIDATE_PAYMENT_WORDS);
+  const { send } = useWords(COMPETITION_ACTION_WORDS).reviewForm;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
@@ -212,11 +214,10 @@ function DocumentRequestRows({
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     if (file) {
-      const problem = preValidateVerificationDocument({
-        name: file.name,
-        type: file.type,
-        size: file.size,
-      });
+      const problem = preValidateVerificationDocument(
+        { name: file.name, type: file.type, size: file.size },
+        language,
+      );
       if (problem) {
         addToast({ type: "error", message: problem });
         event.target.value = "";
@@ -236,7 +237,7 @@ function DocumentRequestRows({
     if (!contentType) {
       addToast({
         type: "error",
-        message: "Format tidak didukung. Unggah PDF, JPG, PNG, atau WebP.",
+        message: words.refusals.document_request_file_type_not_allowed,
       });
       return;
     }
@@ -263,8 +264,8 @@ function DocumentRequestRows({
           type: "error",
           message: await refusalMessage(
             presign,
-            DOCUMENT_UPLOAD_URL_ERROR_COPY,
-            DOCUMENT_UPLOAD_URL_FALLBACK,
+            uploadUrlErrorCopyOf(words, sendingWords),
+            sendingWords.uploadAddressFailed,
           ),
         });
         return;
@@ -280,7 +281,7 @@ function DocumentRequestRows({
       });
 
       if (!put.ok) {
-        addToast({ type: "error", message: "Unggahan ke penyimpanan gagal. Coba lagi." });
+        addToast({ type: "error", message: sendingWords.storageUploadFailed });
         return;
       }
 
@@ -299,19 +300,19 @@ function DocumentRequestRows({
           type: "error",
           message: await refusalMessage(
             finalize,
-            DOCUMENT_FINALIZE_ERROR_COPY,
-            DOCUMENT_FINALIZE_FALLBACK,
+            finalizeErrorCopyOf(words, sendingWords),
+            words.saveFailed,
           ),
         });
         return;
       }
 
-      addToast({ type: "success", message: "Dokumen berhasil diunggah." });
+      addToast({ type: "success", message: words.uploaded });
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Unggahan gagal karena gangguan koneksi." });
+      addToast({ type: "error", message: words.uploadConnectionFailed });
     } finally {
       uploadProgress.end();
       setUploadBusy(false);
@@ -328,14 +329,18 @@ function DocumentRequestRows({
       if (!response.ok) {
         addToast({
           type: "error",
-          message: await refusalMessage(response, DOCUMENT_FILE_ERROR_COPY, OPEN_FILE_FALLBACK),
+          message: await refusalMessage(
+            response,
+            documentFileErrorCopyOf(words, sendingWords),
+            words.openFileFailed,
+          ),
         });
         return;
       }
       const { url } = (await response.json()) as { url: string };
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "Gagal membuka berkas karena gangguan koneksi." });
+      addToast({ type: "error", message: words.openFileConnectionFailed });
     } finally {
       setOpeningFileId(null);
     }
@@ -355,17 +360,17 @@ function DocumentRequestRows({
           type: "error",
           message: await refusalMessage(
             response,
-            DOCUMENT_DELETE_ERROR_COPY,
-            DOCUMENT_DELETE_FALLBACK,
+            deleteErrorCopyOf(words, sendingWords),
+            words.deleteFailed,
           ),
         });
         return;
       }
 
-      addToast({ type: "success", message: `${fileName} dihapus.` });
+      addToast({ type: "success", message: words.deleted(fileName) });
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal menghapus dokumen karena gangguan koneksi." });
+      addToast({ type: "error", message: words.deleteConnectionFailed });
     } finally {
       setDeletingFileId(null);
     }
@@ -398,18 +403,18 @@ function DocumentRequestRows({
             <LocalDate value={request.dueAt} format="shortDate" />
           </span>
           <span className="record-meta document-table-time">
-            pukul{" "}
+            {words.dueTimeLead}{" "}
             <time dateTime={new Date(request.dueAt).toISOString()}>
-              {timeFormat.format(new Date(request.dueAt))}
+              {formatWib(request.dueAt, "clockTime", language)}
             </time>
           </span>
           {request.isLate ? (
-            <span className="record-meta document-table-late">Dikirim setelah batas waktu</span>
+            <span className="record-meta document-table-late">{words.sentLate}</span>
           ) : null}
         </td>
         <td>
           {request.files.length === 0 ? (
-            <span className="record-meta" aria-label="Belum ada berkas">
+            <span className="record-meta" aria-label={words.noFileName}>
               —
             </span>
           ) : (
@@ -429,15 +434,15 @@ function DocumentRequestRows({
                         variant="link"
                         size="sm"
                         loading={openingFileId === file.id}
-                        aria-label={`Lihat ${file.originalFileName}`}
+                        aria-label={words.viewFileName(file.originalFileName)}
                         leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                         onClick={() => void openFile(file.id)}
                       >
-                        Lihat
+                        {words.viewFile}
                       </Button>
                       {removable ? (
                         <IconButton
-                          label={`Hapus ${file.originalFileName}`}
+                          label={words.deleteFileName(file.originalFileName)}
                           icon="trash"
                           variant="plain"
                           loading={deletingFileId === file.id}
@@ -462,7 +467,7 @@ function DocumentRequestRows({
               now: new Date(),
             })}
           >
-            {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
+            {documentRequestStatusLabelsOf(language)[request.displayStatus]}
           </span>
         </td>
       </tr>
@@ -471,10 +476,7 @@ function DocumentRequestRows({
           <td colSpan={4}>
             <div className="stack-sm">
               {request.scope === "once_per_team" ? (
-                <p className="muted-copy">
-                  Dokumen untuk seluruh tim. Setiap anggota tim dapat mengunggah, mengganti, atau
-                  menghapus berkasnya.
-                </p>
+                <p className="muted-copy">{words.teamDocument}</p>
               ) : null}
 
               {/* The reviewer's reason is the instruction the candidate acts on, so it is page
@@ -482,16 +484,13 @@ function DocumentRequestRows({
               {request.reviewNote && request.status !== "accepted" ? (
                 <Feedback tone={request.status === "rejected" ? "error" : "warning"}>
                   {request.status === "rejected"
-                    ? `Dokumen ditolak. Alasan: ${request.reviewNote}`
-                    : `Perlu diunggah ulang. Alasan: ${request.reviewNote}`}
+                    ? words.rejectedWithReason(request.reviewNote)
+                    : words.uploadAgainWithReason(request.reviewNote)}
                 </Feedback>
               ) : null}
 
               {request.isOverdue && !uploadsPaused && !closedAtStart ? (
-                <Feedback tone="warning">
-                  Batas waktu sudah lewat. Anda masih dapat mengunggah, tetapi penyelenggara sudah
-                  dapat mengambil keputusan.
-                </Feedback>
+                <Feedback tone="warning">{words.deadlinePassed}</Feedback>
               ) : null}
 
               {uploadable ? (
@@ -499,13 +498,13 @@ function DocumentRequestRows({
                   <Icon name="upload" size="sm" aria-hidden="true" />
                   <div className="upload-row-text">
                     <FormLabel htmlFor={inputId} required>
-                      Lampirkan dokumen
+                      {words.attachLabel}
                     </FormLabel>
-                    <p className="form-help">PDF, JPG, PNG, atau WebP (maks. 10 MB).</p>
+                    <p className="form-help">{words.formatsAndSizeLimit}</p>
                   </div>
                   <div className="upload-row-actions">
                     <span className="form-help upload-row-file" title={selectedFile?.name}>
-                      {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
+                      {selectedFile ? selectedFile.name : sendingWords.noFileChosen}
                     </span>
                     <Button
                       type="button"
@@ -514,7 +513,7 @@ function DocumentRequestRows({
                       onClick={() => fileInputRef.current?.click()}
                       leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
                     >
-                      Unggah
+                      {sendingWords.chooseFile}
                     </Button>
                     <Button
                       type="button"
@@ -523,7 +522,7 @@ function DocumentRequestRows({
                       loading={uploadBusy}
                       onClick={() => void uploadFile()}
                     >
-                      Kirim
+                      {send}
                     </Button>
                   </div>
                   <input

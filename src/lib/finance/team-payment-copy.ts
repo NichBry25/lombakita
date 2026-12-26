@@ -1,11 +1,5 @@
-// What a team member reads about the one transfer a team makes. Pure strings, shared by the proof
-// service's refusal, the payment view and the payment panel.
-
-export const TEAM_ONE_TRANSFER_NOTICE =
-  "Satu kali transfer untuk seluruh tim. Pastikan hanya satu anggota yang mentransfer.";
-
-export const teamProofSentByNotice = (senderName: string): string =>
-  `Bukti transfer sudah dikirim oleh ${senderName}.`;
+// What a team member is told when the team's one transfer proof was already sent by another member.
+// A pure string, sent by the proof service's refusal.
 
 export const teamProofAlreadySentMessage = (senderName: string): string =>
   `Bukti transfer tim ini sudah dikirim oleh ${senderName}. Jika Anda juga sudah mentransfer, hubungi penyelenggara.`;

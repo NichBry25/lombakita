@@ -81,8 +81,8 @@ const declarationOf = (body: string, property: string): string | null => {
 
 const CARD_ROW =
   '.registration-table .ui-table-frame[data-stacked="true"] > .ui-table-scroll > .ui-table > tbody > tr';
-const OPEN_CELL = `${CARD_ROW} > td[data-label="Buka"]`;
-const SUBMISSION_CELL = `${CARD_ROW} > td[data-label="Karya"]`;
+const OPEN_CELL = `${CARD_ROW} > td[data-column="open"]`;
+const SUBMISSION_CELL = `${CARD_ROW} > td[data-column="submission"]`;
 const OPEN_LINK = `${OPEN_CELL} .ui-icon-button`;
 const GROUP_LINK = '.step-card-content .step-card-group-links .ui-button[data-variant="link"]';
 const FEEDBACK_LINK = '.feedback .feedback-inline-link.ui-button[data-variant="link"]';
@@ -220,8 +220,8 @@ describe("the registration card styles on a phone (step 2)", () => {
     );
   });
 
-  it(`${CARD_ROW}:has(> td[data-label="Buka"]) is the box the open link covers`, () => {
-    const body = lastPhoneRuleBody(`${CARD_ROW}:has(> td[data-label="Buka"])`);
+  it(`${CARD_ROW}:has(> td[data-column="open"]) is the box the open link covers`, () => {
+    const body = lastPhoneRuleBody(`${CARD_ROW}:has(> td[data-column="open"])`);
 
     expect(declarationOf(body, "position")).toBe("relative");
     expect(declarationOf(body, "padding-inline-end")).toBe(

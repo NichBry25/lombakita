@@ -53,6 +53,7 @@ describe("the Lomba Anda table", () => {
     const manage = within(row).getByRole("link", { name: "Kelola Lomba Esai" });
     expect(manage.getAttribute("href")).toBe("/institution/seed-academy/competitions/lomba");
     expect(manage.closest("td")?.getAttribute("data-label")).toBe("Buka");
+    expect(manage.closest("td")?.getAttribute("data-column")).toBe("open");
   });
 
   it("orders by the nearest date first, puts a row with no date last and flips on the header", () => {

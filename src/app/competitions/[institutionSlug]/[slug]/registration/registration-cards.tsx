@@ -17,20 +17,16 @@ import { hasFormingTeamSentPaymentProof } from "@/server/teams/team-registration
 import { readTeamCaptainHandOverState } from "@/server/teams/team-captain-offer-service";
 import { resolveCancelAffordanceState } from "@/server/finance/cancel-affordance";
 import { resolveChargingReadinessBySlug } from "@/server/finance/charging-readiness";
-import {
-  COMPETITION_UNDER_REVIEW_BODY,
-  COMPETITION_UNDER_REVIEW_TITLE,
-  REGISTRATION_PAUSED_NOTE,
-} from "@/lib/competitions/competition-freeze-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_ACTION_WORDS } from "@/lib/language/words/competition-action-words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
 import { hasPaidCabang, isPaidCompetition } from "@/lib/competitions/paid-competition";
 import { getDb } from "@/server/db/client";
 import { findOpenRemovalReason } from "@/server/participants/participant-removal-service";
-import { FEE_BASIS_TEXT, NOT_STATED_TEXT } from "../repost-category-section";
 import { IndividualRegistrationSection } from "./individual-section";
 import { CompetitionTeamSection } from "./team-section";
-
-const MINIMUM_PARTICIPANTS_WARNING =
-  "Lomba ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.";
 
 // With no cabang the reads are the whole competition's, as for a competition that holds none.
 const readOwnRegistration = (
@@ -199,90 +195,134 @@ export const loadRegistrationCardsState = async (input: {
 };
 
 /** Why registering is not open now: a staff check, a pause, or the dates. Nothing while it is open. */
-export function RegistrationWindowNotice({ state }: { state: RegistrationCardsState }): ReactNode {
+export function RegistrationWindowNotice({
+  state,
+  language,
+}: {
+  state: RegistrationCardsState;
+  language: AppLanguage;
+}): ReactNode {
   const { competition, ctaState } = state;
+  const words = wordsIn(REGISTRATION_PAGE_WORDS, language);
+  const pageWords = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (competition.underReview) {
     return (
-      <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-        {COMPETITION_UNDER_REVIEW_BODY}
+      <Feedback tone="warning" lead={pageWords.underReviewTitle}>
+        {pageWords.underReviewBody}
       </Feedback>
     );
   }
   if (competition.registrationPaused)
-    return <Feedback tone="info">{REGISTRATION_PAUSED_NOTE}</Feedback>;
+    return <Feedback tone="info">{pageWords.registrationPausedNote}</Feedback>;
   if (ctaState === "open") return null;
   return (
     <Feedback tone="info">
-      {ctaState === "not_yet_open" ? "Pendaftaran belum dibuka." : "Pendaftaran sudah ditutup."}
+      {ctaState === "not_yet_open" ? words.notOpenYet : words.alreadyClosed}
     </Feedback>
   );
 }
 
 /** What a candidate should know before registering: payment that cannot be taken, and the minimum. */
-export function RegistrationAdvisories({ state }: { state: RegistrationCardsState }) {
+export function RegistrationAdvisories({
+  state,
+  language,
+}: {
+  state: RegistrationCardsState;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(REGISTRATION_PAGE_WORDS, language);
   const hasMinimum = (state.minimumParticipantEntries ?? 0) >= 1;
   return (
     <>
       {state.paidRegistrationUnavailable && (
         <div role="alert" className="feedback" data-tone="warning">
-          Lomba ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran. Anda belum
-          dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.
+          {words.paymentUnavailable}
         </div>
       )}
 
       {state.ctaState === "open" && hasMinimum ? (
-        <Feedback tone="info">{MINIMUM_PARTICIPANTS_WARNING}</Feedback>
+        <Feedback tone="info">{words.minimumParticipantsWarning}</Feedback>
       ) : null}
     </>
   );
 }
 
-const feeTextOf = ({ competition, cabang }: RegistrationCardsState): string => {
+const feeTextOf = (
+  { competition, cabang }: RegistrationCardsState,
+  language: AppLanguage,
+): string => {
   if (cabang === null) {
-    return competitionCardFeeText({
-      kind: "hosted",
-      amount: competition.feeAmount,
-      currency: competition.feeCurrency,
-    });
+    return competitionCardFeeText(
+      {
+        kind: "hosted",
+        amount: competition.feeAmount,
+        currency: competition.feeCurrency,
+      },
+      language,
+    );
   }
-  if (cabang.todayPrice === null) return NOT_STATED_TEXT;
-  const priceText = competitionCardFeeText({
-    kind: "cabang",
-    lowestPriceToday: cabang.todayPrice,
-    everyCabangStatesPrice: true,
-    statedPricesAllEqual: true,
-  });
+  const pageWords = wordsIn(COMPETITION_PAGE_WORDS, language);
+  if (cabang.todayPrice === null) return pageWords.notStated;
+  const priceText = competitionCardFeeText(
+    {
+      kind: "cabang",
+      lowestPriceToday: cabang.todayPrice,
+      everyCabangStatesPrice: true,
+      statedPricesAllEqual: true,
+    },
+    language,
+  );
   if (cabang.todayPrice === 0 || cabang.feeBasis === null) return priceText;
-  return `${priceText} ${FEE_BASIS_TEXT[cabang.feeBasis]}`;
+  return `${priceText} ${pageWords.feeBasis[cabang.feeBasis]}`;
 };
 
-const registrationCloseOf = ({
-  cabang,
-  registrationClosesAt,
-}: RegistrationCardsState): ReactNode => {
+const registrationCloseOf = (
+  { cabang, registrationClosesAt }: RegistrationCardsState,
+  language: AppLanguage,
+): ReactNode => {
   if (registrationClosesAt === null) return null;
   const hasTime = cabang === null || cabang.registrationEndHasTime === true;
   return (
     <time dateTime={registrationClosesAt.toISOString()}>
-      {formatWib(registrationClosesAt, hasTime ? "longDateTime" : "longDate")}
+      {formatWib(registrationClosesAt, hasTime ? "longDateTime" : "longDate", language)}
     </time>
   );
 };
 
 /** The fee and the close of the registration, above the cards that start it. */
-export function RegistrationSummary({ state }: { state: RegistrationCardsState }) {
-  const closeValue = registrationCloseOf(state);
-  const rows: { label: string; value: ReactNode }[] = [{ label: "Biaya", value: feeTextOf(state) }];
-  if (closeValue !== null) rows.push({ label: "Pendaftaran ditutup", value: closeValue });
+export function RegistrationSummary({
+  state,
+  now,
+  language,
+}: {
+  state: RegistrationCardsState;
+  now: Date;
+  language: AppLanguage;
+}) {
+  const pageWords = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const closeValue = registrationCloseOf(state, language);
+  const { registrationClosesAt } = state;
+  const hasClosed = registrationClosesAt !== null && registrationClosesAt.getTime() < now.getTime();
+  const closeLabel = hasClosed ? pageWords.registrationClosed : pageWords.registrationCloses;
+  const rows: { label: string; value: ReactNode }[] = [
+    { label: pageWords.fee, value: feeTextOf(state, language) },
+  ];
+  if (closeValue !== null) rows.push({ label: closeLabel, value: closeValue });
   return (
-    <Panel as="section" aria-label="Ringkasan pendaftaran">
+    <Panel as="section" aria-label={pageWords.registrationSummaryName}>
       <DetailList rows={rows} layout="stacked" />
     </Panel>
   );
 }
 
 /** The individual card and the team card of one candidate. A removed person is offered neither. */
-export function RegistrationSections({ state }: { state: RegistrationCardsState }) {
+export function RegistrationSections({
+  state,
+  language,
+}: {
+  state: RegistrationCardsState;
+  language: AppLanguage;
+}) {
   const {
     competition,
     cabang,
@@ -326,7 +366,7 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
             ownRegistration ? { id: ownRegistration.id, status: ownRegistration.status } : null
           }
           expectedUserId={userId}
-          modeLabel="Daftar"
+          modeLabel={wordsIn(COMPETITION_ACTION_WORDS, language).register.action}
           cancellationClosedByPaymentProof={state.individualCancellationClosed}
           cancellationClosedForTeamRow={state.teamRowCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}

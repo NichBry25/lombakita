@@ -3,8 +3,11 @@ import { InstitutionLogoTile } from "@/components/institution/institution-logo-t
 import { registrationTabHrefOf } from "../registrations/[registrationId]/registration-tabs";
 import { EmptyState, Icon, LinkCard, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { wordsIn } from "@/lib/language/words";
+import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { resolveInstitutionMediaUrl } from "@/server/institution-workspace/institution-media-urls";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { listCandidatePublishedResults } from "@/server/participants/result-service";
 
 // Each institution's logo key becomes one signed address, shared by every row that shows it.
@@ -20,26 +23,29 @@ export default async function CandidateResultsPage() {
     missingRoleRedirect: "/auth/verify-role?as=candidate",
   });
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).results;
   const results = await listCandidatePublishedResults(session.user.id);
   const logoUrls = await resolveLogoUrls(results.map((result) => result.institutionLogoR2Key));
 
   return (
     <main className="page-shell app-page candidate-results-page">
       <PageHeader
-        title="Riwayat lomba"
+        title={words.heading}
         backHref="/candidate-dashboard"
-        backName="Dasbor kandidat"
+        backName={words.dashboardName}
+        language={language}
       />
 
       {results.length === 0 ? (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada hasil yang dipublikasikan"
-          description="Keputusan final akan terlihat setelah penyelenggara mempublikasikannya."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       ) : (
         <PagedList
-          pagingLabel="Halaman riwayat lomba"
+          pagingLabel={words.pagingName}
           listClassName="record-list"
           items={results.map((result) => (
             <LinkCard
@@ -63,7 +69,7 @@ export default async function CandidateResultsPage() {
                     <Icon name="trophy" />
                   </span>
                   <span className="result-row-text">
-                    <span className="record-meta">Hasil</span>
+                    <span className="record-meta">{words.resultLead}</span>
                     <span className="result-label">{result.resultLabel}</span>
                   </span>
                 </span>

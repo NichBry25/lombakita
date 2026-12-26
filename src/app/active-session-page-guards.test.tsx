@@ -285,7 +285,7 @@ const findTeamSectionOf = (page: unknown): ReactElement<Record<string, unknown>>
   const sections = findElementOfType(page, RegistrationSections);
   if (!sections) return null;
   const state = sections.props.state as RegistrationCardsState;
-  return findElementOfType(RegistrationSections({ state }), CompetitionTeamSection);
+  return findElementOfType(RegistrationSections({ state, language: "id" }), CompetitionTeamSection);
 };
 
 describe("the registration page's team section", () => {

@@ -4,9 +4,11 @@ import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Icon, IconButton, UploadProgressBar } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { IMAGE_UPLOAD_WORDS } from "@/lib/language/words/image-upload-words";
 import { IMAGE_UPLOAD_MIME_TYPES, type ImageFrame } from "@/lib/media/image-frames";
 import {
-  UPLOAD_FALLBACK,
   deleteUploadedImage,
   uploadCroppedImage,
   type UploadRules,
@@ -53,6 +55,8 @@ export function CroppedImageUpload({
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(IMAGE_UPLOAD_WORDS);
   const inputRef = useRef<HTMLInputElement>(null);
   const cropApiRef = useRef<ImageCropApi | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
@@ -62,7 +66,7 @@ export function CroppedImageUpload({
   // image still in place for another try.
   const uploadCroppedFrame = async (): Promise<ModalOutcome> => {
     const cropped = await cropApiRef.current?.getCropped();
-    if (!cropped) return { ok: false, message: UPLOAD_FALLBACK };
+    if (!cropped) return { ok: false, message: words.uploadFailed };
     uploadProgress.begin([cropped]);
     try {
       const result = await uploadCroppedImage(
@@ -71,6 +75,7 @@ export function CroppedImageUpload({
         copy.rules,
         cropped,
         uploadProgress,
+        language,
       );
       if (!result.ok) return result;
       addToast({ type: "success", message: copy.uploadedMessage });
@@ -86,7 +91,7 @@ export function CroppedImageUpload({
     if (inputRef.current) inputRef.current.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      addToast({ type: "error", message: "Tipe berkas tidak didukung." });
+      addToast({ type: "error", message: words.refusals.profile_file_type_not_allowed });
       return;
     }
     const objectUrl = URL.createObjectURL(file);
@@ -108,7 +113,7 @@ export function CroppedImageUpload({
       ),
       onClose: () => URL.revokeObjectURL(objectUrl),
       actions: [
-        { label: "Batal" },
+        { label: words.cancelButton },
         { label: copy.saveLabel, variant: "primary", onClick: uploadCroppedFrame },
       ],
     });
@@ -116,7 +121,7 @@ export function CroppedImageUpload({
 
   const onRemove = async () => {
     setIsRemoving(true);
-    const result = await deleteUploadedImage(expectedUserId, copy.basePath);
+    const result = await deleteUploadedImage(expectedUserId, copy.basePath, language);
     setIsRemoving(false);
     if (!result.ok) {
       addToast({ type: "error", message: result.message });

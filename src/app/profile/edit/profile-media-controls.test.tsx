@@ -67,6 +67,7 @@ describe("replacing a stored resume", () => {
       { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
       NEW_FILE,
       expect.anything(),
+      "id",
     );
   });
 

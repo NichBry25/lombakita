@@ -10,6 +10,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Slider } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { IMAGE_UPLOAD_WORDS } from "@/lib/language/words/image-upload-words";
 import {
   CROPPED_IMAGE_MIME_TYPE,
   CROPPED_IMAGE_QUALITY,
@@ -91,9 +93,6 @@ export function ImageCropEditor({
   frame,
   apiRef,
   shape = "blob",
-  zoomLabel = "Perbesar",
-  panLabel = "Area pemotongan gambar",
-  hint = "Seret gambar atau pakai tombol panah untuk mengatur posisi. Hanya bagian di dalam bingkai yang akan disimpan.",
 }: {
   src: string;
   fileName: string;
@@ -102,11 +101,8 @@ export function ImageCropEditor({
   apiRef: { current: ImageCropApi | null };
   // Shape of the guide. `blob` is the organic avatar shape; `rect` is the 4:1 cover.
   shape?: CropShape;
-  zoomLabel?: string;
-  // Accessible name of the crop area itself, which is focusable so it can be panned by keyboard.
-  panLabel?: string;
-  hint?: string;
 }) {
+  const words = useWords(IMAGE_UPLOAD_WORDS);
   const hintId = useId();
   const imgRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -306,14 +302,14 @@ export function ImageCropEditor({
   return (
     <div className="image-crop">
       <p className="image-crop-hint" id={hintId}>
-        {hint}
+        {words.cropHint}
       </p>
       <div
         ref={viewportRef}
         className="image-crop-viewport"
         tabIndex={0}
         role="group"
-        aria-label={panLabel}
+        aria-label={words.cropAreaName}
         aria-describedby={hintId}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -337,7 +333,7 @@ export function ImageCropEditor({
         />
       </div>
       <Slider
-        label={zoomLabel}
+        label={words.zoomLabel}
         min={1}
         max={MAX_ZOOM}
         step={0.01}

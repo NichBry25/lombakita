@@ -12,6 +12,9 @@ import {
 } from "@/lib/competitions/competition-freeze-copy";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { LanguageProvider } from "@/components/language/language-context";
+import { readRequestLanguage } from "@/server/language/request-language";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 
@@ -34,15 +37,31 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT ${path}`);
   }),
 }));
-vi.mock("@/components/ui", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  PageHeader: ({ title, description }: { title: string; description?: string }) => (
-    <>
-      <h1>{title}</h1>
-      <p>{description}</p>
-    </>
-  ),
-}));
+vi.mock("@/components/ui", async (importOriginal) => {
+  const { getBackLabel } = await import("@/components/ui/page-header");
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    PageHeader: ({
+      title,
+      description,
+      backHref,
+      backName,
+      language,
+    }: {
+      title: string;
+      description?: string;
+      backHref?: string;
+      backName?: string;
+      language?: AppLanguage;
+    }) => (
+      <>
+        <a href={backHref} aria-label={getBackLabel(backName, language)} />
+        <h1>{title}</h1>
+        <p>{description}</p>
+      </>
+    ),
+  };
+});
 vi.mock("@/server/auth/page-guard", () => ({
   requireActiveSessionPage: mocks.requireActiveSessionPage,
 }));
@@ -644,27 +663,254 @@ describe("the fee and close summary of the registration page", () => {
   });
 });
 
-describe("the fee the registration page gives its sections", () => {
-  it.each([
-    { title: "a paid cabang", todayPrice: 75000 },
-    { title: "a free cabang", todayPrice: 0 },
-    { title: "a cabang with no price today", todayPrice: null },
-  ])("is the one it names for $title, for a person and for a team", async ({ todayPrice }) => {
-    await renderPage(competitionWith([cabangOf({ mode: "both", todayPrice })]));
+const renderEnglishPage = async (
+  competition: PublicCompetitionDetail,
+  searchParams: { cabang?: string } = {},
+): Promise<string> => {
+  vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+  mocks.competition.mockResolvedValue(competition);
+  const element = await CompetitionRegistrationPage({
+    params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-1" }),
+    searchParams: Promise.resolve(searchParams),
+  });
+  return renderToStaticMarkup(<LanguageProvider language="en">{element}</LanguageProvider>);
+};
 
-    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
-      expect.objectContaining({ shownFeeAmount: todayPrice }),
+const textOf = (html: string): string => html.replace(/<[^>]*>/g, "");
+
+describe("the registration page in English", () => {
+  const metaLineOf = (item: string): string =>
+    textOf(item.match(/<span class="record-meta">(.*?)<\/span>/)?.[1] ?? "");
+
+  it("tells an account that is not a candidate why, with the way back in English", async () => {
+    mocks.requireActiveSessionPage.mockResolvedValue({
+      user: { id: "host-1", role: "recruiter", verifiedRoles: ["recruiter"] },
+    });
+
+    const html = await renderEnglishPage(COMPETITION);
+
+    expect(html).toContain("<h1>Only candidates can register</h1>");
+    expect(html).toContain(
+      "<p>You need a verified candidate account to register for a competition.",
     );
-    expect(mocks.teamSectionProps).toHaveBeenCalledWith(
-      expect.objectContaining({ shownFeeAmount: todayPrice }),
+    expect(noticesOfTone(html, "warning").join(" ")).toContain(
+      "Your account is not a candidate account. Sign in with a candidate account to register for this competition.",
+    );
+    expect(linkTagNamed(html, "Back")).toContain('href="/en/competitions/acme/lomba-1"');
+  });
+
+  it("sends a staff account to the English address of the competition", async () => {
+    mocks.requireActiveSessionPage.mockResolvedValue({
+      user: { id: "staff-1", role: "platform_ops", verifiedRoles: [] },
+    });
+
+    await expect(renderEnglishPage(COMPETITION)).rejects.toThrow(
+      "NEXT_REDIRECT /en/competitions/acme/lomba-1",
     );
   });
 
-  it("is the lomba's own price when the lomba holds no cabang", async () => {
-    await renderPage({ ...COMPETITION, feeAmount: 150000, feeCurrency: "IDR" });
+  it("offers the choice of a branch", async () => {
+    const cancelledFisika = { ...FISIKA, cancelledAt: new Date("2026-12-01T03:00:00.000Z") };
+    const kimia = cabangOf({ id: "cat_kim", title: "Kimia", registrationEndAt: PAST_CLOSE });
+    const matematika = cabangOf({
+      id: "cat_mat",
+      title: "Matematika",
+      registrationEndAt: null,
+      mode: null,
+    });
+
+    const html = await renderEnglishPage(
+      competitionWith([BIOLOGI, cancelledFisika, kimia, matematika]),
+    );
+
+    expect(html).toContain("<h1>Choose a competition branch</h1>");
+    expect(linkTagNamed(html, "Back to Olimpiade Sains Nasional")).toContain(
+      'href="/en/competitions/acme/lomba-1"',
+    );
+    expect(linkTagNamed(html, "Choose branch Biologi")).toContain(
+      'href="/competitions/acme/lomba-1/registration?cabang=cat_bio"',
+    );
+    expect(textOf(listItemHolding(html, "Choose branch Biologi"))).toContain("Choose branch");
+    expect(metaLineOf(listItemHolding(html, "Choose branch Biologi"))).toBe(
+      `Individual · Registration closes ${formatWib(OPEN_CLOSE, "longDateTime", "en")}`,
+    );
+    expect(metaLineOf(listItemHolding(html, "Choose branch Kimia"))).toBe(
+      `Individual · Registration closed ${formatWib(PAST_CLOSE, "longDateTime", "en")}`,
+    );
+    expect(metaLineOf(listItemHolding(html, "Choose branch Matematika"))).toBe(
+      "Not stated · Registration close date not stated",
+    );
+    expect(metaLineOf(listItemHolding(html, "Choose branch Fisika"))).toBe(
+      `Team · Registration closes ${formatWib(OPEN_CLOSE, "longDateTime", "en")}`,
+    );
+    expect(listItemHolding(html, "Choose branch Fisika")).toContain(
+      'data-status="closed">Canceled</span>',
+    );
+    expect(listItemHolding(html, "Choose branch Kimia")).toContain(
+      'data-status="closed">Registration closed</span>',
+    );
+  });
+
+  it("says why registration is closed above the choice of a branch", async () => {
+    const competition = competitionWith([BIOLOGI, FISIKA]);
+
+    const reviewHtml = await renderEnglishPage({ ...competition, underReview: true });
+    const pausedHtml = await renderEnglishPage({ ...competition, registrationPaused: true });
+
+    expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain("Under review");
+    expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain(
+      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+    );
+    expect(noticesOfTone(pausedHtml, "info").join(" ")).toContain(
+      "Registration has not reopened yet.",
+    );
+  });
+
+  it("names a chosen branch's page Register and leads back to the choice", async () => {
+    const html = await renderEnglishPage(competitionWith([BIOLOGI, FISIKA]), { cabang: "cat_bio" });
+
+    expect(html).toContain("<h1>Register</h1>");
+    expect(linkTagNamed(html, "Back to Choose a competition branch")).toContain(
+      'href="/competitions/acme/lomba-1/registration"',
+    );
+  });
+
+  it("leads back to the English competition page when the page names no branch", async () => {
+    const html = await renderEnglishPage(COMPETITION);
+
+    expect(linkTagNamed(html, "Back to Lomba Desain Poster")).toContain(
+      'href="/en/competitions/acme/lomba-1"',
+    );
+  });
+
+  it("hands the label Register to the individual section", async () => {
+    await renderEnglishPage({ ...COMPETITION, mode: "both" });
 
     expect(mocks.individualSectionProps).toHaveBeenCalledWith(
-      expect.objectContaining({ shownFeeAmount: 150000 }),
+      expect.objectContaining({ modeLabel: "Register" }),
     );
+  });
+
+  it("states the removal with its reason", async () => {
+    mocks.findOpenRemovalReason.mockResolvedValue("Karya bukan buatan sendiri");
+
+    const html = await renderEnglishPage(COMPETITION);
+
+    expect(noticesOfTone(html, "warning").join(" ")).toContain(
+      "You were removed from this competition by the organizer. Reason: Karya bukan buatan sendiri",
+    );
+  });
+
+  it("shows the review notice and the paused note", async () => {
+    const reviewHtml = await renderEnglishPage({
+      ...COMPETITION,
+      underReview: true,
+      ctaState: "closed",
+    });
+    const pausedHtml = await renderEnglishPage({
+      ...COMPETITION,
+      registrationPaused: true,
+      ctaState: "closed",
+    });
+
+    expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain("Under review");
+    expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain(
+      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+    );
+    expect(noticesOfTone(pausedHtml, "info").join(" ")).toContain(
+      "Registration has not reopened yet.",
+    );
+  });
+
+  it("shows the two sentences about the dates", async () => {
+    const closedHtml = await renderEnglishPage({ ...COMPETITION, ctaState: "closed" });
+    const earlyHtml = await renderEnglishPage({ ...COMPETITION, ctaState: "not_yet_open" });
+
+    expect(noticesOfTone(closedHtml, "info").join(" ")).toContain("Registration has closed.");
+    expect(noticesOfTone(earlyHtml, "info").join(" ")).toContain(
+      "Registration has not opened yet.",
+    );
+  });
+
+  it("warns that a fee cannot be paid yet and about the minimum", async () => {
+    mocks.chargingReady.ready = false;
+
+    const html = await renderEnglishPage({
+      ...COMPETITION,
+      feeAmount: 150000,
+      feeCurrency: "IDR",
+      minimumParticipantEntries: 3,
+    });
+
+    expect(textOf(html)).toContain(
+      "This competition has a fee, but its organizer cannot receive payments yet. You cannot register right now. Contact the organizer or check back later.",
+    );
+    expect(noticesOfTone(html, "info").join(" ")).toContain(
+      "This competition is only certain to go ahead if the minimum number of participants is reached when registration closes.",
+    );
+  });
+});
+
+describe("the fee and close summary in English", () => {
+  const rowValueOf = (html: string, label: string): string =>
+    textOf(html.match(new RegExp(`<dt>${label}</dt><dd>(.*?)</dd>`))?.[1] ?? "");
+
+  const teamBranch = cabangOf({
+    mode: "team",
+    feeState: "stated",
+    feeBasis: "per_team",
+    todayPrice: 75000,
+  });
+
+  it("shows a paid branch with its basis and a close date ahead", async () => {
+    const html = await renderEnglishPage(competitionWith([teamBranch]));
+
+    expect(html).toContain('aria-label="Registration summary"');
+    expect(rowValueOf(html, "Fee")).toBe(`${formatRupiah(75000, "IDR", "en")} per team`);
+    expect(rowValueOf(html, "Registration closes")).toBe(
+      formatWib(OPEN_CLOSE, "longDateTime", "en"),
+    );
+  });
+
+  it("says a passed close date has closed", async () => {
+    const html = await renderEnglishPage(
+      competitionWith([{ ...teamBranch, registrationEndAt: PAST_CLOSE }]),
+    );
+
+    expect(html).not.toContain("<dt>Registration closes</dt>");
+    expect(rowValueOf(html, "Registration closed")).toBe(
+      formatWib(PAST_CLOSE, "longDateTime", "en"),
+    );
+  });
+
+  it("shows a free competition with a close date ahead and one past", async () => {
+    const aheadHtml = await renderEnglishPage({ ...COMPETITION, registrationEndAt: OPEN_CLOSE });
+    const pastHtml = await renderEnglishPage({
+      ...COMPETITION,
+      registrationEndAt: PAST_CLOSE,
+      ctaState: "closed",
+    });
+
+    expect(rowValueOf(aheadHtml, "Fee")).toBe("Free");
+    expect(rowValueOf(aheadHtml, "Registration closes")).toBe(
+      formatWib(OPEN_CLOSE, "longDateTime", "en"),
+    );
+    expect(rowValueOf(pastHtml, "Registration closed")).toBe(
+      formatWib(PAST_CLOSE, "longDateTime", "en"),
+    );
+  });
+
+  it("shows the price of a paid competition and of a branch that states none", async () => {
+    const paidHtml = await renderEnglishPage({
+      ...COMPETITION,
+      feeAmount: 150000,
+      feeCurrency: "IDR",
+    });
+    const unstatedHtml = await renderEnglishPage(
+      competitionWith([cabangOf({ feeState: "not_stated", todayPrice: null })]),
+    );
+
+    expect(rowValueOf(paidHtml, "Fee")).toBe(formatRupiah(150000, "IDR", "en"));
+    expect(rowValueOf(unstatedHtml, "Fee")).toBe("Not stated");
   });
 });

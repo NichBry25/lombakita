@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
 import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
 
 // The host's removal of a participant: error codes, fixed texts and the pure input rules.
@@ -86,8 +89,8 @@ export const REMOVED_MEMBER_SUBMIT_MESSAGE =
 export const REMOVED_INVITEE_MESSAGE =
   "Orang ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat diundang.";
 
-export const removedByHostNotice = (reason: string): string =>
-  `Anda dihapus dari lomba ini oleh penyelenggara. Alasan: ${reason}`;
+export const removedByHostNotice = (reason: string, language: AppLanguage): string =>
+  wordsIn(REGISTRATION_PAGE_WORDS, language).removedByOrganizer(reason);
 
 export const MAX_REMOVAL_REASON_LENGTH = 1000;
 export const REMOVAL_UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
