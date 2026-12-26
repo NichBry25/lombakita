@@ -130,11 +130,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  expect(cookieStore.set).not.toHaveBeenCalled();
+  const cookieWrites = [...cookieStore.set.mock.calls];
   browserCookies.clear();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  // Checked after the cleanup, so that one failing case cannot fail the cases that follow it.
+  expect(cookieWrites).toEqual([]);
 });
 
 describe("the sign-in route and the saved language", () => {
