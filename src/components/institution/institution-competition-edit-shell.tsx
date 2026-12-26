@@ -44,11 +44,7 @@ import {
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
-import {
-  GUIDEBOOK_LINK_HINT,
-  GUIDEBOOK_LINK_SCHEME_MESSAGE,
-  HostedReadingPanel,
-} from "@/components/institution/hosted-reading-panel";
+import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
@@ -214,7 +210,7 @@ const invalidValueCopyByFieldIn = (language: AppLanguage): Partial<Record<string
   const words = wordsIn(COMPETITION_EDITOR_WORDS, language);
   return {
     locationCity: words.cityTooLong,
-    guidebookUrl: words.guidebookLinkScheme(GUIDEBOOK_LINK_SCHEME_MESSAGE),
+    guidebookUrl: words.guidebookLinkScheme,
   };
 };
 
@@ -1712,7 +1708,7 @@ export const InstitutionCompetitionEditShell = ({
         <label className="form-label" htmlFor="competition-guidebook">
           {words.guidebookLinkLabel}
         </label>
-        <InfoHint text={words.guidebookLinkHint(GUIDEBOOK_LINK_HINT)} />
+        <InfoHint text={words.guidebookLinkHint} />
       </span>
       {/* Text and not url, so a link without a scheme reaches the server and its sentence shows. */}
       <FormInput

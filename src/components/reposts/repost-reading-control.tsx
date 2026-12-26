@@ -8,6 +8,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   FormError,
@@ -28,8 +30,12 @@ import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
-import { READER_PART_HEADING } from "@/components/institution/dokumen-lomba-texts";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
+import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
@@ -42,14 +48,8 @@ const DOCUMENT_ACCEPT = [
   ...DOCUMENT_MIME_TYPES,
 ].join(",");
 
-const DOCUMENT_TYPE_REFUSAL = "Dokumen harus berupa PDF atau DOCX.";
-const DOCUMENT_SIZE_REFUSAL = "Ukuran dokumen melebihi 10 MB.";
-const DOCUMENT_UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
-const READING_FALLBACK = "Pembacaan postingan gagal. Coba lagi atau isi kolomnya secara manual.";
-export const NOTHING_FOUND_MESSAGE =
-  "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
+export { NOTHING_FOUND_MESSAGE } from "@/components/institution/dokumen-lomba-texts";
 
-const READ_BUTTON_HINT = "Dokumen yang Anda unggah dibaca dengan AI.";
 const READ_BUTTON_ID = "repost-reading-button";
 const DOCUMENT_INPUT_ID = "repost-reading-document";
 const PRIVACY_PAGE_SECTION = "/kebijakan-privasi#info-lomba-pihak-lain";
@@ -65,7 +65,6 @@ export type ReadingOutcome<Value> =
   | { refusal: string; fieldErrors?: RepostFieldErrors };
 
 export const WEBSITE_FIELD_KEY = "websiteUrl";
-const WEBSITE_FIELD_HELP = "Satu halaman situs info lomba, bukan media sosial.";
 
 // Some browsers give a PDF or a DOCX no type, and the server signs the upload with the exact type,
 // so a typeless file takes the type its extension names.
@@ -78,9 +77,10 @@ const documentMimeTypeOf = (file: File): string => {
   return match ? match[0] : "";
 };
 
-export const documentRefusalOf = (file: File): string | null => {
-  if (!DOCUMENT_MIME_TYPES.includes(documentMimeTypeOf(file))) return DOCUMENT_TYPE_REFUSAL;
-  if (file.size > READING_DOCUMENT_RULES.maxBytes) return DOCUMENT_SIZE_REFUSAL;
+export const documentRefusalOf = (file: File, language: AppLanguage): string | null => {
+  const words = wordsIn(AI_FILL_WORDS, language);
+  if (!DOCUMENT_MIME_TYPES.includes(documentMimeTypeOf(file))) return words.documentWrongType;
+  if (file.size > READING_DOCUMENT_RULES.maxBytes) return words.documentTooLarge;
   return null;
 };
 
@@ -89,7 +89,9 @@ export const uploadReadingDocument = async (
   route: ReadingRoute,
   file: File,
   progress: UploadProgress,
+  language: AppLanguage,
 ): Promise<ReadingOutcome<string>> => {
+  const { documentUploadFailed } = wordsIn(AI_FILL_WORDS, language);
   const mimeType = documentMimeTypeOf(file);
   const grantResponse = await repostApiFetch(
     route.expectedUserId,
@@ -97,9 +99,8 @@ export const uploadReadingDocument = async (
     jsonRequest("POST", { mimeType, sizeBytes: file.size }),
   );
   if (!grantResponse.ok) {
-    return {
-      refusal: (await toRefusal(grantResponse, DOCUMENT_UPLOAD_FALLBACK, undefined, "id")).message,
-    };
+    const refusal = await toRefusal(grantResponse, documentUploadFailed, undefined, language);
+    return { refusal: refusal.message };
   }
   const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
   const put = await sendFileToStorage({
@@ -108,7 +109,7 @@ export const uploadReadingDocument = async (
     file,
     progress,
   });
-  if (!put.ok) return { refusal: DOCUMENT_UPLOAD_FALLBACK };
+  if (!put.ok) return { refusal: documentUploadFailed };
   return { value: grant.fileKey };
 };
 
@@ -121,6 +122,7 @@ export type ReadingRequestBody = {
 export async function requestReading<Result>(
   route: ReadingRoute,
   body: ReadingRequestBody,
+  language: AppLanguage,
 ): Promise<ReadingOutcome<Result>> {
   const response = await repostApiFetch(
     route.expectedUserId,
@@ -128,7 +130,8 @@ export async function requestReading<Result>(
     jsonRequest("POST", body),
   );
   if (!response.ok) {
-    const refusal = await toRefusal(response, READING_FALLBACK, undefined, "id");
+    const fallback = wordsIn(REPOST_REFUSAL_WORDS, language).refusals.repost_reading_failed;
+    const refusal = await toRefusal(response, fallback, undefined, language);
     return { refusal: refusal.message, fieldErrors: refusal.fieldErrors };
   }
   return { value: (await response.json()) as Result };
@@ -161,6 +164,7 @@ export function ReadingSourceFields({
   onChangeWebsiteUrl,
   onReadOnEnter,
 }: ReadingSourceFieldsProps) {
+  const words = useWords(AI_FILL_WORDS);
   return (
     <>
       <input
@@ -178,7 +182,7 @@ export function ReadingSourceFields({
           disabled={isReading}
           onClick={() => documentInputRef.current?.click()}
         >
-          Unggah
+          {words.chooseDocumentButton}
         </Button>
         {documentFile ? (
           <>
@@ -186,25 +190,25 @@ export function ReadingSourceFields({
             <IconButton
               variant="outline"
               icon="close"
-              label="Lepas dokumen"
+              label={words.releaseDocumentName}
               disabled={isReading}
               onClick={onReleaseDocument}
             />
           </>
         ) : null}
       </div>
-      <p className="form-help">Dokumen opsional. PDF atau DOCX, maksimal 10 MB.</p>
+      <p className="form-help">{words.documentRules}</p>
       <RepostTextField
         errorKey={WEBSITE_FIELD_KEY}
         errors={fieldErrors}
-        label="Tautan situs lomba"
+        label={words.websiteLabel}
         value={websiteUrl}
         onChange={onChangeWebsiteUrl}
         onKeyDown={onReadOnEnter}
         disabled={isReading}
         type="url"
         inputMode="url"
-        help={WEBSITE_FIELD_HELP}
+        help={words.websiteHelp}
       />
     </>
   );
@@ -212,9 +216,10 @@ export function ReadingSourceFields({
 
 // Both readers close their panel with this row so that the hint sits beside the button the same way.
 export function ReadingStartRow({ children }: { children: ReactNode }) {
+  const words = useWords(AI_FILL_WORDS);
   return (
     <div className="record-actions record-actions-end">
-      <InfoHint text={READ_BUTTON_HINT} />
+      <InfoHint text={words.readHint} />
       {children}
     </div>
   );
@@ -253,6 +258,9 @@ export function RepostReadingControl({
   areSourceFieldsLocked = false,
   onUseValues,
 }: RepostReadingControlProps) {
+  const language = useLanguage();
+  const words = useWords(AI_FILL_WORDS);
+  const readerHeading = useWords(COMPETITION_SECTION_WORDS).documentsPart.readerHeading;
   const { addToast } = useToast();
   const documentInputRef = useRef<HTMLInputElement>(null);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
@@ -268,7 +276,7 @@ export function RepostReadingControl({
     const file = event.target.files?.[0] ?? null;
     event.target.value = "";
     if (file === null) return;
-    const documentRefusal = documentRefusalOf(file);
+    const documentRefusal = documentRefusalOf(file, language);
     setRefusal(documentRefusal);
     setDocumentFile(documentRefusal === null ? file : null);
   };
@@ -291,10 +299,10 @@ export function RepostReadingControl({
     const holdsNothingToShow =
       Object.keys(proposed).length === 0 && result.checks.length === 0 && !result.imageCutOff;
     if (holdsNothingToShow) {
-      const skipLine = websiteSkipLineOf(result.websiteSkipReason);
+      const skipLine = websiteSkipLineOf(result.websiteSkipReason, language);
       addToast({
         type: "info",
-        message: skipLine === null ? NOTHING_FOUND_MESSAGE : `${NOTHING_FOUND_MESSAGE} ${skipLine}`,
+        message: skipLine === null ? words.nothingFound : `${words.nothingFound} ${skipLine}`,
       });
       return;
     }
@@ -320,7 +328,7 @@ export function RepostReadingControl({
       const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
       let documentKey: string | undefined;
       if (documentFile !== null) {
-        const upload = await uploadReadingDocument(route, documentFile, documentProgress);
+        const upload = await uploadReadingDocument(route, documentFile, documentProgress, language);
         documentProgress.end();
         if ("refusal" in upload) {
           setRefusal(upload.refusal);
@@ -329,18 +337,19 @@ export function RepostReadingControl({
         documentKey = upload.value;
       }
       const trimmedWebsiteUrl = websiteUrl.trim();
-      const reading = await requestReading<RepostReadingResult>(route, {
+      const body = {
         caption,
         documentKey,
         websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
-      });
+      };
+      const reading = await requestReading<RepostReadingResult>(route, body, language);
       if ("refusal" in reading) {
         showReadingRefusal(reading);
         return;
       }
       showResult(reading.value);
     } catch {
-      setRefusal(NETWORK_ERROR_MESSAGE);
+      setRefusal(wordsIn(COMPETITION_REFUSAL_WORDS, language).requestNotSent);
     } finally {
       documentProgress.end();
       setIsReading(false);
@@ -367,7 +376,7 @@ export function RepostReadingControl({
   return (
     <div className="repost-reading-control stack-md">
       <div className="stack-md">
-        <h4 className="dokumen-part-title">{READER_PART_HEADING}</h4>
+        <h4 className="dokumen-part-title">{readerHeading}</h4>
         <ReadingSourceFields
           documentInputId={DOCUMENT_INPUT_ID}
           documentInputRef={documentInputRef}
@@ -381,16 +390,15 @@ export function RepostReadingControl({
           onReadOnEnter={readOnEnter}
         />
         <p className="form-help">
-          Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca.
-          Keterangan, dokumen, dan teks situs tidak disimpan.{" "}
+          {words.privacyNote}{" "}
           <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
-            Baca kebijakan privasi
+            {words.privacyLink}
           </a>
         </p>
         {isReading ? (
           <p className="repost-reading-pending" role="status">
             <Spinner size="sm" />
-            Membaca postingan. Ini bisa sampai satu menit.
+            {words.readingPost}
           </p>
         ) : null}
         {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
@@ -402,7 +410,7 @@ export function RepostReadingControl({
           loading={isReading}
           onClick={() => void readPost()}
         >
-          Isian AI
+          {words.readButton}
         </Button>
       </ReadingStartRow>
       <UploadProgressBar progress={documentProgress} />

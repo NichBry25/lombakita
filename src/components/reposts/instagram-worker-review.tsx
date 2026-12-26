@@ -51,7 +51,7 @@ function PossibleDuplicateRow({ duplicate }: { duplicate: PossibleDuplicate }) {
 }
 
 export function WorkerReviewCard({ review }: { review: WorkerDraftReview }) {
-  const checkRows = checkRowsOf(review.checks);
+  const checkRows = checkRowsOf(review.checks, "id");
   const isEmpty =
     review.possibleDuplicate === null && checkRows.length === 0 && review.notes.length === 0;
   return (

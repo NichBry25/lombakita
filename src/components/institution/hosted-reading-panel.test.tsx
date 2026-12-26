@@ -448,6 +448,18 @@ describe("the hosted reading panel on an English page", () => {
       </LanguageProvider>,
     );
 
+  const readFilesInEnglish = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "AI Fill" }));
+    await screen.findByText(/^Page 1 of/);
+  };
+
+  const saveFromLastEnglishPage = async () => {
+    while (screen.queryByRole("button", { name: "Next" }) !== null) {
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    }
+    fireEvent.click(await screen.findByRole("button", { name: "Save selected" }));
+  };
+
   it("names the documents section and its help in English", () => {
     mountEnglishPanel();
 
@@ -469,9 +481,9 @@ describe("the hosted reading panel on an English page", () => {
       [`PUT ${BASE}/${part}`]: jsonResponse(409, { error: { code: "no_such_code" } }),
     });
     mountEnglishPanel();
-    await readFiles();
+    await readFilesInEnglish();
 
-    await saveFromLastPage();
+    await saveFromLastEnglishPage();
 
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
@@ -484,9 +496,9 @@ describe("the hosted reading panel on an English page", () => {
       }),
     });
     mountEnglishPanel();
-    await readFiles();
+    await readFilesInEnglish();
 
-    await saveFromLastPage();
+    await saveFromLastEnglishPage();
 
     expect(
       await screen.findByText("Add at least one committee contact before you save."),

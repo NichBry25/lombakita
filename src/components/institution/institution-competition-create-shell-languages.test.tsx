@@ -120,6 +120,23 @@ describe("the sections of the form that creates a competition in English", () =>
     ).toBeTruthy();
   });
 
+  it("explains the guidebook link and why a link is refused", async () => {
+    create(async () =>
+      jsonResponse(400, {
+        error: { code: "competition_invalid_value", details: { fields: ["guidebookUrl"] } },
+      }),
+    );
+
+    expect(
+      screen.getByText("A link to the competition guidebook. Lombakita does not store the file."),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "The guidebook link must be a full address that starts with http:// or https://, without spaces.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("hands its language to the save of topics changed after a failed upload", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

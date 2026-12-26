@@ -1,5 +1,7 @@
 import {
   DOKUMEN_LOMBA_HEADING,
+  GUIDEBOOK_LINK_HINT,
+  GUIDEBOOK_LINK_SCHEME_MESSAGE,
   HOSTED_POSTER_HEADING,
   HOSTED_POSTER_HELP_TEXT,
 } from "@/components/institution/dokumen-lomba-texts";
@@ -85,10 +87,8 @@ type CompetitionEditorWords = {
   notFound: { title: string; description: string; backToList: string };
   slugHint: string;
   guidebookLinkLabel: string;
-  // The hint and the refusal of the guidebook link are declared by a client component, which a word
-  // file does not import, so the Indonesian side returns the sentence it is handed.
-  guidebookLinkHint: (indonesianHint: string) => string;
-  guidebookLinkScheme: (indonesianSentence: string) => string;
+  guidebookLinkHint: string;
+  guidebookLinkScheme: string;
   poster: { heading: string; help: string };
   sections: {
     basics: string;
@@ -242,8 +242,8 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     },
     slugHint: ORGANIZER_COMPETITIONS_WORDS.id.create.slugHelp,
     guidebookLinkLabel: ORGANIZER_COMPETITIONS_WORDS.id.create.guidebookLabel,
-    guidebookLinkHint: (indonesianHint) => indonesianHint,
-    guidebookLinkScheme: (indonesianSentence) => indonesianSentence,
+    guidebookLinkHint: GUIDEBOOK_LINK_HINT,
+    guidebookLinkScheme: GUIDEBOOK_LINK_SCHEME_MESSAGE,
     poster: { heading: HOSTED_POSTER_HEADING, help: HOSTED_POSTER_HELP_TEXT },
     sections: {
       basics: "Informasi utama",
@@ -396,9 +396,8 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     },
     slugHint: ORGANIZER_COMPETITIONS_WORDS.en.create.slugHelp,
     guidebookLinkLabel: ORGANIZER_COMPETITIONS_WORDS.en.create.guidebookLabel,
-    guidebookLinkHint: () =>
-      "A link to the competition guidebook. Lombakita does not store the file.",
-    guidebookLinkScheme: () =>
+    guidebookLinkHint: "A link to the competition guidebook. Lombakita does not store the file.",
+    guidebookLinkScheme:
       "The guidebook link must be a full address that starts with http:// or https://, without spaces.",
     poster: {
       heading: "Competition posters",

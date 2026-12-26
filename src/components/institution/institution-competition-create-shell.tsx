@@ -24,10 +24,6 @@ import {
   type EditSectionLink,
 } from "@/components/institution/competition-edit-frame";
 import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
-import {
-  GUIDEBOOK_LINK_HINT,
-  GUIDEBOOK_LINK_SCHEME_MESSAGE,
-} from "@/components/institution/hosted-reading-panel";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import { getCompetitionStepHref } from "@/components/institution/competition-steps";
@@ -54,7 +50,9 @@ const extractErrorMessage = async (response: Response, language: AppLanguage): P
     const refusedFields = payload.error?.details?.fields ?? [];
     const refusesGuidebookLink =
       code === "competition_invalid_value" && refusedFields.includes("guidebookUrl");
-    if (refusesGuidebookLink) return GUIDEBOOK_LINK_SCHEME_MESSAGE;
+    if (refusesGuidebookLink) {
+      return wordsIn(COMPETITION_EDITOR_WORDS, language).guidebookLinkScheme;
+    }
     const refusals: Record<string, string> = words.create.refusals;
     const message = code ? refusals[code] : undefined;
     return message ?? words.requestFailed;
@@ -376,7 +374,7 @@ export const InstitutionCompetitionCreateShell = ({
                   <label className="form-label" htmlFor="competition-guidebook">
                     {words.guidebookLabel}
                   </label>
-                  <InfoHint text={GUIDEBOOK_LINK_HINT} />
+                  <InfoHint text={editorWords.guidebookLinkHint} />
                 </span>
                 {/* Text and not url, so a link without a scheme reaches the server and its sentence shows. */}
                 <FormInput

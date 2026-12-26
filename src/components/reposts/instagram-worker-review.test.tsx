@@ -51,7 +51,7 @@ describe("the mark and the notes Card of a draft the Instagram worker made", () 
   it("lists the possible duplicate first, then the reading's checks as the reading panel's own rows, then the notes", () => {
     const html = cardOf(REVIEW);
     const checkRowMarkup = renderToStaticMarkup(
-      <ReadingCheckRowView row={checkRowsOf([CHECK])[0]!} />,
+      <ReadingCheckRowView row={checkRowsOf([CHECK], "id")[0]!} />,
     );
 
     expect(html).toContain("<section");

@@ -1,21 +1,17 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Button, CheckboxField, Panel } from "@/components/ui";
-import {
-  REPOST_FEE_STATE_OPTIONS,
-  REPOST_SOURCE_PLATFORM_OPTIONS,
-} from "@/components/reposts/repost-form-options";
 import type {
   RepostCategoryValues,
   RepostFeeWaveValues,
   RepostFormValues,
 } from "@/components/reposts/repost-form-values";
 import {
-  CHECK_BADGE_LABEL,
   checkNotesOf,
   checkRowsOf,
-  IMAGE_CUT_OFF_LINE,
   joinParts,
   longDateOf,
   type CheckRow,
@@ -24,10 +20,12 @@ import {
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import {
-  REPOST_CATEGORY_FIELD_LABELS,
-  REPOST_FIELD_LABELS,
-} from "@/lib/reposts/repost-field-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
@@ -92,99 +90,123 @@ const fieldHoldsInput = (key: FieldKey, current: RepostFormValues): boolean => {
   return current[key] !== "";
 };
 
-const feeWaveLineOf = (wave: RepostFeeWaveValues): string => {
-  const amount = formatRupiah(Number(wave.amount), "IDR");
-  if (wave.untilClose) return `${amount} sampai pendaftaran ditutup`;
-  if (wave.endsOn !== "") return `${amount} sampai ${longDateOf(wave.endsOn)}`;
+const feeWaveLineOf = (wave: RepostFeeWaveValues, language: AppLanguage): string => {
+  const words = wordsIn(AI_FILL_WORDS, language);
+  const amount = formatRupiah(Number(wave.amount), "IDR", language);
+  if (wave.untilClose) {
+    return `${amount} ${wordsIn(BRANCH_EDITOR_WORDS, language).untilRegistrationCloses}`;
+  }
+  if (wave.endsOn !== "") return words.feeUntil(amount, longDateOf(wave.endsOn, language));
   return amount;
 };
 
-export const feeOf = (category: RepostCategoryValues): string | null => {
-  const stateLabel = REPOST_FEE_STATE_OPTIONS.find((option) => option.value === category.feeState);
+export const feeOf = (category: RepostCategoryValues, language: AppLanguage): string | null => {
+  const { feeStateOptions } = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const stateLabel = feeStateOptions.find((option) => option.value === category.feeState);
   if (category.feeState !== "stated") return stateLabel?.label ?? null;
   if (category.feeWaves.length === 0) return stateLabel?.label ?? null;
-  return `Biaya ${category.feeWaves.map(feeWaveLineOf).join(", ")}`;
+  const periods = category.feeWaves.map((wave) => feeWaveLineOf(wave, language)).join(", ");
+  return wordsIn(AI_FILL_WORDS, language).feePeriods(periods);
 };
 
-const closeOf = (category: RepostCategoryValues): string | null => {
+const closeOf = (category: RepostCategoryValues, language: AppLanguage): string | null => {
   if (category.registrationEndDate === "") return null;
-  const date = `Ditutup ${longDateOf(category.registrationEndDate)}`;
+  const words = wordsIn(AI_FILL_WORDS, language);
+  const date = words.closesOn(longDateOf(category.registrationEndDate, language));
   return category.registrationEndTime === ""
     ? date
-    : `${date} pukul ${category.registrationEndTime}`;
+    : words.dateAndTime(date, category.registrationEndTime);
 };
 
-const categoryLineOf = (category: RepostCategoryValues): string =>
-  joinParts(category.title, closeOf(category), feeOf(category));
+const categoryLineOf = (category: RepostCategoryValues, language: AppLanguage): string =>
+  joinParts(category.title, closeOf(category, language), feeOf(category, language));
 
-const submissionOf = (category: RepostCategoryValues): string | null => {
+const submissionOf = (category: RepostCategoryValues, language: AppLanguage): string | null => {
   if (category.submissionDate === "") return null;
-  const label = REPOST_CATEGORY_FIELD_LABELS.submissionDeadline;
-  const date = `${label} ${longDateOf(category.submissionDate)}`;
-  return category.submissionTime === "" ? date : `${date} pukul ${category.submissionTime}`;
+  const label = wordsIn(COMPETITION_FIELD_WORDS, language).branch.submissionDeadline;
+  const date = `${label} ${longDateOf(category.submissionDate, language)}`;
+  return category.submissionTime === ""
+    ? date
+    : wordsIn(AI_FILL_WORDS, language).dateAndTime(date, category.submissionTime);
 };
 
-const modeOf = (category: RepostCategoryValues): string | null =>
-  getCompetitionModeLabel(category.mode) || null;
+const modeOf = (category: RepostCategoryValues, language: AppLanguage): string | null =>
+  getCompetitionModeLabel(category.mode, language) || null;
 
-const prizeOf = (label: string, amount: string): string | null =>
-  amount === "" ? null : `${label} ${formatRupiah(Number(amount), "IDR")}`;
+const prizeOf = (label: string, amount: string, language: AppLanguage): string | null =>
+  amount === "" ? null : `${label} ${formatRupiah(Number(amount), "IDR", language)}`;
 
-const categoryDetailLineOf = (category: RepostCategoryValues): string =>
-  joinParts(
-    submissionOf(category),
-    modeOf(category),
-    prizeOf("Total hadiah", category.prizeTotalAmount),
-    prizeOf("Hadiah juara 1", category.prizeFirstAmount),
+const categoryDetailLineOf = (category: RepostCategoryValues, language: AppLanguage): string => {
+  const { totalPrizes, firstPrize } = wordsIn(COMPETITION_PAGE_WORDS, language);
+  return joinParts(
+    submissionOf(category, language),
+    modeOf(category, language),
+    prizeOf(totalPrizes, category.prizeTotalAmount, language),
+    prizeOf(firstPrize, category.prizeFirstAmount, language),
   );
-
-const categoryLinesOf = (category: RepostCategoryValues): string[] => {
-  const detailLine = categoryDetailLineOf(category);
-  return detailLine === "" ? [categoryLineOf(category)] : [categoryLineOf(category), detailLine];
 };
 
-const textLinesOf = (key: FieldKey, text: string): string[] => {
+const categoryLinesOf = (category: RepostCategoryValues, language: AppLanguage): string[] => {
+  const categoryLine = categoryLineOf(category, language);
+  const detailLine = categoryDetailLineOf(category, language);
+  return detailLine === "" ? [categoryLine] : [categoryLine, detailLine];
+};
+
+const textLinesOf = (key: FieldKey, text: string, language: AppLanguage): string[] => {
   if (LINK_FIELDS.includes(key)) {
     const domain = domainOf(text);
-    return domain === null ? [text] : [`Domain ${domain}`, text];
+    return domain === null ? [text] : [wordsIn(AI_FILL_WORDS, language).linkDomain(domain), text];
   }
-  if (DATE_FIELDS.includes(key)) return [longDateOf(text)];
+  if (DATE_FIELDS.includes(key)) return [longDateOf(text, language)];
   if (key === "sourcePlatform") {
-    return [REPOST_SOURCE_PLATFORM_OPTIONS.find((option) => option.value === text)?.label ?? text];
+    const { sourcePlatformOptions } = wordsIn(BRANCH_EDITOR_WORDS, language);
+    return [sourcePlatformOptions.find((option) => option.value === text)?.label ?? text];
   }
-  if (key === "location") return [getCompetitionLocationLabel(text) || text];
+  if (key === "location") return [getCompetitionLocationLabel(text, language) || text];
   return [text];
 };
 
-const rowLabelOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string => {
+const rowLabelOf = (
+  key: FieldKey,
+  proposed: Partial<RepostFormValues>,
+  language: AppLanguage,
+): string => {
+  const fieldLabels = wordsIn(COMPETITION_FIELD_WORDS, language).repost;
   if (key === "categories") {
     const cabangCount = proposed.categories?.length;
     return cabangCount === 1
-      ? "Detail lomba"
-      : `${REPOST_FIELD_LABELS.categories} (${cabangCount})`;
+      ? wordsIn(BRANCH_EDITOR_WORDS, language).onlyBranchHeading
+      : `${fieldLabels.categories} (${cabangCount})`;
   }
-  if (key === "contacts") return `${REPOST_FIELD_LABELS.contacts} (${proposed.contacts?.length})`;
-  return REPOST_FIELD_LABELS[key];
+  if (key === "contacts") return `${fieldLabels.contacts} (${proposed.contacts?.length})`;
+  return fieldLabels[key];
 };
 
-const rowLinesOf = (key: FieldKey, proposed: Partial<RepostFormValues>): string[] => {
-  if (key === "categories") return (proposed.categories ?? []).flatMap(categoryLinesOf);
+const rowLinesOf = (
+  key: FieldKey,
+  proposed: Partial<RepostFormValues>,
+  language: AppLanguage,
+): string[] => {
+  if (key === "categories") {
+    return (proposed.categories ?? []).flatMap((category) => categoryLinesOf(category, language));
+  }
   if (key === "contacts") {
     return (proposed.contacts ?? []).map((contact) =>
       joinParts(contact.name, contact.roleLabel, contact.phone),
     );
   }
-  return textLinesOf(key, String(proposed[key]));
+  return textLinesOf(key, String(proposed[key]), language);
 };
 
 const readingRowsOf = (
   proposed: Partial<RepostFormValues>,
   current: RepostFormValues,
+  language: AppLanguage,
 ): ReadingRow[] =>
   (Object.keys(proposed) as FieldKey[]).map((key) => ({
     key,
-    label: rowLabelOf(key, proposed),
-    lines: rowLinesOf(key, proposed),
+    label: rowLabelOf(key, proposed, language),
+    lines: rowLinesOf(key, proposed, language),
     needsCheck: key === "contacts" || LINK_FIELDS.includes(key),
     replacesCurrent: fieldHoldsInput(key, current),
   }));
@@ -209,19 +231,18 @@ const pickCheckedValues = (
   return picked as Partial<RepostFormValues>;
 };
 
-export const leftOutImageLineOf = (position: number): string =>
-  `Gambar ke-${position + 1} tidak dibaca karena ukurannya terlalu besar.`;
-
-const WEBSITE_SKIP_COPY: Record<WebsiteSkipReason, string> = {
-  website_unreachable: "halaman tidak bisa dibuka.",
-  website_not_html: "tautan ini bukan halaman web.",
-  website_too_large: "halaman terlalu besar.",
-  website_no_text: "halaman tidak memuat teks.",
-};
+export const leftOutImageLineOf = (position: number, language: AppLanguage): string =>
+  wordsIn(AI_FILL_WORDS, language).leftOutImage(position + 1);
 
 /** The line that says why the website page was not read, or null when there is nothing to say. */
-export const websiteSkipLineOf = (reason: WebsiteSkipReason | null): string | null =>
-  reason === null ? null : `Situs tidak terbaca: ${WEBSITE_SKIP_COPY[reason]}`;
+export const websiteSkipLineOf = (
+  reason: WebsiteSkipReason | null,
+  language: AppLanguage,
+): string | null => {
+  if (reason === null) return null;
+  const words = wordsIn(AI_FILL_WORDS, language);
+  return words.websiteSkipped(words.websiteSkips[reason]);
+};
 
 type RepostReadingPanelProps = {
   proposed: Partial<RepostFormValues>;
@@ -247,19 +268,21 @@ export function RepostReadingPanel({
   onUse,
   onDismiss,
 }: RepostReadingPanelProps) {
+  const language = useLanguage();
+  const words = useWords(AI_FILL_WORDS);
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const rows = readingRowsOf(proposed, currentValues);
-  const checkRows = checkRowsOf(checks);
+  const rows = readingRowsOf(proposed, currentValues, language);
+  const checkRows = checkRowsOf(checks, language);
   const hasRowsToTick = rows.length > 0;
-  const websiteSkipLine = websiteSkipLineOf(websiteSkipReason);
+  const websiteSkipLine = websiteSkipLineOf(websiteSkipReason, language);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const checked = checkedRowsOf(rows, toggled);
   const nothingChecked = rows.every((row) => !checked[row.key]);
 
   const handOverCheckedRows = () => {
     const picked = pickCheckedValues(proposed, rows, checked);
-    onUse(picked, checkNotesOf(checks, picked.categories));
+    onUse(picked, checkNotesOf(checks, picked.categories, language));
   };
 
   // A passive effect can still be waiting when Abaikan is pressed, and would then take the focus
@@ -271,13 +294,9 @@ export function RepostReadingPanel({
   return (
     <Panel className="repost-reading" role="region" aria-labelledby={headingId}>
       <h4 id={headingId} ref={headingRef} tabIndex={-1}>
-        Hasil baca postingan
+        {words.postResultHeading}
       </h4>
-      {hasRowsToTick ? (
-        <p className="form-help">
-          Isian yang sudah terisi tidak dicentang. Centang untuk menggantinya dengan hasil baca.
-        </p>
-      ) : null}
+      {hasRowsToTick ? <p className="form-help">{words.keepFilledHint}</p> : null}
       {checkRows.map((row) => (
         <ReadingCheckRowView key={row.key} row={row} />
       ))}
@@ -291,11 +310,11 @@ export function RepostReadingPanel({
       ))}
       {leftOutImagePositions.map((position) => (
         <p className="form-help" key={position}>
-          {leftOutImageLineOf(position)}
+          {leftOutImageLineOf(position, language)}
         </p>
       ))}
       {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
-      {imageCutOff ? <p className="form-help">{IMAGE_CUT_OFF_LINE}</p> : null}
+      {imageCutOff ? <p className="form-help">{words.imageCutOff}</p> : null}
       <div className="pf-editor-form-actions">
         {hasRowsToTick ? (
           <Button
@@ -305,16 +324,16 @@ export function RepostReadingPanel({
             onClick={handOverCheckedRows}
             aria-describedby={nothingChecked ? `${headingId}-hint` : undefined}
           >
-            Pakai
+            {words.useButton}
           </Button>
         ) : null}
         <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
-          Abaikan
+          {words.dismissButton}
         </Button>
       </div>
       {hasRowsToTick && nothingChecked ? (
         <p className="form-help" id={`${headingId}-hint`}>
-          Centang setidaknya satu isian untuk memakainya.
+          {words.tickOneHint}
         </p>
       ) : null}
     </Panel>
@@ -324,12 +343,13 @@ export function RepostReadingPanel({
 // A check of the reading: what the sources disagree on or leave unstated. It has no checkbox,
 // because the reading proposes nothing for it.
 export function ReadingCheckRowView({ row }: { row: CheckRow }) {
+  const words = useWords(AI_FILL_WORDS);
   return (
     <div className="repost-reading-row">
       <div className="repost-reading-detail">
         <p className="repost-reading-note">{row.label}</p>
         <span className="status-badge" data-status="closing">
-          {CHECK_BADGE_LABEL}
+          {words.checkBadge}
         </span>
         <ul className="repost-reading-list">
           {row.lines.map((line, index) => (
@@ -350,6 +370,7 @@ export function ReadingRowView({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const words = useWords(AI_FILL_WORDS);
   const detailId = useId();
   return (
     <div className="repost-reading-row">
@@ -363,11 +384,11 @@ export function ReadingRowView({
       </CheckboxField>
       <div className="repost-reading-detail" id={detailId}>
         {row.replacesCurrent ? (
-          <p className="repost-reading-note">Mengganti isian sekarang</p>
+          <p className="repost-reading-note">{words.replacesCurrent}</p>
         ) : null}
         {row.needsCheck ? (
           <span className="status-badge" data-status="closing">
-            Perlu dicek
+            {words.checkBadge}
           </span>
         ) : null}
         <ul className="repost-reading-list">

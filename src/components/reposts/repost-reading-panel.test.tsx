@@ -326,7 +326,7 @@ describe("the reading panel", () => {
     expect(resultRow.compareDocumentPosition(awardsRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(screen.getByText(longDateOf("2027-02-27"))).toBeTruthy();
+    expect(screen.getByText(longDateOf("2027-02-27", "id"))).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
 
@@ -568,7 +568,7 @@ describe("the Perlu dicek rows of the reading panel", () => {
     expect(screen.getByText(REPOST_FIELD_LABELS.resultAnnouncementDate)).toBeTruthy();
     expect(
       screen.getByText(
-        `Terbaca ${longDateOf("2026-01-05")}, sebelum pendaftaran ditutup. Mungkin maksudnya ${longDateOf("2027-01-05")}.`,
+        `Terbaca ${longDateOf("2026-01-05", "id")}, sebelum pendaftaran ditutup. Mungkin maksudnya ${longDateOf("2027-01-05", "id")}.`,
       ),
     ).toBeTruthy();
     cleanup();
@@ -639,7 +639,7 @@ describe("the Perlu dicek rows of the reading panel", () => {
       ["poster", "caption"],
     );
 
-    expect(screen.getByText(`Poster: ${longDateOf("2026-12-01")}`)).toBeTruthy();
+    expect(screen.getByText(`Poster: ${longDateOf("2026-12-01", "id")}`)).toBeTruthy();
     expect(screen.getByText("Keterangan: akhir November")).toBeTruthy();
   });
 });
