@@ -7,7 +7,7 @@
 
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { Database } from "@/server/db/client";
 import { skipWithoutDatabase } from "@/server/testing/database-url";
 import {
@@ -147,6 +147,15 @@ type Scene = { tx: Database; world: EntrantWorld; rival: RivalWork; hostUserId: 
 
 type BuildHost = (typeof REFUSED_HOSTS)[number]["build"];
 
+// A page starts several reads at once, and one refused read rejects the render while the others
+// still run. All of them end before the scene's transaction is rolled back.
+const settlePageReads = () =>
+  Promise.allSettled(
+    [...DETAIL_SERVICES, ...LIST_DOCUMENT_SERVICES].flatMap((service) =>
+      (service as Mock).mock.results.map((result) => result.value),
+    ),
+  );
+
 const inScene = (build: BuildHost, body: (scene: Scene) => Promise<void>): Promise<void> =>
   database.inRollback(async (tx) => {
     staged.transaction = tx;
@@ -154,7 +163,11 @@ const inScene = (build: BuildHost, body: (scene: Scene) => Promise<void>): Promi
     const host = await build(tx, world);
     const rival = await seedRivalWork(tx, world);
     staged.actorUserId = host.userId;
-    await body({ tx, world, rival, hostUserId: host.userId });
+    try {
+      await body({ tx, world, rival, hostUserId: host.userId });
+    } finally {
+      await settlePageReads();
+    }
   });
 
 const renderDetail = async ({ world, rival }: Scene, registrationId = rival.registrationId) => {
@@ -226,7 +239,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
       const ownRegistrationId = registrationIds.find((id) => id !== scene.rival.registrationId);
       vi.clearAllMocks();
 
-      const html = await renderDetail(scene, ownRegistrationId);
+      const html = await renderDetail(scene, ownRegistrationId).catch(() => "");
 
       for (const service of DETAIL_SERVICES) expect(service).not.toHaveBeenCalled();
       expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);
