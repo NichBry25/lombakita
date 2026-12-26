@@ -126,18 +126,25 @@ vi.mock("@/components/registration-documents/organiser-document-request-panel", 
 vi.mock("./[registrationId]/review-form", () => ({ ReviewForm: () => null }));
 vi.mock("./[registrationId]/result-form", () => ({ ResultForm: () => null }));
 
-const DETAIL_SERVICES = [
+const DETAIL_SERVICES = {
   getRegistrationReview,
   getResultForInstitution,
   listDocumentRequestsForCompetition,
   getSubmissionForInstitution,
   getParticipantRemovalPanelData,
-];
-const LIST_DOCUMENT_SERVICES = [
+};
+const LIST_DOCUMENT_SERVICES = {
   listDocumentRequestsForCompetition,
   listDocumentRequestTargets,
   listUnmetDocumentRegistrations,
-];
+};
+
+// The names of the reads that ran. An assertion on a spy itself would print its arguments, which
+// hold the whole database client.
+const readsCalled = (services: object): string[] =>
+  Object.entries(services)
+    .filter(([, service]) => (service as Mock).mock.calls.length > 0)
+    .map(([name]) => name);
 
 const database = openEntrantDatabase();
 afterAll(database.close);
@@ -147,15 +154,6 @@ type Scene = { tx: Database; world: EntrantWorld; rival: RivalWork; hostUserId: 
 
 type BuildHost = (typeof REFUSED_HOSTS)[number]["build"];
 
-// A page starts several reads at once, and one refused read rejects the render while the others
-// still run. All of them end before the scene's transaction is rolled back.
-const settlePageReads = () =>
-  Promise.allSettled(
-    [...DETAIL_SERVICES, ...LIST_DOCUMENT_SERVICES].flatMap((service) =>
-      (service as Mock).mock.results.map((result) => result.value),
-    ),
-  );
-
 const inScene = (build: BuildHost, body: (scene: Scene) => Promise<void>): Promise<void> =>
   database.inRollback(async (tx) => {
     staged.transaction = tx;
@@ -163,11 +161,7 @@ const inScene = (build: BuildHost, body: (scene: Scene) => Promise<void>): Promi
     const host = await build(tx, world);
     const rival = await seedRivalWork(tx, world);
     staged.actorUserId = host.userId;
-    try {
-      await body({ tx, world, rival, hostUserId: host.userId });
-    } finally {
-      await settlePageReads();
-    }
+    await body({ tx, world, rival, hostUserId: host.userId });
   });
 
 const renderDetail = async ({ world, rival }: Scene, registrationId = rival.registrationId) => {
@@ -199,7 +193,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
         // A page that calls a refused read rejects, so the calls are counted whatever the render did.
         const html = await renderDetail(scene).catch(() => "");
 
-        for (const service of DETAIL_SERVICES) expect(service).not.toHaveBeenCalled();
+        expect(readsCalled(DETAIL_SERVICES)).toEqual([]);
         expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);
         expect(html).not.toContain(RIVAL_NAME);
         expect(html).not.toContain(RIVAL_INTERNAL_NOTE);
@@ -216,7 +210,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
       await inScene(build, async (scene) => {
         const html = await renderList(scene).catch(() => "");
 
-        for (const service of LIST_DOCUMENT_SERVICES) expect(service).not.toHaveBeenCalled();
+        expect(readsCalled(LIST_DOCUMENT_SERVICES)).toEqual([]);
         expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);
         expect(html).toContain(RIVAL_NAME);
         expect(html).toContain("Ada karya");
@@ -241,7 +235,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
 
       const html = await renderDetail(scene, ownRegistrationId).catch(() => "");
 
-      for (const service of DETAIL_SERVICES) expect(service).not.toHaveBeenCalled();
+      expect(readsCalled(DETAIL_SERVICES)).toEqual([]);
       expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);
     });
   });
@@ -250,12 +244,12 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
     it("calls the reads of both pages and shows no notice", async () => {
       await inScene(build, async (scene) => {
         const detail = await renderDetail(scene);
-        for (const service of DETAIL_SERVICES) expect(service).toHaveBeenCalled();
+        expect(readsCalled(DETAIL_SERVICES)).toEqual(Object.keys(DETAIL_SERVICES));
         vi.clearAllMocks();
 
         const list = await renderList(scene);
 
-        for (const service of LIST_DOCUMENT_SERVICES) expect(service).toHaveBeenCalled();
+        expect(readsCalled(LIST_DOCUMENT_SERVICES)).toEqual(Object.keys(LIST_DOCUMENT_SERVICES));
         expect(detail).not.toContain(HOST_IS_ENTRANT_MESSAGE);
         expect(list).not.toContain(HOST_IS_ENTRANT_MESSAGE);
         expect(list).toContain("/export/");
