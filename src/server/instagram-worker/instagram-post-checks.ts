@@ -131,6 +131,36 @@ const saysRegistrationIsOpenNow = (answer: unknown): boolean => {
   );
 };
 
+const NOT_LOMBA_LINE_KIND = "not_lomba";
+const NOT_LOMBA_REASONS = ["no_entry", "not_judged", "no_winners", "no_prize"] as const;
+
+export type NotLombaReason = (typeof NOT_LOMBA_REASONS)[number];
+export type NotLombaLine = { reason: NotLombaReason } | "unreadable_reason";
+
+const isNotLombaReason = (text: string): text is NotLombaReason =>
+  (NOT_LOMBA_REASONS as readonly string[]).includes(text);
+
+// The reason text of a not_lomba line of the whole post, or null for every other item. A line that
+// names a cabang is not about the whole post.
+const postWideNotLombaReasonOf = (item: unknown): string | null => {
+  if (typeof item !== "string") return null;
+  const parts = item.split("|");
+  if (parts.length < 4) return null;
+  const kind = (parts[0] ?? "").trim().toLowerCase();
+  const cabang = (parts[2] ?? "").trim();
+  if (kind !== NOT_LOMBA_LINE_KIND || cabang !== "") return null;
+  return parts.slice(3).join("|").trim().toLowerCase();
+};
+
+/** What the answer's not_lomba line for the whole post says, or null when it holds none. */
+export const notLombaLineOf = (answer: unknown): NotLombaLine | null => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
+  const reasonTexts = answer.reading_checks.map(postWideNotLombaReasonOf);
+  const reasonText = reasonTexts.find((text): text is string => text !== null);
+  if (reasonText === undefined) return null;
+  return isNotLombaReason(reasonText) ? { reason: reasonText } : "unreadable_reason";
+};
+
 const isAfterLatestClose = (wibDate: string, proposal: RepostInput): boolean => {
   const latestClose = latestCloseOf(proposal);
   if (latestClose === null) return false;

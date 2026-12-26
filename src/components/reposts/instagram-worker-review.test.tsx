@@ -36,8 +36,8 @@ const REVIEW: WorkerDraftReview = {
 const DUPLICATE_LINK =
   '<a href="https://lombakita.local/admin/reposts/abc" target="_blank" rel="noopener noreferrer" aria-label="Lomba Poster Uji Tinjau, buka di tab baru">Lomba Poster Uji Tinjau</a>';
 
-const cardOf = (review: WorkerDraftReview): string =>
-  renderToStaticMarkup(<WorkerReviewCard review={review} />);
+const cardOf = (review: WorkerDraftReview, sourcePostLink: string | null = null): string =>
+  renderToStaticMarkup(<WorkerReviewCard review={review} sourcePostLink={sourcePostLink} />);
 
 const countOf = (text: string, part: string): number => text.split(part).length - 1;
 
@@ -93,6 +93,22 @@ describe("the mark and the notes Card of a draft the Instagram worker made", () 
     expect(empty).toContain("Pembaca Instagram tidak meninggalkan catatan untuk draf ini.");
     expect(empty).not.toContain("Perlu dicek");
     expect(cardOf(REVIEW)).not.toContain("Pembaca Instagram tidak meninggalkan catatan");
+  });
+
+  it("shows the button that opens the source post in a new tab, and none without a link", () => {
+    const linked = cardOf(REVIEW, "https://www.instagram.com/p/SUMBER1/");
+
+    expect(linked).toContain('href="https://www.instagram.com/p/SUMBER1/"');
+    expect(linked).toContain('target="_blank"');
+    expect(linked).toContain('rel="noopener noreferrer"');
+    expect(linked).toContain('aria-label="Buka postingan sumber, buka di tab baru"');
+    expect(linked).toContain('data-variant="outline"');
+    expect(linked).toContain("Buka postingan sumber");
+    expect(linked).toMatch(
+      /<div class="cluster"><a [^>]*><span>Buka postingan sumber<\/span><\/a><\/div>/,
+    );
+    expect(cardOf(REVIEW)).not.toContain("Buka postingan sumber");
+    expect(cardOf(REVIEW)).not.toContain('class="cluster"');
   });
 
   it("writes no em dash and no en dash", () => {
