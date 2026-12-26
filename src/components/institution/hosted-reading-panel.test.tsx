@@ -460,6 +460,22 @@ describe("the hosted reading panel on an English page", () => {
     expect(screen.getByText("Guidebook and competition website")).toBeTruthy();
   });
 
+  it.each([
+    ["categories", "Could not save the competition branches. Try again."],
+    ["contacts", "Could not save the contacts. Try again."],
+  ])("gives its own English sentence to a refused %s save without one", async (part, sentence) => {
+    vi.unstubAllGlobals();
+    stubFetch({
+      [`PUT ${BASE}/${part}`]: jsonResponse(409, { error: { code: "no_such_code" } }),
+    });
+    mountEnglishPanel();
+    await readFiles();
+
+    await saveFromLastPage();
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+
   it("hands its language to the refusal of a branch save", async () => {
     vi.unstubAllGlobals();
     stubFetch({

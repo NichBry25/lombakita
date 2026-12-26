@@ -68,6 +68,8 @@ import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatWib } from "@/lib/dates/date-format";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import {
@@ -116,8 +118,6 @@ const READING_API_BASE_PATH = "/api/v1/competitions";
 const DOCUMENT_INPUT_ID = "hosted-reading-document";
 
 const COMPETITION_SAVE_FALLBACK = "Perubahan gagal disimpan. Coba lagi.";
-const CABANG_SAVE_FALLBACK = "Cabang lomba gagal disimpan. Coba lagi.";
-const CONTACTS_SAVE_FALLBACK = "Kontak gagal disimpan. Coba lagi.";
 
 const SAVE_REFUSAL_COPY: Partial<Record<string, string>> = {
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
@@ -413,8 +413,9 @@ const saveCabangFields = async (
   choices: TickedChoices,
   language: AppLanguage,
 ): Promise<PartResult> => {
+  const fallback = wordsIn(BRANCH_EDITOR_WORDS, language).several.saveFallback;
   const stored = await loadCategories(route.competitionId);
-  if (stored === null) return { ok: false, message: CABANG_SAVE_FALLBACK };
+  if (stored === null) return { ok: false, message: fallback };
   const next = cabangListAfter(stored.map(fromHostedCategoryResponse), choices);
   const response = await sessionFetch(
     route.expectedUserId,
@@ -422,7 +423,7 @@ const saveCabangFields = async (
     jsonRequest("PUT", toHostedCategoriesRequestBody(next)),
   );
   if (response.ok) return { ok: true };
-  const refusal = await toRefusal(response, CABANG_SAVE_FALLBACK, undefined, language);
+  const refusal = await toRefusal(response, fallback, undefined, language);
   return { ok: false, message: refusal.message };
 };
 
@@ -441,9 +442,14 @@ const loadContacts = async (competitionId: string): Promise<CompetitionContactVi
 const contactsNotAddedNoteOf = (count: number): string =>
   `${count} kontak tidak ditambahkan karena sudah ada atau melebihi ${MAX_COMPETITION_CONTACTS}.`;
 
-const saveContacts = async (route: SaveRoute, choices: TickedChoices): Promise<PartResult> => {
+const saveContacts = async (
+  route: SaveRoute,
+  choices: TickedChoices,
+  language: AppLanguage,
+): Promise<PartResult> => {
+  const fallback = wordsIn(COMPETITION_SECTION_WORDS, language).contacts.saveFallback;
   const saved = await loadContacts(route.competitionId);
-  if (saved === null) return { ok: false, message: CONTACTS_SAVE_FALLBACK };
+  if (saved === null) return { ok: false, message: fallback };
   const savedNumbers = new Set(saved.map((contact) => contact.phone));
   const ticked = tickedContactsOf(choices);
   const newContacts = ticked.filter((contact) => !savedNumbers.has(contact.phone));
@@ -463,7 +469,7 @@ const saveContacts = async (route: SaveRoute, choices: TickedChoices): Promise<P
     jsonRequest("PUT", { contacts: rows }),
   );
   if (response.ok) return { ok: true, note };
-  return { ok: false, message: await saveRefusalTextOf(response, CONTACTS_SAVE_FALLBACK) };
+  return { ok: false, message: await saveRefusalTextOf(response, fallback) };
 };
 
 type ReadingOpen = {
@@ -565,7 +571,7 @@ export function HostedReadingPanel({
       {
         isTicked: tickedContactsOf(choices).length > 0,
         saved: CONTACTS_SAVED,
-        save: () => saveContacts(saveRoute, choices),
+        save: () => saveContacts(saveRoute, choices, language),
       },
     ];
     let savedAnything = false;

@@ -34,6 +34,7 @@ import {
 } from "@/components/institution/dokumen-lomba-texts";
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
@@ -432,6 +433,7 @@ const REPOST_CONTACT_LABELS = {
 };
 
 function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
+  const contactWords = useWords(COMPETITION_SECTION_WORDS).contacts;
   const isFull = values.contacts.length >= MAX_REPOST_CONTACTS;
   return (
     <section className="content-section stack-md" aria-labelledby="repost-contacts-heading">
@@ -446,7 +448,7 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
             type="button"
             variant="outline"
             icon="plus"
-            label="Tambah kontak"
+            label={contactWords.addName}
             tooltip={isFull ? `Paling banyak ${MAX_REPOST_CONTACTS} kontak` : undefined}
             disabled={isFull}
             onClick={() => onChange("contacts", [...values.contacts, EMPTY_CONTACT_ROW])}

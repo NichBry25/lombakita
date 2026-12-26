@@ -8,8 +8,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { AudiencePicker, FeeWaveList } from "./repost-cabang-controls";
+import { RepostLombaSection } from "./repost-form-fields";
 import { RepostCategoriesSection } from "./repost-categories-section";
-import { emptyFeeWave, emptyRepostCabang, type RepostCategoryValues } from "./repost-form-values";
+import {
+  EMPTY_REPOST_FORM_VALUES,
+  emptyFeeWave,
+  emptyRepostCabang,
+  type RepostCategoryValues,
+} from "./repost-form-values";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -74,6 +80,26 @@ describe("the fee periods of a branch in English", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Delete fee period 2" }));
     expect(onChange.mock.calls[1]?.[0].feeWaves).toHaveLength(1);
+  });
+});
+
+describe("the contacts of a repost in English", () => {
+  it("names the button that adds one as the button that deletes one is named", () => {
+    inEnglish(
+      <RepostLombaSection
+        values={{ ...EMPTY_REPOST_FORM_VALUES, contacts: [{ name: "", phone: "", roleLabel: "" }] }}
+        errors={{}}
+        onChange={vi.fn()}
+        caption=""
+        onCaptionChange={vi.fn()}
+        posterPart={null}
+        readingControl={null}
+        checkNotes={{}}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Add contact" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete contact 1" })).toBeTruthy();
   });
 });
 
