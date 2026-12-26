@@ -15,6 +15,7 @@ vi.mock("next/link", () => {
 
 import PrivacyPage from "@/app/kebijakan-privasi/page";
 import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
+import { CLAIM_DOCUMENT_PURGE_START } from "@/server/reposts/claim-document-age";
 
 function renderPage(): string {
   return renderToStaticMarkup(PrivacyPage());
@@ -345,10 +346,22 @@ describe("PrivacyPage", () => {
       );
       expect(html).toContain(
         "Dokumen yang dilampirkan pada klaim listing disimpan sampai akun pengunggah dihapus. " +
-          "Dokumen yang diunggah tetapi tidak dilampirkan dihapus setelah 7 hari.",
+          "Dokumen yang diunggah tetapi tidak dilampirkan dihapus setelah 7 hari. Yang diunggah " +
+          "sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.",
       );
       expect(html).toContain(
         "Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim Lombakita.",
+      );
+    });
+
+    it("names the day the daily deletion of claim documents starts from", () => {
+      const startDay = new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "long",
+        timeZone: "Asia/Jakarta",
+      }).format(CLAIM_DOCUMENT_PURGE_START);
+
+      expect(renderPage()).toContain(
+        `Yang diunggah sebelum ${startDay} disimpan sampai akun pengunggah dihapus.`,
       );
     });
 

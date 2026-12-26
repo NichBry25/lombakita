@@ -462,7 +462,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Dokumen yang dilampirkan pada klaim listing disimpan sampai akun pengunggah dihapus.
-              Dokumen yang diunggah tetapi tidak dilampirkan dihapus setelah 7 hari.
+              Dokumen yang diunggah tetapi tidak dilampirkan dihapus setelah 7 hari. Yang diunggah
+              sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.
             </li>
             <li>
               Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim
