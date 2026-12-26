@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Button, Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 
 // One removal row as the staff route answers it. JSON carries the dates as ISO strings.
 export type ParticipantRemovalLogItem = {
@@ -38,30 +41,23 @@ type ReadyLogState = Extract<LogState, { status: "ready" }>;
 type LogPage = { removals: ParticipantRemovalLogItem[]; hasMore: boolean; page: number };
 
 const LOG_URL = "/api/platform-ops/participant-removals";
-const LOAD_FALLBACK = "Gagal memuat log penghapusan peserta.";
-const LOAD_NETWORK_MESSAGE = "Gagal memuat log karena gangguan koneksi.";
-const EMPTY_MESSAGE = "Belum ada penghapusan peserta di lomba ini.";
-const DELETED_ACCOUNT_NAME = "Akun dihapus";
-
-const SCOPE_LABELS: Record<ParticipantRemovalLogItem["scope"], string> = {
-  participant: "Peserta",
-  team_member: "Anggota tim",
-  team: "Seluruh tim",
-};
-
 function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
+  const words = useWords(STAFF_INSTITUTION_WORDS).removalLog;
+  const { facts } = words;
   const factRows = [
-    { label: "Penyelenggara", value: item.hostName ?? DELETED_ACCOUNT_NAME },
-    { label: "Dihapus", value: SCOPE_LABELS[item.scope] },
-    ...(item.teamName === null ? [] : [{ label: "Tim", value: item.teamName }]),
-    ...(item.newCaptainName === null ? [] : [{ label: "Kapten baru", value: item.newCaptainName }]),
-    { label: "Alasan", value: item.reason },
-    { label: "Waktu", value: <LocalDate value={item.removedAt} format="longDateTime" /> },
+    { label: facts.organizer, value: item.hostName ?? words.deletedAccount },
+    { label: facts.removed, value: words.scopes[item.scope] },
+    ...(item.teamName === null ? [] : [{ label: facts.team, value: item.teamName }]),
+    ...(item.newCaptainName === null
+      ? []
+      : [{ label: facts.newCaptain, value: item.newCaptainName }]),
+    { label: facts.reason, value: item.reason },
+    { label: facts.at, value: <LocalDate value={item.removedAt} format="longDateTime" /> },
     ...(item.undoneAt === null
       ? []
       : [
           {
-            label: "Dibatalkan",
+            label: facts.undone,
             value: <LocalDate value={item.undoneAt} format="longDateTime" />,
           },
         ]),
@@ -73,7 +69,7 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
         <h3>{item.participantName}</h3>
         {item.undoneAt === null ? null : (
           <span className="status-badge" data-status="closed">
-            Dibatalkan
+            {words.undonePill}
           </span>
         )}
       </div>
@@ -107,6 +103,8 @@ const mergeRemovalsById = (
 // time. It loads one page at a time and only reads.
 export function CompetitionRemovalLog({ competitionId }: { competitionId: string }) {
   const { addToast } = useToast();
+  const words = useWords(STAFF_INSTITUTION_WORDS).removalLog;
+  const loadingName = useWords(UI_WORDS).loadingNames.removalLog;
   const [log, setLog] = useState<LogState>({ status: "loading" });
   const latestRequestId = useRef(0);
 
@@ -122,16 +120,16 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
           `${LOG_URL}?competitionId=${encodeURIComponent(competitionId)}&page=${page}`,
         );
         if (!response.ok) {
-          addToast({ type: "error", message: LOAD_FALLBACK });
+          addToast({ type: "error", message: words.loadFailed });
           return null;
         }
         return (await response.json()) as LogPage;
       } catch {
-        addToast({ type: "error", message: LOAD_NETWORK_MESSAGE });
+        addToast({ type: "error", message: words.connectionFailed });
         return null;
       }
     },
-    [addToast, competitionId],
+    [addToast, competitionId, words],
   );
 
   // Every request takes the next id, and only the newest request may change the list: a slower
@@ -181,7 +179,7 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
         className="content-section stack-sm"
         role="status"
         aria-busy="true"
-        aria-label="Memuat log penghapusan"
+        aria-label={loadingName}
       >
         <Skeleton variant="media" />
         <Skeleton variant="media" />
@@ -193,9 +191,9 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
     return (
       <EmptyState
         kind="not-found"
-        title="Log belum dapat dimuat"
-        description="Muat ulang untuk mencoba lagi."
-        action={{ label: "Muat ulang", onSelect: () => void reload() }}
+        title={words.failedTitle}
+        description={words.failedDescription}
+        action={{ label: words.reloadButton, onSelect: () => void reload() }}
       />
     );
   }
@@ -205,14 +203,14 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
       <EmptyState
         kind="queue-clear"
         size="compact"
-        title="Belum ada penghapusan"
-        description={EMPTY_MESSAGE}
+        title={words.emptyTitle}
+        description={words.emptyDescription}
       />
     );
   }
 
   return (
-    <section className="stack-md" aria-label="Penghapusan peserta">
+    <section className="stack-md" aria-label={words.listName}>
       <ul className="stack-md">
         {log.items.map((item) => (
           <RemovalCard key={item.id} item={item} />
@@ -225,7 +223,7 @@ export function CompetitionRemovalLog({ competitionId }: { competitionId: string
           keepFocusWhileLoading
           onClick={() => void loadMore()}
         >
-          Muat lebih banyak
+          {words.loadMoreButton}
         </Button>
       ) : null}
     </section>

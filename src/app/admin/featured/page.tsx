@@ -3,10 +3,15 @@ import { getDb } from "@/server/db/client";
 import { competitions, institutions } from "@/server/db/schema";
 import { FeaturedCompetitionsTable } from "./featured-competitions-table";
 import { EmptyState, PageHeader } from "@/components/ui";
+import { wordsIn } from "@/lib/language/words";
+import { FEATURED_WORDS } from "@/lib/language/words/featured-words";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 export default async function AdminFeaturedPage() {
   await requireRolePage("platform_ops", { callbackPath: "/admin/featured" });
+  const language = await readRequestLanguage();
+  const words = wordsIn(FEATURED_WORDS, language).page;
 
   const db = getDb();
 
@@ -31,11 +36,11 @@ export default async function AdminFeaturedPage() {
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
-        title="Lomba unggulan"
-        description="Atur lomba yang tampil lebih dulu di halaman lomba."
+        title={words.title}
+        description={words.description}
         titleMark={
           rows.length > 0 ? (
-            <span className="status-badge data-text">{rows.length} terbit</span>
+            <span className="status-badge data-text">{words.publishedCount(rows.length)}</span>
           ) : null
         }
       />
@@ -43,8 +48,8 @@ export default async function AdminFeaturedPage() {
       {rows.length === 0 && (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada lomba yang terbit"
-          description="Lomba bisa dipilih setelah statusnya Terbit."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       )}
 

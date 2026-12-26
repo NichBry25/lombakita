@@ -455,7 +455,10 @@ function HostCheckStatus({ item, now }: { item: HostCheckQueueItem; now: Date })
   const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
-      <WaitingBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
+      <WaitingBadge
+        overdue={item.overdue}
+        label={waitingLabelOf(item.overdue, waitingDays, "id")}
+      />
       <p>
         {"Dikirim "}
         <strong>

@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useWords } from "@/components/language/use-words";
 import {
   TablePaging,
   useServerPagedRows,
   type TablePagingValues,
 } from "@/components/dashboard/table-parts";
+import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import {
   EmptyState,
@@ -46,26 +49,20 @@ type WatchPage = { items: HostTrustWatchItem[]; total: number };
 const WATCH_URL = "/api/platform-ops/host-trust-watch";
 const MODERATION_URL = "/admin/moderation";
 
-const WATCH_HEADING = "Pantauan domain";
-const WATCH_DESCRIPTION =
-  "Akun yang menjadi tepercaya lewat domain organisasi yang dalam 90 hari terakhir memiliki penyelenggara yang status tepercayanya dicabut. Akun ini tetap langsung tayang. Periksa bila perlu.";
-const WATCH_EMPTY_TITLE = "Pantauan sudah bersih";
-const WATCH_EMPTY_DESCRIPTION = "Tidak ada akun baru di domain yang sedang dipantau.";
-const WATCH_FAILED_MESSAGE = "Daftar pantauan belum dapat dimuat. Muat ulang halaman.";
-const WATCH_FAILED_TITLE = "Daftar pantauan belum dapat dimuat";
-const WATCH_FAILED_DESCRIPTION = "Muat ulang halaman.";
-const WATCH_LOADING_LABEL = "Memuat pantauan domain";
-const MODERATION_LINK_LABEL = "Buka di konsol moderasi";
+type WatchWords = (typeof STAFF_INSTITUTION_WORDS)["id"]["watch"];
 
-const WATCH_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name" },
-  { key: "signInEmail", header: "Email akun", kind: "text" },
-  { key: "organizationEmail", header: "Email organisasi", kind: "text" },
-  { key: "domain", header: "Domain", kind: "text" },
-  { key: "trustedSince", header: "Tepercaya sejak", kind: "date" },
-  { key: "watchEndsAt", header: "Pantauan berakhir", kind: "date" },
-  { key: "moderation", header: MODERATION_LINK_LABEL, kind: "control", hideHeader: true },
-];
+const watchColumnsOf = (words: WatchWords): readonly TableColumn[] => {
+  const { columns } = words;
+  return [
+    { key: "name", header: columns.name, kind: "name" },
+    { key: "signInEmail", header: columns.signInEmail, kind: "text" },
+    { key: "organizationEmail", header: columns.organizationEmail, kind: "text" },
+    { key: "domain", header: columns.domain, kind: "text" },
+    { key: "trustedSince", header: columns.trustedSince, kind: "date" },
+    { key: "watchEndsAt", header: columns.watchEndsAt, kind: "date" },
+    { key: "moderation", header: words.moderationLink, kind: "control", hideHeader: true },
+  ];
+};
 
 // Reads one page of the watch, or answers null when the route refuses or the connection fails.
 const fetchWatchList = async (url: string): Promise<WatchPage | null> => {
@@ -91,7 +88,7 @@ const watchStateOf = (loaded: WatchPage | null, url: string): WatchState => {
 const moderationHrefOf = (item: HostTrustWatchItem): string =>
   `${MODERATION_URL}?email=${encodeURIComponent(item.signInEmail)}`;
 
-const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
+const watchRowOf = (item: HostTrustWatchItem, words: WatchWords): TableRowData => ({
   key: item.userId,
   cells: {
     name: item.name,
@@ -103,17 +100,18 @@ const watchRowOf = (item: HostTrustWatchItem): TableRowData => ({
     moderation: (
       <TableNameLink
         href={moderationHrefOf(item)}
-        aria-label={`${MODERATION_LINK_LABEL}: ${item.name}`}
+        aria-label={`${words.moderationLink}: ${item.name}`}
       >
-        {MODERATION_LINK_LABEL}
+        {words.moderationLink}
       </TableNameLink>
     ),
   },
 });
 
 function WatchSkeleton() {
+  const loadingName = useWords(UI_WORDS).loadingNames.domainWatch;
   return (
-    <div className="stack-sm" role="status" aria-busy="true" aria-label={WATCH_LOADING_LABEL}>
+    <div className="stack-sm" role="status" aria-busy="true" aria-label={loadingName}>
       <Skeleton />
       <Skeleton />
       <Skeleton />
@@ -133,6 +131,7 @@ function WatchListBody({
   state: WatchState;
   pagingPropsFor: (shownCount: number) => TablePagingValues;
 }) {
+  const words = useWords(STAFF_INSTITUTION_WORDS).watch;
   if (state.status === "loading") return <WatchSkeleton />;
   if (state.status === "ready" && isEmptyPastLastPage(state)) return <WatchSkeleton />;
   if (state.status === "failed") {
@@ -140,8 +139,8 @@ function WatchListBody({
       <EmptyState
         kind="not-found"
         size="compact"
-        title={WATCH_FAILED_TITLE}
-        description={WATCH_FAILED_DESCRIPTION}
+        title={words.failedTitle}
+        description={words.failedDescription}
       />
     );
   }
@@ -150,21 +149,21 @@ function WatchListBody({
       <EmptyState
         kind="queue-clear"
         size="compact"
-        title={WATCH_EMPTY_TITLE}
-        description={WATCH_EMPTY_DESCRIPTION}
+        title={words.emptyTitle}
+        description={words.emptyDescription}
       />
     );
   }
   return (
     <div className="stack-md" aria-busy={state.isReading}>
       <Table
-        label={WATCH_HEADING}
-        columns={WATCH_COLUMNS}
-        rows={state.items.map(watchRowOf)}
+        label={words.heading}
+        columns={watchColumnsOf(words)}
+        rows={state.items.map((item) => watchRowOf(item, words))}
         stacked
       />
       <TablePaging
-        label="Halaman pantauan domain"
+        label={words.pagingName}
         className="card-list-paging"
         {...pagingPropsFor(state.items.length)}
       />
@@ -177,6 +176,7 @@ function WatchListBody({
 // data.
 export function HostTrustWatchList() {
   const { addToast } = useToast();
+  const words = useWords(STAFF_INSTITUTION_WORDS).watch;
   const [state, setState] = useState<WatchState>({ status: "loading" });
   const { page, pageSize, pagingPropsFor } = useServerPagedRows(
     QUEUE_PAGE_SIZE,
@@ -195,20 +195,20 @@ export function HostTrustWatchList() {
     let active = true;
     void fetchWatchList(watchUrl).then((loaded) => {
       if (!active) return;
-      if (loaded === null) addToast({ type: "error", message: WATCH_FAILED_MESSAGE });
+      if (loaded === null) addToast({ type: "error", message: words.failedMessage });
       setState(watchStateOf(loaded, watchUrl));
     });
     return () => {
       active = false;
     };
-  }, [addToast, watchUrl]);
+  }, [addToast, watchUrl, words]);
 
   return (
     <section className="content-section">
       <div className="section-heading">
         <div>
-          <h2>{WATCH_HEADING}</h2>
-          <p className="muted-copy">{WATCH_DESCRIPTION}</p>
+          <h2>{words.heading}</h2>
+          <p className="muted-copy">{words.description}</p>
         </div>
       </div>
       <WatchListBody state={state} pagingPropsFor={pagingPropsFor} />

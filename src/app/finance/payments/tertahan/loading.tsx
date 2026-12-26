@@ -1,5 +1,6 @@
 import { ListPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function Loading() {
-  return <ListPageSkeleton label="Memuat pembayaran tertahan" withFilters={false} />;
+  return <ListPageSkeleton label={loadingNamePairOf("heldPayments")} withFilters={false} />;
 }

@@ -590,7 +590,7 @@ function ReportGroupCard({
         <>
           <WaitingBadge
             overdue={group.overdue}
-            label={waitingLabelOf(group.overdue, waitingDays)}
+            label={waitingLabelOf(group.overdue, waitingDays, "id")}
           />
           <p>
             {"Masuk "}
@@ -703,7 +703,10 @@ function FrozenCompetitionCard({
       }
       status={
         <>
-          <WaitingBadge overdue={item.overdue} label={deadlineLabelOf(item.decisionDueAt, now)} />
+          <WaitingBadge
+            overdue={item.overdue}
+            label={deadlineLabelOf(item.decisionDueAt, now, "id")}
+          />
           {item.nameCheckPending ? (
             <span className="status-badge" data-status="closing">
               {NAME_CHECK_PENDING_BADGE}

@@ -1,59 +1,38 @@
 import Link from "next/link";
 import { Icon, PageHeader } from "@/components/ui";
+import { wordsIn } from "@/lib/language/words";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
-const ADMIN_LINKS = [
-  {
-    href: "/admin/institutions",
-    label: "Institusi",
-    description: "Lihat institusi terdaftar, centangnya, dan riwayat statusnya.",
-    icon: "building" as const,
-  },
-  {
-    href: "/admin/moderation",
-    label: "Moderasi",
-    description: "Cari akun, institusi, atau lomba dan tangani dukungan internal.",
-    icon: "users" as const,
-  },
-  {
-    href: "/admin/host-checks",
-    label: "Antrean pemeriksaan",
-    description: "Periksa penyelenggara baru, centang institusi, dan laporan lomba.",
-    icon: "check-circle" as const,
-  },
-  {
-    href: "/admin/featured",
-    label: "Lomba unggulan",
-    description: "Kurasi urutan lomba yang ditonjolkan ke publik.",
-    icon: "trophy" as const,
-  },
-  {
-    href: "/admin/reposts",
-    label: "Repost lomba",
-    description: "Tayangkan lomba dari postingan platform lain atas nama Info Lomba.",
-    icon: "link" as const,
-  },
+type OverviewWords = (typeof STAFF_FRAME_WORDS)["id"]["overview"];
+
+const adminCardsOf = (words: OverviewWords) => [
+  { href: "/admin/institutions", ...words.institutions, icon: "building" as const },
+  { href: "/admin/moderation", ...words.moderation, icon: "users" as const },
+  { href: "/admin/host-checks", ...words.queue, icon: "check-circle" as const },
+  { href: "/admin/featured", ...words.featured, icon: "trophy" as const },
+  { href: "/admin/reposts", ...words.reposts, icon: "link" as const },
 ];
 
 export default async function AdminHubPage() {
   await requireRolePage("platform_ops", { callbackPath: "/admin" });
+  const language = await readRequestLanguage();
+  const words = wordsIn(STAFF_FRAME_WORDS, language).overview;
 
   return (
     <main className="page-shell app-page admin-page">
-      <PageHeader
-        title="Platform Operations"
-        description="Kelola verifikasi, moderasi, dan lomba unggulan."
-      />
+      <PageHeader title="Platform Operations" description={words.intro} />
       <nav>
         <ul className="hub-grid admin-hub-grid">
-          {ADMIN_LINKS.map(({ href, label, description, icon }) => (
+          {adminCardsOf(words).map(({ href, name, description, icon }) => (
             <li key={href}>
               <Link href={href} className="hub-card">
                 <span className="hub-card-icon">
                   <Icon name={icon} size="lg" />
                 </span>
                 <div className="stack-xs">
-                  <h2>{label}</h2>
+                  <h2>{name}</h2>
                   <p>{description}</p>
                 </div>
               </Link>

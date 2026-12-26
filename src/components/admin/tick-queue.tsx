@@ -579,7 +579,10 @@ function TickRequestStatus({ item, now }: { item: TickRequestItem; now: Date }) 
   const waitingDays = waitingDaysOf(item.submittedAt, now);
   return (
     <>
-      <WaitingBadge overdue={item.overdue} label={waitingLabelOf(item.overdue, waitingDays)} />
+      <WaitingBadge
+        overdue={item.overdue}
+        label={waitingLabelOf(item.overdue, waitingDays, "id")}
+      />
       <p>
         {"Dikirim "}
         <strong>
@@ -660,7 +663,7 @@ function TickNameCheckCard({
       }
       status={
         <>
-          <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays)} />
+          <WaitingBadge overdue={false} label={waitingLabelOf(false, waitingDays, "id")} />
           <p>
             {"Menunggu sejak "}
             <strong>
