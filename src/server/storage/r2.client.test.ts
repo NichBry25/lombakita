@@ -2,6 +2,7 @@
 // Step 6.3 — 4.6-D3: r2.client unit tests (isR2Available + generatePresignedPutUrl happy path).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { R2_PREFIXES } from "../../../scripts/project/deletion-census";
 
 const { mockGetSignedUrl } = vi.hoisted(() => ({
   mockGetSignedUrl: vi.fn(),
@@ -77,14 +78,14 @@ describe("putObject", () => {
     const { putObject } = await import("@/server/storage/r2.client");
     const bytes = new Uint8Array([1, 2, 3]);
 
-    await putObject("poster-uji-key.png", bytes, "image/png");
+    await putObject("repost-posters/poster-uji-key.png", bytes, "image/png");
 
     expect(send).toHaveBeenCalledTimes(1);
     const command = send.mock.calls[0]?.[0];
     expect(command.constructor.name).toBe("PutObjectCommand");
     expect(command.input).toEqual({
       Bucket: "test-bucket",
-      Key: "poster-uji-key.png",
+      Key: "repost-posters/poster-uji-key.png",
       Body: bytes,
       ContentType: "image/png",
       ContentLength: 3,
@@ -96,9 +97,9 @@ describe("putObject", () => {
     globalThis.__lombakitaR2 = { send } as never;
     const { putObject } = await import("@/server/storage/r2.client");
 
-    await expect(putObject("poster-uji-key.png", new Uint8Array([1]), "image/png")).rejects.toThrow(
-      "R2_BUCKET is not configured",
-    );
+    await expect(
+      putObject("repost-posters/poster-uji-key.png", new Uint8Array([1]), "image/png"),
+    ).rejects.toThrow("R2_BUCKET is not configured");
     expect(send).not.toHaveBeenCalled();
   });
 });
@@ -173,5 +174,52 @@ describe("headObject", () => {
       contentType: "image/png",
       lastModified: storedAt,
     });
+  });
+});
+
+// Keys that no writer may use: an unknown segment, and near misses of a declared one.
+const UNDECLARED_KEYS = [
+  "planted-kind/user_1/file",
+  "avatars-copy/user_1/file",
+  "Avatars/user_1/file",
+  "/avatars/user_1/file",
+  "file-with-no-segment.png",
+];
+
+describe("the writable key segments", () => {
+  afterEach(() => {
+    globalThis.__lombakitaR2 = undefined;
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it("are the first segments of the deletion census prefixes, in both directions", async () => {
+    applyEnv({});
+    const { WRITABLE_KEY_FIRST_SEGMENTS } = await import("@/server/storage/r2.client");
+    const censusSegments = R2_PREFIXES.map((entry) => entry.prefix.split("/")[0]!);
+
+    expect([...WRITABLE_KEY_FIRST_SEGMENTS].sort()).toEqual([...new Set(censusSegments)].sort());
+  });
+
+  it.each(UNDECLARED_KEYS)("make no upload address for %s", async (fileKey) => {
+    applyEnv({});
+    const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");
+
+    const refused = generatePresignedPutUrl(fileKey, "image/png", 900, null);
+
+    await expect(refused).rejects.toThrow("undeclared key segment");
+    expect(mockGetSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(UNDECLARED_KEYS)("send no write for %s", async (fileKey) => {
+    applyEnv({});
+    const send = vi.fn();
+    globalThis.__lombakitaR2 = { send } as never;
+    const { putObject } = await import("@/server/storage/r2.client");
+
+    const refused = putObject(fileKey, new Uint8Array([1]), "image/png");
+
+    await expect(refused).rejects.toThrow("undeclared key segment");
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -121,6 +121,8 @@ export type DescribedError = { message: string; code: string | null; constraint:
 export type StepOutcome = {
   name: string;
   rows: Record<string, unknown>[];
+  /** The rows the statement changed or returned, as the server counted them. */
+  affectedRows?: number;
   /** Present when the step threw. The transaction is aborted from this point. */
   error: DescribedError | null;
 };
@@ -304,8 +306,9 @@ export const runProcedure = async (
       }
 
       try {
-        const rows: Record<string, unknown>[] = await sql.unsafe(step.body, [userId]);
-        run.steps.push({ name: step.name, rows, error: null });
+        const result = await sql.unsafe(step.body, [userId]);
+        const rows: Record<string, unknown>[] = result;
+        run.steps.push({ name: step.name, rows, affectedRows: result.count, error: null });
 
         if (step.yields === "identity-literals") {
           for (const row of rows) {
@@ -456,6 +459,28 @@ export const DEMONSTRATION_CASES: readonly {
   },
 ];
 
+const BLOCKERS_STEP_NAME = "blockers";
+const DELETE_STEP_NAME = "delete";
+
+/** The sum of the blocking rows, followed by each count that is not zero. */
+const describeBlockingRows = (rows: Record<string, unknown>[]): string => {
+  const counts = rows.map((row) => ({ source: String(row.blocking_row), n: Number(row.rows) }));
+  const total = counts.reduce((sum, count) => sum + count.n, 0);
+  const nonZero = counts
+    .filter((count) => count.n > 0)
+    .map((count) => `\`${count.source}\` ${count.n}`);
+
+  return [`sum ${total}`, ...nonZero].join(", ");
+};
+
+/** What the report's `rows` column says for a statement that ran. */
+export const describeStepRows = (outcome: StepOutcome): string => {
+  if (outcome.name === BLOCKERS_STEP_NAME) return describeBlockingRows(outcome.rows);
+  if (outcome.name === DELETE_STEP_NAME) return `${outcome.affectedRows} affected in \`users\``;
+
+  return String(outcome.rows.length);
+};
+
 /** Render one case, as a section of the document. */
 const renderCase = (entry: CaseRun): string[] => {
   const { run, selection } = entry;
@@ -484,7 +509,7 @@ const renderCase = (entry: CaseRun): string[] => {
       const code = outcome.error.code === null ? "" : ` \`${outcome.error.code}\``;
       lines.push(`| \`${step.name}\` | ${step.kind} | — | refused:${code} |`);
     } else if (step.kind === "sql") {
-      lines.push(`| \`${step.name}\` | ${step.kind} | ${outcome.rows.length} | ran |`);
+      lines.push(`| \`${step.name}\` | ${step.kind} | ${describeStepRows(outcome)} | ran |`);
     } else {
       lines.push(`| \`${step.name}\` | ${step.kind} | — | named, not executed |`);
     }

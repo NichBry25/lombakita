@@ -77,6 +77,37 @@ export const isR2Available = (): boolean => {
   );
 };
 
+/**
+ * The first segment of every key the application may write. A kind of file that the deletion census
+ * does not know cannot be uploaded under a new segment. A new kind under a listed segment is not seen.
+ */
+export const WRITABLE_KEY_FIRST_SEGMENTS: readonly string[] = Object.freeze([
+  "avatars",
+  "banners",
+  "resumes",
+  "profile-certifications",
+  "recruiter-verification",
+  "submissions",
+  "registration-documents",
+  "institution-logos",
+  "institution-banners",
+  "verification",
+  "repost-posters",
+  "repost-claims",
+  "repost-reading-documents",
+  "payment-proofs",
+  "payment-instructions",
+]);
+
+const assertKeyIsWritable = (fileKey: string): void => {
+  const [firstSegment] = fileKey.split("/", 1);
+
+  // Only the first segment is named: the rest of a key can hold ids.
+  if (!WRITABLE_KEY_FIRST_SEGMENTS.includes(firstSegment ?? "")) {
+    throw new Error(`Refused to write under the undeclared key segment "${firstSegment}"`);
+  }
+};
+
 // Mint a short-lived presigned PUT URL the browser uses to upload a submission file
 // directly to R2. Caller is responsible for checking `isR2Available()` first; this throws if the
 // bucket is unconfigured. When a mime type is given, the content type is part of the signed
@@ -92,6 +123,8 @@ export const generatePresignedPutUrl = async (
   if (!serverEnv.r2Bucket) {
     throw new Error("R2_BUCKET is not configured");
   }
+
+  assertKeyIsWritable(fileKey);
 
   const command = new PutObjectCommand({
     Bucket: serverEnv.r2Bucket,
@@ -210,6 +243,8 @@ export const putObject = async (
   if (!serverEnv.r2Bucket) {
     throw new Error("R2_BUCKET is not configured");
   }
+
+  assertKeyIsWritable(fileKey);
 
   await getR2Client().send(
     new PutObjectCommand({
