@@ -244,6 +244,7 @@ describe("the request limit of a person's registration", () => {
 
     const res = await POST(makeRequest(), makeContext());
 
+    expect(createIndividualRegistration).not.toHaveBeenCalled();
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("120");
     expect(await res.json()).toEqual({
@@ -252,7 +253,6 @@ describe("the request limit of a person's registration", () => {
         message: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
       },
     });
-    expect(createIndividualRegistration).not.toHaveBeenCalled();
   });
 
   it("counts 30 requests in 10 minutes for each account", async () => {

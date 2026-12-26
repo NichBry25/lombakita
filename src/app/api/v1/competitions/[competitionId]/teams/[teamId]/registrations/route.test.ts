@@ -256,6 +256,7 @@ describe("the request limit of a team's registration", () => {
 
     const res = await POST(makeRequest("POST"), makeContext());
 
+    expect(submitTeamRegistration).not.toHaveBeenCalled();
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("120");
     expect(await res.json()).toEqual({
@@ -264,7 +265,6 @@ describe("the request limit of a team's registration", () => {
         message: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
       },
     });
-    expect(submitTeamRegistration).not.toHaveBeenCalled();
   });
 
   it("counts 30 requests in 10 minutes for each account", async () => {
