@@ -37,7 +37,7 @@ const shortTeamWithTwoPendingInvitesNotice = () =>
   buildTeamJoinReminderNotice({
     competitionTitle: "Lomba Uji",
     closesAt,
-    pendingInviteeEmails: ["sari@example.test", "dewi@example.test"],
+    pendingInvitees: ["sari@example.test", "dewi@example.test"],
     shortfall: { missingMemberCount: 2, minTeamSize: 4 },
   });
 
@@ -45,7 +45,7 @@ const fullTeamWithPendingInviteNotice = () =>
   buildTeamJoinReminderNotice({
     competitionTitle: "Lomba Uji",
     closesAt,
-    pendingInviteeEmails: ["sari@example.test"],
+    pendingInvitees: ["sari@example.test"],
     shortfall: null,
   });
 
@@ -53,7 +53,7 @@ const shortTeamWithNoInviteNotice = () =>
   buildTeamJoinReminderNotice({
     competitionTitle: "Lomba Uji",
     closesAt,
-    pendingInviteeEmails: [],
+    pendingInvitees: [],
     shortfall: { missingMemberCount: 1, minTeamSize: 3 },
   });
 

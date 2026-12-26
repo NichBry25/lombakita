@@ -4,6 +4,7 @@ assertServerOnly("server/notifications/notification-email");
 
 import { Resend } from "resend";
 import { asSentence } from "@/lib/finance/payment-display";
+import { TEAM_MAY_REGISTER_AGAIN_MESSAGE } from "@/lib/finance/registration-cancellation";
 import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
 import { formatWib } from "@/lib/dates/date-format";
@@ -985,6 +986,7 @@ const paymentOutcomeBody = (options: {
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
   amount: string;
+  teamMayRegisterAgain?: boolean;
 }): string[] => {
   const reasonLines = options.rejectionReason
     ? ["", `Alasan: ${asSentence(options.rejectionReason)}`]
@@ -1022,10 +1024,14 @@ const paymentOutcomeBody = (options: {
 
   // No actor. The sentence names the deadline as the cause and says outright that nobody decided
   // this, so the recipient does not go looking for someone to appeal to.
+  const registerAgainLines = options.teamMayRegisterAgain
+    ? ["", TEAM_MAY_REGISTER_AGAIN_MESSAGE]
+    : [];
   return [
     `Batas waktu pembayaran untuk ${options.competitionTitle} telah lewat, sehingga pendaftaran Anda dibatalkan secara otomatis.`,
     "",
     "Pembatalan ini tidak dilakukan oleh penyelenggara dan bukan atas permintaan Anda. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+    ...registerAgainLines,
   ];
 };
 
@@ -1045,6 +1051,7 @@ export const sendPaymentOutcomeEmail = async (options: {
   resubmissionAllowed: boolean | null;
   amount: string;
   groupLinks?: readonly GroupLink[];
+  teamMayRegisterAgain?: boolean;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_outcome", options.toEmail);
 

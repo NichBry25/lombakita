@@ -53,6 +53,9 @@ type Props = {
   // and no permission of theirs would.
   registrationWithheld: boolean;
   registerAgainClosedByPaymentProof: boolean;
+  // The fee the page shows, sent with the registration so the server can refuse another one.
+  // Absent states none.
+  shownFeeAmount?: number | null;
 };
 
 const refusalMessagesOf = (language: AppLanguage): Record<string, string> => {
@@ -63,6 +66,8 @@ const refusalMessagesOf = (language: AppLanguage): Record<string, string> => {
     institution_suspended: sharedRefusals.institution_suspended,
     competition_frozen: sharedRefusals.competition_frozen,
     competition_registration_paused: sharedRefusals.competition_registration_paused,
+    registration_fee_changed: sharedRefusals.registration_fee_changed,
+    rate_limited: sharedRefusals.rate_limited,
     competition_not_found: wordsIn(COMPETITION_ACTION_WORDS, language).save.competitionNotFound,
     [SESSION_MISMATCH_CODE]: sharedRefusals.session_user_mismatch,
   };
@@ -143,6 +148,7 @@ export function IndividualRegistrationSection({
   cancellationClosedForTeamRow,
   registrationWithheld,
   registerAgainClosedByPaymentProof,
+  shownFeeAmount,
 }: Props) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -164,7 +170,7 @@ export function IndividualRegistrationSection({
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ categoryId }),
+          body: JSON.stringify({ categoryId, expectedFeeAmount: shownFeeAmount }),
         },
       );
       const body = (await res.json()) as { registration?: Registration; error?: { code?: string } };

@@ -14,9 +14,9 @@ const OWNER_MEMBERSHIP_LOCK_NAMESPACE = "inst_owner_membership:";
  * Serializes the operations that can change who an institution's active owners are, for the life of
  * `tx`.
  *
- * Why this exists: the last-owner rules are counts. `changeMemberRole` and `removeMember` refuse to
- * take an institution's active owner count to zero, and `deidentifyAccount` refuses to revoke the
- * last one — each by COUNTING the institution's active owners and refusing on the answer. Under
+ * Why this exists: the last-owner rules are counts. `changeMemberRole` refuses an owner who steps
+ * down without another acting owner, and `deidentifyAccount` refuses to revoke the last one, each
+ * by COUNTING the institution's owners and refusing on the answer. Under
  * READ COMMITTED that count is a phantom-vulnerable predicate across DIFFERENT rows: two concurrent
  * transactions each take a snapshot that cannot see the other's uncommitted change to a different
  * membership row, so both count two owners, both pass, and both proceed — leaving an institution

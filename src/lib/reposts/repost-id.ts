@@ -1,7 +1,7 @@
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isUuidShaped } from "@/lib/text/uuid-shape";
 
 /** True when the text is shaped as a competition id, so a malformed one never reaches the database. */
-export const isRepostIdShaped = (value: string): boolean => UUID_PATTERN.test(value);
+export const isRepostIdShaped = (value: string): boolean => isUuidShaped(value);
 
 /**
  * True when the text is an id in the one spelling the database prints. An address that is cached per

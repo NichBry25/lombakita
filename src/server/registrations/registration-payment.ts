@@ -89,6 +89,20 @@ export const loadRegistrationPricing = async (
   return loadCabangPricing(competitionId, categoryId, at, db);
 };
 
+/**
+ * True when the page stated a fee and the payment would be made from another one. No fee, null and 0
+ * are one amount. A request that states nothing is not compared.
+ */
+export const isShownFeeOutdated = (
+  expectedFeeAmount: unknown,
+  pricing: RegistrationPricingSnapshot | null,
+): boolean => {
+  if (expectedFeeAmount === undefined) return false;
+  const shownAmount = expectedFeeAmount ?? 0;
+  const chargedAmount = pricing?.feeAmount ?? 0;
+  return shownAmount !== chargedAmount;
+};
+
 // The codes of the four refusals that mean the organiser is not ready to take money yet. Any other
 // failure is a platform fault, so it surfaces as the unexpected error it is.
 const organiserRefusalCodeOf = (error: unknown): string | null => {

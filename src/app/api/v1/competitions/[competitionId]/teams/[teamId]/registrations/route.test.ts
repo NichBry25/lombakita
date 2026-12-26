@@ -5,13 +5,20 @@ import { AccessError } from "@/server/auth/access-core";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
 import { TeamError } from "@/server/teams/team-core";
 
-const { requireSessionRole, submitTeamRegistration, cancelTeamRegistration } = vi.hoisted(() => ({
+const {
+  requireSessionRole,
+  submitTeamRegistration,
+  cancelTeamRegistration,
+  checkFixedWindowLimit,
+} = vi.hoisted(() => ({
   requireSessionRole: vi.fn(),
   submitTeamRegistration: vi.fn(),
   cancelTeamRegistration: vi.fn(),
+  checkFixedWindowLimit: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
+vi.mock("@/server/redis/rate-limit", () => ({ checkFixedWindowLimit }));
 vi.mock("@/server/teams/team-registration-service", () => ({
   submitTeamRegistration,
   cancelTeamRegistration,
@@ -48,7 +55,43 @@ describe("POST /api/v1/competitions/[competitionId]/teams/[teamId]/registrations
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.registration.status).toBe("submitted");
-    expect(submitTeamRegistration).toHaveBeenCalledWith("cand_1", "comp_1", "team_1");
+    expect(submitTeamRegistration).toHaveBeenCalledWith(
+      "cand_1",
+      "comp_1",
+      "team_1",
+      undefined,
+      undefined,
+      undefined,
+    );
+  });
+
+  it("passes the fee the page showed to the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    submitTeamRegistration.mockResolvedValue({
+      teamId: "team_1",
+      status: "submitted",
+      registrations: [],
+    });
+
+    const request = new Request(
+      "http://localhost/api/v1/competitions/comp_1/teams/team_1/registrations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedFeeAmount: 75000 }),
+      },
+    );
+    const res = await POST(request, makeContext());
+
+    expect(res.status).toBe(201);
+    expect(submitTeamRegistration).toHaveBeenCalledWith(
+      "cand_1",
+      "comp_1",
+      "team_1",
+      undefined,
+      undefined,
+      75000,
+    );
   });
 
   it("returns 401 when unauthenticated and never touches the service", async () => {
@@ -207,5 +250,37 @@ describe("DELETE /api/v1/competitions/[competitionId]/teams/[teamId]/registratio
     const body = await res.json();
     expect(body.error.code).toBe("session_user_mismatch");
     expect(cancelTeamRegistration).not.toHaveBeenCalled();
+  });
+});
+
+describe("the request limit of a team's registration", () => {
+  it("refuses with 429 once the budget is spent, and never touches the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    checkFixedWindowLimit.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 120 });
+
+    const res = await POST(makeRequest("POST"), makeContext());
+
+    expect(submitTeamRegistration).not.toHaveBeenCalled();
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(await res.json()).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+      },
+    });
+  });
+
+  it("counts 30 requests in 10 minutes for each account", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    submitTeamRegistration.mockResolvedValue({ id: "reg_1" });
+
+    await POST(makeRequest("POST"), makeContext());
+
+    expect(checkFixedWindowLimit).toHaveBeenCalledWith({
+      key: "rl:registration:cand_1",
+      limit: 30,
+      windowSeconds: 600,
+    });
   });
 });

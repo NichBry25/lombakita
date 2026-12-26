@@ -6,6 +6,7 @@ import {
 import { requireSessionRole } from "@/server/auth/session";
 import { TeamError, toTeamErrorResponse } from "@/server/teams/team-core";
 import { disbandTeam, getTeamForViewer, updateTeam } from "@/server/teams/team-service";
+import { toViewerTeam } from "@/server/teams/team-view";
 
 type RouteContext = { params: Promise<{ teamId: string }> };
 
@@ -26,7 +27,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
     const session = await requireSessionRole(["candidate"]);
     const { teamId } = await context.params;
     const result = await getTeamForViewer(session.user.id, teamId);
-    return NextResponse.json(result);
+    return NextResponse.json(toViewerTeam(result, session.user.id));
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);
     return toAccessDeniedResponse(error);

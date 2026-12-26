@@ -154,17 +154,18 @@ const dialDigitsOf = (phones: string[]): string[] =>
 
 const sortedUnique = (values: string[]): string[] => [...new Set(values)].sort();
 
-// The Email organisasi names the organization. Without one the sign-in email does, unless no
-// organization can hold its domain.
+// The Email organisasi names the organization. Where there is none, or no organization can hold its
+// domain, the sign-in email names it.
 const organizationDomainFor = (
   signInEmail: string | null,
   organizationEmailDomain: string | null,
 ): string | null => {
-  if (organizationEmailDomain !== null) return organizationDomainOf(organizationEmailDomain);
-  if (signInEmail === null) return null;
-  const signInDomain = extractEmailDomain(normalizeEmail(signInEmail));
-  if (signInDomain === null || isNeverOrganizationEmailDomain(signInDomain)) return null;
-  return organizationDomainOf(signInDomain);
+  const signInDomain =
+    signInEmail === null ? null : extractEmailDomain(normalizeEmail(signInEmail));
+  const organizationDomain = [organizationEmailDomain, signInDomain].find(
+    (domain): domain is string => domain !== null && !isNeverOrganizationEmailDomain(domain),
+  );
+  return organizationDomain === undefined ? null : organizationDomainOf(organizationDomain);
 };
 
 // The one list the record stores and the match compares: the emails the person proved and the

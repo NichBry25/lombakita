@@ -13,20 +13,20 @@ export type MemberRecord = {
 type MemberErrorCode =
   | "member_not_found"
   | "member_self_action"
-  | "member_last_admin"
   | "member_invalid_role"
   | "member_invalid_payload"
   | "role_escalation_forbidden"
-  | "last_owner_demotion_forbidden"
   | "member_holds_competition_place"
   | "member_role_retry"
   | "member_role_blocked_trust_removed"
-  | "member_owner_action_forbidden";
+  | "member_owner_action_forbidden"
+  | "member_owner_protected"
+  | "member_last_acting_owner";
 
 export class MemberError extends Error {
   constructor(
     public readonly code: MemberErrorCode,
-    public readonly httpStatus: 400 | 403 | 404 | 409 | 422,
+    public readonly httpStatus: 400 | 403 | 404 | 409,
     message: string,
   ) {
     super(message);

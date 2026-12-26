@@ -402,21 +402,24 @@ const INVITER_REFUSAL = { code: "invitation_inviter_not_owner", httpStatus: 403 
 
 type SentOwnerInvitation = Awaited<ReturnType<typeof staffedWorkspace>> & { invitationId: string };
 
-const moveSenderToStaff = async (tx: Database, sent: SentOwnerInvitation): Promise<void> => {
+const stepDownThroughRoute = async (tx: Database, ownerId: string, workspace: Workspace) => {
+  const [own] = await membershipsOf(tx, workspace, ownerId);
+  return roleThroughRoute(tx, ownerId, workspace, own!.id, "institution_staff");
+};
+
+const stepSenderDown = async (tx: Database, sent: SentOwnerInvitation) => {
   const second = await joinHost(tx, sent.workspace, "dewi.owner", "institution_owner");
-  const [senderMembership] = await membershipsOf(tx, sent.workspace, sent.owner.id);
-  const moved = await roleThroughRoute(
-    tx,
-    second.id,
-    sent.workspace,
-    senderMembership!.id,
-    "institution_staff",
-  );
-  expect(moved.status).toBe(200);
+  const steppedDown = await stepDownThroughRoute(tx, sent.owner.id, sent.workspace);
+  expect(steppedDown.status).toBe(200);
+  return second;
+};
+
+const moveSenderToStaff = async (tx: Database, sent: SentOwnerInvitation): Promise<void> => {
+  await stepSenderDown(tx, sent);
 };
 
 const removeSender = async (tx: Database, sent: SentOwnerInvitation): Promise<void> => {
-  const second = await joinHost(tx, sent.workspace, "dewi.owner", "institution_owner");
+  const second = await stepSenderDown(tx, sent);
   const [senderMembership] = await membershipsOf(tx, sent.workspace, sent.owner.id);
   const removed = await removalThroughRoute(tx, second.id, sent.workspace, senderMembership!.id);
   expect(removed.status).toBe(204);
@@ -485,7 +488,7 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
         );
 
         expect(result.status).toBe(403);
-        expect(result.code).toBe("member_owner_action_forbidden");
+        expect(result.code).toBe("member_owner_protected");
         expect(await storedMembershipOf(tx, second.membershipId)).toEqual({
           role: "institution_owner",
           status: "active",
@@ -503,7 +506,7 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
       const result = await removalThroughRoute(tx, staff.id, workspace, second.membershipId);
 
       expect(result.status).toBe(403);
-      expect(result.code).toBe("member_owner_action_forbidden");
+      expect(result.code).toBe("member_owner_protected");
       expect(await storedMembershipOf(tx, second.membershipId)).toEqual({
         role: "institution_owner",
         status: "active",
@@ -531,12 +534,10 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
     });
   });
 
-  it("lets an owner raise a member to owner, move an owner to staff and remove an owner", async () => {
+  it("lets an owner raise a member to owner", async () => {
     await inRollback(async (tx) => {
       const { owner, workspace } = await staffedWorkspace(tx);
       const member = await joinHost(tx, workspace, "tono.member", "institution_member");
-      const moved = await joinHost(tx, workspace, "dewi.owner", "institution_owner");
-      const removed = await joinHost(tx, workspace, "agus.owner", "institution_owner");
 
       const raise = await roleThroughRoute(
         tx,
@@ -545,29 +546,11 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
         member.membershipId,
         "institution_owner",
       );
-      const move = await roleThroughRoute(
-        tx,
-        owner.id,
-        workspace,
-        moved.membershipId,
-        "institution_staff",
-      );
-      const removal = await removalThroughRoute(tx, owner.id, workspace, removed.membershipId);
 
       expect(raise.status).toBe(200);
-      expect(move.status).toBe(200);
-      expect(removal.status).toBe(204);
       expect(await storedMembershipOf(tx, member.membershipId)).toEqual({
         role: "institution_owner",
         status: "active",
-      });
-      expect(await storedMembershipOf(tx, moved.membershipId)).toEqual({
-        role: "institution_staff",
-        status: "active",
-      });
-      expect(await storedMembershipOf(tx, removed.membershipId)).toEqual({
-        role: "institution_owner",
-        status: "revoked",
       });
     });
   });
@@ -684,8 +667,8 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
   });
 
   it.each([
-    ["was moved to staff by a second owner", moveSenderToStaff],
-    ["was removed by a second owner", removeSender],
+    ["stepped down to staff", moveSenderToStaff],
+    ["stepped down and was removed by a second owner", removeSender],
     ["was suspended", suspendSender],
     ["is no longer stored", clearStoredSender],
   ])("refuses an owner invitation whose sender %s", async (_case, changeSender) => {
@@ -764,6 +747,218 @@ describe.skipIf(skipWithoutDatabase)("the owner role is given and taken by owner
       expect(await membershipsOf(tx, workspace, third.id)).toMatchObject([
         { role: "institution_owner", status: "active" },
       ]);
+    });
+  });
+});
+
+const twoOwnerWorkspace = async (tx: Database) => {
+  const owner = await signUpHost(tx, "sari.owner");
+  const workspace = await createWorkspace(tx, owner.id);
+  const [own] = await membershipsOf(tx, workspace, owner.id);
+  const second = await joinHost(tx, workspace, "dewi.owner", "institution_owner");
+  return { owner: { ...owner, membershipId: own!.id }, workspace, second };
+};
+
+type TwoOwners = Awaited<ReturnType<typeof twoOwnerWorkspace>>;
+
+const leaveOneOwner = async (tx: Database, { workspace, second }: TwoOwners) => {
+  await tx
+    .delete(schema.institutionMemberships)
+    .where(
+      and(
+        eq(schema.institutionMemberships.institutionId, workspace.institutionId),
+        eq(schema.institutionMemberships.userId, second.id),
+      ),
+    );
+};
+
+const suspendSecondOwner = async (tx: Database, { second }: TwoOwners) => {
+  const operator = await signUpHost(tx, "operator");
+  // Planted directly: a stand-in for the operator promotion.
+  await tx
+    .update(schema.users)
+    .set({ role: "platform_ops" })
+    .where(eq(schema.users.id, operator.id));
+  await suspendUser(operator.id, second.id, "Peninjauan akun", tx);
+};
+
+// Planted directly: a stand-in for an account that was deactivated and kept its membership.
+const deactivateSecondOwner = async (tx: Database, { second }: TwoOwners) => {
+  await tx
+    .update(schema.users)
+    .set({ status: "deactivated" })
+    .where(eq(schema.users.id, second.id));
+};
+
+// Planted directly: a stand-in for a revoked owner membership.
+const revokeSecondOwner = async (tx: Database, { second }: TwoOwners) => {
+  await tx
+    .update(schema.institutionMemberships)
+    .set({ status: "revoked" })
+    .where(eq(schema.institutionMemberships.id, second.membershipId));
+};
+
+const STILL_OWNER = { role: "institution_owner", status: "active" };
+const NOW_STAFF = { role: "institution_staff", status: "active" };
+
+describe.skipIf(skipWithoutDatabase)("an owner is changed by that owner alone", () => {
+  it.each(["institution_owner", "institution_staff", "institution_member"] as const)(
+    "refuses an owner who moves another owner to %s",
+    async (newRole) => {
+      await inRollback(async (tx) => {
+        const { owner, workspace, second } = await twoOwnerWorkspace(tx);
+
+        const result = await roleThroughRoute(
+          tx,
+          owner.id,
+          workspace,
+          second.membershipId,
+          newRole,
+        );
+
+        expect(result).toEqual({ status: 403, code: "member_owner_protected" });
+        expect(await storedMembershipOf(tx, second.membershipId)).toEqual(STILL_OWNER);
+        expect(await auditRowCount(tx, workspace, "member.role_changed")).toBe(0);
+      });
+    },
+  );
+
+  it("refuses an owner who removes another owner", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace, second } = await twoOwnerWorkspace(tx);
+
+      const result = await removalThroughRoute(tx, owner.id, workspace, second.membershipId);
+
+      expect(result).toEqual({ status: 403, code: "member_owner_protected" });
+      expect(await storedMembershipOf(tx, second.membershipId)).toEqual(STILL_OWNER);
+      expect(await auditRowCount(tx, workspace, "member.removed")).toBe(0);
+    });
+  });
+
+  it("lets an owner step down to staff and records the change", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace } = await twoOwnerWorkspace(tx);
+
+      const result = await stepDownThroughRoute(tx, owner.id, workspace);
+
+      expect(result.status).toBe(200);
+      expect(await storedMembershipOf(tx, owner.membershipId)).toEqual(NOW_STAFF);
+      expect(await auditRowCount(tx, workspace, "member.role_changed")).toBe(1);
+    });
+  });
+
+  it("lets the remaining owner change and then remove a person who stepped down", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace, second } = await twoOwnerWorkspace(tx);
+      await stepDownThroughRoute(tx, owner.id, workspace);
+
+      const moved = await roleThroughRoute(
+        tx,
+        second.id,
+        workspace,
+        owner.membershipId,
+        "institution_member",
+      );
+      const removed = await removalThroughRoute(tx, second.id, workspace, owner.membershipId);
+
+      expect(moved.status).toBe(200);
+      expect(removed.status).toBe(204);
+      expect(await storedMembershipOf(tx, owner.membershipId)).toEqual({
+        role: "institution_member",
+        status: "revoked",
+      });
+    });
+  });
+
+  it.each(["institution_owner", "institution_member"] as const)(
+    "refuses an owner who moves the own role to %s",
+    async (newRole) => {
+      await inRollback(async (tx) => {
+        const { owner, workspace } = await twoOwnerWorkspace(tx);
+
+        const result = await roleThroughRoute(tx, owner.id, workspace, owner.membershipId, newRole);
+
+        expect(result).toEqual({ status: 403, code: "member_self_action" });
+        expect(await storedMembershipOf(tx, owner.membershipId)).toEqual(STILL_OWNER);
+      });
+    },
+  );
+
+  it("refuses an owner who removes the own membership", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace } = await twoOwnerWorkspace(tx);
+
+      const result = await removalThroughRoute(tx, owner.id, workspace, owner.membershipId);
+
+      expect(result).toEqual({ status: 403, code: "member_self_action" });
+      expect(await storedMembershipOf(tx, owner.membershipId)).toEqual(STILL_OWNER);
+    });
+  });
+
+  it("refuses a staff member who sets the own role to staff", async () => {
+    await inRollback(async (tx) => {
+      const { workspace, staff } = await staffedWorkspace(tx);
+
+      const result = await roleThroughRoute(
+        tx,
+        staff.id,
+        workspace,
+        staff.membershipId,
+        "institution_staff",
+      );
+
+      expect(result).toEqual({ status: 403, code: "member_self_action" });
+    });
+  });
+
+  it.each([
+    ["is the only owner", leaveOneOwner],
+    ["shares the role with a suspended account alone", suspendSecondOwner],
+    ["shares the role with a deactivated account alone", deactivateSecondOwner],
+    ["shares the role with a revoked membership alone", revokeSecondOwner],
+  ])("refuses to let an owner step down who %s", async (_case, takeTheOtherOwner) => {
+    await inRollback(async (tx) => {
+      const seeded = await twoOwnerWorkspace(tx);
+      const { owner, workspace } = seeded;
+      await takeTheOtherOwner(tx, seeded);
+
+      const result = await stepDownThroughRoute(tx, owner.id, workspace);
+
+      expect(result).toEqual({ status: 409, code: "member_last_acting_owner" });
+      expect(await storedMembershipOf(tx, owner.membershipId)).toEqual(STILL_OWNER);
+      expect(await auditRowCount(tx, workspace, "member.role_changed")).toBe(0);
+    });
+  });
+
+  it("lets an owner whose host trust staff removed step down", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace } = await twoOwnerWorkspace(tx);
+      // Planted directly: a stand-in for the staff removal of host trust.
+      await tx
+        .update(schema.users)
+        .set({ hostTrustRemovedAt: new Date() })
+        .where(eq(schema.users.id, owner.id));
+
+      const result = await stepDownThroughRoute(tx, owner.id, workspace);
+
+      expect(result.status).toBe(200);
+      expect(await storedMembershipOf(tx, owner.membershipId)).toEqual(NOW_STAFF);
+    });
+  });
+
+  it("lets an owner without a recruiter verification step down", async () => {
+    await inRollback(async (tx) => {
+      const { owner, workspace } = await twoOwnerWorkspace(tx);
+      // Planted directly: an owner membership on an account that holds no verification.
+      await tx
+        .update(schema.users)
+        .set({ recruiterVerifiedAt: null })
+        .where(eq(schema.users.id, owner.id));
+
+      const result = await stepDownThroughRoute(tx, owner.id, workspace);
+
+      expect(result.status).toBe(200);
+      expect(await storedMembershipOf(tx, owner.membershipId)).toEqual(NOW_STAFF);
     });
   });
 });

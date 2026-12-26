@@ -988,7 +988,7 @@ describe.skipIf(skipWithoutDatabase)("a registered free team under real contenti
         setCompetitionFee(
           owner.id,
           competitionId,
-          { feeAmount: null, feeCurrency: null },
+          { feeAmount: 0, feeCurrency: null },
           racerOne.db as never,
         ),
       );
@@ -1035,7 +1035,7 @@ describe.skipIf(skipWithoutDatabase)("a competition write racing a change to its
           setCompetitionFee(
             owner.id,
             competitionId,
-            { feeAmount: null, feeCurrency: null },
+            { feeAmount: 0, feeCurrency: null },
             racerOne.db as never,
           ),
         );
