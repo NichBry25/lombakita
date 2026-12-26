@@ -21,7 +21,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { utimesSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { runProbes, substituteOnce } from "../guard-probe.mjs";
-import { assertBuildIsNewerThanSources, newestCompiledChunkMs } from "../lib-css-fingerprint.mjs";
+import {
+  STYLESHEET_SOURCES,
+  assertBuildIsNewerThanSources,
+  newestCompiledChunkMs,
+} from "../lib-css-fingerprint.mjs";
 import { fails, refusedWhen } from "./detectors.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
@@ -79,6 +83,12 @@ const backdateToBuild = (path) => {
   assertBuildIsNewerThanSources([{ path }]);
 };
 
+// Every source, because the restore of an earlier probe leaves the file it edited newer than the
+// build, and the freshness layer would then refuse in the place of the layer being probed.
+const backdateStylesheetsToBuild = () => {
+  for (const path of STYLESHEET_SOURCES) backdateToBuild(path);
+};
+
 /*
  * What an unmeasurable page is made of, for the two probes that need one.
  *
@@ -104,9 +114,6 @@ const GLOBALS = "src/app/globals.css";
 /**
  * An edit of one declaration that leaves every selector and every root token as it was, so only the
  * declaration comparison can refuse it.
- *
- * Both stylesheets are backdated, because the restore of any earlier probe gives its file a
- * timestamp newer than the build, and the freshness layer would then refuse instead.
  */
 const declarationProbe = ({ edit, property, find, replace }) => ({
   name: `preflight refuses an uncompiled edit of ${edit}`,
@@ -116,8 +123,7 @@ const declarationProbe = ({ edit, property, find, replace }) => ({
   appliedMarkers: [replace],
   mutate: () => {
     substituteOnce(GLOBALS, find, replace);
-    backdateToBuild(GLOBALS);
-    backdateToBuild(TOKENS);
+    backdateStylesheetsToBuild();
   },
   detect: async () =>
     refusedWhen(runAudit("mobile-audit.mjs", "^01-home"), {
@@ -143,11 +149,11 @@ export const probes = [
     name: "preflight refuses on the served bytes even when the timestamps look fine (witness layer)",
     klass: "D",
     harmfulMove: "trusting a timestamp, which any `touch` or checkout reorders",
-    files: [TOKENS],
+    files: [TOKENS, GLOBALS],
     appliedMarkers: ["--color-info-surface: #e4ede5;"],
     mutate: () => {
       editToken();
-      backdateToBuild(TOKENS);
+      backdateStylesheetsToBuild();
     },
     detect: async () =>
       exitedWith(runAudit("mobile-audit.mjs", "^01-home"), STALE_STYLESHEET_EXIT, "witness"),
@@ -156,11 +162,11 @@ export const probes = [
     name: "preflight refuses BEFORE the audit measures — REMOVED",
     klass: "D",
     harmfulMove: "deleting the call, so a stale stylesheet produces a full report nobody questions",
-    files: [TOKENS, "scripts/testing/mobile-audit.mjs"],
+    files: [TOKENS, GLOBALS, "scripts/testing/mobile-audit.mjs"],
     appliedMarkers: ["// probe: preflight removed"],
     mutate: () => {
       editToken();
-      backdateToBuild(TOKENS);
+      backdateStylesheetsToBuild();
       substituteOnce(
         "scripts/testing/mobile-audit.mjs",
         '        await preflightOrRefuse(page, "mobile-audit");',
@@ -233,6 +239,24 @@ export const probes = [
       };
     },
   },
+  declarationProbe({
+    edit: "the height of .status-badge",
+    property: "height",
+    find: "  max-width: 100%;\n  height: var(--pill-height);\n  flex: none;",
+    replace: "  max-width: 100%;\n  height: calc(var(--pill-height) + 1px);\n  flex: none;",
+  }),
+  declarationProbe({
+    edit: "a component token",
+    property: "--table-head-fill",
+    find: "  --table-head-fill: var(--color-panel);",
+    replace: "  --table-head-fill: var(--color-line);",
+  }),
+  declarationProbe({
+    edit: "a shorthand that holds var()",
+    property: "padding-left",
+    find: "  padding: var(--space-0) var(--space-3) var(--space-0) var(--pill-pad-start);",
+    replace: "  padding: var(--space-0) var(--space-3) var(--space-0) var(--space-2);",
+  }),
   {
     name: "a reading filed under a width it was not taken at fails the run",
     // The finding key names the width. Nothing else in the run does, so if the loop stops setting
@@ -241,17 +265,15 @@ export const probes = [
     // cannot see this: the declaration would still say three, and the audit would still walk three.
     klass: "B",
     harmfulMove: "measuring at one width while filing the reading under another",
-    // The only probe here that needs the audit to MEASURE, which makes it the only one that has to
-    // get past the stylesheet preflight. Every probe above restores brand-tokens.css with `git
-    // checkout`, and a checkout stamps a fresh mtime, so from the second probe onwards the source
-    // looks newer than anything compiled from it and the audit refuses with exit 3. The others
-    // never notice because their pages time out before the preflight runs. Backdating undoes the
-    // checkout's timestamp without touching a byte of the file, which is why it is listed here as a
-    // file this probe touches.
-    files: ["scripts/testing/mobile-audit.mjs", TOKENS],
+    // It needs the audit to MEASURE, so it has to get past the stylesheet preflight, and each
+    // probe above that restores a stylesheet with `git checkout` leaves it newer than the build.
+    // Backdating undoes that without touching a byte, which is why both stylesheets are listed here.
+    // The declaration probes run before this one, so that this backdate leaves every stylesheet
+    // older than the build for an audit that runs after the suite.
+    files: ["scripts/testing/mobile-audit.mjs", TOKENS, GLOBALS],
     appliedMarkers: ["// probe: every width measured at the widest"],
     mutate: () => {
-      backdateToBuild(TOKENS);
+      backdateStylesheetsToBuild();
       substituteOnce(
         "scripts/testing/mobile-audit.mjs",
         "    await page.setViewportSize(viewport);",
@@ -301,24 +323,6 @@ export const probes = [
     compiles: () => execFileSync("node", ["--check", "scripts/testing/lib-contrast.mjs"]),
     detect: async () => fails("node", ["scripts/testing/contrast-audit-selftest.mjs"]),
   },
-  declarationProbe({
-    edit: "the height of .status-badge",
-    property: "height",
-    find: "  max-width: 100%;\n  height: var(--pill-height);\n  flex: none;",
-    replace: "  max-width: 100%;\n  height: calc(var(--pill-height) + 1px);\n  flex: none;",
-  }),
-  declarationProbe({
-    edit: "a component token",
-    property: "--table-head-fill",
-    find: "  --table-head-fill: var(--color-panel);",
-    replace: "  --table-head-fill: var(--color-line);",
-  }),
-  declarationProbe({
-    edit: "a shorthand that holds var()",
-    property: "padding-left",
-    find: "  padding: var(--space-0) var(--space-3) var(--space-0) var(--pill-pad-start);",
-    replace: "  padding: var(--space-0) var(--space-3) var(--space-0) var(--space-2);",
-  }),
 ];
 
 // Exported as DATA and run only when this file IS the entry point, so a test can read the probe
