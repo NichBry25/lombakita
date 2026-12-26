@@ -204,8 +204,16 @@ describe("readingOfOpenCabang", () => {
   it("a poster close for closed cabang of one name leaves the open cabang open", () => {
     const answer = answerOf(
       [
-        cabangOf("Esai", { ...closedOn1December, description: "Esai untuk SMA" }),
-        cabangOf("Esai", { ...closedOn1December, description: "Esai untuk mahasiswa" }),
+        cabangOf("Esai", {
+          ...closedOn1December,
+          description: "Esai untuk SMA",
+          audience: ["sma"],
+        }),
+        cabangOf("Esai", {
+          ...closedOn1December,
+          description: "Esai untuk mahasiswa",
+          audience: ["mahasiswa"],
+        }),
         cabangOf("Poster"),
       ],
       ["differ | registration_close | Esai | poster: 2026-12-01 ; caption: 2026-12-02"],

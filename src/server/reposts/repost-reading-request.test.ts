@@ -319,9 +319,12 @@ describe("the reading request and its instruction", () => {
       "Copy every link the post prints into registration_link or guidebook_link by the words printed next to it, exactly as printed, also a short link or a link without http.",
       "Give each cabang the audience the post states in its own words, for example SMA/SMK, mahasiswa or umum, also when the post states it once for the whole competition.",
       "Give event_start only when the post states the date the event itself starts, never the date registration opens.",
-      "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number, and 0 for each one it does not print that way.",
       "Give team_min and team_max when the post prints a team size, and 0 for each one it does not print.",
-      "Write in description only what the lomba is, never a fee, a prize or a date, and quote a theme only when the post labels it as the theme.",
+      "Give each cabang its own registration_link, guidebook_link, location_type, city and dates, also when the post states one of them once for the whole competition: then write the same value in every cabang it holds for.",
+      "Give prizes as one row for each rank or group the post names, in the order of the post: title is the rank or group as the post names it, for example Juara 1, Juara Harapan or Juara Favorit, and text is what it receives, as the post states it, with an amount of money written as the post prints it, for example Rp 1.000.000.",
+      "Write what every participant receives as a row of its own with the title Semua peserta.",
+      "Never write a link or a phone number in a row, keep every title and every text under 300 characters, and give at most 10 rows.",
+      "Write description in your own plain sentences, in the language of the post: first what the lomba is, then the useful information of the post that no other field of this answer holds, such as the conditions for an entry, how an entry is sent, and what winners or every participant receive when no field holds it. Never repeat in description a value that another field of this answer holds, never copy a sentence of the caption, use no emoji and no list marks, and keep description under 2000 characters, the most useful first. Quote a theme only when the post labels it as the theme. Leave description empty when the post states neither.",
       "Also list every field where the sources state different values, naming each source and its value.",
       "Give organizer_instagram_handle as the username of the organiser's own Instagram account when the post prints it, without the @, and leave it empty when the post prints none.",
     ];
@@ -353,10 +356,6 @@ describe("buildWorkerReadingParams", () => {
     return [{ ...params.messages[0], content: [tagged, ...content.slice(1)] }];
   };
 
-  const SHARED_DESCRIPTION_RULE =
-    "Write in description only what the lomba is, never a fee, a prize or a date, and quote a theme only when the post labels it as the theme. ";
-  const WORKER_DESCRIPTION_RULE =
-    "Write description in your own plain sentences, in the language of the post: first what the lomba is, then the useful information of the post that no other field of this answer holds, such as the conditions for an entry, how an entry is sent, and what winners or every participant receive when no field holds it. Never repeat in description a value that another field of this answer holds, never copy a sentence of the caption, use no emoji and no list marks, and keep description under 500 characters, the most useful first. Quote a theme only when the post labels it as the theme. Leave description empty when the post states neither. ";
   const IMAGE_LABEL_SENTENCE =
     "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark line is the number of that label.";
   const PROMO_ACCOUNT_SENTENCE =
@@ -376,15 +375,6 @@ describe("buildWorkerReadingParams", () => {
     "Never write a not_lomba line for one cabang of a post that holds another competition, and never to say that the post is a lomba.",
   ];
 
-  const withWorkerDescriptionRule = (
-    params: Anthropic.MessageCreateParamsNonStreaming,
-  ): Anthropic.MessageCreateParamsNonStreaming => {
-    const content = params.messages[0]?.content as Anthropic.ContentBlockParam[];
-    const text = textOfFirstBlock(params).replace(SHARED_DESCRIPTION_RULE, WORKER_DESCRIPTION_RULE);
-    const replaced = { ...content[0], text } as Anthropic.TextBlockParam;
-    return { ...params, messages: [{ role: "user", content: [replaced, ...content.slice(1)] }] };
-  };
-
   it("the worker request is the reading request with thinking disabled", () => {
     const workerParams = buildWorkerReadingParams(inputs);
     const personParams = buildReadingParams(inputs);
@@ -401,7 +391,7 @@ describe("buildWorkerReadingParams", () => {
     expect(workerParams.max_tokens).toBe(16000);
     expect(workerParams.output_config?.format?.type).toBe(personParams.output_config?.format?.type);
     expect(withTagReplaced(workerParams)).toEqual(
-      withTagReplaced(withWorkerDescriptionRule(personParams), ` ${workerSentences.join(" ")}`),
+      withTagReplaced(personParams, ` ${workerSentences.join(" ")}`),
     );
   });
 
@@ -436,7 +426,7 @@ describe("buildWorkerReadingParams", () => {
     expect(content.map((block) => block.type)).toEqual(["image", "image", "text"]);
   });
 
-  it("the worker's request carries the image numbering, the seven forms and its own description rule", () => {
+  it("the worker's request carries the image numbering, the six forms and the description rule of a person's request", () => {
     const workerParams = buildWorkerReadingParams(inputs);
     const watermarkForm =
       "watermark | | | image N, one line for each image, with N the number of the image, that shows the logo, the watermark or the handle of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, or that shows a competition poster placed inside another design, such as a frame, a border or a background template that is not part of the poster itself. The logo or the name of the organiser of the competition on its own poster is no reason for a line. ";
@@ -448,12 +438,10 @@ describe("buildWorkerReadingParams", () => {
 
     const text = textOfFirstBlock(workerParams);
 
-    expect(READING_INSTRUCTION).toContain(SHARED_DESCRIPTION_RULE);
-    expect(text).toContain(WORKER_DESCRIPTION_RULE);
+    expect(text).toContain(`\n\n${READING_INSTRUCTION} `);
     expect(text).toContain(IMAGE_LABEL_SENTENCE);
-    expect(text).not.toContain(SHARED_DESCRIPTION_RULE);
     expect(checksDescriptionOf(workerParams)).toBe(
-      READING_CHECKS_DESCRIPTION.replace("in one of four forms", "in one of seven forms").replace(
+      READING_CHECKS_DESCRIPTION.replace("in one of three forms", "in one of six forms").replace(
         closing,
         `${watermarkForm}${openNowForm}${notLombaForm}${closing}`,
       ),
@@ -496,8 +484,8 @@ describe("buildWorkerReadingParams", () => {
       "watermark | | | image N, one line for each image, with N the number of the image, that shows the logo, the watermark or the handle of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, or that shows a competition poster placed inside another design, such as a frame, a border or a background template that is not part of the poster itself. The logo or the name of the organiser of the competition on its own poster is no reason for a line. ";
     const closing = "Leave the array empty when there is nothing to list.";
 
-    expect(description).toContain("in one of seven forms");
-    expect(description).not.toContain("in one of four forms");
+    expect(description).toContain("in one of six forms");
+    expect(description).not.toContain("in one of three forms");
     expect(description.indexOf(watermarkForm)).toBeGreaterThan(-1);
     expect(description.indexOf(watermarkForm)).toBeLessThan(description.indexOf(closing));
     for (const handle of [
@@ -510,12 +498,13 @@ describe("buildWorkerReadingParams", () => {
     }
   });
 
-  it("the person's request and the shared schema keep four forms", () => {
+  it("the person's request and the shared schema keep three forms", () => {
     buildWorkerReadingParams(inputs);
 
     expect(checksDescriptionOf(buildReadingParams(inputs))).toBe(READING_CHECKS_DESCRIPTION);
     expect(READING_SCHEMA.properties.reading_checks.description).toBe(READING_CHECKS_DESCRIPTION);
-    expect(READING_CHECKS_DESCRIPTION).toContain("in one of four forms");
+    expect(READING_CHECKS_DESCRIPTION).toContain("in one of three forms");
+    expect(READING_CHECKS_DESCRIPTION).not.toContain("words_only");
   });
 
   it("the person's request carries no lomba rule and no not_lomba form", () => {

@@ -1,9 +1,6 @@
 import { awardingOrderBreakOf } from "@/server/reposts/repost-awarding-order";
 import { isBody } from "@/server/reposts/repost-body-readers";
-import type {
-  RepostCabangInput,
-  RepostCategoryInput,
-} from "@/server/reposts/repost-category-fields";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
@@ -11,6 +8,8 @@ import {
   completeDate,
   textOf,
   tidyText,
+  withGivenSiteAsRegistrationLink,
+  withLombaFieldsFromCabang,
   withWebScheme,
   type CalendarMonth,
 } from "@/server/reposts/repost-reading-proposal";
@@ -372,53 +371,48 @@ export const collectReadingChecks = (
   return { checks: keepOneCheckPerTarget([...codeChecks, ...lineChecks]), imageCutOff };
 };
 
-const REPOST_LOMBA_FIELDS: readonly ReadingCheckField[] = [
+const REPOST_CABANG_FIELDS: readonly ReadingCheckField[] = [
+  "competition_title",
   "registration_open",
+  "registration_close",
+  "submission_deadline",
   "event_start",
   "event_end",
   "result_date",
   "location",
-  "registration_link",
-  "guidebook_link",
-];
-const REPOST_CABANG_FIELDS: readonly ReadingCheckField[] = [
-  "competition_title",
-  "registration_close",
-  "submission_deadline",
   "fee",
   "prize_total",
   "prize_first",
+  "registration_link",
+  "guidebook_link",
 ];
 
-const REPOST_KEYS_LEFT_OUT: Partial<Record<ReadingCheckField, readonly (keyof RepostInput)[]>> = {
-  registration_open: ["registrationStartDate"],
-  event_start: ["eventStartDate"],
-  event_end: ["eventEndDate"],
-  result_date: ["resultAnnouncementDate"],
-  location: ["location", "locationCity"],
-  registration_link: ["registrationUrl"],
-  guidebook_link: ["guidebookUrl"],
-};
-
-const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCategoryInput>>> = {
+// A line on a prize names an amount and not a row, so it stays a check and the prize rows stay.
+const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCabangInput>>> = {
   competition_title: { title: "" },
+  registration_open: { registrationStartDate: null },
   registration_close: { registrationEnd: null },
   submission_deadline: { submissionDeadline: null },
+  event_start: { eventStartDate: null },
+  event_end: { eventEndDate: null },
+  result_date: { resultAnnouncementDate: null },
+  location: { location: null, locationCity: null },
   fee: { feeState: null, feeBasis: null, feeWaves: [] },
-  prize_total: { prizeTotalAmount: null },
-  prize_first: { prizeFirstAmount: null },
+  registration_link: { registrationUrl: null },
+  guidebook_link: { guidebookUrl: null },
 };
 
 const repostHoldsValue =
   (proposal: RepostInput) =>
   (field: ReadingCheckField, cabangIndex: number | null): boolean => {
-    if (field === "registration_link") return Boolean(proposal.registrationUrl);
-    if (field === "guidebook_link") return Boolean(proposal.guidebookUrl);
     const categories = proposal.categories ?? [];
     const concerned =
       cabangIndex === null ? categories : categories.slice(cabangIndex, cabangIndex + 1);
-    if (field === "prize_total") return concerned.some((one) => one.prizeTotalAmount !== null);
-    if (field === "prize_first") return concerned.some((one) => one.prizeFirstAmount !== null);
+    if (field === "registration_link") return concerned.some((one) => one.registrationUrl);
+    if (field === "guidebook_link") return concerned.some((one) => one.guidebookUrl);
+    if (PRIZE_FIELDS.includes(field)) {
+      return concerned.some((one) => (one.prizes ?? []).length > 0);
+    }
     return false;
   };
 
@@ -430,12 +424,15 @@ const latestCloseDateOf = (proposal: RepostInput): string | null => {
   return closes.sort().at(-1) ?? null;
 };
 
-const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] => {
-  const resultDate = proposal.resultAnnouncementDate;
-  const latestClose = latestCloseDateOf(proposal);
-  if (!resultDate || latestClose === null || resultDate >= latestClose) return [];
-  return [resultDateBeforeCloseCheck(resultDate, null, null)];
-};
+const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] =>
+  (proposal.categories ?? []).flatMap((cabang, index) => {
+    const resultDate = cabang.resultAnnouncementDate;
+    const closeDate = cabang.registrationEnd?.date;
+    if (!resultDate || closeDate === undefined || resultDate >= closeDate) return [];
+    return [
+      resultDateBeforeCloseCheck(resultDate, index, cabang.title === "" ? null : cabang.title),
+    ];
+  });
 
 const leftOutOfCategory = (
   category: RepostCabangInput,
@@ -450,17 +447,11 @@ const leftOutOfCategory = (
   }, category);
 
 const withCheckedValuesLeftOut = (proposal: RepostInput, checks: ReadingCheck[]): RepostInput => {
-  const copy: RepostInput = { ...proposal };
-  for (const check of checks) {
-    if (check.reason === "not_stated") continue;
-    for (const key of REPOST_KEYS_LEFT_OUT[check.field] ?? []) delete copy[key];
-  }
-  if (copy.categories !== undefined) {
-    copy.categories = copy.categories.map((category, index) =>
-      leftOutOfCategory(category, index, checks),
-    );
-  }
-  return copy;
+  if (proposal.categories === undefined) return { ...proposal };
+  const categories = proposal.categories.map((category, index) =>
+    leftOutOfCategory(category, index, checks),
+  );
+  return { ...proposal, categories };
 };
 
 /** A repost reading after its checks: the proposal with every checked value left out. */
@@ -471,8 +462,8 @@ export type CheckedRepostReading = {
 };
 
 /**
- * The checks of one repost reading, and a copy of the proposal with every checked value left out.
- * The proposal it is given is never changed.
+ * The checks of one repost reading, and a copy of the proposal with every checked value left out and
+ * the lomba fields of the form taken from the cabang. The proposal it is given is never changed.
  */
 export const applyRepostReadingChecks = (
   answer: unknown,
@@ -481,10 +472,10 @@ export const applyRepostReadingChecks = (
   today: CalendarMonth,
 ): CheckedRepostReading => {
   const form: ReadingForm = {
-    lombaFields: REPOST_LOMBA_FIELDS,
+    lombaFields: [],
     cabangFields: REPOST_CABANG_FIELDS,
     cabangTitles: (proposal.categories ?? []).map((category) => category.title),
-    holdsLocation: Boolean(proposal.location),
+    holdsLocation: (proposal.categories ?? []).some((category) => category.location),
     holdsAnyValue: Object.keys(proposal).length > 0,
     holdsValue: repostHoldsValue(proposal),
   };
@@ -495,7 +486,8 @@ export const applyRepostReadingChecks = (
     form,
     repostResultDateChecks(proposal),
   );
-  return { proposal: withCheckedValuesLeftOut(proposal, checks), checks, imageCutOff };
+  const kept = withCheckedValuesLeftOut(proposal, checks);
+  return { proposal: withLombaFieldsFromCabang(kept), checks, imageCutOff };
 };
 
 const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
@@ -530,15 +522,36 @@ export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedR
 };
 
 /**
- * The checked reading of one answer of the model: its proposal, the checks on it, and the awards
- * date put in order. The answer is never changed.
+ * The checked reading where each cabang with no result date takes the awards date as its result
+ * date, unless a check stands on its result date. The reading it is given is never changed.
+ */
+export const withAwardingDateAsResult = (reading: CheckedRepostReading): CheckedRepostReading => {
+  const { awardingDate, categories } = reading.proposal;
+  if (!awardingDate || categories === undefined) return reading;
+  const resultChecks = reading.checks.filter((check) => check.field === "result_date");
+  const isResultChecked = (index: number): boolean =>
+    resultChecks.some((check) => check.cabangIndex === null || check.cabangIndex === index);
+  const withResults = categories.map((cabang, index) => {
+    if (cabang.resultAnnouncementDate || isResultChecked(index)) return cabang;
+    return { ...cabang, resultAnnouncementDate: awardingDate };
+  });
+  return { ...reading, proposal: { ...reading.proposal, categories: withResults } };
+};
+
+/**
+ * The checked reading of one answer of the model: its proposal, with the given organiser site in
+ * place of its bare address, the checks on it, and the awards date put in order and given to each
+ * cabang with no result date. The answer is never changed.
  */
 export const checkedReadingOfAnswer = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
   today: CalendarMonth,
+  websiteUrl: string | null = null,
 ): CheckedRepostReading => {
   const built = buildProposal(answer, today);
-  const checked = applyRepostReadingChecks(answer, built, sentSources, today);
-  return withAwardingDateInOrder(checked);
+  const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
+  const checked = applyRepostReadingChecks(answer, withSite, sentSources, today);
+  const ordered = withAwardingDateInOrder(checked);
+  return withAwardingDateAsResult(ordered);
 };

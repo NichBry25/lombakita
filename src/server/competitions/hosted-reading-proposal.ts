@@ -18,6 +18,7 @@ import {
   collectContacts,
   dateAndTimeBodyOf,
   datesOf,
+  everyCabangFieldKeyOf,
   firstText,
   keepCabangFieldsThatPass,
   objectsOf,
@@ -129,8 +130,6 @@ const keepAcceptedHostedContacts = (contacts: ContactBody[]): CompetitionContact
 // hosted editor holds per cabang.
 const hostedCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
   const body = cabangBody(cabang, today);
-  delete body.prizeTotalAmount;
-  delete body.prizeFirstAmount;
   delete body.feeBasis;
   putIfPresent(body, "resultAnnouncement", dateAndTimeBodyOf(cabang.result_date, today));
   return body;
@@ -168,5 +167,6 @@ export const buildHostedProposal = (
     .slice(0, MAX_REPOST_CATEGORIES)
     .map((one) => keepCabangFieldsThatPass(hostedCabangBody(one, today), readOneHostedCabang))
     .filter((accepted) => accepted !== null);
-  return { competition, contacts, cabang: withoutDuplicateCabang(acceptedCabang) };
+  const cabang = withoutDuplicateCabang(acceptedCabang, everyCabangFieldKeyOf);
+  return { competition, contacts, cabang };
 };

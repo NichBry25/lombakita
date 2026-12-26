@@ -565,7 +565,9 @@ describe("the Perlu dicek rows of the reading panel", () => {
       ]),
       ["poster"],
     );
-    expect(screen.getByText(REPOST_FIELD_LABELS.resultAnnouncementDate)).toBeTruthy();
+    expect(
+      screen.getByText(`${REPOST_FIELD_LABELS.resultAnnouncementDate} · Cabang Contoh`),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         `Terbaca ${longDateOf("2026-01-05")}, sebelum pendaftaran ditutup. Mungkin maksudnya ${longDateOf("2027-01-05")}.`,

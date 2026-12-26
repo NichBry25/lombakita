@@ -51,6 +51,7 @@ import {
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { reserveWorkerModelCall } from "@/server/instagram-worker/instagram-worker-call-cap";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
+import { CABANG_OWN_KEYS } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -282,8 +283,22 @@ const withInstagramSource = (base: RepostInput, organiserHandle: string | null):
   return input;
 };
 
-const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput =>
-  withInstagramSource(withoutPromoDetails(base), organiserHandle);
+// A worker draft keeps the link, place and date values on the repost row alone, where the promo
+// account's links are taken out, so no cabang of a draft carries values of its own.
+const withoutCabangOwnValues = (base: RepostInput): RepostInput => {
+  if (base.categories === undefined) return base;
+  const categories = base.categories.map((category) => {
+    const cabang = { ...category };
+    for (const key of CABANG_OWN_KEYS) delete cabang[key];
+    return cabang;
+  });
+  return { ...base, categories };
+};
+
+const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput => {
+  const onRepostRow = withoutCabangOwnValues(base);
+  return withInstagramSource(withoutPromoDetails(onRepostRow), organiserHandle);
+};
 
 type DraftPlan = {
   reading: CheckedRepostReading;

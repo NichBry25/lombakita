@@ -49,14 +49,23 @@ describe("the reading schema against the structured output limits", () => {
     );
   });
 
-  it("the reading schema has no union fields, and the four numbers of a cabang are plain integers", () => {
+  it("the reading schema has no union fields, the two team sizes of a cabang are plain integers and its prizes are rows of text", () => {
     const cabang = READING_SCHEMA.properties.cabang.items.properties;
 
     expect(countUnionFields(READING_SCHEMA)).toBe(0);
     expect(cabang.team_min).toEqual({ type: "integer" });
     expect(cabang.team_max).toEqual({ type: "integer" });
-    expect(cabang.prize_total_idr).toEqual({ type: "integer" });
-    expect(cabang.prize_first_idr).toEqual({ type: "integer" });
+    expect(cabang).not.toHaveProperty("prize_total_idr");
+    expect(cabang).not.toHaveProperty("prize_first_idr");
+    expect(cabang.prizes).toEqual({
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { title: { type: "string" }, text: { type: "string" } },
+        required: ["title", "text"],
+      },
+    });
   });
 
   it("the reading schema has no optional fields today", () => {

@@ -1635,9 +1635,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      const sentences = ["a", "b", "c", "d", "e", "f", "g"].map(
-        (letter) => `${letter.repeat(99)}.`,
-      );
+      const sentences = Array(21).fill(`${"a".repeat(99)}.`);
       const description = sentences.join(" ");
       const answer = answerOf(suffix, { cabang: [cabangOf(suffix, { description })] });
       state.create.mockResolvedValue(replyWithAnswer(answer));
@@ -1646,8 +1644,30 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const cabangRows = await categoryRowsOf(tx, draftId);
       expect(cabangRows.map((entry) => entry.description)).toEqual([
-        sentences.slice(0, 4).join(" "),
+        sentences.slice(0, 19).join(" "),
       ]);
+    });
+  });
+
+  it("keeps the values of a worker draft on the repost row", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        guidebook_link: "https://www.infolomba.id/panduan",
+        prizes: [{ title: "Juara 1", text: "Trofi" }],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.registrationUrl).toBe(linkOf(suffix));
+      expect(row.guidebookUrl).toBeNull();
+      expect(row.cabangFieldsMovedAt).toBeNull();
+      const [cabangRow] = await categoryRowsOf(tx, draftId);
+      expect(cabangRow?.registrationUrl).toBeNull();
+      expect(cabangRow?.guidebookUrl).toBeNull();
     });
   });
 

@@ -142,21 +142,8 @@ const labelledImageBlocksOf = (
     return [label, imageBlock];
   });
 
-const FOUR_FORMS = "in one of four forms";
+const THREE_FORMS = "in one of three forms";
 const CHECKS_CLOSING_SENTENCE = "Leave the array empty when there is nothing to list.";
-
-const SHARED_DESCRIPTION_RULE =
-  "Write in description only what the lomba is, never a fee, a prize or a date, and quote a " +
-  "theme only when the post labels it as the theme. ";
-
-const WORKER_DESCRIPTION_RULE =
-  "Write description in your own plain sentences, in the language of the post: first what the " +
-  "lomba is, then the useful information of the post that no other field of this answer holds, " +
-  "such as the conditions for an entry, how an entry is sent, and what winners or every " +
-  "participant receive when no field holds it. Never repeat in description a value that another " +
-  "field of this answer holds, never copy a sentence of the caption, use no emoji and no list " +
-  "marks, and keep description under 500 characters, the most useful first. Quote a theme only " +
-  "when the post labels it as the theme. Leave description empty when the post states neither. ";
 
 const WORKER_LOMBA_RULE = [
   "A post is a lomba only when all four hold: (1) people enter with a work or a performance (an essay, a design, a video, a match, a test), (2) the entries are judged or ranked, (3) winners are named or will be named, (4) the post states something the winners receive.",
@@ -192,7 +179,7 @@ const workerChecksDescription = (): string => {
     "the post meets all four conditions of a lomba, with reason one of no_entry, not_judged, " +
     "no_winners or no_prize. Never write it for one cabang of a post that holds another " +
     "competition, and never write it to say that the post is a lomba. ";
-  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of seven forms").replace(
+  return READING_CHECKS_DESCRIPTION.replace(THREE_FORMS, "in one of six forms").replace(
     CHECKS_CLOSING_SENTENCE,
     `${watermarkForm}${openNowForm}${notLombaForm}${CHECKS_CLOSING_SENTENCE}`,
   );
@@ -210,10 +197,6 @@ const workerReadingSchema = () => ({
 });
 
 const workerReadingInstruction = (): string => {
-  const sharedInstruction = READING_INSTRUCTION.replace(
-    SHARED_DESCRIPTION_RULE,
-    WORKER_DESCRIPTION_RULE,
-  );
   const imageLabels =
     "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark " +
     "line is the number of that label.";
@@ -228,7 +211,7 @@ const workerReadingInstruction = (): string => {
     "An open_now line of reading_checks is required when the post says that registration is open " +
     "now and prints no date for the opening.";
   return [
-    sharedInstruction,
+    READING_INSTRUCTION,
     imageLabels,
     promoAccounts,
     watermarkRule,
@@ -239,12 +222,11 @@ const workerReadingInstruction = (): string => {
 
 /**
  * The worker's request: the reading request of a person with thinking disabled and each image
- * labelled with its number. Its instruction asks for a description that also holds what no other
- * field holds, names the image labels, keeps the promo accounts out of every description and asks
- * for a watermark line for each marked image and an open_now line for an undated opening. It states
- * what makes a post a lomba and asks for one not_lomba line when no competition in the post is one.
- * Its reading_checks also lists the watermark, open_now and not_lomba forms. The shared instruction
- * and schema are never changed.
+ * labelled with its number. Its instruction names the image labels, keeps the promo accounts out of
+ * every description and asks for a watermark line for each marked image and an open_now line for an
+ * undated opening. It states what makes a post a lomba and asks for one not_lomba line when no
+ * competition in the post is one. Its reading_checks also lists the watermark, open_now and
+ * not_lomba forms. The shared instruction and schema are never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,

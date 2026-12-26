@@ -98,7 +98,7 @@ export type RepostCabangInput = RepostCategoryInput & {
   topicsNotStated: boolean;
 } & Partial<RepostCabangOwnFields>;
 
-const CABANG_OWN_KEYS: readonly (keyof RepostCabangOwnFields)[] = [
+export const CABANG_OWN_KEYS: readonly (keyof RepostCabangOwnFields)[] = [
   "registrationUrl",
   "guidebookUrl",
   "guidebookFileId",

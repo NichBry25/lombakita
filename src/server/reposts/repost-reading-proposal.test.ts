@@ -99,9 +99,9 @@ describe("completing a date", () => {
       TODAY,
     );
 
-    expect(proposal.registrationStartDate).toBe("2026-12-03");
-    expect(proposal.eventStartDate).toBe("2027-01-09");
-    expect(proposal.eventEndDate).toBe("2027-01-10");
+    expect(proposal.categories?.[0]?.registrationStartDate).toBe("2026-12-03");
+    expect(proposal.categories?.[0]?.eventStartDate).toBe("2027-01-09");
+    expect(proposal.categories?.[0]?.eventEndDate).toBe("2027-01-10");
     expect(proposal.categories?.[0]?.registrationEnd).toEqual({ date: "2027-01-05", time: null });
   });
 
@@ -168,8 +168,6 @@ describe("the form's parse over a proposal", () => {
           mode: "team",
           team_min: 5,
           team_max: 2,
-          prize_total_idr: 1000,
-          prize_first_idr: 5000,
           audience: ["mahasiswa"],
         }),
       ]),
@@ -179,29 +177,17 @@ describe("the form's parse over a proposal", () => {
     const [first] = proposal.categories ?? [];
     expect(first?.title).toBe("Cabang Olimpiade");
     expect(first?.audience).toEqual(["mahasiswa"]);
-    expect(first?.prizeFirstAmount).toBeNull();
-    expect(first?.prizeTotalAmount).toBe(1000);
     expect(first?.minTeamSize).toBeNull();
     expect(first?.maxTeamSize).toBe(2);
   });
 
-  it("reads a team size or a prize of 0 as not printed, and keeps one that is printed", () => {
+  it("reads a team size of 0 as not printed, and keeps one that is printed", () => {
     const zero = buildProposal(
-      answer({}, [
-        cabang({ mode: "team", team_min: 0, team_max: 0, prize_total_idr: 0, prize_first_idr: 0 }),
-      ]),
+      answer({}, [cabang({ mode: "team", team_min: 0, team_max: 0 })]),
       TODAY,
     );
     const printed = buildProposal(
-      answer({}, [
-        cabang({
-          mode: "team",
-          team_min: 2,
-          team_max: 5,
-          prize_total_idr: 3_000_000,
-          prize_first_idr: 1_000_000,
-        }),
-      ]),
+      answer({}, [cabang({ mode: "team", team_min: 2, team_max: 5 })]),
       TODAY,
     );
 
@@ -209,12 +195,8 @@ describe("the form's parse over a proposal", () => {
     const [printedFirst] = printed.categories ?? [];
     expect(zeroFirst?.minTeamSize).toBeNull();
     expect(zeroFirst?.maxTeamSize).toBeNull();
-    expect(zeroFirst?.prizeTotalAmount).toBeNull();
-    expect(zeroFirst?.prizeFirstAmount).toBeNull();
     expect(printedFirst?.minTeamSize).toBe(2);
     expect(printedFirst?.maxTeamSize).toBe(5);
-    expect(printedFirst?.prizeTotalAmount).toBe(3000000);
-    expect(printedFirst?.prizeFirstAmount).toBe(1000000);
   });
 
   it("leaves out the stated fee of a cabang whose prices are refused", () => {
@@ -325,13 +307,21 @@ describe("the cabang of a proposal", () => {
       { mode: "team", team_min: 2, team_max: 3 },
       { mode: "team", team_min: 2, team_max: 5 },
     ],
-    ["prize total", { prize_total_idr: 3_000_000 }, { prize_total_idr: 5_000_000 }],
-    ["prize first", { prize_first_idr: 1_000_000 }, { prize_first_idr: 2_000_000 }],
-    ["topics", { topics: ["essay"] }, { topics: ["olympiad"] }],
     [
-      "description",
-      { description: "Esai untuk siswa SMA." },
-      { description: "Esai untuk mahasiswa." },
+      "close",
+      { registration_close: parts(20, 12, 2026) },
+      { registration_close: parts(21, 12, 2026) },
+    ],
+    [
+      "sign-up link",
+      { registration_link: "https://lomba.example/a" },
+      { registration_link: "https://lomba.example/b" },
+    ],
+    ["fee state", { fee_state: "stated" }, { fee_state: "free" }],
+    [
+      "fee waves",
+      { fee_waves: [{ amount_idr: 50000, until: NO_DATE }] },
+      { fee_waves: [{ amount_idr: 60000, until: NO_DATE }] },
     ],
   ];
 
@@ -379,5 +369,254 @@ describe("the cabang of a proposal", () => {
 
     expect(withHandle).toEqual(buildProposal(answer(), TODAY));
     expect(Object.keys(withHandle).filter((key) => /instagram/i.test(key))).toEqual([]);
+  });
+
+  type OwnKey = "guidebookUrl" | "locationCity" | "eventStartDate" | "resultAnnouncementDate";
+  type MergedCase = [
+    string,
+    CabangOverrides,
+    CabangOverrides,
+    OwnKey | "topics" | "description" | "prizes",
+    unknown,
+  ];
+
+  const offlineIn = (city: string) => ({ location_type: "offline", city });
+  const oneRow = (text: string) => ({ prizes: [{ title: "Juara 1", text }] });
+
+  const pairsThatMerge: MergedCase[] = [
+    ["topics", { topics: ["essay"] }, { topics: ["olympiad"] }, "topics", ["essay"]],
+    [
+      "description",
+      { description: "Esai untuk siswa SMA." },
+      { description: "Esai untuk mahasiswa." },
+      "description",
+      "Esai untuk siswa SMA.",
+    ],
+    [
+      "guidebook link",
+      { guidebook_link: "https://lomba.example/panduan-1" },
+      { guidebook_link: "https://lomba.example/panduan-2" },
+      "guidebookUrl",
+      "https://lomba.example/panduan-1",
+    ],
+    ["city", offlineIn("Bandung"), offlineIn("Surabaya"), "locationCity", "Bandung"],
+    [
+      "event start",
+      { event_start: parts(5, 1, 2027) },
+      { event_start: parts(6, 1, 2027) },
+      "eventStartDate",
+      "2027-01-05",
+    ],
+    [
+      "result date",
+      { result_date: parts(10, 1, 2027) },
+      { result_date: parts(11, 1, 2027) },
+      "resultAnnouncementDate",
+      "2027-01-10",
+    ],
+    [
+      "prizes",
+      oneRow("Trofi"),
+      oneRow("Medali"),
+      "prizes",
+      [{ title: "Juara 1", description: "Trofi" }],
+    ],
+  ];
+
+  it.each(pairsThatMerge)(
+    "merges two cabang when only %s differs, and keeps the first",
+    (_field, firstOverrides, secondOverrides, key, kept) => {
+      const proposal = buildProposal(
+        answer({}, [baseCabang(firstOverrides), baseCabang(secondOverrides)]),
+        TODAY,
+      );
+
+      expect(proposal.categories).toHaveLength(1);
+      expect(proposal.categories?.[0]?.[key]).toEqual(kept);
+    },
+  );
+});
+
+describe("the own values of a cabang", () => {
+  const rowsOf = (...texts: string[]) =>
+    texts.map((text, index) => ({ title: `Juara ${index + 1}`, text }));
+
+  const prizeDescriptionsOf = (prizes: unknown[]): string[] => {
+    const proposal = buildProposal(answer({}, [cabang({ prizes })]), TODAY);
+    return (proposal.categories?.[0]?.prizes ?? []).map((row) => row.description);
+  };
+
+  it("gives each cabang its own link, guidebook link, dates, place and city", () => {
+    const proposal = buildProposal(
+      answer({}, [
+        cabang({
+          competition_title: "Lomba Esai",
+          registration_link: "lomba.example/satu",
+          guidebook_link: "https://lomba.example/panduan-satu",
+          registration_open: parts(1, 12, 2026),
+          event_start: parts(10, 1, 2027),
+          event_end: parts(12, 1, 2027),
+          result_date: parts(20, 1, 2027),
+          location_type: "offline",
+          city: "Bandung",
+          prizes: rowsOf("Trofi"),
+        }),
+        cabang({
+          competition_title: "Lomba Poster",
+          registration_link: "https://lomba.example/dua",
+          guidebook_link: "https://lomba.example/panduan-dua",
+          registration_open: parts(5, 12, 2026),
+          event_start: parts(15, 1, 2027),
+          event_end: parts(16, 1, 2027),
+          result_date: parts(25, 1, 2027),
+          location_type: "hybrid",
+          city: "Surabaya",
+          prizes: rowsOf("Medali"),
+        }),
+      ]),
+      TODAY,
+    );
+
+    const [first, second] = proposal.categories ?? [];
+    expect(first).toMatchObject({
+      registrationUrl: "https://lomba.example/satu",
+      guidebookUrl: "https://lomba.example/panduan-satu",
+      guidebookFileId: null,
+      registrationStartDate: "2026-12-01",
+      eventStartDate: "2027-01-10",
+      eventEndDate: "2027-01-12",
+      resultAnnouncementDate: "2027-01-20",
+      location: "offline",
+      locationCity: "Bandung",
+      prizes: [{ title: "Juara 1", description: "Trofi" }],
+    });
+    expect(second).toMatchObject({
+      registrationUrl: "https://lomba.example/dua",
+      guidebookUrl: "https://lomba.example/panduan-dua",
+      guidebookFileId: null,
+      registrationStartDate: "2026-12-05",
+      eventStartDate: "2027-01-15",
+      eventEndDate: "2027-01-16",
+      resultAnnouncementDate: "2027-01-25",
+      location: "hybrid",
+      locationCity: "Surabaya",
+      prizes: [{ title: "Juara 1", description: "Medali" }],
+    });
+    for (const key of [
+      "registrationUrl",
+      "guidebookUrl",
+      "location",
+      "locationCity",
+      "registrationStartDate",
+      "eventStartDate",
+      "eventEndDate",
+      "resultAnnouncementDate",
+    ]) {
+      expect(proposal).not.toHaveProperty(key);
+    }
+  });
+
+  it("leaves out an event start that repeats the registration start of its own cabang", () => {
+    const december1 = parts(1, 12, 2026);
+
+    const proposal = buildProposal(
+      answer({}, [
+        cabang({
+          competition_title: "Lomba Esai",
+          registration_open: december1,
+          event_start: december1,
+        }),
+        cabang({ competition_title: "Lomba Poster", event_start: december1 }),
+      ]),
+      TODAY,
+    );
+
+    expect(proposal.categories?.[0]?.eventStartDate).toBeNull();
+    expect(proposal.categories?.[1]?.eventStartDate).toBe("2026-12-01");
+  });
+
+  it("reads the prizes of each cabang as rows", () => {
+    const proposal = buildProposal(
+      answer({}, [
+        cabang({
+          competition_title: "Lomba Esai",
+          prizes: [
+            { title: "Juara 1", text: "Rp 1.000.000 dan trofi" },
+            { title: "Semua peserta", text: "E-sertifikat" },
+          ],
+        }),
+        cabang({ competition_title: "Lomba Poster", prizes: [] }),
+      ]),
+      TODAY,
+    );
+
+    const [first, second] = proposal.categories ?? [];
+    expect(first?.prizes).toEqual([
+      { title: "Juara 1", description: "Rp 1.000.000 dan trofi" },
+      { title: "Semua peserta", description: "E-sertifikat" },
+    ]);
+    expect(second?.prizes).toEqual([]);
+    for (const category of [first, second]) {
+      expect(category?.prizeTotalAmount).toBeNull();
+      expect(category?.prizeFirstAmount).toBeNull();
+    }
+  });
+
+  it("takes a link and a phone number out of a prize row and keeps the rest", () => {
+    const printedAndKept: Array<[string, string]> = [
+      ["Uang tunai Rp10.000.000, info di https://bit.ly/abc", "Uang tunai Rp10.000.000, info di"],
+      ["Piala dan sertifikat, 0812-3456-7890", "Piala dan sertifikat"],
+      ["Voucher (www.contoh.example/x) dan medali", "Voucher dan medali"],
+      ["Uang pembinaan - https://a.example/b.", "Uang pembinaan"],
+      ["Rp 5.000.000 (lima juta rupiah)", "Rp 5.000.000 (lima juta rupiah)"],
+    ];
+
+    const printedTexts = printedAndKept.map(([printed]) => printed);
+
+    const descriptions = prizeDescriptionsOf(rowsOf(...printedTexts));
+
+    expect(descriptions).toEqual(printedAndKept.map(([, kept]) => kept));
+  });
+
+  it("drops a row that holds nothing else, and keeps the other rows of the cabang", () => {
+    const rows = rowsOf("https://lomba.example/hadiah", "https://(x", "Trofi");
+
+    const proposal = buildProposal(answer({}, [cabang({ prizes: rows })]), TODAY);
+
+    expect(proposal.categories?.[0]?.prizes).toEqual([{ title: "Juara 3", description: "Trofi" }]);
+  });
+
+  it("keeps the first 10 rows and cuts a text of more than 300 characters at a space", () => {
+    const word = "a".repeat(11);
+    const thirtyWords = Array(30).fill(word).join(" ");
+    const oneLongWord = "b".repeat(301);
+    const tenShortTexts = Array(10).fill("Trofi");
+
+    const descriptions = prizeDescriptionsOf(rowsOf(thirtyWords, oneLongWord, ...tenShortTexts));
+
+    expect(descriptions).toHaveLength(10);
+    expect(descriptions[0]).toBe(Array(25).fill(word).join(" "));
+    expect(descriptions[0]).toHaveLength(299);
+    expect(descriptions[1]).toBe("b".repeat(300));
+  });
+
+  it("a cabang whose event ends before it starts loses the end and keeps the rest", () => {
+    const proposal = buildProposal(
+      answer({}, [
+        cabang({
+          registration_link: "https://lomba.example/daftar",
+          event_start: parts(10, 1, 2027),
+          event_end: parts(5, 1, 2027),
+          prizes: rowsOf("Trofi"),
+        }),
+      ]),
+      TODAY,
+    );
+
+    const [first] = proposal.categories ?? [];
+    expect(first?.eventEndDate).toBeNull();
+    expect(first?.eventStartDate).toBe("2027-01-10");
+    expect(first?.registrationUrl).toBe("https://lomba.example/daftar");
+    expect(first?.prizes).toEqual([{ title: "Juara 1", description: "Trofi" }]);
   });
 });

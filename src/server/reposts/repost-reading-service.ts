@@ -39,18 +39,12 @@ import {
   toReadingFailure,
 } from "@/server/reposts/repost-reading-model";
 import {
-  applyRepostReadingChecks,
   checkedReadingOfAnswer,
-  withAwardingDateInOrder,
   type CheckedRepostReading,
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
-import {
-  buildProposal,
-  calendarMonthInWib,
-  withGivenSiteAsRegistrationLink,
-} from "@/server/reposts/repost-reading-proposal";
+import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 import {
   buildReadingParams,
   buildWorkerReadingParams,
@@ -245,21 +239,15 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   }
 
   const params = buildReadingParams(readingInputsOf(caption, material));
-  const answer = await askReader(params, usage);
+  const parsedAnswer = await askReader(params, usage);
+  const answer = withCabangDescriptionsCut(parsedAnswer);
+  const sentSources = sentSourcesOf(caption, material);
   const today = calendarMonthInWib(now);
-  const built = buildProposal(answer, today);
-  const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
-  const checked = applyRepostReadingChecks(
-    answer,
-    withSite,
-    sentSourcesOf(caption, material),
-    today,
-  );
-  const ordered = withAwardingDateInOrder(checked);
+  const reading = checkedReadingOfAnswer(answer, sentSources, today, websiteUrl);
   return {
-    proposal: ordered.proposal,
-    checks: ordered.checks,
-    imageCutOff: ordered.imageCutOff,
+    proposal: reading.proposal,
+    checks: reading.checks,
+    imageCutOff: reading.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
     documentRead: documentsSent === 1,

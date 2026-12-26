@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyRepostReadingChecks,
+  checkedReadingOfAnswer,
   nextYearOf,
   parseReadingCheckLine,
   readCheckLines,
@@ -385,6 +386,219 @@ describe("applyRepostReadingChecks", () => {
 
     expect(withoutPoster.imageCutOff).toBe(false);
     expect(withPoster.imageCutOff).toBe(true);
+  });
+});
+
+describe("the checks of a reading with values per cabang", () => {
+  const SENT = ["poster", "caption"] as const;
+
+  const answerOf = (
+    cabang: unknown[],
+    readingChecks: string[] = [],
+    lomba: Record<string, unknown> = {},
+  ) => ({
+    competition_name: "Lomba Contoh Nasional",
+    organizer_name: "",
+    source_account: "",
+    organizer_website: "",
+    cabang,
+    reading_checks: readingChecks,
+    ...lomba,
+  });
+
+  const checkedOf = (answer: ReturnType<typeof answerOf>) =>
+    applyRepostReadingChecks(answer, buildProposal(answer, TODAY), SENT, TODAY);
+
+  const date = (day: number, month: number, year: number) => ({ day, month, year });
+
+  it("gives the lomba fields the form reads from the cabang that hold them", () => {
+    const first = {
+      ...posterCabangWithFee,
+      competition_title: "Lomba Esai",
+      registration_open: date(5, 12, 2026),
+      event_start: date(10, 1, 2027),
+      event_end: date(12, 1, 2027),
+      location_type: "online",
+    };
+    const second = {
+      ...posterCabangWithFee,
+      competition_title: "Lomba Poster",
+      registration_link: "https://lomba.example/daftar",
+      guidebook_link: "https://lomba.example/panduan",
+      registration_open: date(1, 12, 2026),
+      event_start: date(8, 1, 2027),
+      event_end: date(9, 1, 2027),
+      location_type: "offline",
+      city: "Bandung",
+    };
+
+    const { proposal } = checkedOf(answerOf([first, second]));
+
+    expect(proposal.registrationUrl).toBe("https://lomba.example/daftar");
+    expect(proposal.guidebookUrl).toBe("https://lomba.example/panduan");
+    expect(proposal.location).toBe("online");
+    expect(proposal).not.toHaveProperty("locationCity");
+    expect(proposal.registrationStartDate).toBe("2026-12-01");
+    expect(proposal.eventStartDate).toBe("2027-01-08");
+    expect(proposal.eventEndDate).toBe("2027-01-12");
+    expect(proposal).not.toHaveProperty("resultAnnouncementDate");
+  });
+
+  const cabangWithEveryValue = (title: string) => ({
+    ...posterCabangWithFee,
+    competition_title: title,
+    registration_link: "https://lomba.example/daftar",
+    guidebook_link: "https://lomba.example/panduan",
+    location_type: "offline",
+    city: "Bandung",
+    registration_open: date(1, 12, 2026),
+    event_start: date(10, 1, 2027),
+    event_end: date(12, 1, 2027),
+    result_date: date(20, 1, 2027),
+  });
+
+  const valuesOfCabang = {
+    registrationStartDate: "2026-12-01",
+    eventStartDate: "2027-01-10",
+    eventEndDate: "2027-01-12",
+    resultAnnouncementDate: "2027-01-20",
+    location: "offline",
+    locationCity: "Bandung",
+    registrationUrl: "https://lomba.example/daftar",
+    guidebookUrl: "https://lomba.example/panduan",
+  };
+
+  const valuesLeftOut = {
+    registrationStartDate: null,
+    eventStartDate: null,
+    eventEndDate: null,
+    resultAnnouncementDate: null,
+    location: null,
+    locationCity: null,
+    registrationUrl: null,
+    guidebookUrl: null,
+  };
+
+  const differLinesFor = (cabang: string) =>
+    [
+      ["registration_open", "2026-12-01", "2026-12-02"],
+      ["event_start", "2027-01-10", "2027-01-11"],
+      ["event_end", "2027-01-12", "2027-01-13"],
+      ["result_date", "2027-01-20", "2027-01-21"],
+      ["city", "Bandung", "Malang"],
+      ["registration_link", "https://lomba.example/a", "https://lomba.example/b"],
+      ["guidebook_link", "https://lomba.example/c", "https://lomba.example/d"],
+    ].map(
+      ([field, poster, caption]) =>
+        `differ | ${field} | ${cabang} | poster: ${poster} ; caption: ${caption}`,
+    );
+
+  const twoCabangWithEveryValue = [
+    cabangWithEveryValue("Lomba Esai"),
+    cabangWithEveryValue("Lomba Poster"),
+  ];
+
+  it("leaves a value the sources differ on out of its own cabang only", () => {
+    const answer = answerOf(twoCabangWithEveryValue, differLinesFor("Lomba Poster"));
+
+    const { proposal, checks } = checkedOf(answer);
+
+    const [first, second] = proposal.categories ?? [];
+    expect(first).toMatchObject(valuesOfCabang);
+    expect(second).toMatchObject(valuesLeftOut);
+    expect(checks).toHaveLength(7);
+    for (const check of checks) {
+      expect(check.cabangIndex).toBe(1);
+      expect(check.cabangLabel).toBe("Lomba Poster");
+    }
+  });
+
+  it("leaves such a value out of every cabang when the line names none", () => {
+    const answer = answerOf(twoCabangWithEveryValue, differLinesFor(""));
+
+    const { proposal, checks } = checkedOf(answer);
+
+    expect(proposal.categories).toHaveLength(2);
+    for (const category of proposal.categories ?? []) {
+      expect(category).toMatchObject(valuesLeftOut);
+    }
+    expect(checks).toHaveLength(7);
+    for (const check of checks) expect(check.cabangIndex).toBeNull();
+  });
+
+  it("compares a result date with the close of its own cabang", () => {
+    const first = {
+      ...posterCabangWithFee,
+      competition_title: "Lomba Esai",
+      registration_close: date(20, 12, 2026),
+      result_date: date(10, 1, 2027),
+    };
+    const second = {
+      ...posterCabangWithFee,
+      competition_title: "Lomba Poster",
+      registration_close: date(20, 1, 2027),
+      event_end: date(30, 1, 2027),
+      result_date: date(10, 1, 2027),
+    };
+
+    const { proposal, checks } = checkedOf(answerOf([first, second]));
+
+    expect(checks).toEqual([
+      {
+        field: "result_date",
+        cabangIndex: 1,
+        cabangLabel: "Lomba Poster",
+        reason: "date_before_close",
+        candidates: [{ source: null, value: "2027-01-10" }],
+        suggestion: "2028-01-10",
+      },
+    ]);
+    expect(proposal.categories?.[0]?.resultAnnouncementDate).toBe("2027-01-10");
+    expect(proposal.categories?.[1]?.resultAnnouncementDate).toBeNull();
+  });
+
+  it("gives the awards date to a cabang with no result date", () => {
+    const cabang = [
+      {
+        ...posterCabangWithFee,
+        competition_title: "Lomba Esai",
+        result_date: date(1, 2, 2027),
+      },
+      { ...posterCabangWithFee, competition_title: "Lomba Poster" },
+    ];
+    const awards = { awarding_date: date(27, 2, 2027) };
+    const differing =
+      "differ | result_date | Lomba Poster | poster: 2027-02-02 ; caption: 2027-02-03";
+
+    const unchecked = checkedReadingOfAnswer(answerOf(cabang, [], awards), SENT, TODAY);
+    const checked = checkedReadingOfAnswer(answerOf(cabang, [differing], awards), SENT, TODAY);
+
+    expect(unchecked.proposal.categories?.[0]?.resultAnnouncementDate).toBe("2027-02-01");
+    expect(unchecked.proposal.categories?.[1]?.resultAnnouncementDate).toBe("2027-02-27");
+    expect(unchecked.proposal.resultAnnouncementDate).toBe("2027-02-01");
+    expect(unchecked.proposal.awardingDate).toBe("2027-02-27");
+    expect(checked.proposal.categories?.[1]?.resultAnnouncementDate).toBeNull();
+  });
+
+  it("keeps the prize rows when the sources differ on a total", () => {
+    const cabang = [
+      { ...posterCabangWithFee, prizes: [{ title: "Juara 1", text: "Rp 5.000.000" }] },
+    ];
+    const rows = [{ title: "Juara 1", description: "Rp 5.000.000" }];
+
+    const differing = checkedOf(
+      answerOf(cabang, [
+        "differ | prize_total | Cabang Poster | poster: 5000000 ; caption: 4000000",
+      ]),
+    );
+    const inWords = checkedOf(
+      answerOf(cabang, ["words_only | prize_total | Cabang Poster | poster: jutaan rupiah"]),
+    );
+
+    expect(differing.checks.map((check) => check.field)).toEqual(["prize_total"]);
+    expect(differing.proposal.categories?.[0]?.prizes).toEqual(rows);
+    expect(inWords.checks).toEqual([]);
+    expect(inWords.proposal.categories?.[0]?.prizes).toEqual(rows);
   });
 });
 
