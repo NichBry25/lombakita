@@ -13,7 +13,11 @@ import {
   type RepostReadingActor,
 } from "@/server/reposts/repost-reading-access";
 import { assertRepostNotTakenDown } from "@/server/reposts/repost-staff-mutation";
-import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
+import {
+  assertEditorMayEditRepost,
+  assertRepostIsUnclaimedStaffRepost,
+  loadRepost,
+} from "@/server/reposts/repost-store";
 import { KEY_TAIL_PATTERN, UPLOAD_URL_EXPIRY_SECONDS } from "@/server/reposts/repost-upload-key";
 import {
   deleteObject,
@@ -91,6 +95,7 @@ export const createReadingDocumentUploadGrant = async (
   now: Date = new Date(),
 ): Promise<ReadingDocumentUploadGrant> => {
   const repost = await loadRepost(db, competitionId);
+  if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
   await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);

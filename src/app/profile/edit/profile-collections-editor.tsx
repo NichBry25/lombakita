@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import {
   Button,
   CheckboxField,
@@ -59,6 +67,16 @@ type FormProps<D> = {
   busy: boolean;
   onSubmit: (payload: unknown) => void;
   onCancel: () => void;
+};
+
+/** What the page asks of the editors: whether an entry form is open or a field holds text. */
+export type OpenInputHandle = { hasOpenInput: () => boolean };
+
+// What every editor takes from the orchestrator for a CV import, which replaces the lists.
+type CvImportProps = {
+  handleRef: Ref<OpenInputHandle>;
+  // While true no entry form can be opened and nothing can be typed.
+  isCvImportPending: boolean;
 };
 
 // --------------------------------------------------------------------------- shared plumbing
@@ -156,6 +174,7 @@ function useEditableCollection<T extends { id: string }>(
     busy,
     addResetKey,
     isAdding,
+    hasOpenForm: isAdding || editingId !== null,
     openAddForm,
     closeAddForm,
     add,
@@ -180,11 +199,13 @@ function SectionShell({
   title,
   addLabel,
   onAdd,
+  isAddDisabled,
   children,
 }: {
   title: string;
   addLabel?: string;
   onAdd?: () => void;
+  isAddDisabled?: boolean;
   children: React.ReactNode;
 }) {
   const headingId = useId();
@@ -194,7 +215,13 @@ function SectionShell({
         <h2 id={headingId}>{title}</h2>
         {addLabel && onAdd ? (
           <span className="page-card-head-action">
-            <IconButton icon="plus" variant="outline" label={addLabel} onClick={onAdd} />
+            <IconButton
+              icon="plus"
+              variant="outline"
+              label={addLabel}
+              disabled={isAddDisabled}
+              onClick={onAdd}
+            />
           </span>
         ) : null}
       </div>
@@ -213,6 +240,7 @@ function EntryPanel({
   deleteLabel,
   onEdit,
   editLabel,
+  isEditDisabled,
   children,
 }: {
   heading: string;
@@ -221,6 +249,7 @@ function EntryPanel({
   deleteLabel?: string;
   onEdit?: () => void;
   editLabel?: string;
+  isEditDisabled?: boolean;
   children: React.ReactNode;
 }) {
   const showEdit = Boolean(onEdit && editLabel);
@@ -235,7 +264,13 @@ function EntryPanel({
       {showEdit || showDelete ? (
         <div className="pf-entry-actions">
           {showEdit ? (
-            <IconButton icon="edit" label={editLabel!} variant="outline" onClick={onEdit} />
+            <IconButton
+              icon="edit"
+              label={editLabel!}
+              variant="outline"
+              disabled={isEditDisabled}
+              onClick={onEdit}
+            />
           ) : null}
           {showDelete ? (
             <IconButton
@@ -450,7 +485,9 @@ function ExperienceEditor({
   mutate,
   addToast,
   onItemsChange,
-}: {
+  handleRef,
+  isCvImportPending,
+}: CvImportProps & {
   initial: ExperienceEntry[];
   mutate: Mutate;
   addToast: AddToast;
@@ -462,9 +499,15 @@ function ExperienceEditor({
   const { experienceHeading } = useWords(PROFILE_WORDS);
   const c = useEditableCollection(initial, "experiences", mutate, addToast, words);
   useEffect(() => onItemsChange(c.items), [c.items, onItemsChange]);
+  useImperativeHandle(handleRef, () => ({ hasOpenInput: () => c.hasOpenForm }));
 
   return (
-    <SectionShell title={experienceHeading} addLabel={words.addName} onAdd={c.openAddForm}>
+    <SectionShell
+      title={experienceHeading}
+      addLabel={words.addName}
+      onAdd={c.openAddForm}
+      isAddDisabled={isCvImportPending}
+    >
       <ul className="pf-editor-list">
         {c.items.map((entry, index) => (
           <EntryPanel
@@ -475,6 +518,7 @@ function ExperienceEditor({
             deleteLabel={words.deleteName(entry.title)}
             onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
             editLabel={words.editName(entry.title)}
+            isEditDisabled={isCvImportPending}
           >
             {c.editingId === entry.id ? (
               <ExperienceForm
@@ -625,7 +669,9 @@ function EducationEditor({
   initial,
   mutate,
   addToast,
-}: {
+  handleRef,
+  isCvImportPending,
+}: CvImportProps & {
   initial: EducationEntry[];
   mutate: Mutate;
   addToast: AddToast;
@@ -634,9 +680,15 @@ function EducationEditor({
   const words = collectionWords.education;
   const { educationHeading } = useWords(PROFILE_WORDS);
   const c = useEditableCollection(initial, "educations", mutate, addToast, words);
+  useImperativeHandle(handleRef, () => ({ hasOpenInput: () => c.hasOpenForm }));
 
   return (
-    <SectionShell title={educationHeading} addLabel={words.addName} onAdd={c.openAddForm}>
+    <SectionShell
+      title={educationHeading}
+      addLabel={words.addName}
+      onAdd={c.openAddForm}
+      isAddDisabled={isCvImportPending}
+    >
       <ul className="pf-editor-list">
         {c.items.map((entry, index) => (
           <EntryPanel
@@ -647,6 +699,7 @@ function EducationEditor({
             deleteLabel={words.deleteName(entry.school)}
             onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
             editLabel={words.editName(entry.school)}
+            isEditDisabled={isCvImportPending}
           >
             {c.editingId === entry.id ? (
               <EducationForm
@@ -818,7 +871,9 @@ function SkillEditor({
   linkTargets,
   mutate,
   addToast,
-}: {
+  handleRef,
+  isCvImportPending,
+}: CvImportProps & {
   initial: SkillEntry[];
   linkTargets: SkillLinkTarget[];
   mutate: Mutate;
@@ -831,6 +886,7 @@ function SkillEditor({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  useImperativeHandle(handleRef, () => ({ hasOpenInput: () => name.trim() !== "" }));
 
   const add = async () => {
     if (!name.trim() || busy) return;
@@ -944,12 +1000,13 @@ function SkillEditor({
           onChange={(e) => setName(e.target.value)}
           placeholder={words.addPlaceholder}
           aria-label={words.nameLabel}
+          disabled={isCvImportPending}
         />
         <IconButton
           icon="plus"
           label={words.addName}
           variant="outline"
-          disabled={busy}
+          disabled={busy || isCvImportPending}
           onClick={() => void add()}
         />
       </div>
@@ -1221,7 +1278,9 @@ function CertificationEditor({
   mutate,
   addToast,
   onItemsChange,
-}: {
+  handleRef,
+  isCvImportPending,
+}: CvImportProps & {
   expectedUserId: string;
   initial: CertificationEntry[];
   mutate: Mutate;
@@ -1234,9 +1293,15 @@ function CertificationEditor({
   const { certificationsHeading } = useWords(PROFILE_WORDS);
   const c = useEditableCollection(initial, "certifications", mutate, addToast, words);
   useEffect(() => onItemsChange(c.items), [c.items, onItemsChange]);
+  useImperativeHandle(handleRef, () => ({ hasOpenInput: () => c.hasOpenForm }));
 
   return (
-    <SectionShell title={certificationsHeading} addLabel={words.addName} onAdd={c.openAddForm}>
+    <SectionShell
+      title={certificationsHeading}
+      addLabel={words.addName}
+      onAdd={c.openAddForm}
+      isAddDisabled={isCvImportPending}
+    >
       <ul className="pf-editor-list">
         {c.items.map((entry, index) => (
           <EntryPanel
@@ -1247,6 +1312,7 @@ function CertificationEditor({
             deleteLabel={words.deleteName(entry.name)}
             onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
             editLabel={words.editName(entry.name)}
+            isEditDisabled={isCvImportPending}
           >
             {c.editingId === entry.id ? (
               <CertificationForm
@@ -1352,7 +1418,9 @@ function SocialLinkEditor({
   initial,
   mutate,
   addToast,
-}: {
+  handleRef,
+  isCvImportPending,
+}: CvImportProps & {
   initial: SocialLinkEntry[];
   mutate: Mutate;
   addToast: AddToast;
@@ -1361,9 +1429,15 @@ function SocialLinkEditor({
   const words = collectionWords.socialLink;
   const { socialLinksHeading } = useWords(PROFILE_WORDS);
   const c = useEditableCollection(initial, "social-links", mutate, addToast, words);
+  useImperativeHandle(handleRef, () => ({ hasOpenInput: () => c.hasOpenForm }));
 
   return (
-    <SectionShell title={socialLinksHeading} addLabel={words.addName} onAdd={c.openAddForm}>
+    <SectionShell
+      title={socialLinksHeading}
+      addLabel={words.addName}
+      onAdd={c.openAddForm}
+      isAddDisabled={isCvImportPending}
+    >
       <ul className="pf-editor-list">
         {c.items.map((entry, index) => (
           <EntryPanel
@@ -1374,6 +1448,7 @@ function SocialLinkEditor({
             deleteLabel={words.deleteName(PLATFORM_LABELS[entry.platform])}
             onEdit={c.editingId === entry.id ? undefined : () => c.setEditingId(entry.id)}
             editLabel={words.editName(PLATFORM_LABELS[entry.platform])}
+            isEditDisabled={isCvImportPending}
           >
             {c.editingId === entry.id ? (
               <SocialLinkForm
@@ -1410,7 +1485,9 @@ function SocialLinkEditor({
 export function ProfileCollectionsEditor({
   expectedUserId,
   initial,
-}: {
+  handleRef,
+  isCvImportPending,
+}: CvImportProps & {
   expectedUserId: string;
   initial: ProfileCollections;
 }) {
@@ -1418,6 +1495,21 @@ export function ProfileCollectionsEditor({
   const words = useWords(PROFILE_COLLECTION_WORDS);
   const [experiences, setExperiences] = useState(initial.experiences);
   const [certifications, setCertifications] = useState(initial.certifications);
+  const experienceInputRef = useRef<OpenInputHandle>(null);
+  const educationInputRef = useRef<OpenInputHandle>(null);
+  const certificationInputRef = useRef<OpenInputHandle>(null);
+  const skillInputRef = useRef<OpenInputHandle>(null);
+  const socialLinkInputRef = useRef<OpenInputHandle>(null);
+  useImperativeHandle(handleRef, () => ({
+    hasOpenInput: () =>
+      [
+        experienceInputRef,
+        educationInputRef,
+        certificationInputRef,
+        skillInputRef,
+        socialLinkInputRef,
+      ].some((editorRef) => editorRef.current?.hasOpenInput() === true),
+  }));
 
   // Single request helper. Normalizes the JSON envelope so callers only branch on ok/message.
   const mutate: Mutate = async (method, path, body) => {
@@ -1459,14 +1551,24 @@ export function ProfileCollectionsEditor({
         mutate={mutate}
         addToast={addToast}
         onItemsChange={setExperiences}
+        handleRef={experienceInputRef}
+        isCvImportPending={isCvImportPending}
       />
-      <EducationEditor initial={initial.educations} mutate={mutate} addToast={addToast} />
+      <EducationEditor
+        initial={initial.educations}
+        mutate={mutate}
+        addToast={addToast}
+        handleRef={educationInputRef}
+        isCvImportPending={isCvImportPending}
+      />
       <CertificationEditor
         expectedUserId={expectedUserId}
         initial={initial.certifications}
         mutate={mutate}
         addToast={addToast}
         onItemsChange={setCertifications}
+        handleRef={certificationInputRef}
+        isCvImportPending={isCvImportPending}
       />
       <SkillEditor
         initial={initial.skills}
@@ -1484,8 +1586,16 @@ export function ProfileCollectionsEditor({
         ]}
         mutate={mutate}
         addToast={addToast}
+        handleRef={skillInputRef}
+        isCvImportPending={isCvImportPending}
       />
-      <SocialLinkEditor initial={initial.socialLinks} mutate={mutate} addToast={addToast} />
+      <SocialLinkEditor
+        initial={initial.socialLinks}
+        mutate={mutate}
+        addToast={addToast}
+        handleRef={socialLinkInputRef}
+        isCvImportPending={isCvImportPending}
+      />
     </div>
   );
 }

@@ -422,19 +422,20 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
     }
   };
 
+  // Answers whether the server took the request.
   const executeAction = async (
     actionKey: string,
     failureSentence: string,
     url: string,
     init: RequestInit,
     surfaceCopy: SurfaceCopy,
-  ) => {
+  ): Promise<boolean> => {
     setPendingAction(actionKey);
     const outcome = await sendTeamRequest(failureSentence, url, init, surfaceCopy);
     setPendingAction(null);
     if (outcome.ok) {
       router.refresh();
-      return;
+      return true;
     }
     addToast({ type: "error", message: outcome.message });
     // This refusal holds for as long as the team exists, so the page is read again and the
@@ -443,11 +444,12 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       focusesRegisterAgainNoteRef.current = true;
       router.refresh();
     }
+    return false;
   };
 
   const onInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    await executeAction(
+    const wasInvited = await executeAction(
       "invite",
       words.failures.invite,
       `/api/v1/teams/${team.id}/invitations`,
@@ -458,7 +460,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       },
       teamInviteErrorCopyOf(language),
     );
-    setInviteIdentifier("");
+    if (wasInvited) setInviteIdentifier("");
   };
 
   const onCancelInvite = (invitationId: string) =>

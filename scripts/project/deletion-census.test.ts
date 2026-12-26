@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @vitest-environment node
@@ -38,6 +39,7 @@ import {
   schemaForeignKeys,
   schemaTableNames,
   schemaTextCapableColumns,
+  SOURCE_FILE_NAME,
   staleColumnClassifications,
   survivingPersonalColumns,
   TABLE_RULINGS,
@@ -52,10 +54,12 @@ import { ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT } from "@/server/auth/rate-limit-co
 // A quoted or backticked text that starts with rl:, up to its closing mark or its first `$`.
 const RATE_LIMIT_KEY_TEXT = /["'`](rl:[^"'`$]*)/g;
 
-const nonTestSourceTexts = (): string[] => {
-  const sourceRoot = join(process.cwd(), "src");
+const nonTestSourceTexts = (root = process.cwd()): string[] => {
+  const sourceRoot = join(root, "src");
   const paths = readdirSync(sourceRoot, { recursive: true, encoding: "utf8" });
-  const sourcePaths = paths.filter((path) => /\.tsx?$/.test(path) && !path.includes(".test."));
+  const sourcePaths = paths.filter(
+    (path) => SOURCE_FILE_NAME.test(path) && !path.includes(".test."),
+  );
   return sourcePaths.map((path) => readFileSync(join(sourceRoot, path), "utf8"));
 };
 
@@ -286,7 +290,7 @@ describe("the rulings cover the derived population", () => {
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
-      "competition_categories: description, group_link, title",
+      "competition_categories: description, group_link, guidebook_url, location_city, registration_url, registration_url_key, title",
       "competition_category_group_links: description, url",
       "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
@@ -319,6 +323,7 @@ describe("the rulings cover the derived population", () => {
       "platform_ops_notes: note",
       "recruiter_verification_submissions: corporate_email, full_name, guideline_item, mobile_number, rejection_reason",
       "repost_claims: document_r2_keys, proof_value",
+      "repost_guidebook_files: file_name, r2_key",
       "repost_takedown_requests: reason, requester_email",
       "team_invitations: invited_email",
       "verification_tokens: identifier, token",
@@ -547,6 +552,23 @@ describe("the rendered enumeration", () => {
 });
 
 describe("the stores outside Postgres", () => {
+  it.each(["js", "jsx", "cjs", "mjs", "ts", "tsx", "mts", "cts"])(
+    "counts a planted .%s file in both scans of the source tree",
+    (ending) => {
+      const root = mkdtempSync(join(tmpdir(), "deletion-census-"));
+      try {
+        mkdirSync(join(root, "src"));
+        const planted = 'generatePresignedPutUrl("rl:planted:");';
+        writeFileSync(join(root, "src", `writer.${ending}`), planted);
+
+        expect(r2UploadModules(root)).toEqual([`src/writer.${ending}`]);
+        expect(rateLimitKeyPrefixes(nonTestSourceTexts(root))).toEqual(["rl:planted:"]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("derives the R2 surface from the writers, not from a list of prefixes", () => {
     // A tripwire so the coverage check below cannot pass over an empty population.
     expect(r2UploadModules().length).toBeGreaterThanOrEqual(6);

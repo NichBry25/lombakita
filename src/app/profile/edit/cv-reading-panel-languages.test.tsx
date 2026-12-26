@@ -65,7 +65,14 @@ const renderPanel = () =>
   render(
     <LanguageProvider language="en">
       <UIPrimitivesProvider>
-        <CvReadingPanel expectedUserId="user-1" onImported={vi.fn()} onFinished={vi.fn()} />
+        <CvReadingPanel
+          expectedUserId="user-1"
+          onImported={vi.fn()}
+          onFinished={vi.fn()}
+          hasOpenInput={() => false}
+          onImportStarted={vi.fn()}
+          onImportFailed={vi.fn()}
+        />
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );
