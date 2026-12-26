@@ -17,8 +17,9 @@
  *                    disk side as a constructed stylesheet. An `@supports` block that the browser
  *                    supports counts as if it were not there. A declaration that is served and not
  *                    on disk is a difference too, for a selector that stands on disk under the same
- *                    chain. What the production build writes differently is listed as data:
- *                    EQUAL_VALUE_FORMS by value, COMPILER_REWRITES by declaration.
+ *                    chain. A value that the browser will not show is a difference. What the
+ *                    production build writes differently is listed as data: EQUAL_VALUE_FORMS by
+ *                    value, COMPILER_REWRITES by declaration.
  *
  * WHAT THIS CANNOT SEE:
  *   - any declaration when the page is served by the dev server, whose compiler rewrites other
@@ -108,6 +109,12 @@ export const EQUAL_VALUE_FORMS = [
 ];
 
 const IMPORTANT_SUFFIX = " !important";
+
+/** Stands for the value of a longhand that the browser shows neither by itself nor by a shorthand. */
+export const UNREADABLE_VALUE = "(unreadable)";
+
+// A prefix test, because `!important` can follow the marker.
+const isUnreadable = (value) => value.startsWith(UNREADABLE_VALUE);
 
 /** The form of a value that the comparison reads. `!important` stays part of it. */
 const sharedValueForm = (property, value) => {
@@ -269,6 +276,7 @@ export const compareDeclarations = ({
     const servedValue = servedValues.get(key)?.value ?? null;
     const isSameValue =
       servedValue !== null &&
+      !isUnreadable(row.value) &&
       sharedValueForm(row.property, servedValue) === sharedValueForm(row.property, row.value);
     if (isSameValue) continue;
     differing.set(key, { ...row, value: undefined, disk: row.value, served: servedValue });
@@ -435,7 +443,7 @@ export const servedStylesheetText = async (page) =>
  */
 const readDeclarationRows = async (page, sources) =>
   page.evaluate(
-    (diskTexts) => {
+    ({ diskTexts, unreadableValue }) => {
       const supportedBlocks = new Set();
 
       // A shorthand that holds `var()` leaves each of its longhands empty until it is computed, so
@@ -468,7 +476,7 @@ const readDeclarationRows = async (page, sources) =>
           if (value || property.startsWith("--")) {
             return { chain, selector, property, value: formOf(value) + suffix };
           }
-          const shorthandValue = formOf(shorthandValues.get(property) ?? "(unreadable)") + suffix;
+          const shorthandValue = formOf(shorthandValues.get(property) ?? unreadableValue) + suffix;
           return { chain, selector, property, value, shorthandValue };
         });
       };
@@ -511,7 +519,7 @@ const readDeclarationRows = async (page, sources) =>
 
       return { diskRows, servedRows, supportedBlocks: [...supportedBlocks] };
     },
-    sources.map(({ text }) => text),
+    { diskTexts: sources.map(({ text }) => text), unreadableValue: UNREADABLE_VALUE },
   );
 
 const isServedByDevServer = async (page) => {
@@ -529,9 +537,15 @@ const isServedByDevServer = async (page) => {
   return true;
 };
 
+const shownValue = (value) => {
+  if (value === null) return "(not declared)";
+  if (isUnreadable(value)) return "(could not be read)";
+  return value;
+};
+
 const describeDifference = ({ chain, selector, property, disk, served }) =>
-  `    ${[...chain, selector].join(" ")} { ${property} }: disk ${disk ?? "(not declared)"}, ` +
-  `browser ${served ?? "(not declared)"}`;
+  `    ${[...chain, selector].join(" ")} { ${property} }: disk ${shownValue(disk)}, ` +
+  `browser ${shownValue(served)}`;
 
 const describeRewrite = ({ chain, selector, property }) =>
   `    ${[...chain, selector].join(" ")} { ${property} }`;

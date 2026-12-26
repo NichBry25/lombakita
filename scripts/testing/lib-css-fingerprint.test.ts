@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BROWSER_DROPPED_PSEUDO_PREFIXES,
   THEME_INLINE_TOKENS_NOT_SERVED,
+  UNREADABLE_VALUE,
   canonicalSelector,
   compareDeclarations,
   readStylesheetSources,
@@ -104,6 +105,36 @@ describe("compareDeclarations", () => {
     expect(differencesBetween([fromShorthand("var(--a)")], [fromShorthand("var(--b)")])).toEqual([
       difference("padding-top", "var(--a)", "var(--b)"),
     ]);
+  });
+
+  it("reports a value that the browser will not show, also when both sides read the same", () => {
+    for (const marker of [UNREADABLE_VALUE, `${UNREADABLE_VALUE} !important`]) {
+      const rows = [declared("padding-top", "", { shorthandValue: marker })];
+
+      expect(differencesBetween(rows, rows)).toEqual([difference("padding-top", marker, marker)]);
+    }
+  });
+
+  it("splits a selector that is one :is() list and no other selector", () => {
+    const disk = [declared("color", "red"), declared("color", "red", { selector: ".b" })];
+    const served = (selector: string) => [declared("color", "red", { selector })];
+
+    expect(differencesBetween(disk, served(":is(.a, .b)"))).toEqual([]);
+    expect(differencesBetween(disk, served(":is(.a, .b):not(.c)"))).toEqual([
+      difference("color", "red", null),
+      { ...difference("color", "red", null), selector: ".b" },
+    ]);
+  });
+
+  it("passes over a served property of the compiler and no other served property", () => {
+    const disk = [declared("color", "red")];
+    const served = [
+      declared("color", "red"),
+      declared("--lightningcss-light", "initial"),
+      declared("height", "1px"),
+    ];
+
+    expect(differencesBetween(disk, served)).toEqual([difference("height", null, "1px")]);
   });
 
   it("reports a declaration that is deleted on disk and still served", () => {

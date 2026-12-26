@@ -47,6 +47,7 @@ export interface EqualValueForm {
   toSharedForm: (value: string) => string;
 }
 
+export declare const UNREADABLE_VALUE: string;
 export declare const EQUAL_VALUE_FORMS: EqualValueForm[];
 export declare const COMPILER_REWRITES: CompilerRewrite[];
 export declare const THEME_INLINE_TOKENS_NOT_SERVED: string[];
