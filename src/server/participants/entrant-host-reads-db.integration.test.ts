@@ -119,8 +119,9 @@ const readExport = (scene: Scene, route: typeof registrantsExportRoute) =>
   route(request("/export"), paramsOf(competitionParams(scene)));
 
 const refusalOf = async (response: Response) => {
-  const body = (await response.json()) as { error?: { code?: string } };
-  return { status: response.status, code: body.error?.code };
+  // An export that is not refused answers CSV, which holds no code.
+  const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+  return { status: response.status, code: body?.error?.code };
 };
 
 const REFUSED = { status: 403, code: "host_is_entrant" };
