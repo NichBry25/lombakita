@@ -711,10 +711,14 @@ describe.skipIf(skipWithoutDatabase)("guidebook files of a repost, real database
           fileName: "panduan",
         });
 
-        expect(refused.status, message).toBe(400);
+        const storedRows = await fileRowsOf(tx, competitionId);
+        // One assertion, so a failure shows the answer and the stored rows together.
+        expect({ status: refused.status, rows: storedRows.length }, message).toEqual({
+          status: 400,
+          rows: 0,
+        });
         expect(refused.body.error.details.fields).toEqual(["fileKey"]);
         expect(refused.body.error.message).toBe(message);
-        expect(await fileRowsOf(tx, competitionId), message).toEqual([]);
       }
     });
   });
