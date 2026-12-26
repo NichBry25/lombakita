@@ -12,6 +12,7 @@ import {
   rateLimitedResponse,
 } from "@/server/auth/rate-limit-response";
 import { verificationEmailTargetOf } from "@/server/auth/verification-email-target";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 export async function POST(request: Request): Promise<Response> {
   // BEFORE the body is parsed and before any row is written: registration is unauthenticated
@@ -45,7 +46,8 @@ export async function POST(request: Request): Promise<Response> {
       return rateLimitedResponse(addressRate.retryAfterSeconds);
     }
 
-    const result = await registerUserWithCredentials(payload);
+    const language = await readRequestLanguage();
+    const result = await registerUserWithCredentials(payload, undefined, language);
 
     return NextResponse.json({
       registration: result,

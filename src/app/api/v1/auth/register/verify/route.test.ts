@@ -23,6 +23,7 @@ vi.mock("@/server/auth/credentials-auth", async (importOriginal) => {
 });
 
 import { POST } from "@/app/api/v1/auth/register/verify/route";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const ADDRESS = "rina.code@example.test";
 
@@ -65,6 +66,22 @@ describe("POST /api/v1/auth/register/verify", () => {
     expect(response.status).toBe(200);
     expect(body).toEqual({ verify: { email: ADDRESS } });
   });
+
+  it.each(["en" as const, "id" as const])(
+    "hands the service %s, the language of the request",
+    async (language) => {
+      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+      verifyEmailCodeAndSetPassword.mockResolvedValue({ email: ADDRESS });
+
+      await POST(verifyRequest(validBody));
+
+      expect(verifyEmailCodeAndSetPassword).toHaveBeenCalledWith(
+        JSON.parse(validBody),
+        undefined,
+        language,
+      );
+    },
+  );
 
   it("answers a service refusal with its status and code", async () => {
     verifyEmailCodeAndSetPassword.mockRejectedValue(

@@ -7,6 +7,7 @@ import { toCredentialsAuthErrorResponse } from "@/server/auth/credentials-auth-a
 import { extractClientIp } from "@/server/auth/client-ip";
 import { REGISTRATION_CODE_IP_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkClientIpBound, rateLimitedResponse } from "@/server/auth/rate-limit-response";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 /**
  * Verifies an email address by the code mailed to it.
@@ -30,7 +31,8 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const payload = await request.json();
-    const result = await verifyEmailCodeAndSetPassword(payload);
+    const language = await readRequestLanguage();
+    const result = await verifyEmailCodeAndSetPassword(payload, undefined, language);
 
     return NextResponse.json({ verify: result });
   } catch (error) {
