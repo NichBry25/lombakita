@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
+  notLombaLineOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
@@ -225,5 +226,40 @@ describe("latestCloseOf", () => {
     expect(latestCloseOf(proposal)).toEqual(new Date("2026-12-20T16:59:00Z"));
     expect(latestCloseOf(proposalOf([cabang({ registrationEnd: null })]))).toBeNull();
     expect(latestCloseOf({ title: "x" })).toBeNull();
+  });
+});
+
+describe("notLombaLineOf", () => {
+  const lineOf = (line: unknown) => notLombaLineOf({ reading_checks: [line] });
+
+  it("reads a not_lomba line of the whole post with each of the four reasons", () => {
+    for (const reason of ["no_entry", "not_judged", "no_winners", "no_prize"]) {
+      expect(lineOf(`not_lomba | | | ${reason}`)).toEqual({ reason });
+    }
+    expect(lineOf("  NOT_LOMBA | | | No_Prize ")).toEqual({ reason: "no_prize" });
+  });
+
+  it("ignores a not_lomba line that names a cabang, a short line and every other line", () => {
+    const ignored = [
+      "not_lomba | | Cabang A | no_prize",
+      "not_lomba",
+      "not_lomba | | no_prize",
+      "watermark | | | image 1",
+      42,
+    ];
+
+    for (const line of ignored) {
+      expect(lineOf(line)).toBeNull();
+    }
+    expect(notLombaLineOf({ reading_checks: "not_lomba | | | no_prize" })).toBeNull();
+    expect(notLombaLineOf(null)).toBeNull();
+  });
+
+  it("reads a reason that is none of the four as unreadable", () => {
+    const unreadable = ["not_lomba | | | none", "not_lomba | | |", "not_lomba | | | no_prize | x"];
+
+    for (const line of unreadable) {
+      expect(lineOf(line)).toBe("unreadable_reason");
+    }
   });
 });

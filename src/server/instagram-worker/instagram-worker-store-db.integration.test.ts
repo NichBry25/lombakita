@@ -48,7 +48,7 @@ const hoursAfter = (start: Date, hours: number): Date =>
 const freshPostId = (): string =>
   Array.from({ length: 17 }, () => Math.floor(Math.random() * 10)).join("");
 
-const postOf = (postId: string) => ({ postId, account: "infolomba" });
+const postOf = (postId: string) => ({ postId, account: "infolomba", permalink: null });
 
 const seenRowOf = async (tx: Database, postId: string) => {
   const [row] = await tx

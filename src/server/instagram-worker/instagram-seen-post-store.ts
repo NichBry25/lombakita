@@ -3,7 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/instagram-worker/instagram-seen-post-store");
 
 import { and, eq, gt, lt, or, sql } from "drizzle-orm";
-import type { Database } from "@/server/db/client";
+import { getDb, type Database } from "@/server/db/client";
 import { instagramSeenPosts, type instagramSeenPostOutcomeEnum } from "@/server/db/schema";
 
 export const MAX_READING_ATTEMPTS = 3;
@@ -21,12 +21,23 @@ export type SeenPostFinish = {
   modelCalls: number;
 };
 
+const INSTAGRAM_HOSTS: readonly string[] = ["instagram.com", "www.instagram.com"];
+
+/** The given link when it is an https link of instagram.com, and null otherwise. */
+export const instagramPostLinkOf = (permalink: string | null): string | null => {
+  if (permalink === null || !URL.canParse(permalink)) return null;
+  const { protocol, hostname } = new URL(permalink);
+  const isInstagramLink = protocol === "https:" && INSTAGRAM_HOSTS.includes(hostname);
+  return isInstagramLink ? permalink : null;
+};
+
 // One statement is the claim: a post another run holds, or has finished, comes back with no row.
 export const claimInstagramPost = async (
   db: Database,
-  post: { postId: string; account: string },
+  post: { postId: string; account: string; permalink: string | null },
   now: Date,
 ): Promise<boolean> => {
+  const postLink = instagramPostLinkOf(post.permalink);
   const staleBefore = new Date(now.getTime() - STALE_CLAIM_MS);
   const isFailedWithAttemptsLeft = and(
     eq(instagramSeenPosts.outcome, "reading_failed"),
@@ -36,22 +47,41 @@ export const claimInstagramPost = async (
     eq(instagramSeenPosts.outcome, "in_progress"),
     lt(instagramSeenPosts.claimedAt, staleBefore),
   );
-  const claimed = await db
-    .insert(instagramSeenPosts)
-    .values({
-      postId: post.postId,
-      account: post.account,
-      outcome: "in_progress",
-      claimedAt: now,
-      seenAt: now,
-    })
-    .onConflictDoUpdate({
-      target: instagramSeenPosts.postId,
-      set: { outcome: "in_progress", claimedAt: now },
-      setWhere: or(isFailedWithAttemptsLeft, isStaleInProgress),
-    })
-    .returning({ postId: instagramSeenPosts.postId });
-  return claimed.length > 0;
+  try {
+    const claimed = await db
+      .insert(instagramSeenPosts)
+      .values({
+        postId: post.postId,
+        account: post.account,
+        permalink: postLink,
+        outcome: "in_progress",
+        claimedAt: now,
+        seenAt: now,
+      })
+      .onConflictDoUpdate({
+        target: instagramSeenPosts.postId,
+        // An undefined value leaves the stored link as it is.
+        set: { outcome: "in_progress", claimedAt: now, permalink: postLink ?? undefined },
+        setWhere: or(isFailedWithAttemptsLeft, isStaleInProgress),
+      })
+      .returning({ postId: instagramSeenPosts.postId });
+    return claimed.length > 0;
+  } catch {
+    // The caught error carries the statement's parameters, the post's link among them, so none of
+    // it goes on to the worker log.
+    throw new Error(`The claim of Instagram post ${post.postId} failed`);
+  }
+};
+
+export const readSourcePostLinkOfDraft = async (
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<string | null> => {
+  const [seenPost] = await db
+    .select({ permalink: instagramSeenPosts.permalink })
+    .from(instagramSeenPosts)
+    .where(eq(instagramSeenPosts.draftId, competitionId));
+  return instagramPostLinkOf(seenPost?.permalink ?? null);
 };
 
 /**

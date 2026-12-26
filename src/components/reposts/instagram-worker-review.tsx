@@ -1,6 +1,6 @@
 import { CHECK_BADGE_LABEL, checkRowsOf } from "@/components/reposts/repost-reading-check-rows";
 import { ReadingCheckRowView } from "@/components/reposts/repost-reading-panel";
-import { Card } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { TextWithLinks } from "@/components/ui/text-with-links";
 import type { PossibleDuplicate, WorkerDraftReview } from "@/server/reposts/repost-staff-service";
 
@@ -50,7 +50,13 @@ function PossibleDuplicateRow({ duplicate }: { duplicate: PossibleDuplicate }) {
   );
 }
 
-export function WorkerReviewCard({ review }: { review: WorkerDraftReview }) {
+export function WorkerReviewCard({
+  review,
+  sourcePostLink,
+}: {
+  review: WorkerDraftReview;
+  sourcePostLink: string | null;
+}) {
   const checkRows = checkRowsOf(review.checks);
   const isEmpty =
     review.possibleDuplicate === null && checkRows.length === 0 && review.notes.length === 0;
@@ -63,6 +69,17 @@ export function WorkerReviewCard({ review }: { review: WorkerDraftReview }) {
       <h2 id={WORKER_REVIEW_HEADING_ID} className="section-title">
         Catatan pembaca Instagram
       </h2>
+      {sourcePostLink === null ? null : (
+        <ButtonLink
+          href={sourcePostLink}
+          variant="outline"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Buka postingan sumber, buka di tab baru"
+        >
+          Buka postingan sumber
+        </ButtonLink>
+      )}
       {review.possibleDuplicate === null ? null : (
         <PossibleDuplicateRow duplicate={review.possibleDuplicate} />
       )}

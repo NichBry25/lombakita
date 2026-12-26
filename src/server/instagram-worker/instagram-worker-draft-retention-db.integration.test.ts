@@ -330,7 +330,8 @@ describe.skipIf(skipWithoutDatabase)("the removal of the Instagram worker's dele
         COLUMNS(NO_NOTES, eight.id),
       );
       const seenPostId = freshPostId();
-      await claimInstagramPost(tx, { postId: seenPostId, account: "infolomba" }, daysBefore(8));
+      const claim = { postId: seenPostId, account: "infolomba", permalink: null };
+      await claimInstagramPost(tx, claim, daysBefore(8));
       await finishInstagramPost(tx, seenPostId, {
         outcome: "draft_created",
         draftId: eight.id,
@@ -467,7 +468,8 @@ describe.skipIf(skipWithoutDatabase)("the removal of the Instagram worker's old 
       const finishedId = freshPostId();
       const unfinishedId = freshPostId();
       const youngId = freshPostId();
-      await claimInstagramPost(tx, { postId: finishedId, account: "infolomba" }, daysBefore(31));
+      const claimOf = (postId: string) => ({ postId, account: "infolomba", permalink: null });
+      await claimInstagramPost(tx, claimOf(finishedId), daysBefore(31));
       await finishInstagramPost(tx, finishedId, {
         outcome: "duplicate",
         draftId: null,
@@ -477,8 +479,8 @@ describe.skipIf(skipWithoutDatabase)("the removal of the Instagram worker's old 
         latestCloseAt: null,
         modelCalls: 0,
       });
-      await claimInstagramPost(tx, { postId: unfinishedId, account: "infolomba" }, daysBefore(31));
-      await claimInstagramPost(tx, { postId: youngId, account: "infolomba" }, daysBefore(29));
+      await claimInstagramPost(tx, claimOf(unfinishedId), daysBefore(31));
+      await claimInstagramPost(tx, claimOf(youngId), daysBefore(29));
 
       const removed = await purgeOldInstagramSeenPosts(tx, NOW);
 

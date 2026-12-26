@@ -858,4 +858,21 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
       expect(summary).toMatchObject({ newPosts: 3, drafts: 2 });
     });
   });
+
+  it("ends a run completed when its one finished reading is a not_lomba post", async () => {
+    await inRollback(async (tx) => {
+      await startFromCleanSlateWithStaff(tx);
+      stageFeeds({ lomba_mahasiswa: [postOf()], infolomba: [postOf()] });
+      state.readPost
+        .mockResolvedValueOnce(recorded("not_lomba"))
+        .mockResolvedValueOnce(recorded("reading_failed"));
+
+      const summary = await runInstagramWorker(tx, NOW);
+
+      expect(summary.outcome).toBe("completed");
+      expect(summary.newPosts).toBe(2);
+      expect(summary.drafts).toBe(0);
+      expect(summary.outcomes).toEqual({ not_lomba: 1, reading_failed: 1 });
+    });
+  });
 });
