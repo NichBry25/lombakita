@@ -8,7 +8,7 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { institutionAuditLogs } from "@/server/db/schema";
+import { institutionAuditLogs, institutions } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { skipWithoutDatabase } from "@/server/testing/database-url";
 import {
@@ -18,10 +18,12 @@ import {
   openEntrantDatabase,
   seedEntrantWorld,
   seedRivalWork,
+  seedUser,
   type EntrantWorld,
   type RivalWork,
 } from "@/server/testing/entrant-host-seed";
 import { listCompetitionParticipants } from "@/server/participants/participant-service";
+import { createIndividualRegistration } from "@/server/registrations/registration-service";
 
 const staged = vi.hoisted(() => ({
   transaction: null as unknown,
@@ -103,11 +105,20 @@ const readDocumentFile = (scene: Scene, competitionId?: string) =>
     }),
   );
 
-const readSubmissionFile = (scene: Scene) =>
-  submissionFileRoute(
-    request("/file"),
-    paramsOf({ ...competitionParams(scene), registrationId: scene.rival.registrationId }),
-  );
+const readSubmissionFile = (scene: Scene, registrationId = scene.rival.registrationId) =>
+  submissionFileRoute(request("/file"), paramsOf({ ...competitionParams(scene), registrationId }));
+
+const seedRivalWithoutWork = async ({ tx, world }: Scene): Promise<string> => {
+  const rival = await seedUser(tx, "idle");
+  const competitionId = world.competition.id;
+  const registration = await createIndividualRegistration(rival.id, competitionId, tx as never);
+  return registration.id;
+};
+
+const answerOf = async (response: Response) => ({
+  status: response.status,
+  body: (await response.json()) as { error?: { code?: string } },
+});
 
 const EXPORTS = [
   { name: "registrants", route: registrantsExportRoute },
@@ -189,6 +200,22 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry reads of a rival
       });
     });
 
+    it("the address of work, with one answer for a rival who handed it in and one who did not", async () => {
+      await inScene(build, async (scene) => {
+        const idleRegistrationId = await seedRivalWithoutWork(scene);
+
+        const withWork = await answerOf(await readSubmissionFile(scene));
+        const withoutWork = await answerOf(await readSubmissionFile(scene, idleRegistrationId));
+        const missing = await readSubmissionFile(scene, "no-such-registration");
+
+        expect(withWork.body.error?.code).toBe("host_is_entrant");
+        expect(withoutWork.body.error?.code).toBe("host_is_entrant");
+        expect([withWork.status, withoutWork.status]).toEqual([403, 403]);
+        expect(withoutWork.body).toEqual(withWork.body);
+        expect(missing.status).toBe(404);
+      });
+    });
+
     it("the address of a rival's document, with no address made and no access recorded", async () => {
       await inScene(build, async (scene) => {
         const answer = await readDocumentFile(scene);
@@ -238,6 +265,22 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry reads of a rival
       });
     });
 
+    it.each(EXPORTS)(
+      "the export of $name in a suspended institution, ahead of the suspended refusal",
+      async ({ route }) => {
+        await inScene(build, async (scene) => {
+          await scene.tx
+            .update(institutions)
+            .set({ suspendedAt: new Date() })
+            .where(eq(institutions.id, scene.world.institutionId));
+
+          const answer = await readExport(scene, route);
+
+          await expect(refusalOf(answer)).resolves.toEqual(REFUSED);
+        });
+      },
+    );
+
     it("answers not found, ahead of the refusal, for a registration that does not exist", async () => {
       await inScene(build, async (scene) => {
         const answer = await readResult(scene, "no-such-registration");
@@ -259,6 +302,16 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry reads of a rival
         for (const { route } of EXPORTS) answers.push(await readExport(scene, route));
 
         expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 200, 200, 200, 200]);
+      });
+    });
+
+    it("not found for the address of work a rival has not handed in", async () => {
+      await inScene(build, async (scene) => {
+        const idleRegistrationId = await seedRivalWithoutWork(scene);
+
+        const answer = await readSubmissionFile(scene, idleRegistrationId);
+
+        expect(answer.status).toBe(404);
       });
     });
 

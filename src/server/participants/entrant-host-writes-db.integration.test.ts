@@ -146,6 +146,14 @@ const WRITES = [
   },
 ];
 
+const FROZEN_DOCUMENT_WRITES = WRITES.filter(({ name }) =>
+  [
+    "a verdict on a rival's document",
+    "a new deadline for a rival's document",
+    "a cancellation of a rival's document request",
+  ].includes(name),
+);
+
 const readStoredState = async ({ tx, world }: Scene) => ({
   reviews: await tx
     .select({
@@ -227,6 +235,19 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry writes about a r
         await expect(refusalOf(answer)).resolves.toEqual(REFUSED);
       });
     });
+
+    it.each(FROZEN_DOCUMENT_WRITES)(
+      "$name in a frozen lomba, ahead of the frozen refusal",
+      async ({ attempt }) => {
+        await inScene(build, async (scene) => {
+          await freezeCompetition(scene);
+
+          const answer = await attempt(scene);
+
+          await expect(refusalOf(answer)).resolves.toEqual(REFUSED);
+        });
+      },
+    );
 
     it("answers not found for a registration that does not exist in a frozen lomba", async () => {
       await inScene(build, async (scene) => {

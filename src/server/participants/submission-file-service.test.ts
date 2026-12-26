@@ -9,6 +9,11 @@ vi.mock("@/server/storage/r2.client", () => ({
   generatePresignedGetUrl: vi.fn(() => Promise.resolve("https://r2.example/get")),
 }));
 
+// The actor of these tests holds no entry. The mocked database answers no read of one.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  assertHostHoldsNoEntry: vi.fn(async () => undefined),
+}));
+
 import {
   SubmissionFileError,
   getSubmissionForInstitution,
@@ -31,6 +36,9 @@ const submissionRow = (overrides: Record<string, unknown> = {}) => ({
   teamName: null,
   ...overrides,
 });
+
+// The answer of the read that finds the registration, ahead of the read of its submission.
+const FOUND_REGISTRATION = [{ id: "reg_a" }];
 
 // select() chains resolve the next `selects` entry, whether awaited directly or via .limit().
 // insert() chains record their values() argument so a test can assert the audit row written.
@@ -117,7 +125,7 @@ describe("getSubmissionForInstitution", () => {
 
 describe("resolveSubmissionFileUrlForInstitution", () => {
   it("records who opened the submission before minting the URL", async () => {
-    const { db, insertedValues } = createDbMock([[submissionRow()]]);
+    const { db, insertedValues } = createDbMock([FOUND_REGISTRATION, [submissionRow()]]);
 
     const result = await resolveSubmissionFileUrlForInstitution(
       "inst_1",
@@ -155,7 +163,7 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
   });
 
   it("binds the declared content type only when it is one this app renders inline", async () => {
-    const { db } = createDbMock([[submissionRow()]]);
+    const { db } = createDbMock([FOUND_REGISTRATION, [submissionRow()]]);
 
     const result = await resolveSubmissionFileUrlForInstitution(
       "inst_1",
@@ -174,7 +182,10 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
   // render of a scriptable type would be stored XSS on the bucket origin. The request for `inline`
   // is downgraded rather than honoured.
   it("downgrades an inline request for a scriptable type to an opaque download", async () => {
-    const { db } = createDbMock([[submissionRow({ fileMimeType: "text/html" })]]);
+    const { db } = createDbMock([
+      FOUND_REGISTRATION,
+      [submissionRow({ fileMimeType: "text/html" })],
+    ]);
 
     const result = await resolveSubmissionFileUrlForInstitution(
       "inst_1",
@@ -192,7 +203,7 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
   });
 
   it("downgrades an inline request when no content type was recorded", async () => {
-    const { db } = createDbMock([[submissionRow({ fileMimeType: null })]]);
+    const { db } = createDbMock([FOUND_REGISTRATION, [submissionRow({ fileMimeType: null })]]);
 
     const result = await resolveSubmissionFileUrlForInstitution(
       "inst_1",
@@ -207,7 +218,7 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
   });
 
   it("prefixes the download filename with the participant so files stay distinguishable", async () => {
-    const { db } = createDbMock([[submissionRow()]]);
+    const { db } = createDbMock([FOUND_REGISTRATION, [submissionRow()]]);
 
     await resolveSubmissionFileUrlForInstitution(
       "inst_1",
@@ -224,6 +235,7 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
 
   it("names a team submission after the team", async () => {
     const { db } = createDbMock([
+      FOUND_REGISTRATION,
       [submissionRow({ teamName: "Tim Garuda", participantDisplayName: null })],
     ]);
 
@@ -242,7 +254,7 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
 
   it("degrades to 503 rather than 500 when R2 is unconfigured", async () => {
     vi.mocked(isR2Available).mockReturnValue(false);
-    const { db } = createDbMock([[submissionRow()]]);
+    const { db } = createDbMock([FOUND_REGISTRATION, [submissionRow()]]);
 
     const error = await resolveSubmissionFileUrlForInstitution(
       "inst_1",
