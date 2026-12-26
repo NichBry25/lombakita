@@ -107,10 +107,11 @@ describe("the refusals", () => {
 });
 
 describe("the minimum and the undo window", () => {
-  it("falls below the minimum only when the team has one", () => {
-    expect(removalLeavesTeamBelowMinimum(3, 3)).toBe(true);
-    expect(removalLeavesTeamBelowMinimum(4, 3)).toBe(false);
+  it("falls below the minimum with fewer members left than it, or with none left", () => {
+    expect(removalLeavesTeamBelowMinimum(2, 3)).toBe(true);
+    expect(removalLeavesTeamBelowMinimum(3, 3)).toBe(false);
     expect(removalLeavesTeamBelowMinimum(1, null)).toBe(false);
+    expect(removalLeavesTeamBelowMinimum(0, null)).toBe(true);
   });
 
   it("closes the undo 24 hours after the removal", () => {

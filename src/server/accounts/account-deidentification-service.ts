@@ -18,6 +18,8 @@ import { logger } from "@/lib/logger";
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { DEIDENTIFIED_REPOST_TAKEDOWN_REASON } from "@/lib/reposts/repost-takedown-reasons";
 import { getDb, type Database } from "@/server/db/client";
+import { pgErrorCode } from "@/server/db/pg-error-code";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import {
   accounts,
   candidateProfiles,
@@ -195,10 +197,14 @@ export const ACCOUNT_DEIDENTIFIED_EVENT = "account_deidentified";
 
 // The one sentence the action says when it cannot get a consistent view: a rollback it did not cause
 // (a deadlock or a serialization failure, both of which Postgres raises as a transient abort) and a
-// membership set that grew under it are the same answer to the operator — nothing was changed, and
-// running it again is the next step.
+// membership set that grew under it are the same answer to the operator — no row was changed, and
+// running it again is the next step. A transient abort of the committing writes says
+// DEIDENTIFY_COMMIT_FAILED_MESSAGE instead, because the files are deleted by then.
 export const DEIDENTIFY_RETRY_MESSAGE =
   "Sedang ada perubahan lain pada akun atau institusi ini. Coba lagi.";
+
+const DEIDENTIFY_COMMIT_FAILED_MESSAGE =
+  "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.";
 
 export type DeidentifyAccountInput = {
   confirmUsername: string;
@@ -2101,23 +2107,9 @@ const performWrites = async (
 };
 
 const constraintNameOf = (error: unknown): string | null => {
-  if (typeof error !== "object" || error === null) {
-    return null;
-  }
+  const driverError = findPostgresDriverError(error);
 
-  const constraint = (error as { constraint?: unknown }).constraint;
-
-  return typeof constraint === "string" ? constraint : null;
-};
-
-const sqlStateOf = (error: unknown): string | null => {
-  if (typeof error !== "object" || error === null) {
-    return null;
-  }
-
-  const code = (error as { code?: unknown }).code;
-
-  return typeof code === "string" ? code : null;
+  return driverError?.constraint_name ?? driverError?.constraint ?? null;
 };
 
 // Postgres aborts a transaction that loses a lock conflict, and both classes of abort are transient:
@@ -2127,9 +2119,9 @@ const sqlStateOf = (error: unknown): string | null => {
 const TRANSIENT_TRANSACTION_SQLSTATES: readonly string[] = ["40P01", "40001"];
 
 const isTransientTransactionAbort = (error: unknown): boolean => {
-  const state = sqlStateOf(error);
+  const state = pgErrorCode(error);
 
-  return state !== null && TRANSIENT_TRANSACTION_SQLSTATES.includes(state);
+  return state !== undefined && TRANSIENT_TRANSACTION_SQLSTATES.includes(state);
 };
 
 /**
@@ -2196,7 +2188,7 @@ export const deidentifyAccount = async (
     }
 
     logger.error("deidentify_rehearsal_failed", {
-      code: sqlStateOf(error),
+      code: pgErrorCode(error),
       constraint: constraintNameOf(error),
     });
 
@@ -2266,19 +2258,19 @@ export const deidentifyAccount = async (
       throw error;
     }
 
-    if (isTransientTransactionAbort(error)) {
-      throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
-    }
-
     logger.error("deidentify_commit_failed", {
       accountId,
-      code: sqlStateOf(error),
+      code: pgErrorCode(error),
     });
+
+    if (isTransientTransactionAbort(error)) {
+      throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_COMMIT_FAILED_MESSAGE);
+    }
 
     throw new DeidentificationError(
       "deidentify_commit_failed",
       500,
-      "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.",
+      DEIDENTIFY_COMMIT_FAILED_MESSAGE,
     );
   }
 

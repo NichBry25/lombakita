@@ -150,11 +150,11 @@ export const validateRemovalInput = (input: RemovalRequestInput): RemovalRequest
   return { ...input, reason };
 };
 
-// A team with no minimum never falls below it.
+// A team with no minimum still needs one member.
 export const removalLeavesTeamBelowMinimum = (
-  activeMemberCount: number,
+  remainingMemberCount: number,
   minTeamSize: number | null,
-): boolean => minTeamSize !== null && activeMemberCount - 1 < minTeamSize;
+): boolean => remainingMemberCount < Math.max(minTeamSize ?? 0, 1);
 
 export const isWithinRemovalUndoWindow = (removedAt: Date, now: Date): boolean =>
   now.getTime() - removedAt.getTime() <= REMOVAL_UNDO_WINDOW_MS;

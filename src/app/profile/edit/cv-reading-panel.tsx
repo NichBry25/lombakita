@@ -84,11 +84,22 @@ type Props = {
   onImported: (importedBio: string | undefined) => void;
   // Called when the reading is over: nothing found, a read failure, dismissed, or saved.
   onFinished: () => void;
+  // Asked at Simpan: true while the page holds input that the import would throw away.
+  hasOpenInput: () => boolean;
+  onImportStarted: () => void;
+  onImportFailed: () => void;
 };
 
 // Reads the resume just uploaded and, when the server finds profile sections in it, shows them
 // for the candidate to keep or leave out. Nothing is saved until Simpan is pressed.
-export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props) {
+export function CvReadingPanel({
+  expectedUserId,
+  onImported,
+  onFinished,
+  hasOpenInput,
+  onImportStarted,
+  onImportFailed,
+}: Props) {
   const router = useRouter();
   const { addToast } = useToast();
   const language = useLanguage();
@@ -144,6 +155,11 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
   const listsCertifications = views.some((view) => view.key === "certifications");
 
   const save = async () => {
+    if (hasOpenInput()) {
+      addToast({ type: "error", message: words.formStillOpen });
+      return;
+    }
+    onImportStarted();
     setSaving(true);
     const sections = pickCheckedSections(proposal, views, checked);
     const result = await ownerFetch(
@@ -159,6 +175,7 @@ export function CvReadingPanel({ expectedUserId, onImported, onFinished }: Props
     );
     setSaving(false);
     if (!result.ok) {
+      onImportFailed();
       addToast({ type: "error", message: result.message });
       return;
     }

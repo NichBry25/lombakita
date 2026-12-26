@@ -4,10 +4,12 @@ import {
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
+import { readRegistrationRequestBody } from "@/server/registrations/registration-core";
 import {
   RegistrationPaymentError,
   toRegistrationPaymentErrorResponse,
 } from "@/server/registrations/registration-payment-core";
+import { assertRegistrationRequestAllowed } from "@/server/registrations/registration-rate-limit";
 import { TeamError, toTeamErrorResponse } from "@/server/teams/team-core";
 import {
   cancelTeamRegistration,
@@ -16,15 +18,34 @@ import {
 
 type RouteContext = { params: Promise<{ competitionId: string; teamId: string }> };
 
+type TeamRegistration = Awaited<ReturnType<typeof submitTeamRegistration>>;
+
+// The captain is told how many registrations the request touched, and no account id.
+const toRegistrationAnswer = ({ teamId, status, registrations }: TeamRegistration) => ({
+  teamId,
+  status,
+  registrationCount: registrations.length,
+});
+
 // POST submits the team for the competition. Captain-only; gates enforced by the
 // service. Auth + role=candidate runs before any DB read; non-candidates receive 403.
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
+    const limited = await assertRegistrationRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { competitionId, teamId } = await context.params;
-    const result = await submitTeamRegistration(session.user.id, competitionId, teamId);
-    return NextResponse.json({ registration: result }, { status: 201 });
+    const { expectedFeeAmount } = await readRegistrationRequestBody(request);
+    const result = await submitTeamRegistration(
+      session.user.id,
+      competitionId,
+      teamId,
+      undefined,
+      undefined,
+      expectedFeeAmount,
+    );
+    return NextResponse.json({ registration: toRegistrationAnswer(result) }, { status: 201 });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);
     if (error instanceof RegistrationPaymentError) return toRegistrationPaymentErrorResponse(error);
@@ -66,7 +87,7 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
       teamId,
       cancellationReason,
     );
-    return NextResponse.json({ registration: result });
+    return NextResponse.json({ registration: toRegistrationAnswer(result) });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);
     return toAccessDeniedResponse(error);

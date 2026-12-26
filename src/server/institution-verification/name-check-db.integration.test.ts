@@ -137,7 +137,7 @@ import {
   acceptInstitutionInvitationForUser,
   createInstitutionInvitation,
 } from "@/server/institution-invitations/invitation-service";
-import { removeMember } from "@/server/institution-members/member-service";
+import { changeMemberRole, removeMember } from "@/server/institution-members/member-service";
 import {
   confirmOrganizationEmailCode,
   issueOrganizationEmailCode,
@@ -1272,6 +1272,14 @@ describe.skipIf(skipWithoutDatabase)("the staff name decision (real database)", 
             eq(schema.institutionMemberships.userId, revokedOwner),
           ),
         );
+      // Only the owner themselves leaves the owner role.
+      await changeMemberRole(
+        revokedOwner,
+        owner.slug,
+        revokedMembership!.id,
+        "institution_staff",
+        tx,
+      );
       await removeMember(owner.ownerId, owner.slug, revokedMembership!.id, tx);
       const workspace = await readWorkspace(tx, owner.institutionId);
 

@@ -12,7 +12,10 @@ import {
 } from "@/server/registrations/registration-core";
 import { LEGAL_DOCUMENT } from "@/config/company";
 import { logger } from "@/lib/logger";
-import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  REGISTRATION_FEE_CHANGED_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
@@ -36,10 +39,12 @@ import {
 } from "@/server/finance/paid-registration";
 import {
   createRegistrationPayment,
+  isShownFeeOutdated,
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
 import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { REMOVED_BY_HOST_REGISTRATION_MESSAGE } from "@/server/participants/participant-removal-core";
 import {
   askRequiredDocumentsForRegistrations,
@@ -326,6 +331,16 @@ const assertParticipantCancellationWindowOpen = (
   }
 };
 
+// The partial unique index that holds one live registration of a person in a cabang.
+const ONE_LIVE_REGISTRATION_INDEX = "competition_registrations_student_category_active_unique_idx";
+
+const isSecondLiveRegistrationViolation = (error: unknown): boolean => {
+  const driverError = findPostgresDriverError(error);
+  if (driverError?.code !== "23505") return false;
+  const constraint = driverError.constraint_name ?? driverError.constraint;
+  return constraint === ONE_LIVE_REGISTRATION_INDEX;
+};
+
 // Create an individual registration for the calling candidate.
 // Enforcement order matches the contract:
 //   (a) competition exists (and is not soft-deleted)
@@ -344,6 +359,7 @@ export const createIndividualRegistration = async (
   db: Database = getDb(),
   now?: Date,
   requestedCategoryId?: unknown,
+  expectedFeeAmount?: unknown,
 ): Promise<RegistrationRecord> => {
   const requestAt = now ?? new Date();
 
@@ -452,6 +468,10 @@ export const createIndividualRegistration = async (
       // rule) rolls the registration back with it.
       const pricing = await loadRegistrationPricing(competitionId, categoryId, mutationAt, tx);
 
+      if (isShownFeeOutdated(expectedFeeAmount, pricing)) {
+        throw new RegistrationError("registration_fee_changed", REGISTRATION_FEE_CHANGED_MESSAGE);
+      }
+
       if (pricing) {
         await createRegistrationPayment(pricing, row.id, studentId, mutationAt, tx);
       }
@@ -498,15 +518,8 @@ export const createIndividualRegistration = async (
     if (error instanceof RegistrationError || error instanceof RegistrationPaymentError) {
       throw error;
     }
-    // Postgres unique-violation on the partial unique index when a concurrent request lands
-    // between the existence-check and the INSERT. Translate to the same error code as the
-    // application-layer guard above.
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: string }).code === "23505"
-    ) {
+    // A concurrent registration can land between the existence check and the insert.
+    if (isSecondLiveRegistrationViolation(error)) {
       throw new RegistrationError(
         "registration_already_exists",
         "Student is already registered for this competition",

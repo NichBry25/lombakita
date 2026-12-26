@@ -65,3 +65,23 @@ describe("the Indonesian side", () => {
     expect(actualText).toBe(expectedText);
   });
 });
+
+describe("the refusals that both registration cards show", () => {
+  it.each([
+    [
+      "a changed fee",
+      "registration_fee_changed",
+      "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+      "The registration fee has changed. Reload the page to see the current fee.",
+    ],
+    [
+      "too many requests",
+      "rate_limited",
+      "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+      "Too many requests. Try again in a few minutes.",
+    ],
+  ] as const)("words %s", (_case, code, indonesian, english) => {
+    expect(COMPETITION_REFUSAL_WORDS.id[code]).toBe(indonesian);
+    expect(COMPETITION_REFUSAL_WORDS.en[code]).toBe(english);
+  });
+});

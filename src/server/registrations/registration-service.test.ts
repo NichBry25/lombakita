@@ -423,14 +423,33 @@ describe("createIndividualRegistration enforcement chain", () => {
     });
   });
 
-  it("translates Postgres unique-violation 23505 to registration_already_exists", async () => {
+  // The driver's error sits on the cause of the error the query builder throws.
+  const uniqueViolationOf = (constraint_name: string) =>
+    new Error("Failed query", {
+      cause: Object.assign(new Error("dup"), { code: "23505", constraint_name }),
+    });
+
+  it("translates a violation of the live-registration index to registration_already_exists", async () => {
     const { db } = makeQueuedDb([[baseCompetition()], [], [baseCompetition()]], {
-      insertError: Object.assign(new Error("dup"), { code: "23505" }),
+      insertError: uniqueViolationOf(
+        "competition_registrations_student_category_active_unique_idx",
+      ),
     });
 
     await expect(
       createIndividualRegistration("stud_1", "comp_1", db as never, NOW),
     ).rejects.toMatchObject({ code: "registration_already_exists" });
+  });
+
+  it("passes on a violation of any other unique index", async () => {
+    const insertError = uniqueViolationOf("finance_payments_pkey");
+    const { db } = makeQueuedDb([[baseCompetition()], [], [baseCompetition()]], {
+      insertError,
+    });
+
+    await expect(createIndividualRegistration("stud_1", "comp_1", db as never, NOW)).rejects.toBe(
+      insertError,
+    );
   });
 });
 

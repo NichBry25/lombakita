@@ -613,7 +613,14 @@ describe.skipIf(skipWithoutDatabase)("changeMemberRole and a live place (real da
       await promote(tx, world, dual.membershipId, "institution_owner");
       expect(await roleOf(tx, dual.membershipId)).toBe("institution_owner");
 
-      await promote(tx, world, dual.membershipId, "institution_staff");
+      // An owner is moved by that owner alone.
+      await changeMemberRole(
+        dual.userId,
+        world.slug,
+        dual.membershipId,
+        "institution_staff",
+        tx as never,
+      );
       expect(await roleOf(tx, dual.membershipId)).toBe("institution_staff");
 
       await promote(tx, world, dual.membershipId, "institution_member");

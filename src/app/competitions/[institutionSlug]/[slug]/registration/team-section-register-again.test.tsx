@@ -13,8 +13,7 @@ const CLOSED_SENTENCE =
   "Pendaftaran ulang tim tidak tersedia karena bukti transfer sudah dikirim untuk pendaftaran tim ini.";
 const PENDING_INVITATION = {
   id: "inv-1",
-  tokenHash: "token-1",
-  invitedEmail: "undangan@example.test",
+  invitee: "undangan@example.test",
   expiresAt: "2026-09-08T00:00:00.000Z",
 };
 
@@ -22,12 +21,7 @@ const teamSection = (
   viewerId: string,
   registerAgainClosedByPaymentProof: boolean,
   minTeamSize = 2,
-  pendingInvitations: {
-    id: string;
-    tokenHash: string;
-    invitedEmail: string;
-    expiresAt: string;
-  }[] = [],
+  pendingInvitations: { id: string; invitee: string; expiresAt: string }[] = [],
 ) => (
   <UIPrimitivesProvider>
     <CompetitionTeamSection
@@ -37,21 +31,26 @@ const teamSection = (
       maxTeamSize={4}
       registrationOpen
       expectedUserId={viewerId}
-      initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status: "forming" }}
+      initialTeam={{
+        id: "team-1",
+        name: "Tim Uji",
+        viewerIsCaptain: viewerId === CAPTAIN,
+        status: "forming",
+      }}
       initialMembers={[
         {
           membershipId: "m-1",
-          userId: CAPTAIN,
           role: "captain",
-          displayName: "Kapten",
-          email: "kapten@example.test",
+          name: "Kapten",
+          isViewer: viewerId === CAPTAIN,
+          accountDeleted: false,
         },
         {
           membershipId: "m-2",
-          userId: "user-member",
           role: "member",
-          displayName: "Anggota",
-          email: "anggota@example.test",
+          name: "Anggota",
+          isViewer: viewerId === "user-member",
+          accountDeleted: false,
         },
       ]}
       initialPendingInvitations={pendingInvitations}

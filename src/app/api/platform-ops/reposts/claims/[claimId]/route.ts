@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
 import { assertClaimIdShaped } from "@/server/reposts/repost-claim-service";
 import { decideClaimAsStaff } from "@/server/reposts/repost-claim-staff-service";
 import { readRepostRequestBody, toRepostRouteErrorResponse } from "@/server/reposts/repost-route";
+import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 type RouteParams = { params: Promise<{ claimId: string }> };
 
@@ -15,8 +16,11 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     const { claimId } = await params;
     assertClaimIdShaped(claimId);
     const body = await readRepostRequestBody(request);
-    const decided = await decideClaimAsStaff(session.user.id, claimId, body);
-    return NextResponse.json({ claim: decided }, { status: 200 });
+    const { claim, searchSync } = await decideClaimAsStaff(session.user.id, claimId, body);
+    if (searchSync !== null) {
+      after(() => requestSearchSync(searchSync.competitionId, searchSync.action));
+    }
+    return NextResponse.json({ claim }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);
   }

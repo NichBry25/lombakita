@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   competition: vi.fn(),
   findOpenRemovalReason: vi.fn(),
   getStudentRegistration: vi.fn(async (): Promise<{ id: string; status: string } | null> => null),
-  getTeam: vi.fn(async () => null),
+  getTeam: vi.fn(async (): Promise<unknown> => null),
   chargingReady: { ready: true },
   individualSectionProps: vi.fn(),
   teamSectionProps: vi.fn(),
@@ -912,5 +912,54 @@ describe("the fee and close summary in English", () => {
 
     expect(rowValueOf(paidHtml, "Fee")).toBe(formatRupiah(150000, "IDR", "en"));
     expect(rowValueOf(unstatedHtml, "Fee")).toBe("Not stated");
+  });
+});
+
+describe("the fee the registration page gives its sections", () => {
+  it.each([
+    { title: "a paid cabang", todayPrice: 75000 },
+    { title: "a free cabang", todayPrice: 0 },
+    { title: "a cabang with no price today", todayPrice: null },
+  ])("is the one it names for $title, for a person and for a team", async ({ todayPrice }) => {
+    await renderPage(competitionWith([cabangOf({ mode: "both", todayPrice })]));
+
+    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ shownFeeAmount: todayPrice }),
+    );
+    expect(mocks.teamSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ shownFeeAmount: todayPrice }),
+    );
+  });
+
+  it("is the lomba's own price when the lomba holds no cabang", async () => {
+    await renderPage({ ...COMPETITION, feeAmount: 150000, feeCurrency: "IDR" });
+
+    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ shownFeeAmount: 150000 }),
+    );
+  });
+});
+
+describe("whether the registration page tells the team card that registration is open", () => {
+  it("tells it so while registration is open", async () => {
+    await renderPage({ ...COMPETITION, mode: "team" });
+
+    expect(mocks.teamSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ registrationWindowOpen: true }),
+    );
+  });
+
+  it("tells it otherwise once registration has closed", async () => {
+    mocks.getTeam.mockResolvedValueOnce({
+      team: { id: "team-1", name: "Tim Uji", captainId: "user-other", status: "submitted" },
+      roster: [],
+      pendingInvitations: [],
+    });
+
+    await renderPage({ ...COMPETITION, mode: "team", ctaState: "closed" });
+
+    expect(mocks.teamSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ registrationWindowOpen: false }),
+    );
   });
 });

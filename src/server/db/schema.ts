@@ -19,6 +19,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { APP_ROLES, DEFAULT_APP_ROLE } from "@/lib/access/roles";
+import { APP_LANGUAGES, DEFAULT_APP_LANGUAGE } from "@/lib/language/app-languages";
 import {
   FEE_ACCRUAL_ENTRY_TYPES,
   MANUAL_PAYMENT_PROOF_STATUSES,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/finance/payment-window";
 
 export const appRoleEnum = pgEnum("app_role", APP_ROLES);
+export const appLanguageEnum = pgEnum("app_language", APP_LANGUAGES);
 
 export const appUserStatusEnum = pgEnum("app_user_status", ["active", "suspended", "deactivated"]);
 
@@ -291,6 +293,9 @@ export const users = pgTable(
       withTimezone: true,
     }),
     hostTrustRemovedAt: timestamp("host_trust_removed_at", { mode: "date", withTimezone: true }),
+    // An account whose owner never chose holds the default, so the value does not say whether it
+    // was chosen.
+    language: appLanguageEnum("language").notNull().default(DEFAULT_APP_LANGUAGE),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },

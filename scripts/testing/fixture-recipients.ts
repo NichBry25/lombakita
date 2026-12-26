@@ -451,6 +451,11 @@ export const ACCEPTED_ROUTABLE_TEST_ADDRESSES: readonly AcceptedRoutableTestFile
     reason: "domain_under_test",
   },
   {
+    file: "src/server/host-trust/removed-host-identity-db.integration.test.ts",
+    addresses: ["sari@duck.com", "sari@gmail.com", "tono@zohomail.eu"],
+    reason: "domain_under_test",
+  },
+  {
     file: "src/server/institution-invitations/invitation-service.test.ts",
     addresses: ["nobody@e.com", "x@e.com"],
     reason: "mocked_delivery",
@@ -554,7 +559,7 @@ export const scanGovernedTestFiles = (): FixtureRecipient[] =>
  * assertion true by construction and measure nothing, which is the defect this whole gate exists
  * to avoid shipping.
  */
-export const PINNED_ADDRESS_CEILING = 86;
+export const PINNED_ADDRESS_CEILING = 89;
 
 /** What the register actually holds right now. Compared against the literal above. */
 export const pinnedAddressTotal = (): number =>

@@ -7,6 +7,8 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { InstitutionTeamShell } from "./institution-team-shell";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 const MEMBERS_URL = "/api/v1/institutions/academy/members";
 const INVITATIONS_URL = "/api/v1/institutions/academy/invitations";
 
@@ -285,6 +287,42 @@ describe("the members in English", () => {
   });
 });
 
+describe("an owner stepping down in both languages", () => {
+  it.each([
+    {
+      language: "id",
+      changeOwnRole: "Ubah peran Rina Owner",
+      entry: "Mundur sebagai pemilik",
+      title: "Mundur sebagai pemilik?",
+      body: "Anda menjadi staf institusi ini. Pemilik lain dapat mengubah peran Anda atau mengeluarkan Anda setelah itu.",
+      keepButton: "Batal",
+      stepDownButton: "Mundur sebagai pemilik",
+    },
+    {
+      language: "en",
+      changeOwnRole: "Change role of Rina Owner",
+      entry: "Step down as owner",
+      title: "Step down as owner?",
+      body: "You become a staff member of this institution. Another owner can change your role or remove you after that.",
+      keepButton: "Go back",
+      stepDownButton: "Step down as owner",
+    },
+  ] as const)("in $language: reads the entry of the own row and its pop-up", async (texts) => {
+    await renderTeam(texts.language);
+
+    fireEvent.click(screen.getByRole("button", { name: texts.changeOwnRole }));
+    const entries = await screen.findAllByRole("menuitem");
+    expect(textsOf(entries)).toEqual([texts.entry]);
+    fireEvent.click(entries[0]!);
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByRole("heading").textContent).toBe(texts.title);
+    expect(within(dialog).getByText(texts.body)).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: texts.keepButton })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: texts.stepDownButton })).toBeTruthy();
+  });
+});
+
 const CONTROLS = {
   role: changeRole,
   remove: removeMember,
@@ -337,10 +375,10 @@ describe("every refusal in both languages", () => {
       "This account must complete organizer verification before it can become an owner or a staff member.",
     ],
     [
-      "role",
-      "last_owner_demotion_forbidden",
-      "Institusi harus memiliki paling sedikit satu pemilik.",
-      "The institution must have at least one owner.",
+      "remove",
+      "member_owner_protected",
+      "Pemilik tidak dapat mengubah peran atau mengeluarkan pemilik lain. Pemilik tersebut dapat mundur sendiri.",
+      "An owner cannot change the role of another owner or remove them. That owner can step down on their own.",
     ],
     [
       "role",
@@ -355,10 +393,10 @@ describe("every refusal in both languages", () => {
       "Something else is being changed in the competitions of this institution. Try again.",
     ],
     [
-      "remove",
-      "member_last_admin",
-      "Pemilik terakhir tidak dapat dihapus. Institusi harus memiliki paling sedikit satu pemilik.",
-      "The last owner cannot be removed. The institution must have at least one owner.",
+      "role",
+      "member_last_acting_owner",
+      "Tunjuk pemilik lain terlebih dahulu. Jika tidak bisa, hubungi tim Lombakita.",
+      "Make someone else an owner first. If that is not possible, contact Lombakita staff.",
     ],
     [
       "invite",

@@ -871,28 +871,59 @@ describe.skipIf(skipWithoutDatabase)("inviting and cancelling on a registered fr
     });
   });
 
-  it("takes no cancellation on a registered paid team, as today", async () => {
+  const seedPaidTeamWithOpenInvite = async (tx: Tx) => {
+    const { competitionId, registrationEndAt } = await seedCompetition(tx, {
+      minTeamSize: 2,
+      maxTeamSize: 3,
+      paid: true,
+    });
+    const rina = await seedCandidate(tx, "rina");
+    const budi = await seedCandidate(tx, "budi");
+    const sari = await seedCandidate(tx, "sari");
+    const teamId = await seedTeam(tx, {
+      competitionId,
+      captainId: rina.id,
+      memberIds: [budi.id],
+      status: "submitted",
+    });
+    const sariInvite = await openInviteToUser(tx, teamId, rina.id, sari, registrationEndAt);
+    return { competitionId, teamId, rina, sari, sariInvite };
+  };
+
+  it("lets the captain cancel an open invite on a registered paid team", async () => {
     await inRollback(async (tx) => {
-      const { competitionId, registrationEndAt } = await seedCompetition(tx, {
-        minTeamSize: 2,
-        maxTeamSize: 3,
-        paid: true,
-      });
-      const rina = await seedCandidate(tx, "rina");
-      const budi = await seedCandidate(tx, "budi");
-      const sari = await seedCandidate(tx, "sari");
-      const teamId = await seedTeam(tx, {
-        competitionId,
-        captainId: rina.id,
-        memberIds: [budi.id],
-        status: "submitted",
-      });
-      const sariInvite = await openInviteToUser(tx, teamId, rina.id, sari, registrationEndAt);
+      const { teamId, rina, sariInvite } = await seedPaidTeamWithOpenInvite(tx);
 
       const answer = await cancelInviteViaRoute(tx, rina.id, teamId, sariInvite.tokenHash);
 
+      expect(answer.status).toBe(200);
+      expect((await invitationOf(tx, sariInvite.id)).status).toBe("cancelled");
+      expect(await teamStatusOf(tx, teamId)).toBe("submitted");
+    });
+  });
+
+  it("takes no accept on a registered paid team while registration is open", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, teamId, sari, sariInvite } = await seedPaidTeamWithOpenInvite(tx);
+
+      const answer = await acceptViaRoute(tx, sari.id, sariInvite.id);
+
       expect(answer.status).toBe(409);
       expect(errorCodeOf(answer)).toBe("team_not_forming");
+      expect(await activeMemberIds(tx, teamId)).not.toContain(sari.id);
+      expect(await registrationsOf(tx, competitionId, [sari.id])).toHaveLength(0);
+    });
+  });
+
+  it("takes no cancel on a registered paid team once registration has closed", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, teamId, rina, sariInvite } = await seedPaidTeamWithOpenInvite(tx);
+      await passTheClose(tx, competitionId);
+
+      const answer = await cancelInviteViaRoute(tx, rina.id, teamId, sariInvite.tokenHash);
+
+      expect(answer.status).toBe(422);
+      expect(errorCodeOf(answer)).toBe("team_competition_registration_closed");
       expect((await invitationOf(tx, sariInvite.id)).status).toBe("pending");
     });
   });

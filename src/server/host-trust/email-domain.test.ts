@@ -77,6 +77,22 @@ const EXPECTED_FREE_PROVIDERS = [
   "email.com",
   "windowslive.com",
   "telkom.net",
+  "zohomail.eu",
+  "zohomail.in",
+  "zoho.in",
+  "ya.ru",
+  "yandex.ua",
+  "yandex.com.tr",
+  "internet.ru",
+  "tutamail.com",
+  "keemail.me",
+  "fastmail.us",
+  "duck.com",
+  "mozmail.com",
+  "posteo.de",
+  "mailbox.org",
+  "hanmail.net",
+  "sina.com",
 ];
 
 describe("email domains", () => {

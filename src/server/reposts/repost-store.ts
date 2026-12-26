@@ -58,6 +58,22 @@ export const assertRepostWorkspaceNotSuspended = async (
   throw new RepostError("repost_not_found", 404, REPOST_NOT_FOUND_MESSAGE);
 };
 
+/**
+ * The channel and claim rule for staff, whatever their membership: a repost of another channel reads
+ * as not found, and a claimed staff repost is refused. It runs before assertEditorMayEditRepost,
+ * which alone would pass an operator who posted the repost or sits in the claiming workspace.
+ */
+export const assertRepostIsUnclaimedStaffRepost = (
+  repost: Pick<RepostRow, "channel" | "claimedAt">,
+): void => {
+  if (repost.channel !== "staff_repost") {
+    throw new RepostError("repost_not_found", 404, REPOST_NOT_FOUND_MESSAGE);
+  }
+  if (repost.claimedAt !== null) {
+    throw new RepostError("repost_claimed", 409, REPOST_CLAIMED_MESSAGE);
+  }
+};
+
 export const assertEditorMayEditRepost = async (
   db: RepostDb,
   editor: RepostEditor,

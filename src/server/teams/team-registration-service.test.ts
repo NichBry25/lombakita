@@ -100,6 +100,8 @@ const buildSelect = (queue: SelectResult[]) =>
       limit,
       then: (cb: (value: unknown) => unknown) => Promise.resolve(result).then(cb),
     };
+    // The read of the members under the lock ends in a row lock clause.
+    whereChain.for = () => whereChain;
     const where = vi.fn().mockReturnValue(whereChain);
     const fromChain = { where, innerJoin: vi.fn().mockReturnThis(), limit };
     Object.assign(fromChain, { where });

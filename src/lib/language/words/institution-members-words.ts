@@ -1,6 +1,8 @@
 import {
   COMPETITIONS_CHANGING_RETRY_MESSAGE,
   MEMBER_HOLDS_PLACE_MESSAGE,
+  MEMBER_LAST_ACTING_OWNER_MESSAGE,
+  MEMBER_OWNER_PROTECTED_MESSAGE,
 } from "@/lib/errors/error-copy";
 import type { WordsByLanguage } from "../words";
 import { INBOX_WORDS } from "./inbox-words";
@@ -14,10 +16,10 @@ type MemberRefusalCode =
   | "member_not_found"
   | "member_self_action"
   | "role_escalation_forbidden"
-  | "last_owner_demotion_forbidden"
+  | "member_owner_protected"
+  | "member_last_acting_owner"
   | "member_holds_competition_place"
   | "member_role_retry"
-  | "member_last_admin"
   | "invitation_invalid_identifier"
   | "invitation_invalid_role"
   | "invitation_recipient_not_found"
@@ -52,6 +54,12 @@ type InstitutionMembersWords = {
   removeMemberName: (memberName: string) => string;
   roleUpdated: string;
   memberRemoved: string;
+  stepDown: {
+    title: string;
+    body: string;
+    keepButton: string;
+    stepDownButton: string;
+  };
   removeDialog: {
     title: string;
     body: (memberName: string) => string;
@@ -109,6 +117,12 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     removeMemberName: (memberName) => `Hapus anggota ${memberName}`,
     roleUpdated: "Peran berhasil diperbarui.",
     memberRemoved: "Anggota berhasil dihapus.",
+    stepDown: {
+      title: "Mundur sebagai pemilik?",
+      body: "Anda menjadi staf institusi ini. Pemilik lain dapat mengubah peran Anda atau mengeluarkan Anda setelah itu.",
+      keepButton: "Batal",
+      stepDownButton: "Mundur sebagai pemilik",
+    },
     removeDialog: {
       title: "Hapus anggota ini?",
       body: (memberName) =>
@@ -145,11 +159,10 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
       member_self_action: "Anda tidak dapat mengubah peran atau menghapus akun Anda sendiri.",
       role_escalation_forbidden:
         "Akun ini harus menyelesaikan verifikasi penyelenggara sebelum dapat menjadi pemilik atau staf.",
-      last_owner_demotion_forbidden: "Institusi harus memiliki paling sedikit satu pemilik.",
+      member_owner_protected: MEMBER_OWNER_PROTECTED_MESSAGE,
+      member_last_acting_owner: MEMBER_LAST_ACTING_OWNER_MESSAGE,
       member_holds_competition_place: MEMBER_HOLDS_PLACE_MESSAGE,
       member_role_retry: COMPETITIONS_CHANGING_RETRY_MESSAGE,
-      member_last_admin:
-        "Pemilik terakhir tidak dapat dihapus. Institusi harus memiliki paling sedikit satu pemilik.",
       invitation_invalid_identifier: "Masukkan username atau alamat email yang valid.",
       invitation_invalid_role: "Peran undangan tidak valid. Muat ulang halaman lalu coba lagi.",
       invitation_recipient_not_found: "Tidak ada akun dengan username ini.",
@@ -194,6 +207,12 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     removeMemberName: (memberName) => `Remove member ${memberName}`,
     roleUpdated: "Role updated.",
     memberRemoved: "Member removed.",
+    stepDown: {
+      title: "Step down as owner?",
+      body: "You become a staff member of this institution. Another owner can change your role or remove you after that.",
+      keepButton: "Go back",
+      stepDownButton: "Step down as owner",
+    },
     removeDialog: {
       title: "Remove this member?",
       body: (memberName) =>
@@ -230,12 +249,13 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
       member_self_action: "You cannot change your own role or remove your own account.",
       role_escalation_forbidden:
         "This account must complete organizer verification before it can become an owner or a staff member.",
-      last_owner_demotion_forbidden: "The institution must have at least one owner.",
+      member_owner_protected:
+        "An owner cannot change the role of another owner or remove them. That owner can step down on their own.",
+      member_last_acting_owner:
+        "Make someone else an owner first. If that is not possible, contact Lombakita staff.",
       member_holds_competition_place:
         "This member is still registered for a competition of this institution that has not finished, so this member cannot be made an owner or a staff member yet.",
       member_role_retry: INBOX_WORDS.en.refusals.invitation_accept_retry,
-      member_last_admin:
-        "The last owner cannot be removed. The institution must have at least one owner.",
       invitation_invalid_identifier: "Enter a valid username or email address.",
       invitation_invalid_role: "The invitation role is not valid. Reload the page, then try again.",
       invitation_recipient_not_found: "There is no account with this username.",

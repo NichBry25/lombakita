@@ -10,6 +10,8 @@ import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type PaymentOutcomePayload } from "@/server/async/contracts";
 import { resolvePaymentGroupMemberUserIds } from "@/server/finance/paid-registration";
 import { resolveMemberUserIdsCancelledByExpiry } from "@/server/finance/payment-expiry-service";
+import { mayExpiredTeamRegisterAgain } from "@/server/finance/expired-team-reopen-service";
+import { TEAM_MAY_REGISTER_AGAIN_MESSAGE } from "@/lib/finance/registration-cancellation";
 import { sendPaymentOutcomeEmail } from "@/server/notifications/notification-email";
 import { groupLinksInboxText, type GroupLink } from "@/lib/competitions/group-links";
 import { getGroupLinksForUserInCabang } from "@/server/registrations/group-link-service";
@@ -164,6 +166,10 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
   );
 
   const linksByRecipient = await readGroupLinksByRecipient(job.data, recipientIds, db);
+  const teamMayRegisterAgain =
+    outcome === "expired" &&
+    (await mayExpiredTeamRegisterAgain(job.data.registrationId, new Date(), db));
+  const inboxBody = teamMayRegisterAgain ? `${body} ${TEAM_MAY_REGISTER_AGAIN_MESSAGE}` : body;
 
   for (const recipient of recipients) {
     const groupLinks = linksByRecipient.get(recipient.id);
@@ -175,8 +181,8 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         title,
         body:
           groupLinks === undefined
-            ? body
-            : `${body} Gabung grup peserta: ${groupLinksInboxText(groupLinks)}`,
+            ? inboxBody
+            : `${inboxBody} Gabung grup peserta: ${groupLinksInboxText(groupLinks)}`,
         registrationLink: {
           kind: "same_cabang_as_registration",
           registrationId: job.data.registrationId,
@@ -197,6 +203,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         resubmissionAllowed: job.data.resubmissionAllowed,
         amount,
         groupLinks: linksByRecipient.get(recipient.id) ?? [],
+        teamMayRegisterAgain,
       });
     } catch (error) {
       logger.error("notification.failed", {

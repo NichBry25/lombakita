@@ -471,6 +471,36 @@ describe.skipIf(skipWithoutDatabase)("the trust removal record against a real da
     });
   });
 
+  // The address is changed after the code was confirmed, as for a provider listed as free later.
+  const moveOrganizationEmailTo = async (
+    tx: Database,
+    userId: string,
+    address: string,
+  ): Promise<void> => {
+    await tx
+      .update(schema.hostOrganizationEmails)
+      .set({ email: address, domain: address.split("@")[1]! })
+      .where(eq(schema.hostOrganizationEmails.userId, userId));
+  };
+
+  it("passes over a free domain of the Email organisasi and reads the sign-in domain", async () => {
+    await inRollback(async (tx) => {
+      await clearRecordsInsideRollback(tx);
+      const tono = await signUpHost(tx, "tono@mail.other.example", "0824-0000-1111");
+      await trustByOrganizationEmail(tx, tono, "tono@acme.example");
+      await moveOrganizationEmailTo(tx, tono, "tono@zohomail.eu");
+      const sari = await signUpHost(tx, "sari@gmail.com", "0825-0000-1111");
+      await trustByOrganizationEmail(tx, sari, "sari@acme.example");
+      await moveOrganizationEmailTo(tx, sari, "sari@duck.com");
+
+      const tonoIdentifiers = await readHostIdentifiers(tx, tono);
+      const sariIdentifiers = await readHostIdentifiers(tx, sari);
+
+      expect(tonoIdentifiers.organizationDomain).toBe("other.example");
+      expect(sariIdentifiers.organizationDomain).toBeNull();
+    });
+  });
+
   it("never matches an account against its own record", async () => {
     await inRollback(async (tx) => {
       await clearRecordsInsideRollback(tx);

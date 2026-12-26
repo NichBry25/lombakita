@@ -12,6 +12,10 @@ import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competiti
  */
 export const PAYMENT_EXPIRY_CANCELLATION_REASON = "payment_deadline_expired";
 
+/** What the expiry notice to a team adds while the team can still register. */
+export const TEAM_MAY_REGISTER_AGAIN_MESSAGE =
+  "Tim dapat mendaftar lagi selama pendaftaran masih dibuka.";
+
 /** The cancellation reason written on a row the host removed. The host's own words are in the log. */
 export const REMOVED_BY_HOST_CANCELLATION_REASON = "removed_by_host";
 

@@ -267,6 +267,24 @@ describe("the participant list on an English page", () => {
     expect(screen.getByText("Invited by email, no account yet")).toBeTruthy();
   });
 
+  it("says that the account of a captain is deleted", async () => {
+    const deletedCaptain = { ...TEAM.members[0], accountDeleted: true };
+    mockListCompetitionParticipants.mockResolvedValue(
+      listOf([
+        participantOf({
+          registrationType: "team",
+          candidate: null,
+          team: { ...TEAM, members: [deletedCaptain] },
+        }),
+      ]),
+    );
+
+    await showPage();
+    fireEvent.click(screen.getByRole("button", { name: /Members of Alpha/ }));
+
+    expect(screen.getByText("This account has been deleted. (Captain)")).toBeTruthy();
+  });
+
   it("names the page controls of a long list", async () => {
     mockListCompetitionParticipants.mockResolvedValue({
       ...listOf([participantOf({})]),

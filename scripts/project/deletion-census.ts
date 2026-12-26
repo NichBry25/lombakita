@@ -1842,6 +1842,9 @@ export type ExternalStore = {
   reason: string;
 };
 
+/** Every JavaScript and TypeScript file name, which is what each scan of the source tree reads. */
+export const SOURCE_FILE_NAME = /\.(?:js|jsx|cjs|mjs|ts|tsx|mts|cts)$/;
+
 /**
  * The R2 prefixes, derived from the call sites that mint a presigned PUT.
  *
@@ -1862,7 +1865,7 @@ export const r2UploadModules = (root = process.cwd()): string[] => {
         walk(path);
         continue;
       }
-      if (!/\.tsx?$/.test(entry) || entry.includes(".test.")) continue;
+      if (!SOURCE_FILE_NAME.test(entry) || entry.includes(".test.")) continue;
       if (readFileSync(path, "utf8").includes("generatePresignedPutUrl(")) {
         found.push(path.replace(`${root}/`, ""));
       }
@@ -2130,7 +2133,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       " · rl:org-email-domain-try: · rl:password-reset-ip: · rl:password-reset-addr: · " +
       "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
       "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
-      "rl:public-competition-read:",
+      "rl:public-competition-read: · rl:registration: · rl:team-invitation:",
     scope: "user",
     reached: false,
     reason:
@@ -2139,8 +2142,10 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "or by IP:email (rl:login-fail:), or by an " +
       "email address (rl:verify-email-addr:, rl:password-reset-addr:), or by user id (rl:mfa:, " +
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
-      "rl:repost-reading-day:), or by a code's row id (rl:register-code:), or by competition id and " +
-      "IP (rl:repost-takedown-competition:), or by an email domain (rl:org-email-domain-try:). " +
+      "rl:repost-reading-day:, rl:registration:, rl:team-invitation:), or by a code's row id " +
+      "(rl:register-code:), or " +
+      "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
+      "(rl:org-email-domain-try:). " +
       "rl:repost-reading-platform-day is one counter for every account. The longest expiry is 24 " +
       "hours. It is set by a second command after the first count. Where that command is lost, the " +
       "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +

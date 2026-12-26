@@ -600,8 +600,8 @@ describe("de-identifying an account", () => {
 // `message` is the server's own prose packed into the error envelope. It is deliberately NOT equal to
 // the expected toast on the codes that have fixed copy: a row that sent the sentence it then
 // asserts would pass against a console that echoed whatever arrived, which is the behaviour the map
-// exists to replace. The five codes that count or name something are the exception and are marked
-// as such: their copy carries slugs only the server knows, so its message IS the toast.
+// exists to replace. The codes whose sentence only the server knows are the exception and are
+// marked as such: their message IS the toast.
 const DEIDENTIFY_REFUSALS: {
   code: string;
   status: number;
@@ -684,8 +684,10 @@ const DEIDENTIFY_REFUSALS: {
   {
     code: "deidentify_retry",
     status: 503,
-    message: "40P01 deadlock detected",
-    toast: "Sedang ada perubahan lain pada akun atau institusi ini. Coba lagi.",
+    message:
+      "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.",
+    toast: "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.",
+    fromServerMessage: true,
   },
   {
     code: "deidentify_last_owner",

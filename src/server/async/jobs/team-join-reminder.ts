@@ -11,6 +11,7 @@ import { ASYNC_JOB_NAMES, type TeamJoinReminderPayload } from "@/server/async/co
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { getTeamForViewer } from "@/server/teams/team-service";
+import { inviteeShownToCaptain } from "@/server/teams/team-view";
 import { isPublishedAndNotCancelledOrDeleted } from "@/server/teams/registered-team";
 import {
   teamCabang,
@@ -133,10 +134,10 @@ export const processTeamJoinReminderJob = async (job: TeamJoinReminderJob): Prom
   const openInvitations = snapshot.pendingInvitations.filter(
     (invitation) => invitation.expiresAt.getTime() > deliveredAt.getTime(),
   );
-  const pendingInviteeEmails = openInvitations.map((invitation) => invitation.invitedEmail);
+  const pendingInvitees = openInvitations.map(inviteeShownToCaptain);
   const shortfall = shortfallOf(recipient.minTeamSize, snapshot.roster.length);
 
-  if (pendingInviteeEmails.length === 0 && shortfall === null) {
+  if (pendingInvitees.length === 0 && shortfall === null) {
     logger.warn("team.join_reminder.skipped", {
       reason: "nothing_missing",
       jobId: job.id,
@@ -148,7 +149,7 @@ export const processTeamJoinReminderJob = async (job: TeamJoinReminderJob): Prom
   const notice = buildTeamJoinReminderNotice({
     competitionTitle: recipient.competitionTitle,
     closesAt: recipient.registrationEndAt,
-    pendingInviteeEmails,
+    pendingInvitees,
     shortfall,
   });
 

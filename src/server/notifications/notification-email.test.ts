@@ -351,6 +351,25 @@ describe("sendPaymentOutcomeEmail", () => {
     expect(call.text).not.toContain("ditolak");
   });
 
+  it("says that a team can register again only when the sender says so", async () => {
+    const sentence = "Tim dapat mendaftar lagi selama pendaftaran masih dibuka.";
+    await send("expired");
+    await sendPaymentOutcomeEmail({
+      toEmail: "delivered@resend.dev",
+      recipientId: "user_1",
+      competitionTitle: "Seed Coding League",
+      outcome: "expired",
+      rejectionReason: null,
+      resubmissionAllowed: null,
+      amount: "Rp 150.000",
+      teamMayRegisterAgain: true,
+    });
+
+    const texts = sendEmailMock.mock.calls.map(([mail]) => (mail as { text: string }).text);
+    expect(texts[0]).not.toContain(sentence);
+    expect(texts[1]).toContain(sentence);
+  });
+
   it("the verified payment email lists the group links under one line when given", async () => {
     await sendPaymentOutcomeEmail({
       toEmail: "delivered@resend.dev",

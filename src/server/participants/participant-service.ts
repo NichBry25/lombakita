@@ -77,6 +77,7 @@ export type ParticipantRecord = {
       displayName: string | null;
       username: string;
       isCaptain: boolean;
+      accountDeleted: boolean;
     }>;
     // Invites of a registered free team not yet answered. A null username is an invite to an email
     // with no account, and the address is never read.
@@ -330,6 +331,7 @@ export const listCompetitionParticipants = async (
     displayName: string | null;
     username: string;
     isCaptain: boolean;
+    accountDeleted: boolean;
   };
   const membersByTeam = new Map<string, TeamMemberRow[]>();
   if (teamIds.length > 0) {
@@ -339,6 +341,7 @@ export const listCompetitionParticipants = async (
         userId: users.id,
         displayName: userProfiles.displayName,
         username: users.username,
+        accountStatus: users.status,
         captainId: teams.captainId,
       })
       .from(teamMemberships)
@@ -354,6 +357,7 @@ export const listCompetitionParticipants = async (
         displayName: m.displayName ?? null,
         username: m.username ?? "",
         isCaptain: m.userId === m.captainId,
+        accountDeleted: m.accountStatus === "deactivated",
       });
       membersByTeam.set(m.teamId, list);
     }

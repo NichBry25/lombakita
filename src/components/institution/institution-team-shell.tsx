@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
   Button,
   EmptyState,
@@ -13,6 +14,7 @@ import {
   Skeleton,
   Table,
   TileHeader,
+  type MenuButtonItem,
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
@@ -106,7 +108,7 @@ export const InstitutionTeamShell = ({
   logoUrl,
   actorIsOwner,
 }: Props) => {
-  // The server refuses a non-owner any change to the owner role, so the page offers none.
+  // The server refuses a non-owner the grant of the owner role, so the page offers none.
   const offeredRoles = actorIsOwner
     ? ROLE_OPTIONS
     : ROLE_OPTIONS.filter((role) => role !== "institution_owner");
@@ -123,6 +125,7 @@ export const InstitutionTeamShell = ({
   const { openModal } = useModal();
   const language = useLanguage();
   const words = useWords(INSTITUTION_MEMBERS_WORDS);
+  const router = useRouter();
 
   const loadMembers = useCallback(async () => {
     setIsLoadingMembers(true);
@@ -166,7 +169,7 @@ export const InstitutionTeamShell = ({
     return () => window.clearTimeout(id);
   }, [loadMembers, loadInvitations]);
 
-  const onRoleChange = async (membershipId: string, newRole: MemberRole) => {
+  const onRoleChange = async (membershipId: string, newRole: MemberRole): Promise<boolean> => {
     setPendingAction(`${membershipId}:role:${newRole}`);
 
     const response = await fetch(
@@ -187,11 +190,37 @@ export const InstitutionTeamShell = ({
         type: "error",
         message: errorMessageFor(code, words.refusals, words.fallbacks.role),
       });
-      return;
+      return false;
     }
 
     addToast({ type: "success", message: words.roleUpdated });
     void loadMembers();
+    return true;
+  };
+
+  const stepDownAsOwner = async (membershipId: string) => {
+    const steppedDown = await onRoleChange(membershipId, "institution_staff");
+    if (!steppedDown) return;
+    setInviteRole("institution_staff");
+    // The page reads the actor's rights again, so no owner action stays on screen.
+    router.refresh();
+  };
+
+  const confirmStepDown = (membershipId: string) => {
+    openModal({
+      title: words.stepDown.title,
+      body: words.stepDown.body,
+      alert: true,
+      actions: [
+        { label: words.stepDown.keepButton },
+        {
+          label: words.stepDown.stepDownButton,
+          variant: "primary",
+          tone: "danger",
+          onClick: () => stepDownAsOwner(membershipId),
+        },
+      ],
+    });
   };
 
   // The confirm pop-up shows the waiting and the failure, so this reports an outcome.
@@ -300,13 +329,69 @@ export const InstitutionTeamShell = ({
     });
   };
 
-  const buildMemberRow = (member: Member): TableRowData => {
-    const displayName = member.name ?? member.email;
-    const isSelf = member.userId === actorUserId;
+  const buildRoleMenu = (member: Member, items: MenuButtonItem[]) => {
     const isActing = pendingAction?.startsWith(`${member.membershipId}:`) ?? false;
     const isChangingRole = pendingAction?.startsWith(`${member.membershipId}:role:`) ?? false;
+
+    return (
+      <MenuButton
+        icon="edit"
+        label={words.changeRoleName(member.name ?? member.email)}
+        tooltip={words.changeRoleTooltip}
+        loading={isChangingRole}
+        disabled={isActing}
+        items={items}
+      />
+    );
+  };
+
+  // The own row of an owner offers one thing, to step down.
+  const buildOwnOwnerActions = (member: Member) => (
+    <div className="table-actions">
+      {buildRoleMenu(member, [
+        {
+          key: "step-down",
+          label: words.stepDown.stepDownButton,
+          onSelect: () => confirmStepDown(member.membershipId),
+        },
+      ])}
+    </div>
+  );
+
+  const buildOtherMemberActions = (member: Member) => {
+    const isActing = pendingAction?.startsWith(`${member.membershipId}:`) ?? false;
     const otherRoles = offeredRoles.filter((role) => role !== member.role);
-    const hasNoActions = isSelf || (member.role === "institution_owner" && !actorIsOwner);
+    const roleItems = otherRoles.map((role) => ({
+      key: role,
+      label: words.makeRole(getInstitutionRoleLabel(role, language).toLowerCase()),
+      onSelect: () => void onRoleChange(member.membershipId, role),
+    }));
+
+    return (
+      <div className="table-actions">
+        {buildRoleMenu(member, roleItems)}
+        <IconButton
+          icon="trash"
+          label={words.removeMemberName(member.name ?? member.email)}
+          variant="outline"
+          tone="danger"
+          disabled={isActing}
+          onClick={() => confirmRemoveMember(member)}
+        />
+      </div>
+    );
+  };
+
+  const buildMemberActions = (member: Member) => {
+    const isSelf = member.userId === actorUserId;
+    const isOwner = member.role === "institution_owner";
+    if (isSelf && isOwner) return buildOwnOwnerActions(member);
+    if (isSelf || isOwner) return null;
+    return buildOtherMemberActions(member);
+  };
+
+  const buildMemberRow = (member: Member): TableRowData => {
+    const isSelf = member.userId === actorUserId;
 
     return {
       key: member.membershipId,
@@ -320,30 +405,7 @@ export const InstitutionTeamShell = ({
         email: member.email,
         role: getInstitutionRoleLabel(member.role, language),
         joinedAt: <LocalDate value={member.joinedAt} format="shortDate" />,
-        actions: hasNoActions ? null : (
-          <div className="table-actions">
-            <MenuButton
-              icon="edit"
-              label={words.changeRoleName(displayName)}
-              tooltip={words.changeRoleTooltip}
-              loading={isChangingRole}
-              disabled={isActing}
-              items={otherRoles.map((role) => ({
-                key: role,
-                label: words.makeRole(getInstitutionRoleLabel(role, language).toLowerCase()),
-                onSelect: () => void onRoleChange(member.membershipId, role),
-              }))}
-            />
-            <IconButton
-              icon="trash"
-              label={words.removeMemberName(displayName)}
-              variant="outline"
-              tone="danger"
-              disabled={isActing}
-              onClick={() => confirmRemoveMember(member)}
-            />
-          </div>
-        ),
+        actions: buildMemberActions(member),
       },
     };
   };
