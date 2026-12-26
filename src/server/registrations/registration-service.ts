@@ -44,6 +44,7 @@ import {
 } from "@/server/registrations/registration-payment";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
 import { isRemovedFromCompetition } from "@/server/participants/participant-removal-service";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { REMOVED_BY_HOST_REGISTRATION_MESSAGE } from "@/server/participants/participant-removal-core";
 import {
   askRequiredDocumentsForRegistrations,
@@ -342,6 +343,16 @@ const assertParticipantCancellationWindowOpen = (
 //   (g) the candidate is not an owner or staff member of the competition's institution
 // The route layer already enforces (auth + role=candidate). This helper does not re-check role
 // because it requires `studentId` as input — callers must pass session.user.id.
+// The partial unique index that holds one live registration of a person in a cabang.
+const ONE_LIVE_REGISTRATION_INDEX = "competition_registrations_student_category_active_unique_idx";
+
+const isSecondLiveRegistrationViolation = (error: unknown): boolean => {
+  const driverError = findPostgresDriverError(error);
+  if (driverError?.code !== "23505") return false;
+  const constraint = driverError.constraint_name ?? driverError.constraint;
+  return constraint === ONE_LIVE_REGISTRATION_INDEX;
+};
+
 export const createIndividualRegistration = async (
   studentId: string,
   competitionId: string,
@@ -507,15 +518,8 @@ export const createIndividualRegistration = async (
     if (error instanceof RegistrationError || error instanceof RegistrationPaymentError) {
       throw error;
     }
-    // Postgres unique-violation on the partial unique index when a concurrent request lands
-    // between the existence-check and the INSERT. Translate to the same error code as the
-    // application-layer guard above.
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: string }).code === "23505"
-    ) {
+    // A concurrent registration can land between the existence check and the insert.
+    if (isSecondLiveRegistrationViolation(error)) {
       throw new RegistrationError(
         "registration_already_exists",
         "Student is already registered for this competition",
