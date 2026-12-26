@@ -1,3 +1,6 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REPOST_LIST_WORDS } from "@/lib/language/words/repost-list-words";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 
 export type RepostListStatus = {
@@ -11,11 +14,16 @@ type RepostStatusFacts = Pick<
 >;
 
 /** The one status a reader sees in a repost list. A claimed repost is the organizer's now. */
-export const repostListStatusOf = (repost: RepostStatusFacts, now: Date): RepostListStatus => {
-  if (repost.claimedAt !== null) return { label: "Diklaim", tone: "verified" };
-  if (repost.takenDownAt !== null) return { label: "Diturunkan", tone: "cancelled" };
-  if (repost.status === "draft") return { label: "Draf", tone: "awaiting" };
+export const repostListStatusOf = (
+  repost: RepostStatusFacts,
+  now: Date,
+  language: AppLanguage,
+): RepostListStatus => {
+  const { statuses } = wordsIn(REPOST_LIST_WORDS, language);
+  if (repost.claimedAt !== null) return { label: statuses.claimed, tone: "verified" };
+  if (repost.takenDownAt !== null) return { label: statuses.takenDown, tone: "cancelled" };
+  if (repost.status === "draft") return { label: statuses.draft, tone: "awaiting" };
   const hasClosed = repost.registrationEndAt !== null && repost.registrationEndAt <= now;
-  if (hasClosed) return { label: "Ditutup", tone: "closed" };
-  return { label: "Tayang", tone: "open" };
+  if (hasClosed) return { label: statuses.closed, tone: "closed" };
+  return { label: statuses.live, tone: "open" };
 };

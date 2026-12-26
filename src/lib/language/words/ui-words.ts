@@ -113,6 +113,8 @@ type UiWords = {
     organizerDashboard: string;
     repostForm: string;
     repost: string;
+    repostList: string;
+    repostClaim: string;
   };
   uploadProgress: {
     barName: string;
@@ -230,6 +232,8 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       organizerDashboard: "Memuat dasbor perekrut",
       repostForm: "Memuat formulir repost",
       repost: "Memuat repost",
+      repostList: "Memuat repost Anda",
+      repostClaim: "Memuat klaim Anda",
     },
     uploadProgress: {
       barName: "Berkas sedang diunggah",
@@ -345,6 +349,8 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       organizerDashboard: "Loading Organizer Dashboard",
       repostForm: "Loading repost form",
       repost: "Loading repost",
+      repostList: "Loading your reposts",
+      repostClaim: "Loading your claim",
     },
     uploadProgress: {
       barName: "File is uploading",
