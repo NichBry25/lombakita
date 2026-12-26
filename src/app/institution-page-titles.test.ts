@@ -34,32 +34,32 @@ vi.mock("@/server/competitions/hosted-cabang-store", () => ({
 import { generateMetadata as paymentsMetadata } from "./institution/[institutionSlug]/(workspace)/competitions/[competitionSlug]/payments/page";
 import { generateMetadata as serviceFeesMetadata } from "./institution/[institutionSlug]/(workspace)/fees/page";
 
-const pageTitles: Array<[string, () => Promise<unknown>, AppLanguage, string, string]> = [
+const pageTitles: Array<[string, AppLanguage, () => Promise<unknown>, string, string]> = [
   [
     "service fees",
-    serviceFeesMetadata,
     "id",
+    serviceFeesMetadata,
     "Biaya layanan tercatat",
     "Rincian biaya layanan Lombakita yang tercatat atas lembaga Anda.",
   ],
   [
     "service fees",
-    serviceFeesMetadata,
     "en",
+    serviceFeesMetadata,
     "Recorded service fees",
     "Details of the Lombakita service fees recorded for your institution.",
   ],
   [
     "payment verification",
-    paymentsMetadata,
     "id",
+    paymentsMetadata,
     "Verifikasi pembayaran",
     "Tinjau bukti transfer peserta untuk lomba berbayar.",
   ],
   [
     "payment verification",
-    paymentsMetadata,
     "en",
+    paymentsMetadata,
     "Payment verification",
     "Review the participants' proofs of transfer for a paid competition.",
   ],
@@ -68,7 +68,7 @@ const pageTitles: Array<[string, () => Promise<unknown>, AppLanguage, string, st
 describe("the tab titles of the institution pages", () => {
   it.each(pageTitles)(
     "titles the %s page in %s",
-    async (_page, readMetadata, language, title, description) => {
+    async (_page, language, readMetadata, title, description) => {
       vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
 
       await expect(readMetadata()).resolves.toEqual({ title, description });
