@@ -80,7 +80,7 @@ describe("the internal notes in English", () => {
 
     save("en");
 
-    expect(await screen.findByText("Could not save: network error")).toBeTruthy();
+    expect(await screen.findByText("Could not save because of a connection problem.")).toBeTruthy();
   });
 });
 

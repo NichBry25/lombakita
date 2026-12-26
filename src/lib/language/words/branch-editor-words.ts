@@ -190,7 +190,7 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
   en: {
     hint: HINT_EN,
     draftHint: `${HINT_EN} The branch list is locked after the competition goes live.`,
-    timeHint: "Leave this empty if only a date is stated. It then applies at\u00a023:59\u00a0WIB.",
+    timeHint: "Leave this empty if only a date is stated. The time is then\u00a023:59\u00a0WIB.",
     minimumHint:
       "Leave this empty if there is no minimum. One individual or one team counts as one registration.",
     noMinimumPlaceholder: "No minimum",
@@ -270,8 +270,7 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
     onlyBranchFreeLine:
       "This competition is free. The registration fee is set in the Details and participants section.",
     paymentWindowLabel: "Payment deadline",
-    paymentWindowHint:
-      "A participant who has not paid after this deadline loses their registration.",
+    paymentWindowHint: "A participant who has not paid by this deadline loses their registration.",
     paymentWindowUnit: (days) => (days === "1" ? "day" : "days"),
     loadingFeeName: "Loading the registration fee",
     feeStateOptions: repostFeeStateOptionsOf(OPTION_LABELS_EN),

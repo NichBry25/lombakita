@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Button,
   ButtonLink,
@@ -117,9 +117,13 @@ export const InstitutionCompetitionsShell = ({
   const [loadedAt, setLoadedAt] = useState(0);
   const { addToast } = useToast();
   const language = useLanguage();
-  const competitionsWords = useWords(ORGANIZER_COMPETITIONS_WORDS);
-  const words = competitionsWords.list;
-  const { notSent } = competitionsWords;
+  // The read takes its failure language from this ref, so that a change of the page's language
+  // does not read the list again.
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+  const words = useWords(ORGANIZER_COMPETITIONS_WORDS).list;
 
   const visibleItems = useMemo(
     () =>
@@ -153,12 +157,13 @@ export const InstitutionCompetitionsShell = ({
         { cache: "no-store", credentials: "include" },
       );
     } catch {
+      const { notSent } = wordsIn(ORGANIZER_COMPETITIONS_WORDS, languageRef.current);
       addToast({ type: "error", message: notSent });
       setIsLoading(false);
       return;
     }
     if (!response.ok) {
-      const message = await extractErrorMessage(response, language);
+      const message = await extractErrorMessage(response, languageRef.current);
       addToast({ type: "error", message });
       setIsLoading(false);
       return;
@@ -167,7 +172,7 @@ export const InstitutionCompetitionsShell = ({
     setItems(data.competitions);
     setLoadedAt(Date.now());
     setIsLoading(false);
-  }, [institutionSlug, addToast, language, notSent]);
+  }, [institutionSlug, addToast]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {

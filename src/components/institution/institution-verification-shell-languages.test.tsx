@@ -151,7 +151,7 @@ describe("the verification page in English", () => {
 
     expect(heading("Organization email")).toBeTruthy();
     shown(
-      "This fits when the domain of your organization email is the same as the domain of this institution's website.",
+      "This works when the domain of your organization email is the same as the domain of this institution's website.",
     );
     shown("Your organization email: students.acme.example. Website: acme.example.");
     expect(button("Match domain")).toBeTruthy();
@@ -243,7 +243,7 @@ describe("the verification page in English", () => {
     mountEnglish({ isVerified: true, tickPath: "staff" });
     expect(
       await screen.findByText(
-        "The platform team verified this institution directly, without a document request.",
+        "Lombakita staff verified this institution directly, without a document request.",
       ),
     ).toBeTruthy();
   });
@@ -252,9 +252,9 @@ describe("the verification page in English", () => {
     mountEnglish({ rejectionReason: "Berkas tidak terbaca." });
     await screen.findByText("No requests yet");
 
-    expect(heading("Verification not valid")).toBeTruthy();
+    expect(heading("Verification not accepted")).toBeTruthy();
     shown("Rejected");
-    shown("Reason from the platform team:");
+    shown("Reason from Lombakita staff:");
     shown("Berkas tidak terbaca.");
     shown("Fix the point above, then send new documents to be reviewed again.");
   });
@@ -294,7 +294,7 @@ describe("the verification page in English", () => {
     mountEnglish({ isVerified: true, tickPath: "documents" });
 
     const history = await screen.findByRole("region", { name: "Verification history" });
-    for (const header of ["Target type", "Status", "Documents", "Sent", "Notes"]) {
+    for (const header of ["Institution type", "Status", "Documents", "Sent", "Notes"]) {
       expect(within(history).getAllByText(header).length).toBeGreaterThan(0);
     }
     const cellTexts = [
@@ -334,7 +334,7 @@ describe("the verification page in English", () => {
     const dialog = await screen.findByRole("dialog", { name: "Documents incomplete" });
     expect(
       within(dialog).getByText(
-        "Upload the document SK pendirian (decree of establishment) before you continue.",
+        "Choose a file for SK pendirian (decree of establishment) before you continue.",
       ),
     ).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Got it" })).toBeTruthy();
@@ -600,7 +600,7 @@ const REFUSAL_ROWS: RefusalRow[] = [
     code: "institution_tick_live_paid_competition",
     path: "domain",
     id: "Institusi ini punya lomba berbayar yang sedang tayang, jadi centang hanya bisa didapat lagi lewat dokumen agar staf memeriksa namanya.",
-    en: "This institution has a paid competition that is live, so the checkmark can only be earned again through documents so that staff check its name.",
+    en: "This institution has a paid competition that is live. The checkmark can only be earned again through documents, because staff need to check its name.",
   },
   {
     code: "institution_name_proof_needs_documents",

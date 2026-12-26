@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Button,
@@ -15,7 +15,7 @@ import {
   TileHeader,
   usePageTransition,
 } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { DetailLinimasa } from "@/app/competitions/[institutionSlug]/[slug]/detail-linimasa";
 import {
   fixedDateLinimasaNodes,
@@ -216,6 +216,12 @@ export const InstitutionCompetitionDetailShell = ({
   const { addToast } = useToast();
   const { begin: beginPageTransition } = usePageTransition();
   const language = useLanguage();
+  // The read takes its refusal language from this ref, so that a change of the page's language
+  // does not read again over the fee approval the owner has ticked.
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
   const pageWords = useWords(ORGANIZER_COMPETITION_PAGE_WORDS);
   const words = pageWords.page;
   const { entries, networkFailed } = pageWords;
@@ -257,8 +263,8 @@ export const InstitutionCompetitionDetailShell = ({
         type: "error",
         message: errorMessageFor(
           code,
-          refusalCopyOf(language).load,
-          refusalFallbackOf(language).load,
+          refusalCopyOf(languageRef.current).load,
+          refusalFallbackOf(languageRef.current).load,
         ),
       });
       // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
@@ -285,7 +291,7 @@ export const InstitutionCompetitionDetailShell = ({
     // A6 rule, applied here at the point it is introduced).
     setReadinessIsKnown(true);
     setIsLoading(false);
-  }, [competitionId, addToast, language]);
+  }, [competitionId, addToast]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -490,7 +496,7 @@ export const InstitutionCompetitionDetailShell = ({
       title: words.proceedDialog.title,
       body: words.proceedDialog.body,
       actions: [
-        { label: pageWords.cancel },
+        { label: pageWords.goBack },
         {
           label: entries.proceedButton,
           variant: "primary",
@@ -508,7 +514,7 @@ export const InstitutionCompetitionDetailShell = ({
       actions: [
         { label: pageWords.goBack },
         {
-          label: entries.cancelButton,
+          label: entries.cancelCompetitionButton,
           variant: "primary",
           tone: "danger",
           onClick: () => requestParticipationDecision("cancel"),
@@ -850,7 +856,7 @@ export const InstitutionCompetitionDetailShell = ({
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmCancelForMinimum}
                 >
-                  {entries.cancelButton}
+                  {entries.cancelCompetitionButton}
                 </Button>
               ) : null}
             </div>

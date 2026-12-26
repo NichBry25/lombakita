@@ -216,7 +216,7 @@ describe("every refusal in both languages", () => {
     [
       "repost_reading_rate_limited",
       "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
-      "The post has been read too often. Try again later.",
+      "This post has been read too many times. Try again later.",
     ],
     [
       "repost_reading_nothing_to_read",

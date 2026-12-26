@@ -45,6 +45,7 @@ import {
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
@@ -658,7 +659,9 @@ export function RepostForm({
               {formRefusal.listingPath ? (
                 <>
                   {" "}
-                  <a href={formRefusal.listingPath}>{words.form.seeListing}</a>
+                  <a href={addressInLanguage(language, formRefusal.listingPath)}>
+                    {words.form.seeListing}
+                  </a>
                 </>
               ) : null}
             </Feedback>

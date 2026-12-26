@@ -232,9 +232,9 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
     nameCheckPending:
       "Staff check the name of the institution before its first paid competition goes live. Estimated time: 24 hours on working days.",
     rejected: {
-      heading: "Verification not valid",
+      heading: "Verification not accepted",
       pill: "Rejected",
-      reasonLabel: "Reason from the platform team:",
+      reasonLabel: "Reason from Lombakita staff:",
       nextStep: "Fix the point above, then send new documents to be reviewed again.",
     },
     pending: {
@@ -246,7 +246,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
     email: {
       heading: ORGANIZATION_EMAIL_WORDS.en.fieldLabel,
       intro:
-        "This fits when the domain of your organization email is the same as the domain of this institution's website.",
+        "This works when the domain of your organization email is the same as the domain of this institution's website.",
       noOrganizationEmail: `Confirm your organization email in the ${INSTITUTION_FRAME_WORDS.en.dashboardName} first.`,
       noWebsite: "Enter the official website in the profile settings of the institution.",
       addresses: (emailDomain, websiteHost) =>
@@ -275,7 +275,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       sendButton: "Send",
       otherDocument: "Other document",
       incompleteTitle: "Documents incomplete",
-      incompleteBody: (documentName) => `Upload the document ${documentName} before you continue.`,
+      incompleteBody: (documentName) => `Choose a file for ${documentName} before you continue.`,
       uploadFailed: (documentNames) =>
         `The request was created, but these documents could not be uploaded: ${documentNames}. Contact Lombakita support.`,
       sent: "Documents sent. We will review them within 1 to 3 working days.",
@@ -285,7 +285,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       statusLoadingName: "Loading verification status",
       loadingName: "Loading verification history",
       columns: {
-        target: "Target type",
+        target: "Institution type",
         status: "Status",
         documents: "Documents",
         submittedAt: "Sent",
@@ -299,7 +299,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       staffTick: "Verified by Lombakita staff",
       emptyTitle: "No requests yet",
       emptyAfterStaffTick:
-        "The platform team verified this institution directly, without a document request.",
+        "Lombakita staff verified this institution directly, without a document request.",
       emptyDescription: "The review history of the institution's documents appears here.",
     },
     failureTitle: "Request failed",

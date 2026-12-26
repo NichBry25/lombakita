@@ -165,7 +165,7 @@ describe("a refusal of the server in the language of the page", () => {
   it.each([
     ["upload", "Could not upload the image. Try again."],
     ["order", "Could not change the image order. Try again."],
-    ["deletion", "Could not delete the picture. Try again."],
+    ["deletion", "Could not delete the image. Try again."],
   ])("gives its own sentence to a refused %s without one", async (action, sentence) => {
     answering(() => refusedWith("no_such_code"));
     mountSection(2);

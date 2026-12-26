@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { CompetitionCabangEditor } from "./competition-cabang-editor";
 import {
   CompetitionEditorPartsContext,
@@ -70,9 +71,9 @@ const stubRoutes = (
   return fetchMock;
 };
 
-const mountEditor = async () => {
+const mountEditor = async (language: AppLanguage = "en") => {
   render(
-    <LanguageProvider language="en">
+    <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <CompetitionEditorPartsContext.Provider value={reportPart}>
           <CompetitionCabangEditor competitionId="comp_1" expectedUserId="org_1" />
@@ -175,6 +176,62 @@ describe("the branch editor in English", () => {
 
     fireEvent.change(screen.getByLabelText("Minimum participants"), { target: { value: "9" } });
 
-    expect(screen.getByText("The minimum participants can only be lowered.")).toBeTruthy();
+    expect(
+      screen.getByText("The minimum number of participants can only be lowered."),
+    ).toBeTruthy();
   });
+});
+
+const WAIT_AND_PRIZE_WORDING = [
+  {
+    language: "id",
+    loading: "Memuat cabang lomba",
+    add: "Tambah cabang lomba",
+    saveFirstOfOnly: "Simpan detail lomba dulu untuk mengisi hadiahnya.",
+    saveFirstOfSeveral: "Simpan cabang ini dulu untuk mengisi hadiahnya.",
+  },
+  {
+    language: "en",
+    loading: "Loading competition branches",
+    add: "Add competition branch",
+    saveFirstOfOnly: "Save the competition details first to fill in the prizes.",
+    saveFirstOfSeveral: "Save this branch first to fill in its prizes.",
+  },
+] as const;
+
+describe("the wait and the prizes of the branch editor in both languages", () => {
+  it.each(WAIT_AND_PRIZE_WORDING)("names the wait in $language", async ({ language, loading }) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+
+    await mountEditor(language);
+
+    expect(screen.getByLabelText(loading)).toBeTruthy();
+  });
+
+  it.each(WAIT_AND_PRIZE_WORDING)(
+    "asks in $language for a save of the first branch before its prizes",
+    async ({ language, add, saveFirstOfOnly }) => {
+      stubRoutes(() => okJson({ categories: [], locked: false }));
+      await mountEditor(language);
+
+      fireEvent.click(screen.getByRole("button", { name: add }));
+
+      expect(screen.getByText(saveFirstOfOnly)).toBeTruthy();
+    },
+  );
+
+  it.each(WAIT_AND_PRIZE_WORDING)(
+    "asks in $language for a save of a second branch before its prizes",
+    async ({ language, add, saveFirstOfSeveral }) => {
+      stubRoutes(() => okJson(OPEN_DRAFT));
+      await mountEditor(language);
+
+      fireEvent.click(screen.getByRole("button", { name: add }));
+
+      expect(screen.getByText(saveFirstOfSeveral)).toBeTruthy();
+    },
+  );
 });

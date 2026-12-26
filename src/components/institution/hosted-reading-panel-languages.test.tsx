@@ -309,7 +309,7 @@ describe("the hosted AI Fill at work on an English page", () => {
   });
 
   it.each([
-    ["repost_reading_rate_limited", "The post has been read too often. Try again later."],
+    ["repost_reading_rate_limited", "This post has been read too many times. Try again later."],
     ["no_such_code", "Kalimat dari server."],
   ])("shows the refusal of a reading answered %s", async (code, sentence) => {
     stubFetch({ answers: { [`POST ${BASE}/reading`]: () => refusedWith(code) } });
@@ -373,7 +373,7 @@ describe("the result of the hosted AI Fill on an English page", () => {
     ["Branch name", "Cabang Esai"],
     ["Registration closes", "15 August 2027 at 23.59"],
     ["Submission deadline", "20 August 2027"],
-    ["Result announcement date", "5 December 2027"],
+    ["Results announcement date", "5 December 2027"],
     ["Audience", "University students"],
     ["Individual or team", "Team"],
     ["Minimum team members", "2"],
@@ -444,8 +444,12 @@ describe("the result of the hosted AI Fill on an English page", () => {
   });
 
   it.each([
-    [1, 9, "1 contact was not added because it already exists or would exceed 10."],
-    [2, 10, "2 contacts were not added because they already exist or would exceed 10."],
+    [1, 9, "1 contact was not added because it already exists or would exceed the limit of 10."],
+    [
+      2,
+      10,
+      "2 contacts were not added because they already exist or would exceed the limit of 10.",
+    ],
   ])("says in English that %i contacts were left out", async (_, savedCount, sentence) => {
     stubFetch({
       reading: { proposal: { ...emptyProposal, contacts: [rina, budi] } },

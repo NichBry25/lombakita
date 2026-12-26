@@ -154,8 +154,8 @@ describe("every missing field in both languages", () => {
     ["locationCity", "Kota", "City"],
     ["minTeamSize", "Minimum anggota tim", "Minimum team members"],
     ["maxTeamSize", "Maksimum anggota tim", "Maximum team members"],
-    ["registrationStartAt", "Pendaftaran mulai", "Registration start"],
-    ["registrationEndAt", "Pendaftaran berakhir", "Registration end"],
+    ["registrationStartAt", "Pendaftaran mulai", "Registration opens"],
+    ["registrationEndAt", "Pendaftaran berakhir", "Registration closes"],
     ["eventStartAt", "Acara mulai", "Event start"],
     ["eventEndAt", "Acara berakhir", "Event end"],
     ["resultAnnouncementAt", "Pengumuman hasil", "Results announcement"],
@@ -193,7 +193,7 @@ describe("every missing field in both languages", () => {
     ["description", "Deskripsi cabang", "Branch description"],
     ["minimumParticipantEntries", "Minimum peserta", "Minimum participants"],
     ["groupLinks", "Tautan grup", "Group links"],
-    ["resultAnnouncement", "Tanggal pengumuman hasil", "Result announcement date"],
+    ["resultAnnouncement", "Tanggal pengumuman hasil", "Results announcement date"],
   ])("the branch field %s", (field, indonesian, english) => {
     const failures = [{ field: `categories.1.${field}` }];
 

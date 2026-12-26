@@ -114,8 +114,8 @@ export const REPOST_LIST_WORDS: WordsByLanguage<RepostListWords> = {
     },
     takedownReasons: {
       organizerRequest: "Taken down at the request of the organizer.",
-      byPoster: "Taken down by the person who posted it.",
-      ownerAccountDeleted: "The owner of the institution deleted their account.",
+      byPoster: "Taken down by the person who posted it or by a manager of the same institution.",
+      ownerAccountDeleted: "The account of the institution's owner was deleted.",
     },
     reason: {
       button: "View reason",
@@ -130,7 +130,7 @@ export const REPOST_LIST_WORDS: WordsByLanguage<RepostListWords> = {
       duplicateGone: "The similar listing has been deleted.",
       similarDraftLead: "The title is similar to the repost draft ",
       similarLiveLead: "The title is similar to the live competition ",
-      duplicateLinkName: (title) => `${title}, open in a new tab`,
+      duplicateLinkName: (title) => `${title}, opens in a new tab`,
       noNotes: "The Instagram reader left no notes for this draft.",
     },
   },

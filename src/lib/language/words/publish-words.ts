@@ -251,9 +251,9 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
     },
     unpublishFailed: "Could not unpublish the competition. Try again or contact Lombakita support.",
     closedBlocksUnpublish:
-      "Registration has closed. The competition can no longer be unpublished. Use the minimum participant decision that is available.",
+      "Registration has closed. The competition can no longer be unpublished. Use the available decision about the minimum number of participants.",
     startedBlocksUnpublish:
-      "The competition has started and its participants are registered. Unpublishing would cancel all their registrations, so this button is locked. To correct wrong information, change it on the edit page. All participants will be notified.",
+      "The competition has started and its participants are registered. Unpublishing would cancel all their registrations, so this button is locked. To correct wrong information, change it on the edit page. All participants will be notified of that change.",
     frozenMessage:
       "Staff are checking this competition. Changes can be made after the check is finished.",
     freezeBannerTitle: "Staff are checking this competition",

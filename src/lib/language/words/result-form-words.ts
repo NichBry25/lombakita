@@ -157,7 +157,7 @@ export const RESULT_FORM_WORDS: WordsByLanguage<ResultFormWords> = {
     teamLead: "Team: ",
     saveButton: "Save",
     saveFailed: "Could not save. Try again.",
-    saveConnectionFailed: "Could not save: network error",
+    saveConnectionFailed: "Could not save because of a connection problem.",
     reviewStatuses: AUDIT_LOG_WORDS.en.reviewStatuses,
     result: {
       heading: "Competition result",
@@ -177,10 +177,10 @@ export const RESULT_FORM_WORDS: WordsByLanguage<ResultFormWords> = {
       savedAsDraft: "Saved as a draft.",
       published: "Result published.",
       publishFailed: "Could not publish. Try again.",
-      publishConnectionFailed: "Could not publish: network error",
-      unpublished: "Publication canceled. The result is a draft again.",
+      publishConnectionFailed: "Could not publish because of a connection problem.",
+      unpublished: "Result unpublished. It is a draft again.",
       unpublishFailed: "Could not unpublish. Try again.",
-      unpublishConnectionFailed: "Could not unpublish: network error",
+      unpublishConnectionFailed: "Could not unpublish because of a connection problem.",
       refusals: {
         result_registration_not_found: "The registration was not found.",
         result_registration_cancelled:

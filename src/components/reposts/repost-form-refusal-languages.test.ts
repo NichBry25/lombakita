@@ -53,7 +53,7 @@ describe("every refusal in both languages", () => {
     [
       "repost_reading_rate_limited",
       "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
-      "The post has been read too often. Try again later.",
+      "This post has been read too many times. Try again later.",
     ],
     [
       "repost_reading_nothing_to_read",
@@ -164,13 +164,13 @@ describe("a refusal that names the time to wait", () => {
       "repost_reading_rate_limited",
       "3600",
       "Pembacaan postingan sudah terlalu sering. Coba lagi dalam 1 jam.",
-      "The post has been read too often. Try again in 1 hour.",
+      "This post has been read too many times. Try again in 1 hour.",
     ],
     [
       "repost_reading_rate_limited",
       "7200",
       "Pembacaan postingan sudah terlalu sering. Coba lagi dalam 2 jam.",
-      "The post has been read too often. Try again in 2 hours.",
+      "This post has been read too many times. Try again in 2 hours.",
     ],
   ])("writes %s after %s seconds", async (code, seconds, indonesian, english) => {
     const response = () => refusedWith(code, {}, { "Retry-After": seconds });

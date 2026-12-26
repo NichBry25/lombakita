@@ -50,7 +50,7 @@ describe("the fee approval banner in English", () => {
   it("asks before the start with the old and the new fee", () => {
     drawBanner("en");
 
-    expect(screen.getByText(`The Lombakita service fee changes from ${START}`)).toBeTruthy();
+    expect(screen.getByText(`The Lombakita service fee changes on ${START}`)).toBeTruthy();
     expect(
       screen.getByText(
         `Current fee: 0%. New fee: 2.5%. Approve it before ${START} to keep paid registration open. The approval covers all competitions of Komunitas Pena.`,
@@ -64,7 +64,7 @@ describe("the fee approval banner in English", () => {
 
     expect(
       screen.getByText(
-        `Paid registration has been paused since ${START} until the new fee is approved.`,
+        `Paid registration has been paused since ${START}. It stays paused until the new fee is approved.`,
       ),
     ).toBeTruthy();
     expect(

@@ -30,8 +30,9 @@ describe("the reason beside each locked field", () => {
     location:
       "After the competition is published, the location cannot be emptied or narrowed. Choosing Hybrid is always allowed.",
     minTeamSize:
-      "After the competition is published, the minimum team members can only be lowered.",
-    maxTeamSize: "After the competition is published, the maximum team members can only be raised.",
+      "After the competition is published, the minimum number of team members can only be lowered.",
+    maxTeamSize:
+      "After the competition is published, the maximum number of team members can only be raised.",
     registrationEndAt:
       "After the competition is published, the registration closing date cannot be changed, except after a staff check is finished.",
     eventStartAt:
@@ -40,7 +41,7 @@ describe("the reason beside each locked field", () => {
     allowCancellation:
       "After the competition is published, the permission to cancel cannot be taken away.",
     cancellationCutoffDays:
-      "After the competition is published, the cancellation deadline can only be reduced.",
+      "After the competition is published, the cancellation deadline can only be moved closer to the event.",
     feeAmount: "The registration fee cannot be changed after the competition is published.",
     prizes: "Prizes cannot be changed after the competition is published.",
   };
@@ -62,12 +63,12 @@ describe("the reasons beside the locked fields", () => {
     [
       "cancellationSection",
       CANCELLATION_SECTION_LOCK_REASON,
-      "After publishing, the permission to cancel cannot be taken away and its deadline can only be reduced.",
+      "After publishing, the permission to cancel cannot be taken away and its deadline can only be moved closer to the event.",
     ],
     [
       "bothModeMinimumTeamSize",
       BOTH_MODE_MIN_TEAM_SIZE_REASON,
-      "The minimum team members stays at 1 because this competition also accepts individual registrations.",
+      "The minimum number of team members stays at 1 because this competition also accepts individual registrations.",
     ],
     [
       "closeWaitsForTransferReview",
@@ -92,17 +93,17 @@ describe("the reasons beside the locked fields", () => {
     [
       "minimumLowerBeforeClose",
       MINIMUM_LOWER_BEFORE_CLOSE_REASON,
-      "The minimum participants can only be lowered, and only before registration for the branch closes.",
+      "The minimum number of participants can only be lowered, and only before registration for the branch closes.",
     ],
     [
       "minimumOnlyLowered",
       MINIMUM_ONLY_LOWERED_MESSAGE,
-      "The minimum participants can only be lowered.",
+      "The minimum number of participants can only be lowered.",
     ],
     [
       "minimumClosed",
       MINIMUM_CLOSED_MESSAGE,
-      "The minimum participants cannot be changed after registration for the branch closes.",
+      "The minimum number of participants cannot be changed after registration for the branch closes.",
     ],
     [
       "changedDuringEdit",

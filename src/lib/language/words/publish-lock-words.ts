@@ -70,9 +70,9 @@ export const PUBLISH_LOCK_WORDS: WordsByLanguage<PublishLockWords> = {
       location:
         "After the competition is published, the location cannot be emptied or narrowed. Choosing Hybrid is always allowed.",
       minTeamSize:
-        "After the competition is published, the minimum team members can only be lowered.",
+        "After the competition is published, the minimum number of team members can only be lowered.",
       maxTeamSize:
-        "After the competition is published, the maximum team members can only be raised.",
+        "After the competition is published, the maximum number of team members can only be raised.",
       registrationEndAt:
         "After the competition is published, the registration closing date cannot be changed, except after a staff check is finished.",
       eventStartAt:
@@ -81,15 +81,15 @@ export const PUBLISH_LOCK_WORDS: WordsByLanguage<PublishLockWords> = {
       allowCancellation:
         "After the competition is published, the permission to cancel cannot be taken away.",
       cancellationCutoffDays:
-        "After the competition is published, the cancellation deadline can only be reduced.",
+        "After the competition is published, the cancellation deadline can only be moved closer to the event.",
       feeAmount: "The registration fee cannot be changed after the competition is published.",
       prizes: "Prizes cannot be changed after the competition is published.",
     },
     cabangList: "The branch list is locked after publishing",
     cancellationSection:
-      "After publishing, the permission to cancel cannot be taken away and its deadline can only be reduced.",
+      "After publishing, the permission to cancel cannot be taken away and its deadline can only be moved closer to the event.",
     bothModeMinimumTeamSize:
-      "The minimum team members stays at 1 because this competition also accepts individual registrations.",
+      "The minimum number of team members stays at 1 because this competition also accepts individual registrations.",
     closeWaitsForTransferReview:
       "Registration cannot be extended yet, because a proof of transfer is still waiting for verification. First verify or reject that proof of transfer, then save again.",
     draftPriceHeldByRegistrations:
@@ -99,10 +99,10 @@ export const PUBLISH_LOCK_WORDS: WordsByLanguage<PublishLockWords> = {
     prizeCorrectionsOnly:
       "After the competition is published, you can only add prizes, raise their amounts or correct their titles.",
     minimumLowerBeforeClose:
-      "The minimum participants can only be lowered, and only before registration for the branch closes.",
-    minimumOnlyLowered: "The minimum participants can only be lowered.",
+      "The minimum number of participants can only be lowered, and only before registration for the branch closes.",
+    minimumOnlyLowered: "The minimum number of participants can only be lowered.",
     minimumClosed:
-      "The minimum participants cannot be changed after registration for the branch closes.",
+      "The minimum number of participants cannot be changed after registration for the branch closes.",
     changedDuringEdit:
       "This competition was just changed or published. Reload the page, then try again.",
     audienceCannotBeEmptied:

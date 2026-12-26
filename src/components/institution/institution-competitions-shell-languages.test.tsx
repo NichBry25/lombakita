@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -177,5 +177,42 @@ describe("every refusal in both languages", () => {
     mount(async () => jsonResponse(403, { error: { code, message: "x" } }), language);
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("a change of the language of the competition list", () => {
+  const READ_DELAY_MS = 40;
+
+  const wait = (milliseconds: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+  const pageIn = (language: AppLanguage) => (
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionCompetitionsShell
+            institutionSlug="seed-academy"
+            institutionName="Seed Academy"
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>
+    </LanguageProvider>
+  );
+
+  it("does not read the list again and keeps its rows", async () => {
+    const fetchMock = vi.fn(async () => {
+      await wait(READ_DELAY_MS);
+      return jsonResponse(200, { competitions: [competition("poster")] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(pageIn("id"));
+    await screen.findByText("Judul poster");
+    const readsBefore = fetchMock.mock.calls.length;
+
+    view.rerender(pageIn("en"));
+    await act(() => wait(READ_DELAY_MS * 4));
+
+    expect(fetchMock.mock.calls.length).toBe(readsBefore);
+    expect(screen.getByText("Judul poster")).toBeTruthy();
   });
 });

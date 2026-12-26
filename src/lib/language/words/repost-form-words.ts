@@ -233,7 +233,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       published: "Repost is live.",
       takenDown: "Repost taken down.",
       draftDeleted: "Draft deleted.",
-      readingApplied: "Entries from the post used. Check them, then save.",
+      readingApplied: "The entries from the post are filled in. Check them, then save.",
       publishing: "Publishing the repost",
       savingDraft: "Saving the draft",
       leaving: "Leaving",
@@ -257,7 +257,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       confirm: "Delete draft",
     },
     fields: {
-      lockedByClaim: "These fields are locked while there is a claim on this competition info.",
+      lockedByClaim:
+        "These fields are locked while there is a claim on this competition information.",
       sourceHeading: "Original post",
       aboutHeading: "About the competition",
       scheduleHeading: "Registration and schedule",

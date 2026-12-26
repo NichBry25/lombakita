@@ -94,7 +94,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 
 const sendTakeDown = (language: AppLanguage) => {
   if (language === "en") {
-    chooseRadio("Take it down now");
+    chooseRadio("Take it down");
     chooseRadio("Check by Lombakita staff");
     press("Send claim");
     return;
@@ -131,8 +131,8 @@ describe("what the form offers in English", () => {
 
     expect(screen.getByText("What would you like to do?")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Move it to my institution" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Take it down now" })).toBeTruthy();
-    expect(screen.getByText("Proof")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Take it down" })).toBeTruthy();
+    expect(screen.getByText("Type of proof")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Organization email" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Instagram bio" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Check by Lombakita staff" })).toBeTruthy();
@@ -177,7 +177,7 @@ describe("what the form offers in English", () => {
 
     chooseTarget();
     press("Send claim");
-    expect(screen.getByText("Choose a proof.")).toBeTruthy();
+    expect(screen.getByText("Choose a type of proof.")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
@@ -193,12 +193,12 @@ describe("what the form says after a claim", () => {
     [
       "pending",
       "Klaim Anda menunggu pemeriksaan tim Lombakita.",
-      "Your claim is waiting for a check by the Lombakita team.",
+      "Your claim is waiting for a check by Lombakita staff.",
     ],
     [
       "disputed",
       "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda.",
-      "This repost has already been claimed. The Lombakita team will check your claim.",
+      "This repost has already been claimed. Lombakita staff will check your claim.",
     ],
   ])("says the outcome %s in both languages", async (outcome, indonesian, english) => {
     fetchMock.mockImplementation(async () => jsonResponse(201, { claimId: "claim-1", outcome }));

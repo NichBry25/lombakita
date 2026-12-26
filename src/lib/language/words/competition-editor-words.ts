@@ -388,7 +388,7 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     fixScheduleOrder: (sentence) => `Fix the schedule order: ${sentence}`,
     readyStatus: "All changes are saved and ready to publish",
     saveBeforePublishing: "Save your changes before you publish",
-    loadingName: "Loading the competition form",
+    loadingName: "Loading competition form",
     notFound: {
       title: "Competition not found",
       description: "The competition form could not be loaded.",
@@ -448,7 +448,7 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     previousButton: "Back",
     nextButton: "Continue",
     saveButton: "Save",
-    participantsNotified: "Changes that affect participants will send a notification.",
+    participantsNotified: "Participants are notified of changes that affect them.",
     autosave: { idle: "", saving: "Saving…", saved: "Saved", failed: "Could not save" },
   },
 };

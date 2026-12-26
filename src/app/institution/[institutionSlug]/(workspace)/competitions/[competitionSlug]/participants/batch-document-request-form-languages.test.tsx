@@ -107,8 +107,8 @@ describe("asking many participants for a document in English", () => {
     const names = within(screen.getByRole("listbox"))
       .getAllByRole("option")
       .map((option) => option.textContent);
-    expect(names).toEqual(["All", "Not yet fulfilled"]);
-    fireEvent.click(screen.getByRole("option", { name: "Not yet fulfilled" }));
+    expect(names).toEqual(["All", "Incomplete documents"]);
+    fireEvent.click(screen.getByRole("option", { name: "Incomplete documents" }));
 
     expect(screen.getByText("No matching participants.")).toBeTruthy();
   });
@@ -148,7 +148,7 @@ describe("asking many participants for a document in English", () => {
     await act(async () => {
       fireEvent.submit(form);
     });
-    expect(await screen.findByText("Choose at least one participant.")).toBeTruthy();
+    expect(await screen.findByText("Select at least one participant.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Rina 01" }));
     await act(async () => {

@@ -77,6 +77,9 @@ export function CabangParticipationPanel({
   const pageWords = useWords(ORGANIZER_COMPETITION_PAGE_WORDS);
   const words = pageWords.decision;
   const { entries } = pageWords;
+  const cancelButtonText = isOnlyCabang
+    ? entries.cancelCompetitionButton
+    : entries.cancelBranchButton;
   const { frozenMessage } = useWords(PUBLISH_WORDS);
 
   const requestDecision = async (decision: ParticipationDecision): Promise<ModalOutcome> => {
@@ -111,7 +114,7 @@ export function CabangParticipationPanel({
       title: isOnlyCabang ? words.proceedDialog.title : words.proceedBranchDialog.title,
       body: isOnlyCabang ? words.proceedDialog.body : words.proceedBranchDialog.body(categoryTitle),
       actions: [
-        { label: pageWords.cancel },
+        { label: pageWords.goBack },
         {
           label: entries.proceedButton,
           variant: "primary",
@@ -129,7 +132,7 @@ export function CabangParticipationPanel({
       actions: [
         { label: pageWords.goBack },
         {
-          label: entries.cancelButton,
+          label: cancelButtonText,
           variant: "primary",
           tone: "danger",
           onClick: () => requestDecision("cancel"),
@@ -172,7 +175,7 @@ export function CabangParticipationPanel({
               aria-describedby={frozenReasonId}
               onClick={confirmCancel}
             >
-              {entries.cancelButton}
+              {cancelButtonText}
             </Button>
           ) : null}
         </div>

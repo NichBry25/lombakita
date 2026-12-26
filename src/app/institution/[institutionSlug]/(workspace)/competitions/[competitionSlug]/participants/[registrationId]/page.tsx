@@ -21,7 +21,7 @@ import { OrganiserSubmissionPanel } from "@/components/submissions/organiser-sub
 import { ReviewForm } from "./review-form";
 import { ResultForm } from "./result-form";
 import { TileHeader } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { wordsIn } from "@/lib/language/words";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";

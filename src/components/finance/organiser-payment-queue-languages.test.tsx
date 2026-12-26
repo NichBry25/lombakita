@@ -166,7 +166,7 @@ describe("the proof queue in English", () => {
         .getAttribute("placeholder"),
     ).toBe("Example: the amount of the transfer does not match the registration fee.");
     expect(
-      within(dialog).getByRole("checkbox", { name: "The participant may not send a new proof" }),
+      within(dialog).getByRole("checkbox", { name: "The participant cannot send a new proof" }),
     ).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
 

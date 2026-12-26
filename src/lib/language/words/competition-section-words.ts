@@ -541,9 +541,9 @@ export const COMPETITION_SECTION_WORDS: WordsByLanguage<CompetitionSectionWords>
       heading: EDITOR_EN.sections.contacts,
       hint: `People that participants can contact, up to ${MAX_COMPETITION_CONTACTS}. The number is shown on the competition page and opens WhatsApp.`,
       draftNotice:
-        "By publishing, you state that every person on this list agrees that their contact is shown to the public and can appear in search engines.",
+        "By publishing, you state that every person on this list agrees that their contact details are shown to the public and can appear in search engines.",
       liveNotice:
-        "By saving, you state that every person on this list agrees that their contact is shown to the public and can appear in search engines.",
+        "By saving, you state that every person on this list agrees that their contact details are shown to the public and can appear in search engines.",
       saveRefusals: {
         competition_frozen: PUBLISH_WORDS.en.frozenMessage,
         competition_host_check_pending: EDITOR_EN.hostCheckLocked.body,
@@ -608,7 +608,7 @@ export const COMPETITION_SECTION_WORDS: WordsByLanguage<CompetitionSectionWords>
     },
     images: {
       uploadFallback: "Could not upload the image. Try again.",
-      removeFallback: "Could not delete the picture. Try again.",
+      removeFallback: "Could not delete the image. Try again.",
       reorderFallback: "Could not change the image order. Try again.",
       wrongType: "The image must be JPEG, PNG or WebP.",
       tooLarge: "The image is larger than 8 MB.",

@@ -87,7 +87,7 @@ const NAMES = {
     loadingMembers: "Loading members",
     loadingInvitations: "Loading invitations",
     changeRole: "Change role of Dina Kusuma",
-    makeMember: "Make member",
+    makeMember: "Change to member",
     removeMember: "Remove member Dina Kusuma",
     confirmRemoval: "Remove member",
     cancelInvitation: "Cancel the invitation for calon@contoh.id",
@@ -216,7 +216,10 @@ describe("the members in English", () => {
     await renderTeam();
 
     openRoleMenu("en");
-    expect(textsOf(await screen.findAllByRole("menuitem"))).toEqual(["Make owner", "Make member"]);
+    expect(textsOf(await screen.findAllByRole("menuitem"))).toEqual([
+      "Change to owner",
+      "Change to member",
+    ]);
     fireEvent.keyDown(screen.getAllByRole("menuitem")[0]!, { key: "Escape" });
 
     fireEvent.click(screen.getByRole("combobox", { name: /^Role/ }));

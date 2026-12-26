@@ -87,7 +87,7 @@ describe("the result form in English", () => {
   it.each([
     ["save", "Saved as a draft."],
     ["publish", "Result published."],
-    ["unpublish", "Publication canceled. The result is a draft again."],
+    ["unpublish", "Result unpublished. It is a draft again."],
   ] as const)("says what happened after %s", async (control, sentence) => {
     vi.stubGlobal(
       "fetch",
@@ -100,9 +100,9 @@ describe("the result form in English", () => {
   });
 
   it.each([
-    ["save", "Could not save: network error"],
-    ["publish", "Could not publish: network error"],
-    ["unpublish", "Could not unpublish: network error"],
+    ["save", "Could not save because of a connection problem."],
+    ["publish", "Could not publish because of a connection problem."],
+    ["unpublish", "Could not unpublish because of a connection problem."],
   ] as const)("reports a lost connection on %s", async (control, sentence) => {
     vi.stubGlobal(
       "fetch",

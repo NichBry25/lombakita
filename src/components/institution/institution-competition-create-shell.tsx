@@ -18,11 +18,11 @@ import { useToast } from "@/components/ui/primitives";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
-  CompetitionTopicTile,
   DraftStepSubLine,
   UnsavedDraftStepNav,
   type EditSectionLink,
 } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";

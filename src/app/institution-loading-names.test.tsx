@@ -52,7 +52,7 @@ const loadingStates: Array<[string, ComponentType, string, string]> = [
     "competition form",
     CompetitionCreateLoading,
     "Memuat formulir lomba",
-    "Loading the competition form",
+    "Loading competition form",
   ],
   ["service fees", FeesLoading, "Memuat tagihan biaya layanan", "Loading recorded service fees"],
   [
@@ -66,7 +66,7 @@ const loadingStates: Array<[string, ComponentType, string, string]> = [
     "verification",
     InstitutionVerificationLoading,
     "Memuat verifikasi institusi",
-    "Loading verified checkmark",
+    "Loading checkmark page",
   ],
   [
     "create institution",

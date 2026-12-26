@@ -20,7 +20,7 @@ const loadingStates: Array<[string, ComponentType, string, string]> = [
     "candidate-dashboard",
     CandidateDashboardLoading,
     "Memuat dasbor kandidat",
-    "Loading candidate dashboard",
+    "Loading Candidate Dashboard",
   ],
   ["registration", RegistrationDetailLoading, "Memuat pendaftaran", "Loading registration"],
   ["results", CandidateResultsLoading, "Memuat hasil", "Loading results"],

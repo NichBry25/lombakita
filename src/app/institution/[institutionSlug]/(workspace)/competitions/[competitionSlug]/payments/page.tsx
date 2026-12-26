@@ -17,7 +17,7 @@ import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, TileHeader } from "@/components/ui";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { keptAddressValues, PAGE_KEY } from "@/lib/pagination/paging-address";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { wordsIn } from "@/lib/language/words";
 import { PROOF_CHECK_WORDS } from "@/lib/language/words/proof-check-words";
 import { readRequestLanguage } from "@/server/language/request-language";

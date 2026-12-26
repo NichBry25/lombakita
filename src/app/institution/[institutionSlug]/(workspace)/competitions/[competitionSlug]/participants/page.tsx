@@ -67,7 +67,7 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
 import { chosenRowsText, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";

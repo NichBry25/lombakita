@@ -203,7 +203,7 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     selfMarker: " (You)",
     changeRoleName: (memberName) => `Change role of ${memberName}`,
     changeRoleTooltip: "Change role",
-    makeRole: (lowercasedRoleName) => `Make ${lowercasedRoleName}`,
+    makeRole: (lowercasedRoleName) => `Change to ${lowercasedRoleName}`,
     removeMemberName: (memberName) => `Remove member ${memberName}`,
     roleUpdated: "Role updated.",
     memberRemoved: "Member removed.",

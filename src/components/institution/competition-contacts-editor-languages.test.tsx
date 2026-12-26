@@ -102,7 +102,7 @@ describe("the committee contacts in English", () => {
     expect(screen.getByLabelText(/^Role/)).toBeTruthy();
     expect(
       screen.getByText(
-        "By publishing, you state that every person on this list agrees that their contact is shown to the public and can appear in search engines.",
+        "By publishing, you state that every person on this list agrees that their contact details are shown to the public and can appear in search engines.",
       ),
     ).toBeTruthy();
     expect(lastPart().label).toBe("Committee contacts");
@@ -115,7 +115,7 @@ describe("the committee contacts in English", () => {
 
     expect(
       screen.getByText(
-        "By saving, you state that every person on this list agrees that their contact is shown to the public and can appear in search engines.",
+        "By saving, you state that every person on this list agrees that their contact details are shown to the public and can appear in search engines.",
       ),
     ).toBeTruthy();
   });

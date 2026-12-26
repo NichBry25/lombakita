@@ -111,7 +111,7 @@ describe("the fee approval at publish in English", () => {
     expect(columnValues("Applies")).toEqual(["until 2 February 2027", "until registration closes"]);
     expect(columnValues("Paid by the participant")).toEqual(["Rp 50,000", "Rp 75,000"]);
     expect(columnValues("Lombakita service fee")).toEqual(["Rp 1,250", "Rp 1,875"]);
-    expect(columnValues("Received by your institution")).toEqual(["Rp 48,750", "Rp 73,125"]);
+    expect(columnValues("Left after the service fee")).toEqual(["Rp 48,750", "Rp 73,125"]);
     expect(screen.getByRole("region", { name: "Details per registration" })).toBeTruthy();
     expect(
       screen.getByText(
@@ -127,7 +127,7 @@ describe("the fee approval at publish in English", () => {
     await screen.findByRole("checkbox", { name: "I approve the service fee details above." });
 
     expect(textOf(screen.getByRole("status"))).toContain(
-      "The Lombakita service fee changes from 3 January 2027 at 15:00 WIB to 2.5% + Rp 1,000, minimum Rp 5,000, maximum Rp 50,000. After the competition is published, approve the new fee on the competition page to keep paid registration open after that time.",
+      "The Lombakita service fee changes on 3 January 2027 at 15:00 WIB to 2.5% + Rp 1,000, minimum Rp 5,000, maximum Rp 50,000. After the competition is published, approve the new fee on the competition page to keep paid registration open after that time.",
     );
     expect(screen.getByText("3 January 2027 at 15:00 WIB").tagName).toBe("TIME");
   });

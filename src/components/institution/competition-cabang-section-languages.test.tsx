@@ -122,7 +122,7 @@ describe("the branch card in English", () => {
     );
     expect(text).toContain("The mode cannot be changed after the competition is published.");
     expect(text).toContain(
-      "The minimum participants cannot be changed after registration for the branch closes.",
+      "The minimum number of participants cannot be changed after registration for the branch closes.",
     );
     expect(screen.queryByRole("button", { name: "Add competition branch" })).toBeNull();
   });
@@ -136,4 +136,60 @@ describe("the branch card in Indonesian", () => {
     expect(screen.getByRole("button", { name: "Tambah cabang lomba" })).toBeTruthy();
     expect(screen.getByText("Jadwal cabang")).toBeTruthy();
   });
+});
+
+const HINTS = [
+  {
+    language: "id",
+    time: "Kosongkan bila hanya tanggal yang disebutkan. Berlaku pukul 23.59 WIB.",
+    minimum:
+      "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.",
+    prizes: "Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.",
+    groupLinkOfOnly:
+      "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.",
+    groupLinkOfSeveral:
+      "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.",
+  },
+  {
+    language: "en",
+    time: "Leave this empty if only a date is stated. The time is then 23:59 WIB.",
+    minimum:
+      "Leave this empty if there is no minimum. One individual or one team counts as one registration.",
+    prizes: "Cash amounts are only displayed, because payment is not active yet.",
+    groupLinkOfOnly:
+      "Only participants of this competition see it. For a paid competition, the link shows after the proof of transfer is accepted. A link that has been sent cannot be taken back. Replace the group link if a participant is removed. Participants are notified when a link is added, replaced or deleted, and not when only its description is changed.",
+    groupLinkOfSeveral:
+      "Only participants of this branch see it. For a paid branch, the link shows after the proof of transfer is accepted. A link that has been sent cannot be taken back. Replace the group link if a participant is removed. Participants are notified when a link is added, replaced or deleted, and not when only its description is changed.",
+  },
+] as const;
+
+describe("the hints of the branch card in both languages", () => {
+  it.each(HINTS)(
+    "explains the time, the minimum and the prizes in $language",
+    ({ language, time, minimum, prizes }) => {
+      renderSection({ language });
+
+      expect(screen.getByText(time)).toBeTruthy();
+      expect(screen.getByText(minimum)).toBeTruthy();
+      expect(screen.getByText(prizes)).toBeTruthy();
+    },
+  );
+
+  it.each(HINTS)(
+    "says in $language who sees the group link of a competition",
+    ({ language, groupLinkOfOnly }) => {
+      renderSection({ language });
+
+      expect(screen.getByText(groupLinkOfOnly)).toBeTruthy();
+    },
+  );
+
+  it.each(HINTS)(
+    "says in $language who sees the group link of a branch",
+    ({ language, groupLinkOfSeveral }) => {
+      renderSection({ language, cabang: [cabangOf(), cabangOf({ title: "Biologi" })] });
+
+      expect(screen.getAllByText(groupLinkOfSeveral)).toHaveLength(2);
+    },
+  );
 });

@@ -238,19 +238,25 @@ describe("saving and publishing in English", () => {
     expect(screen.getByText("Required.")).toBeTruthy();
   });
 
-  it("links a refusal to its listing at the address of the server", async () => {
-    const taken = {
-      message: "Tautan sudah dipakai.",
-      details: { listingPath: "/competitions/a/b" },
-    };
-    fetchMock.mockResolvedValue(refusalResponse(taken));
-    renderForm();
+  it.each([
+    { language: "id", save: "Simpan", linkName: "Lihat listing", address: "/competitions/a/b" },
+    { language: "en", save: "Save", linkName: "See listing", address: "/en/competitions/a/b" },
+  ] as const)(
+    "links a refusal in $language to its listing in that language",
+    async ({ language, save, linkName, address }) => {
+      const taken = {
+        message: "Tautan sudah dipakai.",
+        details: { listingPath: "/competitions/a/b" },
+      };
+      fetchMock.mockResolvedValue(refusalResponse(taken));
+      renderForm({ language });
 
-    press("Save");
+      press(save);
 
-    const link = await screen.findByRole("link", { name: "See listing" });
-    expect(link.getAttribute("href")).toBe("/competitions/a/b");
-  });
+      const link = await screen.findByRole("link", { name: linkName });
+      expect(link.getAttribute("href")).toBe(address);
+    },
+  );
 
   it("says its own sentence for a failed save", async () => {
     fetchMock.mockResolvedValue(jsonResponse(500, {}));
@@ -485,7 +491,7 @@ describe("using what AI Fill read, in English", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Use" }));
 
     expect(
-      await screen.findByText("Entries from the post used. Check them, then save."),
+      await screen.findByText("The entries from the post are filled in. Check them, then save."),
     ).toBeTruthy();
   });
 });
@@ -530,7 +536,7 @@ const REFUSALS: Array<[string, string, string]> = [
   [
     "repost_reading_rate_limited",
     "Pembacaan postingan sudah terlalu sering. Coba lagi nanti.",
-    "The post has been read too often. Try again later.",
+    "This post has been read too many times. Try again later.",
   ],
   [
     "repost_reading_nothing_to_read",
@@ -585,7 +591,7 @@ const WAITS: Array<[string, string, string, string]> = [
     "repost_reading_rate_limited",
     "7200",
     "Pembacaan postingan sudah terlalu sering. Coba lagi dalam 2 jam.",
-    "The post has been read too often. Try again in 2 hours.",
+    "This post has been read too many times. Try again in 2 hours.",
   ],
 ];
 

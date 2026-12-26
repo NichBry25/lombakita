@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import Link from "next/link";
 import { Icon, SideScrollRow, Spinner, TileHeader } from "@/components/ui";
 import { useWords } from "@/components/language/use-words";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import {
   COMPETITION_STEP_COUNT,
   type CompetitionStep,
@@ -21,16 +22,6 @@ export type EditStepLink = {
 };
 
 // --------------------------------------------------------------------------------- Header
-
-/** The square before the title, drawn in the colour of the competition's first topic. */
-export function CompetitionTopicTile({ topic }: { topic: string | null }) {
-  return (
-    <span className="competition-edit-tile" data-topic={topic ?? "other"} aria-hidden="true">
-      <span className="competition-edit-tile-stripes" />
-      <span className="competition-edit-tile-dot" />
-    </span>
-  );
-}
 
 /**
  * The editor's header: the topic tile, the title with its status pill, and one line under it.

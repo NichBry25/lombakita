@@ -228,7 +228,7 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
     instructionsPlaceholder: "Make sure the name and the school name can be read clearly.",
     deadlineLabel: "Deadline",
     deadlineHint:
-      "A deadline that passes with no upload is marked as not provided. Nothing happens automatically.",
+      "If the deadline passes with no upload, the document is marked as not provided. Nothing happens automatically.",
     sendFailed: "Could not send the request. Try again.",
     sendConnectionFailed: "Could not send the request because of a connection problem.",
     teamScopes: {
@@ -261,19 +261,19 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
       clearSelection: "Clear selection",
       selectedAcrossPages: (selectedCount) =>
         selectedCount === 1
-          ? "1 participant selected, including participants on other pages."
+          ? "1 participant selected, not shown on this page."
           : `${selectedCount} participants selected, including participants on other pages.`,
       firstSelected: (selectedCount, targetCount) =>
         selectedCount === 1
           ? `The first participant of ${targetCount} is selected. Send this batch, then repeat for the rest.`
           : `The first ${selectedCount} participants of ${targetCount} are selected. Send this batch, then repeat for the rest.`,
-      nobodySelected: "Choose at least one participant.",
+      nobodySelected: "Select at least one participant.",
       searchName: "Search participants to request documents from",
       searchPlaceholder: "Search participant or team name…",
       searchButton: "Search",
       documentsFilterName: "Documents",
       allFilter: "All",
-      unmetFilter: "Not yet fulfilled",
+      unmetFilter: "Incomplete documents",
       noMatch: "No matching participants.",
       pagingName: "Pages of participants to request documents from",
       teamScopeLabel: "For team participants, requested from",
@@ -295,7 +295,7 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
       rejectionNumber: (revisionCount) => `Rejection ${revisionCount}`,
       note: (reviewNote) => `Note: ${reviewNote}`,
       overdue:
-        "The deadline passed with no upload. You can reject, extend the deadline or leave it.",
+        "The deadline passed with no upload. You can reject the request, extend the deadline or leave it.",
       viewButton: DOCUMENT_REQUEST_WORDS.en.viewFile,
       viewFileName: DOCUMENT_REQUEST_WORDS.en.viewFileName,
       downloadButton: "Download",

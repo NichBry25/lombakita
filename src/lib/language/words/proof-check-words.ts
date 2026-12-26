@@ -230,6 +230,6 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
     rejectionReasonLabel: "Reason for the rejection",
     rejectionReasonPlaceholder:
       "Example: the amount of the transfer does not match the registration fee.",
-    barTick: "The participant may not send a new proof",
+    barTick: "The participant cannot send a new proof",
   },
 };

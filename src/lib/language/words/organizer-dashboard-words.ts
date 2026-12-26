@@ -146,7 +146,7 @@ export const ORGANIZER_DASHBOARD_WORDS: WordsByLanguage<OrganizerDashboardWords>
     greetingWithoutName: candidateEn.overview.greetingWithoutName,
     taskCount: (count) => (count === 1 ? "1 thing" : `${count} things`),
     taskCountTail: (count) => (count === 1 ? " is waiting for you." : " are waiting for you."),
-    nearestLead: "Nearest: ",
+    nearestLead: "The next one: ",
     noDeadlineSoon: candidateEn.overview.noDeadlineSoon,
     tasks: {
       heading: "Needs action",

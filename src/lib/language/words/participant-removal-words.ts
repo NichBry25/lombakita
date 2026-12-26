@@ -77,7 +77,7 @@ export const PARTICIPANT_REMOVAL_WORDS: WordsByLanguage<ParticipantRemovalWords>
   en: {
     cardHeading: "Remove participant",
     cardIntro:
-      "The participant is told, with your reason, and cannot register again. You can cancel the removal within 24 hours, as long as registration has not closed.",
+      "The participant is told, with your reason, and cannot register again. You can undo the removal within 24 hours, as long as registration has not closed.",
     removeButton: "Remove",
     removeTeamButton: REMOVE_TEAM_EN,
     dialogTitle: "Remove this participant?",
@@ -99,12 +99,12 @@ export const PARTICIPANT_REMOVAL_WORDS: WordsByLanguage<ParticipantRemovalWords>
     connectionFailed: ORGANIZER_DOCUMENT_WORDS.en.panel.actionConnectionFailed,
     removedHeading: "Removed by the organizer",
     removedReasonLead: ". Reason: ",
-    undoButton: "Cancel the removal",
+    undoButton: "Undo the removal",
     undoDialog: {
-      title: "Cancel the removal?",
+      title: "Undo the removal?",
       body: "The participant returns to this competition and is told. The whole team returns if the team was removed too.",
     },
-    undone: "Removal canceled.",
-    undoFailed: "Could not cancel the removal. Reload the page, then try again.",
+    undone: "Removal undone.",
+    undoFailed: "Could not undo the removal. Reload the page, then try again.",
   },
 };

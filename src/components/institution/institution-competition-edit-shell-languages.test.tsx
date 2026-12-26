@@ -282,7 +282,7 @@ describe("the page that edits a draft in English", () => {
     await open({ step: 3 });
 
     expect(subLine()).toBe("Step 3 of 5 · Schedule · * required");
-    expect(textOf(screen.getByTestId("registrationStart"))).toBe("Registration start");
+    expect(textOf(screen.getByTestId("registrationStart"))).toBe("Registration opens");
     expect(textOf(screen.getByTestId("eventStart"))).toBe("Event start");
     expect(textOf(screen.getByTestId("eventEnd"))).toBe("Event end");
   });
@@ -333,7 +333,7 @@ describe("the page that edits a draft in English", () => {
       "Competition branches",
       "Location",
       "City",
-      "Registration start",
+      "Registration opens",
       "Event start",
       "Event end",
       "Cancellation by participants",
@@ -375,7 +375,7 @@ describe("the page that edits a draft in English", () => {
     stubServer({ load: () => refusal("competition_not_found") });
     render(pageOf({}));
 
-    expect(screen.getByLabelText("Loading the competition form")).toBeTruthy();
+    expect(screen.getByLabelText("Loading competition form")).toBeTruthy();
     expect(
       await screen.findByRole("heading", { level: 1, name: "Competition not found" }),
     ).toBeTruthy();
@@ -542,7 +542,7 @@ describe("the page of a published competition in English", () => {
     await openPublished(1);
 
     expect(screen.getByRole("navigation", { name: "Competition sections" })).toBeTruthy();
-    expect(subLine()).toBe("Changes that affect participants will send a notification.");
+    expect(subLine()).toBe("Participants are notified of changes that affect them.");
     expect(screen.getByText("Published")).toBeTruthy();
     expect(button("Save")).toBeTruthy();
     expect(button("Back to Lomba Contoh 2026")).toBeTruthy();
@@ -574,12 +574,12 @@ describe("the page of a published competition in English", () => {
     await openPublished(4);
 
     expect(textOfId("allow-cancellation-lock")).toBe(
-      "After publishing, the permission to cancel cannot be taken away and its deadline can only be reduced.",
+      "After publishing, the permission to cancel cannot be taken away and its deadline can only be moved closer to the event.",
     );
 
     typeInto(/^Cancellation deadline/, "5");
     const reason =
-      "After the competition is published, the cancellation deadline can only be reduced.";
+      "After the competition is published, the cancellation deadline can only be moved closer to the event.";
     expect(textOfId("cancellation-cutoff-lock")).toBe(reason);
 
     press("Save");
@@ -1034,4 +1034,43 @@ describe("every refusal in both languages", () => {
 
     await saveIsRefused(patch, id, en);
   });
+});
+
+describe("the reasons beside a locked publish button in both languages", () => {
+  const isLocked = (name: string) => button(name).hasAttribute("disabled");
+
+  it.each([
+    { language: "id", publish: "Terbitkan", reason: "Lengkapi untuk menerbitkan: Lokasi" },
+    { language: "en", publish: "Publish", reason: "Fill in to publish: Location" },
+  ] as const)("names a missing field in $language", async ({ language, publish, reason }) => {
+    await open({ language }, { competition: { ...DRAFT, location: null } });
+
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(isLocked(publish)).toBe(true);
+  });
+
+  it.each([
+    {
+      language: "id",
+      publish: "Terbitkan",
+      title: /^Judul/,
+      reason: "Simpan perubahan sebelum menerbitkan",
+    },
+    {
+      language: "en",
+      publish: "Publish",
+      title: /^Title/,
+      reason: "Save your changes before you publish",
+    },
+  ] as const)(
+    "asks in $language for a save of a changed title",
+    async ({ language, publish, title, reason }) => {
+      await open({ language });
+
+      typeInto(title, "Judul yang diketik");
+
+      expect(screen.getByText(reason)).toBeTruthy();
+      expect(isLocked(publish)).toBe(true);
+    },
+  );
 });

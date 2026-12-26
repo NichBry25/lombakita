@@ -214,9 +214,9 @@ export const SERVICE_FEE_WORDS: WordsByLanguage<ServiceFeeWords> = {
       approved: "New fee approved.",
       notApproved: "Could not save the approval. Try again.",
       networkFailed: "Something went wrong with the network.",
-      changesFrom: (startDate) => `The Lombakita service fee changes from ${startDate}`,
+      changesFrom: (startDate) => `The Lombakita service fee changes on ${startDate}`,
       pausedSince: (startDate) =>
-        `Paid registration has been paused since ${startDate} until the new fee is approved.`,
+        `Paid registration has been paused since ${startDate}. It stays paused until the new fee is approved.`,
       scope: (institutionName) => `The approval covers all competitions of ${institutionName}.`,
       newTerms: (terms) => `New fee: ${terms}.`,
       currentTerms: (terms) => `Current fee: ${terms}.`,
@@ -239,14 +239,14 @@ export const SERVICE_FEE_WORDS: WordsByLanguage<ServiceFeeWords> = {
       untilColumn: "Applies",
       paidColumn: "Paid by the participant",
       feeColumn: "Lombakita service fee",
-      receivedColumn: "Received by your institution",
+      receivedColumn: "Left after the service fee",
       periodName: (periodNumber) => `Fee period ${periodNumber}`,
       untilRegistrationCloses: "until registration closes",
       until: (endDate) => `until ${endDate}`,
       cabangName: (cabangTitle) => `Branch ${cabangTitle}`,
       moneyGoesToInstitution:
         "Participants' money goes straight into your institution's account. The service fee is recorded as an amount the institution owes Lombakita and is not taken out of the participants' transfers.",
-      changesFromLead: "The Lombakita service fee changes from",
+      changesFromLead: "The Lombakita service fee changes on",
       changesToTerms: (terms) =>
         `to ${terms}. After the competition is published, approve the new fee on the competition page to keep paid registration open after that time.`,
       approveTick: "I approve the service fee details above.",

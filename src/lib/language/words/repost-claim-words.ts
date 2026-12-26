@@ -74,12 +74,12 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
   },
   en: {
     actionQuestion: "What would you like to do?",
-    actions: { move: "Move it to my institution", take_down: "Take it down now" },
+    actions: { move: "Move it to my institution", take_down: "Take it down" },
     createInstitutionFirst: "Create an institution first, then come back to this page.",
     targetLabel: "Destination institution",
     chooseTargetFirst: "Choose the destination institution first to see its address.",
     putAddressInBio: "Put this address in the bio of the source account:",
-    proofLabel: "Proof",
+    proofLabel: "Type of proof",
     methods: {
       organization_email: ORGANIZATION_EMAIL_WORDS.en.fieldLabel,
       instagram_bio: "Instagram bio",
@@ -88,7 +88,7 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
     missing: {
       action: "Choose what you would like to do.",
       target: "Choose the destination institution.",
-      method: "Choose a proof.",
+      method: "Choose a type of proof.",
     },
     sendButton: "Send claim",
     sendFailed: "Could not send the claim. Try again.",
@@ -96,8 +96,8 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
     outcomes: {
       moved: "This competition has been moved to your institution.",
       taken_down: "This competition has been taken down.",
-      pending: "Your claim is waiting for a check by the Lombakita team.",
-      disputed: "This repost has already been claimed. The Lombakita team will check your claim.",
+      pending: "Your claim is waiting for a check by Lombakita staff.",
+      disputed: "This repost has already been claimed. Lombakita staff will check your claim.",
     },
     openCompetition: "Open competition",
     documents: {

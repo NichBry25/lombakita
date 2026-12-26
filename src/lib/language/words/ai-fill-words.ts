@@ -183,12 +183,12 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
       website_no_text: "the page contains no text.",
     },
     websiteSkipped: (why) => `Could not read the website: ${why}`,
-    postResultHeading: "Post reading result",
+    postResultHeading: "What was read from the post",
     keepFilledHint:
-      "Fields that are already filled in are not checked. Check one to replace it with the reading result.",
+      "Fields that are already filled in are not selected. Select one to replace it with the reading result.",
     useButton: "Use",
     dismissButton: "Dismiss",
-    tickOneHint: "Check at least one field to use it.",
+    tickOneHint: "Select at least one field to use it.",
     replacesCurrent: "Replaces the current entry",
     resultTitle: "Reading result",
     competitionGroup: "Competition details",
@@ -203,7 +203,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     contactsSaved: "Contacts saved.",
     contactsNotAdded: (count, limit) =>
       count === 1
-        ? `1 contact was not added because it already exists or would exceed ${limit}.`
-        : `${count} contacts were not added because they already exist or would exceed ${limit}.`,
+        ? `1 contact was not added because it already exists or would exceed the limit of ${limit}.`
+        : `${count} contacts were not added because they already exist or would exceed the limit of ${limit}.`,
   },
 };

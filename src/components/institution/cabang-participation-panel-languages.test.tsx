@@ -22,7 +22,7 @@ const SUMMARY = {
 
 const BUTTONS = {
   id: { proceed: "Tetap jalankan", cancel: "Batalkan" },
-  en: { proceed: "Go ahead", cancel: "Cancel" },
+  en: { proceed: "Go ahead", cancel: "Cancel branch" },
 };
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -110,24 +110,26 @@ describe("the participation decision of a branch in English", () => {
 
     expect(within(dialog).getByText(title)).toBeTruthy();
     expect(within(dialog).getByText(body)).toBeTruthy();
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
   });
 
   it.each([
     [
       false,
+      "Cancel branch",
       "Cancel this branch?",
-      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. The other branches go ahead. This cannot be undone.",
+      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.",
     ],
     [
       true,
+      "Cancel competition",
       "Cancel this competition?",
       "The minimum number of participants of this competition has not been reached. All active registrations are canceled and the participants are notified. This cannot be undone.",
     ],
-  ])("asks before it cancels (only branch %s)", async (isOnlyCabang, title, body) => {
+  ])("asks before it cancels (only branch %s)", async (isOnlyCabang, button, title, body) => {
     show({ isOnlyCabang });
 
-    const dialog = await ask("Cancel", "alertdialog");
+    const dialog = await ask(button, "alertdialog");
 
     expect(within(dialog).getByText(title)).toBeTruthy();
     expect(within(dialog).getByText(body)).toBeTruthy();
@@ -137,15 +139,15 @@ describe("the participation decision of a branch in English", () => {
   it.each([
     ["Go ahead", "dialog", false, false, "Branch confirmed to go ahead."],
     ["Go ahead", "dialog", true, false, "Competition confirmed to go ahead."],
-    ["Cancel", "alertdialog", false, false, "Branch canceled."],
+    ["Cancel branch", "alertdialog", false, false, "Branch canceled."],
     [
-      "Cancel",
+      "Cancel branch",
       "alertdialog",
       false,
       true,
       "Branch canceled. All branches are canceled, so the competition is canceled too.",
     ],
-    ["Cancel", "alertdialog", true, true, "Competition canceled."],
+    ["Cancel competition", "alertdialog", true, true, "Competition canceled."],
   ] as const)(
     "%s (%s, only branch %s, competition canceled %s)",
     async (button, role, isOnlyCabang, competitionCancelled, sentence) => {
@@ -164,7 +166,7 @@ describe("the participation decision of a branch in English", () => {
     });
     show();
 
-    await decide("Cancel", "alertdialog");
+    await decide("Cancel branch", "alertdialog");
 
     expect(
       await screen.findByText("Could not send the request because of a connection problem."),
@@ -230,4 +232,63 @@ describe("every refusal in both languages", () => {
 
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
+});
+
+const BRANCH_DECISION_WORDING = [
+  {
+    language: "id",
+    proceed: "Tetap jalankan",
+    dismiss: "Batal",
+    cancelOfOne: "Batalkan",
+    cancelOfTwo: "Batalkan",
+    cancelBranchBody:
+      "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.",
+  },
+  {
+    language: "en",
+    proceed: "Go ahead",
+    dismiss: "Go back",
+    cancelOfOne: "Cancel competition",
+    cancelOfTwo: "Cancel branch",
+    cancelBranchBody:
+      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.",
+  },
+] as const;
+
+describe("the words of a branch decision in both languages", () => {
+  it.each(BRANCH_DECISION_WORDING)(
+    "holds the whole sentence of the pop-up that cancels a branch in $language",
+    async ({ language, cancelOfTwo, cancelBranchBody }) => {
+      show({ language });
+
+      const dialog = await ask(cancelOfTwo, "alertdialog");
+
+      expect(within(dialog).getByText(cancelBranchBody)).toBeTruthy();
+    },
+  );
+
+  it.each(BRANCH_DECISION_WORDING)(
+    "dismisses the pop-up for going ahead in $language",
+    async ({ language, proceed, dismiss }) => {
+      show({ language });
+
+      const dialog = await ask(proceed, "dialog");
+
+      expect(within(dialog).getByRole("button", { name: dismiss })).toBeTruthy();
+    },
+  );
+
+  it.each(
+    BRANCH_DECISION_WORDING.flatMap(({ language, cancelOfOne, cancelOfTwo }) => [
+      { language, branches: 1, isOnlyCabang: true, text: cancelOfOne },
+      { language, branches: 2, isOnlyCabang: false, text: cancelOfTwo },
+    ]),
+  )(
+    "names the cancel button of a competition with $branches branches in $language",
+    ({ language, isOnlyCabang, text }) => {
+      show({ language, isOnlyCabang });
+
+      expect(screen.getByRole("button", { name: text })).toBeTruthy();
+    },
+  );
 });

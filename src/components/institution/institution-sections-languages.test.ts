@@ -56,8 +56,8 @@ const listedOf = (viewerIsOwner: boolean, isVerified: boolean) =>
   ]);
 
 const OWNER_SECTIONS = [
-  ["Competitions", "Create, publish and review competition participation."],
-  ["Members", "Manage members, roles and manager invitations."],
+  ["Competitions", "Create and publish competitions and review their participants."],
+  ["Members", "Manage members, roles and invitations for managers."],
   ["Settings", "Update the institution identity and the organizer profile."],
   [
     "Verified checkmark",

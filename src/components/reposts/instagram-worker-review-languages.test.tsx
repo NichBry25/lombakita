@@ -31,7 +31,7 @@ const listingAt = (kind: "staff_draft" | "published"): PossibleDuplicate => ({
 });
 
 const DUPLICATE_LINK =
-  '<a href="https://lombakita.local/admin/reposts/abc" target="_blank" rel="noopener noreferrer" aria-label="Lomba Poster Uji, open in a new tab">Lomba Poster Uji</a>';
+  '<a href="https://lombakita.local/admin/reposts/abc" target="_blank" rel="noopener noreferrer" aria-label="Lomba Poster Uji, opens in a new tab">Lomba Poster Uji</a>';
 
 const inEnglish = (element: ReactElement): string =>
   renderToStaticMarkup(<LanguageProvider language="en">{element}</LanguageProvider>);

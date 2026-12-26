@@ -113,7 +113,7 @@ describe("the loading name of the claim page", () => {
     expect(RepostClaimLoading().props.label).toEqual(loadingNamePairOf("repostClaim"));
     expect(loadingNamePairOf("repostClaim")).toEqual({
       id: "Memuat klaim Anda",
-      en: "Loading your claim",
+      en: "Loading the claim page",
     });
   });
 });

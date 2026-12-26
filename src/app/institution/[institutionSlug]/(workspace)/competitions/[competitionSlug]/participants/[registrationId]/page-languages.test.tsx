@@ -198,7 +198,7 @@ describe("one participant on an English page", () => {
     const lapsed = screen.getByText("Dokumen unfulfilled").closest("li");
     expect(
       within(lapsed as HTMLElement).getByText(
-        "The deadline passed with no upload. You can reject, extend the deadline or leave it.",
+        "The deadline passed with no upload. You can reject the request, extend the deadline or leave it.",
       ),
     ).toBeTruthy();
   });

@@ -129,11 +129,11 @@ export const INSTITUTION_FRAME_WORDS: WordsByLanguage<InstitutionFrameWords> = {
     sections: {
       competitions: {
         label: "Competitions",
-        description: "Create, publish and review competition participation.",
+        description: "Create and publish competitions and review their participants.",
       },
       team: {
         label: "Members",
-        description: "Manage members, roles and manager invitations.",
+        description: "Manage members, roles and invitations for managers.",
       },
       settings: {
         label: "Settings",

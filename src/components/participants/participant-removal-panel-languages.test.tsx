@@ -63,7 +63,7 @@ const openUndo = () => {
     removedAt: "2027-01-04T03:00:00.000Z",
     canUndo: true,
   });
-  fireEvent.click(screen.getByRole("button", { name: "Cancel the removal" }));
+  fireEvent.click(screen.getByRole("button", { name: "Undo the removal" }));
   return screen.getByRole("alertdialog");
 };
 
@@ -84,7 +84,7 @@ describe("removing a participant in English", () => {
     expect(screen.getByRole("heading", { name: "Remove participant" })).toBeTruthy();
     expect(
       screen.getByText(
-        "The participant is told, with your reason, and cannot register again. You can cancel the removal within 24 hours, as long as registration has not closed.",
+        "The participant is told, with your reason, and cannot register again. You can undo the removal within 24 hours, as long as registration has not closed.",
       ),
     ).toBeTruthy();
   });
@@ -195,7 +195,7 @@ describe("cancelling a removal in English", () => {
 
     expect(screen.getByRole("heading", { name: "Removed by the organizer" })).toBeTruthy();
     expect(screen.getByText(/\. Reason: Karya bukan buatan sendiri/)).toBeTruthy();
-    expect(within(dialog).getByText("Cancel the removal?")).toBeTruthy();
+    expect(within(dialog).getByText("Undo the removal?")).toBeTruthy();
     expect(
       within(dialog).getByText(
         "The participant returns to this competition and is told. The whole team returns if the team was removed too.",
@@ -207,23 +207,23 @@ describe("cancelling a removal in English", () => {
   it("says the removal is canceled", async () => {
     answerWith(async () => new Response("{}"));
 
-    fireEvent.click(within(openUndo()).getByRole("button", { name: "Cancel the removal" }));
+    fireEvent.click(within(openUndo()).getByRole("button", { name: "Undo the removal" }));
 
-    expect(await screen.findByText("Removal canceled.")).toBeTruthy();
+    expect(await screen.findByText("Removal undone.")).toBeTruthy();
   });
 
   it.each([
     [
       "a refusal without a sentence",
       async () => new Response("{}", { status: 500 }),
-      "Could not cancel the removal. Reload the page, then try again.",
+      "Could not undo the removal. Reload the page, then try again.",
     ],
     ["a lost connection", loseConnection, "The action failed because of a connection problem."],
   ])("reports %s on the undo", async (_case, answer, sentence) => {
     answerWith(answer);
     const dialog = openUndo();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel the removal" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo the removal" }));
 
     expect(await within(dialog).findByText(sentence)).toBeTruthy();
   });

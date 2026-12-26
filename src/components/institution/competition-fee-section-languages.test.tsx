@@ -95,7 +95,7 @@ describe("the payment window in English", () => {
       "Prices are set per fee period in the Details and participants section. Here you set the payment deadline.",
     );
     expect(document.body.textContent).toContain(
-      "A participant who has not paid after this deadline loses their registration.",
+      "A participant who has not paid by this deadline loses their registration.",
     );
     fireEvent.change(screen.getByLabelText(/^Payment deadline/), { target: { value: "1" } });
     expect(screen.getByText("day")).toBeTruthy();
@@ -235,5 +235,21 @@ describe("every refusal in both languages", () => {
       expect(await save()).toEqual({ ok: false, errorMessage: sentence });
       cleanup();
     }
+  });
+});
+
+describe("the wait for the payment window in both languages", () => {
+  it.each([
+    ["id", "Memuat biaya pendaftaran"],
+    ["en", "Loading the registration fee"],
+  ] as const)("is named in %s", async (language, name) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+
+    await mountSection(language);
+
+    expect(screen.getByLabelText(name)).toBeTruthy();
   });
 });

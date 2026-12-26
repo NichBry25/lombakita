@@ -68,7 +68,8 @@ type OrganizerCompetitionPageWords = {
     ofMinimum: (minimum: number) => string;
     countingRule: string;
     proceedButton: string;
-    cancelButton: string;
+    cancelCompetitionButton: string;
+    cancelBranchButton: string;
   };
   branchCard: {
     onlyBranchName: string;
@@ -171,7 +172,8 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       ofMinimum: (minimum) => `dari ${minimum.toLocaleString("id-ID")} pendaftaran`,
       countingRule: "Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.",
       proceedButton: "Tetap jalankan",
-      cancelButton: "Batalkan",
+      cancelCompetitionButton: "Batalkan",
+      cancelBranchButton: "Batalkan",
     },
     branchCard: {
       onlyBranchName: "Peserta",
@@ -304,7 +306,8 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
         minimum === 1 ? "of 1 registration" : `of ${minimum.toLocaleString("en-GB")} registrations`,
       countingRule: "One individual participant or one team counts as one registration.",
       proceedButton: "Go ahead",
-      cancelButton: "Cancel",
+      cancelCompetitionButton: "Cancel competition",
+      cancelBranchButton: "Cancel branch",
     },
     branchCard: {
       onlyBranchName: "Participants",
@@ -358,7 +361,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       cancelBranchDialog: {
         title: "Cancel this branch?",
         body: (branchTitle) =>
-          `The minimum number of participants of the branch ${branchTitle} has not been reached. All active registrations in this branch are canceled and the participants are notified. The other branches go ahead. This cannot be undone.`,
+          `The minimum number of participants of the branch ${branchTitle} has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.`,
       },
     },
     results: {

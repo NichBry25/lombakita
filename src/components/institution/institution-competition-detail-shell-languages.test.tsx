@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -220,7 +220,7 @@ describe("a draft competition page in English", () => {
         "You confirm that the competition goes ahead although the minimum number of participants has not been reached. After that, it cannot be canceled for having too few participants.",
       ),
     ).toBeTruthy();
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
     confirmIn(dialog, "Go ahead");
     expect(await screen.findByText("Competition confirmed to go ahead.")).toBeTruthy();
   });
@@ -228,7 +228,7 @@ describe("a draft competition page in English", () => {
   it("asks before it cancels for too few participants, then says so", async () => {
     await mount();
 
-    const dialog = await askedBy("Cancel");
+    const dialog = await askedBy("Cancel competition");
 
     expect(within(dialog).getByText("Cancel the competition?")).toBeTruthy();
     expect(
@@ -237,7 +237,7 @@ describe("a draft competition page in English", () => {
       ),
     ).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
-    confirmIn(dialog, "Cancel");
+    confirmIn(dialog, "Cancel competition");
     expect(await screen.findByText("Competition canceled.")).toBeTruthy();
   });
 
@@ -322,7 +322,7 @@ describe("a published competition page in English", () => {
 
     expect(
       await screen.findByText(
-        "The competition status has changed. Reload the page, then try again. (Registration start: Wajib)",
+        "The competition status has changed. Reload the page, then try again. (Registration opens: Wajib)",
       ),
     ).toBeTruthy();
   });
@@ -330,7 +330,7 @@ describe("a published competition page in English", () => {
   it.each([
     [
       daysFromNow(-1),
-      "Registration has closed. The competition can no longer be unpublished. Use the minimum participant decision that is available.",
+      "Registration has closed. The competition can no longer be unpublished. Use the available decision about the minimum number of participants.",
     ],
     [
       daysFromNow(5),
@@ -584,7 +584,12 @@ describe("every refusal in both languages", () => {
       cancel: "Batalkan",
       showAgain: "Tampilkan lagi",
     },
-    en: { unpublish: "Unpublish", remove: "Delete", cancel: "Cancel", showAgain: "Show again" },
+    en: {
+      unpublish: "Unpublish",
+      remove: "Delete",
+      cancel: "Cancel competition",
+      showAgain: "Show again",
+    },
   };
 
   it.each(
@@ -799,4 +804,95 @@ describe("every refusal in both languages", () => {
       expect(await screen.findByText(sentence)).toBeTruthy();
     },
   );
+});
+
+describe("the words of the participation decision in both languages", () => {
+  it.each([
+    { language: "id", proceed: "Tetap jalankan", dismiss: "Batal" },
+    { language: "en", proceed: "Go ahead", dismiss: "Go back" },
+  ] as const)(
+    "dismisses the pop-up for going ahead in $language",
+    async ({ language, proceed, dismiss }) => {
+      await mount({ language });
+
+      const dialog = await askedBy(proceed, "dialog");
+
+      expect(within(dialog).getByRole("button", { name: dismiss })).toBeTruthy();
+    },
+  );
+
+  it.each([
+    { language: "id", cancel: "Batalkan" },
+    { language: "en", cancel: "Cancel competition" },
+  ] as const)("names the cancel button in $language", async ({ language, cancel }) => {
+    await mount({ language });
+
+    expect(screen.getByRole("button", { name: cancel })).toBeTruthy();
+  });
+});
+
+describe("a change of the language of a paid draft page", () => {
+  const COMPETITION_URL = "/api/v1/competitions/comp_1";
+  const READ_DELAY_MS = 40;
+  const PAID_BRANCH = {
+    ...BRANCH,
+    isPaid: true,
+    feeWaves: [{ position: 0, amount: 50000, endDate: null }],
+  };
+  const FEE_RULE = {
+    id: "rule_1",
+    basisPoints: 250,
+    flatAmount: 0,
+    minimumFeeAmount: null,
+    maximumFeeAmount: null,
+    currency: "IDR",
+  };
+
+  const wait = (milliseconds: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input) !== COMPETITION_URL) {
+      return jsonResponse(200, { feeRule: FEE_RULE, scheduledFeeRule: null });
+    }
+    await wait(READ_DELAY_MS);
+    return jsonResponse(200, {
+      competition: DRAFT,
+      cabang: [PAID_BRANCH],
+      withdrawalClosesAt: DRAFT.registrationEndAt,
+      hasActiveRegistrations: false,
+      participation: PARTICIPATION,
+      publishReadiness: READY,
+    });
+  });
+
+  const readsOfTheCompetition = () =>
+    fetchMock.mock.calls.filter(([input]) => String(input) === COMPETITION_URL).length;
+
+  const pageIn = (language: AppLanguage) => (
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>{shell(READY, null)}</PageTransitionProvider>
+      </UIPrimitivesProvider>
+    </LanguageProvider>
+  );
+
+  it("does not read the competition again and keeps the ticked fee approval", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(pageIn("id"));
+    const approval = await screen.findByRole("checkbox", {
+      name: "Saya menyetujui rincian biaya layanan di atas.",
+    });
+    fireEvent.click(approval);
+    const readsBefore = readsOfTheCompetition();
+
+    view.rerender(pageIn("en"));
+    await act(() => wait(READ_DELAY_MS * 4));
+
+    expect(readsOfTheCompetition()).toBe(readsBefore);
+    const approvalAfter = screen.getByRole("checkbox", {
+      name: "I approve the service fee details above.",
+    }) as HTMLInputElement;
+    expect(approvalAfter.checked).toBe(true);
+  });
 });

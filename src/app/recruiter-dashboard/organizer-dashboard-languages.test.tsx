@@ -153,7 +153,7 @@ describe("the opening of the organizer dashboard in English", () => {
     await renderDashboard({ lomba: [lombaOf({ awaitingProofCount: 1 })] });
 
     expect(summaryText()).toBe(
-      "1 thing is waiting for you. Nearest: registration for Lomba Esai closes Saturday (19 Dec).",
+      "1 thing is waiting for you. The next one: registration for Lomba Esai closes Saturday (19 Dec).",
     );
   });
 

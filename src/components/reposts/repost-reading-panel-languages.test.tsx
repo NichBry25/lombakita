@@ -109,7 +109,7 @@ describe("the panel of a repost reading on an English page", () => {
   it("draws every kind of row in English", () => {
     renderEnglishPanel({ current: currentValuesOf({ title: "Lomba Lama" }) });
 
-    expect(screen.getByRole("heading", { name: "Post reading result" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What was read from the post" })).toBeTruthy();
     expect(rowsShown()).toEqual([
       ["Title", "Replaces the current entry", "Lomba Contoh Nasional"],
       ["Organizer website", "Needs a check", "Domain contoh.id", "https://contoh.id/tentang"],
@@ -139,7 +139,7 @@ describe("the panel of a repost reading on an English page", () => {
     renderEnglishPanel({ leftOutImagePositions: [2], imageCutOff: true });
 
     expect(linesBelowRows()).toEqual([
-      "Fields that are already filled in are not checked. Check one to replace it with the reading result.",
+      "Fields that are already filled in are not selected. Select one to replace it with the reading result.",
       "Image 3 was not read because it is too large.",
       "The image looks cut off. Check whether part of the poster is in another upload.",
     ]);
@@ -152,7 +152,7 @@ describe("the panel of a repost reading on an English page", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Title" }));
 
-    expect(screen.getByText("Check at least one field to use it.")).toBeTruthy();
+    expect(screen.getByText("Select at least one field to use it.")).toBeTruthy();
   });
 
   it.each<[WebsiteSkipReason, string]>([

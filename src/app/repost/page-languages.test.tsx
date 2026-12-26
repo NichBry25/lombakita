@@ -151,13 +151,13 @@ describe("the reason of a takedown", () => {
       "the poster",
       "Diturunkan oleh pengunggah.",
       "Diturunkan oleh pengunggah.",
-      "Taken down by the person who posted it.",
+      "Taken down by the person who posted it or by a manager of the same institution.",
     ],
     [
       "a deleted owner",
       "Pemilik institusi menghapus akunnya.",
       "Pemilik institusi menghapus akunnya.",
-      "The owner of the institution deleted their account.",
+      "The account of the institution's owner was deleted.",
     ],
     [
       "a typed reason",
