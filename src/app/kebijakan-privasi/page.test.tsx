@@ -65,9 +65,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.1</span>");
+    expect(html).toContain("<span>Versi 2.2</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 16 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 26 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -257,6 +257,39 @@ describe("PrivacyPage", () => {
     });
   });
 
+  it("§2 names the stored codes, the Google identifier and tokens, and the second factor of staff", () => {
+    expect(listItemsAfter(renderPage(), "Untuk setiap akun kami menyimpan:")).toEqual(
+      expect.arrayContaining([
+        "pengenal akun Google yang ditautkan, jika Anda masuk dengan Google;",
+        "token yang diberikan Google, jika Anda menautkan Google ke akun yang sudah ada;",
+        "kode untuk mengonfirmasi alamat email, membuat password baru, dan menerima undangan, dalam bentuk teracak;",
+        "untuk akun staf, data verifikasi dua faktor dalam bentuk terenkripsi dan kode pemulihan dalam bentuk teracak;",
+      ]),
+    );
+  });
+
+  it("§4 names the work of participants among the stored files", () => {
+    expect(listItemsAfter(renderPage(), "Jenis berkas yang kami simpan:")).toContain(
+      "karya yang dikumpulkan peserta pada sebuah lomba;",
+    );
+  });
+
+  it("§14 names the other kinds of data that are stored", () => {
+    expect(listItemsAfter(renderPage(), "Selain data di atas, kami juga menyimpan:")).toEqual([
+      "catatan, alasan, dan nama tim yang ditulis pengguna, misalnya catatan penyelenggara tentang pendaftaran, alasan penolakan dokumen, catatan hasil lomba, alasan penghapusan peserta, dan catatan peserta pada karyanya;",
+      "catatan staf Lombakita tentang sebuah akun atau institusi;",
+      "nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;",
+      "nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS sebuah institusi, juga salinannya pada catatan pembayaran;",
+      "alasan keputusan atas bukti transfer;",
+      "alamat email orang yang diundang ke institusi atau tim, termasuk yang belum punya akun;",
+      "judul dan isi pemberitahuan di kotak masuk;",
+      "catatan tindakan pada akun, institusi, dan lomba, beserta alasannya jika ada;",
+      "nama berkas yang diunggah;",
+      "ulasan lomba, nilainya, dan suara pada ulasan;",
+      "daftar lomba yang Anda simpan.",
+    ]);
+  });
+
   it("calls hosts penyelenggara and never rekruter", () => {
     expect(renderPage()).not.toMatch(/rekruter/i);
   });
@@ -326,11 +359,11 @@ describe("PrivacyPage", () => {
       expect(html).not.toContain("nama tim yang ditandai penyelenggara");
     });
 
-    it("numbers the policy change clause 14", () => {
+    it("numbers the policy change clause 15", () => {
       const html = renderPage();
 
-      expect(html).toContain(">14. Perubahan kebijakan<");
-      expect(html).not.toContain(">13. Perubahan kebijakan<");
+      expect(html).toContain(">15. Perubahan kebijakan<");
+      expect(html).not.toContain(">14. Perubahan kebijakan<");
     });
 
     it("lists what is kept about competition info from other organisers", () => {
