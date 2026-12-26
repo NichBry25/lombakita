@@ -348,6 +348,7 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
           minTeamSize={cabang ? cabang.minTeamSize : competition.minTeamSize}
           maxTeamSize={cabang ? cabang.maxTeamSize : competition.maxTeamSize}
           registrationOpen={registrationOpen && !paidRegistrationUnavailable}
+          registrationWindowOpen={registrationOpen}
           expectedUserId={userId}
           cancellationClosedByPaymentProof={state.teamCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}

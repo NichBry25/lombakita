@@ -89,6 +89,10 @@ type Props = {
   // Whether the captain may pass the role now: registration open, not frozen, and no unfinished
   // team payment. The server refuses each of these too. Absent means no.
   offersCaptainRole?: boolean;
+  // Whether registration is open by its dates and state. Unlike registrationOpen it stays true while
+  // the organiser cannot take payment, which does not stop a captain cancelling an invite. Absent
+  // means no.
+  registrationWindowOpen?: boolean;
 };
 
 type SurfaceCopy = Partial<Record<string, string>>;
@@ -386,10 +390,13 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
 
   const isRegisteredFreeTeamOpen =
     status === "submitted" && props.isFreeCompetition && props.registrationOpen;
-  const takesInviteChanges = status === "forming" || isRegisteredFreeTeamOpen;
+  const takesNewInvites = status === "forming" || isRegisteredFreeTeamOpen;
+  // A registered paid team takes no new member, and its captain can still cancel an open invite.
+  const takesInviteCancel =
+    takesNewInvites || (status === "submitted" && props.registrationWindowOpen === true);
   // A team that cannot register again gains nothing from a new member, so the form is withheld.
   // The server still takes an invite to such a team and the invitee's acceptance.
-  const offersInviteForm = takesInviteChanges && !props.registerAgainClosedByPaymentProof;
+  const offersInviteForm = takesNewInvites && !props.registerAgainClosedByPaymentProof;
 
   const submitBlockedNotice =
     isCaptain &&
@@ -739,7 +746,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                       <Icon name="mail" size="sm" />
                     </span>
                     <span className="team-person-name">{p.invitedEmail}</span>
-                    {isCaptain && takesInviteChanges && (
+                    {isCaptain && takesInviteCancel && (
                       <span className="team-person-actions">
                         <Button
                           onClick={() => onCancelInvite(p.tokenHash)}

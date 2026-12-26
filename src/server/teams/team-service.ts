@@ -59,7 +59,10 @@ import {
   type AskRequiredDocumentsResult,
 } from "@/server/registration-documents/registration-document-service";
 import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
-import { assertRegisteredFreeTeamOpen } from "@/server/teams/registered-team";
+import {
+  assertRegisteredFreeTeamOpen,
+  assertRegisteredTeamTakesInviteCancel,
+} from "@/server/teams/registered-team";
 import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
 import { lockTeamRow, type LockedTeam } from "@/server/teams/team-row-lock";
 import {
@@ -992,7 +995,7 @@ const cancelInvitationIfStillOpen = async (db: DbOrTx, invitationId: string): Pr
 };
 
 // Captain cancels a pending or pending_claim invitation by its tokenHash (the value stored in the
-// DB), on a forming team, or on a registered free team until registration closes.
+// DB), on a forming team, or on a registered team until registration closes.
 export const cancelTeamInvitationByToken = async (
   userId: string,
   teamId: string,
@@ -1005,7 +1008,7 @@ export const cancelTeamInvitationByToken = async (
   assertCaptain(team, userId);
   const cancelsOnRegisteredTeam = team.status === "submitted";
   if (cancelsOnRegisteredTeam) {
-    await assertRegisteredFreeTeamOpen(db, team.id, now);
+    await assertRegisteredTeamTakesInviteCancel(db, team.id, now);
   } else {
     assertTeamForming(team);
   }
