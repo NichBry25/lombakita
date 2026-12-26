@@ -286,7 +286,7 @@ describe("the rulings cover the derived population", () => {
       survivingPersonalColumns().map((entry) => `${entry.table}: ${entry.columns.join(", ")}`),
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
-      "competition_categories: description, group_link, title",
+      "competition_categories: description, group_link, guidebook_url, location_city, registration_url, registration_url_key, title",
       "competition_category_group_links: description, url",
       "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
@@ -319,6 +319,7 @@ describe("the rulings cover the derived population", () => {
       "platform_ops_notes: note",
       "recruiter_verification_submissions: corporate_email, full_name, guideline_item, mobile_number, rejection_reason",
       "repost_claims: document_r2_keys, proof_value",
+      "repost_guidebook_files: file_name, r2_key",
       "repost_takedown_requests: reason, requester_email",
       "team_invitations: invited_email",
       "verification_tokens: identifier, token",
