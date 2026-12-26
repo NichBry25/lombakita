@@ -331,6 +331,16 @@ const assertParticipantCancellationWindowOpen = (
   }
 };
 
+// The partial unique index that holds one live registration of a person in a cabang.
+const ONE_LIVE_REGISTRATION_INDEX = "competition_registrations_student_category_active_unique_idx";
+
+const isSecondLiveRegistrationViolation = (error: unknown): boolean => {
+  const driverError = findPostgresDriverError(error);
+  if (driverError?.code !== "23505") return false;
+  const constraint = driverError.constraint_name ?? driverError.constraint;
+  return constraint === ONE_LIVE_REGISTRATION_INDEX;
+};
+
 // Create an individual registration for the calling candidate.
 // Enforcement order matches the contract:
 //   (a) competition exists (and is not soft-deleted)
@@ -343,16 +353,6 @@ const assertParticipantCancellationWindowOpen = (
 //   (g) the candidate is not an owner or staff member of the competition's institution
 // The route layer already enforces (auth + role=candidate). This helper does not re-check role
 // because it requires `studentId` as input — callers must pass session.user.id.
-// The partial unique index that holds one live registration of a person in a cabang.
-const ONE_LIVE_REGISTRATION_INDEX = "competition_registrations_student_category_active_unique_idx";
-
-const isSecondLiveRegistrationViolation = (error: unknown): boolean => {
-  const driverError = findPostgresDriverError(error);
-  if (driverError?.code !== "23505") return false;
-  const constraint = driverError.constraint_name ?? driverError.constraint;
-  return constraint === ONE_LIVE_REGISTRATION_INDEX;
-};
-
 export const createIndividualRegistration = async (
   studentId: string,
   competitionId: string,

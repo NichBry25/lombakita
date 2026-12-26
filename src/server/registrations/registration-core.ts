@@ -112,10 +112,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 };
 
-// Cancel-payload parser. Performs STRUCTURAL validation only (object shape, string type, no
-// unknown keys) and returns the trimmed reason or null. The required-and-length business rules
-// are enforced in the cancelRegistration service AFTER the ownership and status gates so the
-// documented check order holds (a non-owner never sees a reason-validation error).
 export type RegistrationRequestBody = { categoryId?: unknown; expectedFeeAmount?: unknown };
 
 /** What a registration request states. A request without a JSON object states nothing. */
@@ -127,6 +123,10 @@ export const readRegistrationRequestBody = async (
   return body as RegistrationRequestBody;
 };
 
+// Cancel-payload parser. Performs STRUCTURAL validation only (object shape, string type, no
+// unknown keys) and returns the trimmed reason or null. The required-and-length business rules
+// are enforced in the cancelRegistration service AFTER the ownership and status gates so the
+// documented check order holds (a non-owner never sees a reason-validation error).
 export const parseCancelPayload = (payload: unknown): { cancellationReason: string | null } => {
   if (payload === undefined || payload === null) {
     return { cancellationReason: null };
