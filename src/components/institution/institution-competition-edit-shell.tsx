@@ -959,7 +959,7 @@ export const InstitutionCompetitionEditShell = ({
     // rendered as a control that sends the user to the page they are already on. The contact's
     // link stays: it leads to the contact card of step 1.
     .map((code) => {
-      const reason = getPublishBlockerReason(code);
+      const reason = getPublishBlockerReason(code, "id");
       if (code === CONTACT_MISSING_BLOCKER) return reason;
       return reason.link?.kind === "edit" ? { ...reason, link: null } : reason;
     });
@@ -970,6 +970,7 @@ export const InstitutionCompetitionEditShell = ({
   // shell could not refresh names none, so the control falls back to Terbitkan.
   const publishControl = describePublishControl(
     readinessIsKnown ? publishReadiness.hostCheck : undefined,
+    "id",
   );
 
   // Every reason publishing is blocked, one item each, for the notice on step 5: the server's
@@ -1510,6 +1511,7 @@ export const InstitutionCompetitionEditShell = ({
               failures,
               pendingCompetitionTitle,
               storedCabang.length,
+              "id",
             ),
           ),
         });

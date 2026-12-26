@@ -88,8 +88,8 @@ describe("publish blocker reasons", () => {
     };
 
     for (const code of BLOCKER_CODES) {
-      expect(getPublishBlockerReason(code).text, code).toBe(reasons[code]);
-      expect(getPublishBlockerReason(code).code, code).toBe(code);
+      expect(getPublishBlockerReason(code, "id").text, code).toBe(reasons[code]);
+      expect(getPublishBlockerReason(code, "id").code, code).toBe(code);
     }
   });
 
@@ -107,13 +107,13 @@ describe("publish blocker reasons", () => {
     };
 
     for (const code of BLOCKER_CODES) {
-      const { link } = getPublishBlockerReason(code);
+      const { link } = getPublishBlockerReason(code, "id");
       expect(link?.label ?? null, code).toBe(links[code]);
     }
   });
 
   it("points the missing-contact reason at the editor", () => {
-    expect(getPublishBlockerReason("competition_organizer_contact_missing").link).toEqual({
+    expect(getPublishBlockerReason("competition_organizer_contact_missing", "id").link).toEqual({
       kind: "edit",
       label: "Isi kontak panitia",
     });
@@ -140,16 +140,21 @@ describe("publish refusal toasts", () => {
       "competition_invalid_transition",
     ];
     for (const code of BLOCKER_CODES.filter((c) => !TOAST_DIFFERS_FROM_REASON.includes(c))) {
-      expect(resolvePublishRefusalToastText(code), code).toBe(getPublishBlockerReason(code).text);
+      expect(
+        resolvePublishRefusalToastText(code, undefined, undefined, undefined, "id"),
+        code,
+      ).toBe(getPublishBlockerReason(code, "id").text);
     }
   });
 
   it("names the failing fields for a validation refusal, de-duplicated and comma-joined", () => {
-    const text = resolvePublishRefusalToastText("competition_publish_validation_failed", [
-      { field: "description" },
-      { field: "eventStartAt" },
-      { field: "description" },
-    ]);
+    const text = resolvePublishRefusalToastText(
+      "competition_publish_validation_failed",
+      [{ field: "description" }, { field: "eventStartAt" }, { field: "description" }],
+      undefined,
+      undefined,
+      "id",
+    );
 
     expect(text).toBe(
       `Data lomba belum lengkap: ${getCompetitionFieldLabel("description")}, ${getCompetitionFieldLabel("eventStartAt")}.`,
@@ -160,18 +165,25 @@ describe("publish refusal toasts", () => {
 
   it("names a missing city under the label Kota", () => {
     expect(
-      resolvePublishRefusalToastText("competition_publish_validation_failed", [
-        { field: "locationCity" },
-      ]),
+      resolvePublishRefusalToastText(
+        "competition_publish_validation_failed",
+        [{ field: "locationCity" }],
+        undefined,
+        undefined,
+        "id",
+      ),
     ).toBe("Data lomba belum lengkap: Kota.");
   });
 
   it("names a cabang field by its cabang and label", () => {
     expect(
-      resolvePublishRefusalToastText("competition_publish_validation_failed", [
-        { field: "categories.1.registrationEnd" },
-        { field: "categories.0.resultAnnouncement" },
-      ]),
+      resolvePublishRefusalToastText(
+        "competition_publish_validation_failed",
+        [{ field: "categories.1.registrationEnd" }, { field: "categories.0.resultAnnouncement" }],
+        undefined,
+        undefined,
+        "id",
+      ),
     ).toBe(
       "Data lomba belum lengkap: Cabang 2: Pendaftaran ditutup, Cabang 1: Tanggal pengumuman hasil.",
     );
@@ -185,12 +197,14 @@ describe("publish refusal toasts", () => {
       failures,
       undefined,
       1,
+      "id",
     );
     const ofTwo = resolvePublishRefusalToastText(
       "competition_publish_validation_failed",
       failures,
       undefined,
       2,
+      "id",
     );
 
     expect({ ofOne, ofTwo }).toEqual({
@@ -201,34 +215,72 @@ describe("publish refusal toasts", () => {
   });
 
   it("drops the clause when the envelope carried no field list", () => {
-    expect(resolvePublishRefusalToastText("competition_publish_validation_failed", [])).toBe(
-      "Data lomba belum lengkap.",
-    );
-    expect(resolvePublishRefusalToastText("competition_publish_validation_failed")).toBe(
-      "Data lomba belum lengkap.",
-    );
+    expect(
+      resolvePublishRefusalToastText(
+        "competition_publish_validation_failed",
+        [],
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).toBe("Data lomba belum lengkap.");
+    expect(
+      resolvePublishRefusalToastText(
+        "competition_publish_validation_failed",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).toBe("Data lomba belum lengkap.");
   });
 
   it("names the two non-readiness codes the endpoint can return", () => {
-    expect(resolvePublishRefusalToastText("competition_not_found")).toBe("Lomba tidak ditemukan.");
-    expect(resolvePublishRefusalToastText("competition_invalid_transition")).toBe(
-      "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
-    );
+    expect(
+      resolvePublishRefusalToastText(
+        "competition_not_found",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).toBe("Lomba tidak ditemukan.");
+    expect(
+      resolvePublishRefusalToastText(
+        "competition_invalid_transition",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).toBe("Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.");
   });
 
   it("says the status moved underneath the caller, not the reason a disabled control carries", () => {
     // The CONTROL is disabled because the row is not a draft — a state. The TOAST fires because the
     // status changed between the readiness read and the click — an event. One sentence cannot carry
     // both, and the toast is the one the user sees after acting.
-    expect(resolvePublishRefusalToastText("competition_invalid_transition")).not.toBe(
-      getPublishBlockerReason("competition_invalid_transition").text,
-    );
+    expect(
+      resolvePublishRefusalToastText(
+        "competition_invalid_transition",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).not.toBe(getPublishBlockerReason("competition_invalid_transition", "id").text);
   });
 
   it("falls back on an unrecognised code and on no code at all", () => {
-    expect(resolvePublishRefusalToastText("some_future_code")).toBe(PUBLISH_REFUSAL_FALLBACK_TEXT);
-    expect(resolvePublishRefusalToastText(null)).toBe(PUBLISH_REFUSAL_FALLBACK_TEXT);
-    expect(resolvePublishRefusalToastText(undefined)).toBe(PUBLISH_REFUSAL_FALLBACK_TEXT);
+    expect(
+      resolvePublishRefusalToastText("some_future_code", undefined, undefined, undefined, "id"),
+    ).toBe(PUBLISH_REFUSAL_FALLBACK_TEXT);
+    expect(resolvePublishRefusalToastText(null, undefined, undefined, undefined, "id")).toBe(
+      PUBLISH_REFUSAL_FALLBACK_TEXT,
+    );
+    expect(resolvePublishRefusalToastText(undefined, undefined, undefined, undefined, "id")).toBe(
+      PUBLISH_REFUSAL_FALLBACK_TEXT,
+    );
     expect(PUBLISH_REFUSAL_FALLBACK_TEXT).toBe(
       "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.",
     );
@@ -236,17 +288,53 @@ describe("publish refusal toasts", () => {
 
   it("never produces a sentence the server itself would have sent", () => {
     const reachableTexts = [
-      ...BLOCKER_CODES.map((code) => resolvePublishRefusalToastText(code)),
-      resolvePublishRefusalToastText("competition_publish_validation_failed", [
-        { field: "description" },
-      ]),
-      resolvePublishRefusalToastText("competition_not_found"),
-      resolvePublishRefusalToastText("competition_invalid_transition"),
-      resolvePublishRefusalToastText("host_check_pending_other_draft", undefined, TITLE_OTHER),
-      resolvePublishRefusalToastText("host_check_pending_other_draft"),
-      resolvePublishRefusalToastText("host_check_contact_missing"),
-      resolvePublishRefusalToastText("unrecognised"),
-      resolvePublishRefusalToastText(null),
+      ...BLOCKER_CODES.map((code) =>
+        resolvePublishRefusalToastText(code, undefined, undefined, undefined, "id"),
+      ),
+      resolvePublishRefusalToastText(
+        "competition_publish_validation_failed",
+        [{ field: "description" }],
+        undefined,
+        undefined,
+        "id",
+      ),
+      resolvePublishRefusalToastText(
+        "competition_not_found",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+      resolvePublishRefusalToastText(
+        "competition_invalid_transition",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+      resolvePublishRefusalToastText(
+        "host_check_pending_other_draft",
+        undefined,
+        TITLE_OTHER,
+        undefined,
+        "id",
+      ),
+      resolvePublishRefusalToastText(
+        "host_check_pending_other_draft",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+      resolvePublishRefusalToastText(
+        "host_check_contact_missing",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+      resolvePublishRefusalToastText("unrecognised", undefined, undefined, undefined, "id"),
+      resolvePublishRefusalToastText(null, undefined, undefined, undefined, "id"),
     ];
 
     for (const text of reachableTexts) {
@@ -268,12 +356,12 @@ describe("the publish control for a host check", () => {
       withdrawable: false,
     };
 
-    expect(describePublishControl(undefined)).toEqual(publishNow);
-    expect(describePublishControl({ state: "not_needed" })).toEqual(publishNow);
+    expect(describePublishControl(undefined, "id")).toEqual(publishNow);
+    expect(describePublishControl({ state: "not_needed" }, "id")).toEqual(publishNow);
   });
 
   it("asks for the host check with Kirim untuk diperiksa and says the wait", () => {
-    expect(describePublishControl({ state: "needed" })).toEqual({
+    expect(describePublishControl({ state: "needed" }, "id")).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: true,
       note: `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`,
@@ -283,7 +371,7 @@ describe("the publish control for a host check", () => {
   });
 
   it("drops pertama from the needed sentence for an account whose trust staff removed", () => {
-    expect(describePublishControl({ state: "needed", trustRemoved: true })).toEqual({
+    expect(describePublishControl({ state: "needed", trustRemoved: true }, "id")).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: true,
       note: "Lomba Anda diperiksa staf dulu sebelum tayang. Perkiraan 1x24 jam pada hari kerja.",
@@ -293,7 +381,7 @@ describe("the publish control for a host check", () => {
   });
 
   it("shuts the control while this draft waits, and offers the withdraw", () => {
-    expect(describePublishControl({ state: "pending" })).toEqual({
+    expect(describePublishControl({ state: "pending" }, "id")).toEqual({
       label: "Sedang diperiksa",
       pressable: false,
       note: `Staf Lombakita sedang memeriksa lomba ini. ${WAIT_SENTENCE}`,
@@ -304,7 +392,7 @@ describe("the publish control for a host check", () => {
 
   it("shuts the control while another draft waits, naming it only when the server named it", () => {
     expect(
-      describePublishControl({ state: "pending_other_draft", competitionTitle: TITLE_OTHER }),
+      describePublishControl({ state: "pending_other_draft", competitionTitle: TITLE_OTHER }, "id"),
     ).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: false,
@@ -312,7 +400,7 @@ describe("the publish control for a host check", () => {
       tone: "info",
       withdrawable: false,
     });
-    expect(describePublishControl({ state: "pending_other_draft" })).toEqual({
+    expect(describePublishControl({ state: "pending_other_draft" }, "id")).toEqual({
       label: "Kirim untuk diperiksa",
       pressable: false,
       note: UNTITLED_OTHER_DRAFT_SENTENCE,
@@ -331,31 +419,55 @@ describe("the publish control for a host check", () => {
     };
 
     expect(
-      describePublishControl({
-        state: "turned_down",
-        guidelineItem: "kontak-nyata",
-        note: "Nomor kontak tidak aktif",
-      }),
+      describePublishControl(
+        {
+          state: "turned_down",
+          guidelineItem: "kontak-nyata",
+          note: "Nomor kontak tidak aktif",
+        },
+        "id",
+      ),
     ).toEqual(turnedDown);
     expect(
-      describePublishControl({
-        state: "turned_down",
-        guidelineItem: "kontak-nyata",
-        note: "Nomor kontak tidak aktif.",
-      }),
+      describePublishControl(
+        {
+          state: "turned_down",
+          guidelineItem: "kontak-nyata",
+          note: "Nomor kontak tidak aktif.",
+        },
+        "id",
+      ),
     ).toEqual(turnedDown);
   });
 
   it("names the press refusals of a host check", () => {
     expect(
-      resolvePublishRefusalToastText("host_check_pending_other_draft", undefined, TITLE_OTHER),
+      resolvePublishRefusalToastText(
+        "host_check_pending_other_draft",
+        undefined,
+        TITLE_OTHER,
+        undefined,
+        "id",
+      ),
     ).toBe(TITLED_OTHER_DRAFT_SENTENCE);
-    expect(resolvePublishRefusalToastText("host_check_pending_other_draft")).toBe(
-      UNTITLED_OTHER_DRAFT_SENTENCE,
-    );
-    expect(resolvePublishRefusalToastText("host_check_contact_missing")).toBe(
-      "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
-    );
+    expect(
+      resolvePublishRefusalToastText(
+        "host_check_pending_other_draft",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).toBe(UNTITLED_OTHER_DRAFT_SENTENCE);
+    expect(
+      resolvePublishRefusalToastText(
+        "host_check_contact_missing",
+        undefined,
+        undefined,
+        undefined,
+        "id",
+      ),
+    ).toBe("Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.");
   });
 
   it("says a press that opened a host check was sent for checking", () => {

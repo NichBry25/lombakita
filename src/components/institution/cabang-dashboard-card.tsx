@@ -1,3 +1,5 @@
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { ButtonLink } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import {
@@ -5,22 +7,19 @@ import {
   getCompetitionParticipationStateLabel,
   INSUFFICIENT_PARTICIPANTS_REASON,
 } from "@/lib/competitions/competition-participation";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 import type { CabangDashboardCard as CabangDashboardCardData } from "@/server/competitions/cabang-dashboard-service";
 
 export type CabangDashboardCardView = Omit<CabangDashboardCardData, "registrationEndAt"> & {
   registrationEndAt: string | null;
 };
 
-const ONLY_CABANG_LABEL = "Peserta";
-const PAYMENTS_LINK_LABEL = "Verifikasi pembayaran";
-
-const formatCount = (count: number): string => count.toLocaleString("id-ID");
-
 function CountRow({ term, count }: { term: string; count: number }) {
+  const words = useWords(ORGANIZER_COMPETITION_PAGE_WORDS).entries;
   return (
     <div>
       <dt>{term}</dt>
-      <dd>{formatCount(count)}</dd>
+      <dd>{words.count(count)}</dd>
     </div>
   );
 }
@@ -42,29 +41,35 @@ export function CabangDashboardCard({
   showsTitle: boolean;
 }) {
   const isCancelled = card.participationState === "cancelled";
+  const language = useLanguage();
+  const words = useWords(ORGANIZER_COMPETITION_PAGE_WORDS).branchCard;
 
   return (
-    <article className="page-card" aria-label={showsTitle ? card.title : ONLY_CABANG_LABEL}>
+    <article className="page-card" aria-label={showsTitle ? card.title : words.onlyBranchName}>
       <div className="page-card-head">
-        <h2>{showsTitle ? card.title : ONLY_CABANG_LABEL}</h2>
+        <h2>{showsTitle ? card.title : words.onlyBranchName}</h2>
         <p className="page-card-head-note">
-          {getCompetitionParticipationStateLabel(card.participationState)}
+          {getCompetitionParticipationStateLabel(card.participationState, language)}
         </p>
         <div className="page-card-head-action">
           <ButtonLink href={href} variant="outline" className="cabang-manage-link">
-            {showsTitle ? "Kelola cabang" : "Kelola"}
+            {showsTitle ? words.manageBranchLink : words.manageLink}
           </ButtonLink>
         </div>
       </div>
       {isCancelled ? (
         <p className="form-help">
-          {getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON)}
+          {getCompetitionCancellationReasonLabel(
+            INSUFFICIENT_PARTICIPANTS_REASON,
+            undefined,
+            language,
+          )}
         </p>
       ) : null}
       <dl className="stat-columns">
         {showsTitle ? (
           <div>
-            <dt>Pendaftaran ditutup</dt>
+            <dt>{words.closeTerm}</dt>
             <dd className="stat-columns-date">
               {card.registrationEndAt ? (
                 <LocalDate value={card.registrationEndAt} format="shortDate" />
@@ -74,21 +79,21 @@ export function CabangDashboardCard({
             </dd>
           </div>
         ) : null}
-        <CountRow term="Pendaftar" count={card.entrantCount} />
+        <CountRow term={words.entrantsTerm} count={card.entrantCount} />
         {card.isPaid && card.unpaidCount !== null ? (
-          <CountRow term="Belum bayar" count={card.unpaidCount} />
+          <CountRow term={words.unpaidTerm} count={card.unpaidCount} />
         ) : null}
-        <CountRow term="Dokumen kurang" count={card.missingDocumentCount} />
-        <CountRow term="Hasil terbit" count={card.resultPublishedCount} />
+        <CountRow term={words.missingDocumentsTerm} count={card.missingDocumentCount} />
+        <CountRow term={words.publishedResultsTerm} count={card.resultPublishedCount} />
       </dl>
       {card.isPaid && card.unpaidCount !== null ? (
         <ButtonLink
           href={paymentsHref}
           variant="link"
           size="sm"
-          aria-label={showsTitle ? `${PAYMENTS_LINK_LABEL} ${card.title}` : undefined}
+          aria-label={showsTitle ? words.paymentsName(card.title) : undefined}
         >
-          {PAYMENTS_LINK_LABEL}
+          {words.paymentsLink}
         </ButtonLink>
       ) : null}
     </article>

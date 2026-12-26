@@ -14,10 +14,15 @@ import {
   PageSection,
   Skeleton,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { TablePaging, usePagedRows } from "@/components/dashboard/table-parts";
 import { useToast } from "@/components/ui/primitives";
 import { getCompetitionStatusLabel } from "@/lib/competitions/status-labels";
-import { COMPETITION_UNDER_REVIEW_LIST_LABEL } from "@/lib/competitions/competition-freeze-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { ORGANIZER_COMPETITIONS_WORDS } from "@/lib/language/words/organizer-competitions-words";
+import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
 
 type Competition = {
   id: string;
@@ -34,11 +39,13 @@ type Competition = {
 // competition moves into it on its own.
 type CompetitionListFilter = "all" | "draft" | "published" | "finished";
 
-const FILTER_OPTIONS: { value: CompetitionListFilter; label: string }[] = [
-  { value: "all", label: "Semua" },
-  { value: "draft", label: "Draf" },
-  { value: "published", label: "Terbit" },
-  { value: "finished", label: "Selesai" },
+type ListWords = (typeof ORGANIZER_COMPETITIONS_WORDS)["id"]["list"];
+
+const filterOptionsOf = (words: ListWords): { value: CompetitionListFilter; label: string }[] => [
+  { value: "all", label: words.allFilter },
+  { value: "draft", label: words.draftFilter },
+  { value: "published", label: words.publishedFilter },
+  { value: "finished", label: words.finishedFilter },
 ];
 
 const hasFinished = (competition: Competition, now: number): boolean =>
@@ -50,10 +57,12 @@ const statusToneOf = (competition: Competition, now: number): string => {
   return competition.status === "published" ? "open" : "awaiting";
 };
 
-const statusLabelOf = (competition: Competition, now: number): string => {
-  if (competition.frozenAt) return COMPETITION_UNDER_REVIEW_LIST_LABEL;
-  if (hasFinished(competition, now)) return "Selesai";
-  return getCompetitionStatusLabel(competition.status, "id");
+const statusLabelOf = (competition: Competition, now: number, language: AppLanguage): string => {
+  if (competition.frozenAt) return wordsIn(PUBLISH_WORDS, language).underReviewListLabel;
+  if (hasFinished(competition, now)) {
+    return wordsIn(ORGANIZER_COMPETITIONS_WORDS, language).list.finishedStatus;
+  }
+  return getCompetitionStatusLabel(competition.status, language);
 };
 
 const applyCompetitionFilter = (
@@ -78,18 +87,16 @@ const matchesCompetitionSearch = (competition: Competition, query: string): bool
   );
 };
 
-const COMPETITION_LIST_ERROR_MESSAGES: Record<string, string> = {
-  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-};
-
-const extractErrorMessage = async (response: Response): Promise<string> => {
+const extractErrorMessage = async (response: Response, language: AppLanguage): Promise<string> => {
+  const words = wordsIn(ORGANIZER_COMPETITIONS_WORDS, language);
   try {
     const payload = (await response.json()) as { error?: { code?: string } };
     const code = payload.error?.code;
-    const message = code ? COMPETITION_LIST_ERROR_MESSAGES[code] : undefined;
-    return message ?? "Permintaan gagal diproses.";
+    const refusals: Record<string, string> = words.list.refusals;
+    const message = code ? refusals[code] : undefined;
+    return message ?? words.requestFailed;
   } catch {
-    return "Permintaan gagal diproses.";
+    return words.requestFailed;
   }
 };
 
@@ -109,6 +116,10 @@ export const InstitutionCompetitionsShell = ({
   // every row is classified against one consistent instant.
   const [loadedAt, setLoadedAt] = useState(0);
   const { addToast } = useToast();
+  const language = useLanguage();
+  const competitionsWords = useWords(ORGANIZER_COMPETITIONS_WORDS);
+  const words = competitionsWords.list;
+  const { notSent } = competitionsWords;
 
   const visibleItems = useMemo(
     () =>
@@ -142,12 +153,12 @@ export const InstitutionCompetitionsShell = ({
         { cache: "no-store", credentials: "include" },
       );
     } catch {
-      addToast({ type: "error", message: "Gagal mengirim permintaan karena gangguan koneksi." });
+      addToast({ type: "error", message: notSent });
       setIsLoading(false);
       return;
     }
     if (!response.ok) {
-      const message = await extractErrorMessage(response);
+      const message = await extractErrorMessage(response, language);
       addToast({ type: "error", message });
       setIsLoading(false);
       return;
@@ -156,7 +167,7 @@ export const InstitutionCompetitionsShell = ({
     setItems(data.competitions);
     setLoadedAt(Date.now());
     setIsLoading(false);
-  }, [institutionSlug, addToast]);
+  }, [institutionSlug, addToast, language, notSent]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -168,16 +179,17 @@ export const InstitutionCompetitionsShell = ({
   return (
     <main className="page-shell app-page competition-management-page">
       <PageHeader
-        title="Lomba"
-        description={`Kelola seluruh lomba yang diterbitkan melalui ${institutionName}.`}
+        title={words.title}
+        description={words.description(institutionName)}
         backHref={`/institution/${institutionSlug}`}
+        language={language}
         action={{
           kind: "icon",
           control: (
             <IconButtonLink
               href={`/institution/${institutionSlug}/competitions/new`}
               icon="plus"
-              label="Buat lomba"
+              label={words.createName}
               variant="fill"
             />
           ),
@@ -185,12 +197,12 @@ export const InstitutionCompetitionsShell = ({
       />
 
       <PageSection
-        title="Daftar lomba"
+        title={words.heading}
         action={
           <div className="competition-list-controls">
             <FilterDropdown
-              label="Status"
-              options={FILTER_OPTIONS}
+              label={words.statusFilterName}
+              options={filterOptionsOf(words)}
               value={filter}
               onChange={(value) => {
                 setFilter(value as CompetitionListFilter);
@@ -211,15 +223,15 @@ export const InstitutionCompetitionsShell = ({
             type="search"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
-            placeholder="Cari judul atau slug…"
-            aria-label="Cari lomba"
+            placeholder={words.searchPlaceholder}
+            aria-label={words.searchName}
           />
           <Button type="submit" variant="primary" size="sm">
-            Cari
+            {words.searchButton}
           </Button>
         </form>
         {isLoading ? (
-          <div className="stack-sm" aria-label="Memuat lomba">
+          <div className="stack-sm" aria-label={words.loadingName}>
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
@@ -228,10 +240,10 @@ export const InstitutionCompetitionsShell = ({
             <EmptyState
               kind="nothing-yet"
               size="compact"
-              title="Belum ada lomba"
-              description="Draf lomba yang Anda buat akan muncul di sini."
+              title={words.emptyTitle}
+              description={words.emptyDescription}
               action={{
-                label: "Buat draf pertama",
+                label: words.firstDraftButton,
                 href: `/institution/${institutionSlug}/competitions/new`,
               }}
             />
@@ -240,11 +252,9 @@ export const InstitutionCompetitionsShell = ({
               kind="no-match"
               size="compact"
               centred
-              title="Belum ada lomba yang cocok"
-              description={
-                appliedSearch === "" ? "Coba pilih status lain." : "Coba kata atau status lain."
-              }
-              action={{ label: "Bersihkan filter", onSelect: showEverything }}
+              title={words.noMatchTitle}
+              description={appliedSearch === "" ? words.tryOtherStatus : words.tryOtherWordOrStatus}
+              action={{ label: words.clearFilters, onSelect: showEverything }}
             />
           )
         ) : (
@@ -259,7 +269,7 @@ export const InstitutionCompetitionsShell = ({
                   trailing={
                     <>
                       <span className="status-badge" data-status={statusToneOf(c, loadedAt)}>
-                        {statusLabelOf(c, loadedAt)}
+                        {statusLabelOf(c, loadedAt, language)}
                       </span>
                       {c.status === "draft" ? (
                         <ButtonLink
@@ -267,7 +277,7 @@ export const InstitutionCompetitionsShell = ({
                           variant="outline"
                           size="sm"
                         >
-                          Lanjutkan
+                          {words.continueLink}
                         </ButtonLink>
                       ) : (
                         <ButtonLink
@@ -276,7 +286,7 @@ export const InstitutionCompetitionsShell = ({
                           size="sm"
                           leadingIcon={<Icon name="users" size="sm" />}
                         >
-                          Peserta
+                          {words.participantsLink}
                         </ButtonLink>
                       )}
                     </>
@@ -286,7 +296,7 @@ export const InstitutionCompetitionsShell = ({
                 </LinkCard>
               ))}
             </ul>
-            <TablePaging label="Halaman lomba" className="card-list-paging" {...pagingProps} />
+            <TablePaging label={words.pagingName} className="card-list-paging" {...pagingProps} />
           </>
         )}
       </PageSection>

@@ -273,7 +273,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
   const publishWaitMessage = hasEventEnded(eventEndAt, new Date())
     ? null
-    : bulkPublishWaitMessageOf(eventEndAt);
+    : bulkPublishWaitMessageOf(eventEndAt, "id");
   const askingPausedUntilStart = isDocumentAskingPausedUntilStart(
     {
       status: competitionStatus,
