@@ -18,6 +18,15 @@ import {
 
 type RouteContext = { params: Promise<{ competitionId: string; teamId: string }> };
 
+type TeamRegistration = Awaited<ReturnType<typeof submitTeamRegistration>>;
+
+// The captain is told how many registrations the request touched, and no account id.
+const toRegistrationAnswer = ({ teamId, status, registrations }: TeamRegistration) => ({
+  teamId,
+  status,
+  registrationCount: registrations.length,
+});
+
 // POST submits the team for the competition. Captain-only; gates enforced by the
 // service. Auth + role=candidate runs before any DB read; non-candidates receive 403.
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
@@ -36,7 +45,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       undefined,
       expectedFeeAmount,
     );
-    return NextResponse.json({ registration: result }, { status: 201 });
+    return NextResponse.json({ registration: toRegistrationAnswer(result) }, { status: 201 });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);
     if (error instanceof RegistrationPaymentError) return toRegistrationPaymentErrorResponse(error);
@@ -78,7 +87,7 @@ export async function DELETE(request: Request, context: RouteContext): Promise<R
       teamId,
       cancellationReason,
     );
-    return NextResponse.json({ registration: result });
+    return NextResponse.json({ registration: toRegistrationAnswer(result) });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);
     return toAccessDeniedResponse(error);

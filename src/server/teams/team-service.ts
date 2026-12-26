@@ -18,6 +18,7 @@ import {
   users,
   type CompetitionRegistrationReviewStatus,
   type TeamInvitationStatus,
+  type TeamStatus,
 } from "@/server/db/schema";
 import {
   generateRawToken,
@@ -26,6 +27,7 @@ import {
   parseTeamInviteCreateInput,
   parseTeamUpdateInput,
   TeamError,
+  type TeamInvitationEntry,
   type TeamRecord,
   type TeamRosterEntry,
   type TeamWithRoster,
@@ -294,6 +296,8 @@ const loadActiveRoster = async (teamId: string, db: Database): Promise<TeamRoste
       status: teamMemberships.status,
       joinedAt: teamMemberships.joinedAt,
       displayName: userProfiles.displayName,
+      username: users.username,
+      accountStatus: users.status,
       email: users.email,
     })
     .from(teamMemberships)
@@ -306,39 +310,29 @@ const loadActiveRoster = async (teamId: string, db: Database): Promise<TeamRoste
 const loadPendingInvitations = async (
   teamId: string,
   db: Database,
-): Promise<
-  {
-    id: string;
-    tokenHash: string;
-    invitedEmail: string;
-    status: "pending" | "pending_claim";
-    expiresAt: Date;
-    createdAt: Date;
-  }[]
-> => {
-  const rows = await db
-    .select({
-      id: teamInvitations.id,
-      tokenHash: teamInvitations.tokenHash,
-      invitedEmail: teamInvitations.invitedEmail,
-      status: teamInvitations.status,
-      expiresAt: teamInvitations.expiresAt,
-      createdAt: teamInvitations.createdAt,
-    })
-    .from(teamInvitations)
-    // Both live states — a pending_claim seat is shown to the captain (and counts toward capacity).
-    .where(
-      and(
-        eq(teamInvitations.teamId, teamId),
-        inArray(teamInvitations.status, ["pending", "pending_claim"]),
-      ),
-    )
-    .orderBy(teamInvitations.createdAt);
-
-  return rows.map((row) => ({
-    ...row,
-    status: row.status as "pending" | "pending_claim",
-  }));
+): Promise<TeamInvitationEntry[]> => {
+  return (
+    db
+      .select({
+        id: teamInvitations.id,
+        tokenHash: teamInvitations.tokenHash,
+        invitedEmail: teamInvitations.invitedEmail,
+        status: teamInvitations.status,
+        expiresAt: teamInvitations.expiresAt,
+        createdAt: teamInvitations.createdAt,
+        inviteeAccount: { username: users.username, createdAt: users.createdAt },
+      })
+      .from(teamInvitations)
+      .leftJoin(users, eq(users.id, teamInvitations.targetUserId))
+      // Both live states — a pending_claim seat is shown to the captain (and counts toward capacity).
+      .where(
+        and(
+          eq(teamInvitations.teamId, teamId),
+          inArray(teamInvitations.status, ["pending", "pending_claim"]),
+        ),
+      )
+      .orderBy(teamInvitations.createdAt)
+  );
 };
 
 // Create a team for the calling candidate. Inserts the team row and the captain's
@@ -677,28 +671,47 @@ const resolveTeamInviteRecipient = async (
   return { invitedEmail, targetUserId, status };
 };
 
+// In a forming team a deleted account takes no seat. A registered team keeps that seat, because the
+// registration row of the account stays.
+const countMemberSeats = async (
+  tx: DbOrTx,
+  team: { id: string; status: TeamStatus },
+): Promise<number> => {
+  const leavesOutDeletedAccounts =
+    team.status === "forming" ? ne(users.status, "deactivated") : undefined;
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(teamMemberships)
+    .innerJoin(users, eq(users.id, teamMemberships.userId))
+    .where(
+      and(
+        eq(teamMemberships.teamId, team.id),
+        eq(teamMemberships.status, "active"),
+        leavesOutDeletedAccounts,
+      ),
+    );
+  return row?.count ?? 0;
+};
+
 const assertTeamHasRoomForInvite = async (
   tx: DbOrTx,
-  teamId: string,
+  team: { id: string; status: TeamStatus },
   maxTeamSize: number | null,
 ): Promise<void> => {
   // Capacity counts an in-flight invite seat in EITHER live state (pending or pending_claim).
   if (maxTeamSize !== null) {
-    const [activeCountRow] = await tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(teamMemberships)
-      .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "active")));
+    const memberSeatCount = await countMemberSeats(tx, team);
     const [pendingCountRow] = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(teamInvitations)
       .where(
         and(
-          eq(teamInvitations.teamId, teamId),
+          eq(teamInvitations.teamId, team.id),
           inArray(teamInvitations.status, ["pending", "pending_claim"]),
         ),
       );
 
-    const used = (activeCountRow?.count ?? 0) + (pendingCountRow?.count ?? 0);
+    const used = memberSeatCount + (pendingCountRow?.count ?? 0);
     if (used >= maxTeamSize) {
       throw new TeamError(
         "team_at_capacity",
@@ -849,9 +862,9 @@ const inviteToRegisteredTeam = async (
       team.competitionId,
       (code, message) => new TeamError(code, message),
     );
-    await lockTeamAsCaptain(tx, team.id, userId);
+    const lockedTeam = await lockTeamAsCaptain(tx, team.id, userId);
     const limits = await assertRegisteredFreeTeamOpen(tx, team.id, now);
-    await assertTeamHasRoomForInvite(tx, team.id, limits.maxTeamSize);
+    await assertTeamHasRoomForInvite(tx, lockedTeam, limits.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
     await assertInviteeNotRemovedByHost(tx, recipient, team.competitionId);
     return insertTeamInvitation(tx, {
@@ -905,7 +918,7 @@ export const inviteTeamMember = async (
       team.competitionId,
       (code, message) => new TeamError(code, message),
     );
-    await lockTeamAsCaptain(tx, team.id, userId);
+    const lockedTeam = await lockTeamAsCaptain(tx, team.id, userId);
     await assertTeamStillForming(tx, team.id);
     // Read again under the lock that moving the close also takes, so the invite expires at the close
     // as it stands when the invite is written.
@@ -918,7 +931,7 @@ export const inviteTeamMember = async (
       await loadEntryCabang(tx, team.competitionId, team.categoryId),
       now,
     );
-    await assertTeamHasRoomForInvite(tx, team.id, cabang.maxTeamSize);
+    await assertTeamHasRoomForInvite(tx, lockedTeam, cabang.maxTeamSize);
     await assertInviteeNotOnTeamOrInvited(tx, team.id, recipient.invitedEmail);
     await assertInviteeNotRemovedByHost(tx, recipient, team.competitionId);
     return insertTeamInvitation(tx, {
@@ -932,45 +945,6 @@ export const inviteTeamMember = async (
   await dispatchTeamInvitation(team.id, invitation.id, rawToken);
 
   return invitation;
-};
-
-// Captain cancels a pending invitation.
-export const cancelTeamInvitation = async (
-  userId: string,
-  teamId: string,
-  invitationId: string,
-  db: Database = getDb(),
-): Promise<void> => {
-  const team = await loadTeamById(teamId, db);
-  if (!team) throw new TeamError("team_not_found", "Team not found");
-  assertCaptain(team, userId);
-  assertTeamForming(team);
-
-  const [invitation] = await db
-    .select({ id: teamInvitations.id, status: teamInvitations.status })
-    .from(teamInvitations)
-    .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.teamId, teamId)))
-    .limit(1);
-
-  if (!invitation) {
-    throw new TeamError("team_invite_not_found", "Team invitation not found");
-  }
-  // A pending OR pending_claim invite can be cancelled by the captain (the dedup + capacity guards
-  // span both states, so cancel must too).
-  if (invitation.status !== "pending" && invitation.status !== "pending_claim") {
-    throw new TeamError(
-      "team_invite_not_actionable",
-      `Invitation is ${invitation.status} and cannot be cancelled`,
-    );
-  }
-
-  await db.transaction(async (tx) => {
-    await lockTeamAsCaptain(tx, teamId, userId);
-    await tx
-      .update(teamInvitations)
-      .set({ status: "cancelled" })
-      .where(eq(teamInvitations.id, invitationId));
-  });
 };
 
 // An accept of the same invite may land first, so the cancel lands only on an invite still open.
@@ -994,14 +968,14 @@ const cancelInvitationIfStillOpen = async (db: DbOrTx, invitationId: string): Pr
   }
 };
 
-// Captain cancels a pending or pending_claim invitation by its tokenHash (the value stored in the
-// DB), on a forming team, or on a registered team until registration closes.
-export const cancelTeamInvitationByToken = async (
+// The captain cancels a pending or pending_claim invitation, on a forming team, or on a registered
+// team until registration closes.
+const cancelMatchingTeamInvitation = async (
   userId: string,
   teamId: string,
-  tokenHash: string,
-  db: Database = getDb(),
-  now: Date = new Date(),
+  isTheInvitation: SQL,
+  db: Database,
+  now: Date,
 ): Promise<void> => {
   const team = await loadTeamById(teamId, db);
   if (!team) throw new TeamError("team_not_found", "Team not found");
@@ -1016,7 +990,7 @@ export const cancelTeamInvitationByToken = async (
   const [invitation] = await db
     .select({ id: teamInvitations.id, status: teamInvitations.status })
     .from(teamInvitations)
-    .where(and(eq(teamInvitations.tokenHash, tokenHash), eq(teamInvitations.teamId, teamId)))
+    .where(and(isTheInvitation, eq(teamInvitations.teamId, teamId)))
     .limit(1);
 
   if (!invitation) {
@@ -1036,6 +1010,25 @@ export const cancelTeamInvitationByToken = async (
     await cancelInvitationIfStillOpen(tx, invitation.id);
   });
 };
+
+export const cancelTeamInvitation = (
+  userId: string,
+  teamId: string,
+  invitationId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> =>
+  cancelMatchingTeamInvitation(userId, teamId, eq(teamInvitations.id, invitationId), db, now);
+
+// The token hash is the value stored in the database.
+export const cancelTeamInvitationByToken = (
+  userId: string,
+  teamId: string,
+  tokenHash: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<void> =>
+  cancelMatchingTeamInvitation(userId, teamId, eq(teamInvitations.tokenHash, tokenHash), db, now);
 
 type InvitationForAccept = {
   id: string;

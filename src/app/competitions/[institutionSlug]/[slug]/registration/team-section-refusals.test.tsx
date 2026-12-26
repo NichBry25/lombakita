@@ -20,21 +20,26 @@ const renderTeam = (viewerId: string) =>
         maxTeamSize={4}
         registrationOpen
         expectedUserId={viewerId}
-        initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status: "forming" }}
+        initialTeam={{
+          id: "team-1",
+          name: "Tim Uji",
+          viewerIsCaptain: viewerId === CAPTAIN,
+          status: "forming",
+        }}
         initialMembers={[
           {
             membershipId: "m-1",
-            userId: CAPTAIN,
             role: "captain",
-            displayName: "Kapten",
-            email: "kapten@example.com",
+            name: "Kapten",
+            isViewer: viewerId === CAPTAIN,
+            accountDeleted: false,
           },
           {
             membershipId: "m-2",
-            userId: "user-member",
             role: "member",
-            displayName: "Anggota",
-            email: "anggota@example.com",
+            name: "Anggota",
+            isViewer: viewerId === "user-member",
+            accountDeleted: false,
           },
         ]}
         initialPendingInvitations={[]}
@@ -286,14 +291,14 @@ describe("the fee a team's registration states", () => {
           maxTeamSize={4}
           registrationOpen
           expectedUserId={CAPTAIN}
-          initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status: "forming" }}
+          initialTeam={{ id: "team-1", name: "Tim Uji", viewerIsCaptain: true, status: "forming" }}
           initialMembers={[
             {
               membershipId: "m-1",
-              userId: CAPTAIN,
               role: "captain",
-              displayName: "Kapten",
-              email: "kapten@example.com",
+              name: "Kapten",
+              isViewer: true,
+              accountDeleted: false,
             },
           ]}
           initialPendingInvitations={[]}

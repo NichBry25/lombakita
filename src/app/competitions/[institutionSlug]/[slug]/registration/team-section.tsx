@@ -31,23 +31,23 @@ import { LocalDate } from "@/components/ui/local-date";
 
 type Member = {
   membershipId: string;
-  userId: string;
   role: "captain" | "member" | string;
-  displayName: string | null;
-  email: string;
+  name: string;
+  isViewer: boolean;
+  accountDeleted: boolean;
 };
 
 type PendingInvitation = {
   id: string;
-  tokenHash: string;
-  invitedEmail: string;
   expiresAt: string;
+  // Whom the invitation is for, told to the captain only.
+  invitee?: string;
 };
 
 type TeamSnapshot = {
   id: string;
   name: string;
-  captainId: string;
+  viewerIsCaptain: boolean;
   status: "forming" | "submitted" | "cancelled" | string;
 };
 
@@ -86,7 +86,7 @@ type Props = {
   // register it again. The register control is withheld and a sentence stands in its place.
   registerAgainClosedByPaymentProof: boolean;
   // The offer the captain made that its member has not answered, shown with a way to take it back.
-  captainOffer?: { id: string; toUserId: string; toName: string } | null;
+  captainOffer?: { id: string; toName: string } | null;
   // Whether the captain may pass the role now: registration open, not frozen, and no unfinished
   // team payment. The server refuses each of these too. Absent means no.
   offersCaptainRole?: boolean;
@@ -349,7 +349,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
   const { openModal } = useModal();
   const { addToast } = useToast();
   const { team } = props;
-  const isCaptain = team.captainId === props.expectedUserId;
+  const isCaptain = team.viewerIsCaptain;
   const status = team.status;
 
   // The roster runs many one-off actions from the same component. Tracking *which* one is in
@@ -364,13 +364,18 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
   const focusesRegisterAgainNoteRef = useRef(false);
   const registerAgainNoteRef = useRef<HTMLDivElement>(null);
 
-  const ownMembership = props.initialMembers.find((m) => m.userId === props.expectedUserId);
+  const ownMembership = props.initialMembers.find((m) => m.isViewer);
 
-  const seatsUsed = props.initialMembers.length + props.initialPendingInvitations.length;
+  // In a forming team a deleted account takes no seat. A registered team keeps that seat.
+  const seatedMembers =
+    status === "forming"
+      ? props.initialMembers.filter((m) => !m.accountDeleted)
+      : props.initialMembers;
+  const memberCount = seatedMembers.length;
+  const seatsUsed = memberCount + props.initialPendingInvitations.length;
   const atCapacity = props.maxTeamSize !== null && seatsUsed >= props.maxTeamSize;
 
   // Submission gate hints (UI-side mirror of server checks; server is authoritative).
-  const memberCount = props.initialMembers.length;
   // A free team registers on joined members plus open invites, a paid team on joined members only.
   const registrationSeatCount = props.isFreeCompetition
     ? memberCount + props.openInvitationCount
@@ -480,24 +485,24 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
     setInviteIdentifier("");
   };
 
-  const onCancelInvite = (tokenHash: string) =>
+  const onCancelInvite = (invitationId: string) =>
     executeAction(
-      `cancel-invite:${tokenHash}`,
+      `cancel-invite:${invitationId}`,
       "membatalkan undangan",
-      `/api/v1/teams/${team.id}/invitations/${tokenHash}`,
+      `/api/v1/teams/${team.id}/invitations/${invitationId}`,
       { method: "DELETE" },
       TEAM_ERROR_COPY,
     );
 
-  const onOfferCaptainRole = (toUserId: string) =>
+  const onOfferCaptainRole = (membershipId: string) =>
     executeAction(
-      `offer-captain:${toUserId}`,
+      `offer-captain:${membershipId}`,
       "menyerahkan peran kapten",
       `/api/v1/teams/${team.id}/captain-offers`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ toUserId }),
+        body: JSON.stringify({ membershipId }),
       },
       TEAM_ERROR_COPY,
     );
@@ -626,8 +631,6 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       ],
     });
 
-  const memberName = (member: (typeof props.initialMembers)[number]): string =>
-    member.displayName ?? member.email;
   const showsBar = isCaptain && (status === "forming" || status === "submitted");
 
   return (
@@ -695,24 +698,28 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
               {props.initialMembers.map((m) => (
                 <li key={m.membershipId} className="team-person">
                   <span className="team-avatar" aria-hidden="true">
-                    {memberName(m).charAt(0).toUpperCase()}
+                    {m.accountDeleted ? (
+                      <Icon name="user" size="sm" />
+                    ) : (
+                      m.name.charAt(0).toUpperCase()
+                    )}
                   </span>
                   <span className="team-person-name">
-                    {memberName(m)}{" "}
-                    <span className="team-person-role">{getTeamRoleLabel(m.role)}</span>
+                    {m.name} <span className="team-person-role">{getTeamRoleLabel(m.role)}</span>
                   </span>
                   <span className="team-person-actions">
                     {isCaptain &&
                       m.role !== "captain" &&
+                      !m.accountDeleted &&
                       props.offersCaptainRole &&
                       !props.captainOffer && (
                         <Button
-                          onClick={() => onOfferCaptainRole(m.userId)}
-                          loading={pendingAction === `offer-captain:${m.userId}`}
+                          onClick={() => onOfferCaptainRole(m.membershipId)}
+                          loading={pendingAction === `offer-captain:${m.membershipId}`}
                           disabled={busy}
                           variant="link"
                           size="sm"
-                          aria-label={`Serahkan peran kapten kepada ${memberName(m)}`}
+                          aria-label={`Serahkan peran kapten kepada ${m.name}`}
                         >
                           Serahkan peran kapten
                         </Button>
@@ -720,14 +727,18 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                     {isCaptain && m.role !== "captain" && status === "forming" && (
                       <IconButton
                         icon="trash"
-                        label={`Keluarkan ${memberName(m)} dari tim`}
+                        label={
+                          m.accountDeleted
+                            ? "Keluarkan akun yang sudah dihapus dari tim"
+                            : `Keluarkan ${m.name} dari tim`
+                        }
                         onClick={() => onRemoveMember(m.membershipId)}
                         loading={pendingAction === `remove-member:${m.membershipId}`}
                         disabled={busy}
                         variant="outline"
                       />
                     )}
-                    {!isCaptain && m.userId === props.expectedUserId && status === "forming" && (
+                    {!isCaptain && m.isViewer && status === "forming" && (
                       <Button
                         onClick={() => onLeave(m.membershipId)}
                         loading={pendingAction === `leave:${m.membershipId}`}
@@ -754,12 +765,12 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                     <span className="team-avatar" data-pending="true" aria-hidden="true">
                       <Icon name="mail" size="sm" />
                     </span>
-                    <span className="team-person-name">{p.invitedEmail}</span>
+                    <span className="team-person-name">{p.invitee ?? "Undangan terkirim"}</span>
                     {isCaptain && takesInviteCancel && (
                       <span className="team-person-actions">
                         <Button
-                          onClick={() => onCancelInvite(p.tokenHash)}
-                          loading={pendingAction === `cancel-invite:${p.tokenHash}`}
+                          onClick={() => onCancelInvite(p.id)}
+                          loading={pendingAction === `cancel-invite:${p.id}`}
                           disabled={busy}
                           variant="link"
                           size="sm"

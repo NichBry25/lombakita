@@ -12,7 +12,15 @@ const teamWith = (pendingTeammates: Team["pendingTeammates"]): Team => ({
   teamName: "Tim Uji",
   captainDisplayName: "Budi Santoso",
   activeMemberCount: 1,
-  members: [{ userId: "u-1", displayName: "Budi Santoso", username: "budi", isCaptain: true }],
+  members: [
+    {
+      userId: "u-1",
+      displayName: "Budi Santoso",
+      username: "budi",
+      isCaptain: true,
+      accountDeleted: false,
+    },
+  ],
   pendingTeammates,
 });
 

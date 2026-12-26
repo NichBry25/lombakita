@@ -212,11 +212,8 @@ const assertTeamCancellationWindowOpen = (
 
 // A deleted account keeps its membership, so a deletion that has committed is left out here: that
 // account is neither counted nor registered. A suspended account stays in.
-const loadRegistrableMembers = async (
-  teamId: string,
-  db: DbOrTx,
-): Promise<{ membershipId: string; userId: string; legalVersion: string | null }[]> => {
-  return db
+const selectRegistrableMembers = (teamId: string, db: DbOrTx) =>
+  db
     .select({
       membershipId: teamMemberships.id,
       userId: teamMemberships.userId,
@@ -229,6 +226,29 @@ const loadRegistrableMembers = async (
         eq(teamMemberships.teamId, teamId),
         eq(teamMemberships.status, "active"),
         ne(users.status, "deactivated"),
+      ),
+    );
+
+// The key share lock on each account row makes a deletion wait for this transaction, or makes this
+// read wait for the deletion and then leave that account out.
+const lockRegistrableMembers = (teamId: string, tx: TransactionClient) =>
+  selectRegistrableMembers(teamId, tx).for("key share", { of: users });
+
+// A registered team holds a registration row for every active membership, so the memberships the
+// registration left out end with it.
+const endMembershipsOfDeletedAccounts = async (
+  tx: TransactionClient,
+  teamId: string,
+): Promise<void> => {
+  const accountIsDeleted = sql`exists (select 1 from ${users} where ${eq(users.id, teamMemberships.userId)} and ${eq(users.status, "deactivated")})`;
+  await tx
+    .update(teamMemberships)
+    .set({ status: "removed" })
+    .where(
+      and(
+        eq(teamMemberships.teamId, teamId),
+        eq(teamMemberships.status, "active"),
+        accountIsDeleted,
       ),
     );
 };
@@ -432,7 +452,7 @@ export const submitTeamRegistration = async (
 
   // (f) load active members for the fast refusals below. A join or a leave can commit after this
   // read, so the members who get registered are read again under the lock.
-  const membersBeforeLock = await loadRegistrableMembers(teamId, db);
+  const membersBeforeLock = await selectRegistrableMembers(teamId, db);
 
   // (g) team size bounds. Both bounds optional; only enforced when set on the cabang.
   if (!countsOpenInvitations) {
@@ -505,7 +525,7 @@ export const submitTeamRegistration = async (
 
       // Read under the participation lock, which every accept and every leave also takes. A join or
       // a leave commits before this read and counts here, or waits and meets a registered team.
-      const registrationMembers = await loadRegistrableMembers(teamId, tx);
+      const registrationMembers = await lockRegistrableMembers(teamId, tx);
       const registrationUserIds = registrationMembers.map((member) => member.userId);
       if (countsOpenInvitations) {
         const openInvitationCount = await countOpenTeamInvitations(tx, teamId, mutationAt);
@@ -559,6 +579,8 @@ export const submitTeamRegistration = async (
           "Team state changed during submission — reload and retry",
         );
       }
+
+      await endMembershipsOfDeletedAccounts(tx, teamId);
 
       if (countsOpenInvitations) {
         await cancelExpiredTeamInvitations(tx, teamId, mutationAt);

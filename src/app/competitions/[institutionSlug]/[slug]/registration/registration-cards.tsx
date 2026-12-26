@@ -12,6 +12,7 @@ import {
 } from "@/server/registrations/registration-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { getTeamForCompetitionAndCandidate } from "@/server/teams/team-service";
+import { toViewerCaptainOffer, toViewerTeam } from "@/server/teams/team-view";
 import { hasFormingTeamSentPaymentProof } from "@/server/teams/team-registration-service";
 import { readTeamCaptainHandOverState } from "@/server/teams/team-captain-offer-service";
 import { resolveCancelAffordanceState } from "@/server/finance/cancel-affordance";
@@ -304,23 +305,14 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
   const closedToNewRegistrations = ctaState === "closed";
   const offersIndividual = !closedToNewRegistrations || ownRegistration !== null;
   const offersTeam = !closedToNewRegistrations || ownTeam !== null;
-  const teamMembers = ownTeam
-    ? ownTeam.roster.map((m) => ({
-        membershipId: m.membershipId,
-        userId: m.userId,
-        role: m.role,
-        displayName: m.displayName,
-        email: m.email,
-      }))
-    : [];
-  const teamPendingInvitations = ownTeam
-    ? ownTeam.pendingInvitations.map((p) => ({
-        id: p.id,
-        tokenHash: p.tokenHash,
-        invitedEmail: p.invitedEmail,
-        expiresAt: p.expiresAt.toISOString(),
-      }))
-    : [];
+  // The team card is a client component, so it takes only what this viewer may see.
+  const viewedTeam = ownTeam ? toViewerTeam(ownTeam, userId) : null;
+  const teamPendingInvitations = (viewedTeam?.pendingInvitations ?? []).map((invitation) => ({
+    ...invitation,
+    expiresAt: invitation.expiresAt.toISOString(),
+  }));
+  const openOffer = handOverState?.openOffer;
+  const captainOffer = openOffer ? toViewerCaptainOffer(openOffer) : null;
 
   return (
     <>
@@ -363,18 +355,18 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
             state.registrationClosesAt ? state.registrationClosesAt.toISOString() : null
           }
           initialTeam={
-            ownTeam
+            viewedTeam
               ? {
-                  id: ownTeam.team.id,
-                  name: ownTeam.team.name,
-                  captainId: ownTeam.team.captainId,
-                  status: ownTeam.team.status,
+                  id: viewedTeam.team.id,
+                  name: viewedTeam.team.name,
+                  viewerIsCaptain: viewedTeam.team.viewerIsCaptain,
+                  status: viewedTeam.team.status,
                 }
               : null
           }
-          initialMembers={teamMembers}
+          initialMembers={viewedTeam?.roster ?? []}
           initialPendingInvitations={teamPendingInvitations}
-          captainOffer={handOverState?.openOffer ?? null}
+          captainOffer={captainOffer}
           offersCaptainRole={
             handOverState !== null &&
             registrationOpen &&

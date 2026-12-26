@@ -67,7 +67,11 @@ describe("POST /api/v1/competitions/[competitionId]/teams/[teamId]/registrations
 
   it("passes the fee the page showed to the service", async () => {
     requireSessionRole.mockResolvedValue(candidateSession);
-    submitTeamRegistration.mockResolvedValue({ teamId: "team_1", status: "submitted" });
+    submitTeamRegistration.mockResolvedValue({
+      teamId: "team_1",
+      status: "submitted",
+      registrations: [],
+    });
 
     const request = new Request(
       "http://localhost/api/v1/competitions/comp_1/teams/team_1/registrations",

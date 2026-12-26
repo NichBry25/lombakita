@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import type {
+  AppUserStatus,
   TeamInvitationStatus,
   TeamMembershipRole,
   TeamMembershipStatus,
@@ -277,6 +278,8 @@ export type TeamRosterEntry = {
   status: TeamMembershipStatus;
   joinedAt: Date;
   displayName: string | null;
+  username: string;
+  accountStatus: AppUserStatus;
   email: string;
 };
 
@@ -287,6 +290,8 @@ export type TeamInvitationEntry = {
   status: TeamInvitationStatus;
   expiresAt: Date;
   createdAt: Date;
+  // Null while the invited address has no account.
+  inviteeAccount: { username: string; createdAt: Date } | null;
 };
 
 export type TeamWithRoster = {

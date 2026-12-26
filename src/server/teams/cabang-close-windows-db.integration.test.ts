@@ -965,14 +965,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const refused = await offerCaptainRole(
         kimiaA.captain.id,
         kimiaA.teamId,
-        kimiaA.members[0]!.id,
+        { userId: kimiaA.members[0]!.id },
         tx,
         T13,
       );
       const accepted = await offerCaptainRole(
         fisikaA.captain.id,
         fisikaA.teamId,
-        fisikaA.members[0]!.id,
+        { userId: fisikaA.members[0]!.id },
         tx,
         T13,
       );
@@ -986,14 +986,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const kimiaCOffer = await offerCaptainRole(
         kimiaC.captain.id,
         kimiaC.teamId,
-        kimiaC.members[0]!.id,
+        { userId: kimiaC.members[0]!.id },
         tx,
         T5,
       );
       const fisikaCOffer = await offerCaptainRole(
         fisikaC.captain.id,
         fisikaC.teamId,
-        fisikaC.members[0]!.id,
+        { userId: fisikaC.members[0]!.id },
         tx,
         T5,
       );
@@ -1033,14 +1033,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const kimiaOffer = await offerCaptainRole(
         kimia.captain.id,
         kimia.teamId,
-        kimiaMember.id,
+        { userId: kimiaMember.id },
         tx,
         T5,
       );
       const fisikaOffer = await offerCaptainRole(
         fisika.captain.id,
         fisika.teamId,
-        fisikaMember.id,
+        { userId: fisikaMember.id },
         tx,
         T5,
       );

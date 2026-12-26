@@ -3391,7 +3391,12 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           });
           const legacyKey = `registration-documents/${t.competition}/${t.captainRegistration}/${request}/legacy.pdf`;
           await plantLegacyFile(tx, request, legacyKey, null);
-          const offer = await offerCaptainRole(t.f.target, t.team, t.teammate, asDatabase(tx));
+          const offer = await offerCaptainRole(
+            t.f.target,
+            t.team,
+            { userId: t.teammate },
+            asDatabase(tx),
+          );
           if (!offer.ok) throw new Error("the captain offer was refused");
           const accepted = await acceptCaptainOffer(offer.offerId, t.teammate, asDatabase(tx));
           expect(accepted.ok).toBe(true);

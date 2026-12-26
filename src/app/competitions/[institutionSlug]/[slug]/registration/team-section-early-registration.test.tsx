@@ -12,8 +12,7 @@ const CLOSES_AT = "2026-12-15T16:59:00.000Z";
 
 const PENDING_INVITATION = {
   id: "inv-1",
-  tokenHash: "hash-1",
-  invitedEmail: "sari@example.test",
+  invitee: "sari@example.test",
   expiresAt: CLOSES_AT,
 };
 
@@ -48,21 +47,26 @@ const renderTeam = ({
         registrationOpen={registrationOpen}
         registrationWindowOpen={registrationWindowOpen}
         expectedUserId={viewerId}
-        initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status }}
+        initialTeam={{
+          id: "team-1",
+          name: "Tim Uji",
+          viewerIsCaptain: viewerId === CAPTAIN,
+          status,
+        }}
         initialMembers={[
           {
             membershipId: "m-1",
-            userId: CAPTAIN,
             role: "captain",
-            displayName: "Kapten",
-            email: "kapten@example.test",
+            name: "Kapten",
+            isViewer: viewerId === CAPTAIN,
+            accountDeleted: false,
           },
           {
             membershipId: "m-2",
-            userId: "user-member",
             role: "member",
-            displayName: "Anggota",
-            email: "anggota@example.test",
+            name: "Anggota",
+            isViewer: viewerId === "user-member",
+            accountDeleted: false,
           },
         ]}
         initialPendingInvitations={pendingInvitations}
