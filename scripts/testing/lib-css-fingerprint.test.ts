@@ -182,7 +182,7 @@ describe("THEME_INLINE_TOKENS_NOT_SERVED", () => {
     const sources = readStylesheetSources();
     const css = sources.map(({ text }) => text).join("\n");
     const block = /@theme inline \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    const names = [...block.matchAll(/(--[-a-z0-9]+)\s*:/g)].map((match) => match[1]);
+    const names = [...block.matchAll(/(--[-a-z0-9]+)\s*:/g)].map((match) => match[1] ?? "");
     const rootTokens = sourceTokens(sources);
 
     expect(names).toEqual(THEME_INLINE_TOKENS_NOT_SERVED);
