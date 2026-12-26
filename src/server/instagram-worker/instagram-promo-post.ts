@@ -488,14 +488,24 @@ const logDroppedForMarks = (
   });
 };
 
+type UnsettledVerdictCause = "unreadable_reason" | "images_not_seen";
+
+const endAsUnsettledVerdict = (
+  run: PostRun,
+  cause: UnsettledVerdictCause,
+): Promise<PromoPostResult> => {
+  logger.warn("instagram.worker.not_lomba_unsettled", { postId: run.post.id, cause });
+  return endAsReadingFailed(run);
+};
+
 const endOnNotLombaLine = async (
   run: PostRun,
   line: NotLombaLine,
   sentImageCount: number,
 ): Promise<PromoPostResult> => {
-  if (line === "unreadable_reason") return endAsReadingFailed(run);
+  if (line === "unreadable_reason") return endAsUnsettledVerdict(run, "unreadable_reason");
   // A verdict on a post the reader did not see in full is not final.
-  if (sentImageCount < run.post.imageUrls.length) return endAsReadingFailed(run);
+  if (sentImageCount < run.post.imageCount) return endAsUnsettledVerdict(run, "images_not_seen");
   logger.info("instagram.worker.not_lomba", { postId: run.post.id, reason: line.reason });
   return finishSkipped(run, "not_lomba");
 };

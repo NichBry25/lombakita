@@ -157,6 +157,7 @@ const WORKER_LOMBA_RULE = [
   "A class, a course, a webinar, a seminar, a scholarship, a job or internship offer, an open recruitment, a student admission, an education fair, a giveaway by draw and a product promotion are not competitions.",
   "A tryout or an olympiad that ranks its participants and states a prize for the top ranks is a competition.",
   "A not_lomba line of reading_checks is required when no competition in the post meets all four conditions, written at most once for the whole post, with the reason of the first condition that fails: no_entry for condition 1, not_judged for condition 2, no_winners for condition 3 and no_prize for condition 4.",
+  "A post that only holds kinds that are not competitions gets the reason no_entry, also when it selects people by a test, an essay or an interview.",
   "Never write a not_lomba line for one cabang of a post that holds another competition, and never to say that the post is a lomba.",
 ].join(" ");
 

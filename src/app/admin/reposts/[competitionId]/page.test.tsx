@@ -283,4 +283,21 @@ describe("the reads of a source post link", () => {
       "src/server/instagram-worker/instagram-seen-post-store.ts",
     ]);
   });
+
+  it("only the seen post store reads the stored link, and no new file reads the seen posts", () => {
+    const filesHolding = (text: string): string[] =>
+      sourceFilesUnder("src")
+        .filter((path) => readFileSync(path, "utf8").includes(text))
+        .sort();
+
+    expect(filesHolding("instagramSeenPosts.permalink")).toEqual([
+      "src/server/instagram-worker/instagram-seen-post-store.ts",
+    ]);
+    expect(filesHolding("instagramSeenPosts")).toEqual([
+      "src/server/db/schema.ts",
+      "src/server/instagram-worker/instagram-duplicate-check.ts",
+      "src/server/instagram-worker/instagram-seen-post-store.ts",
+      "src/server/instagram-worker/instagram-worker-draft-retention.ts",
+    ]);
+  });
 });

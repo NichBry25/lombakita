@@ -4,6 +4,7 @@ assertServerOnly("server/instagram-worker/instagram-seen-post-store");
 
 import { and, eq, gt, lt, or, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { instagramSeenPosts, type instagramSeenPostOutcomeEnum } from "@/server/db/schema";
 
 export const MAX_READING_ATTEMPTS = 3;
@@ -23,12 +24,12 @@ export type SeenPostFinish = {
 
 const INSTAGRAM_HOSTS: readonly string[] = ["instagram.com", "www.instagram.com"];
 
-/** The given link when it is an https link of instagram.com, and null otherwise. */
+/** The parsed address of the given link when it is an https link of instagram.com, and null otherwise. */
 export const instagramPostLinkOf = (permalink: string | null): string | null => {
   if (permalink === null || !URL.canParse(permalink)) return null;
-  const { protocol, hostname } = new URL(permalink);
+  const { protocol, hostname, href } = new URL(permalink);
   const isInstagramLink = protocol === "https:" && INSTAGRAM_HOSTS.includes(hostname);
-  return isInstagramLink ? permalink : null;
+  return isInstagramLink ? href : null;
 };
 
 // One statement is the claim: a post another run holds, or has finished, comes back with no row.
@@ -66,10 +67,11 @@ export const claimInstagramPost = async (
       })
       .returning({ postId: instagramSeenPosts.postId });
     return claimed.length > 0;
-  } catch {
+  } catch (error) {
     // The caught error carries the statement's parameters, the post's link among them, so none of
     // it goes on to the worker log.
-    throw new Error(`The claim of Instagram post ${post.postId} failed`);
+    const code = findPostgresDriverError(error)?.code ?? "no code";
+    throw new Error(`The claim of Instagram post ${post.postId} failed (${code})`);
   }
 };
 

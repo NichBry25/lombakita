@@ -232,6 +232,7 @@ const postOf = (): InstagramMedia => ({
   mediaType: "IMAGE",
   mediaUrl: "https://scontent.cdninstagram.com/p.jpg",
   imageUrls: ["https://scontent.cdninstagram.com/p.jpg"],
+  imageCount: 1,
   hasChildrenList: false,
   permalink: "https://www.instagram.com/p/AAA/",
   timestamp: new Date(NOW.getTime() - DAY_MS),

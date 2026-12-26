@@ -101,6 +101,7 @@ describe("fetchRecentInstagramMedia", () => {
         mediaType: "IMAGE",
         mediaUrl: "https://scontent.cdninstagram.com/a.jpg",
         imageUrls: ["https://scontent.cdninstagram.com/a.jpg"],
+        imageCount: 1,
         hasChildrenList: false,
         permalink: "https://www.instagram.com/p/AAA/",
         timestamp: new Date("2026-12-02T03:00:00Z"),
@@ -129,6 +130,7 @@ describe("fetchRecentInstagramMedia", () => {
         mediaType: "VIDEO",
         mediaUrl: null,
         imageUrls: [],
+        imageCount: 0,
         hasChildrenList: false,
         permalink: null,
         timestamp: new Date("2026-12-02T03:00:00Z"),
@@ -167,6 +169,7 @@ describe("fetchRecentInstagramMedia", () => {
       "https://scontent.cdninstagram.com/a.jpg",
       "https://scontent.cdninstagram.com/c.jpg",
     ]);
+    expect(media?.imageCount).toBe(2);
     expect(media?.hasChildrenList).toBe(true);
   });
 
@@ -186,6 +189,35 @@ describe("fetchRecentInstagramMedia", () => {
     const [media] = await fetchRecentInstagramMedia("infolomba", CREDENTIALS, double);
 
     expect(media?.imageUrls).toEqual(links.slice(0, 10));
+    expect(media?.imageCount).toBe(10);
+  });
+
+  it("counts an image the answer gives no link for", async () => {
+    const single = { id: "13", media_type: "IMAGE", timestamp: POST_AT };
+    const carousel = {
+      id: "14",
+      media_type: "CAROUSEL_ALBUM",
+      timestamp: POST_AT,
+      children: {
+        data: [
+          { media_type: "IMAGE", media_url: "https://scontent.cdninstagram.com/a.jpg" },
+          { media_type: "IMAGE" },
+          { media_type: "VIDEO", media_url: "https://scontent.cdninstagram.com/b.mp4" },
+        ],
+      },
+    };
+    const double = doubleAnswering(jsonAnswer(200, mediaListOf(single, carousel)));
+
+    const [singleMedia, carouselMedia] = await fetchRecentInstagramMedia(
+      "infolomba",
+      CREDENTIALS,
+      double,
+    );
+
+    expect(singleMedia?.imageUrls).toEqual([]);
+    expect(singleMedia?.imageCount).toBe(1);
+    expect(carouselMedia?.imageUrls).toHaveLength(1);
+    expect(carouselMedia?.imageCount).toBe(2);
   });
 
   it("gives a single image post its own link", async () => {

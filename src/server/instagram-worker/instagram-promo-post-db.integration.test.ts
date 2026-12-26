@@ -278,6 +278,7 @@ const promoPostOf = (suffix: string, overrides: Partial<InstagramMedia> = {}): I
   mediaType: "IMAGE",
   mediaUrl: "https://scontent.cdninstagram.com/promo.jpg",
   imageUrls: ["https://scontent.cdninstagram.com/promo.jpg"],
+  imageCount: 1,
   hasChildrenList: false,
   permalink: `https://www.instagram.com/p/PROMO${suffix}`,
   timestamp: new Date(NOW.getTime() - DAY_MS),
@@ -292,8 +293,13 @@ const carouselOf = (suffix: string, slideCount: number): InstagramMedia =>
     mediaType: "CAROUSEL_ALBUM",
     mediaUrl: slideLinkOf(0),
     imageUrls: Array.from({ length: slideCount }, (_, index) => slideLinkOf(index)),
+    imageCount: slideCount,
     hasChildrenList: true,
   });
+
+// An image post the answer gave no link for.
+const unlinkedPostOf = (suffix: string): InstagramMedia =>
+  promoPostOf(suffix, { mediaUrl: null, imageUrls: [] });
 
 // Two slides whose stored bytes can be told apart.
 const twoDifferentSlides = () =>
@@ -708,9 +714,10 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const videoOnlyCarousel = promoPostOf(suffix, {
         mediaType: "CAROUSEL_ALBUM",
         imageUrls: [],
+        imageCount: 0,
         hasChildrenList: true,
       });
-      const video = promoPostOf(suffix, { mediaType: "VIDEO", imageUrls: [] });
+      const video = promoPostOf(suffix, { mediaType: "VIDEO", imageUrls: [], imageCount: 0 });
 
       const carouselResult = await runPost(tx, videoOnlyCarousel);
       const videoResult = await runPost(tx, video);
@@ -733,6 +740,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const carousel = promoPostOf(suffix, {
         mediaType: "CAROUSEL_ALBUM",
         imageUrls: [],
+        imageCount: 0,
         hasChildrenList: false,
       });
 
@@ -1320,6 +1328,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(everything).not.toContain(String(post.permalink).toLowerCase());
       const auditRows = await operatorAuditRowsOf(tx, row.id);
       const auditText = JSON.stringify(auditRows).toLowerCase();
+      expect(auditRows.length).toBeGreaterThanOrEqual(1);
       expect(auditText).not.toContain(String(post.permalink).toLowerCase());
       expect(loggedText().toLowerCase()).not.toContain(String(post.permalink).toLowerCase());
     });
@@ -2158,6 +2167,10 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const result = await runPost(tx, post);
 
       await expectEndedAsReadingFailed(tx, post, result);
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.not_lomba_unsettled", {
+        postId: post.id,
+        cause: "unreadable_reason",
+      });
     });
   });
 
@@ -2173,6 +2186,58 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       await expectEndedAsReadingFailed(tx, post, result);
       const infoMessages = loggerSpies.info.mock.calls.map(([message]) => message);
       expect(infoMessages).not.toContain("instagram.worker.not_lomba");
+    });
+  });
+
+  const expectNoVerdictForUnseenImages = async (
+    tx: Database,
+    post: InstagramMedia,
+  ): Promise<void> => {
+    state.create.mockResolvedValue(replyWithCheckLine(freshPart(), "not_lomba | | | no_prize"));
+
+    const result = await runPost(tx, post);
+
+    await expectEndedAsReadingFailed(tx, post, result);
+    const infoMessages = loggerSpies.info.mock.calls.map(([message]) => message);
+    expect(infoMessages).not.toContain("instagram.worker.not_lomba");
+    expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.not_lomba_unsettled", {
+      postId: post.id,
+      cause: "images_not_seen",
+    });
+  };
+
+  it("takes no not_lomba verdict from a post whose picture came without a link", async () => {
+    await inRollback(async (tx) => {
+      await expectNoVerdictForUnseenImages(tx, unlinkedPostOf(freshPart()));
+    });
+    await inRollback(async (tx) => {
+      stageSlides([DOWNLOADED_PNG]);
+      const carousel = { ...carouselOf(freshPart(), 1), imageCount: 2 };
+
+      await expectNoVerdictForUnseenImages(tx, carousel);
+    });
+  });
+
+  it("takes no not_lomba verdict when a downloaded picture was not sent to the reader", async () => {
+    await inRollback(async (tx) => {
+      const unreadable = { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" };
+      stageSlides([DOWNLOADED_PNG, unreadable]);
+
+      await expectNoVerdictForUnseenImages(tx, carouselOf(freshPart(), 2));
+    });
+  });
+
+  it("still makes a draft of a lomba whose picture came without a link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+
+      const result = await runPost(tx, unlinkedPostOf(suffix));
+
+      // A draft with no attached image misses its poster.
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      const drafts = await workerDraftsOf(tx);
+      expect(drafts.filter((row) => row.title === judulOf(suffix))).toHaveLength(1);
     });
   });
 
@@ -2197,6 +2262,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const cases = [
       { permalink: INSTAGRAM_LINK, stored: INSTAGRAM_LINK },
       { permalink: "https://instagram.com/p/UJI1/", stored: "https://instagram.com/p/UJI1/" },
+      { permalink: "https:www.instagram.com/p/UJI1/", stored: "https://www.instagram.com/p/UJI1/" },
       { permalink: "http://www.instagram.com/p/UJI1/", stored: null },
       { permalink: "https://m.instagram.com/p/UJI1/", stored: null },
       { permalink: "https://evilinstagram.com/p/UJI1/", stored: null },
@@ -2260,7 +2326,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       stageStockCase(suffix);
       // Postgres refuses a NUL character in a text value, so the claim statement itself fails.
       const post = promoPostOf(suffix, {
-        permalink: `https://www.instagram.com${secretPath}\u0000/`,
+        id: `${freshPostId()}\u0000`,
+        permalink: `https://www.instagram.com${secretPath}/`,
       });
 
       const thrown = await runPost(tx, post).then(
@@ -2270,11 +2337,28 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       expect(thrown).toBeInstanceOf(Error);
       const error = thrown as Error;
-      expect(error.message).toBe(`The claim of Instagram post ${post.id} failed`);
+      expect(error.message).toBe(`The claim of Instagram post ${post.id} failed (22021)`);
       expect(error.message).not.toContain(secretPath);
       expect(error.cause).toBeUndefined();
       expect(state.create).not.toHaveBeenCalled();
       expect(loggedText()).not.toContain(secretPath);
+    });
+  });
+
+  it("claims a post whose link holds a NUL character", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix, {
+        permalink: `https://www.instagram.com/p/NUL${suffix}\u0000/`,
+      });
+
+      const result = await runPost(tx, post);
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      const stored = (await seenRowOf(tx, post.id))?.permalink;
+      expect(stored).toContain("%00");
+      expect(stored).not.toContain("\u0000");
     });
   });
 
