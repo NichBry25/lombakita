@@ -316,8 +316,8 @@ export const probes = [
     mutate: () =>
       substituteOnce(
         GUARD,
-        "  if (!PROTECTED_DATABASE_NAMES.includes(databaseName)) {\n    return null;\n  }",
-        "  // probe: protected-name refusal removed\n  return null;\n  if (!PROTECTED_DATABASE_NAMES.includes(databaseName)) {\n    return null;\n  }",
+        "  if (objection === null) {\n    return null;\n  }",
+        "  // probe: protected-name refusal removed\n  return null;\n  if (objection === null) {\n    return null;\n  }",
       ),
     detect: async () => indexWasEmptied(),
   },
