@@ -33,7 +33,11 @@ import {
   writeAuditRow,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
+import {
+  assertEditorMayEditRepost,
+  assertRepostIsUnclaimedStaffRepost,
+  loadRepost,
+} from "@/server/reposts/repost-store";
 import { KEY_TAIL_PATTERN, UPLOAD_URL_EXPIRY_SECONDS } from "@/server/reposts/repost-upload-key";
 import {
   deleteObject,
@@ -176,6 +180,7 @@ const assertMayUploadTo = async (
     return;
   }
   const repost = await loadRepost(db, competitionId);
+  if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
   if (actor.kind === "poster") await assertAccountMayActOnReposts(actor.editor.userId, db);
   assertRepostNotTakenDown(repost);

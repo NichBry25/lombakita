@@ -67,7 +67,11 @@ import {
   STAFF_EDITOR_ROLE,
   writeAuditRow,
 } from "@/server/reposts/repost-staff-mutation";
-import { assertEditorMayEditRepost, loadRepost } from "@/server/reposts/repost-store";
+import {
+  assertEditorMayEditRepost,
+  assertRepostIsUnclaimedStaffRepost,
+  loadRepost,
+} from "@/server/reposts/repost-store";
 import { isR2Available } from "@/server/storage/r2.client";
 
 export type RepostReadingResult = {
@@ -288,6 +292,7 @@ export const readRepostForProposal = async (
       ? null
       : assertReadingDocumentKeyBelongsToCompetition(competitionId, body.documentKey);
   const repost = await loadRepost(db, competitionId);
+  if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
 
   try {

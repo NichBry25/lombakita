@@ -540,9 +540,9 @@ describe.skipIf(skipWithoutDatabase)("who may reach the repost routes (real data
       });
       const onMissing = await patchRepost(randomUUID(), { title: "Judul baru dari staf" });
 
-      expect(onManual.status).toBe(403);
-      expect(onManual.body.error.code).toBe("forbidden");
-      expect(imageOnManual.status).toBe(403);
+      expect(onManual.status).toBe(404);
+      expect(onManual.body.error.code).toBe("repost_not_found");
+      expect(imageOnManual.status).toBe(404);
       expect(onMissing.status).toBe(404);
       expect(onMissing.body.error.code).toBe("repost_not_found");
     });

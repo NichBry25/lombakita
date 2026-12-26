@@ -20,8 +20,8 @@ export const editorOfReadingActor = (actor: RepostReadingActor): RepostEditor =>
 
 /**
  * For a poster, the checks the manual PATCH adds to the edit check: the repost is a manual repost
- * and the account's email is confirmed and its host trust not removed. Staff pass: their own routes
- * and their audit entry carry their access.
+ * and the account's email is confirmed and its host trust not removed. Staff pass: their callers run
+ * assertRepostIsUnclaimedStaffRepost before the edit check.
  */
 export const assertActorFamilyMayReadRepost = async (
   actor: RepostReadingActor,
