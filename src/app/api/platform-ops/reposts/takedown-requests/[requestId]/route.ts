@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
 import { decideTakedownRequest } from "@/server/reposts/repost-moderation-service";
 import {
@@ -6,6 +6,7 @@ import {
   readRepostRequestBody,
   toRepostRouteErrorResponse,
 } from "@/server/reposts/repost-route";
+import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 type RouteParams = { params: Promise<{ requestId: string }> };
 
@@ -19,7 +20,11 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     assertRepostIdShaped(requestId);
     const body = await readRepostRequestBody(request);
     const decided = await decideTakedownRequest(session.user.id, requestId, body);
-    return NextResponse.json({ request: decided }, { status: 200 });
+    const { searchSync } = decided;
+    if (searchSync !== null) {
+      after(() => requestSearchSync(searchSync.competitionId, searchSync.action));
+    }
+    return NextResponse.json({ request: decided.request }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);
   }

@@ -53,7 +53,7 @@ import {
   closeEveryOpenRequestOfRepost,
   planStaffTakedown,
 } from "@/server/reposts/repost-takedown-kind";
-import { requestSearchSync } from "@/server/reposts/repost-write-steps";
+import { searchSyncOf, type SearchSync } from "@/server/reposts/repost-write-steps";
 import { QUEUE_PAGE_SIZE, sliceToQueuePage } from "@/lib/pagination/queue-page";
 
 export const REPOST_MODERATION_AUDIT_EVENTS = {
@@ -574,6 +574,7 @@ const findCompetitionIdOfRequest = async (db: Database, requestId: string): Prom
  * Decides one open takedown request. "Turunkan repost" closes every open request of the
  * competition, "Hapus kontak" deletes the one contact the request named and may correct images and
  * descriptions in the same transaction, and "Tolak" only closes the request.
+ * The caller asks for the search update after this returns.
  */
 export const decideTakedownRequest = async (
   actorUserId: string,
@@ -581,7 +582,10 @@ export const decideTakedownRequest = async (
   decisionInput: unknown,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<{ id: string; status: "done" | "dismissed" }> => {
+): Promise<{
+  request: { id: string; status: "done" | "dismissed" };
+  searchSync: SearchSync | null;
+}> => {
   const decision = parseTakedownDecision(decisionInput);
   const competitionId = await findCompetitionIdOfRequest(db, requestId);
   const outcome = await runModeration(actorUserId, competitionId, db, (context) =>
@@ -590,16 +594,18 @@ export const decideTakedownRequest = async (
   await Promise.all(
     outcome.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
-  if (outcome.searchSync !== null) requestSearchSync(competitionId, outcome.searchSync);
   await enqueueTakedownNotice(competitionId, outcome.posterToTell, outcome.takedownNoticeKind);
-  return { id: requestId, status: outcome.status };
+  return {
+    request: { id: requestId, status: outcome.status },
+    searchSync: searchSyncOf(competitionId, outcome.searchSync),
+  };
 };
 
 /**
  * Takes a repost down because of the reports on it. Every open report of the competition becomes
  * actioned with the staff note. The links are freed unless the organiser's own request is open or
  * the repost is claimed, as planStaffTakedown decides. An open request stays open for staff to
- * decide.
+ * decide. The caller asks for the search update after this returns.
  */
 export const takedownRepostForReports = async (
   actorUserId: string,
@@ -607,7 +613,7 @@ export const takedownRepostForReports = async (
   noteInput: unknown,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<void> => {
+): Promise<SearchSync> => {
   const note = readRequiredNote({ note: noteInput });
   const posterToTell = await runModeration(actorUserId, competitionId, db, async (context) => {
     const plan = await planStaffTakedown(context.tx, context.repost);
@@ -643,8 +649,8 @@ export const takedownRepostForReports = async (
     });
     return posterOf(context.repost);
   });
-  requestSearchSync(competitionId, "remove");
   await enqueueTakedownNotice(competitionId, posterToTell);
+  return { competitionId, action: "remove" };
 };
 
 /**
@@ -684,14 +690,15 @@ export const isRestorable = (repost: RepostRow): boolean => {
  * Puts a repost that staff or a take_down claim took down back on air. It has no contacts until
  * someone adds them, and it is refused when another repost took one of its links in the meantime. A
  * takedown by a claim also gives up the claim columns it stamped, so the repost is unclaimed again
- * and its poster can edit it. The claim row keeps its status.
+ * and its poster can edit it. The claim row keeps its status. The caller asks for the search update
+ * after this returns.
  */
 export const restoreRepost = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<void> => {
+): Promise<SearchSync> => {
   await runModeration(actorUserId, competitionId, db, async (context) => {
     const { tx, repost } = context;
     if (!isRestorable(repost)) {
@@ -724,7 +731,7 @@ export const restoreRepost = async (
       metadata: { decision: "restore" },
     });
   });
-  requestSearchSync(competitionId, "upsert");
+  return { competitionId, action: "upsert" };
 };
 
 type OpenRequestRow = {

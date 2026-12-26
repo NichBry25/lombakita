@@ -43,7 +43,7 @@ import {
   type ClaimApprovalNoticeFacts,
 } from "@/server/reposts/repost-notice-enqueue";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
-import { isSlugCollision, requestSearchSync } from "@/server/reposts/repost-write-steps";
+import { isSlugCollision } from "@/server/reposts/repost-write-steps";
 import { generatePresignedPutUrl, headObject, isR2Available } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_CLAIMS } from "@/server/storage/r2-key-prefixes";
 
@@ -355,15 +355,11 @@ const fileWithSlugRetry = async (
   throw targetSlugUnavailableError();
 };
 
-const requestSearchSyncFor = (competitionId: string, outcome: ClaimFilingOutcome): void => {
-  if (outcome === "moved") requestSearchSync(competitionId, "upsert");
-  if (outcome === "taken_down") requestSearchSync(competitionId, "remove");
-};
-
 /**
  * Files a claim of a repost as its organiser, to move it into a workspace the claimant runs or to
  * take it down. An organisation email on the repost's own website passes at once. Every other claim
- * waits for staff, and a claim on a repost already claimed is stored as disputed.
+ * waits for staff, and a claim on a repost already claimed is stored as disputed. The caller asks
+ * for the search update of the outcome after this returns.
  */
 export const fileRepostClaim = async (
   claimant: RepostClaimant,
@@ -381,7 +377,6 @@ export const fileRepostClaim = async (
   }
 
   const { filed, noticeFacts } = await fileWithSlugRetry(db, claimant, competitionId, filing, now);
-  requestSearchSyncFor(competitionId, filed.outcome);
   await enqueueClaimApprovalNotices(noticeFacts);
   return filed;
 };

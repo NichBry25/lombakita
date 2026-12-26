@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { APP_ROLES } from "@/lib/access/roles";
 import { assertSessionMatchesExpectedUser } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
@@ -8,6 +8,7 @@ import {
   readRepostRequestBody,
   toRepostRouteErrorResponse,
 } from "@/server/reposts/repost-route";
+import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 type RouteParams = { params: Promise<{ competitionId: string }> };
 
@@ -31,6 +32,8 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
       claimAction: body?.claimAction,
       targetInstitutionId: body?.targetInstitutionId,
     });
+    if (filed.outcome === "moved") after(() => requestSearchSync(competitionId, "upsert"));
+    if (filed.outcome === "taken_down") after(() => requestSearchSync(competitionId, "remove"));
     return NextResponse.json(filed, { status: 201 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);

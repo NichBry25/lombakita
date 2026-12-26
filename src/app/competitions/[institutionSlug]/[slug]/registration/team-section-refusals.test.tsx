@@ -356,3 +356,37 @@ describe("a team's registration over the request limit", () => {
     ).toBeTruthy();
   });
 });
+
+describe("the field of a team invitation", () => {
+  const inviteeField = () => screen.getByPlaceholderText("Username atau Email") as HTMLInputElement;
+
+  const sendInvitation = () => {
+    fireEvent.change(inviteeField(), { target: { value: "anggota_baru" } });
+    fireEvent.submit(inviteeField().closest("form")!);
+  };
+
+  it("keeps its text when the invitation is refused", async () => {
+    renderTeam(CAPTAIN);
+    stubRefusal("rate_limited", 429);
+
+    sendInvitation();
+
+    expect(
+      await screen.findByText("Terlalu banyak permintaan. Coba lagi dalam beberapa menit."),
+    ).toBeTruthy();
+    await waitFor(() => expect(inviteeField().disabled).toBe(false));
+    expect(inviteeField().value).toBe("anggota_baru");
+  });
+
+  it("is emptied after the invitation is sent", async () => {
+    renderTeam(CAPTAIN);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 201 })),
+    );
+
+    sendInvitation();
+
+    await waitFor(() => expect(inviteeField().value).toBe(""));
+  });
+});

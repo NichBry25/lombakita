@@ -21,7 +21,14 @@ const renderPanel = () => {
   const onFinished = vi.fn();
   render(
     <UIPrimitivesProvider>
-      <CvReadingPanel expectedUserId={USER_ID} onImported={onImported} onFinished={onFinished} />
+      <CvReadingPanel
+        expectedUserId={USER_ID}
+        onImported={onImported}
+        onFinished={onFinished}
+        hasOpenInput={() => false}
+        onImportStarted={vi.fn()}
+        onImportFailed={vi.fn()}
+      />
     </UIPrimitivesProvider>,
   );
   return { onImported, onFinished };

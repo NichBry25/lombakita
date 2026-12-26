@@ -160,6 +160,9 @@ import { POST as manualImageGrantRoute } from "@/app/api/v1/reposts/[competition
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
 import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
 import { POST as staffReadingRoute } from "@/app/api/platform-ops/reposts/[competitionId]/reading/route";
+import { PATCH as staffPatchRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
+import { POST as staffDocumentGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/reading-document-upload-url/route";
+import { POST as staffImageGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import {
   REPOST_READING_ACCOUNT_DAY_LIMIT,
   REPOST_READING_ACCOUNT_HOUR_LIMIT,
@@ -1956,6 +1959,139 @@ describeDb("the checks of a reading (real database)", () => {
         items: { type: "string" },
       });
       expect(sentTextOf(0).endsWith(READING_INSTRUCTION)).toBe(true);
+    });
+  });
+});
+
+// Both operators pass canEditRepost, so only the channel and claim rule can refuse them.
+type Barred = { competitionId: string; documentKey: string };
+
+const storeDocument = (fileKey: string): void => {
+  const bytes = docxWithText("Biaya pendaftaran gratis untuk seluruh peserta lomba sains ini");
+  state.storedObjects.set(fileKey, { sizeBytes: bytes.length, contentType: null });
+  state.objectBytes.set(fileKey, bytes);
+};
+
+// The claim is planted: the operator is active staff of the workspace that claimed the repost.
+const barredByClaim = async (tx: Database): Promise<Barred> => {
+  const operator = await seedUser(tx, "ops_penyelenggara", "platform_ops");
+  stageAs(operator, "platform_ops");
+  const competitionId = await createStaffDraft();
+  const documentKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.docx`;
+  storeDocument(documentKey);
+  const [workspace] = await tx
+    .insert(schema.institutions)
+    .values({
+      displayName: "Ruang Klaim",
+      slug: `ruang-${freshPart()}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id });
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: workspace!.id,
+    userId: operator.id,
+    membershipRole: "institution_staff",
+  });
+  await tx
+    .update(schema.competitions)
+    .set({ claimedAt: new Date(), institutionId: workspace!.id })
+    .where(eq(schema.competitions.id, competitionId));
+  return { competitionId, documentKey };
+};
+
+// The operator posted the repost before the account was given the staff role.
+const barredByChannel = async (tx: Database): Promise<Barred> => {
+  const poster = await seedUser(tx, "pengunggah_ops");
+  stageAs(poster);
+  const competitionId = await createManualDraft();
+  const documentKey = await grantAndStoreDocument(competitionId);
+  await tx.update(schema.users).set({ role: "platform_ops" }).where(eq(schema.users.id, poster.id));
+  stageAs(poster, "platform_ops");
+  return { competitionId, documentKey };
+};
+
+describeDb("the staff routes to an operator who may edit the repost (real database)", () => {
+  const BARRED = [
+    ["a claimed staff repost", barredByClaim, 409, "repost_claimed"],
+    ["a manual repost", barredByChannel, 404, "repost_not_found"],
+  ] as const;
+
+  it.each(BARRED)("refuses a save of %s", async (_case, bar, status, code) => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await bar(tx);
+
+      const refused = await reply(
+        await staffPatchRoute(jsonRequest({ title: "Judul dari staf" }), paramsOf(competitionId)),
+      );
+
+      expect(refused.status).toBe(status);
+      expect(refused.body.error.code).toBe(code);
+      const [row] = await tx
+        .select({ title: schema.competitions.title })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, competitionId));
+      expect(row?.title).toBe("Lomba Uji Baca");
+    });
+  });
+
+  it.each(BARRED)(
+    "refuses a reading of %s, fetches nothing and leaves the document",
+    async (_case, bar, status, code) => {
+      await inRollback(async (tx) => {
+        const { competitionId, documentKey } = await bar(tx);
+        state.storageReads = 0;
+        state.create.mockResolvedValue(modelReply());
+        state.fetchPage.mockResolvedValue({ kind: "text", text: WEBSITE_TEXT });
+
+        const refused = await readStaff(competitionId, {
+          caption: CAPTION,
+          documentKey,
+          websiteUrl: "https://lomba.example/info",
+        });
+
+        expect(refused.status).toBe(status);
+        expect(refused.body.error.code).toBe(code);
+        expect(state.fetchPage).not.toHaveBeenCalled();
+        expect(state.storageReads).toBe(0);
+        expect(state.create).not.toHaveBeenCalled();
+        expect(state.deleteAttempts).toEqual([]);
+      });
+    },
+  );
+
+  it.each(BARRED)("makes no document address for %s", async (_case, bar, status, code) => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await bar(tx);
+      state.presignedByteLengths.length = 0;
+
+      const refused = await reply(
+        await staffDocumentGrantRoute(
+          jsonRequest({ mimeType: "application/pdf", sizeBytes: 3000 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(refused.status).toBe(status);
+      expect(refused.body.error.code).toBe(code);
+      expect(state.presignedByteLengths).toEqual([]);
+    });
+  });
+
+  it.each(BARRED)("makes no image address for %s", async (_case, bar, status, code) => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await bar(tx);
+      state.presignedByteLengths.length = 0;
+
+      const refused = await reply(
+        await staffImageGrantRoute(
+          jsonRequest({ mimeType: "image/png", sizeBytes: 1000 }),
+          paramsOf(competitionId),
+        ),
+      );
+
+      expect(refused.status).toBe(status);
+      expect(refused.body.error.code).toBe(code);
+      expect(state.presignedByteLengths).toEqual([]);
     });
   });
 });

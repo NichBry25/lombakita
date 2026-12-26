@@ -51,7 +51,17 @@ const renderInEnglish = (control: ReactNode): HTMLElement =>
   ).container;
 
 const renderResume = (resume: OwnerResume | null): HTMLElement =>
-  renderInEnglish(<ResumeSection expectedUserId="user-1" resume={resume} onImported={vi.fn()} />);
+  renderInEnglish(
+    <ResumeSection
+      expectedUserId="user-1"
+      resume={resume}
+      onImported={vi.fn()}
+      hasOpenInput={() => false}
+      onImportStarted={vi.fn()}
+      onImportFailed={vi.fn()}
+      isCvImportPending={false}
+    />,
+  );
 
 const pickFile = (container: HTMLElement, file: File) =>
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });

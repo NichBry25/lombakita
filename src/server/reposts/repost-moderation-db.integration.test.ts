@@ -1434,7 +1434,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
       const reportId = await plantOpenReport(tx, competitionId);
       vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
-      await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, tx);
+      const searchSync = await takedownRepostForReports(staff.id, competitionId, STAFF_NOTE, tx);
 
       const row = await rowOf(tx, competitionId);
       expect(row.takenDownKind).toBe("staff");
@@ -1448,10 +1448,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
       expect(report?.status).toBe("actioned");
       expect(report?.handledByUserId).toBe(staff.id);
       expect(report?.handlingNote).toBe(STAFF_NOTE);
-      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
-        competitionId,
-        action: "remove",
-      });
+      expect(searchSync).toEqual({ competitionId, action: "remove" });
     });
   });
 
