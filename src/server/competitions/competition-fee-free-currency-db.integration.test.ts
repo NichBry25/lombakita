@@ -146,7 +146,7 @@ describe.skipIf(skipWithoutDatabase)("saving a free fee over a stored currency",
         await setCompetitionFee(
           ownerUserId,
           competitionId,
-          { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
+          { feeAmount: 0, feeCurrency: null, paymentWindowDays: 5 },
           tx as never,
         );
 

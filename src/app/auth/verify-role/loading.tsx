@@ -1,5 +1,6 @@
 import { AuthPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function VerifyRoleLoading() {
-  return <AuthPageSkeleton label="Memuat verifikasi peran" fields={5} />;
+  return <AuthPageSkeleton label={loadingNamePairOf("roleVerification")} fields={5} />;
 }

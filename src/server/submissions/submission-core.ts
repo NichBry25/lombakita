@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { formatWib } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { SUBMISSION_WORDS } from "@/lib/language/words/submission-words";
 import {
   SUBMISSION_DESCRIPTION_MAX_LENGTH,
   SUBMISSIONS_MAX_FILE_SIZE_BYTES,
@@ -122,13 +125,15 @@ export const isSubmissionWindowOpen = (
 export const submissionWindowClosedMessageOf = (
   window: { eventStartAt: Date | null; submissionClosesAt: Date | null },
   now: Date,
+  language: AppLanguage,
 ): string | null => {
   const { eventStartAt, submissionClosesAt } = window;
+  const words = wordsIn(SUBMISSION_WORDS, language);
   if (eventStartAt && now.getTime() < eventStartAt.getTime()) {
-    return `Pengumpulan karya dibuka pada ${formatWib(eventStartAt, "longDateTime")}.`;
+    return words.opensOn(formatWib(eventStartAt, "longDateTime", language));
   }
   if (submissionClosesAt && now.getTime() > submissionClosesAt.getTime()) {
-    return `Pengumpulan karya ditutup pada ${formatWib(submissionClosesAt, "longDateTime")}.`;
+    return words.closedOn(formatWib(submissionClosesAt, "longDateTime", language));
   }
   return null;
 };

@@ -6,6 +6,7 @@ import {
   FRAUD_CANCELLATION_MONEY_NOTICE,
   fraudCancellationNoticeOpening,
   getCompetitionCancellationReasonLabel,
+  getCompetitionParticipationStateLabel,
   isParticipantCancellationClosedByRegistrationClose,
   type CompetitionParticipationInput,
 } from "./competition-participation";
@@ -174,4 +175,20 @@ it("names Lombakita on a fraud cancellation", () => {
   expect(FRAUD_CANCELLATION_MONEY_NOTICE).toBe(
     "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.",
   );
+});
+
+describe("labels by language", () => {
+  it("reads a participation state in Indonesian unless English is asked for", () => {
+    expect(getCompetitionParticipationStateLabel("confirmed")).toBe("Terkonfirmasi");
+    expect(getCompetitionParticipationStateLabel("confirmed", "en")).toBe("Confirmed");
+  });
+
+  it("reads a cancellation reason in Indonesian unless English is asked for", () => {
+    expect(getCompetitionCancellationReasonLabel("fraud")).toBe(
+      "Dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
+    );
+    expect(getCompetitionCancellationReasonLabel("fraud", undefined, "en")).toBe(
+      "Canceled by Lombakita for breaking the competition guidelines.",
+    );
+  });
 });

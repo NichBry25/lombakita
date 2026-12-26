@@ -5,11 +5,14 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageProvider } from "@/components/language/language-context";
 import {
   COMPETITION_UNDER_REVIEW_BODY,
   COMPETITION_UNDER_REVIEW_TITLE,
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { readRequestLanguage } from "@/server/language/request-language";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 
 const mocks = vi.hoisted(() => ({
@@ -177,6 +180,73 @@ describe("the competition page while the competition is under staff review", () 
     expect(html).not.toContain(COMPETITION_UNDER_REVIEW_BODY);
     expect(html).not.toContain(REGISTRATION_PAUSED_NOTE);
     expect(html).not.toContain("Apa yang terjadi selama pemeriksaan");
+  });
+});
+
+describe("the competition under review in English", () => {
+  const renderPageIn = async (
+    language: AppLanguage,
+    competition: PublicCompetitionDetail,
+    session: unknown = CANDIDATE_SESSION,
+  ): Promise<string> => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    mocks.competition.mockResolvedValue(competition);
+    mocks.session.mockResolvedValueOnce(session);
+    const element = await CompetitionDetailPage({
+      params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-1" }),
+    });
+    return renderToStaticMarkup(<LanguageProvider language={language}>{element}</LanguageProvider>);
+  };
+  const frozen: PublicCompetitionDetail = {
+    ...COMPETITION,
+    underReview: true,
+    ctaState: "closed",
+  };
+  const paused: PublicCompetitionDetail = {
+    ...COMPETITION,
+    registrationPaused: true,
+    ctaState: "closed",
+  };
+
+  it("shows the title, the body and the paused note in English", async () => {
+    const frozenHtml = await renderPageIn("en", frozen);
+    const pausedHtml = await renderPageIn("en", paused);
+
+    expect(frozenHtml).toContain('data-status="overdue">Under review</span>');
+    expect(frozenHtml).toContain(
+      "<p>Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.</p>",
+    );
+    expect(pausedHtml).toContain("Registration has not reopened yet.");
+  });
+
+  it("links the guide at its English address", async () => {
+    const html = await renderPageIn("en", frozen);
+
+    expect(html).toMatch(/<a [^>]*href="\/en\/panduan#pemeriksaan"/);
+  });
+
+  it("returns a signed-out reader to the English address after sign in", async () => {
+    const html = await renderPageIn("en", COMPETITION, null);
+
+    expect(anchorsNamed(html, "Report")).toEqual([
+      "/auth/login?callbackUrl=%2Fen%2Fcompetitions%2Facme%2Flomba-1&amp;sendiri=1",
+    ]);
+  });
+
+  it("keeps the plain registration address for a candidate", async () => {
+    const html = await renderPageIn("en", COMPETITION);
+
+    expect(html).toContain('href="/competitions/acme/lomba-1/registration"');
+    expect(html).not.toContain('href="/en/competitions/acme/lomba-1/registration"');
+  });
+
+  it("shows the three Indonesian constants in Indonesian", async () => {
+    const frozenHtml = await renderPageIn("id", frozen);
+    const pausedHtml = await renderPageIn("id", paused);
+
+    expect(frozenHtml).toContain(`data-status="overdue">${COMPETITION_UNDER_REVIEW_TITLE}</span>`);
+    expect(frozenHtml).toContain(`<p>${COMPETITION_UNDER_REVIEW_BODY}</p>`);
+    expect(pausedHtml).toContain(REGISTRATION_PAUSED_NOTE);
   });
 });
 

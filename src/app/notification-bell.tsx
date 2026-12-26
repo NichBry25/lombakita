@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 // Header notification bell. Polls the lightweight unread-count endpoint, shows a
 // badge, and plays a short audio ping when the unread count rises (a new notification/invitation
@@ -34,6 +36,7 @@ type NotificationBellProps = {
 
 export function NotificationBell({ isCurrentPage = false }: NotificationBellProps) {
   const { data: session } = useSession();
+  const words = useWords(HEADER_WORDS);
   const [unreadCount, setUnreadCount] = useState<number | null>(null);
   const [authed, setAuthed] = useState(true);
   const prevCountRef = useRef<number | null>(null);
@@ -127,7 +130,9 @@ export function NotificationBell({ isCurrentPage = false }: NotificationBellProp
 
   const hasUnread = typeof unreadCount === "number" && unreadCount > 0;
   const unreadCountLabel = hasUnread && unreadCount > 99 ? "99+" : unreadCount;
-  const bellLabel = hasUnread ? `Kotak masuk, ${unreadCountLabel} belum dibaca` : "Kotak masuk";
+  const bellLabel = hasUnread
+    ? words.inboxNameWithUnread(String(unreadCountLabel))
+    : words.inboxName;
 
   return (
     // Not an IconButtonLink: the unread badge is an extra child that the primitive has no slot

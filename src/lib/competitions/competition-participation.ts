@@ -1,3 +1,7 @@
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PARTICIPATION_WORDS } from "@/lib/language/words/competition-participation-words";
+
 // Client-safe participation-threshold rules. The threshold counts competition entries:
 // one individual registration is one entry and one submitted team is one entry, regardless of
 // how many members the team contains.
@@ -73,32 +77,23 @@ export const isParticipantCancellationClosedByRegistrationClose = (
   return registrationEndTime !== null && now.getTime() >= registrationEndTime;
 };
 
-const PARTICIPATION_STATE_LABELS: Record<CompetitionParticipationState, string> = {
-  not_configured: "Tanpa minimum peserta",
-  collecting_entries: "Mengumpulkan peserta",
-  decision_due: "Menunggu keputusan",
-  confirmed: "Terkonfirmasi",
-  cancelled: "Dibatalkan",
-};
-
 export const getCompetitionParticipationStateLabel = (
   state: CompetitionParticipationState,
-): string => PARTICIPATION_STATE_LABELS[state];
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string => wordsIn(COMPETITION_PARTICIPATION_WORDS, language).state[state];
 
 // A competition with one cabang is one competition to everyone, so when its only cabang was
 // cancelled the reason reads as the cabang's own: the minimum was not reached.
 export const getCompetitionCancellationReasonLabel = (
   reason: string | null,
   cabangCount?: number,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): string | null => {
-  if (reason === INSUFFICIENT_PARTICIPANTS_REASON) return "Minimum peserta tidak tercapai.";
-  if (reason === FRAUD_CANCELLATION_REASON) {
-    return "Dibatalkan oleh Lombakita karena melanggar pedoman lomba.";
-  }
+  const words = wordsIn(COMPETITION_PARTICIPATION_WORDS, language).cancellationReason;
+  if (reason === INSUFFICIENT_PARTICIPANTS_REASON) return words.insufficientParticipants;
+  if (reason === FRAUD_CANCELLATION_REASON) return words.fraud;
   if (reason === ALL_CABANG_CANCELLED_REASON) {
-    if (cabangCount === 1)
-      return getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON);
-    return "Semua cabang lomba dibatalkan.";
+    return cabangCount === 1 ? words.insufficientParticipants : words.allCabangCancelled;
   }
   return null;
 };
@@ -115,7 +110,7 @@ export const cabangCancellationNoticeOpening = (
   categoryTitle: string,
   competitionTitle: string,
 ): string =>
-  `Cabang "${categoryTitle}" di "${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON)}`;
+  `Cabang "${categoryTitle}" di "${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON, undefined, "id")}`;
 
 // DEC-0130: the transfer went to the organizer's account, so the notice points a payer at the
 // organizer and promises nothing of the platform.

@@ -47,6 +47,7 @@ import postgres from "postgres";
 // The lock behaviour is untouched: only the two storage calls that reach the network are replaced.
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
   headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
   deleteObject: vi.fn(async () => undefined),
 }));
@@ -1100,7 +1101,7 @@ describe.skipIf(skipWithoutDatabase)(
           setCompetitionFee(
             fixture.userId,
             fixture.competitionId,
-            { feeAmount: null, feeCurrency: null },
+            { feeAmount: 0, feeCurrency: null },
             racerOne.db as never,
           ),
         );
@@ -2022,7 +2023,7 @@ describe.skipIf(skipWithoutDatabase)(
           setCompetitionFee(
             fixture.ownerUserId,
             fixture.competitionId,
-            { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
+            { feeAmount: 0, feeCurrency: null, paymentWindowDays: 5 },
             racerOne.db as never,
           ),
         );

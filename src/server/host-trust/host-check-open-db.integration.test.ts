@@ -2500,7 +2500,7 @@ const GUARDED_DRAFT_WRITES: GuardedDraftWrite[] = [
       setCompetitionFee(
         hostId,
         competitionId,
-        { feeAmount: null, feeCurrency: null, paymentWindowDays: 12 },
+        { feeAmount: 0, feeCurrency: null, paymentWindowDays: 12 },
         tx,
       ),
   },

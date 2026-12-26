@@ -11,6 +11,10 @@ import {
   type HeaderProfiles,
 } from "@/components/navigation/header-dashboards";
 import { LanguageSwitch } from "@/components/language/language-switch";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 type SignedInKind = "participant" | "platform_ops" | "finance_ops" | "other_operational";
 
@@ -42,6 +46,8 @@ export function HeaderPhoneSheet({
   profiles,
   showsLanguageSwitch,
 }: HeaderPhoneSheetProps) {
+  const language = useLanguage();
+  const words = useWords(HEADER_WORDS);
   const dataOpen = isOpen ? "true" : "false";
   const closeAfterLink = () => closeSheet({ returnFocus: true });
 
@@ -58,16 +64,16 @@ export function HeaderPhoneSheet({
         ref={sheetRef}
         className="header-sheet"
         data-open={dataOpen}
-        aria-label="Navigasi seluler"
+        aria-label={words.phoneNavigationName}
       >
         <div className="header-sheet-group">
           <Link
-            href="/competitions"
+            href={addressInLanguage(language, "/competitions")}
             className="header-sheet-row"
             aria-current={isOnCompetitions ? "page" : undefined}
             onClick={closeAfterLink}
           >
-            Jelajahi
+            {words.exploreLink}
           </Link>
         </div>
         {signedIn === null && showsSignInButton ? (
@@ -80,7 +86,7 @@ export function HeaderPhoneSheet({
               className="header-sheet-sign-in"
               onClick={closeAfterLink}
             >
-              Masuk
+              {words.signInLink}
             </ButtonLink>
           </div>
         ) : null}
@@ -97,9 +103,9 @@ export function HeaderPhoneSheet({
                   aria-current={isCurrent ? "page" : undefined}
                   onClick={closeAfterLink}
                 >
-                  {row.sheetLabel}
+                  {words.dashboardRows[row.key].sheetLabel}
                   {target.needsActivation ? (
-                    <span className="header-menu-status">Aktifkan</span>
+                    <span className="header-menu-status">{words.activateMark}</span>
                   ) : null}
                 </Link>
               );
@@ -138,7 +144,7 @@ export function HeaderPhoneSheet({
               aria-current={pathname.startsWith("/profile") ? "page" : undefined}
               onClick={closeAfterLink}
             >
-              Profil
+              {words.profileLink}
             </Link>
             <Link
               href="/auth/change-password"
@@ -146,17 +152,17 @@ export function HeaderPhoneSheet({
               aria-current={pathname.startsWith("/auth/change-password") ? "page" : undefined}
               onClick={closeAfterLink}
             >
-              Ubah Password
+              {words.changePasswordLink}
             </Link>
             <button
               type="button"
               className="header-sheet-row"
               onClick={() => {
                 closeSheet({ returnFocus: false });
-                void signOut({ callbackUrl: "/" });
+                void signOut({ callbackUrl: addressInLanguage(language, "/") });
               }}
             >
-              Keluar
+              {words.signOutButton}
             </button>
           </div>
         ) : null}

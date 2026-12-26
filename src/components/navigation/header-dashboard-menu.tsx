@@ -9,6 +9,8 @@ import {
   type HeaderProfiles,
 } from "@/components/navigation/header-dashboards";
 import { useHeaderMenu } from "@/components/navigation/use-header-menu";
+import { useWords } from "@/components/language/use-words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const MENU_PANEL_ID = "header-dashboard-menu-panel";
 
@@ -32,6 +34,7 @@ export function HeaderDashboardMenu({ pathname, profiles }: HeaderDashboardMenuP
     onTriggerKeyDown,
     onMenuKeyDown,
   } = useHeaderMenu(HEADER_DASHBOARD_ROWS.length);
+  const words = useWords(HEADER_WORDS);
   const isOnDashboard = HEADER_DASHBOARD_ROWS.some((row) => isOnDashboardRow(pathname, row));
 
   return (
@@ -46,8 +49,8 @@ export function HeaderDashboardMenu({ pathname, profiles }: HeaderDashboardMenuP
         onClick={toggleMenu}
         onKeyDown={onTriggerKeyDown}
       >
-        <span className="header-nav-label" data-label="Dasbor">
-          Dasbor
+        <span className="header-nav-label" data-label={words.dashboardMenuName}>
+          {words.dashboardMenuName}
         </span>
         <Icon name="chevron-down" size="sm" className="header-dashboard-chevron" />
       </button>
@@ -56,7 +59,7 @@ export function HeaderDashboardMenu({ pathname, profiles }: HeaderDashboardMenuP
           id={MENU_PANEL_ID}
           className="header-dashboard-panel"
           role="menu"
-          aria-label="Dasbor"
+          aria-label={words.dashboardMenuName}
           ref={menuRef}
           onKeyDown={onMenuKeyDown}
         >
@@ -74,9 +77,9 @@ export function HeaderDashboardMenu({ pathname, profiles }: HeaderDashboardMenuP
                 onClick={() => setOpen(false)}
                 onFocus={() => setActiveIndex(index)}
               >
-                {row.menuLabel}
+                {words.dashboardRows[row.key].menuLabel}
                 {target.needsActivation ? (
-                  <span className="header-menu-status">Aktifkan</span>
+                  <span className="header-menu-status">{words.activateMark}</span>
                 ) : null}
                 {isCurrent ? <Icon name="check" /> : null}
               </Link>

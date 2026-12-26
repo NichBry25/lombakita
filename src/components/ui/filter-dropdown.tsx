@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useWords } from "@/components/language/use-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { IconButton } from "./button";
 import { Icon, type IconName } from "./icon";
 
@@ -43,6 +45,7 @@ export function FilterDropdown({
   const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const optionIdPrefix = useId();
+  const words = useWords(UI_WORDS).filterDropdown;
 
   const selectedIndex = Math.max(
     0,
@@ -220,8 +223,8 @@ export function FilterDropdown({
         type="text"
         role="combobox"
         className="form-input filter-dropdown-search"
-        placeholder={`Cari ${label.toLowerCase()}…`}
-        aria-label={`Cari ${label.toLowerCase()}`}
+        placeholder={words.searchFieldPlaceholder(label.toLowerCase())}
+        aria-label={words.searchFieldName(label.toLowerCase())}
         aria-expanded="true"
         aria-controls={listId}
         aria-autocomplete="list"
@@ -242,7 +245,7 @@ export function FilterDropdown({
         </ul>
       ) : (
         <p className="filter-dropdown-empty" role="status">
-          {`${label} tidak ditemukan`}
+          {words.noMatch(label)}
         </p>
       )}
     </div>

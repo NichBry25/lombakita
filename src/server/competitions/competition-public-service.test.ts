@@ -391,6 +391,10 @@ describe("listPublicCompetitions — Meilisearch happy path", () => {
 });
 
 describe("resolveUseSearch — Meili routing (spec §6)", () => {
+  it("is false for a word by word search with the engine available", () => {
+    expect(resolveUseSearch({ q: "lomba", textMatch: "by_word" }, true)).toBe(false);
+  });
+
   it("uses search when q present, meili available, and no new filters", () => {
     expect(resolveUseSearch({ q: "lomba" }, true)).toBe(true);
   });

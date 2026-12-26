@@ -79,6 +79,7 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: START, submissionClosesAt: END },
       new Date(START.getTime() - 60_000),
+      "id",
     );
 
     expect(message).toBe(opensSentence);
@@ -88,6 +89,7 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: START, submissionClosesAt: END },
       START,
+      "id",
     );
 
     expect(message).toBeNull();
@@ -97,6 +99,7 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: START, submissionClosesAt: END },
       END,
+      "id",
     );
 
     expect(message).toBeNull();
@@ -106,6 +109,7 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: START, submissionClosesAt: END },
       new Date(END.getTime() + 60_000),
+      "id",
     );
 
     expect(message).toBe(closesSentence);
@@ -115,6 +119,7 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: null, submissionClosesAt: END },
       new Date(END.getTime() - 60_000),
+      "id",
     );
 
     expect(message).toBeNull();
@@ -124,6 +129,7 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: START, submissionClosesAt: null },
       new Date(START.getTime() + 60_000),
+      "id",
     );
 
     expect(message).toBeNull();
@@ -133,9 +139,32 @@ describe("the dated sentence of a closed submission window", () => {
     const message = submissionWindowClosedMessageOf(
       { eventStartAt: null, submissionClosesAt: END },
       new Date(END.getTime() + 60_000),
+      "id",
     );
 
     expect(message).toBe(closesSentence);
+  });
+});
+
+describe("the dated sentence of a closed submission window in English", () => {
+  const window = {
+    eventStartAt: new Date("2026-11-02T10:00:00.000Z"),
+    submissionClosesAt: new Date("2026-11-20T16:30:00.000Z"),
+  };
+
+  it.each([
+    [
+      "before it opens",
+      "2026-11-01T00:00:00.000Z",
+      "Submissions open on 2 November 2026 at 17:00.",
+    ],
+    [
+      "after it closed",
+      "2026-11-21T00:00:00.000Z",
+      "Submissions closed on 20 November 2026 at 23:30.",
+    ],
+  ])("is written %s", (_case, now, sentence) => {
+    expect(submissionWindowClosedMessageOf(window, new Date(now), "en")).toBe(sentence);
   });
 });
 

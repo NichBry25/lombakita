@@ -80,10 +80,10 @@ describe("DELETE /api/v1/institutions/[institutionSlug]/members/[membershipId]",
     expect(body.error.code).toBe("member_self_action");
   });
 
-  it("returns 409 when removing last admin", async () => {
+  it("returns 403 when removing another owner", async () => {
     requireAuthenticatedSession.mockResolvedValue(ownerSession);
     removeMember.mockRejectedValue(
-      new MemberError("member_last_admin", 409, "Cannot remove the last institution admin"),
+      new MemberError("member_owner_protected", 403, "An owner is not removed by another"),
     );
 
     const response = await DELETE(
@@ -92,8 +92,8 @@ describe("DELETE /api/v1/institutions/[institutionSlug]/members/[membershipId]",
     );
     const body = await response.json();
 
-    expect(response.status).toBe(409);
-    expect(body.error.code).toBe("member_last_admin");
+    expect(response.status).toBe(403);
+    expect(body.error.code).toBe("member_owner_protected");
   });
 
   it("returns 404 when member not found", async () => {

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { readCompetitionSearchParams, type CompetitionSearchParams } from "./search-params";
@@ -1190,5 +1191,72 @@ describe("the filled Filter pill", () => {
 
     expect(row.firstElementChild).toBe(filterPill);
     expect(filterPill.classList.contains("filter-toolbar-pill")).toBe(true);
+  });
+});
+
+describe("the filters in English", () => {
+  const renderEnglishBar = (params: CompetitionSearchParams = {}) =>
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <CompetitionFilterBar params={params} resultCount={<h2>40 competitions found</h2>} />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+  it("names the filter group", () => {
+    renderEnglishBar();
+
+    const group = screen.getByLabelText("Competition filters");
+
+    expect(group.className).toBe("filter-toolbar-filters");
+  });
+
+  it("offers Closing soon among the statuses", () => {
+    renderEnglishBar();
+    fireEvent.click(pillRow().getByRole("button", { name: "Status" }));
+
+    expect(screen.getByRole("option", { name: "Closing soon" })).toBeTruthy();
+  });
+
+  it("applies a filter at the English address of the listing it was handed", () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <CompetitionFilterBar
+            params={{}}
+            listing={{ path: "/en/competitions" }}
+            resultCount={<h2>40 competitions found</h2>}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(pillRow().getByRole("button", { name: "Status" }));
+
+    fireEvent.click(screen.getByRole("option", { name: "Closing soon" }));
+
+    expect(mockPush).toHaveBeenLastCalledWith("/en/competitions?status=closing");
+  });
+
+  it("offers Nearest deadline among the sorts", () => {
+    renderEnglishBar();
+    fireEvent.click(pillRow().getByRole("button", { name: "Sort: Newest" }));
+
+    expect(screen.getByRole("option", { name: "Nearest deadline" })).toBeTruthy();
+  });
+
+  it("names the chip button of a picked topic", () => {
+    renderEnglishBar({ topic: ["essay"] });
+
+    const chips = within(document.querySelector<HTMLElement>(".filter-active-chips")!);
+
+    expect(chips.getByRole("button", { name: "Remove topic Essay" })).toBeTruthy();
+  });
+
+  it("words a team range from 1 to 5 in the panel", () => {
+    renderEnglishBar({ teamMax: "5" });
+    openSheet("Team size");
+
+    expect(sheet().getByText("Individual to 5")).toBeTruthy();
   });
 });

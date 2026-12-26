@@ -606,7 +606,7 @@ describe.skipIf(skipWithoutDatabase)("the payment window change, against a real 
       await setCompetitionFee(
         workspace.ownerUserId,
         competitionId,
-        { feeAmount: null, feeCurrency: null, paymentWindowDays: 5 },
+        { feeAmount: 0, feeCurrency: null, paymentWindowDays: 5 },
         tx as unknown as Database,
         new Date(),
       );

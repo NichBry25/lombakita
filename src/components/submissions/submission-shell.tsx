@@ -10,10 +10,23 @@ import {
   StepCard,
   StepCardNote,
   TextWithLinks,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { UPLOADS_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import {
+  CANDIDATE_PAYMENT_WORDS,
+  type CandidatePaymentWords,
+} from "@/lib/language/words/candidate-payment-words";
+import { COMPETITION_ACTION_WORDS } from "@/lib/language/words/competition-action-words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { DOCUMENT_REQUEST_WORDS } from "@/lib/language/words/document-request-words";
+import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
+import { SUBMISSION_WORDS } from "@/lib/language/words/submission-words";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
   preValidateSubmissionFile,
@@ -44,44 +57,45 @@ type SubmissionShellProps = {
 
 const SUBMISSION_MAX_MEGABYTES = SUBMISSION_MAX_BYTES / (1024 * 1024);
 
-const SUBMISSION_ERROR_COPY: Partial<Record<string, string>> = {
-  forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  submission_invalid_payload: "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
-  submission_invalid_file_key:
-    "Unggahan tidak cocok dengan pendaftaran ini. Muat ulang halaman lalu unggah ulang.",
-  submission_registration_not_found: "Pendaftaran tidak ditemukan.",
-  submission_registration_cancelled: "Pendaftaran dibatalkan, jadi pengumpulan karya ditutup.",
-  submission_window_closed: "Jendela pengumpulan karya belum dibuka atau sudah ditutup.",
-  submission_file_missing: "Berkas belum selesai terunggah. Unggah ulang berkas Anda.",
-  submission_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  competition_frozen: UPLOADS_PAUSED_FOR_REVIEW_MESSAGE,
-  submission_description_too_long: "Deskripsi maksimal 2.000 karakter.",
-  submission_not_found: "Berkas karya tidak ditemukan. Muat ulang halaman.",
-  submission_download_unavailable: "Berkas sedang tidak dapat dibuka. Coba lagi nanti.",
+type SurfaceCopy = Partial<Record<string, string>>;
+
+type SubmissionRefusalSources = {
+  words: (typeof SUBMISSION_WORDS)["id"];
+  documentWords: (typeof DOCUMENT_REQUEST_WORDS)["id"];
+  sendingWords: CandidatePaymentWords;
+  registrationWords: (typeof REGISTRATION_PAGE_WORDS)["id"];
 };
 
-const UPLOAD_URL_ERROR_COPY: Partial<Record<string, string>> = {
-  ...SUBMISSION_ERROR_COPY,
-  rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
-  submission_invalid_file_type: `Format tidak didukung. Unggah ${SUBMISSION_FORMAT_HINT}, atau kemas berkas Anda sebagai ZIP.`,
-};
+const submissionErrorCopyOf = ({
+  words,
+  documentWords,
+  sendingWords,
+  registrationWords,
+}: SubmissionRefusalSources): SurfaceCopy => ({
+  ...words.refusals,
+  forbidden: sendingWords.refusals.forbidden,
+  submission_invalid_payload: documentWords.refusals.document_request_invalid_value,
+  submission_registration_not_found: registrationWords.refusals.registration_not_found,
+  submission_file_missing: documentWords.finalizeRefusals.document_request_file_not_found,
+  submission_upload_unavailable: sendingWords.refusals.manual_proof_upload_unavailable,
+  competition_frozen: documentWords.uploadsPaused,
+});
 
-const RECORD_ERROR_COPY: Partial<Record<string, string>> = {
-  ...SUBMISSION_ERROR_COPY,
-  submission_invalid_file_type: `Berkas tidak lolos pemeriksaan. Pastikan formatnya didukung, tidak kosong, dan tidak melebihi ${SUBMISSION_MAX_MEGABYTES} MB.`,
-};
+const uploadUrlErrorCopyOf = (sources: SubmissionRefusalSources): SurfaceCopy => ({
+  ...submissionErrorCopyOf(sources),
+  ...sources.sendingWords.uploadAddressRefusals,
+  submission_invalid_file_type:
+    sources.words.uploadAddressRefusals.submission_invalid_file_type(SUBMISSION_FORMAT_HINT),
+});
 
-const UPLOAD_URL_FALLBACK = "Gagal menyiapkan unggahan. Coba lagi.";
-const RECORD_FALLBACK = "Gagal menyimpan berkas. Coba lagi.";
-// The card's description already says the last upload is the one judged.
-const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
-const SUBMISSION_DESCRIPTION =
-  "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.";
-const WINDOW_CLOSED_MESSAGE = "Jendela pengumpulan karya belum dibuka atau sudah ditutup.";
+const recordErrorCopyOf = (sources: SubmissionRefusalSources): SurfaceCopy => ({
+  ...submissionErrorCopyOf(sources),
+  submission_invalid_file_type:
+    sources.words.recordRefusals.submission_invalid_file_type(SUBMISSION_MAX_MEGABYTES),
+});
+
 // DEC-0344: at most 2,000 characters, and any active member may edit it until the window closes.
 const DESCRIPTION_MAX_LENGTH = 2000;
-const DESCRIPTION_FALLBACK = "Gagal menyimpan deskripsi. Coba lagi.";
-const OPEN_FILE_FALLBACK = "Gagal membuka berkas. Coba lagi.";
 
 const baseUrl = (competitionId: string, registrationId: string): string =>
   `/api/v1/competitions/${competitionId}/registrations/${registrationId}/submission`;
@@ -110,13 +124,22 @@ export const SubmissionShell = ({
 }: SubmissionShellProps) => {
   const [submission, setSubmission] = useState<ClientSubmission>(initialSubmission);
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(SUBMISSION_WORDS);
+  const documentWords = useWords(DOCUMENT_REQUEST_WORDS);
+  const sendingWords = useWords(CANDIDATE_PAYMENT_WORDS);
+  const registrationWords = useWords(REGISTRATION_PAGE_WORDS);
+  const { send, saveChanges } = useWords(COMPETITION_ACTION_WORDS).reviewForm;
+  const { description: descriptionName } = useWords(COMPETITION_PAGE_WORDS);
+  const refusalSources = { words, documentWords, sendingWords, registrationWords };
   const [uploading, setUploading] = useState(false);
+  const uploadProgress = useUploadProgress();
 
   useEffect(() => {
     if (registrationCancelled) {
       addToast({
         type: "error",
-        message: "Pendaftaran dibatalkan, jadi pengumpulan karya ditutup.",
+        message: words.refusals.submission_registration_cancelled,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,11 +156,7 @@ export const SubmissionShell = ({
   const url = baseUrl(competitionId, registrationId);
   const fileInputId = `submission-file-${registrationId}`;
 
-  const surfaceError = async (
-    res: Response,
-    surfaceCopy: Partial<Record<string, string>>,
-    fallback: string,
-  ) => {
+  const surfaceError = async (res: Response, surfaceCopy: SurfaceCopy, fallback: string) => {
     const code = await readErrorCode(res);
     addToast({ type: "error", message: errorMessageFor(code, surfaceCopy, fallback) });
   };
@@ -145,7 +164,7 @@ export const SubmissionShell = ({
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     if (file) {
-      const problem = preValidateSubmissionFile({ name: file.name, size: file.size });
+      const problem = preValidateSubmissionFile({ name: file.name, size: file.size }, language);
       if (problem) {
         addToast({ type: "error", message: problem });
         event.target.value = "";
@@ -162,6 +181,7 @@ export const SubmissionShell = ({
     if (!selectedFile || uploading) return;
 
     setUploading(true);
+    uploadProgress.begin([selectedFile]);
     try {
       const presign = await sessionFetch(expectedUserId, `${url}/upload-url`, {
         method: "POST",
@@ -169,7 +189,8 @@ export const SubmissionShell = ({
         body: JSON.stringify({ fileName: selectedFile.name }),
       });
       if (!presign.ok) {
-        await surfaceError(presign, UPLOAD_URL_ERROR_COPY, UPLOAD_URL_FALLBACK);
+        const uploadUrlRefusals = uploadUrlErrorCopyOf(refusalSources);
+        await surfaceError(presign, uploadUrlRefusals, sendingWords.uploadAddressFailed);
         return;
       }
       const { uploadUrl, fileKey, contentType } = (await presign.json()) as {
@@ -179,13 +200,14 @@ export const SubmissionShell = ({
       };
 
       // The content type must match the one bound into the signed URL or R2 rejects the signature.
-      const put = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": contentType },
-        body: selectedFile,
+      const put = await sendFileToStorage({
+        uploadUrl,
+        contentType,
+        file: selectedFile,
+        progress: uploadProgress,
       });
       if (!put.ok) {
-        addToast({ type: "error", message: "Unggahan ke penyimpanan gagal. Coba lagi." });
+        addToast({ type: "error", message: sendingWords.storageUploadFailed });
         return;
       }
 
@@ -200,7 +222,7 @@ export const SubmissionShell = ({
         }),
       });
       if (!record.ok) {
-        await surfaceError(record, RECORD_ERROR_COPY, RECORD_FALLBACK);
+        await surfaceError(record, recordErrorCopyOf(refusalSources), words.saveFileFailed);
         return;
       }
 
@@ -208,10 +230,11 @@ export const SubmissionShell = ({
       setSubmission(toClientSubmission(body.submission));
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      addToast({ type: "success", message: "Berkas terunggah." });
+      addToast({ type: "success", message: words.uploaded });
     } catch {
-      addToast({ type: "error", message: "Gangguan koneksi. Coba lagi." });
+      addToast({ type: "error", message: words.connectionFailed });
     } finally {
+      uploadProgress.end();
       setUploading(false);
     }
   };
@@ -226,14 +249,15 @@ export const SubmissionShell = ({
         body: JSON.stringify({ description: trimmedDescription || null }),
       });
       if (!response.ok) {
-        await surfaceError(response, RECORD_ERROR_COPY, DESCRIPTION_FALLBACK);
+        const recordRefusals = recordErrorCopyOf(refusalSources);
+        await surfaceError(response, recordRefusals, words.saveDescriptionFailed);
         return;
       }
       const body = (await response.json()) as { submission: unknown };
       setSubmission(toClientSubmission(body.submission));
-      addToast({ type: "success", message: "Deskripsi tersimpan." });
+      addToast({ type: "success", message: words.descriptionSaved });
     } catch {
-      addToast({ type: "error", message: "Gangguan koneksi. Coba lagi." });
+      addToast({ type: "error", message: words.connectionFailed });
     } finally {
       setSavingDescription(false);
     }
@@ -246,13 +270,14 @@ export const SubmissionShell = ({
     try {
       const response = await fetch(`${url}/file`, { credentials: "include" });
       if (!response.ok) {
-        await surfaceError(response, RECORD_ERROR_COPY, OPEN_FILE_FALLBACK);
+        const recordRefusals = recordErrorCopyOf(refusalSources);
+        await surfaceError(response, recordRefusals, documentWords.openFileFailed);
         return;
       }
       const { url: fileUrl } = (await response.json()) as { url: string };
       window.open(fileUrl, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "Gagal membuka berkas karena gangguan koneksi." });
+      addToast({ type: "error", message: documentWords.openFileConnectionFailed });
     } finally {
       setOpeningFile(false);
     }
@@ -267,39 +292,43 @@ export const SubmissionShell = ({
   const showsPausedNote = uploadsPaused && !registrationCancelled && windowOpen;
 
   const footer = canUpload ? (
-    <div className="step-card-actions">
-      {savesDescriptionOnly ? (
-        <Button
-          type="button"
-          onClick={() => void saveDescription()}
-          loading={savingDescription}
-          variant="outline"
-          size="md"
-        >
-          Simpan
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          onClick={() => void uploadFile()}
-          loading={uploading}
-          disabled={!selectedFile}
-          variant="primary"
-          size="md"
-        >
-          Kirim
-        </Button>
-      )}
+    <div className="stack-xs">
+      <div className="step-card-actions">
+        {savesDescriptionOnly ? (
+          <Button
+            type="button"
+            onClick={() => void saveDescription()}
+            loading={savingDescription}
+            variant="outline"
+            size="md"
+          >
+            {saveChanges}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={() => void uploadFile()}
+            loading={uploading}
+            disabled={!selectedFile}
+            variant="primary"
+            size="md"
+          >
+            {send}
+          </Button>
+        )}
+      </div>
+      <UploadProgressBar progress={uploadProgress} />
     </div>
   ) : showsClosedNote || showsPausedNote ? (
     <div className="stack-xs">
       {showsClosedNote ? (
         <StepCardNote icon="lock">
-          {windowClosedMessage ?? (submission ? ENTRY_LOCKED_MESSAGE : WINDOW_CLOSED_MESSAGE)}
+          {windowClosedMessage ??
+            (submission ? words.entryLocked : words.refusals.submission_window_closed)}
         </StepCardNote>
       ) : null}
       {showsPausedNote ? (
-        <StepCardNote icon="pause-circle">{UPLOADS_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>
+        <StepCardNote icon="pause-circle">{documentWords.uploadsPaused}</StepCardNote>
       ) : null}
     </div>
   ) : undefined;
@@ -307,15 +336,15 @@ export const SubmissionShell = ({
   return (
     <StepCard
       step={step}
-      title="Status karya"
+      title={words.cardTitle}
       headingId={`submission-heading-${registrationId}`}
-      description={SUBMISSION_DESCRIPTION}
+      description={words.cardDescription}
       footer={footer}
     >
       {submission ? (
         <dl className="submission-summary">
           <div>
-            <dt>Nama berkas</dt>
+            <dt>{words.fileNameTerm}</dt>
             <dd className="file-row">
               <span className="file-row-tile" aria-hidden="true">
                 <Icon name="file" />
@@ -330,23 +359,23 @@ export const SubmissionShell = ({
                     variant="link"
                     size="sm"
                     loading={openingFile}
-                    aria-label={`Lihat berkas ${submission.fileName}`}
+                    aria-label={words.viewFileName(submission.fileName)}
                     leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                     onClick={() => void openOwnFile()}
                   >
-                    Lihat
+                    {documentWords.viewFile}
                   </Button>
                 </div>
               </div>
             </dd>
           </div>
           <div>
-            <dt>Versi</dt>
+            <dt>{words.versionTerm}</dt>
             <dd className="submission-summary-version data-text">{submission.version}</dd>
           </div>
           {submission.description && !canUpload ? (
             <div>
-              <dt>Deskripsi</dt>
+              <dt>{descriptionName}</dt>
               <dd>
                 <TextWithLinks className="submission-description" text={submission.description} />
               </dd>
@@ -356,7 +385,7 @@ export const SubmissionShell = ({
       ) : (
         <p className="step-card-empty">
           <Icon name="file" size="sm" aria-hidden="true" />
-          Belum ada karya.
+          {words.noSubmission}
         </p>
       )}
 
@@ -365,21 +394,16 @@ export const SubmissionShell = ({
           <Icon name="upload" size="sm" aria-hidden="true" />
           <div className="upload-row-text">
             <FormLabel htmlFor={fileInputId} required>
-              {submission ? "Ganti berkas" : "Unggah karya Anda"}
+              {submission ? words.replaceFile : words.uploadSubmission}
             </FormLabel>
             <p className="form-help" id={`${fileInputId}-hint`}>
-              {SUBMISSION_FORMAT_HINT} (maks. 50 MB). Kemas beberapa berkas sebagai ZIP.
+              {words.formatsAndSizeLimit(SUBMISSION_FORMAT_HINT)}
             </p>
-            {submission ? (
-              <p className="form-help">
-                Mengunggah berkas baru akan menggantikan berkas sebelumnya sampai pengumpulan karya
-                ditutup.
-              </p>
-            ) : null}
+            {submission ? <p className="form-help">{words.replacementNote}</p> : null}
           </div>
           <div className="upload-row-actions">
             <span className="form-help upload-row-file" title={selectedFile?.name}>
-              {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
+              {selectedFile ? selectedFile.name : sendingWords.noFileChosen}
             </span>
             <Button
               type="button"
@@ -388,7 +412,7 @@ export const SubmissionShell = ({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Unggah
+              {sendingWords.chooseFile}
             </Button>
           </div>
           <input
@@ -406,7 +430,7 @@ export const SubmissionShell = ({
       {canUpload ? (
         <div className="form-field">
           <FormLabel htmlFor={`${fileInputId}-description`} optional>
-            Deskripsi
+            {descriptionName}
           </FormLabel>
           <FormTextarea
             id={`${fileInputId}-description`}
@@ -417,8 +441,7 @@ export const SubmissionShell = ({
             onChange={(event) => setDescriptionDraft(event.target.value)}
           />
           <p className="form-help" id={`${fileInputId}-description-hint`}>
-            Jelaskan karya Anda untuk penyelenggara, maks. 2.000 karakter. Tautan http dan https
-            dapat diklik.
+            {words.descriptionHint}
           </p>
         </div>
       ) : null}

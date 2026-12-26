@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { startTransition, useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { Button, Icon } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { SYSTEM_PAGE_WORDS } from "@/lib/language/words/system-page-words";
 
 type ErrorPageProps = {
   error: Error & { digest?: string };
@@ -12,6 +14,7 @@ type ErrorPageProps = {
 
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
   const router = useRouter();
+  const words = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
 
   useEffect(() => {
     console.error(error);
@@ -33,10 +36,10 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
         <span className="system-state-icon" aria-hidden="true">
           <Icon name="close" size="xl" />
         </span>
-        <h1>Terjadi kesalahan</h1>
-        <p>Coba muat ulang halaman. Jika masalah berlanjut, hubungi dukungan Lombakita.</p>
+        <h1>{words.heading}</h1>
+        <p>{words.explanation}</p>
         <Button type="button" onClick={retry} variant="primary">
-          Coba lagi
+          {words.retryButton}
         </Button>
       </section>
     </main>

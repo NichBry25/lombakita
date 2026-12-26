@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   ChoiceCard,
@@ -16,32 +18,28 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
   COMPETITION_REPORT_REASONS,
   REPORT_NOTE_MAX_LENGTH,
   type CompetitionReportReason,
 } from "@/server/competitions/competition-report-core";
-import { COMPETITION_REPORT_REASON_LABELS } from "@/lib/competitions/competition-freeze-copy";
+import { competitionReportReasonLabelsOf } from "@/lib/competitions/competition-freeze-copy";
+import {
+  COMPETITION_REQUEST_WORDS,
+  type ReportWords,
+} from "@/lib/language/words/competition-request-words";
 
 const REPORT_FORM_ID = "report-competition-form";
 
-const NOTE_REQUIRED_MESSAGE = "Tulis catatan untuk alasan Lainnya.";
-
-const ALREADY_REPORTED_MESSAGE = "Anda sudah melaporkan lomba ini.";
-
-const REPORT_ERROR_COPY: Partial<Record<string, string>> = {
-  report_note_required: NOTE_REQUIRED_MESSAGE,
-  report_note_too_long: "Catatan terlalu panjang. Maksimal 1000 karakter.",
-  report_already_sent: ALREADY_REPORTED_MESSAGE,
-  report_by_host: "Penyelenggara tidak dapat melaporkan lombanya sendiri.",
-  report_competition_not_found: "Lomba ini tidak dapat dilaporkan.",
-};
-
-const REPORT_FALLBACK = "Laporan gagal dikirim. Coba lagi.";
-const REPORT_SENT_MESSAGE = "Laporan terkirim. Staf Lombakita akan memeriksanya.";
-const REASON_GROUP_LABEL = "Alasan";
-const REASON_MISSING_MESSAGE = "Pilih alasan laporan.";
+const reportErrorCopyOf = (words: ReportWords): Partial<Record<string, string>> => ({
+  report_note_required: words.noteRequired,
+  report_note_too_long: words.noteTooLong,
+  report_already_sent: words.alreadyReported,
+  report_by_host: words.reportedByHost,
+  report_competition_not_found: words.competitionNotReportable,
+});
 
 type ReportInput = { reason: CompetitionReportReason; note: string | null };
 
@@ -49,6 +47,9 @@ type ReportInput = { reason: CompetitionReportReason; note: string | null };
 // field error and sends nothing.
 function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<ModalOutcome> }) {
   const runModalTask = useModalTask();
+  const words = useWords(COMPETITION_REQUEST_WORDS).report;
+  const language = useLanguage();
+  const reasonLabels = competitionReportReasonLabelsOf(language);
   const [reason, setReason] = useState<CompetitionReportReason | null>(null);
   const [note, setNote] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
@@ -77,15 +78,19 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
   return (
     <form id={REPORT_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
       <p>
-        Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor.{" "}
-        <Link href="/panduan#pedoman" target="_blank" rel="noopener noreferrer">
-          Baca pedoman lomba
+        {words.lead}{" "}
+        <Link
+          href={addressInLanguage(language, "/panduan#pedoman")}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {words.guidelinesLink}
         </Link>
         .
       </p>
       <FormField>
         <FormLabelText as="p" id="report-reason-label" required>
-          {REASON_GROUP_LABEL}
+          {words.reasonGroupLabel}
         </FormLabelText>
         <div
           role="radiogroup"
@@ -98,25 +103,25 @@ function ReportForm({ onSubmit }: { onSubmit: (input: ReportInput) => Promise<Mo
           {COMPETITION_REPORT_REASONS.map((option) => (
             <ChoiceCard
               key={option}
-              title={COMPETITION_REPORT_REASON_LABELS[option]}
+              title={reasonLabels[option]}
               selected={reason === option}
               onSelect={() => setReason(option)}
             />
           ))}
         </div>
         {showsReasonError ? (
-          <FormError id="report-reason-error">{REASON_MISSING_MESSAGE}</FormError>
+          <FormError id="report-reason-error">{words.reasonMissing}</FormError>
         ) : null}
       </FormField>
       <FormField>
-        <FormLabel htmlFor="report-note">Catatan</FormLabel>
-        <FormHelp>Wajib diisi jika memilih Lainnya. Maksimal 1000 karakter.</FormHelp>
+        <FormLabel htmlFor="report-note">{words.noteLabel}</FormLabel>
+        <FormHelp>{words.noteHelp}</FormHelp>
         <FormTextareaWithLimit
           id="report-note"
           value={note}
           maxLength={REPORT_NOTE_MAX_LENGTH}
           rows={4}
-          error={showsNoteError ? NOTE_REQUIRED_MESSAGE : undefined}
+          error={showsNoteError ? words.noteRequired : undefined}
           onChange={(event) => setNote(event.target.value)}
         />
       </FormField>
@@ -137,6 +142,7 @@ export function ReportCompetitionButton({
 }) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const words = useWords(COMPETITION_REQUEST_WORDS).report;
   const [reported, setReported] = useState(initialReported);
 
   const sendReport = async (input: ReportInput): Promise<ModalOutcome> => {
@@ -153,10 +159,11 @@ export function ReportCompetitionButton({
       if (!response.ok) {
         const code = await readErrorCode(response);
         if (code === "report_already_sent") setReported(true);
-        return { ok: false, message: errorMessageFor(code, REPORT_ERROR_COPY, REPORT_FALLBACK) };
+        const errorCopy = reportErrorCopyOf(words);
+        return { ok: false, message: errorMessageFor(code, errorCopy, words.sendFailed) };
       }
       setReported(true);
-      addToast({ type: "success", message: REPORT_SENT_MESSAGE });
+      addToast({ type: "success", message: words.sent });
       return { ok: true };
     } catch {
       return { ok: false, message: NETWORK_ERROR_MESSAGE };
@@ -165,11 +172,11 @@ export function ReportCompetitionButton({
 
   const openReport = () => {
     openModal({
-      title: "Laporkan lomba ini",
+      title: words.dialogTitle,
       wide: true,
       formId: REPORT_FORM_ID,
       body: <ReportForm onSubmit={sendReport} />,
-      actions: [{ label: "Batal" }, { label: "Kirim", variant: "primary" }],
+      actions: [{ label: words.cancel }, { label: words.send, variant: "primary" }],
     });
   };
 
@@ -180,10 +187,10 @@ export function ReportCompetitionButton({
         type="button"
         variant="link"
         size="sm"
-        aria-label="Sudah dilaporkan"
-        title="Sudah dilaporkan"
+        aria-label={words.reportedName}
+        title={words.reportedName}
         leadingIcon={<Icon name="check" size="sm" />}
-        onClick={() => addToast({ type: "info", message: ALREADY_REPORTED_MESSAGE })}
+        onClick={() => addToast({ type: "info", message: words.alreadyReported })}
       />
     );
   }
@@ -195,7 +202,7 @@ export function ReportCompetitionButton({
       leadingIcon={<Icon name="alert-triangle" size="sm" />}
       onClick={openReport}
     >
-      Laporkan
+      {words.openButton}
     </Button>
   );
 }

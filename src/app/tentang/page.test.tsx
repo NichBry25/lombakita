@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 // Render a real <a> so renderToStaticMarkup can assert href attributes without a router context.
@@ -14,8 +14,10 @@ vi.mock("next/link", () => {
   };
 });
 
-import AboutPage, { metadata } from "@/app/tentang/page";
+import AboutPage, { generateMetadata } from "@/app/tentang/page";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { COMPANY } from "@/config/company";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // The page may state only what stays true under any platform fee rule, so a first fee rule cannot
 // make it false. The guard is an exact pin of every block the page renders: a blocklist of
@@ -108,7 +110,21 @@ function insertBefore(html: string, marker: string, insertion: string): string {
   return html.slice(0, position) + insertion + html.slice(position);
 }
 
-const html = renderToStaticMarkup(AboutPage());
+function openingTagsOf(markup: string): string[] {
+  const openingTags = markup.match(/<[a-z][^>]*>/g) ?? [];
+  return openingTags.map(tagOutlineOf);
+}
+
+function tagOutlineOf(openingTag: string): string {
+  const tagName = openingTag.match(/^<[a-z0-9]+/)?.[0] ?? "";
+  const keptAttributes = openingTag.match(/\s(?:class|id|href)="[^"]*"/g) ?? [];
+  return tagName + keptAttributes.join("");
+}
+
+const html = renderToStaticMarkup(await AboutPage());
+
+vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+const englishHtml = renderToStaticMarkup(await AboutPage());
 
 describe("AboutPage", () => {
   it("renders exactly the expected blocks, in order", () => {
@@ -188,10 +204,84 @@ describe("AboutPage", () => {
     expect(html).not.toMatch(/\b\d{13}\b/);
   });
 
-  it("declares its metadata", () => {
+  it("declares its metadata", async () => {
+    const metadata = await generateMetadata();
+
     expect(metadata.title).toBe("Tentang · Lombakita");
     expect(metadata.description).toBe("Apa itu Lombakita, cara mendaftar lomba, dan biayanya.");
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe("/tentang");
+  });
+});
+
+describe("the about page in English", () => {
+  it("heads the page", () => {
+    expect(englishHtml).toContain("<h1>About Lombakita</h1>");
+  });
+
+  it("heads its six sections in order", () => {
+    const sectionHeadings = [...englishHtml.matchAll(/<h2[^>]*>(.*?)<\/h2>/g)].map(
+      ([, heading]) => heading,
+    );
+
+    expect(sectionHeadings).toEqual([
+      "Our service",
+      "How to register for a competition",
+      "How to publish a competition",
+      "Fees and payment",
+      "Cancellation and refunds",
+      "Help",
+    ]);
+  });
+
+  it("links the guide by its English name", () => {
+    expect(englishHtml).toContain('<a href="/en/panduan">Guide</a>');
+  });
+
+  it("has the elements, classes, ids and link targets of the Indonesian page", () => {
+    const withEnglishGuide = html.replace('href="/panduan"', 'href="/en/panduan"');
+
+    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishGuide));
+  });
+});
+
+describe("the about page's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = { id: "/tentang", en: "/en/tentang", "x-default": "/tentang" };
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/en/tentang", languages });
+    expect(metadata.openGraph?.url).toBe("/en/tentang");
+    expect(metadata.title).toBe("About · Lombakita");
+    expect(metadata.description).toBe(
+      "What Lombakita is, how to register for a competition and what it costs.",
+    );
+    expect(metadata.openGraph).toMatchObject({
+      title: "About · Lombakita",
+      description: "What Lombakita is, how to register for a competition and what it costs.",
+    });
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/tentang", languages });
+    expect(metadata.openGraph?.url).toBe("/tentang");
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/tentang" });
+    expect(metadata.openGraph?.url).toBe("/tentang");
   });
 });

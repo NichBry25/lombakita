@@ -61,13 +61,13 @@ const roleChangeSummary = (metadata: AuditMetadata): string | null => {
   const from = textField(metadata, "from");
   const to = textField(metadata, "to");
   if (!from || !to) return null;
-  return `${getInstitutionRoleLabel(from)} menjadi ${getInstitutionRoleLabel(to)}`;
+  return `${getInstitutionRoleLabel(from, "id")} menjadi ${getInstitutionRoleLabel(to, "id")}`;
 };
 
 const removedMemberSummary = (metadata: AuditMetadata): string | null => {
   const removedRole = textField(metadata, "removedRole");
   if (!removedRole) return null;
-  return `Peran saat dihapus: ${getInstitutionRoleLabel(removedRole)}`;
+  return `Peran saat dihapus: ${getInstitutionRoleLabel(removedRole, "id")}`;
 };
 
 const publishedResultSummary = (metadata: AuditMetadata): string | null => {

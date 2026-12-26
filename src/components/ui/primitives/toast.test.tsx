@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { LanguageProvider } from "@/components/language/language-context";
 import { ToastContainer } from "./toast";
 import { ToastProvider, useToast, type ToastType } from "./toast-context";
 
@@ -36,5 +37,23 @@ describe("the live region and shape of a toast", () => {
     expect(toast?.getAttribute("data-toast-type")).toBe(type);
     expect(toast?.getAttribute("role")).toBe(role);
     expect(toast?.querySelector(".toast-label")).toBeNull();
+  });
+});
+
+describe("a toast in English", () => {
+  it("names its close button and its region", () => {
+    render(
+      <LanguageProvider language="en">
+        <ToastProvider>
+          <RaiseToast type="info" />
+          <ToastContainer />
+        </ToastProvider>
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "munculkan" }));
+
+    expect(screen.getByRole("button", { name: "Close notification" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Notifications" })).toBeTruthy();
   });
 });

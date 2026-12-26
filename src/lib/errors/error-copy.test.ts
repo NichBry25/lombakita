@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
-import { errorMessageFor, ONBOARDING_FIELD_REFUSAL_COPY, refusalCopyKey } from "./error-copy";
+import { candidateFieldRefusalCopy } from "@/lib/language/words/candidate-onboarding-words";
+import { errorMessageFor, refusalCopyKey } from "./error-copy";
 
 describe("errorMessageFor", () => {
   it("returns the surface copy over the shared copy for the same code", () => {
@@ -39,7 +40,7 @@ describe("refusalCopyKey", () => {
     const key = refusalCopyKey(
       "candidate_profile_invalid_value",
       "phoneNumber",
-      ONBOARDING_FIELD_REFUSAL_COPY,
+      candidateFieldRefusalCopy("id"),
     );
 
     expect(key).toBe("candidate_profile_invalid_value.phoneNumber");
@@ -49,7 +50,7 @@ describe("refusalCopyKey", () => {
     const key = refusalCopyKey(
       "candidate_profile_invalid_value",
       "unknownField",
-      ONBOARDING_FIELD_REFUSAL_COPY,
+      candidateFieldRefusalCopy("id"),
     );
 
     expect(key).toBe("candidate_profile_invalid_value");
@@ -58,7 +59,7 @@ describe("refusalCopyKey", () => {
 
 describe("the onboarding field sentences", () => {
   it("holds only the participant detail sentences", () => {
-    expect(Object.keys(ONBOARDING_FIELD_REFUSAL_COPY)).toEqual([
+    expect(Object.keys(candidateFieldRefusalCopy("id"))).toEqual([
       "candidate_profile_invalid_value.fullName",
       "candidate_profile_invalid_value.phoneNumber",
       "candidate_profile_invalid_value.occupation",

@@ -45,6 +45,7 @@ vi.mock("@/server/candidate/candidate-profile-service", () => ({
 vi.mock("./verify-role-form", () => ({ VerifyRoleForm }));
 
 import VerifyRolePage from "@/app/auth/verify-role/page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const RETURN_PATH = "/competitions/acme/lomba-1";
 
@@ -228,5 +229,36 @@ describe("the host step page", () => {
 
     expect(mockGetCandidateProfile).not.toHaveBeenCalled();
     expect(lastFormProps()?.registeredContact).toBeNull();
+  });
+});
+
+describe("the role page in English", () => {
+  const renderEnglishPage = async (searchParams: PageParams) => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    return renderPage(searchParams);
+  };
+
+  it("titles the candidate page in English", async () => {
+    signInAsHost(["candidate"]);
+
+    const html = await renderEnglishPage({ as: "candidate" });
+
+    expect(html).toContain("<h1>Sign up as a candidate</h1>");
+  });
+
+  it("titles the host step in English", async () => {
+    signInAs("candidate", ["recruiter"]);
+
+    const html = await renderEnglishPage({ as: "recruiter" });
+
+    expect(html).toContain("<h1>Start organizing competitions</h1>");
+  });
+
+  it("says in English that a role does not exist", async () => {
+    const html = await renderEnglishPage({ as: "judge" });
+
+    expect(html).toContain(
+      "The parameter <code>?as=</code> is not valid. Use <code>?as=candidate</code> or <code>?as=recruiter</code>.",
+    );
   });
 });

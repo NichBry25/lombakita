@@ -18,12 +18,14 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
+  assertAccountMayActOnReposts,
   fieldLockedError,
   isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
   writeManualAuditRow,
 } from "@/server/reposts/repost-manual-mutation";
+import { editorOfReadingActor } from "@/server/reposts/repost-reading-access";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -43,6 +45,9 @@ import {
 import { R2_PREFIX_REPOST_POSTERS } from "@/server/storage/r2-key-prefixes";
 
 const PREVIEW_URL_EXPIRY_SECONDS = 3600;
+// The daily purge deletes a file no image row names from an hour past this age, so an attach and
+// that purge never act on the same file.
+export const ATTACHABLE_IMAGE_MAX_AGE_MS = 23 * 60 * 60 * 1000;
 
 export type CompetitionImageUploadGrant = { uploadUrl: string; fileKey: string; expiresAt: Date };
 
@@ -74,7 +79,10 @@ const imageNotFoundError = (): RepostError =>
 const imageExtensionOf = (contentType: string): string | undefined =>
   (REPOST_IMAGE_EXTENSIONS as Record<string, string>)[contentType];
 
-const assertImageFileAllowed = (file: { contentType: unknown; sizeBytes: unknown }): string => {
+const assertImageFileAllowed = (file: {
+  contentType: unknown;
+  sizeBytes: unknown;
+}): { contentType: string; sizeBytes: number } => {
   const { contentType, sizeBytes } = file;
   const allowedTypes: readonly unknown[] = REPOST_IMAGE_RULES.mimeTypes;
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
@@ -86,7 +94,7 @@ const assertImageFileAllowed = (file: { contentType: unknown; sizeBytes: unknown
   if (sizeBytes > REPOST_IMAGE_RULES.maxBytes) {
     throw invalidRepostValue("sizeBytes", "Ukuran gambar melebihi 8 MB.");
   }
-  return contentType;
+  return { contentType, sizeBytes };
 };
 
 const countImages = async (
@@ -135,8 +143,6 @@ export type CompetitionImageActor =
   | { kind: "poster"; editor: RepostEditor }
   | { kind: "host"; userId: string };
 
-type HostImageActor = Extract<CompetitionImageActor, { kind: "host" }>;
-
 // The poster set is what the public reads on a live competition, so a host whose trust staff removed
 // leaves it as it is.
 const assertRemovedHostLeavesPublishedPostersAlone = async (
@@ -161,40 +167,45 @@ const assertHostMayChangeImages = async (
 };
 
 const assertMayUploadTo = async (
-  actor: RepostEditor | HostImageActor,
+  actor: CompetitionImageActor,
   competitionId: string,
   db: Database,
 ): Promise<void> => {
-  if ("kind" in actor) {
+  if (actor.kind === "host") {
     await assertHostMayChangeImages(db, actor.userId, competitionId);
     return;
   }
   const repost = await loadRepost(db, competitionId);
-  await assertEditorMayEditRepost(db, actor, repost);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  if (actor.kind === "poster") await assertAccountMayActOnReposts(actor.editor.userId, db);
   assertRepostNotTakenDown(repost);
 };
 
 /**
  * Presigns a direct-to-storage PUT for one image. It writes nothing: the key reaches the competition
- * only when the editor attaches it, so an abandoned upload points at nothing. The size is declared by
- * the client and bounds what a well-behaved client sends, not what the bucket receives, which is why
- * the attach reads the stored object again.
+ * only when the editor attaches it, so an abandoned upload points at nothing. The declared size is
+ * signed into the address, so storage refuses a PUT of any other size.
  */
 export const createCompetitionImageUploadGrant = async (
-  actor: RepostEditor | HostImageActor,
+  actor: CompetitionImageActor,
   competitionId: string,
   file: { contentType: unknown; sizeBytes: unknown },
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<CompetitionImageUploadGrant> => {
   await assertMayUploadTo(actor, competitionId, db);
-  const contentType = assertImageFileAllowed(file);
+  const { contentType, sizeBytes } = assertImageFileAllowed(file);
   if ((await countImages(db, competitionId)) >= MAX_REPOST_IMAGES) throw imageLimitError();
   if (!isR2Available()) throw storageUnavailableError();
 
   const extension = imageExtensionOf(contentType);
   const fileKey = `${competitionImageKeyPrefix(competitionId)}${randomUUID()}.${extension}`;
-  const uploadUrl = await generatePresignedPutUrl(fileKey, contentType, UPLOAD_URL_EXPIRY_SECONDS);
+  const uploadUrl = await generatePresignedPutUrl(
+    fileKey,
+    contentType,
+    UPLOAD_URL_EXPIRY_SECONDS,
+    sizeBytes,
+  );
   return {
     uploadUrl,
     fileKey,
@@ -213,10 +224,21 @@ const assertKeyBelongsToCompetition = (competitionId: string, fileKey: unknown):
   return fileKey;
 };
 
+// A file with no storage time is one the daily purge keeps too.
+const assertImageWasStoredRecently = (storedAt: Date | null): void => {
+  if (!storedAt) return;
+  if (Date.now() - storedAt.getTime() <= ATTACHABLE_IMAGE_MAX_AGE_MS) return;
+  throw invalidRepostValue(
+    "fileKey",
+    "Gambar ini sudah terlalu lama diunggah. Unggah gambarnya lagi.",
+  );
+};
+
 const assertObjectIsAnAllowedImage = async (fileKey: string): Promise<void> => {
   if (!isR2Available()) throw storageUnavailableError();
   const object = await headObject(fileKey);
   if (object === null) throw invalidRepostValue("fileKey", "Gambar belum selesai diunggah.");
+  assertImageWasStoredRecently(object.lastModified);
   if (object.sizeBytes > REPOST_IMAGE_RULES.maxBytes) {
     throw invalidRepostValue("fileKey", "Ukuran gambar melebihi 8 MB.");
   }
@@ -308,7 +330,7 @@ const assertMayChange = (mutation: ImageMutation): void => {
   if (mutation.repost !== null) assertRepostNotTakenDown(mutation.repost);
 };
 
-/** Attaches an uploaded object as the last image, after its key, size and type have been checked. */
+/** Attaches an uploaded object as the last image, after its key, age, size and type have been checked. */
 export const attachCompetitionImage = async (
   actor: CompetitionImageActor,
   competitionId: string,
@@ -350,8 +372,8 @@ export const rewriteImagesInOrder = async (
     .returning();
 };
 
-// A failed delete leaves an unreferenced object for the sweep of orphaned uploads, and never undoes
-// the removal that already committed.
+// A failed delete leaves an unreferenced object for the daily purge of unused poster images, and
+// never undoes the removal that already committed.
 export const deleteObjectAfterCommit = async (
   competitionId: string,
   r2Key: string,

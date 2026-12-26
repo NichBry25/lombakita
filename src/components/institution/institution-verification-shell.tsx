@@ -21,10 +21,13 @@ import {
   Table,
   type TableColumn,
   type TableRowData,
+  UploadProgressBar,
 } from "@/components/ui";
 import {
   DOCUMENT_TYPE_LABELS,
   REQUIRED_DOCUMENTS_BY_TYPE,
+  VERIFICATION_FILE_ACCEPT_ATTRIBUTE,
+  verificationContentTypeOf,
 } from "@/server/institution-verification/verification-requirements";
 import type {
   TickPageClosureCause,
@@ -36,6 +39,8 @@ import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
 import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 type SubmissionItem = {
@@ -168,6 +173,12 @@ const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
   institution_tick_no_name_proof_asked:
     "Institusi ini sudah bercentang dan staf tidak meminta bukti nama, jadi tidak ada dokumen yang perlu dikirim.",
   missing_required_documents: "Lengkapi semua dokumen yang dibutuhkan lalu kirim lagi.",
+  verification_document_type_not_required:
+    "Ada dokumen yang tidak dibutuhkan untuk tipe institusi ini. Muat ulang halaman lalu kirim lagi.",
+  verification_document_type_repeated:
+    "Satu jenis dokumen terkirim lebih dari sekali. Muat ulang halaman lalu kirim lagi.",
+  verification_document_file_type_not_allowed:
+    "Format berkas tidak didukung. Gunakan PDF, JPG, JPEG, PNG, atau WEBP.",
   verification_submission_already_pending:
     "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
   institution_tick_no_organization_email: "Konfirmasi email organisasi Anda dulu.",
@@ -472,12 +483,14 @@ const DocumentsCard = ({
   docFields,
   onFileChange,
   action,
+  progress,
 }: {
   institutionType: InstitutionType;
   isPersonal: boolean;
   docFields: DocField[];
   onFileChange: (index: number, file: File | null) => void;
   action: PathCardAction;
+  progress: UploadProgress;
 }) => (
   <section className="page-card verification-card">
     <div className="page-card-head">
@@ -516,7 +529,7 @@ const DocumentsCard = ({
                   <input
                     id={inputId}
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept={VERIFICATION_FILE_ACCEPT_ATTRIBUTE}
                     onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
                     className="sr-only"
                   />
@@ -545,6 +558,7 @@ const DocumentsCard = ({
             Kirim
           </Button>
         </div>
+        <UploadProgressBar progress={progress} />
       </>
     )}
   </section>
@@ -577,6 +591,7 @@ export const InstitutionVerificationShell = ({
   const [docFields, setDocFields] = useState<DocField[]>([]);
   const [instagramUrl, setInstagramUrl] = useState("");
   const [pendingPath, setPendingPath] = useState<PendingPath | null>(null);
+  const documentProgress = useUploadProgress();
 
   const isPersonal = institutionType === "personal";
 
@@ -716,10 +731,11 @@ export const InstitutionVerificationShell = ({
     const field = docFields.find((f) => f.documentType === uploadTarget.documentType);
     if (!field?.file) return true;
     try {
-      const uploadRes = await fetch(uploadTarget.uploadUrl, {
-        method: "PUT",
-        body: field.file,
-        headers: { "Content-Type": field.file.type || "application/octet-stream" },
+      const uploadRes = await sendFileToStorage({
+        uploadUrl: uploadTarget.uploadUrl,
+        contentType: verificationContentTypeOf(field.file),
+        file: field.file,
+        progress: documentProgress,
       });
       return uploadRes.ok;
     } catch {
@@ -772,19 +788,24 @@ export const InstitutionVerificationShell = ({
       documentType: f.documentType,
       originalFileName: f.file!.name,
       fileSizeBytes: f.file!.size,
-      contentType: f.file!.type || "application/octet-stream",
+      contentType: verificationContentTypeOf(f.file!),
     }));
 
-    await runPathRequest(
-      "documents",
-      () =>
-        sessionFetch(expectedUserId, submitUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ documents }),
-        }),
-      reportDocumentsAccepted,
-    );
+    documentProgress.begin(docFields.map((f) => f.file!));
+    try {
+      await runPathRequest(
+        "documents",
+        () =>
+          sessionFetch(expectedUserId, submitUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ documents }),
+          }),
+        reportDocumentsAccepted,
+      );
+    } finally {
+      documentProgress.end();
+    }
   };
 
   const changeDocumentFile = (index: number, file: File | null) => {
@@ -905,6 +926,7 @@ export const InstitutionVerificationShell = ({
             docFields={docFields}
             onFileChange={changeDocumentFile}
             action={cardAction("documents", () => void sendDocuments())}
+            progress={documentProgress}
           />
         </>
       )}

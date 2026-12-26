@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { OwnerProfileResponse, ProfileFieldValue } from "@/server/user-profile/profile-core";
-import { errorMessageFor } from "@/lib/errors/error-copy";
+import { useWords } from "@/components/language/use-words";
+import { errorMessageFor, refusalCopyKey } from "@/lib/errors/error-copy";
+import { PROFILE_EDIT_WORDS } from "@/lib/language/words/profile-edit-words";
+import { PROFILE_FILE_WORDS } from "@/lib/language/words/profile-file-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
+import { BANNER_FRAME } from "@/lib/media/image-frames";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import {
@@ -25,36 +30,7 @@ import {
   type PersonalDataValues,
 } from "./personal-data-card";
 import { ProfileCollectionsEditor } from "./profile-collections-editor";
-import {
-  AVATAR_HINT,
-  AvatarUpload,
-  BANNER_HINT,
-  BannerUpload,
-  ResumeSection,
-} from "./profile-media-controls";
-
-// A key "<code>.<field>" holds the sentence for a refusal about one field.
-const PROFILE_ERROR_COPY: Partial<Record<string, string>> = {
-  "profile_invalid_value.username":
-    "Username tidak valid. Gunakan 3 sampai 30 huruf kecil, angka, atau garis bawah.",
-  "profile_invalid_value.displayName": "Nama tampil maksimal 120 karakter.",
-  "profile_invalid_value.location": "Lokasi maksimal 120 karakter.",
-  "profile_invalid_value.bio": "Bio maksimal 300 karakter.",
-  profile_username_reserved: "Username ini tidak tersedia.",
-  profile_username_taken: "Username sudah dipakai akun lain.",
-  profile_username_conflicts_with_institution:
-    "Username ini sudah dipakai oleh institusi. Pilih username lain.",
-};
-
-const PROFILE_SAVE_FALLBACK = "Gagal menyimpan profil. Coba lagi.";
-
-const refusalCopyKey = (
-  code: string | undefined,
-  field: string | undefined,
-): string | undefined => {
-  const fieldKey = `${code}.${field}`;
-  return field && PROFILE_ERROR_COPY[fieldKey] ? fieldKey : code;
-};
+import { AvatarUpload, BannerUpload, ResumeSection } from "./profile-media-controls";
 
 type Props = {
   profile: OwnerProfileResponse;
@@ -109,6 +85,9 @@ function FieldInput({
 export function ProfileEditShell({ profile, expectedUserId, personalData }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const words = useWords(PROFILE_EDIT_WORDS);
+  const { media: mediaWords } = useWords(PROFILE_FILE_WORDS);
+  const { backArrow } = useWords(UI_WORDS);
   // The profile page titles itself with the saved display name, or the handle when there is none.
   const profilePageName = fieldValue(profile.displayName) || `@${profile.username}`;
 
@@ -173,10 +152,14 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
         const data = (await res.json().catch(() => null)) as {
           error?: { code?: string; details?: { fields?: string[] } };
         } | null;
-        const copyKey = refusalCopyKey(data?.error?.code, data?.error?.details?.fields?.[0]);
+        const copyKey = refusalCopyKey(
+          data?.error?.code,
+          data?.error?.details?.fields?.[0],
+          words.refusals,
+        );
         addToast({
           type: "error",
-          message: errorMessageFor(copyKey, PROFILE_ERROR_COPY, PROFILE_SAVE_FALLBACK),
+          message: errorMessageFor(copyKey, words.refusals, words.profileSaveFailed),
         });
         return "stopped";
       }
@@ -184,12 +167,12 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
       // A success answer whose body is not JSON still ends in the connection catch below.
       await res.json();
       setSavedFields(sentFields);
-      addToast({ type: "success", message: "Profil berhasil disimpan." });
+      addToast({ type: "success", message: words.profileSavedToast });
       // Re-fetch the /profile server component so it shows the just-saved values.
       router.refresh();
       return "saved";
     } catch {
-      addToast({ type: "error", message: "Gagal terhubung ke server. Coba lagi." });
+      addToast({ type: "error", message: words.connectionFailed });
       return "stopped";
     }
   };
@@ -229,11 +212,11 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
       >
         <section className="page-card">
           <div className="page-card-head">
-            <h2>Alamat profil publik</h2>
+            <h2>{words.addressHeading}</h2>
           </div>
           <div className="form-field profile-edit-field">
             <FormLabel htmlFor="profile-username" required>
-              Username
+              {words.usernameLabel}
             </FormLabel>
             <FormInput
               id="profile-username"
@@ -246,7 +229,7 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
 
         <section className="page-card">
           <div className="page-card-head">
-            <h2>Identitas publik</h2>
+            <h2>{words.identityHeading}</h2>
           </div>
           <div className="pf-identity-media">
             <BannerUpload expectedUserId={expectedUserId} currentUrl={currentBannerUrl} />
@@ -254,26 +237,34 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
               <AvatarUpload expectedUserId={expectedUserId} currentUrl={currentAvatarUrl} />
               <p className="pf-identity-media-labels">
                 <span>
-                  <FormLabelText optional>Foto profil</FormLabelText>
-                  <InfoHint text={AVATAR_HINT} label="Info foto profil" />
+                  <FormLabelText optional>{words.profilePhotoLabel}</FormLabelText>
+                  <InfoHint text={mediaWords.avatarHint} label={words.profilePhotoHintName} />
                 </span>
                 <span>
-                  <FormLabelText optional>Sampul profil</FormLabelText>
-                  <InfoHint text={BANNER_HINT} label="Info sampul profil" />
+                  <FormLabelText optional>{words.profileCoverLabel}</FormLabelText>
+                  <InfoHint
+                    text={mediaWords.bannerHint(BANNER_FRAME)}
+                    label={words.profileCoverHintName}
+                  />
                 </span>
               </p>
             </div>
           </div>
           <div className="pf-field-pair">
             <FieldInput
-              label="Nama tampil"
+              label={words.displayNameLabel}
               name="displayName"
               value={displayName}
               onChange={setDisplayName}
             />
-            <FieldInput label="Lokasi" name="location" value={location} onChange={setLocation} />
+            <FieldInput
+              label={words.locationLabel}
+              name="location"
+              value={location}
+              onChange={setLocation}
+            />
           </div>
-          <FieldInput label="Bio" name="bio" value={bio} onChange={setBio} multiline />
+          <FieldInput label={words.bioLabel} name="bio" value={bio} onChange={setBio} multiline />
         </section>
       </form>
 
@@ -294,18 +285,18 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
           variant="plain"
           size="back"
           icon="arrow-left"
-          label={`Kembali ke ${profilePageName}`}
+          label={backArrow.nameWithPage(profilePageName)}
           onClick={() => router.push("/profile")}
         />
         <div className="form-action-bar-end">
-          {hasUnsavedChanges ? <BarNote>Belum disimpan</BarNote> : null}
+          {hasUnsavedChanges ? <BarNote>{words.unsavedNote}</BarNote> : null}
           <Button
             type="button"
             onClick={() => void saveAll()}
             loading={isSavingAll}
             leadingIcon={<Icon name="save" />}
           >
-            Simpan
+            {words.saveButton}
           </Button>
         </div>
       </FormActionBar>

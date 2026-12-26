@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { DetailActions } from "./detail-actions";
 
@@ -67,5 +68,27 @@ describe("the calendar action in the side card", () => {
 
     expect(screen.queryByRole("button", { name: "Tambahkan ke kalender" })).toBeNull();
     expect(screen.getByRole("button", { name: "Bagikan" })).not.toBeNull();
+  });
+});
+
+describe("share and calendar in English", () => {
+  it("names both actions", () => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <DetailActions
+            withCalendar
+            competitionId="comp_1"
+            title="Lomba Uji"
+            eventStartAt="2027-01-10T02:00:00.000Z"
+            eventEndAt={null}
+            description="Uji"
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add to calendar" })).toBeTruthy();
   });
 });

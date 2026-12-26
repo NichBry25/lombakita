@@ -50,7 +50,6 @@ import {
   isSlugCollision,
   loadRepostContacts,
   publishRepostDraft,
-  requestSearchSync,
   writeRepostInput,
   type RepostEditDetail,
 } from "@/server/reposts/repost-write-steps";
@@ -321,6 +320,7 @@ const choosesCurrentInstitution = async (
  * Saves fields of a draft or a published repost. The source facts stay as they were while a claim
  * stands. A `postAsInstitutionId` that is not undefined moves a draft first: null is the house
  * workspace, a string the workspace to post as.
+ * The caller asks for the search update after this returns.
  */
 export const updateManualRepost = (
   poster: RepostEditor,
@@ -362,7 +362,6 @@ export const updateManualRepost = (
       MANUAL_REPOST_AUDIT_ACTIONS.updated,
       auditMetadata,
     );
-    if (saved.status === "published") requestSearchSync(saved.id, "upsert");
     return saved;
   });
 
@@ -378,7 +377,10 @@ const assertMayPostAsWorkspaceOfDraft = async (
   throw postAsRefusedError();
 };
 
-/** Publishes a complete draft. There is no staff check and no daily limit. */
+/**
+ * Publishes a complete draft. There is no staff check and no daily limit.
+ * The caller asks for the search update after this returns.
+ */
 export const publishManualRepost = (
   poster: RepostEditor,
   competitionId: string,
@@ -389,7 +391,6 @@ export const publishManualRepost = (
     await assertMayPostAsWorkspaceOfDraft(poster, mutation.repost, db);
     const published = await publishRepostDraft(mutation.tx, mutation.repost, now);
     await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.published);
-    requestSearchSync(published.id, "upsert");
     return published;
   });
 
@@ -420,7 +421,10 @@ const closeEveryOpenRequestAnsweredByTakedown = async (
     );
 };
 
-/** Takes a published, unclaimed repost down as its poster and deletes the contacts it listed. */
+/**
+ * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed.
+ * The caller asks for the search update after this returns.
+ */
 export const takedownManualRepost = (
   poster: RepostEditor,
   competitionId: string,
@@ -466,7 +470,6 @@ export const takedownManualRepost = (
       await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
       await closeEveryOpenRequestAnsweredByTakedown(tx, repost.id, poster.userId, now);
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
-      requestSearchSync(taken.id, "remove");
       return taken;
     },
     WITHOUT_HOST_TRUST_CHECK,

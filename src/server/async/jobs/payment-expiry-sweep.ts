@@ -6,6 +6,7 @@ import type { Job } from "bullmq";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type PaymentExpirySweepPayload } from "@/server/async/contracts";
 import { sweepExpiredPayments } from "@/server/finance/payment-expiry-service";
+import { reopenExpiredTeams } from "@/server/finance/expired-team-reopen-service";
 
 export type PaymentExpirySweepJob = Job<
   PaymentExpirySweepPayload,
@@ -29,6 +30,8 @@ export type PaymentExpirySweepJob = Job<
  */
 export const processPaymentExpirySweepJob = async (job: PaymentExpirySweepJob): Promise<void> => {
   const result = await sweepExpiredPayments();
+  // After the payments, so a team whose payment expired in this run opens in this run.
+  const teamsReopened = await reopenExpiredTeams();
 
   logger.info("payment.expiry.job_completed", {
     jobId: job.id,
@@ -39,5 +42,6 @@ export const processPaymentExpirySweepJob = async (job: PaymentExpirySweepJob): 
       (total, outcome) => total + outcome.registrationsCancelled,
       0,
     ),
+    teamsReopened,
   });
 };

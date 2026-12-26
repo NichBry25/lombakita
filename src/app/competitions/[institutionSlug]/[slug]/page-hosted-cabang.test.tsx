@@ -5,12 +5,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { formatCalendarDate } from "./repost-category-section";
 import { linimasaNodesOf } from "./detail-hosted-parts";
 
@@ -314,7 +316,7 @@ describe("the cabang lomba of a hosted competition's page", () => {
     const fisika = panelOf(html, "Fisika");
     expect(fisika).toContain(`${formatRupiah(50000, "IDR")} sampai `);
     expect(fisika).toContain(
-      `<time dateTime="2027-02-08">${formatCalendarDate("2027-02-08")}</time>`,
+      `<time dateTime="2027-02-08">${formatCalendarDate("2027-02-08", "id")}</time>`,
     );
     expect(fisika).toContain("Harga saat ini");
 
@@ -802,5 +804,100 @@ describe("the hero band of a hosted competition's page", () => {
     expect(tags[0]).toContain('href="/api/v1/competitions/competition-1/poster/image-9"');
     expect(tags[0]).toContain('target="_blank"');
     expect(tags[0]).toContain('rel="noopener noreferrer"');
+  });
+});
+
+describe("the hosted competition page in English", () => {
+  const renderEnglishPage = async (
+    competition: PublicCompetitionDetail,
+    session: unknown = null,
+  ): Promise<string> => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    mocks.competition.mockResolvedValue(competition);
+    mocks.session.mockResolvedValueOnce(session);
+    const element = await CompetitionDetailPage({
+      params: Promise.resolve({ institutionSlug: "acme", slug: "lomba-uji" }),
+    });
+    return renderToStaticMarkup(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>{element}</UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+  };
+
+  it("names its band, facts, timeline, prizes, winners and reviews in English", async () => {
+    mocks.winners.mockResolvedValue({
+      cat_fis: [
+        { kind: "team", resultLabel: "Juara 1", teamName: "Tim Garuda", memberNames: ["Budi"] },
+      ],
+    });
+    const only = {
+      ...FISIKA,
+      minTeamSize: 2,
+      maxTeamSize: null,
+      prizes: [{ ...GOLD_AND_SILVER[0]!, isCertificate: true }],
+    };
+
+    const html = await renderEnglishPage(hostedWith([only]));
+
+    expect(html).toContain('aria-label="Back to Competitions"');
+    expect(html).toContain("Organized by <");
+    expect(html).toContain("The organizer has not uploaded a poster yet.</p>");
+    expect(html).toContain('<section class="detail-facts" aria-label="Competition summary">');
+    expect(html).toContain("<dt>Team size</dt><dd>Min. 2 people</dd>");
+    expect(html).toContain('<span class="status-badge">Current price</span>');
+    expect(html).toContain('<h2 id="linimasa-heading" class="section-title">Timeline</h2>');
+    expect(html).toContain('<span class="detail-linimasa-label">Registration deadline</span>');
+    expect(html).toContain('<p class="detail-prize-note">+ certificate</p>');
+    expect(html).toContain('aria-label="Members of team Tim Garuda"');
+    expect(html).toContain('<p class="muted-copy">No reviews yet.</p>');
+    expect(html).toContain('<aside class="detail-side" aria-label="Registration summary">');
+  });
+
+  it("links the organizer and the reviews page at their English addresses", async () => {
+    mocks.reviewSummary.mockResolvedValue({ count: 5, averageStars: 4.5 });
+    mocks.reviews.mockResolvedValue([
+      {
+        id: "review-1",
+        stars: 5,
+        body: "Ulasan 1",
+        authorName: "Peserta 1",
+        createdAt: new Date("2027-01-01T00:00:00.000Z"),
+        upvoteCount: 3,
+        upvotedByMe: false,
+        writtenByMe: false,
+      },
+    ]);
+
+    const html = await renderEnglishPage(hostedWith([BIOLOGI]));
+
+    expect(html).toContain('href="/en/institution/acme"');
+    expect(html).toContain('href="/en/competitions/acme/lomba-uji/ulasan"');
+  });
+
+  it("tells the organizer's own owner and staff in English why they cannot register", async () => {
+    mocks.isHost.mockResolvedValue(true);
+    const hostSession = {
+      user: { id: "user-42", role: "recruiter", verifiedRoles: ["recruiter"] },
+    };
+
+    const html = await renderEnglishPage(hostedWith([FISIKA]), hostSession);
+
+    expect(html).toContain(
+      '<p class="detail-rail-note">You are the owner or a staff member of this competition&#x27;s organizer, so you cannot register for it.</p>',
+    );
+  });
+
+  it("says why a canceled competition will not take place in English", async () => {
+    const html = await renderEnglishPage(
+      hostedWith([BIOLOGI], {
+        cancelledAt: new Date("2027-02-17T03:00:00.000Z"),
+        cancellationReason: "insufficient_participants",
+        phase: "cancelled",
+      }),
+    );
+
+    expect(html).toContain('<h2 id="cancelled-title">Competition canceled</h2>');
+    expect(html).toContain("<p>The minimum number of participants was not reached.</p>");
   });
 });

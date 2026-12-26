@@ -46,17 +46,20 @@ vi.mock("@/server/candidate/candidate-profile-service", () => ({
   getCandidateProfile: vi.fn(),
 }));
 
-import { metadata as changePasswordMetadata } from "./change-password/page";
-import { metadata as forgotPasswordMetadata } from "./forgot-password/page";
-import { metadata as loginMetadata } from "./login/page";
-import { metadata as mfaChallengeMetadata } from "./mfa/challenge/page";
-import { metadata as mfaEnrollMetadata } from "./mfa/enroll/page";
-import { metadata as resetPasswordMetadata } from "./reset-password/page";
-import { metadata as verifyEmailMetadata } from "./verify-email/page";
-import { metadata as verifyRequestMetadata } from "./verify-request/page";
-import { metadata as verifyRoleMetadata } from "./verify-role/page";
+import { generateMetadata as changePasswordMetadata } from "./change-password/page";
+import { generateMetadata as forgotPasswordMetadata } from "./forgot-password/page";
+import { generateMetadata as loginMetadata } from "./login/page";
+import { generateMetadata as mfaChallengeMetadata } from "./mfa/challenge/page";
+import { generateMetadata as mfaEnrollMetadata } from "./mfa/enroll/page";
+import { generateMetadata as resetPasswordMetadata } from "./reset-password/page";
+import { generateMetadata as verifyEmailMetadata } from "./verify-email/page";
+import { generateMetadata as verifyRequestMetadata } from "./verify-request/page";
+import { generateMetadata as verifyRoleMetadata } from "./verify-role/page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
-const pageTitles: Array<[string, Metadata, string]> = [
+type MetadataReader = () => Promise<Metadata>;
+
+const pageTitles: Array<[string, MetadataReader, string]> = [
   ["login", loginMetadata, "Masuk · Lombakita"],
   ["forgot-password", forgotPasswordMetadata, "Atur ulang password · Lombakita"],
   ["reset-password", resetPasswordMetadata, "Password baru · Lombakita"],
@@ -68,13 +71,56 @@ const pageTitles: Array<[string, Metadata, string]> = [
   ["change-password", changePasswordMetadata, "Ubah password · Lombakita"],
 ];
 
-describe("the tab titles of the auth pages", () => {
-  it.each(pageTitles)("gives the page its own tab title: %s", (_page, metadata, title) => {
-    expect(metadata.title).toBe(title);
-  });
+const englishPageTitles: Array<[string, MetadataReader, string]> = [
+  ["login", loginMetadata, "Sign in · Lombakita"],
+  ["forgot-password", forgotPasswordMetadata, "Reset password · Lombakita"],
+  ["reset-password", resetPasswordMetadata, "New password · Lombakita"],
+  ["verify-email", verifyEmailMetadata, "Email verification · Lombakita"],
+  ["verify-request", verifyRequestMetadata, "Email verification · Lombakita"],
+  ["verify-role", verifyRoleMetadata, "Role verification · Lombakita"],
+  ["mfa/enroll", mfaEnrollMetadata, "Turn on two-step verification · Lombakita"],
+  ["mfa/challenge", mfaChallengeMetadata, "Verification code · Lombakita"],
+  ["change-password", changePasswordMetadata, "Change password · Lombakita"],
+];
 
-  it("keeps the no-referrer rule of the reset-password page", () => {
-    expect(resetPasswordMetadata.referrer).toBe("no-referrer");
-    expect(resetPasswordMetadata.title).toBe("Password baru · Lombakita");
+describe("the tab titles of the auth pages", () => {
+  it.each(pageTitles)(
+    "gives the page its own tab title: %s",
+    async (_page, readMetadata, title) => {
+      const metadata = await readMetadata();
+
+      expect(metadata.title).toBe(title);
+    },
+  );
+
+  it("keeps the no-referrer rule of the reset-password page", async () => {
+    const metadata = await resetPasswordMetadata();
+
+    expect(metadata.referrer).toBe("no-referrer");
+    expect(metadata.title).toBe("Password baru · Lombakita");
   });
+});
+
+describe("the tab titles of the auth pages in English", () => {
+  it.each(englishPageTitles)(
+    "gives the page its own tab title: %s",
+    async (_page, readMetadata, title) => {
+      vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+      const metadata = await readMetadata();
+
+      expect(metadata.title).toBe(title);
+    },
+  );
+
+  it.each(["id", "en"] as const)(
+    "keeps the no-referrer value of the reset-password page in both languages: %s",
+    async (language) => {
+      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+
+      const metadata = await resetPasswordMetadata();
+
+      expect(metadata.referrer).toBe("no-referrer");
+    },
+  );
 });

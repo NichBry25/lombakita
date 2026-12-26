@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { MotifTile } from "@/components/brand/motif-tile";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -9,6 +9,7 @@ import { formatDateIn } from "@/lib/dates/date-format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
 import type { TickPageState } from "@/server/institution-verification/tick-service";
 import { InstitutionVerificationShell } from "./institution-verification-shell";
+import { answerStorageUploadsWithFetch, stubStorageUploads } from "@/test/fake-storage-upload";
 
 type ShellProps = ComponentProps<typeof InstitutionVerificationShell>;
 
@@ -119,6 +120,7 @@ describe("InstitutionVerificationShell submit", () => {
       "fetch",
       vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
     );
+    answerStorageUploadsWithFetch();
   });
 
   afterEach(() => {
@@ -142,6 +144,69 @@ describe("InstitutionVerificationShell submit", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     expect(mockSessionFetch).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [
+      "verification_document_type_not_required",
+      "Ada dokumen yang tidak dibutuhkan untuk tipe institusi ini. Muat ulang halaman lalu kirim lagi.",
+    ],
+    [
+      "verification_document_type_repeated",
+      "Satu jenis dokumen terkirim lebih dari sekali. Muat ulang halaman lalu kirim lagi.",
+    ],
+    [
+      "verification_document_file_type_not_allowed",
+      "Format berkas tidak didukung. Gunakan PDF, JPG, JPEG, PNG, atau WEBP.",
+    ],
+  ])("shows its own sentence for the refusal %s", async (code, sentence) => {
+    mockSessionFetch.mockResolvedValue(
+      new Response(JSON.stringify({ error: { code, message: "server text" } }), { status: 422 }),
+    );
+    mount();
+
+    await attachDocumentAndSubmit();
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    ["no type", ""],
+    ["a generic type", "application/octet-stream"],
+  ])(
+    "takes the type from the file name, for the request and the upload, when the browser gives %s",
+    async (_label, type) => {
+      mockSessionFetch.mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            documents: [
+              {
+                documentType: "sk_pendirian",
+                uploadUrl: "https://storage.example/put",
+                r2Key: "k",
+              },
+            ],
+          }),
+          { status: 201 },
+        ),
+      );
+      mount();
+      const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+      expect(input.getAttribute("accept")).toBe(".pdf,.jpg,.jpeg,.png,.webp");
+
+      const file = new File(["%PDF-1.4"], "sk.pdf", { type });
+      fireEvent.change(input, { target: { files: [file] } });
+      fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          "https://storage.example/put",
+          expect.objectContaining({ headers: { "Content-Type": "application/pdf" } }),
+        ),
+      );
+      const sent = JSON.parse(String(mockSessionFetch.mock.calls[0]![2].body));
+      expect(sent.documents[0].contentType).toBe("application/pdf");
+    },
+  );
 
   it("shows the fallback sentence when the refusal body is not JSON", async () => {
     mockSessionFetch.mockResolvedValue(new Response("Internal Server Error", { status: 500 }));
@@ -776,5 +841,82 @@ describe("the verification history on a phone", () => {
     await waitFor(() => {
       expect(document.querySelector(".ui-table-frame")?.getAttribute("data-stacked")).toBe("true");
     });
+  });
+});
+
+describe("the progress of the verification documents", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  const startSendingTwoDocuments = async () => {
+    const documents = ["npwp", "nib"].map((documentType) => ({
+      documentType,
+      uploadUrl: `https://storage.example/${documentType}`,
+      r2Key: documentType,
+    }));
+    mockSessionFetch.mockResolvedValue(
+      new Response(JSON.stringify({ documents }), { status: 201 }),
+    );
+    const uploads = stubStorageUploads();
+    mount({ institutionType: "company" });
+    await screen.findByRole("button", { name: "Kirim" });
+    const inputs = ["doc-npwp", "doc-nib"].map((inputId) => document.getElementById(inputId)!);
+    inputs.forEach((input, index) => {
+      const file = new File([new Uint8Array([30, 70][index]!)], `dokumen-${index}.pdf`, {
+        type: "application/pdf",
+      });
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+    const send = screen.getByRole("button", { name: "Kirim" });
+    fireEvent.click(send);
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    return { uploads, send };
+  };
+
+  const percentShown = () => screen.getByRole("progressbar").getAttribute("aria-valuenow");
+
+  it("shows one bar over the bytes of all the documents until they are sent", async () => {
+    const { uploads, send } = await startSendingTwoDocuments();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(send.getAttribute("aria-busy")).toBe("true");
+
+    act(() => uploads[0]!.sendBytes(30));
+    expect(percentShown()).toBe("30");
+
+    act(() => uploads[0]!.answer(200));
+    await waitFor(() => expect(uploads).toHaveLength(2));
+    act(() => uploads[1]!.sendBytes(70));
+    expect(percentShown()).toBe("100");
+
+    act(() => uploads[1]!.answer(200));
+    expect(
+      await screen.findByText(
+        "Dokumen berhasil dikirim. Kami akan meninjau dalam 1 sampai 3 hari kerja.",
+      ),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+  });
+
+  it("shows no bar after a refused upload and names the document", async () => {
+    const { uploads } = await startSendingTwoDocuments();
+
+    act(() => uploads[0]!.answer(403));
+    await waitFor(() => expect(uploads).toHaveLength(2));
+    act(() => uploads[1]!.answer(200));
+
+    expect(
+      await screen.findByText(/^Pengajuan dibuat, tetapi dokumen berikut gagal diunggah: NPWP/),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
   });
 });

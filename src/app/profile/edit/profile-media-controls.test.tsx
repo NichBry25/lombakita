@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { OwnerResume } from "@/server/user-profile/profile-collections-core";
+import { stubStorageUploads } from "@/test/fake-storage-upload";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -44,6 +45,7 @@ const pickFile = (input: HTMLInputElement) => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -64,6 +66,8 @@ describe("replacing a stored resume", () => {
       "resume",
       { uploadUrlPath: "/uploads/resume/upload-url", recordPath: "/uploads/resume" },
       NEW_FILE,
+      expect.anything(),
+      "id",
     );
   });
 
@@ -124,5 +128,81 @@ describe("the first resume", () => {
 
     await waitFor(() => expect(mocks.uploadProfileFile).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// The mocked upload is handed the real one here, so the bytes travel the path the page uses.
+describe("the progress of a resume upload", () => {
+  const startUploading = async (resume: OwnerResume | null) => {
+    const actual =
+      await vi.importActual<typeof import("./profile-file-upload")>("./profile-file-upload");
+    mocks.uploadProfileFile.mockImplementation(actual.uploadProfileFile);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/upload-url")
+          ? new Response(
+              JSON.stringify({ uploadUrl: "https://storage.example.test/put", fileKey: "cv-1" }),
+            )
+          : new Response("{}"),
+      ),
+    );
+    const uploads = stubStorageUploads();
+    pickFile(renderSection(resume));
+    if (resume) fireEvent.click(screen.getByRole("button", { name: "Ganti" }));
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    return uploads[0]!;
+  };
+
+  const resumeButton = () => screen.getByRole("button", { name: "Resume" });
+
+  it("shows one bar and marks the button Resume as busy for the first resume", async () => {
+    const upload = await startUploading(null);
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(resumeButton().getAttribute("aria-busy")).toBe("true");
+
+    act(() => upload.answer(200));
+
+    expect(await screen.findByText("Resume diunggah.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(resumeButton().getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("shows no bar after a refused first upload and names the refusal", async () => {
+    const upload = await startUploading(null);
+
+    act(() => upload.answer(403));
+
+    expect(await screen.findByText("Gagal mengunggah berkas ke penyimpanan.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("shows the one bar of a replacement inside the pop-up", async () => {
+    const upload = await startUploading(STORED_RESUME);
+    const dialog = screen.getByRole("dialog", { name: "Ganti resume?" });
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(within(dialog).getByRole("progressbar")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Ganti" }).getAttribute("aria-busy")).toBe(
+      "true",
+    );
+
+    act(() => upload.answer(200));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("disables Hapus resume during an upload without marking it busy", async () => {
+    const upload = await startUploading(STORED_RESUME);
+    const cardButtons = document.querySelector<HTMLElement>(".pf-resume-actions")!;
+    const [resume, remove] = Array.from(cardButtons.querySelectorAll("button"));
+
+    expect(resume!.getAttribute("aria-busy")).toBe("true");
+    expect(remove!.disabled).toBe(true);
+    expect(remove!.getAttribute("aria-busy")).toBeNull();
+
+    await act(async () => upload.answer(200));
   });
 });

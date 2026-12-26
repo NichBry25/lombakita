@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Button, ButtonLink, Icon, LinkPendingSlot } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
-import { NOT_STATED_TEXT } from "./repost-category-section";
-
-export const REPOST_LABEL = "Repost";
 
 type RepostOrganizer = Pick<PublicCompetitionDetail["organizer"], "slug" | "isHouseWorkspace">;
 
@@ -13,21 +15,34 @@ type CabangClose = Pick<RepostCategoryView, "registrationEndAt" | "registrationE
 export function OrganizerValue({
   organizerLine,
   organizer,
+  language,
 }: {
   organizerLine: string;
   organizer: RepostOrganizer;
+  language: AppLanguage;
 }) {
   if (organizer.isHouseWorkspace) return <>{organizerLine}</>;
   return (
-    <Link href={`/institution/${organizer.slug}`} className="detail-organizer-link">
+    <Link
+      href={addressInLanguage(language, `/institution/${organizer.slug}`)}
+      className="detail-organizer-link"
+    >
       {organizerLine}
       <LinkPendingSlot />
     </Link>
   );
 }
 
-export function ExternalLink({ href, children }: { href: string | null; children: string }) {
-  if (!href) return <>{NOT_STATED_TEXT}</>;
+export function ExternalLink({
+  href,
+  language,
+  children,
+}: {
+  href: string | null;
+  language: AppLanguage;
+  children: string;
+}) {
+  if (!href) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -48,17 +63,23 @@ export const lombaCloseHasTime = (closeAt: Date, categories: readonly CabangClos
  * What stands where a repost's register button would be when there is no button: "Pendaftaran
  * ditutup" once the close has passed, else a line that the organiser gave no register link.
  */
-export function RegistrationUnavailable({ isLombaClosed }: { isLombaClosed: boolean }) {
+export function RegistrationUnavailable({
+  isLombaClosed,
+  language,
+}: {
+  isLombaClosed: boolean;
+  language: AppLanguage;
+}) {
   if (isLombaClosed) {
     return (
       <Button disabled size="lg" fullWidth>
-        Pendaftaran ditutup
+        {wordsIn(COMPETITION_PAGE_WORDS, language).registrationClosed}
       </Button>
     );
   }
   return (
     <p className="detail-rail-note">
-      Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.
+      {wordsIn(COMPETITION_REPOST_WORDS, language).noRegistrationLink}
     </p>
   );
 }
@@ -69,10 +90,12 @@ export function ClaimLink({
   competitionId,
   organizer,
   claimedAt,
+  language,
 }: {
   competitionId: string;
   organizer: RepostOrganizer;
   claimedAt: Date | null;
+  language: AppLanguage;
 }) {
   const isClaimable = organizer.isHouseWorkspace || claimedAt !== null;
   if (!isClaimable) return null;
@@ -83,7 +106,7 @@ export function ClaimLink({
       size="sm"
       leadingIcon={<Icon name="check-circle" size="sm" />}
     >
-      Ini lomba saya
+      {wordsIn(COMPETITION_REPOST_WORDS, language).claim}
     </ButtonLink>
   );
 }

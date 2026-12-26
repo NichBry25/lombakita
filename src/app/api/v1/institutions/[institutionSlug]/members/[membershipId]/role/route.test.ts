@@ -143,14 +143,10 @@ describe("PATCH /api/v1/institutions/[institutionSlug]/members/[membershipId]/ro
     expect(body.updated).toBe(true);
   });
 
-  it("returns 422 when demoting last owner (last_owner_demotion_forbidden)", async () => {
+  it("returns 409 when the only acting owner steps down (member_last_acting_owner)", async () => {
     requireAuthenticatedSession.mockResolvedValue(ownerSession);
     changeMemberRole.mockRejectedValue(
-      new MemberError(
-        "last_owner_demotion_forbidden",
-        422,
-        "An institution must have at least one owner",
-      ),
+      new MemberError("member_last_acting_owner", 409, "Another acting owner is needed first"),
     );
 
     const response = await PATCH(
@@ -159,8 +155,8 @@ describe("PATCH /api/v1/institutions/[institutionSlug]/members/[membershipId]/ro
     );
     const body = await response.json();
 
-    expect(response.status).toBe(422);
-    expect(body.error.code).toBe("last_owner_demotion_forbidden");
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("member_last_acting_owner");
   });
 
   it("returns 400 for invalid JSON body", async () => {

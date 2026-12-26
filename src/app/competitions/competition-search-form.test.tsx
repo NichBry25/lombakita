@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { CompetitionSearchForm } from "./competition-search-form";
 import { readCompetitionSearchParams } from "./search-params";
 
@@ -97,5 +98,34 @@ describe("the home search form", () => {
     fireEvent.submit(screen.getByRole("search"));
 
     expect(mockPush).toHaveBeenCalledWith("/competitions");
+  });
+});
+
+describe("the search form in English", () => {
+  it("shows the placeholder and the button", () => {
+    render(
+      <LanguageProvider language="en">
+        <CompetitionSearchForm params={{}} />
+      </LanguageProvider>,
+    );
+
+    const field = screen.getByRole("searchbox", { name: "Search competitions" });
+    expect(field.getAttribute("placeholder")).toBe("Search by title or keyword…");
+    expect(screen.getByRole("button", { name: "Search" })).toBeTruthy();
+  });
+
+  it("opens a search at the English address of the listing it was handed", () => {
+    render(
+      <LanguageProvider language="en">
+        <CompetitionSearchForm params={{}} listing={{ path: "/en/competitions" }} />
+      </LanguageProvider>,
+    );
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search competitions" }), {
+      target: { value: "robot" },
+    });
+    fireEvent.submit(screen.getByRole("search"));
+
+    expect(mockPush).toHaveBeenCalledWith("/en/competitions?q=robot");
   });
 });

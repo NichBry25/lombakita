@@ -110,7 +110,7 @@ export const assertReadingDocumentKeyBelongsToCompetition = (
 };
 
 /** The text of the stored document, empty when it holds none the reader can use. */
-export const readReadingDocumentText = async (fileKey: string): Promise<string> => {
+export const readReadingDocumentText = async (fileKey: string, userId: string): Promise<string> => {
   if (!isR2Available()) throw documentStorageUnavailableError();
   const stored = await headObject(fileKey);
   if (stored === null) throw invalidRepostValue("documentKey", "Dokumen belum selesai diunggah.");
@@ -118,7 +118,7 @@ export const readReadingDocumentText = async (fileKey: string): Promise<string> 
     throw invalidRepostValue("documentKey", "Ukuran dokumen melebihi 10 MB.");
   }
   const bytes = await readObjectHead(fileKey, READING_DOCUMENT_RULES.maxBytes);
-  return extractDocumentText(bytes);
+  return extractDocumentText(bytes, userId);
 };
 
 // A failed delete leaves the object in the bucket, so the log line names its key for whoever

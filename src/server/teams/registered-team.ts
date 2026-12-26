@@ -3,7 +3,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/teams/registered-team");
 
 // A free team registers once its joined members and open invites reach the minimum, and keeps
-// taking invites until registration closes. These reads and writes define that registered team.
+// taking invites until registration closes. A paid team takes no invite once registered, and its
+// captain can still cancel an open one. These reads and writes define the registered team.
 
 import { and, eq, gt, inArray, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
@@ -41,12 +42,12 @@ export const isPublishedAndNotCancelledOrDeleted = (competition: {
   competition.cancelledAt === null &&
   competition.deletedAt === null;
 
-// The invite and the accept call this under the competition's participation lock, so their
-// answer holds until commit. Throws the TeamError a refused request answers with.
-export const assertRegisteredFreeTeamOpen = async (
+// Throws the TeamError a refused request answers with.
+const assertRegisteredTeamOpen = async (
   db: DbOrTx,
   teamId: string,
   now: Date,
+  paidTeams: "refused" | "admitted",
 ): Promise<RegisteredFreeTeamLimits> => {
   const [row] = await db
     .select({
@@ -71,8 +72,8 @@ export const assertRegisteredFreeTeamOpen = async (
   if (row.teamStatus !== "submitted") {
     throw new TeamError("team_state_conflict", "Team state changed. Reload and retry.");
   }
-  // A team of a paid cabang still needs every member joined before it registers, so it takes no change after.
-  if (row.isPaid) {
+  // A team of a paid cabang still needs every member joined before it registers, so it takes no new member after.
+  if (row.isPaid && paidTeams === "refused") {
     throw new TeamError("team_not_forming", "Team is no longer in forming state");
   }
   if (
@@ -99,6 +100,23 @@ export const assertRegisteredFreeTeamOpen = async (
   }
 
   return { closesAt: row.registrationEndAt, maxTeamSize: row.maxTeamSize };
+};
+
+// The invite and the accept call this under the competition's participation lock, so their
+// answer holds until commit.
+export const assertRegisteredFreeTeamOpen = (
+  db: DbOrTx,
+  teamId: string,
+  now: Date,
+): Promise<RegisteredFreeTeamLimits> => assertRegisteredTeamOpen(db, teamId, now, "refused");
+
+// Cancelling an invite adds nobody, so a registered paid team may do it too.
+export const assertRegisteredTeamTakesInviteCancel = async (
+  db: DbOrTx,
+  teamId: string,
+  now: Date,
+): Promise<void> => {
+  await assertRegisteredTeamOpen(db, teamId, now, "admitted");
 };
 
 // An invite already expired when the team registers can never be accepted, so it is cancelled

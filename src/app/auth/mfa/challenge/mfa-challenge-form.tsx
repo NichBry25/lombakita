@@ -2,8 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Button, Feedback, FormInput, FormLabel, usePageTransition } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
+import { TWO_STEP_WORDS } from "@/lib/language/words/two-step-words";
 import {
   describeMfaLockout,
   presentMfaError,
@@ -21,6 +25,9 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
   const { data: sessionData, update } = useSession();
   const { addToast, removeToast } = useToast();
   const { begin } = usePageTransition();
+  const language = useLanguage();
+  const words = useWords(TWO_STEP_WORDS);
+  const signInWords = useWords(SIGN_IN_WORDS);
   const [mode, setMode] = useState<Mode>("totp");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,11 +66,11 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
 
     const trimmed = code.trim();
     if (mode === "totp" && !/^\d{6}$/.test(trimmed)) {
-      showError("Masukkan kode 6 digit dari aplikasi autentikator Anda.");
+      showError(words.authenticatorCodeRequired);
       return;
     }
     if (mode === "recovery" && trimmed.length === 0) {
-      showError("Masukkan salah satu kode pemulihan Anda.");
+      showError(words.recoveryCodeRequired);
       return;
     }
 
@@ -78,7 +85,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
 
       if (!response.ok) {
         const payload = await readMfaErrorPayload(response);
-        const presentation = presentMfaError(payload);
+        const presentation = presentMfaError(payload, language);
 
         // A lockout is page state, not a transient one: it holds for fifteen minutes and names the
         // only way out, so it renders as a panel that stays put. A toast that vanishes in five
@@ -98,7 +105,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
         return;
       }
 
-      begin(mode === "totp" ? "Memverifikasi…" : "Mengatur ulang verifikasi dua langkah…");
+      begin(mode === "totp" ? words.verifyingMessage : words.resettingMessage);
 
       if (mode === "totp") {
         const payload = (await response.json()) as { elevationGrantId: string };
@@ -113,7 +120,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
         window.location.assign(`/auth/mfa/enroll?callbackUrl=${encodeURIComponent(callbackUrl)}`);
       }
     } catch {
-      showError("Gangguan koneksi. Periksa jaringan Anda lalu coba lagi.");
+      showError(words.connectionProblem);
       setBusy(false);
     }
   };
@@ -126,19 +133,19 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
         {/* The heading follows the mode. It sat on the page as a fixed "Masukkan kode verifikasi",
             so switching to recovery left the page telling the operator to do the one thing the form
             in front of them no longer accepted. */}
-        <h1>{mode === "totp" ? "Masukkan kode verifikasi" : "Gunakan kode pemulihan"}</h1>
+        <h1>{mode === "totp" ? words.codeHeading : words.recoveryModeName}</h1>
       </header>
 
       {locked ? (
         <Feedback tone="error">
-          <p>{describeMfaLockout(lockoutSeconds)}</p>
+          <p>{describeMfaLockout(lockoutSeconds, language)}</p>
         </Feedback>
       ) : null}
 
       {mode === "totp" ? (
         <div className="form-field">
           <FormLabel htmlFor="mfa-challenge-code" required>
-            Kode verifikasi
+            {signInWords.verificationCodeLabel}
           </FormLabel>
           <FormInput
             id="mfa-challenge-code"
@@ -154,7 +161,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
       ) : (
         <div className="form-field">
           <FormLabel htmlFor="mfa-challenge-recovery-code" required>
-            Kode pemulihan
+            {words.recoveryCodeLabel}
           </FormLabel>
           <FormInput
             id="mfa-challenge-recovery-code"
@@ -164,19 +171,16 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
             onChange={(event) => setCode(event.target.value)}
             placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XX"
           />
-          <p className="form-help">
-            Menggunakan kode pemulihan akan menghapus verifikasi dua langkah Anda saat ini dan
-            meminta Anda mengaktifkannya kembali.
-          </p>
+          <p className="form-help">{words.recoveryCodeConsequence}</p>
         </div>
       )}
 
       <Button type="submit" loading={busy} disabled={locked} data-testid="mfa-challenge-submit">
-        {mode === "totp" ? "Verifikasi" : "Gunakan kode pemulihan"}
+        {mode === "totp" ? signInWords.verifyButton : words.recoveryModeName}
       </Button>
 
       {mode === "totp" ? (
-        // A text link, not a `.ui-button`: the label is a 43-character question, over the
+        // A text link, not a `.ui-button`: the label is a question longer than the
         // button label length cap, and `.ui-button > span` is `white-space: nowrap`, so a button carrying it
         // would widen instead of wrap and push the form past the card at 360px. A plain button
         // wraps by default, which fixes the cause instead of trimming the sentence.
@@ -194,7 +198,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
             setCode("");
           }}
         >
-          Tidak bisa mengakses aplikasi autentikator?
+          {words.noAuthenticatorLink}
         </button>
       ) : (
         <Button
@@ -206,7 +210,7 @@ export function MfaChallengeForm({ callbackUrl }: MfaChallengeFormProps) {
             setCode("");
           }}
         >
-          Kembali
+          {signInWords.backButton}
         </Button>
       )}
     </form>

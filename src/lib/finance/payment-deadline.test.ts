@@ -63,13 +63,25 @@ describe("describePaymentDeadline", () => {
 
 describe("formatTimeRemaining", () => {
   it("rounds DOWN, never promising time the candidate does not have", () => {
-    expect(formatTimeRemaining(2 * DAY + 23 * HOUR)).toBe("2 hari lagi");
+    expect(formatTimeRemaining(2 * DAY + 23 * HOUR, "id")).toBe("2 hari lagi");
   });
 
   it("steps down through days, hours and minutes", () => {
-    expect(formatTimeRemaining(3 * DAY)).toBe("3 hari lagi");
-    expect(formatTimeRemaining(5 * HOUR)).toBe("5 jam lagi");
-    expect(formatTimeRemaining(12 * 60 * 1000)).toBe("12 menit lagi");
-    expect(formatTimeRemaining(30 * 1000)).toBe("kurang dari semenit lagi");
+    expect(formatTimeRemaining(3 * DAY, "id")).toBe("3 hari lagi");
+    expect(formatTimeRemaining(5 * HOUR, "id")).toBe("5 jam lagi");
+    expect(formatTimeRemaining(12 * 60 * 1000, "id")).toBe("12 menit lagi");
+    expect(formatTimeRemaining(30 * 1000, "id")).toBe("kurang dari semenit lagi");
+  });
+
+  it.each([
+    [DAY, "1 day left"],
+    [3 * DAY, "3 days left"],
+    [HOUR, "1 hour left"],
+    [5 * HOUR, "5 hours left"],
+    [60 * 1000, "1 minute left"],
+    [12 * 60 * 1000, "12 minutes left"],
+    [30 * 1000, "less than a minute left"],
+  ])("says the %i milliseconds that are left in English", (remainingMs, text) => {
+    expect(formatTimeRemaining(remainingMs, "en")).toBe(text);
   });
 });

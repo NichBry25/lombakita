@@ -10,30 +10,38 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
 import type { RepostCategoryView, RepostFeeWaveView } from "@/server/reposts/repost-public-read";
 import { PrizeList } from "./prize-list";
 import { formatTeamSizeText } from "./team-size-utils";
 import { WinnerTeamMembers } from "./winner-team-members";
 
-export const NOT_STATED_TEXT = "Tidak disebut";
-
 export type CategoryKind = "repost" | "hosted";
-
-export const PAYMENT_OUTSIDE_NOTE = "Pembayaran dilakukan di luar Lombakita.";
-
-export const FEE_BASIS_TEXT = { per_person: "per orang", per_team: "per tim" } as const;
 
 // A calendar day such as a fee wave end or the day a source was read. It is shown as that day in
 // WIB for every reader, where LocalDate would move it with the reader's time zone.
-export const formatCalendarDate = (dateStamp: string): string =>
-  formatWib(new Date(`${dateStamp}T12:00:00+07:00`), "longDate");
+export const formatCalendarDate = (dateStamp: string, language: AppLanguage): string =>
+  formatWib(new Date(`${dateStamp}T12:00:00+07:00`), "longDate", language);
 
-export const moneyOrNotStated = (amount: number | null): string =>
-  amount === null ? NOT_STATED_TEXT : formatRupiah(amount, "IDR");
+export const moneyOrNotStated = (amount: number | null, language: AppLanguage): string =>
+  amount === null
+    ? wordsIn(COMPETITION_PAGE_WORDS, language).notStated
+    : formatRupiah(amount, "IDR", language);
 
-export function DateOrNotStated({ at, hasTime }: { at: Date | null; hasTime: boolean | null }) {
-  if (at === null) return <>{NOT_STATED_TEXT}</>;
+export function DateOrNotStated({
+  at,
+  hasTime,
+  language,
+}: {
+  at: Date | null;
+  hasTime: boolean | null;
+  language: AppLanguage;
+}) {
+  if (at === null) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
   return <LocalDate value={at} format={hasTime === true ? "longDateTime" : "longDate"} />;
 }
 
@@ -42,33 +50,49 @@ function FeeWaveLine({
   wave,
   isLast,
   basisText,
+  language,
 }: {
   wave: RepostFeeWaveView;
   isLast: boolean;
   basisText: string | null;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const untilDate = isLast ? null : wave.endsOn;
+  const basisPart = basisText ? ` ${basisText}` : "";
+  const untilPart =
+    untilDate === null ? null : (
+      <>
+        {words.feeUntil}
+        <time dateTime={untilDate}>{formatCalendarDate(untilDate, language)}</time>
+      </>
+    );
   return (
     <li className="cluster">
       <span className="data-text">
-        {formatRupiah(wave.amount, "IDR")}
-        {untilDate === null ? null : (
-          <>
-            {" sampai "}
-            <time dateTime={untilDate}>{formatCalendarDate(untilDate)}</time>
-          </>
-        )}
-        {basisText ? ` ${basisText}` : ""}
+        {formatRupiah(wave.amount, "IDR", language)}
+        {words.feeBasisPlace === "before_the_date" ? basisPart : null}
+        {untilPart}
+        {words.feeBasisPlace === "after_the_date" ? basisPart : null}
       </span>
-      {wave.isCurrent ? <span className="status-badge">Harga saat ini</span> : null}
+      {wave.isCurrent ? <span className="status-badge">{words.currentPrice}</span> : null}
     </li>
   );
 }
 
-export function FeeValue({ category, kind }: { category: RepostCategoryView; kind: CategoryKind }) {
-  if (category.feeState === "free") return <>Gratis</>;
-  if (category.feeState !== "stated") return <>{NOT_STATED_TEXT}</>;
-  const basisText = category.feeBasis ? FEE_BASIS_TEXT[category.feeBasis] : null;
+export function FeeValue({
+  category,
+  kind,
+  language,
+}: {
+  category: RepostCategoryView;
+  kind: CategoryKind;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  if (category.feeState === "free") return <>{words.free}</>;
+  if (category.feeState !== "stated") return <>{words.notStated}</>;
+  const basisText = category.feeBasis ? words.feeBasis[category.feeBasis] : null;
   return (
     <div className="stack-xs">
       <ul className="stack-xs">
@@ -78,10 +102,15 @@ export function FeeValue({ category, kind }: { category: RepostCategoryView; kin
             wave={wave}
             isLast={index === category.feeWaves.length - 1}
             basisText={basisText}
+            language={language}
           />
         ))}
       </ul>
-      {kind === "repost" ? <p className="detail-rail-note">{PAYMENT_OUTSIDE_NOTE}</p> : null}
+      {kind === "repost" ? (
+        <p className="detail-rail-note">
+          {wordsIn(COMPETITION_REPOST_WORDS, language).paymentOutside}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -93,76 +122,89 @@ export function buildCategoryRows(
   category: RepostCategoryView,
   closeBadge: ReactNode,
   kind: CategoryKind,
+  language: AppLanguage,
 ): { label: string; value: ReactNode }[] {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const isHosted = kind === "hosted";
   const showsTeamSize = category.mode === "team" || category.mode === "both";
-  const teamSizeText = formatTeamSizeText(category.minTeamSize, category.maxTeamSize);
-  const topicText = category.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
+  const teamSizeText = formatTeamSizeText(category.minTeamSize, category.maxTeamSize, language);
+  const topicText = category.topics
+    .map((topic) => getCompetitionTopicLabel(topic, language))
+    .join(", ");
   const rows: { label: string; value: ReactNode }[] = [
     {
-      label: "Pendaftaran ditutup",
+      label: words.registrationCloses,
       value: (
         <>
           <DateOrNotStated
             at={category.registrationEndAt}
             hasTime={category.registrationEndHasTime}
+            language={language}
           />
           {closeBadge}
         </>
       ),
     },
     {
-      label: "Batas pengumpulan karya",
+      label: words.submissionDeadline,
       value: (
         <DateOrNotStated
           at={category.submissionDeadlineAt}
           hasTime={category.submissionDeadlineHasTime}
+          language={language}
         />
       ),
     },
   ];
   if (isHosted) {
     rows.push({
-      label: "Pengumuman hasil",
-      value: <DateOrNotStated at={category.resultAnnouncementAt} hasTime={false} />,
+      label: words.resultsAnnouncement,
+      value: (
+        <DateOrNotStated at={category.resultAnnouncementAt} hasTime={false} language={language} />
+      ),
     });
   }
   rows.push(
-    { label: "Peserta", value: formatAudienceLabels(category.audience) || NOT_STATED_TEXT },
     {
-      label: "Jenis",
-      value: category.mode ? getCompetitionModeLabel(category.mode) : NOT_STATED_TEXT,
+      label: words.participants,
+      value: formatAudienceLabels(category.audience, language) || words.notStated,
+    },
+    {
+      label: words.type,
+      value: category.mode ? getCompetitionModeLabel(category.mode, language) : words.notStated,
     },
   );
   if (showsTeamSize) {
-    rows.push({ label: "Ukuran tim", value: teamSizeText || NOT_STATED_TEXT });
+    rows.push({ label: words.teamSizeLabel, value: teamSizeText || words.notStated });
   }
   if (isHosted && (category.minimumParticipantEntries ?? 0) >= 1) {
     rows.push({
-      label: "Minimum peserta",
-      value: `${category.minimumParticipantEntries} pendaftaran`,
+      label: words.minimumParticipants,
+      value: words.entryCount(category.minimumParticipantEntries!),
     });
   }
   rows.push(
-    { label: "Biaya", value: <FeeValue category={category} kind={kind} /> },
-    { label: "Total hadiah", value: moneyOrNotStated(category.prizeTotalAmount) },
-    { label: "Hadiah juara 1", value: moneyOrNotStated(category.prizeFirstAmount) },
-    { label: "Topik", value: topicText || NOT_STATED_TEXT },
-    { label: "Deskripsi", value: category.description || NOT_STATED_TEXT },
+    { label: words.fee, value: <FeeValue category={category} kind={kind} language={language} /> },
+    { label: words.totalPrizes, value: moneyOrNotStated(category.prizeTotalAmount, language) },
+    { label: words.firstPrize, value: moneyOrNotStated(category.prizeFirstAmount, language) },
+    { label: words.topic, value: topicText || words.notStated },
+    { label: words.description, value: category.description || words.notStated },
   );
   if (isHosted && category.cancelledAt !== null) {
-    rows.unshift({
-      label: "Pembatalan",
-      value: getCompetitionCancellationReasonLabel(category.cancellationReason) ?? NOT_STATED_TEXT,
-    });
+    const reason = getCompetitionCancellationReasonLabel(
+      category.cancellationReason,
+      undefined,
+      language,
+    );
+    rows.unshift({ label: words.cancellation, value: reason ?? words.notStated });
   }
   return rows;
 }
 
-export function CancelledBadge() {
+export function CancelledBadge({ language }: { language: AppLanguage }) {
   return (
     <span className="status-badge" data-status="closed">
-      {getCompetitionParticipationStateLabel("cancelled")}
+      {getCompetitionParticipationStateLabel("cancelled", language)}
     </span>
   );
 }
@@ -170,15 +212,17 @@ export function CancelledBadge() {
 function CategoryHeading({
   heading,
   isCancelled,
+  language,
 }: {
   heading: string | null;
   isCancelled: boolean;
+  language: AppLanguage;
 }) {
   if (!isCancelled) return heading ? <h3 className="section-title">{heading}</h3> : null;
   return (
     <div className="cluster">
       {heading ? <h3 className="section-title">{heading}</h3> : null}
-      <CancelledBadge />
+      <CancelledBadge language={language} />
     </div>
   );
 }
@@ -188,9 +232,13 @@ export function cabangCloseBadgeOf(
   category: Pick<RepostCategoryView, "registrationEndAt">,
   isLombaClosed: boolean,
   now: Date,
+  language: AppLanguage,
 ): ReactNode {
   const closedWhileLombaOpen = hasPassed(category.registrationEndAt, now) && !isLombaClosed;
-  return closedWhileLombaOpen ? <span className="status-badge">Pendaftaran ditutup</span> : null;
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  return closedWhileLombaOpen ? (
+    <span className="status-badge">{words.registrationClosed}</span>
+  ) : null;
 }
 
 function WinnerLineItem({ line }: { line: PublicWinnerLine }) {
@@ -229,6 +277,7 @@ export function RepostCategorySection({
   now,
   kind = "repost",
   winners = [],
+  language,
 }: {
   category: RepostCategoryView;
   heading: string | null;
@@ -236,27 +285,29 @@ export function RepostCategorySection({
   now: Date;
   kind?: CategoryKind;
   winners?: PublicWinnerLine[];
+  language: AppLanguage;
 }) {
-  const closeBadge = cabangCloseBadgeOf(category, isLombaClosed, now);
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const closeBadge = cabangCloseBadgeOf(category, isLombaClosed, now, language);
   const isHosted = kind === "hosted";
   const isCancelledHosted = isHosted && category.cancelledAt !== null;
   return (
     <div className="stack-md">
       {isHosted ? (
-        <CategoryHeading heading={heading} isCancelled={isCancelledHosted} />
+        <CategoryHeading heading={heading} isCancelled={isCancelledHosted} language={language} />
       ) : heading ? (
         <h3 className="section-title">{heading}</h3>
       ) : null}
-      <DetailList rows={buildCategoryRows(category, closeBadge, kind)} />
+      <DetailList rows={buildCategoryRows(category, closeBadge, kind, language)} />
       {isHosted && category.prizes.length > 0 ? (
         <div className="stack-sm">
-          <h4 className="section-title">Hadiah</h4>
-          <PrizeList prizes={category.prizes} />
+          <h4 className="section-title">{words.prizes}</h4>
+          <PrizeList prizes={category.prizes} language={language} />
         </div>
       ) : null}
       {isHosted && winners.length > 0 ? (
         <div className="stack-sm">
-          <h4 className="section-title">Pemenang</h4>
+          <h4 className="section-title">{words.winners}</h4>
           <WinnerList winners={winners} />
         </div>
       ) : null}
@@ -270,18 +321,21 @@ export function CategoriesPart({
   now,
   kind = "repost",
   winnerLinesByCategoryId = {},
+  language,
 }: {
   categories: RepostCategoryView[];
   isLombaClosed: boolean;
   now: Date;
   kind?: CategoryKind;
   winnerLinesByCategoryId?: Record<string, PublicWinnerLine[]>;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const [only] = categories;
   if (categories.length === 1 && only) {
     return (
       <section className="stack-md">
-        <h2 className="section-title">Detail lomba</h2>
+        <h2 className="section-title">{words.competitionDetailsHeading}</h2>
         <RepostCategorySection
           category={only}
           heading={null}
@@ -289,13 +343,14 @@ export function CategoriesPart({
           now={now}
           kind={kind}
           winners={winnerLinesByCategoryId[only.id] ?? []}
+          language={language}
         />
       </section>
     );
   }
   return (
     <section className="stack-md">
-      <h2 className="section-title">Cabang lomba</h2>
+      <h2 className="section-title">{words.cabangHeading}</h2>
       {categories.map((category, index) => (
         <RepostCategorySection
           key={index}
@@ -305,6 +360,7 @@ export function CategoriesPart({
           now={now}
           kind={kind}
           winners={winnerLinesByCategoryId[category.id] ?? []}
+          language={language}
         />
       ))}
     </section>

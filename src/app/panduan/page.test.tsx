@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 // Render a real <a> so renderToStaticMarkup can assert href attributes without a router context.
@@ -14,10 +14,12 @@ vi.mock("next/link", () => {
   };
 });
 
-import GuidePage, { metadata } from "@/app/panduan/page";
+import GuidePage, { generateMetadata } from "@/app/panduan/page";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { COMPETITION_GUIDELINES_INTRO } from "@/components/competitions/competition-guidelines-list";
 import { COMPANY } from "@/config/company";
 import { COMPETITION_GUIDELINES } from "@/lib/competitions/competition-guidelines";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // The exact pin makes any added, removed, reworded or reordered block fail. The guideline lines
 // come from the guidelines module, so an approved wording change edits the module only.
@@ -172,7 +174,21 @@ function countOccurrences(html: string, fragment: string): number {
   return html.split(fragment).length - 1;
 }
 
-const html = renderToStaticMarkup(GuidePage());
+function openingTagsOf(markup: string): string[] {
+  const openingTags = markup.match(/<[a-z][^>]*>/g) ?? [];
+  return openingTags.map(tagOutlineOf);
+}
+
+function tagOutlineOf(openingTag: string): string {
+  const tagName = openingTag.match(/^<[a-z0-9]+/)?.[0] ?? "";
+  const keptAttributes = openingTag.match(/\s(?:class|id|href)="[^"]*"/g) ?? [];
+  return tagName + keptAttributes.join("");
+}
+
+const html = renderToStaticMarkup(await GuidePage());
+
+vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+const englishHtml = renderToStaticMarkup(await GuidePage());
 
 describe("GuidePage", () => {
   it("renders exactly the expected blocks, in order", () => {
@@ -242,7 +258,9 @@ describe("GuidePage", () => {
     expect(html.split(COMPANY.supportEmail)).toHaveLength(5);
   });
 
-  it("declares its metadata", () => {
+  it("declares its metadata", async () => {
+    const metadata = await generateMetadata();
+
     expect(metadata.title).toBe("Panduan · Lombakita");
     expect(metadata.description).toBe(
       "Cara kerja Lombakita untuk peserta dan penyelenggara: mendaftar lomba, menerbitkan lomba, status tepercaya, centang institusi, dan pedoman lomba.",
@@ -250,5 +268,111 @@ describe("GuidePage", () => {
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe("/panduan");
     expect(metadata.openGraph).toMatchObject({ url: "/panduan", type: "website" });
+  });
+});
+
+describe("the guide in English", () => {
+  const englishBlocksOf = (pattern: RegExp): string[] => {
+    const part = englishHtml.match(pattern)?.[0] ?? "";
+    return renderedBlocksOf(part).map((block) => block.replace(/&#x27;/g, "'"));
+  };
+
+  it("heads the page", () => {
+    expect(englishHtml).toContain("<h1>Lombakita Guide</h1>");
+  });
+
+  it("lists the ten entries of the contents in order", () => {
+    expect(englishBlocksOf(/<nav[\s\S]*?<\/nav>/)).toEqual([
+      "In this guide",
+      "First steps",
+      "For participants",
+      "Becoming an organizer",
+      "Trusted status and the staff check",
+      "Institutions",
+      "The institution checkmark",
+      "Competition guidelines",
+      "Reporting a competition",
+      "While staff check a competition",
+      "Help",
+    ]);
+  });
+
+  it("bolds four action names", () => {
+    const boldNames = [...englishHtml.matchAll(/<strong>(.*?)<\/strong>/g)].map(([, name]) => name);
+
+    expect(boldNames).toEqual(["Register", "Publish", "Report", "Show again"]);
+  });
+
+  it("lists the ten guidelines", () => {
+    expect(englishBlocksOf(/<h2 id="pedoman"[\s\S]*?<\/ol>/).slice(2)).toEqual([
+      "The organizer lists contact details that participants can really reach.",
+      "Prizes, certificates and benefits are described exactly as they will be given.",
+      "The registration fee, if there is one, is written clearly from the start. No new fee is added after a participant has registered.",
+      "Winners are chosen for their submissions or ability, not by a paid draw.",
+      "The organizer does not ask for a password, an OTP code, a PIN or bank account details other than for the payment written on the competition page.",
+      "Only the documents and personal data that the competition needs are asked for.",
+      "There is no chain recruitment scheme, no arisan and no requirement to recruit other participants for a prize.",
+      "There is no betting or gambling in any form.",
+      "There is no content with hatred, harassment, violence or pornography.",
+      "The organizer does not pose as an institution or another party without permission.",
+    ]);
+  });
+
+  it("links the contact page at its English address", () => {
+    expect(englishHtml).toContain('<a href="/en/kontak">Contact</a>');
+  });
+
+  it("links the support email as often as the Indonesian page does", () => {
+    const mailtoLink = `<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`;
+
+    expect(countOccurrences(englishHtml, mailtoLink)).toBe(countOccurrences(html, mailtoLink));
+  });
+
+  it("has the elements, classes, ids and link targets of the Indonesian page", () => {
+    const withEnglishContact = html.replace('href="/kontak"', 'href="/en/kontak"');
+
+    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishContact));
+  });
+});
+
+describe("the guide's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = { id: "/panduan", en: "/en/panduan", "x-default": "/panduan" };
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/en/panduan", languages });
+    expect(metadata.openGraph?.url).toBe("/en/panduan");
+    expect(metadata.title).toBe("Guide · Lombakita");
+    expect(metadata.description).toBe(
+      "How Lombakita works for participants and organizers: registering for a competition, publishing a competition, trusted status, the institution checkmark and the competition guidelines.",
+    );
+    expect(metadata.openGraph).toMatchObject({
+      title: "Guide · Lombakita",
+      description:
+        "How Lombakita works for participants and organizers: registering for a competition, publishing a competition, trusted status, the institution checkmark and the competition guidelines.",
+    });
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/panduan", languages });
+    expect(metadata.openGraph?.url).toBe("/panduan");
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/panduan" });
+    expect(metadata.openGraph?.url).toBe("/panduan");
   });
 });

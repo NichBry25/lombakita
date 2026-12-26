@@ -10,18 +10,23 @@ import {
   IconButton,
   StepCard,
   StepCardNote,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { AssentNotice } from "@/components/legal/assent-notice";
-import {
-  COMPETITION_FREEZE_REFUSAL_COPY,
-  PAYMENT_PAUSED_FOR_REVIEW_MESSAGE,
-} from "@/lib/competitions/competition-freeze-copy";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import {
+  CANDIDATE_PAYMENT_WORDS,
+  type CandidatePaymentWords,
+} from "@/lib/language/words/candidate-payment-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import { formatWib } from "@/lib/dates/date-format";
-import { TEAM_ONE_TRANSFER_NOTICE, teamProofSentByNotice } from "@/lib/finance/team-payment-copy";
 import {
   PAYMENT_PROOF_ACCEPT_ATTRIBUTE,
   PAYMENT_PROOF_FORMAT_HINT,
@@ -29,11 +34,11 @@ import {
   preValidatePaymentProofFile,
 } from "@/lib/finance/payment-proof-file";
 import {
-  PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_TONES,
   asSentence,
   derivePaymentDisplayStatus,
   formatRupiah,
+  paymentStatusLabelsOf,
 } from "@/lib/finance/payment-display";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import type { PaymentDerivedStatus } from "@/lib/finance/payment-state";
@@ -47,38 +52,33 @@ import {
 
 type SurfaceCopy = Partial<Record<string, string>>;
 
-const PAYMENT_PROOF_ERROR_COPY: SurfaceCopy = {
-  forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
-  manual_proof_payment_not_found: "Pembayaran tidak ditemukan. Muat ulang halaman.",
-  manual_proof_resubmission_barred: "Bukti transfer ini tidak dapat dikirim ulang.",
-  manual_proof_not_manual_lane: "Hanya pembayaran transfer manual yang menerima bukti transfer.",
-  manual_proof_object_missing:
-    "Berkas bukti transfer belum selesai diunggah. Silakan unggah ulang.",
-  manual_proof_registration_cancelled:
-    "Pendaftaran ini sudah dibatalkan, sehingga bukti transfer tidak dapat diproses.",
-  manual_proof_lane_closed:
-    "Pembayaran ini sudah selesai, sehingga bukti transfer tidak dapat diproses.",
-  manual_proof_already_submitted:
-    "Pembayaran ini sudah memiliki bukti transfer. Muat ulang halaman untuk mengirim ulang.",
-  manual_proof_not_found: "Belum ada bukti transfer untuk dikirim ulang.",
-  manual_proof_upload_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  competition_frozen: COMPETITION_FREEZE_REFUSAL_COPY.competition_frozen,
-};
+const paymentProofErrorCopyOf = (
+  words: CandidatePaymentWords,
+  competitionFrozen: string,
+): SurfaceCopy => ({
+  ...words.refusals,
+  manual_proof_file_content_invalid:
+    words.refusalsNamingFormats.manual_proof_file_content_invalid(PAYMENT_PROOF_FORMAT_HINT),
+  competition_frozen: competitionFrozen,
+});
 
-const PAYMENT_PROOF_UPLOAD_URL_ERROR_COPY: SurfaceCopy = {
-  ...PAYMENT_PROOF_ERROR_COPY,
-  rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
-  manual_proof_object_key_invalid: `Format tidak didukung. Unggah bukti transfer dalam format ${PAYMENT_PROOF_FORMAT_HINT}.`,
-};
-
-const PAYMENT_PROOF_RECORD_ERROR_COPY: SurfaceCopy = {
-  ...PAYMENT_PROOF_ERROR_COPY,
+const uploadAddressErrorCopyOf = (
+  words: CandidatePaymentWords,
+  competitionFrozen: string,
+): SurfaceCopy => ({
+  ...paymentProofErrorCopyOf(words, competitionFrozen),
+  ...words.uploadAddressRefusals,
   manual_proof_object_key_invalid:
-    "Berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
-};
+    words.refusalsNamingFormats.manual_proof_object_key_invalid(PAYMENT_PROOF_FORMAT_HINT),
+});
 
-const PAYMENT_PROOF_UPLOAD_URL_FALLBACK = "Gagal menyiapkan unggahan. Coba lagi.";
-const PAYMENT_PROOF_RECORD_FALLBACK = "Gagal mengirim bukti transfer. Coba lagi.";
+const recordErrorCopyOf = (
+  words: CandidatePaymentWords,
+  competitionFrozen: string,
+): SurfaceCopy => ({
+  ...paymentProofErrorCopyOf(words, competitionFrozen),
+  ...words.recordRefusals,
+});
 
 export type CandidatePaymentPanelProps = {
   // The place of this card among the steps of the page.
@@ -143,9 +143,13 @@ export function CandidatePaymentPanel({
 }: CandidatePaymentPanelProps) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
+  const { competition_frozen: competitionFrozen } = useWords(COMPETITION_REFUSAL_WORDS);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const uploadProgress = useUploadProgress();
 
   const displayStatus = derivePaymentDisplayStatus(payment);
   const uploadable = payment.canSubmitProof || payment.canResubmitProof;
@@ -168,7 +172,7 @@ export function CandidatePaymentPanel({
     const file = event.target.files?.[0] ?? null;
 
     if (file) {
-      const problem = preValidatePaymentProofFile({ name: file.name, size: file.size });
+      const problem = preValidatePaymentProofFile({ name: file.name, size: file.size }, language);
       if (problem) {
         addToast({ type: "error", message: problem });
         event.target.value = "";
@@ -189,19 +193,21 @@ export function CandidatePaymentPanel({
     if (!contentType) {
       addToast({
         type: "error",
-        message: `Format tidak didukung. Unggah bukti transfer dalam format ${PAYMENT_PROOF_FORMAT_HINT}.`,
+        message:
+          words.refusalsNamingFormats.manual_proof_object_key_invalid(PAYMENT_PROOF_FORMAT_HINT),
       });
       return;
     }
 
     const base = `/api/v1/competitions/${competitionId}/registrations/${registrationId}/payment`;
     setUploadBusy(true);
+    uploadProgress.begin([selectedFile]);
 
     try {
       const presign = await sessionFetch(expectedUserId, `${base}/upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: selectedFile.name }),
+        body: JSON.stringify({ fileName: selectedFile.name, sizeBytes: selectedFile.size }),
       });
 
       if (!presign.ok) {
@@ -209,8 +215,8 @@ export function CandidatePaymentPanel({
           type: "error",
           message: await refusalMessage(
             presign,
-            PAYMENT_PROOF_UPLOAD_URL_ERROR_COPY,
-            PAYMENT_PROOF_UPLOAD_URL_FALLBACK,
+            uploadAddressErrorCopyOf(words, competitionFrozen),
+            words.uploadAddressFailed,
           ),
         });
         return;
@@ -218,14 +224,15 @@ export function CandidatePaymentPanel({
 
       const grant = (await presign.json()) as { uploadUrl: string; r2Key: string };
 
-      const put = await fetch(grant.uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": contentType },
-        body: selectedFile,
+      const put = await sendFileToStorage({
+        uploadUrl: grant.uploadUrl,
+        contentType,
+        file: selectedFile,
+        progress: uploadProgress,
       });
 
       if (!put.ok) {
-        addToast({ type: "error", message: "Unggahan ke penyimpanan gagal. Coba lagi." });
+        addToast({ type: "error", message: words.storageUploadFailed });
         return;
       }
 
@@ -248,23 +255,21 @@ export function CandidatePaymentPanel({
           type: "error",
           message: await refusalMessage(
             record,
-            PAYMENT_PROOF_RECORD_ERROR_COPY,
-            PAYMENT_PROOF_RECORD_FALLBACK,
+            recordErrorCopyOf(words, competitionFrozen),
+            words.recordFailed,
           ),
         });
         return;
       }
 
-      addToast({
-        type: "success",
-        message: "Bukti transfer terkirim. Menunggu verifikasi penyelenggara.",
-      });
+      addToast({ type: "success", message: words.proofSent });
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Pengiriman gagal karena gangguan koneksi." });
+      addToast({ type: "error", message: words.connectionFailed });
     } finally {
+      uploadProgress.end();
       setUploadBusy(false);
     }
   };
@@ -297,11 +302,11 @@ export function CandidatePaymentPanel({
     // status it always showed.
     deadline.kind === "remaining" ? (
       <span className="status-badge" data-status={deadline.urgent ? "closing" : "open"}>
-        {formatTimeRemaining(deadline.remainingMs)}
+        {formatTimeRemaining(deadline.remainingMs, language)}
       </span>
     ) : (
       <span className="status-badge" data-status={PAYMENT_STATUS_TONES[displayStatus]}>
-        {PAYMENT_STATUS_LABELS[displayStatus]}
+        {paymentStatusLabelsOf(language)[displayStatus]}
       </span>
     );
 
@@ -309,40 +314,37 @@ export function CandidatePaymentPanel({
   const pendingReviewNote = proofPendingReview && !payment.competitionUnderReview;
 
   const footer = uploadable ? (
-    <div className="step-card-actions">
-      {/* BESIDE the send control. This is the last thing a candidate reads before committing
-          money they cannot get back on their own initiative, so it has to be on screen at the
-          moment they decide. */}
-      <AssentNotice withPaymentTerms />
-      <Button
-        type="button"
-        disabled={!selectedFile}
-        loading={uploadBusy}
-        onClick={() => void uploadProof()}
-        aria-label="Kirim bukti transfer"
-      >
-        Kirim
-      </Button>
+    <div className="stack-xs">
+      <div className="step-card-actions">
+        {/* BESIDE the send control. This is the last thing a candidate reads before committing
+            money they cannot get back on their own initiative, so it has to be on screen at the
+            moment they decide. */}
+        <AssentNotice withPaymentTerms />
+        <Button
+          type="button"
+          disabled={!selectedFile}
+          loading={uploadBusy}
+          onClick={() => void uploadProof()}
+          aria-label={words.sendName}
+        >
+          {words.send}
+        </Button>
+      </div>
+      <UploadProgressBar progress={uploadProgress} />
     </div>
   ) : payment.competitionUnderReview && showsTransferHold ? (
-    <StepCardNote icon="alert-triangle">{PAYMENT_PAUSED_FOR_REVIEW_MESSAGE}</StepCardNote>
+    <StepCardNote icon="alert-triangle">{words.transferOnHold}</StepCardNote>
   ) : pendingReviewNote ? (
-    <StepCardNote icon="clock">
-      Bukti transfer Anda sedang ditinjau penyelenggara. Anda tidak perlu melakukan apa pun.
-    </StepCardNote>
+    <StepCardNote icon="clock">{words.proofUnderReview}</StepCardNote>
   ) : undefined;
 
   return (
     <StepCard
       step={step}
-      title="Pembayaran"
+      title={words.cardTitle}
       headingId={headingId}
       // The instruction is only true while the control it describes is on the page.
-      description={
-        uploadable
-          ? "Transfer langsung ke rekening penyelenggara, lalu unggah bukti transfernya di sini."
-          : undefined
-      }
+      description={uploadable ? words.transferInstruction : undefined}
       status={statusPill}
       footer={footer}
       footerTone={
@@ -352,18 +354,24 @@ export function CandidatePaymentPanel({
       <div className="payment-columns" data-single={!showsInstructions || undefined}>
         <dl className="payment-amount">
           <div>
-            <dt>Jumlah</dt>
+            <dt>{words.amountLabel}</dt>
             <dd className="payment-amount-value">
-              {formatRupiah(payment.priceNow?.amount ?? payment.owedAmount, payment.currency)}
+              {formatRupiah(
+                payment.priceNow?.amount ?? payment.owedAmount,
+                payment.currency,
+                language,
+              )}
             </dd>
           </div>
           {payment.priceNow?.rise ? (
             <div>
-              <dt>Harga berikutnya</dt>
+              <dt>{words.nextPriceLabel}</dt>
               <dd>
-                Naik jadi {formatRupiah(payment.priceNow.rise.amount, payment.currency)} pada{" "}
+                {words.nextPriceBeforeDate(
+                  formatRupiah(payment.priceNow.rise.amount, payment.currency, language),
+                )}{" "}
                 <time dateTime={payment.priceNow.rise.on}>
-                  {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric")}
+                  {formatWib(payment.priceNow.rise.on, "dayMonthShortNumeric", language)}
                 </time>
               </dd>
             </div>
@@ -387,13 +395,13 @@ export function CandidatePaymentPanel({
         <div className="upload-row" data-no-lead-icon>
           <div className="upload-row-text">
             <FormLabel htmlFor={inputId} required>
-              {payment.canResubmitProof ? "Unggah bukti transfer baru" : "Unggah bukti transfer"}
+              {payment.canResubmitProof ? words.uploadNewLabel : words.uploadLabel}
             </FormLabel>
-            <p className="form-help">{PAYMENT_PROOF_FORMAT_HINT} (maks. 10 MB).</p>
+            <p className="form-help">{words.formatsAndSizeLimit(PAYMENT_PROOF_FORMAT_HINT)}</p>
           </div>
           <div className="upload-row-actions">
             <span className="form-help">
-              {selectedFile ? selectedFile.name : "Belum ada berkas yang dipilih"}
+              {selectedFile ? selectedFile.name : words.noFileChosen}
             </span>
             <Button
               type="button"
@@ -402,7 +410,7 @@ export function CandidatePaymentPanel({
               onClick={() => fileInputRef.current?.click()}
               leadingIcon={<Icon name="upload" size="sm" aria-hidden="true" />}
             >
-              Unggah
+              {words.chooseFile}
             </Button>
           </div>
           <input
@@ -428,11 +436,11 @@ export function CandidatePaymentPanel({
  * cancellation nobody withdrew.
  */
 function WithdrawnRegistrationNotice({ step, headingId }: { step: number; headingId: string }) {
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
+
   return (
-    <StepCard step={step} title="Pembayaran" headingId={headingId}>
-      <Feedback tone="info">
-        Anda telah membatalkan pendaftaran ini. Pembayarannya tidak perlu dilanjutkan.
-      </Feedback>
+    <StepCard step={step} title={words.cardTitle} headingId={headingId}>
+      <Feedback tone="info">{words.registrationWithdrawn}</Feedback>
     </StepCard>
   );
 }
@@ -471,6 +479,8 @@ function PaymentInstructions({
   canResubmitProof: boolean;
   id: string;
 }) {
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
+
   // The details are withheld on purpose from a member who did not send the standing proof, so the
   // missing-account warning would tell them something false.
   if (!instructions && instructionsHiddenFromViewer) return null;
@@ -478,12 +488,7 @@ function PaymentInstructions({
   if (!instructions) {
     // A DEFINED STATE, not a blank. A payment whose snapshot is missing predates the snapshot
     // table; the candidate needs to be told to ask rather than left staring at an empty card.
-    return (
-      <Feedback tone="warning">
-        Informasi rekening belum tersedia untuk pembayaran ini. Hubungi penyelenggara sebelum
-        melakukan transfer.
-      </Feedback>
-    );
+    return <Feedback tone="warning">{words.accountDetailsMissing}</Feedback>;
   }
 
   const hasBankDetails =
@@ -498,19 +503,19 @@ function PaymentInstructions({
 
   return (
     <div id={id} className="payment-instructions">
-      <h3 className="payment-instructions-title">Tujuan transfer</h3>
+      <h3 className="payment-instructions-title">{words.destinationTitle}</h3>
 
       {hasBankDetails ? (
         <dl className="payment-instructions-pairs">
           {instructions.bankName ? (
             <div>
-              <dt>Bank</dt>
+              <dt>{words.bankLabel}</dt>
               <dd>{instructions.bankName}</dd>
             </div>
           ) : null}
           {instructions.accountNumber ? (
             <div>
-              <dt>Nomor rekening</dt>
+              <dt>{words.accountNumberLabel}</dt>
               <dd className="payment-account-number">
                 <span className="data-text">{instructions.accountNumber}</span>
                 <CopyAccountNumberButton accountNumber={instructions.accountNumber} />
@@ -519,7 +524,7 @@ function PaymentInstructions({
           ) : null}
           {instructions.accountHolderName ? (
             <div>
-              <dt>Atas nama</dt>
+              <dt>{words.accountHolderLabel}</dt>
               <dd>{instructions.accountHolderName}</dd>
             </div>
           ) : null}
@@ -553,19 +558,20 @@ function PaymentInstructions({
 // clipboard.
 function CopyAccountNumberButton({ accountNumber }: { accountNumber: string }) {
   const { addToast } = useToast();
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(accountNumber);
-      addToast({ type: "success", message: "Nomor rekening disalin." });
+      addToast({ type: "success", message: words.accountNumberCopied });
     } catch {
-      addToast({ type: "error", message: "Nomor rekening gagal disalin. Salin dengan tangan." });
+      addToast({ type: "error", message: words.accountNumberNotCopied });
     }
   };
   return (
     <IconButton
       icon="copy"
       variant="outline"
-      label="Salin nomor rekening"
+      label={words.copyAccountNumber}
       onClick={() => void copy()}
     />
   );
@@ -590,6 +596,7 @@ function QrisCode({
   canResubmitProof: boolean;
   hasBankDetails: boolean;
 }) {
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
   const [imageFailed, setImageFailed] = useState(false);
 
   // The error event of an image that failed before hydration has already fired and is not replayed,
@@ -609,26 +616,22 @@ function QrisCode({
         <img
           ref={failIfAlreadyBroken}
           src={url}
-          alt="Kode QRIS penyelenggara"
+          alt={words.qrisImageName}
           loading="eager"
           onError={() => setImageFailed(true)}
         />
       </div>
-      <p className="muted-copy">
-        {canResubmitProof
-          ? "Jika Anda sudah membayar, jangan membayar lagi. Cukup unggah bukti yang baru."
-          : "Pindai kode QRIS di atas, lalu unggah bukti transaksinya di sini."}
-      </p>
+      <p className="muted-copy">{canResubmitProof ? words.qrisDoNotPayAgain : words.qrisScan}</p>
     </>
   );
 }
 
 function QrisUnavailableLine({ hasBankDetails }: { hasBankDetails: boolean }) {
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
+
   return (
     <p className="muted-copy">
-      {hasBankDetails
-        ? "Kode QRIS tidak dapat ditampilkan. Silakan transfer ke rekening di atas atau hubungi penyelenggara."
-        : "Kode QRIS tidak dapat ditampilkan. Silakan hubungi penyelenggara."}
+      {hasBankDetails ? words.qrisUnavailableUseAccount : words.qrisUnavailableContactOrganizer}
     </p>
   );
 }
@@ -647,22 +650,24 @@ function QrisUnavailableLine({ hasBankDetails }: { hasBankDetails: boolean }) {
  * promised to someone mid-transfer.
  */
 function PaymentDeadline({ deadline }: { deadline: PaymentDeadlineState }) {
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
+
   if (deadline.kind === "none") return null;
 
   // The note says what the date means now. A suspended deadline is struck through so a payer whose
   // proof is with the organiser does not read it as a date they are late for.
   const note =
     deadline.kind === "settled"
-      ? "Tidak berlaku lagi, pembayaran ini sudah selesai."
+      ? words.deadlineNotes.settled
       : deadline.kind === "suspended"
-        ? "Tidak berlaku selama bukti transfer Anda ditinjau. Pendaftaran Anda tidak akan dibatalkan karena batas waktu ini."
+        ? words.deadlineNotes.suspended
         : deadline.kind === "passed"
-          ? "Batas waktu sudah lewat."
+          ? words.deadlineNotes.passed
           : null;
 
   return (
     <div>
-      <dt>Batas waktu</dt>
+      <dt>{words.deadlineLabel}</dt>
       <dd className="payment-deadline" data-kind={deadline.kind}>
         <span className="payment-deadline-date data-text">
           <LocalDate value={deadline.dueAt} format="shortDateTime" />
@@ -680,40 +685,36 @@ function PaymentDeadline({ deadline }: { deadline: PaymentDeadlineState }) {
  * That is precisely the case a toast cannot serve.
  */
 function PaymentStateNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
   const sentByAnother = payment.proofSender !== null && !payment.proofSender.isViewer;
   if (sentByAnother) {
     return (
       <>
-        <Feedback tone="info">{teamProofSentByNotice(payment.proofSender!.name)}</Feedback>
+        <Feedback tone="info">{words.teamProofSentBy(payment.proofSender!.name)}</Feedback>
         <PaymentOutcomeNotice payment={payment} />
       </>
     );
   }
 
   if (payment.isTeamPayment && payment.canSubmitProof) {
-    return <Feedback tone="info">{TEAM_ONE_TRANSFER_NOTICE}</Feedback>;
+    return <Feedback tone="info">{words.teamOneTransfer}</Feedback>;
   }
 
   return <PaymentOutcomeNotice payment={payment} />;
 }
 
 function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
-  // "secara otomatis" is load-bearing: nobody decided this. The organiser did not reject the
-  // candidate and the candidate did not withdraw, and a cancellation with no visible author reads
-  // as one of those two. A payer who did withdraw never reaches this branch, because the panel
-  // shows only the withdrawal notice. Whether the person may register again is the registration card's answer,
-  // not this message's: the panel cannot tell an individual payment from a team captain's.
+  const words = useWords(CANDIDATE_PAYMENT_WORDS);
+
+  // A payer who withdrew never reaches this branch, because the panel shows only the withdrawal
+  // notice. Whether the person may register again is the registration card's answer, not this
+  // message's: the panel cannot tell an individual payment from a team captain's.
   if (payment.status === "expired") {
-    return (
-      <Feedback tone="error">
-        Batas waktu pembayaran telah lewat, sehingga pendaftaran ini dibatalkan secara otomatis.
-        Jika Anda sudah melakukan transfer, hubungi penyelenggara.
-      </Feedback>
-    );
+    return <Feedback tone="error">{words.expired}</Feedback>;
   }
 
   if (payment.status === "succeeded") {
-    return <Feedback tone="success">Pembayaran Anda sudah diverifikasi penyelenggara.</Feedback>;
+    return <Feedback tone="success">{words.verified}</Feedback>;
   }
 
   if (!payment.proof) return null;
@@ -721,11 +722,7 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
   if (payment.proof.status === "pending_review") {
     // Outside a staff review the card's bar carries this sentence.
     if (!payment.competitionUnderReview) return null;
-    return (
-      <Feedback tone="info">
-        Bukti transfer Anda sedang ditinjau penyelenggara. Anda tidak perlu melakukan apa pun.
-      </Feedback>
-    );
+    return <Feedback tone="info">{words.proofUnderReview}</Feedback>;
   }
 
   if (payment.proof.status === "rejected") {
@@ -744,15 +741,11 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
     return (
       <Feedback
         tone={payment.proof.resubmissionAllowed ? "warning" : "error"}
-        lead={
-          payment.proof.resubmissionAllowed
-            ? "Bukti transfer ditolak."
-            : "Bukti transfer ditolak dan tidak dapat dikirim ulang."
-        }
+        lead={payment.proof.resubmissionAllowed ? words.rejected : words.rejectedForGood}
       >
         {payment.proof.resubmissionAllowed
-          ? `Alasan: ${asSentence(payment.proof.rejectionReason ?? "—")} Unggah bukti yang baru sebelum batas waktu.`
-          : `Alasan: ${asSentence(payment.proof.rejectionReason ?? "—")} Hubungi penyelenggara sebelum batas waktu di atas. Jika terlewat, pendaftaran ini dibatalkan secara otomatis.`}
+          ? words.rejectionReasonThenUpload(asSentence(payment.proof.rejectionReason ?? "—"))
+          : words.rejectionReasonThenContact(asSentence(payment.proof.rejectionReason ?? "—"))}
       </Feedback>
     );
   }

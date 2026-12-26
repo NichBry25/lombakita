@@ -2,7 +2,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import AddCompetitionPage, { metadata } from "./page";
+import { readRequestLanguage } from "@/server/language/request-language";
+import AddCompetitionPage, { generateMetadata } from "./page";
 
 const mocks = vi.hoisted(() => ({ getCurrentSession: vi.fn() }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.getCurrentSession }));
@@ -29,7 +30,7 @@ describe("the add competition page", () => {
   it("is titled and headed as the choice", async () => {
     const html = await renderPage();
 
-    expect(metadata.title).toBe("Tambah lomba · Lombakita");
+    expect((await generateMetadata()).title).toBe("Tambah lomba · Lombakita");
     expect(html).toContain("<h1");
     expect(html).toContain("Mau menambahkan lomba?");
   });
@@ -88,4 +89,38 @@ describe("the add competition page", () => {
       expect(html).not.toContain("Lihat repost saya");
     },
   );
+});
+
+describe("the add page in English", () => {
+  it("reads its title, both panels and the own reposts link in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = (await renderPage()).replace(/&#x27;/g, "'");
+
+    expect(html).toContain("<h1>Want to add a competition?</h1>");
+    expect(html).toMatch(/<h2[^>]*>Repost<\/h2>/);
+    expect(html).toContain(
+      "You share competition info from elsewhere. Registration stays on the organizer's site.",
+    );
+    expect(html).toMatch(/<h2[^>]*>Create and manage<\/h2>/);
+    expect(html).toContain("Registration, teams and payment run on Lombakita.");
+    const ownReposts = anchorsOf(html).find((anchor) => anchor.includes("See my reposts"));
+    expect(ownReposts).toContain('href="/repost"');
+  });
+
+  it("titles its tab in English", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const metadata = await generateMetadata();
+
+    expect(metadata).toStrictEqual({ title: "Add a competition · Lombakita" });
+  });
+
+  it("leads back to the competition list at its English address", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage();
+
+    expect(anchorsOf(html)[0]).toContain('href="/en/competitions"');
+  });
 });

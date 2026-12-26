@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { joinClassNames } from "./class-names";
 import { ButtonLink, IconButtonLink } from "./button";
 import { Icon, type IconName } from "./icon";
@@ -14,8 +17,10 @@ type PageHeaderProps = {
   title: string;
   description?: string;
   backHref?: string;
-  // The destination page's own title. Without it the arrow is named "Kembali".
+  // The destination page's own title. Without it the arrow's name holds no destination.
   backName?: string;
+  // The language of the back arrow's name. A server page hands the language of its request.
+  language?: AppLanguage;
   // A status pill or a Label. It follows the title's last word and wraps with it.
   titleMark?: ReactNode;
   // A square before the title, such as the organiser's logo.
@@ -24,8 +29,12 @@ type PageHeaderProps = {
   className?: string;
 };
 
-export function getBackLabel(backName: string | undefined): string {
-  return backName ? `Kembali ke ${backName}` : "Kembali";
+export function getBackLabel(
+  backName: string | undefined,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string {
+  const words = wordsIn(UI_WORDS, language).backArrow;
+  return backName ? words.nameWithPage(backName) : words.plainName;
 }
 
 function TitleWithMark({ title, mark }: { title: string; mark: ReactNode }) {
@@ -53,6 +62,7 @@ export function PageHeader({
   description,
   backHref,
   backName,
+  language = DEFAULT_APP_LANGUAGE,
   titleMark,
   titleLead,
   action,
@@ -66,7 +76,7 @@ export function PageHeader({
           icon="arrow-left"
           variant="plain"
           size="back"
-          label={getBackLabel(backName)}
+          label={getBackLabel(backName, language)}
         />
       ) : null}
       <div className="page-heading-title-row">

@@ -29,6 +29,34 @@ export const REQUIRED_DOCUMENTS_BY_TYPE: Record<InstitutionType, readonly string
 export const getRequiredDocumentsForType = (type: InstitutionType): readonly string[] =>
   REQUIRED_DOCUMENTS_BY_TYPE[type];
 
+const CONTENT_TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
+  ["pdf", "application/pdf"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["png", "image/png"],
+  ["webp", "image/webp"],
+]);
+
+const ALLOWED_VERIFICATION_CONTENT_TYPES: ReadonlySet<string> = new Set(
+  CONTENT_TYPE_BY_EXTENSION.values(),
+);
+
+export const VERIFICATION_FILE_ACCEPT_ATTRIBUTE = Array.from(CONTENT_TYPE_BY_EXTENSION.keys())
+  .map((extension) => `.${extension}`)
+  .join(",");
+
+export const isAllowedVerificationContentType = (contentType: string): boolean =>
+  ALLOWED_VERIFICATION_CONTENT_TYPES.has(contentType);
+
+// A browser or a file provider can report no type, or a generic one, for a file that is allowed, so
+// the name answers for every type that is not.
+export const verificationContentTypeOf = (file: { name: string; type: string }): string => {
+  if (isAllowedVerificationContentType(file.type)) return file.type;
+  const dot = file.name.lastIndexOf(".");
+  const extension = dot < 0 ? "" : file.name.slice(dot + 1).toLowerCase();
+  return CONTENT_TYPE_BY_EXTENSION.get(extension) ?? file.type;
+};
+
 // Returns the set of document types missing from the submitted list.
 // An empty set means all required documents are present.
 export const getMissingDocuments = (
@@ -111,6 +139,22 @@ export const PERSONAL_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   "email.com",
   "windowslive.com",
   "telkom.net",
+  "zohomail.eu",
+  "zohomail.in",
+  "zoho.in",
+  "ya.ru",
+  "yandex.ua",
+  "yandex.com.tr",
+  "internet.ru",
+  "tutamail.com",
+  "keemail.me",
+  "fastmail.us",
+  "duck.com",
+  "mozmail.com",
+  "posteo.de",
+  "mailbox.org",
+  "hanmail.net",
+  "sina.com",
 ]);
 
 const PERSONAL_PROVIDER_BRAND_LABELS: ReadonlySet<string> = new Set([

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type CSSProperties } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Icon, IconButton, IconButtonLink, useSideScrollEdges } from "@/components/ui";
 import {
   buildTileLayout,
@@ -8,6 +9,7 @@ import {
   motifPoolFor,
   renderMotif,
 } from "@/components/home/memphis-hero-art";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { usePosterTint } from "./poster-tint";
 
 export type HeroPoster = { id: string; url: string; number: number; viewPath: string | null };
@@ -76,12 +78,13 @@ function PosterMotifArt({ title }: { title: string }) {
 }
 
 function EmptyPosterCard({ title }: { title: string }) {
+  const words = useWords(COMPETITION_PAGE_WORDS);
   return (
     <div className="detail-poster-card" data-empty="true">
       <PosterMotifArt title={title} />
       <p className="detail-poster-empty-note">
         <Icon name="image" size="sm" aria-hidden="true" />
-        Penyelenggara belum mengunggah poster.
+        {words.poster.missing}
       </p>
     </div>
   );
@@ -95,6 +98,7 @@ const viewablePosterOf = (poster: HeroPoster | undefined): ViewablePoster | null
 // The link opens a poster whole in the browser's own viewer in a new tab. It is not prefetched,
 // because a prefetch would sign a storage address on every page view.
 function OpenPosterLink({ poster }: { poster: ViewablePoster }) {
+  const words = useWords(COMPETITION_PAGE_WORDS);
   return (
     <IconButtonLink
       href={poster.viewPath}
@@ -104,8 +108,8 @@ function OpenPosterLink({ poster }: { poster: ViewablePoster }) {
       icon="expand"
       variant="fill"
       className="detail-poster-expand"
-      label="Lihat poster di tab baru"
-      tooltip="Lihat poster"
+      label={words.poster.openLabel}
+      tooltip={words.poster.openTooltip}
     />
   );
 }
@@ -121,10 +125,11 @@ function SinglePosterCard({
   alt: string | undefined;
   openable: ViewablePoster | null;
 }) {
+  const words = useWords(COMPETITION_PAGE_WORDS);
   return (
     <figure className="detail-poster-card">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={poster.url} alt={alt ?? `Poster ${title} ${poster.number}`} />
+      <img src={poster.url} alt={alt ?? words.poster.name(title, poster.number)} />
       {openable ? <OpenPosterLink poster={openable} /> : null}
     </figure>
   );
@@ -140,6 +145,7 @@ function PosterSliderCard({
   posters: HeroPoster[];
   opensPosters: boolean;
 }) {
+  const words = useWords(COMPETITION_PAGE_WORDS);
   const trackRef = useRef<HTMLDivElement>(null);
   const { atStart, atEnd } = useSideScrollEdges(trackRef);
   const [indexInView, setIndexInView] = useState(0);
@@ -164,14 +170,14 @@ function PosterSliderCard({
         {posters.map((poster) => (
           <div className="detail-poster-slide" key={poster.id}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={poster.url} alt={`Poster ${title} ${poster.number}`} />
+            <img src={poster.url} alt={words.poster.name(title, poster.number)} />
           </div>
         ))}
       </div>
       <IconButton
         icon="arrow-left"
         variant="fill"
-        label="Poster sebelumnya"
+        label={words.poster.previous}
         className="detail-poster-nav"
         data-direction="prev"
         onClick={() => scrollByOnePoster(-1)}
@@ -180,7 +186,7 @@ function PosterSliderCard({
       <IconButton
         icon="arrow-right"
         variant="fill"
-        label="Poster berikutnya"
+        label={words.poster.next}
         className="detail-poster-nav"
         data-direction="next"
         onClick={() => scrollByOnePoster(1)}

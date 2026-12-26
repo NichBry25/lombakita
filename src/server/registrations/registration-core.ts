@@ -15,6 +15,7 @@ export type RegistrationErrorCode =
   | "competition_wrong_mode"
   | "registration_deadline_passed"
   | "registration_already_exists"
+  | "registration_fee_changed"
   | "registration_host_of_competition"
   | "registration_removed_by_host"
   | "institution_suspended"
@@ -42,6 +43,7 @@ const STATUS_BY_CODE: Record<RegistrationErrorCode, number> = {
   competition_wrong_mode: 409,
   registration_deadline_passed: 409,
   registration_already_exists: 409,
+  registration_fee_changed: 409,
   registration_host_of_competition: 403,
   registration_removed_by_host: 403,
   institution_suspended: 403,
@@ -108,6 +110,17 @@ export type RegistrationRecord = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+};
+
+export type RegistrationRequestBody = { categoryId?: unknown; expectedFeeAmount?: unknown };
+
+/** What a registration request states. A request without a JSON object states nothing. */
+export const readRegistrationRequestBody = async (
+  request: Request,
+): Promise<RegistrationRequestBody> => {
+  const body: unknown = await request.json().catch(() => null);
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
+  return body as RegistrationRequestBody;
 };
 
 // Cancel-payload parser. Performs STRUCTURAL validation only (object shape, string type, no

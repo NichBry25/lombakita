@@ -8,17 +8,20 @@ import {
   users,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
-import { COMPETITIONS_CHANGING_RETRY_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  COMPETITIONS_CHANGING_RETRY_MESSAGE,
+  MEMBER_LAST_ACTING_OWNER_MESSAGE,
+  MEMBER_OWNER_PROTECTED_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { MemberError, type MemberRecord } from "@/server/institution-members/member-core";
-import { isActingOwner } from "@/server/institution-members/active-owner";
+import { hasOtherActingOwner, isActingOwner } from "@/server/institution-members/active-owner";
 import {
   holdsLivePlaceInInstitution,
   lockInstitutionCompetitionsForPlaceCheck,
 } from "@/server/institution-members/live-place";
-import { countActiveOwners } from "@/server/institution-members/owner-count";
 import { lockInstitutionOwnership } from "@/server/institution-members/owner-membership-lock";
 
 assertServerOnly("server/institution-members/member-service");
@@ -259,8 +262,8 @@ const assertRoleGrantNotByRemovedHost = async (
   );
 };
 
-// Only an owner gives, changes or removes the owner role. Read under lockInstitutionOwnership, so an
-// owner demoted while this call waited for the lock is refused.
+// Only an owner gives the owner role. Read under lockInstitutionOwnership, so an owner who stepped
+// down while this call waited for the lock is refused.
 // Throws MemberError 403 member_owner_action_forbidden.
 const assertActorIsActingOwner = async (
   tx: TransactionClient,
@@ -276,6 +279,9 @@ const assertActorIsActingOwner = async (
   );
 };
 
+const ownerProtectedError = (): MemberError =>
+  new MemberError("member_owner_protected", 403, MEMBER_OWNER_PROTECTED_MESSAGE);
+
 export const changeMemberRole = async (
   actorUserId: string,
   institutionSlug: string,
@@ -283,8 +289,16 @@ export const changeMemberRole = async (
   newRole: InstitutionMembershipRole,
   db: Database = getDb(),
 ): Promise<void> => {
-  const { institutionId } = await requireAdminInstitutionBySlug(actorUserId, institutionSlug, db);
-  await assertRoleGrantNotByRemovedHost(actorUserId, newRole, db);
+  const { institutionId, actorMembershipId } = await requireAdminInstitutionBySlug(
+    actorUserId,
+    institutionSlug,
+    db,
+  );
+  // Stepping down gives nobody power, so a host whose trust staff removed may do it.
+  const asksForOwnStaffRole = membershipId === actorMembershipId && newRole === "institution_staff";
+  if (!asksForOwnStaffRole) {
+    await assertRoleGrantNotByRemovedHost(actorUserId, newRole, db);
+  }
 
   await db.transaction(async (tx) => {
     // Taken before the target read so the whole transaction, including the owner count below, sees
@@ -316,12 +330,27 @@ export const changeMemberRole = async (
       throw new MemberError("member_not_found", 404, "Member not found");
     }
 
-    if (target.userId === actorUserId) {
+    const isOwnMembership = target.userId === actorUserId;
+    const isSteppingDown =
+      isOwnMembership && target.role === "institution_owner" && newRole === "institution_staff";
+
+    if (isOwnMembership && !isSteppingDown) {
       throw new MemberError("member_self_action", 403, "Cannot change your own membership role");
     }
 
-    if (target.role === "institution_owner" || newRole === "institution_owner") {
+    if (!isOwnMembership && target.role === "institution_owner") {
+      throw ownerProtectedError();
+    }
+
+    if (newRole === "institution_owner") {
       await assertActorIsActingOwner(tx, actorUserId, institutionId);
+    }
+
+    if (isSteppingDown) {
+      const anotherOwnerRemains = await hasOtherActingOwner(tx, actorUserId, institutionId);
+      if (!anotherOwnerRemains) {
+        throw new MemberError("member_last_acting_owner", 409, MEMBER_LAST_ACTING_OWNER_MESSAGE);
+      }
     }
 
     if (target.role === newRole) {
@@ -330,7 +359,8 @@ export const changeMemberRole = async (
 
     // Promoting to institution_owner or institution_staff requires the target
     // account to have recruiter_verified_at non-null (DEC-0042).
-    if (RECRUITER_REQUIRED_ROLES.includes(newRole) && !target.recruiterVerifiedAt) {
+    const givesAdminRole = !isSteppingDown && RECRUITER_REQUIRED_ROLES.includes(newRole);
+    if (givesAdminRole && !target.recruiterVerifiedAt) {
       throw new MemberError(
         "role_escalation_forbidden",
         403,
@@ -342,21 +372,6 @@ export const changeMemberRole = async (
     // between owner and staff, and demotions, wait behind no competition lock.
     if (target.role === "institution_member" && MEMBER_ROLES.includes(newRole)) {
       await lockCompetitionsAndRefuseTargetHoldingLivePlace(tx, institutionId, target.userId);
-    }
-
-    // Last-owner guard: only relevant when demoting an institution_owner. An owner who may act makes
-    // this refusal unreachable through this function, because the target is then a second owner, and
-    // it stays as a second line.
-    if (target.role === "institution_owner" && newRole !== "institution_owner") {
-      const owners = await countActiveOwners(tx, institutionId);
-
-      if (owners <= 1) {
-        throw new MemberError(
-          "last_owner_demotion_forbidden",
-          422,
-          "An institution must have at least one owner",
-        );
-      }
     }
 
     await tx
@@ -383,9 +398,8 @@ export const removeMember = async (
   const { institutionId } = await requireAdminInstitutionBySlug(actorUserId, institutionSlug, db);
 
   await db.transaction(async (tx) => {
-    // Same lock as changeMemberRole's, and for the same reason: the actor's owner check and the owner
-    // count below decide whether the removal is allowed, and neither may run against memberships a
-    // concurrent demotion or de-identification is in the middle of changing.
+    // Same lock as changeMemberRole's: the target's role decides whether the removal is allowed, so it
+    // is not read while a promotion or a de-identification is changing it.
     await lockInstitutionOwnership(tx, [institutionId]);
 
     const [target] = await tx
@@ -418,15 +432,7 @@ export const removeMember = async (
     }
 
     if (target.role === "institution_owner") {
-      await assertActorIsActingOwner(tx, actorUserId, institutionId);
-
-      // An owner who may act makes this refusal unreachable through this function, because the
-      // target is then a second owner, and it stays as a second line.
-      const owners = await countActiveOwners(tx, institutionId);
-
-      if (owners <= 1) {
-        throw new MemberError("member_last_admin", 409, "Cannot remove the last institution admin");
-      }
+      throw ownerProtectedError();
     }
 
     await tx

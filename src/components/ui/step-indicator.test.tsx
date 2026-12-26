@@ -59,3 +59,22 @@ describe("StepIndicator", () => {
     expect(onBackToPreviousStep).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the step indicator in English", () => {
+  it("builds the line and names the back arrow", () => {
+    const { container } = render(
+      <StepIndicator
+        currentStep={2}
+        totalSteps={5}
+        stepName="Schedule"
+        onBackToPreviousStep={vi.fn()}
+        language="en"
+      />,
+    );
+
+    expect(container.querySelector(".step-indicator-text")?.textContent).toBe(
+      "Step 2 of 5: Schedule",
+    );
+    expect(screen.getByRole("button", { name: "Back to the previous step" })).toBeTruthy();
+  });
+});

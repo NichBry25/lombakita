@@ -3,6 +3,11 @@ import { TablePaging } from "@/components/dashboard/table-parts";
 import { EmptyState, IconButtonLink } from "@/components/ui";
 import { CompetitionCard } from "@/components/competitions/competition-card";
 import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
@@ -10,30 +15,35 @@ import {
   listPublicCompetitions,
   PUBLIC_LISTING_PAGE_SIZE,
 } from "@/server/competitions/competition-public-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { CompetitionFilterBar } from "./competition-filter-bar";
 import { CompetitionSearchForm } from "./competition-search-form";
 import { RememberListingAddress } from "./remember-listing-address";
 import {
   clearedListingHref,
+  COMPETITIONS_LISTING,
   competitionsHref,
   listingFiltersOf,
   readCompetitionSearchParams,
+  type ListingAddress,
   type RawCompetitionSearchParams,
 } from "./search-params";
 
-const TITLE = "Lomba · Lombakita";
-const DESCRIPTION =
-  "Jelajahi lomba yang sedang dibuka di Indonesia. Saring berdasarkan topik, status, dan ukuran tim.";
-
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  robots: INDEXABLE_ROBOTS,
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(PAGE_TITLE_WORDS, language).competitionList;
   // Canonical without the query string: every filter and page of the listing is the same listing,
   // and each filtered URL would otherwise compete with it as a separate near-duplicate page.
-  alternates: { canonical: "/competitions" },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: "/competitions", type: "website" },
-};
+  const alternates = searchAlternatesOf(COMPETITIONS_LISTING.path, language);
+
+  return {
+    title,
+    description,
+    robots: INDEXABLE_ROBOTS,
+    alternates,
+    openGraph: { title, description, url: alternates.canonical, type: "website" },
+  };
+}
 
 /**
  * The public competition listing, rendered on the server.
@@ -68,8 +78,14 @@ export default async function PublicCompetitionsPage({
 
   const { data: competitions, meta } = result;
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(COMPETITION_LIST_WORDS, language);
+  const listing: ListingAddress = {
+    path: addressInLanguage(language, COMPETITIONS_LISTING.path),
+  };
+
   const pagingAddress: PagingAddress = {
-    path: "/competitions",
+    path: listing.path,
     kept: keptAddressValues(rawParams, [PAGE_KEY, ROWS_KEY]),
     defaultPageSize: PUBLIC_LISTING_PAGE_SIZE,
   };
@@ -79,13 +95,13 @@ export default async function PublicCompetitionsPage({
     <main>
       <section className="brand-band listing-hero">
         <div className="content-shell stack-md">
-          <h1 className="display-title">Lomba</h1>
+          <h1 className="display-title">{words.heading}</h1>
           <div className="listing-hero-inner">
-            <CompetitionSearchForm params={params} />
+            <CompetitionSearchForm params={params} listing={listing} />
             <IconButtonLink
-              href="/tambah-lomba"
+              href={addressInLanguage(language, "/tambah-lomba")}
               icon="plus"
-              label="Tambah lomba"
+              label={words.addCompetitionButton}
               variant="fill"
               size="lg"
             />
@@ -95,12 +111,14 @@ export default async function PublicCompetitionsPage({
 
       <div className="page-shell discovery-page">
         <section className="stack-lg" aria-labelledby="competition-results-title">
+          {/* No language prefix: the back arrow of a competition adds it when it is drawn. */}
           <RememberListingAddress href={competitionsHref(params, {})} />
           <CompetitionFilterBar
             params={params}
+            listing={listing}
             resultCount={
               <h2 id="competition-results-title" className="filter-result-title">
-                <span role="status">{meta.total} lomba ditemukan</span>
+                <span role="status">{words.resultCount(meta.total)}</span>
               </h2>
             }
           />
@@ -108,9 +126,12 @@ export default async function PublicCompetitionsPage({
           {competitions.length === 0 ? (
             <EmptyState
               kind="no-match"
-              title="Belum ada hasil yang cocok"
-              description="Coba kata kunci yang lebih luas atau kembalikan kategori ke semua lomba."
-              action={{ label: "Bersihkan filter", href: clearedListingHref(params) }}
+              title={words.noMatchTitle}
+              description={words.noMatchDescription}
+              action={{
+                label: words.clearFiltersAction,
+                href: clearedListingHref(params, listing),
+              }}
             />
           ) : (
             <div className="competition-grid competition-grid--four">
@@ -121,7 +142,7 @@ export default async function PublicCompetitionsPage({
           )}
 
           <TablePaging
-            label="Halaman hasil lomba"
+            label={words.pagingName}
             className="card-list-paging"
             firstIndex={(meta.page - 1) * meta.limit}
             shownCount={competitions.length}

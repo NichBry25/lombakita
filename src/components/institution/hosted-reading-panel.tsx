@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Button, ChoiceCard, FormError, InfoHint } from "@/components/ui";
+import { Button, ChoiceCard, FormError, InfoHint, UploadProgressBar } from "@/components/ui";
 import {
   useModal,
   useModalMainActionDisabled,
@@ -74,6 +74,7 @@ import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { HostedCategoryInput } from "@/server/competitions/hosted-cabang-fields";
@@ -264,7 +265,7 @@ const cabangRowsOf = (cabang: HostedCategoryInput, position: number): ProposedRo
   const fee = feeOf(values);
   if (fee !== null) rows.push(cabangRowOf(position, "fee", labels.feeState, [fee]));
   if (cabang.topics.length > 0) {
-    const topicNames = cabang.topics.map(getCompetitionTopicLabel).join(", ");
+    const topicNames = cabang.topics.map((topic) => getCompetitionTopicLabel(topic)).join(", ");
     rows.push(cabangRowOf(position, "topics", labels.topics, [topicNames]));
   }
   if (cabang.description !== null && cabang.description !== "") {
@@ -501,6 +502,7 @@ export function HostedReadingPanel({
   const [fieldErrors, setFieldErrors] = useState<RepostFieldErrors>({});
   const [refusal, setRefusal] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
+  const documentProgress = useUploadProgress();
   const readingNumber = useRef(0);
 
   const route: ReadingRoute = {
@@ -629,10 +631,12 @@ export function HostedReadingPanel({
     setRefusal(null);
     setFieldErrors({});
     setIsReading(true);
+    if (documentFile !== null) documentProgress.begin([documentFile]);
     try {
       let documentKey: string | undefined;
       if (documentFile !== null) {
-        const upload = await uploadReadingDocument(route, documentFile);
+        const upload = await uploadReadingDocument(route, documentFile, documentProgress);
+        documentProgress.end();
         if ("refusal" in upload) {
           setRefusal(upload.refusal);
           return;
@@ -654,6 +658,7 @@ export function HostedReadingPanel({
     } catch {
       setRefusal(NETWORK_ERROR_MESSAGE);
     } finally {
+      documentProgress.end();
       setIsReading(false);
     }
   };
@@ -699,6 +704,7 @@ export function HostedReadingPanel({
           {READ_BUTTON_LABEL}
         </Button>
       </ReadingStartRow>
+      <UploadProgressBar progress={documentProgress} />
     </section>
   );
 }

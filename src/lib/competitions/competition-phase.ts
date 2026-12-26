@@ -1,3 +1,6 @@
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LABEL_WORDS } from "@/lib/language/words/competition-label-words";
 import type { StatusBadgeTone } from "@/lib/ui/status-badge-tone";
 // How far along a competition is, derived from its dates and whether its results have been
 // published. Nothing here is stored: a phase computed from the clock cannot drift from the clock,
@@ -136,32 +139,6 @@ export const deriveCompetitionPhase = (
   return "registration_open";
 };
 
-const PHASE_LABELS: Record<CompetitionPhase, string> = {
-  cancelled: "Dibatalkan",
-  upcoming: "Akan dibuka",
-  registration_open: "Pendaftaran dibuka",
-  registration_closing: "Segera ditutup",
-  registration_closed: "Pendaftaran ditutup",
-  in_progress: "Sedang berlangsung",
-  awaiting_results: "Menunggu hasil",
-  results_overdue: "Hasil belum diumumkan",
-  results_announced: "Hasil diumumkan",
-};
-
-// Shorter words for the competition card's footer pill, which also holds a date and must stay on
-// one line in a narrow card. Every other surface keeps PHASE_LABELS.
-const PHASE_CARD_LABELS: Record<CompetitionPhase, string> = {
-  cancelled: "Dibatalkan",
-  upcoming: "Akan dibuka",
-  registration_open: "Dibuka",
-  registration_closing: "Segera ditutup",
-  registration_closed: "Ditutup",
-  in_progress: "Berlangsung",
-  awaiting_results: "Menunggu hasil",
-  results_overdue: "Hasil tertunda",
-  results_announced: "Hasil diumumkan",
-};
-
 // Maps onto the `data-status` values the shared .status-badge styles already implement, so every
 // phase renders as a tinted pill with its own dot and never depends on colour alone.
 // Typed to the badge vocabulary rather than `string`. `string` is what let a tone that styles
@@ -179,10 +156,15 @@ const PHASE_BADGE_STATUS: Record<CompetitionPhase, StatusBadgeTone> = {
   results_announced: "announced",
 };
 
-export const getCompetitionPhaseLabel = (phase: CompetitionPhase): string => PHASE_LABELS[phase];
+export const getCompetitionPhaseLabel = (
+  phase: CompetitionPhase,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string => wordsIn(COMPETITION_LABEL_WORDS, language).phase[phase];
 
-export const getCompetitionPhaseCardLabel = (phase: CompetitionPhase): string =>
-  PHASE_CARD_LABELS[phase];
+export const getCompetitionPhaseCardLabel = (
+  phase: CompetitionPhase,
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
+): string => wordsIn(COMPETITION_LABEL_WORDS, language).phaseCard[phase];
 
 export const getCompetitionPhaseBadgeStatus = (phase: CompetitionPhase): StatusBadgeTone =>
   PHASE_BADGE_STATUS[phase];

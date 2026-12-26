@@ -3,11 +3,12 @@ import { isSelfServiceRole, sessionHasRole } from "@/lib/access/roles";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { RepostCategoryView } from "@/server/reposts/repost-public-read";
-import {
-  COMPETITION_UNDER_REVIEW_BODY,
-  COMPETITION_UNDER_REVIEW_TITLE,
-  REGISTRATION_PAUSED_NOTE,
-} from "@/lib/competitions/competition-freeze-copy";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_ACTION_WORDS } from "@/lib/language/words/competition-action-words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { removedByHostNotice } from "@/server/participants/participant-removal-core";
 import { CabangChoiceList } from "./cabang-choice";
 import {
@@ -19,8 +20,6 @@ import {
 } from "./registration-cards";
 import { Feedback, PageHeader, TileHeader } from "@/components/ui";
 import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
-
-const CABANG_CHOICE_TITLE = "Pilih cabang lomba";
 
 type CabangSelection =
   | { kind: "no_cabang" }
@@ -58,24 +57,26 @@ export default async function CompetitionRegistrationPage(props: {
       ({ institutionSlug, slug }) => `/competitions/${institutionSlug}/${slug}/registration`,
     ),
   });
+  const language = await readRequestLanguage();
+  const words = wordsIn(REGISTRATION_PAGE_WORDS, language);
   const { institutionSlug, slug } = await props.params;
   const detailPath = `/competitions/${institutionSlug}/${slug}`;
   const registrationPath = `${detailPath}/registration`;
+  const detailAddress = addressInLanguage(language, detailPath);
 
   // A staff account can never register, so the address has nothing to show it.
-  if (!isSelfServiceRole(session.user.role)) redirect(detailPath);
+  if (!isSelfServiceRole(session.user.role)) redirect(detailAddress);
 
   if (!sessionHasRole(session.user.role, session.user.verifiedRoles, "candidate")) {
     return (
       <main className="page-shell app-page registration-page">
         <PageHeader
-          title="Hanya kandidat yang dapat mendaftar"
-          description="Akun kandidat yang terverifikasi diperlukan untuk memulai pendaftaran lomba."
-          backHref={detailPath}
+          title={words.onlyCandidatesTitle}
+          description={words.candidateAccountNeeded}
+          backHref={detailAddress}
+          language={language}
         />
-        <Feedback tone="warning">
-          Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk mendaftar ke lomba ini.
-        </Feedback>
+        <Feedback tone="warning">{words.notCandidateAccount}</Feedback>
       </main>
     );
   }
@@ -91,28 +92,31 @@ export default async function CompetitionRegistrationPage(props: {
   const now = new Date();
 
   if (selection.kind === "choice_needed") {
+    const pageWords = wordsIn(COMPETITION_PAGE_WORDS, language);
     return (
       <main className="page-shell app-page card-stack-page registration-page">
         <TileHeader
           tile={<CompetitionTopicTile topic={competition.topics[0] ?? null} />}
-          title={CABANG_CHOICE_TITLE}
+          title={words.chooseBranchTitle}
           subLine={competition.title}
-          backHref={detailPath}
+          backHref={detailAddress}
           backName={competition.title}
+          language={language}
         />
 
         {competition.underReview ? (
-          <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-            {COMPETITION_UNDER_REVIEW_BODY}
+          <Feedback tone="warning" lead={pageWords.underReviewTitle}>
+            {pageWords.underReviewBody}
           </Feedback>
         ) : competition.registrationPaused ? (
-          <Feedback tone="info">{REGISTRATION_PAUSED_NOTE}</Feedback>
+          <Feedback tone="info">{pageWords.registrationPausedNote}</Feedback>
         ) : null}
 
         <CabangChoiceList
           cabang={competition.cabang}
           registrationPath={registrationPath}
           now={now}
+          language={language}
         />
       </main>
     );
@@ -137,22 +141,25 @@ export default async function CompetitionRegistrationPage(props: {
     <main className="page-shell app-page card-stack-page registration-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={headerTopic} />}
-        title="Daftar"
+        title={wordsIn(COMPETITION_ACTION_WORDS, language).register.action}
         subLine={headerNamesCabang ? `${competition.title} · ${cabang.title}` : competition.title}
-        backHref={headerNamesCabang ? registrationPath : detailPath}
-        backName={headerNamesCabang ? CABANG_CHOICE_TITLE : competition.title}
+        backHref={headerNamesCabang ? registrationPath : detailAddress}
+        backName={headerNamesCabang ? words.chooseBranchTitle : competition.title}
+        language={language}
       />
 
-      <RegistrationWindowNotice state={cards} />
-      <RegistrationAdvisories state={cards} />
+      <RegistrationWindowNotice state={cards} language={language} />
+      <RegistrationAdvisories state={cards} language={language} />
 
       {/* A removed person is barred from both paths, so neither is offered. */}
       {cards.removedByHostReason !== null && (
-        <Feedback tone="warning">{removedByHostNotice(cards.removedByHostReason)}</Feedback>
+        <Feedback tone="warning">
+          {removedByHostNotice(cards.removedByHostReason, language)}
+        </Feedback>
       )}
 
-      <RegistrationSummary state={cards} />
-      <RegistrationSections state={cards} />
+      <RegistrationSummary state={cards} now={now} language={language} />
+      <RegistrationSections state={cards} language={language} />
     </main>
   );
 }

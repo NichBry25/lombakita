@@ -32,6 +32,7 @@ vi.mock("next/link", () => {
   };
 });
 
+import { LanguageProvider } from "@/components/language/language-context";
 import { ApplicationHeader } from "./application-header";
 
 type MediaChangeListener = (event: { matches: boolean }) => void;
@@ -346,6 +347,15 @@ describe("ApplicationHeader signed in", () => {
     const links = screen.getAllByRole("link", { name: "Jelajahi" });
     expect(links.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
   });
+
+  it("marks Jelajahi current under /en/competitions", () => {
+    navigation.pathname = "/en/competitions";
+
+    render(<ApplicationHeader />);
+
+    const links = screen.getAllByRole("link", { name: "Jelajahi" });
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual(["page", "page"]);
+  });
 });
 
 describe("ApplicationHeader phone sheet", () => {
@@ -448,6 +458,65 @@ describe("ApplicationHeader phone sheet", () => {
       ["Dasbor Kandidat", "Dasbor Penyelenggara", "Repost Saya"],
       ["Profil", "Ubah Password", "Keluar"],
     ]);
+  });
+});
+
+describe("the header in English", () => {
+  const renderEnglishHeader = () =>
+    render(
+      <LanguageProvider language="en">
+        <ApplicationHeader />
+      </LanguageProvider>,
+    );
+
+  it("names the bar of a signed-out reader in English", () => {
+    renderEnglishHeader();
+
+    expect(screen.getAllByRole("link", { name: "Explore" }).length).toBeGreaterThan(0);
+    const themeButton = screen.getByRole("button", { name: "Dark theme" });
+    expect(themeButton.getAttribute("data-tooltip")).toBe("Turn on dark theme");
+    expect(screen.getByRole("button", { name: "Open menu" })).not.toBeNull();
+    expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBeGreaterThan(0);
+  });
+
+  it("names the dashboard and account controls of a signed-in candidate in English", () => {
+    signInAs("candidate", ["candidate"]);
+
+    renderEnglishHeader();
+
+    expect(screen.getByRole("button", { name: "Dashboard" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Account" })).not.toBeNull();
+  });
+
+  it("links the home page and the competition list at their English addresses", () => {
+    renderEnglishHeader();
+
+    const homeLink = screen.getByRole("link", { name: "Lombakita, home" });
+    expect(homeLink.getAttribute("href")).toBe("/en");
+    expect(hrefsOf(screen.getAllByRole("link", { name: "Explore" }))).toEqual([
+      "/en/competitions",
+      "/en/competitions",
+    ]);
+  });
+
+  it("signs out from the account menu to the English home page", () => {
+    signInAs("candidate", ["candidate"]);
+    renderEnglishHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+
+    expect(auth.signOut).toHaveBeenCalledWith({ callbackUrl: "/en" });
+  });
+
+  it("signs out from the phone sheet to the English home page", () => {
+    signInAs("candidate", ["candidate"]);
+    renderEnglishHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(auth.signOut).toHaveBeenCalledWith({ callbackUrl: "/en" });
   });
 });
 

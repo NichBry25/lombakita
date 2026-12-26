@@ -1,6 +1,8 @@
 import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
 import { SESSION_MISMATCH_CODE, SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
 
+export const RATE_LIMITED_MESSAGE = "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.";
+
 // What a surface says when a request was refused. The server's own message is written for a log, so a
 // surface shows its own copy for the codes it expects, this shared copy for the codes any route can
 // send, and its own fallback sentence for everything else. repost_link_removed has no entry here
@@ -13,7 +15,7 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
   forbidden: "Anda tidak punya akses untuk tindakan ini.",
   mfa_enrolment_required: "Aktifkan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
   mfa_challenge_required: "Selesaikan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
-  rate_limited: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+  rate_limited: RATE_LIMITED_MESSAGE,
   competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
   competition_not_hosted:
     "Lomba ini dikelola di luar Lombakita. Pendaftaran dan pembayaran dilakukan lewat tautan penyelenggara.",
@@ -25,10 +27,6 @@ const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
 };
 
 export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";
-
-// Shown wherever a Google sign-up is refused because Google has not verified the address.
-export const GOOGLE_EMAIL_UNVERIFIED_MESSAGE =
-  "Google belum memverifikasi email ini, sehingga akun tidak dapat dibuat dengan Google. Daftar dengan email dan password, lalu masukkan kode verifikasi yang kami kirim ke email Anda.";
 
 // Staff can save a price, but only the owner can fill in the payment instructions, so the refusal
 // names the owner. The price routes and the fee section say it in the same words.
@@ -66,13 +64,15 @@ export const ENTRANT_RESULT_MESSAGE =
 export const COMPETITIONS_CHANGING_RETRY_MESSAGE =
   "Sedang ada perubahan lain pada lomba lembaga ini. Coba lagi.";
 
-// A key "<code>.<field>" holds the sentence for a refusal about one field.
-export const ONBOARDING_FIELD_REFUSAL_COPY: Partial<Record<string, string>> = {
-  "candidate_profile_invalid_value.fullName": "Isi nama lengkap (minimal 2 karakter).",
-  "candidate_profile_invalid_value.phoneNumber": "Isi nomor telepon yang valid (minimal 8 digit).",
-  "candidate_profile_invalid_value.occupation": "Pilih status Anda saat ini.",
-  "candidate_profile_invalid_value.dateOfBirth": "Isi tanggal lahir Anda.",
-};
+// The server refuses a registration with this sentence, and both registration sections show it.
+export const REGISTRATION_FEE_CHANGED_MESSAGE =
+  "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.";
+
+export const MEMBER_OWNER_PROTECTED_MESSAGE =
+  "Pemilik tidak dapat mengubah peran atau mengeluarkan pemilik lain. Pemilik tersebut dapat mundur sendiri.";
+
+export const MEMBER_LAST_ACTING_OWNER_MESSAGE =
+  "Tunjuk pemilik lain terlebih dahulu. Jika tidak bisa, hubungi tim Lombakita.";
 
 export const errorMessageFor = (
   code: string | null | undefined,
@@ -83,6 +83,7 @@ export const errorMessageFor = (
   return surfaceCopy[code] ?? SHARED_ERROR_COPY[code] ?? fallback;
 };
 
+// A key "<code>.<field>" holds the sentence for a refusal about one field.
 export const refusalCopyKey = (
   code: string | undefined,
   field: string | undefined,

@@ -36,12 +36,12 @@ const sentencesAboutTheShortfall = (shortfall: TeamShortfall | null): string[] =
 export const buildTeamJoinReminderNotice = (input: {
   competitionTitle: string;
   closesAt: Date;
-  pendingInviteeEmails: string[];
+  pendingInvitees: string[];
   shortfall: TeamShortfall | null;
 }): TeamCloseNotice => {
-  const hasPendingInvitees = input.pendingInviteeEmails.length > 0;
+  const hasPendingInvitees = input.pendingInvitees.length > 0;
   const closeSentence = `Pendaftaran ditutup pada ${formatWib(input.closesAt, "longDateTime")} WIB.`;
-  const pendingSentence = `Undangan untuk ${input.pendingInviteeEmails.join(", ")} belum diterima.`;
+  const pendingSentence = `Undangan untuk ${input.pendingInvitees.join(", ")} belum diterima.`;
   const whatTheCaptainCanStillDo = hasPendingInvitees
     ? "Anda masih dapat membatalkan undangan dan mengundang orang lain sebelum pendaftaran ditutup."
     : "Anda masih dapat mengundang anggota baru sebelum pendaftaran ditutup.";

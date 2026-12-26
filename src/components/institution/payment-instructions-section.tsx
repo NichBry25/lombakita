@@ -11,9 +11,12 @@ import {
   FormTextarea,
   Icon,
   Skeleton,
+  UploadProgressBar,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
+import { useUploadProgress } from "@/lib/media/upload-progress";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { QRIS_FORMAT_HINT, QRIS_MAX_BYTES, qrisMimeTypeForFileName } from "@/lib/finance/qris-file";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -106,6 +109,7 @@ export function PaymentInstructionsSection({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const uploadProgress = useUploadProgress();
   const [isOpeningQris, setIsOpeningQris] = useState(false);
   // The link opens the QRIS the server holds, so it is offered only while the form shows that one.
   const showsSavedQris = savedForm.qrisR2Key !== null && form.qrisR2Key === savedForm.qrisR2Key;
@@ -182,6 +186,7 @@ export function PaymentInstructionsSection({
     }
 
     setIsUploading(true);
+    uploadProgress.begin([file]);
     try {
       const grantResponse = await sessionFetch(expectedUserId, `${base}/qris-upload-url`, {
         method: "POST",
@@ -204,10 +209,11 @@ export function PaymentInstructionsSection({
         contentType: string;
       };
 
-      const put = await fetch(grant.uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": grant.contentType },
-        body: file,
+      const put = await sendFileToStorage({
+        uploadUrl: grant.uploadUrl,
+        contentType: grant.contentType,
+        file,
+        progress: uploadProgress,
       });
 
       if (!put.ok) {
@@ -222,6 +228,7 @@ export function PaymentInstructionsSection({
     } catch {
       addToast({ type: "error", message: "QRIS gagal diunggah karena gangguan koneksi." });
     } finally {
+      uploadProgress.end();
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
@@ -405,6 +412,7 @@ export function PaymentInstructionsSection({
               </Button>
             ) : null}
           </div>
+          <UploadProgressBar progress={uploadProgress} />
           <input
             ref={fileInputRef}
             id="pi-qris"

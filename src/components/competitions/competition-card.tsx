@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Icon, LinkPendingSlot } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-words";
 import {
   competitionCardFeeText,
   type CompetitionCardFeeFacts,
@@ -127,11 +131,12 @@ function CoverImage({
   title: string;
   onFailed: () => void;
 }) {
+  const words = useWords(COMPETITION_CARD_WORDS);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={coverImageUrl}
-      alt={`Poster ${title}`}
+      alt={words.posterName(title)}
       loading="lazy"
       decoding="async"
       className="competition-cover-image"
@@ -142,23 +147,28 @@ function CoverImage({
 
 export function CompetitionCard({ competition }: { competition: CompetitionCardItem }) {
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
-  const detailPath = `/competitions/${competition.institutionSlug}/${competition.slug}`;
+  const language = useLanguage();
+  const words = useWords(COMPETITION_CARD_WORDS);
+  const detailPath = addressInLanguage(
+    language,
+    `/competitions/${competition.institutionSlug}/${competition.slug}`,
+  );
   const phase = deriveCompetitionPhase(competition);
   const phaseDate = resolvePhaseDate(phase, competition);
-  const locationLabel = getCompetitionLocationLabel(competition.location);
+  const locationLabel = getCompetitionLocationLabel(competition.location, language);
   const isRepost = isRepostChannel(competition.channel);
   const coverImageUrl =
     competition.coverImageUrl && failedCoverUrl !== competition.coverImageUrl
       ? competition.coverImageUrl
       : null;
   const categoryCount = competition.categoryCount ?? 0;
-  const cabangLabel = categoryCount >= 2 ? `Cabang: ${categoryCount}` : null;
+  const cabangLabel = categoryCount >= 2 ? words.cabangCount(categoryCount) : null;
   const cabangPill = cabangLabel ? (
     <span className="competition-cover-label">{cabangLabel}</span>
   ) : null;
   const coverLinkName = cabangLabel
-    ? `Buka ${competition.title}, ${cabangLabel}`
-    : `Buka ${competition.title}`;
+    ? words.coverLinkNameWithCabang(competition.title, cabangLabel)
+    : words.coverLinkName(competition.title);
 
   return (
     <article className="competition-card">
@@ -192,8 +202,8 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             <span className="competition-cover-foot">
               <span className="competition-cover-label">
                 {competition.primaryTopic
-                  ? getCompetitionTopicLabel(competition.primaryTopic)
-                  : "Lomba"}
+                  ? getCompetitionTopicLabel(competition.primaryTopic, language)
+                  : words.topicFallback}
               </span>
               {cabangPill}
             </span>
@@ -204,10 +214,12 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
       <div className="competition-card-body">
         <div className="competition-card-badges">
           {competition.mode ? (
-            <span className="status-badge">{getCompetitionModeLabel(competition.mode)}</span>
+            <span className="status-badge">
+              {getCompetitionModeLabel(competition.mode, language)}
+            </span>
           ) : null}
           {locationLabel ? <span className="status-badge">{locationLabel}</span> : null}
-          {isRepost ? <span className="status-badge">Repost</span> : null}
+          {isRepost ? <span className="status-badge">{words.repostBadge}</span> : null}
         </div>
 
         <div className="stack-xs">
@@ -220,13 +232,13 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
           </Link>
           <p className="competition-organizer">{competition.institutionName}</p>
           <p className="competition-fee">
-            {competitionCardFeeText(feeFactsOf(competition, categoryCount))}
+            {competitionCardFeeText(feeFactsOf(competition, categoryCount), language)}
           </p>
         </div>
 
         <div className="competition-card-footer">
           <span className="status-badge" data-status={getCompetitionPhaseBadgeStatus(phase)}>
-            {getCompetitionPhaseCardLabel(phase)}
+            {getCompetitionPhaseCardLabel(phase, language)}
             {phaseDate ? (
               <>
                 {" "}

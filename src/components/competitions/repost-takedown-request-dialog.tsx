@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   ChoiceCard,
@@ -15,6 +16,10 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  COMPETITION_REQUEST_WORDS,
+  type TakedownWords,
+} from "@/lib/language/words/competition-request-words";
 import { readErrorCode } from "@/lib/session/session-fetch";
 
 const TAKEDOWN_FORM_ID = "repost-takedown-request-form";
@@ -22,20 +27,12 @@ const REASON_MAX_LENGTH = 1000;
 const REQUESTER_EMAIL_MAX_LENGTH = 254;
 const RATE_LIMITED_STATUS = 429;
 
-const SENT_MESSAGE = "Permintaan terkirim. Tim Lombakita akan memeriksa dan membalas lewat email.";
-const RATE_LIMITED_MESSAGE = "Terlalu banyak permintaan. Coba lagi nanti.";
-const FALLBACK_MESSAGE = "Permintaan gagal dikirim. Coba lagi.";
-const EMAIL_MISSING_MESSAGE = "Isi email yang bisa kami hubungi.";
-const REASON_MISSING_MESSAGE = "Isi alasan, maksimal 1000 karakter.";
-const SCOPE_MISSING_MESSAGE = "Pilih apa yang ingin diturunkan.";
-const CONTACT_MISSING_MESSAGE = "Pilih kontak yang ingin dihapus.";
-
-const TAKEDOWN_ERROR_COPY: Partial<Record<string, string>> = {
-  repost_not_found: "Repost ini sudah tidak tayang.",
-  repost_invalid_value: "Periksa lagi isian Anda.",
-  repost_takedown_contact_required: CONTACT_MISSING_MESSAGE,
-  repost_takedown_contact_mismatch: "Kontak tidak ditemukan di lomba ini.",
-};
+const takedownErrorCopyOf = (words: TakedownWords): Partial<Record<string, string>> => ({
+  repost_not_found: words.repostGone,
+  repost_invalid_value: words.invalidValue,
+  repost_takedown_contact_required: words.contactMissing,
+  repost_takedown_contact_mismatch: words.contactMismatch,
+});
 
 type RequestScope = "whole_listing" | "own_contact_only";
 
@@ -56,6 +53,7 @@ type TakedownFormProps = {
 // The pop-up footer submits this form. A missing field shows its error and sends nothing.
 function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
   const runModalTask = useModalTask();
+  const words = useWords(COMPETITION_REQUEST_WORDS).takedown;
   const [email, setEmail] = useState("");
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<RequestScope | null>(null);
@@ -94,13 +92,10 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
 
   return (
     <form id={TAKEDOWN_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
-      <p>
-        Permintaan dibaca tim Lombakita. Kami membalas lewat email dan tidak menampilkan email Anda
-        di halaman lomba.
-      </p>
+      <p>{words.lead}</p>
       <FormField>
         <FormLabel htmlFor="repost-takedown-email" required>
-          Email Anda
+          {words.emailLabel}
         </FormLabel>
         <FormInput
           id="repost-takedown-email"
@@ -113,25 +108,25 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
           onChange={(event) => setEmail(event.target.value)}
         />
         {showsEmailError ? (
-          <FormError id="repost-takedown-email-error">{EMAIL_MISSING_MESSAGE}</FormError>
+          <FormError id="repost-takedown-email-error">{words.emailMissing}</FormError>
         ) : null}
       </FormField>
       <FormField>
         <FormLabel htmlFor="repost-takedown-reason" required>
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
         <FormTextareaWithLimit
           id="repost-takedown-reason"
           value={reason}
           maxLength={REASON_MAX_LENGTH}
           rows={4}
-          error={showsReasonError ? REASON_MISSING_MESSAGE : undefined}
+          error={showsReasonError ? words.reasonMissing : undefined}
           onChange={(event) => setReason(event.target.value)}
         />
       </FormField>
       <FormField>
         <FormLabelText as="p" id="repost-takedown-scope-label" required>
-          Yang diminta
+          {words.scopeGroupLabel}
         </FormLabelText>
         <div
           role="radiogroup"
@@ -142,25 +137,25 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
           className="stack-sm"
         >
           <ChoiceCard
-            title="Turunkan seluruh repost"
+            title={words.wholeListingChoice}
             selected={scope === "whole_listing"}
             onSelect={() => chooseScope("whole_listing")}
           />
           <ChoiceCard
-            title="Hapus kontak saya saja"
+            title={words.ownContactChoice}
             selected={scope === "own_contact_only"}
             disabled={contacts.length === 0}
             onSelect={() => chooseScope("own_contact_only")}
           />
         </div>
         {showsScopeError ? (
-          <FormError id="repost-takedown-scope-error">{SCOPE_MISSING_MESSAGE}</FormError>
+          <FormError id="repost-takedown-scope-error">{words.scopeMissing}</FormError>
         ) : null}
       </FormField>
       {scope === "own_contact_only" ? (
         <FormField>
           <FormLabelText as="p" id="repost-takedown-contact-label" required>
-            Kontak yang dihapus
+            {words.contactGroupLabel}
           </FormLabelText>
           <div
             role="radiogroup"
@@ -181,7 +176,7 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
             ))}
           </div>
           {showsContactError ? (
-            <FormError id="repost-takedown-contact-error">{CONTACT_MISSING_MESSAGE}</FormError>
+            <FormError id="repost-takedown-contact-error">{words.contactMissing}</FormError>
           ) : null}
         </FormField>
       ) : null}
@@ -189,10 +184,10 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
   );
 }
 
-const refusalMessageOf = async (response: Response): Promise<string> => {
-  if (response.status === RATE_LIMITED_STATUS) return RATE_LIMITED_MESSAGE;
+const refusalMessageOf = async (response: Response, words: TakedownWords): Promise<string> => {
+  if (response.status === RATE_LIMITED_STATUS) return words.rateLimited;
   const code = await readErrorCode(response);
-  return errorMessageFor(code, TAKEDOWN_ERROR_COPY, FALLBACK_MESSAGE);
+  return errorMessageFor(code, takedownErrorCopyOf(words), words.sendFailed);
 };
 
 // The requester may be signed out and the request acts on no account, so this posts with plain
@@ -206,6 +201,7 @@ export function RepostTakedownRequestButton({
 }) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const words = useWords(COMPETITION_REQUEST_WORDS).takedown;
 
   const sendRequest = async (input: TakedownRequestInput): Promise<ModalOutcome> => {
     try {
@@ -214,8 +210,8 @@ export function RepostTakedownRequestButton({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(input),
       });
-      if (!response.ok) return { ok: false, message: await refusalMessageOf(response) };
-      addToast({ type: "success", message: SENT_MESSAGE });
+      if (!response.ok) return { ok: false, message: await refusalMessageOf(response, words) };
+      addToast({ type: "success", message: words.sent });
       return { ok: true };
     } catch {
       return { ok: false, message: NETWORK_ERROR_MESSAGE };
@@ -224,11 +220,11 @@ export function RepostTakedownRequestButton({
 
   const openRequest = () => {
     openModal({
-      title: "Minta penurunan",
+      title: words.requestAction,
       wide: true,
       formId: TAKEDOWN_FORM_ID,
       body: <TakedownRequestForm contacts={contacts} onSubmit={sendRequest} />,
-      actions: [{ label: "Batal" }, { label: "Kirim permintaan", variant: "primary" }],
+      actions: [{ label: words.cancel }, { label: words.send, variant: "primary" }],
     });
   };
 
@@ -240,7 +236,7 @@ export function RepostTakedownRequestButton({
       leadingIcon={<Icon name="trash" size="sm" />}
       onClick={openRequest}
     >
-      Minta penurunan
+      {words.requestAction}
     </Button>
   );
 }

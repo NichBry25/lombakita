@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -14,6 +14,7 @@ import { applyHostedReadingChecks } from "@/server/competitions/hosted-reading-c
 import type { HostedProposal } from "@/server/competitions/hosted-reading-proposal";
 import type { ReadingSource } from "@/server/reposts/repost-reading-checks";
 import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import { stubStorageUploads } from "@/test/fake-storage-upload";
 
 const COMPETITION_ID = "comp_1";
 const BASE = `/api/v1/competitions/${COMPETITION_ID}`;
@@ -549,5 +550,54 @@ describe("the Perlu dicek rows of the hosted reading pop-up", () => {
       .closest(".repost-reading-row");
     expect(guidebookRow?.querySelector(".status-badge")?.textContent).toBe("Perlu dicek");
     expect(screen.queryByText(FEE_LABEL)).toBeNull();
+  });
+});
+
+describe("the progress of the document sent to the reader", () => {
+  const readingButton = () => screen.getByRole("button", { name: "Isian AI" });
+
+  const startReadingWithADocument = async () => {
+    let answerReading: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/reading-document-upload-url")
+          ? jsonResponse(201, {
+              uploadUrl: "https://storage.example.test/put",
+              fileKey: "reading/key-1.pdf",
+            })
+          : new Promise<Response>((resolve) => (answerReading = resolve)),
+      ),
+    );
+    const uploads = stubStorageUploads();
+    mountPanel();
+    const file = new File(["%PDF-1.4"], "panduan.pdf", { type: "application/pdf" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*="pdf"]')!;
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(readingButton());
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    return { upload: uploads[0]!, answerReading: (response: Response) => answerReading(response) };
+  };
+
+  it("shows one bar while the document is sent and none while it is read", async () => {
+    const { upload, answerReading } = await startReadingWithADocument();
+
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(readingButton().getAttribute("aria-busy")).toBe("true");
+
+    act(() => upload.answer(200));
+
+    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+    expect(readingButton().getAttribute("aria-busy")).toBe("true");
+    await act(async () => answerReading(jsonResponse(200, reading)));
+  });
+
+  it("shows no bar after a refused upload and names the refusal", async () => {
+    const { upload } = await startReadingWithADocument();
+
+    act(() => upload.answer(403));
+
+    expect(await screen.findByText("Dokumen gagal diunggah. Coba lagi.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 });

@@ -311,6 +311,43 @@ const assertTeamTakesACaptainChange = (status: TeamStatus): void => {
   throw toCaptainOfferError("captain_offer_team_closed");
 };
 
+// The member a captain offers the role to, named by the membership or by the account.
+export type CaptainOfferTarget = { membershipId: string } | { userId: string };
+
+const resolveOfferTargetUserId = async (
+  tx: TransactionClient,
+  teamId: string,
+  target: CaptainOfferTarget,
+): Promise<string> => {
+  if ("userId" in target) return target.userId;
+
+  const [membership] = await tx
+    .select({ userId: teamMemberships.userId })
+    .from(teamMemberships)
+    .where(
+      and(
+        eq(teamMemberships.id, target.membershipId),
+        eq(teamMemberships.teamId, teamId),
+        eq(teamMemberships.status, "active"),
+      ),
+    )
+    .limit(1);
+  if (!membership) throw toCaptainOfferError("captain_offer_target_invalid");
+  return membership.userId;
+};
+
+// The key share lock on the account row makes a deletion wait for this transaction, or makes this
+// read wait for the deletion and then see it.
+const isDeletedAccount = async (tx: TransactionClient, userId: string): Promise<boolean> => {
+  const [account] = await tx
+    .select({ status: users.status })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+    .for("key share");
+  return account?.status === "deactivated";
+};
+
 const assertTargetIsActiveOtherMember = async (
   tx: TransactionClient,
   teamId: string,
@@ -320,6 +357,9 @@ const assertTargetIsActiveOtherMember = async (
   const isOtherActiveMember =
     toUserId !== captainUserId && (await isActiveMemberOfTeam(tx, teamId, toUserId));
   if (!isOtherActiveMember) throw toCaptainOfferError("captain_offer_target_invalid");
+  if (await isDeletedAccount(tx, toUserId)) {
+    throw toCaptainOfferError("captain_offer_target_invalid");
+  }
 };
 
 const assertNoOpenOffer = async (tx: TransactionClient, teamId: string): Promise<void> => {
@@ -335,7 +375,7 @@ type OfferInput = {
   callerUserId: string;
   teamId: string;
   competitionId: string;
-  toUserId: string;
+  target: CaptainOfferTarget;
   now: Date;
 };
 
@@ -358,7 +398,8 @@ const offerInsideTransaction = async (
     return refuseCaptainOffer("captain_offer_registration_closed");
   }
 
-  await assertTargetIsActiveOtherMember(tx, team.id, input.callerUserId, input.toUserId);
+  const toUserId = await resolveOfferTargetUserId(tx, team.id, input.target);
+  await assertTargetIsActiveOtherMember(tx, team.id, input.callerUserId, toUserId);
   await assertNoOpenOffer(tx, team.id);
   if (await isTeamPaymentOpen(tx, team)) {
     throw toCaptainOfferError("team_captain_offer_payment_open");
@@ -367,7 +408,7 @@ const offerInsideTransaction = async (
   try {
     const [offer] = await tx
       .insert(teamCaptainOffers)
-      .values({ teamId: team.id, fromUserId: input.callerUserId, toUserId: input.toUserId })
+      .values({ teamId: team.id, fromUserId: input.callerUserId, toUserId })
       .returning({ id: teamCaptainOffers.id });
     return { ok: true, offerId: offer!.id };
   } catch (error) {
@@ -381,7 +422,7 @@ const offerInsideTransaction = async (
 export const offerCaptainRole = async (
   callerUserId: string,
   teamId: string,
-  toUserId: string,
+  target: CaptainOfferTarget,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<{ ok: true; offerId: string } | CaptainOfferRefusal> => {
@@ -396,7 +437,7 @@ export const offerCaptainRole = async (
       callerUserId,
       teamId,
       competitionId: team.competitionId,
-      toUserId,
+      target,
       now,
     }),
   );

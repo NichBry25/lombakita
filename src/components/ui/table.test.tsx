@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { LanguageProvider } from "@/components/language/language-context";
 import {
   Table,
   TableDataList,
@@ -374,5 +375,40 @@ describe("Table empty cells", () => {
 
     const cell = document.querySelector('td[data-label="Aktivitas terkini"]');
     expect(cell?.getAttribute("data-empty")).toBe("true");
+  });
+});
+
+describe("Table in English", () => {
+  it("names an empty cell", () => {
+    render(
+      <LanguageProvider language="en">
+        <Table label="Participants" columns={columns} rows={buildRows()} />
+      </LanguageProvider>,
+    );
+
+    const emptyRow = screen.getByRole("row", { name: /Budi/ });
+    expect(within(emptyRow).getAllByText("None")).toHaveLength(2);
+  });
+});
+
+describe("Table cells and their column", () => {
+  it("writes the column key beside the header on a control cell and a text cell", () => {
+    const keyedColumns: readonly TableColumn[] = [
+      { key: "note", header: "Catatan", kind: "text" },
+      { key: "open", header: "Buka", kind: "control", hideHeader: true },
+    ];
+    render(
+      <Table
+        label="Peserta"
+        columns={keyedColumns}
+        rows={[{ key: "a", cells: { note: "x", open: "Lihat" } }]}
+      />,
+    );
+
+    const [textCell, controlCell] = screen.getAllByRole("cell");
+    expect(textCell?.getAttribute("data-column")).toBe("note");
+    expect(textCell?.getAttribute("data-label")).toBe("Catatan");
+    expect(controlCell?.getAttribute("data-column")).toBe("open");
+    expect(controlCell?.getAttribute("data-label")).toBe("Buka");
   });
 });

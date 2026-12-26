@@ -277,20 +277,20 @@ async function StreamedCompetitionDetail({
       substituteOnce(
         DETAIL_PAGE,
         "    robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,\n" +
-          "    alternates: { canonical: path },\n" +
+          "    alternates,\n" +
           "    openGraph: {\n" +
           "      title,\n" +
           "      description,\n" +
-          "      url: path,\n" +
+          "      url: alternates.canonical,\n" +
           '      type: "article",\n' +
           '      siteName: "Lombakita",\n' +
           "      images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,",
         '    robots: slug === "seed-open" ? INDEXABLE_ROBOTS : NON_INDEXABLE_ROBOTS,\n' +
-          "    alternates: { canonical: path },\n" +
+          "    alternates,\n" +
           "    openGraph: {\n" +
           "      title,\n" +
           "      description,\n" +
-          "      url: path,\n" +
+          "      url: alternates.canonical,\n" +
           '      type: "article",\n' +
           '      siteName: "Lombakita",\n' +
           "      images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,",

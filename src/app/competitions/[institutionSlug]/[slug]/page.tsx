@@ -19,12 +19,16 @@ import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
-import {
-  COMPETITION_UNDER_REVIEW_BODY,
-  COMPETITION_UNDER_REVIEW_TITLE,
-  REGISTRATION_PAUSED_NOTE,
-} from "@/lib/competitions/competition-freeze-copy";
+import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_CARD_WORDS } from "@/lib/language/words/competition-card-words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { searchAlternatesOf } from "@/lib/language/search-addresses";
 import { getCurrentSession } from "@/server/auth/session";
+import { readRequestLanguage } from "@/server/language/request-language";
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
@@ -51,7 +55,7 @@ import {
 } from "@/server/reposts/repost-public-read";
 import { fullRepostViewerOf } from "@/server/reposts/repost-viewer";
 import { competitionCardFeeText } from "@/components/competitions/competition-card-fee";
-import { FeeValue, NOT_STATED_TEXT, WinnerList } from "./repost-category-section";
+import { FeeValue, WinnerList } from "./repost-category-section";
 import { DetailHeroPoster, type HeroPoster } from "./detail-hero-poster";
 import { posterViewPathOf } from "./poster-view-path";
 import { DetailLinimasa } from "./detail-linimasa";
@@ -84,10 +88,6 @@ import { DetailActions } from "./detail-actions";
 import { CompetitionReviewForm } from "./competition-review-form";
 import { formatTeamSizeText } from "./team-size-utils";
 import { isPaidCompetition } from "@/lib/competitions/paid-competition";
-import { COMPETITION_HOST_CANNOT_JOIN_MESSAGE } from "@/lib/errors/error-copy";
-
-// Shown for a location or an audience the host has not filled in.
-const NOT_FILLED_IN_TEXT = "Belum diisi";
 
 // The fee and its currency are read TOGETHER. `fee_amount` is an integer count of the currency's
 // smallest unit (@/lib/finance/money), so the number alone does not say what it means. The same
@@ -117,12 +117,15 @@ function ContactPersons({ contacts }: { contacts: PublicCompetitionDetail["conta
 function FeeDisplay({
   feeAmount,
   feeCurrency,
+  language,
 }: {
   feeAmount: number | null;
   feeCurrency: string | null;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (!isPaidCompetition(feeAmount)) {
-    return <p className="detail-fee-free">Gratis</p>;
+    return <p className="detail-fee-free">{words.free}</p>;
   }
 
   // Non-null once isPaidCompetition passes; the CHECK constraint requires a currency on any
@@ -131,41 +134,47 @@ function FeeDisplay({
 
   return (
     <div className="stack-xs">
-      <p className="detail-fee-amount">
-        {new Intl.NumberFormat("id-ID", {
-          style: "currency",
-          currency,
-          maximumFractionDigits: 0,
-        }).format(feeAmount as number)}
-      </p>
-      <p className="detail-rail-note">Pembayaran online segera hadir.</p>
+      <p className="detail-fee-amount">{formatRupiah(feeAmount as number, currency, language)}</p>
+      <p className="detail-rail-note">{words.onlinePaymentSoon}</p>
     </div>
   );
 }
 
 function CabangFeeDisplay({
   facts,
+  language,
 }: {
   facts: NonNullable<PublicCompetitionDetail["cabangFeeFacts"]>;
+  language: AppLanguage;
 }) {
-  const feeText = competitionCardFeeText({ kind: "cabang", ...facts });
-  if (feeText === "Gratis") return <p className="detail-fee-free">{feeText}</p>;
+  const feeText = competitionCardFeeText({ kind: "cabang", ...facts }, language);
+  const isFree = feeText === wordsIn(COMPETITION_CARD_WORDS, language).free;
+  if (isFree) return <p className="detail-fee-free">{feeText}</p>;
   return (
     <div className="stack-xs">
       <p className="detail-fee-amount">{feeText}</p>
-      <p className="detail-rail-note">Pembayaran online segera hadir.</p>
+      <p className="detail-rail-note">
+        {wordsIn(COMPETITION_PAGE_WORDS, language).onlinePaymentSoon}
+      </p>
     </div>
   );
 }
 
-function OrganizerVerificationMark({ isVerified }: { isVerified: boolean }) {
+function OrganizerVerificationMark({
+  isVerified,
+  language,
+}: {
+  isVerified: boolean;
+  language: AppLanguage;
+}) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (!isVerified) {
-    return <span className="detail-organizer-unverified">· Belum terverifikasi</span>;
+    return <span className="detail-organizer-unverified">{words.organizerUnverified}</span>;
   }
   return (
     <span className="detail-organizer-verified">
       <Icon name="check" size="sm" aria-hidden="true" />
-      Terverifikasi
+      {words.organizerVerified}
     </span>
   );
 }
@@ -180,6 +189,7 @@ function ReviewNotice({
   isHost,
   isSignedIn,
   signInPath,
+  language,
 }: {
   eligibility: ReviewEligibility;
   canReview: boolean;
@@ -187,31 +197,34 @@ function ReviewNotice({
   isHost: boolean;
   isSignedIn: boolean;
   signInPath: string;
+  language: AppLanguage;
 }) {
   if (canReview) return null;
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (eligibility === "not_open_yet") {
-    return <p className="record-meta">Ulasan dibuka setelah hasil diumumkan.</p>;
+    return <p className="record-meta">{words.reviewsOpenAfterResults}</p>;
   }
   if (eligibility === "competition_cancelled") {
-    return <p className="record-meta">Lomba ini dibatalkan, jadi tidak menerima ulasan.</p>;
+    return <p className="record-meta">{words.reviewsClosedByCancellation}</p>;
   }
   if (isCandidate && !isHost) {
-    return <p className="record-meta">Daftar dan ikuti lomba ini untuk memberi ulasan.</p>;
+    return <p className="record-meta">{words.takePartToReview}</p>;
   }
   if (!isSignedIn) {
     return (
       <p className="record-meta">
-        <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk memberi ulasan.
+        <Link href={signInPath}>{words.signInLink}</Link>
+        {words.afterSignInToReview}
       </p>
     );
   }
   return null;
 }
 
-const heroTagsOf = (competition: PublicCompetitionDetail): string[] => {
-  const topicTags = competition.topics.map((topic) => getCompetitionTopicLabel(topic));
+const heroTagsOf = (competition: PublicCompetitionDetail, language: AppLanguage): string[] => {
+  const topicTags = competition.topics.map((topic) => getCompetitionTopicLabel(topic, language));
   if (!competition.mode) return topicTags;
-  return [...topicTags, getCompetitionModeLabel(competition.mode)];
+  return [...topicTags, getCompetitionModeLabel(competition.mode, language)];
 };
 
 // The posters that can be shown, the first on the hero card. One whose address could not be
@@ -233,42 +246,52 @@ const showsFeeWaves = (cabang: CabangView): boolean =>
 function FeeFact({
   competition,
   onlyCabang,
+  language,
 }: {
   competition: PublicCompetitionDetail;
   onlyCabang: CabangView | null;
+  language: AppLanguage;
 }) {
   return (
     <div className="stack-xs">
       {competition.cabangFeeFacts !== null ? (
-        <CabangFeeDisplay facts={competition.cabangFeeFacts} />
+        <CabangFeeDisplay facts={competition.cabangFeeFacts} language={language} />
       ) : (
-        <FeeDisplay feeAmount={competition.feeAmount} feeCurrency={competition.feeCurrency} />
+        <FeeDisplay
+          feeAmount={competition.feeAmount}
+          feeCurrency={competition.feeCurrency}
+          language={language}
+        />
       )}
       {onlyCabang && showsFeeWaves(onlyCabang) ? (
-        <FeeValue category={onlyCabang} kind="hosted" />
+        <FeeValue category={onlyCabang} kind="hosted" language={language} />
       ) : null}
     </div>
   );
 }
 
-const moneyText = (amount: number | null): string =>
-  amount === null ? NOT_STATED_TEXT : `Rp ${amount.toLocaleString("id-ID")}`;
+const moneyText = (amount: number | null, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  return amount === null ? words.notStated : `Rp ${words.numberText(amount)}`;
+};
 
 const teamSizeCellOf = (
   competition: PublicCompetitionDetail,
   onlyCabang: CabangView | null,
   showTeamSize: boolean,
+  language: AppLanguage,
 ): FactCell | null => {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (onlyCabang) {
     const isTeam = onlyCabang.mode === "team" || onlyCabang.mode === "both";
     if (!isTeam) return null;
-    const text = formatTeamSizeText(onlyCabang.minTeamSize, onlyCabang.maxTeamSize);
-    return { label: "Ukuran tim", value: text || NOT_STATED_TEXT };
+    const text = formatTeamSizeText(onlyCabang.minTeamSize, onlyCabang.maxTeamSize, language);
+    return { label: words.teamSizeLabel, value: text || words.notStated };
   }
   if (!showTeamSize) return null;
   return {
-    label: "Ukuran tim",
-    value: formatTeamSizeText(competition.minTeamSize, competition.maxTeamSize),
+    label: words.teamSizeLabel,
+    value: formatTeamSizeText(competition.minTeamSize, competition.maxTeamSize, language),
   };
 };
 
@@ -277,31 +300,33 @@ const factCellsOf = (
   competition: PublicCompetitionDetail,
   onlyCabang: CabangView | null,
   options: { showsRegistrantCount: boolean; showTeamSize: boolean; locationText: string },
+  language: AppLanguage,
 ): { main: FactCell[]; more: FactCell[] } => {
-  const location: FactCell = { label: "Lokasi", value: options.locationText };
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const location: FactCell = { label: words.location, value: options.locationText };
   const prizeTotal = competition.prizePoolTotal ?? onlyCabang?.prizeTotalAmount ?? null;
   const main: FactCell[] = [
     {
-      label: "Biaya pendaftaran",
-      value: <FeeFact competition={competition} onlyCabang={onlyCabang} />,
+      label: words.registrationFee,
+      value: <FeeFact competition={competition} onlyCabang={onlyCabang} language={language} />,
     },
-    { label: "Total hadiah", value: moneyText(prizeTotal) },
+    { label: words.totalPrizes, value: moneyText(prizeTotal, language) },
     options.showsRegistrantCount
       ? {
-          label: "Terdaftar",
-          value: `${competition.registrantCount.toLocaleString("id-ID")} peserta`,
+          label: words.registered,
+          value: words.participantCount(competition.registrantCount),
         }
       : location,
   ];
   const minimumEntries = onlyCabang?.minimumParticipantEntries ?? 0;
   const more = [
-    teamSizeCellOf(competition, onlyCabang, options.showTeamSize),
+    teamSizeCellOf(competition, onlyCabang, options.showTeamSize, language),
     minimumEntries >= 1
-      ? { label: "Minimum peserta", value: `${minimumEntries} pendaftaran` }
+      ? { label: words.minimumParticipants, value: words.entryCount(minimumEntries) }
       : null,
     options.showsRegistrantCount ? location : null,
     isPhysicalLocation(competition.location)
-      ? { label: "Kota", value: competition.locationCity || NOT_STATED_TEXT }
+      ? { label: words.city, value: competition.locationCity || words.notStated }
       : null,
   ].filter((cell): cell is FactCell => cell !== null);
   return { main, more };
@@ -313,24 +338,33 @@ const ketentuanRowsOf = (
   onlyCabang: CabangView | null,
   holdsHostedCabang: boolean,
   audienceText: string,
+  language: AppLanguage,
 ): { label: string; value: ReactNode }[] => {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const rows: { label: string; value: ReactNode }[] = [];
-  if (onlyCabang) rows.push(...singleCabangKetentuanRows(onlyCabang));
-  if (!holdsHostedCabang) rows.push({ label: "Peserta", value: audienceText });
+  if (onlyCabang) rows.push(...singleCabangKetentuanRows(onlyCabang, language));
+  if (!holdsHostedCabang) rows.push({ label: words.participants, value: audienceText });
   if (competition.eligibilityNote) {
-    rows.push({ label: "Kelayakan", value: competition.eligibilityNote });
+    rows.push({ label: words.eligibility, value: competition.eligibilityNote });
   }
   if (onlyCabang?.description) {
-    rows.push({ label: "Deskripsi cabang", value: onlyCabang.description });
+    rows.push({ label: words.cabangDescription, value: onlyCabang.description });
   }
   if (competition.guidebookUrl) {
     rows.push({
-      label: "Buku panduan",
-      value: <ExternalLink href={competition.guidebookUrl}>Buka buku panduan</ExternalLink>,
+      label: words.guidebook,
+      value: (
+        <ExternalLink href={competition.guidebookUrl} language={language}>
+          {words.openGuidebook}
+        </ExternalLink>
+      ),
     });
   }
   if (competition.contacts.length > 0) {
-    rows.push({ label: "Kontak", value: <ContactPersons contacts={competition.contacts} /> });
+    rows.push({
+      label: words.contact,
+      value: <ContactPersons contacts={competition.contacts} />,
+    });
   }
   return rows;
 };
@@ -361,15 +395,16 @@ const summarizeDescription = (description: string): string => {
     : collapsed;
 };
 
-const toShareDescription = (competition: PublicCompetitionDetail): string => {
+const toShareDescription = (
+  competition: PublicCompetitionDetail,
+  language: AppLanguage,
+): string => {
   const summary = summarizeDescription(competition.description);
+  if (summary.length > 0) return summary;
 
-  return summary.length > 0
-    ? summary
-    : `${competition.title}, diselenggarakan ${competition.organizer.name} di Lombakita.`;
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
+  return titleWords.competitionDescription(competition.title, competition.organizer.name);
 };
-
-const REMOVED_REPOST_TITLE = "Info lomba sudah diturunkan · Lombakita";
 
 // A competition without a channel is a hosted one, as in a record that predates reposts.
 const isRepostChannel = (channel: PublicCompetitionDetail["channel"] | undefined): boolean =>
@@ -385,14 +420,15 @@ async function buildRepostMetadata(
   competition: PublicCompetitionDetail,
   institutionSlug: string,
   slug: string,
+  language: AppLanguage,
 ): Promise<Metadata> {
   const teaser = await getPublicRepostTeaser(competition.id);
   const organizerLine = teaser?.organizerLine ?? competition.organizer.name;
   const title = `${competition.title} · ${organizerLine} · Lombakita`;
   // A link preview is read without a session, so it says what the signed-out page says and leaves
   // the description out.
-  const description = `Info lomba dari ${organizerLine}.`;
-  const path = `/competitions/${institutionSlug}/${slug}`;
+  const description = wordsIn(PAGE_TITLE_WORDS, language).repostDescription(organizerLine);
+  const alternates = searchAlternatesOf(`/competitions/${institutionSlug}/${slug}`, language);
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
   const firstPosterId = teaser?.firstPosterId ?? null;
   const hasPoster = firstPosterId !== null;
@@ -401,11 +437,11 @@ async function buildRepostMetadata(
     title,
     description,
     robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
-    alternates: { canonical: path },
+    alternates,
     openGraph: {
       title,
       description,
-      url: path,
+      url: alternates.canonical,
       type: "article",
       siteName: "Lombakita",
       images: hasPoster ? [{ url: shareImagePathOf(competition.id, firstPosterId) }] : undefined,
@@ -437,21 +473,23 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { institutionSlug, slug } = await params;
   const competition = await getPublicCompetitionDetail(institutionSlug, slug);
+  const language = await readRequestLanguage();
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
 
   if (!competition) {
     if (await isTakenDownRepostAt(institutionSlug, slug)) {
-      return { title: REMOVED_REPOST_TITLE, robots: NON_INDEXABLE_ROBOTS };
+      return { title: titleWords.removedRepostTitle, robots: NON_INDEXABLE_ROBOTS };
     }
-    return { title: "Halaman tidak ditemukan · Lombakita" };
+    return { title: titleWords.notFoundTitle };
   }
 
   if (isRepostChannel(competition.channel)) {
-    return buildRepostMetadata(competition, institutionSlug, slug);
+    return buildRepostMetadata(competition, institutionSlug, slug, language);
   }
 
   const title = `${competition.title} · ${competition.organizer.name} · Lombakita`;
-  const description = toShareDescription(competition);
-  const path = `/competitions/${institutionSlug}/${slug}`;
+  const description = toShareDescription(competition, language);
+  const alternates = searchAlternatesOf(`/competitions/${institutionSlug}/${slug}`, language);
   // A page off the list and the sitemap while frozen or waiting is not offered to an index either.
   const withheldFromIndex = competition.underReview || competition.registrationPaused;
   // The first poster is the preview. Without one the organizer's logo is the only image this page
@@ -466,11 +504,11 @@ export async function generateMetadata({
     title,
     description,
     robots: withheldFromIndex ? NON_INDEXABLE_ROBOTS : INDEXABLE_ROBOTS,
-    alternates: { canonical: path },
+    alternates,
     openGraph: {
       title,
       description,
-      url: path,
+      url: alternates.canonical,
       type: "article",
       siteName: "Lombakita",
       images: previewImageUrl ? [{ url: previewImageUrl }] : undefined,
@@ -488,12 +526,19 @@ type CurrentSession = Awaited<ReturnType<typeof getCurrentSession>>;
 // No live competition holds this address. A repost that was taken down answers with the removed
 // page, a competition that moved answers with a permanent redirect to its current address, and
 // anything else is not found.
-async function answerForMissingCompetition(institutionSlug: string, slug: string) {
-  if (await isTakenDownRepostAt(institutionSlug, slug)) return <RepostRemoved />;
+async function answerForMissingCompetition(
+  institutionSlug: string,
+  slug: string,
+  language: AppLanguage,
+) {
+  if (await isTakenDownRepostAt(institutionSlug, slug)) {
+    return <RepostRemoved language={language} />;
+  }
 
   const target = await findRedirectTarget(institutionSlug, slug);
   if (target) {
-    permanentRedirect(`/competitions/${target.institutionSlug}/${target.competitionSlug}`);
+    const movedPath = `/competitions/${target.institutionSlug}/${target.competitionSlug}`;
+    permanentRedirect(addressInLanguage(language, movedPath));
   }
   notFound();
 }
@@ -531,16 +576,19 @@ async function readRepostRails(
 function RepostRailSections({
   rails,
   organizerLine,
+  language,
 }: {
   rails: RepostRails;
   organizerLine: string;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   return (
     <>
       {rails.organizerRail ? (
-        <CompetitionRail heading={`Lainnya dari ${organizerLine}`} items={rails.organizerRail} />
+        <CompetitionRail heading={words.moreFrom(organizerLine)} items={rails.organizerRail} />
       ) : null}
-      <CompetitionRail heading="Lomba serupa" items={rails.relatedRail} />
+      <CompetitionRail heading={words.similarCompetitions} items={rails.relatedRail} />
     </>
   );
 }
@@ -571,11 +619,12 @@ async function renderRepostTeaserPage(
   competition: RepostTeaserCompetition,
   institutionSlug: string,
   slug: string,
+  language: AppLanguage,
 ) {
   const teaser = await getPublicRepostTeaser(competition.id);
   if (!teaser) notFound();
 
-  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const competitionPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const signInPath = signInLinkOf(competitionPath);
   const firstTopic = teaser.categories[0]?.topics[0];
   const showsOrganizerRail = !competition.organizer.isHouseWorkspace;
@@ -588,8 +637,9 @@ async function renderRepostTeaserPage(
         teaser={teaser}
         signInPath={signInPath}
         now={new Date()}
+        language={language}
       />
-      <RepostRailSections rails={rails} organizerLine={teaser.organizerLine} />
+      <RepostRailSections rails={rails} organizerLine={teaser.organizerLine} language={language} />
     </main>
   );
 }
@@ -603,10 +653,12 @@ async function renderRepostPage(
   session: CurrentSession,
   institutionSlug: string,
   slug: string,
+  language: AppLanguage,
 ) {
   const user = fullRepostViewerOf(session);
   if (!user) {
-    return renderRepostTeaserPage(teaserCompetitionOf(competition), institutionSlug, slug);
+    const teaserCompetition = teaserCompetitionOf(competition);
+    return renderRepostTeaserPage(teaserCompetition, institutionSlug, slug, language);
   }
 
   const repost = await getPublicRepostDetail(competition.id);
@@ -626,8 +678,14 @@ async function renderRepostPage(
 
   return (
     <main>
-      <RepostDetail competition={competition} repost={repost} viewer={viewer} now={new Date()} />
-      <RepostRailSections rails={rails} organizerLine={repost.organizerLine} />
+      <RepostDetail
+        competition={competition}
+        repost={repost}
+        viewer={viewer}
+        now={new Date()}
+        language={language}
+      />
+      <RepostRailSections rails={rails} organizerLine={repost.organizerLine} language={language} />
     </main>
   );
 }
@@ -638,15 +696,17 @@ export default async function CompetitionDetailPage({
   params: Promise<{ institutionSlug: string; slug: string }>;
 }) {
   const { institutionSlug, slug } = await params;
-  const [competition, session] = await Promise.all([
+  const [competition, session, language] = await Promise.all([
     getPublicCompetitionDetail(institutionSlug, slug),
     getCurrentSession(),
+    readRequestLanguage(),
   ]);
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
 
-  if (!competition) return answerForMissingCompetition(institutionSlug, slug);
+  if (!competition) return answerForMissingCompetition(institutionSlug, slug, language);
 
   if (isRepostChannel(competition.channel)) {
-    return renderRepostPage(competition, session, institutionSlug, slug);
+    return renderRepostPage(competition, session, institutionSlug, slug, language);
   }
 
   const isHostOfCompetition = session?.user
@@ -668,7 +728,7 @@ export default async function CompetitionDetailPage({
   const initialSaved = canSave ? await isSavedCompetition(session!.user.id, competition.id) : false;
 
   const registrationPath = `/competitions/${institutionSlug}/${slug}/registration`;
-  const competitionPath = `/competitions/${institutionSlug}/${slug}`;
+  const competitionPath = addressInLanguage(language, `/competitions/${institutionSlug}/${slug}`);
   const signInPath = signInLinkOf(competitionPath);
   const calendarEvent = {
     competitionId: competition.id,
@@ -694,8 +754,9 @@ export default async function CompetitionDetailPage({
   const showTeamSize =
     competition.mode !== "individual" &&
     (competition.minTeamSize !== null || competition.maxTeamSize !== null);
-  const locationText = getCompetitionLocationLabel(competition.location) || NOT_FILLED_IN_TEXT;
-  const audienceText = formatAudienceLabels(competition.audience) || NOT_FILLED_IN_TEXT;
+  const locationText =
+    getCompetitionLocationLabel(competition.location, language) || words.notFilledIn;
+  const audienceText = formatAudienceLabels(competition.audience, language) || words.notFilledIn;
 
   const firstTopic = competition.topics[0];
   const [organizerRailResult, relatedRailResult, reviewSummary, reviews, institutionVerification] =
@@ -727,35 +788,47 @@ export default async function CompetitionDetailPage({
   const onlyCabang = competition.cabang.length === 1 ? (competition.cabang[0] ?? null) : null;
   const onlyCabangWinners = onlyCabang ? (winnerLinesByCategoryId[onlyCabang.id] ?? []) : [];
   const nearestClose = hasSeveralCloses ? earliestCloseAhead(competition.cabang, now) : null;
-  const linimasaNodes = linimasaNodesOf(competition, nearestClose, now);
+  const linimasaNodes = linimasaNodesOf(competition, nearestClose, now, language);
   const prizes = onlyCabang ? onlyCabang.prizes : holdsHostedCabang ? [] : competition.prizes;
   const sideDate = sideDateOf(
     competition,
     competition.phase,
     competitionPhaseDate,
     hasSeveralCloses,
+    language,
   );
   const heroPosters = heroPostersOf(competition);
   const firstImage = competition.images[0];
   const tintSourcePath =
     heroPosters.length > 0 && firstImage ? shareImagePathOf(competition.id, firstImage.id) : null;
-  const factCells = factCellsOf(competition, onlyCabang, {
-    showsRegistrantCount,
-    showTeamSize: showTeamSize && !holdsHostedCabang,
-    locationText,
-  });
-  const ketentuanRows = ketentuanRowsOf(competition, onlyCabang, holdsHostedCabang, audienceText);
+  const factCells = factCellsOf(
+    competition,
+    onlyCabang,
+    { showsRegistrantCount, showTeamSize: showTeamSize && !holdsHostedCabang, locationText },
+    language,
+  );
+  const ketentuanRows = ketentuanRowsOf(
+    competition,
+    onlyCabang,
+    holdsHostedCabang,
+    audienceText,
+    language,
+  );
 
   return (
     <main>
       {competition.underReview ? (
         <div className="detail-alert-strip">
           <div className="content-shell">
-            <Feedback tone="warning" lead={COMPETITION_UNDER_REVIEW_TITLE}>
-              <p>{COMPETITION_UNDER_REVIEW_BODY}</p>
+            <Feedback tone="warning" lead={words.underReviewTitle}>
+              <p>{words.underReviewBody}</p>
               <p>
-                <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
-                  Apa yang terjadi selama pemeriksaan
+                <ButtonLink
+                  href={addressInLanguage(language, "/panduan#pemeriksaan")}
+                  variant="link"
+                  size="sm"
+                >
+                  {words.underReviewHelpLink}
                 </ButtonLink>
               </p>
             </Feedback>
@@ -769,17 +842,19 @@ export default async function CompetitionDetailPage({
         underReview={competition.underReview}
         title={competition.title}
         description={competition.description || null}
-        tags={heroTagsOf(competition)}
+        tags={heroTagsOf(competition, language)}
         organizerLogoUrl={competition.organizer.logoUrl}
         organizerName={
           <Link
-            href={`/institution/${competition.organizer.slug}`}
+            href={addressInLanguage(language, `/institution/${competition.organizer.slug}`)}
             className="detail-organizer-link"
           >
             {competition.organizer.name}
           </Link>
         }
-        organizerMark={<OrganizerVerificationMark isVerified={organizerIsVerified} />}
+        organizerMark={
+          <OrganizerVerificationMark isVerified={organizerIsVerified} language={language} />
+        }
         poster={
           <DetailHeroPoster
             title={competition.title}
@@ -787,6 +862,7 @@ export default async function CompetitionDetailPage({
             tintSourcePath={tintSourcePath}
           />
         }
+        language={language}
       />
 
       <div className="page-shell detail-layout detail-layout-hosted">
@@ -797,15 +873,16 @@ export default async function CompetitionDetailPage({
               data-tone="error"
               aria-labelledby="cancelled-title"
             >
-              <h2 id="cancelled-title">Lomba dibatalkan</h2>
+              <h2 id="cancelled-title">{words.cancelledHeading}</h2>
               <p>
                 {getCompetitionCancellationReasonLabel(
                   competition.cancellationReason,
                   competition.cabang.length,
-                ) ?? "Lomba ini tidak akan dilaksanakan."}
+                  language,
+                ) ?? words.cancelledFallbackReason}
               </p>
               <p className="data-text">
-                Dibatalkan pada{" "}
+                {words.cancelledOnLead}{" "}
                 {competition.cancelledAt ? (
                   <LocalDate value={competition.cancelledAt} format="longDateTime" />
                 ) : (
@@ -815,18 +892,18 @@ export default async function CompetitionDetailPage({
             </section>
           ) : null}
 
-          <DetailFacts main={factCells.main} more={factCells.more} />
+          <DetailFacts main={factCells.main} more={factCells.more} language={language} />
 
           {linimasaNodes.length > 0 ? (
             <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
           ) : null}
 
-          {prizes.length > 0 ? <PrizesSection prizes={prizes} /> : null}
+          {prizes.length > 0 ? <PrizesSection prizes={prizes} language={language} /> : null}
 
           {onlyCabangWinners.length > 0 ? (
             <section className="stack-md" aria-labelledby="winners-heading">
               <h2 id="winners-heading" className="section-title">
-                Pemenang
+                {words.winners}
               </h2>
               <WinnerList winners={onlyCabangWinners} />
             </section>
@@ -838,17 +915,18 @@ export default async function CompetitionDetailPage({
               isLombaClosed={competition.ctaState === "closed"}
               now={now}
               winnerLinesByCategoryId={winnerLinesByCategoryId}
+              language={language}
             />
           ) : null}
 
-          <KetentuanSection rows={ketentuanRows} />
+          <KetentuanSection rows={ketentuanRows} language={language} />
 
           <DetailReviews
             summary={reviewSummary}
             reviews={reviews}
             competitionId={competition.id}
             expectedUserId={session?.user?.id ?? null}
-            allReviewsHref={reviewsPagePathOf(institutionSlug, slug)}
+            allReviewsHref={addressInLanguage(language, reviewsPagePathOf(institutionSlug, slug))}
             form={
               canReview ? (
                 <CompetitionReviewForm
@@ -866,21 +944,24 @@ export default async function CompetitionDetailPage({
                 isHost={isHostOfCompetition}
                 isSignedIn={Boolean(session?.user)}
                 signInPath={signInPath}
+                language={language}
               />
             }
+            language={language}
           />
         </article>
 
-        <aside className="detail-side" aria-label="Ringkasan pendaftaran">
+        <aside className="detail-side" aria-label={words.registrationSummaryName}>
           <div className="detail-side-body">
             <SideCardDate
               date={sideDate}
               now={now}
               isLate={competition.phase === "results_overdue"}
+              language={language}
             />
             <div className="detail-primary-actions" id="register-actions">
               {isHostOfCompetition ? (
-                <p className="detail-rail-note">{COMPETITION_HOST_CANNOT_JOIN_MESSAGE}</p>
+                <p className="detail-rail-note">{words.hostCannotJoin}</p>
               ) : isStaffViewer ? null : (
                 <RegistrationButton
                   ctaState={competition.ctaState}
@@ -892,6 +973,7 @@ export default async function CompetitionDetailPage({
                   isCancelled={competition.cancelledAt !== null}
                   isUnderReview={competition.underReview}
                   calendarEvent={calendarEvent}
+                  language={language}
                 />
               )}
               {canSave ? (
@@ -903,21 +985,21 @@ export default async function CompetitionDetailPage({
               ) : null}
             </div>
             {competition.registrationPaused && !competition.underReview ? (
-              <p className="detail-rail-note">{REGISTRATION_PAUSED_NOTE}</p>
+              <p className="detail-rail-note">{words.registrationPausedNote}</p>
             ) : null}
             {competition.phase === "results_overdue" ? (
               <p className="detail-rail-note" data-tone="danger">
-                Kunjungi profil penyelenggara bila Anda membutuhkan kepastian.
+                {words.visitOrganizerProfile}
               </p>
             ) : null}
             {!session?.user ? (
               <p className="detail-rail-note">
-                <Link href={signInPath}>Masuk</Link> sebagai kandidat untuk mendaftar dan menyimpan
-                lomba ini.
+                <Link href={signInPath}>{words.signInLink}</Link>
+                {words.afterSignInToRegisterAndSave}
               </p>
             ) : null}
             {session?.user && !isHostOfCompetition && !isCandidate && roleOfferPath === null ? (
-              <p className="detail-rail-note">Hanya akun kandidat yang dapat mendaftar.</p>
+              <p className="detail-rail-note">{words.onlyCandidatesRegister}</p>
             ) : null}
           </div>
           <div className="detail-side-footer">
@@ -939,7 +1021,7 @@ export default async function CompetitionDetailPage({
                 size="sm"
                 leadingIcon={<Icon name="alert-triangle" size="sm" />}
               >
-                Laporkan
+                {words.report}
               </ButtonLink>
             ) : null}
             {session?.user && !isHostOfCompetition ? (
@@ -969,16 +1051,14 @@ export default async function CompetitionDetailPage({
               isCancelled={competition.cancelledAt !== null}
               isUnderReview={competition.underReview}
               calendarEvent={calendarEvent}
+              language={language}
             />
           </RegisterStickyBar>
         ) : null}
       </div>
 
-      <CompetitionRail
-        heading={`Lainnya dari ${competition.organizer.name}`}
-        items={organizerRail}
-      />
-      <CompetitionRail heading="Lomba serupa" items={relatedRail} />
+      <CompetitionRail heading={words.moreFrom(competition.organizer.name)} items={organizerRail} />
+      <CompetitionRail heading={words.similarCompetitions} items={relatedRail} />
     </main>
   );
 }

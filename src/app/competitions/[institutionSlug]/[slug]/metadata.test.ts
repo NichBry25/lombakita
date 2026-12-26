@@ -7,7 +7,9 @@
 // than the page — previewed as the site name and the site's own description. Every competition
 // looked identical, to a person and to a crawler.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const getPublicCompetitionDetail = vi.fn();
 
@@ -247,5 +249,85 @@ describe("competition detail metadata", () => {
     await generateMetadata({ params: params("other-academy", "other-slug") });
 
     expect(getPublicCompetitionDetail).toHaveBeenCalledWith("other-academy", "other-slug");
+  });
+});
+
+const metadataIn = async (language: AppLanguage, appEnv: string) => {
+  vi.stubEnv("APP_ENV", appEnv);
+  vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+  return generateMetadata({ params: params("seed-academy", "seed-open") });
+};
+
+describe.each([
+  { branch: "a hosted competition", channel: "hosted" },
+  { branch: "a repost", channel: "staff_repost" },
+])("the addresses of $branch for search engines", ({ channel }) => {
+  const plain = "/competitions/seed-academy/seed-open";
+  const english = "/en/competitions/seed-academy/seed-open";
+  const languages = { id: plain, en: english, "x-default": plain };
+
+  beforeEach(() => {
+    getPublicCompetitionDetail.mockResolvedValue(competition({ channel }));
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: english, languages });
+    expect(metadata.openGraph?.url).toBe(english);
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: plain, languages });
+    expect(metadata.openGraph?.url).toBe(plain);
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: plain });
+    expect(metadata.openGraph?.url).toBe(plain);
+  });
+});
+
+describe("the competition page's titles and descriptions in English", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("describes a competition that has no description", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(competition({ description: "   " }));
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.description).toBe(
+      "Hackathon Nusantara, organized by Seed Academy on Lombakita.",
+    );
+  });
+
+  it("describes a repost by its organizer line", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(competition({ channel: "staff_repost" }));
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.description).toBe("Competition info from Himpunan Uji.");
+  });
+
+  it("titles a missing competition as not found", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(null);
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
+  });
+
+  it("titles a taken-down repost as removed", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(null);
+    isTakenDownRepostAt.mockResolvedValue(true);
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.title).toBe("This competition info has been taken down · Lombakita");
   });
 });

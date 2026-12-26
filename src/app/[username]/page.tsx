@@ -3,6 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { ProfileHero } from "@/components/profile/profile-hero";
 import { ProfileDetailSections } from "@/components/profile/profile-detail-sections";
 import { getCurrentSession } from "@/server/auth/session";
+import { wordsIn } from "@/lib/language/words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { deriveProfileHeader } from "@/server/user-profile/profile-collections-core";
 import { getPublicProfile, isUsernameOwnedBy } from "@/server/user-profile/profile-service";
 
@@ -13,13 +16,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { username } = await params;
   const profile = await getPublicProfile(username);
+  const language = await readRequestLanguage();
+  const titleWords = wordsIn(PAGE_TITLE_WORDS, language);
   if (!profile) {
-    return { title: "Halaman tidak ditemukan · Lombakita" };
+    return { title: titleWords.notFoundTitle };
   }
   const name = profile.displayName ?? `@${profile.username}`;
   return {
     title: `${name} · Lombakita`,
-    description: profile.bio ?? `Profil ${name} di Lombakita.`,
+    description: profile.bio ?? titleWords.profileDescription(name),
   };
 }
 
@@ -45,6 +50,7 @@ export default async function PublicProfilePage({
 
   const displayName = profile.displayName ?? `@${profile.username}`;
   const { affiliation, websiteUrl } = deriveProfileHeader(profile.collections);
+  const language = await readRequestLanguage();
 
   return (
     <main className="page-shell app-page pf-page">
@@ -60,8 +66,13 @@ export default async function PublicProfilePage({
         candidateVerified={profile.candidateVerified}
         trustedRecruiter={profile.trustedRecruiter}
         resumeDownloadUrl={profile.resume?.downloadUrl ?? null}
+        language={language}
       />
-      <ProfileDetailSections collections={profile.collections} variant="public" />
+      <ProfileDetailSections
+        collections={profile.collections}
+        variant="public"
+        language={language}
+      />
     </main>
   );
 }

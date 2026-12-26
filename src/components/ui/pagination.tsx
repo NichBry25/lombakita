@@ -1,3 +1,6 @@
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { Icon } from "./icon";
 import { IconButton, IconButtonLink } from "./button";
 
@@ -6,6 +9,8 @@ type PaginationBaseProps = {
   totalPages: number;
   // Localized accessible name for the surrounding nav, e.g. "Halaman peserta".
   label: string;
+  // The language of the control's own words. A server page hands the language of its request.
+  language?: AppLanguage;
 };
 
 type PaginationProps = PaginationBaseProps &
@@ -14,13 +19,9 @@ type PaginationProps = PaginationBaseProps &
     | { onPageChange: (page: number) => void; hrefFor?: never }
   );
 
-const PREVIOUS_LABEL = "Sebelumnya";
-const NEXT_LABEL = "Selanjutnya";
-
 // An anchor cannot be disabled, so an unavailable step renders as an inert span that keeps the
 // control's footprint and its accessible name rather than disappearing and shifting the row.
-function InertStep({ direction }: { direction: "previous" | "next" }) {
-  const label = direction === "previous" ? PREVIOUS_LABEL : NEXT_LABEL;
+function InertStep({ direction, label }: { direction: "previous" | "next"; label: string }) {
   return (
     <span
       className="ui-icon-button"
@@ -40,9 +41,17 @@ function InertStep({ direction }: { direction: "previous" | "next" }) {
  * pages in two ways: server components step through URLs (`hrefFor`) and keep their pending state
  * from the route skeleton, while client components step through local state (`onPageChange`).
  */
-export function Pagination({ page, totalPages, label, hrefFor, onPageChange }: PaginationProps) {
+export function Pagination({
+  page,
+  totalPages,
+  label,
+  language = DEFAULT_APP_LANGUAGE,
+  hrefFor,
+  onPageChange,
+}: PaginationProps) {
   if (totalPages <= 1) return null;
 
+  const words = wordsIn(UI_WORDS, language).pagination;
   const hasPrevious = page > 1;
   const hasNext = page < totalPages;
 
@@ -53,41 +62,39 @@ export function Pagination({ page, totalPages, label, hrefFor, onPageChange }: P
           <IconButtonLink
             href={hrefFor(page - 1)}
             icon="arrow-left"
-            label={PREVIOUS_LABEL}
+            label={words.previousName}
             variant="outline"
           />
         ) : (
-          <InertStep direction="previous" />
+          <InertStep direction="previous" label={words.previousName} />
         )
       ) : (
         <IconButton
           icon="arrow-left"
-          label={PREVIOUS_LABEL}
+          label={words.previousName}
           variant="outline"
           disabled={!hasPrevious}
           onClick={() => onPageChange?.(page - 1)}
         />
       )}
 
-      <span className="pagination-status data-text">
-        Halaman {page} dari {totalPages}
-      </span>
+      <span className="pagination-status data-text">{words.position(page, totalPages)}</span>
 
       {hrefFor ? (
         hasNext ? (
           <IconButtonLink
             href={hrefFor(page + 1)}
             icon="arrow-right"
-            label={NEXT_LABEL}
+            label={words.nextName}
             variant="outline"
           />
         ) : (
-          <InertStep direction="next" />
+          <InertStep direction="next" label={words.nextName} />
         )
       ) : (
         <IconButton
           icon="arrow-right"
-          label={NEXT_LABEL}
+          label={words.nextName}
           variant="outline"
           disabled={!hasNext}
           onClick={() => onPageChange?.(page + 1)}

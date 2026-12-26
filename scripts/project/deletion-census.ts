@@ -2080,7 +2080,9 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     scope: "competition",
     module: "src/server/competitions/competition-image-service.ts",
     keyColumns: ["competition_images.r2_key"],
-    reachedBy: "nothing — competition-scoped, and no user's deletion reaches it",
+    reachedBy:
+      "no user's deletion; the daily retention job deletes a file older than 24 hours that no " +
+      "competition_images row names, after it removed the image rows of deleted repost drafts",
     reason: "repost images; keyed by the competition, not by the uploader",
   },
   {
@@ -2127,16 +2129,19 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:verify-email-addr: · rl:mfa: · rl:register-verify-ip: · rl:register-code: · rl:register-code-day:" +
       " · rl:org-email-domain-try: · rl:password-reset-ip: · rl:password-reset-addr: · " +
       "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
-      "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition:",
+      "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
+      "rl:public-competition-read: · rl:registration:",
     scope: "user",
     reached: false,
     reason:
       "keyed by IP (rl:identify:, rl:register:, rl:register-resend-ip:, rl:register-verify-ip:, " +
-      "rl:password-reset-ip:, rl:repost-takedown-ip:), or by IP:email (rl:login-fail:), or by an " +
+      "rl:password-reset-ip:, rl:repost-takedown-ip:, rl:public-competition-read:), " +
+      "or by IP:email (rl:login-fail:), or by an " +
       "email address (rl:verify-email-addr:, rl:password-reset-addr:), or by user id (rl:mfa:, " +
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
-      "rl:repost-reading-day:), or by a code's row id (rl:register-code:), or by competition id and " +
-      "IP (rl:repost-takedown-competition:), or by an email domain (rl:org-email-domain-try:). " +
+      "rl:repost-reading-day:, rl:registration:), or by a code's row id (rl:register-code:), or " +
+      "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
+      "(rl:org-email-domain-try:). " +
       "rl:repost-reading-platform-day is one counter for every account. The longest expiry is 24 " +
       "hours. It is set by a second command after the first count. Where that command is lost, the " +
       "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +

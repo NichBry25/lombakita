@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Icon } from "@/components/ui";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 
 type WinnerTeamMembersProps = {
   teamName: string;
@@ -16,6 +18,7 @@ export function WinnerTeamMembers({ teamName, memberNames }: WinnerTeamMembersPr
   const rootRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
+  const words = useWords(COMPETITION_PAGE_WORDS);
   const isOpen = hovered || pinned;
 
   useEffect(() => {
@@ -66,7 +69,7 @@ export function WinnerTeamMembers({ teamName, memberNames }: WinnerTeamMembersPr
       <ul
         id={listId}
         className="winner-members-list"
-        aria-label={`Anggota tim ${teamName}`}
+        aria-label={words.winnerTeamName(teamName)}
         hidden={!isOpen}
       >
         {memberNames.map((memberName, index) => (

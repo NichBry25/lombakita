@@ -1,4 +1,7 @@
 import { Button, ButtonLink, Icon } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_ACTION_WORDS } from "@/lib/language/words/competition-action-words";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import { AddToCalendarButton, type CalendarEventProps } from "./detail-actions";
 
@@ -23,6 +26,7 @@ export function RegistrationButton({
   isCancelled,
   isUnderReview = false,
   calendarEvent,
+  language,
 }: {
   ctaState: PublicCompetitionDetail["ctaState"];
   registrationPath: string;
@@ -34,18 +38,21 @@ export function RegistrationButton({
   // Staff froze the competition: registration is closed only for the review.
   isUnderReview?: boolean;
   calendarEvent?: CalendarEventProps;
+  language: AppLanguage;
 }) {
+  const words = wordsIn(COMPETITION_ACTION_WORDS, language).register;
+
   if (isCancelled) {
     return (
       <Button disabled size="lg" fullWidth>
-        Lomba dibatalkan
+        {words.competitionCanceled}
       </Button>
     );
   }
   if (ctaState === "open" && !isSignedIn) {
     return (
       <ButtonLink href={signInPath} variant="primary" size="lg" fullWidth>
-        Daftar
+        {words.action}
         <Icon name="arrow-right" size="sm" />
       </ButtonLink>
     );
@@ -53,7 +60,7 @@ export function RegistrationButton({
   if (ctaState === "open" && isCandidate) {
     return (
       <ButtonLink href={registrationPath} variant="primary" size="lg" fullWidth>
-        Daftar
+        {words.action}
         <Icon name="arrow-right" size="sm" />
       </ButtonLink>
     );
@@ -62,7 +69,7 @@ export function RegistrationButton({
   if (ctaState === "open" && !isCandidate && candidateRoleOfferPath) {
     return (
       <ButtonLink href={candidateRoleOfferPath} variant="primary" size="lg" fullWidth>
-        Daftar
+        {words.action}
         <Icon name="arrow-right" size="sm" />
       </ButtonLink>
     );
@@ -71,7 +78,7 @@ export function RegistrationButton({
   if (ctaState === "open" && !isCandidate) {
     return (
       <Button disabled size="lg" fullWidth>
-        Daftar
+        {words.action}
       </Button>
     );
   }
@@ -86,8 +93,8 @@ export function RegistrationButton({
 
   if (ctaState === "not_yet_open") {
     return (
-      <Button disabled size="lg" fullWidth aria-label="Pendaftaran belum dibuka">
-        Belum dibuka
+      <Button disabled size="lg" fullWidth aria-label={words.notOpenYetName}>
+        {words.notOpenYet}
       </Button>
     );
   }
@@ -97,9 +104,9 @@ export function RegistrationButton({
       disabled
       size="lg"
       fullWidth
-      aria-label={isUnderReview ? "Pendaftaran ditutup sementara" : "Pendaftaran ditutup"}
+      aria-label={isUnderReview ? words.closedForReviewName : words.closedName}
     >
-      {isUnderReview ? "Ditutup sementara" : "Ditutup"}
+      {isUnderReview ? words.closedForReview : words.closed}
     </Button>
   );
 }

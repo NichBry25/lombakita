@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import type { PagingAddress } from "@/lib/pagination/paging-address";
 import { TablePaging, usePagedRows, useServerPagedRows } from "./table-parts";
 
@@ -261,5 +262,21 @@ describe("the bar of a list the server pages", () => {
 
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Selanjutnya/i }));
     expect(document.activeElement).toBe(next);
+  });
+});
+
+describe("the table paging in English", () => {
+  it("words the rows choice, the range and the two arrows", () => {
+    render(
+      <LanguageProvider language="en">
+        <PagedNames names={rowsOf(11)} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Rows per page: 10 rows" })).toBeTruthy();
+    expect(screen.getByText("1–10 of 11")).toBeTruthy();
+    expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
   });
 });

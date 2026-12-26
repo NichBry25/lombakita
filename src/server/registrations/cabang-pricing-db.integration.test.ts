@@ -116,6 +116,7 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
+import { loadPublicCategoryViews } from "@/server/reposts/repost-public-read";
 
 beforeAll(() => {
   routeState.testRunStarted = true;
@@ -353,6 +354,7 @@ const submitViaRoute = async (
   captainId: string,
   competitionId: string,
   teamId: string,
+  body?: unknown,
 ): Promise<Answer> => {
   stageActor(tx, captainId);
   const response = await submitTeamRoute(
@@ -361,6 +363,7 @@ const submitViaRoute = async (
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
     ),
     { params: Promise.resolve({ competitionId, teamId }) },
@@ -705,6 +708,162 @@ describe.skipIf(skipWithoutDatabase)("a registration is priced from its cabang",
       expect(payments.map((payment) => [payment.grossAmount, payment.currency])).toEqual([
         [50_000, "IDR"],
       ]);
+    });
+  });
+});
+
+// The amount the registration page is given for a cabang, read through the loader of that page.
+const shownFeeOf = async (
+  tx: Database,
+  competitionId: string,
+  categoryId: string,
+): Promise<number | null> => {
+  const cabang = await loadPublicCategoryViews(tx, competitionId);
+  return cabang.find((entry) => entry.id === categoryId)!.todayPrice;
+};
+
+const refusalOf = (answer: Answer): [number, unknown] => [
+  answer.status,
+  (answer.body.error as { code?: unknown } | undefined)?.code,
+];
+
+const registrationRowsOfStudent = (tx: Database, studentId: string) =>
+  tx
+    .select({ id: competitionRegistrations.id })
+    .from(competitionRegistrations)
+    .where(eq(competitionRegistrations.studentId, studentId));
+
+const fullTeam = async (
+  tx: Database,
+  competitionId: string,
+  categoryId: string,
+): Promise<{ captain: Candidate; teamId: string }> => {
+  const captain = await seedCandidate(tx, "captain");
+  const teamId = await createTeamOk(tx, captain, competitionId, categoryId, "Tim Biaya");
+  await joinOk(tx, captain, teamId, await seedCandidate(tx, "member1"));
+  await joinOk(tx, captain, teamId, await seedCandidate(tx, "member2"));
+  return { captain, teamId };
+};
+
+describe.skipIf(skipWithoutDatabase)("a registration states the fee the page showed", () => {
+  it("registers a person at the fee of a paid cabang as the page gets it", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const candidate = await seedCandidate(tx, "paid");
+      const shown = await shownFeeOf(tx, fixture.competitionId, fixture.matematika);
+      expect(shown).toBe(50_000);
+
+      const answer = await registerViaRoute(tx, candidate.id, fixture.competitionId, {
+        categoryId: fixture.matematika,
+        expectedFeeAmount: shown,
+      });
+
+      expect(answer.status).toBe(201);
+    });
+  });
+
+  it("refuses a person whose page showed an earlier price, and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const candidate = await seedCandidate(tx, "late");
+      const shown = await shownFeeOf(tx, fixture.competitionId, fixture.matematika);
+
+      const registering = createIndividualRegistration(
+        candidate.id,
+        fixture.competitionId,
+        tx,
+        wibInstantOf(9, "00:00"),
+        fixture.matematika,
+        shown,
+      );
+
+      await expect(registering).rejects.toMatchObject({
+        code: "registration_fee_changed",
+        status: 409,
+        message: "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+      });
+      expect(await registrationRowsOfStudent(tx, candidate.id)).toEqual([]);
+    });
+  });
+
+  it.each([0, null])("reads %s as no fee for a person on a free cabang", async (stated) => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const candidate = await seedCandidate(tx, "free");
+      expect(await shownFeeOf(tx, fixture.competitionId, fixture.biologi)).toBe(0);
+
+      const answer = await registerViaRoute(tx, candidate.id, fixture.competitionId, {
+        categoryId: fixture.biologi,
+        expectedFeeAmount: stated,
+      });
+
+      expect(answer.status).toBe(201);
+    });
+  });
+
+  it.each([
+    { cabang: "matematika" as const, stated: null },
+    { cabang: "matematika" as const, stated: 0 },
+    { cabang: "biologi" as const, stated: 50_000 },
+  ])("refuses a person who states $stated for $cabang", async ({ cabang, stated }) => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const candidate = await seedCandidate(tx, "wrong");
+
+      const answer = await registerViaRoute(tx, candidate.id, fixture.competitionId, {
+        categoryId: fixture[cabang],
+        expectedFeeAmount: stated,
+      });
+
+      expect(refusalOf(answer)).toEqual([409, "registration_fee_changed"]);
+      expect(await registrationRowsOfStudent(tx, candidate.id)).toEqual([]);
+    });
+  });
+
+  it("submits a team at the fee of a paid cabang as the page gets it", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { captain, teamId } = await fullTeam(tx, fixture.competitionId, fixture.fisika);
+      const shown = await shownFeeOf(tx, fixture.competitionId, fixture.fisika);
+      expect(shown).toBe(60_000);
+
+      const answer = await submitViaRoute(tx, captain.id, fixture.competitionId, teamId, {
+        expectedFeeAmount: shown,
+      });
+
+      expect(answer.status).toBe(201);
+    });
+  });
+
+  it.each([
+    { cabang: "fisika" as const, stated: 45_000 },
+    { cabang: "fisika" as const, stated: null },
+    { cabang: "kimia" as const, stated: 60_000 },
+  ])("refuses a team that states $stated for $cabang", async ({ cabang, stated }) => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { captain, teamId } = await fullTeam(tx, fixture.competitionId, fixture[cabang]);
+
+      const answer = await submitViaRoute(tx, captain.id, fixture.competitionId, teamId, {
+        expectedFeeAmount: stated,
+      });
+
+      expect(refusalOf(answer)).toEqual([409, "registration_fee_changed"]);
+      expect(await registrationRowsOfTeam(tx, teamId)).toEqual([]);
+    });
+  });
+
+  it.each([0, null])("reads %s as no fee for a team on a free cabang", async (stated) => {
+    await inRollback(async (tx) => {
+      const fixture = await publishedFourCabang(tx, await seedHost(tx));
+      const { captain, teamId } = await fullTeam(tx, fixture.competitionId, fixture.kimia);
+      expect(await shownFeeOf(tx, fixture.competitionId, fixture.kimia)).toBe(0);
+
+      const answer = await submitViaRoute(tx, captain.id, fixture.competitionId, teamId, {
+        expectedFeeAmount: stated,
+      });
+
+      expect(answer.status).toBe(201);
     });
   });
 });

@@ -9,11 +9,18 @@ import { hasSavedFilters, readSavedFilters, savedHref } from "./saved-filters";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { SavedCard } from "@/components/competitions/saved-card";
 import { EmptyState, PageHeader } from "@/components/ui";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
+import { HEADER_WORDS } from "@/lib/language/words/header-words";
+import { SAVED_WORDS } from "@/lib/language/words/saved-words";
+import { SYSTEM_PAGE_WORDS } from "@/lib/language/words/system-page-words";
 import { parsePageParam } from "@/lib/pagination/page-param";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { PAGE_KEY, keptAddressValues, type PagingAddress } from "@/lib/pagination/paging-address";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { logoUrlOf, resolveLogoUrls } from "@/server/institution-workspace/institution-logo-urls";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 export default async function SavedCompetitionsPage({
   searchParams,
@@ -22,6 +29,8 @@ export default async function SavedCompetitionsPage({
 }) {
   const session = await requireSelfServicePage({ callbackPath: "/saved" });
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(SAVED_WORDS, language).list;
   const params = await searchParams;
   const page = parsePageParam(params[PAGE_KEY]) ?? 1;
   const filters = readSavedFilters(params, SAVED_PAGE_SIZE);
@@ -53,7 +62,7 @@ export default async function SavedCompetitionsPage({
 
   return (
     <main className="page-shell app-page saved-page">
-      <PageHeader title="Lomba tersimpan" />
+      <PageHeader title={wordsIn(HEADER_WORDS, language).savedCompetitionsLink} />
 
       {hasAnySaved ? (
         <SavedControls filters={filters} names={names} matchCount={result.meta.total} />
@@ -62,17 +71,20 @@ export default async function SavedCompetitionsPage({
       {result.data.length === 0 && !isFiltered ? (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada lomba tersimpan"
-          description="Gunakan tombol simpan di halaman detail lomba untuk mengisi daftar ini."
-          action={{ label: "Jelajahi lomba", href: "/competitions" }}
+          title={words.emptyTitle}
+          description={words.emptyDescription}
+          action={{
+            label: wordsIn(SYSTEM_PAGE_WORDS, language).unknownAddress.exploreButton,
+            href: addressInLanguage(language, "/competitions"),
+          }}
         />
       ) : result.data.length === 0 ? (
         <EmptyState
           kind="no-match"
-          title="Tidak ada lomba yang cocok"
-          description="Coba kata kunci lain atau pilih status lain."
+          title={words.noMatchTitle}
+          description={words.noMatchDescription}
           action={{
-            label: "Bersihkan filter",
+            label: wordsIn(COMPETITION_LIST_WORDS, language).clearFiltersAction,
             href: savedHref({ ...filters, q: "", status: "" }),
           }}
         />
@@ -84,13 +96,14 @@ export default async function SavedCompetitionsPage({
               item={item}
               logoUrl={logoUrlOf(logoUrls, item.institutionLogoR2Key)}
               now={now}
+              language={language}
             />
           ))}
         </ul>
       )}
 
       <TablePaging
-        label="Halaman lomba tersimpan"
+        label={words.pagingName}
         className="card-list-paging"
         firstIndex={firstIndex}
         shownCount={result.data.length}

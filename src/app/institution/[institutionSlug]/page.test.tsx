@@ -17,6 +17,8 @@ const {
   mockListPublicCompetitions,
   mockNotFound,
   mockResolveInstitutionMediaUrl,
+  mockFilterBarListing,
+  mockSearchFormListing,
 } = vi.hoisted(() => ({
   mockGetCurrentSession: vi.fn(),
   mockIsInstitutionAdminBySlug: vi.fn(),
@@ -30,6 +32,8 @@ const {
   mockListPublicCompetitions: vi.fn(),
   mockNotFound: vi.fn(),
   mockResolveInstitutionMediaUrl: vi.fn(),
+  mockFilterBarListing: vi.fn(),
+  mockSearchFormListing: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -44,9 +48,23 @@ vi.mock("next/link", () => ({
   ),
   useLinkStatus: () => ({ pending: false }),
 }));
-vi.mock("@/app/competitions/competition-filter-bar", () => ({ CompetitionFilterBar: () => null }));
+vi.mock("@/app/competitions/competition-filter-bar", () => ({
+  CompetitionFilterBar: ({
+    listing,
+    resultCount,
+  }: {
+    listing?: { path: string };
+    resultCount: ReactNode;
+  }) => {
+    mockFilterBarListing(listing);
+    return resultCount;
+  },
+}));
 vi.mock("@/app/competitions/competition-search-form", () => ({
-  CompetitionSearchForm: () => null,
+  CompetitionSearchForm: ({ listing }: { listing?: { path: string } }) => {
+    mockSearchFormListing(listing);
+    return null;
+  },
 }));
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -75,14 +93,17 @@ vi.mock("@/components/institution/institution-public-view", () => ({
   InstitutionPublicView: ({
     institution,
     clearFiltersHref,
+    listingControls,
     listingPagination,
   }: {
     institution: { slug: string };
     clearFiltersHref?: string;
+    listingControls: ReactNode;
     listingPagination: ReactNode;
   }) => (
     <div>
-      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} {listingPagination}
+      PUBLIC_VIEW:{institution.slug} CLEAR:{clearFiltersHref ?? "none"} {listingControls}
+      {listingPagination}
     </div>
   ),
 }));
@@ -116,7 +137,9 @@ vi.mock("@/server/competitions/competition-public-service", () => ({
 }));
 
 import { MotifTile } from "@/components/brand/motif-tile";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import InstitutionHubPage, { generateMetadata } from "@/app/institution/[institutionSlug]/page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // `@/server/institution-workspace/institution-core` is deliberately NOT mocked: `parseInstitutionSlugParam`
 // is the production normaliser these tests exist to hold the page to. Nothing here restates what it
@@ -604,5 +627,118 @@ describe("generateMetadata — the address it declares", () => {
     expect(metadata.title).toBe("Halaman tidak ditemukan · Lombakita");
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates).toBeUndefined();
+  });
+});
+
+describe("the organizer's public page in English", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("writes the count line and names the paging", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      listing: { shown: 2, total: 3, limit: 2 },
+    });
+
+    expect(html).toContain('<span role="status">3 competitions found</span>');
+    expect(html).toContain('aria-label="Pages of the organizer&#x27;s competitions"');
+  });
+
+  it("starts its paging link and its clear link with the English address of the page", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    const html = await renderPage(NON_MEMBER_USER_ID, {
+      searchParams: { q: "sains" },
+      listing: { shown: 20, total: 90, limit: 20 },
+    });
+
+    expect(html).toContain(`CLEAR:/en/institution/${NORMALISED_SLUG} `);
+    expect(html).toContain(`href="/en/institution/${NORMALISED_SLUG}?q=sains&amp;page=2"`);
+  });
+
+  it("hands its filter bar and its search form the English address of the page", async () => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    await renderPage(NON_MEMBER_USER_ID);
+
+    const englishListing = { path: `/en/institution/${NORMALISED_SLUG}` };
+    expect(mockFilterBarListing).toHaveBeenCalledWith(englishListing);
+    expect(mockSearchFormListing).toHaveBeenCalledWith(englishListing);
+  });
+});
+
+const metadataIn = async (language: AppLanguage, appEnv: string, slug?: string) => {
+  vi.stubEnv("APP_ENV", appEnv);
+  vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+  return generateMetadata(metadataProps(slug));
+};
+
+describe("the organizer page's addresses for search engines", () => {
+  const plain = `/institution/${NORMALISED_SLUG}`;
+  const english = `/en/institution/${NORMALISED_SLUG}`;
+  const languages = { id: plain, en: english, "x-default": plain };
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("names its English address as canonical in English, with all three languages", async () => {
+    mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: english, languages });
+    expect(metadata.openGraph?.url).toBe(english);
+  });
+
+  it("names its plain address as canonical in Indonesian, with the same languages", async () => {
+    mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
+
+    const metadata = await metadataIn("id", "preview");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: plain, languages });
+    expect(metadata.openGraph?.url).toBe(plain);
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
+
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: plain });
+    expect(metadata.openGraph?.url).toBe(plain);
+  });
+});
+
+describe("the organizer page's titles and descriptions in English", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("describes an organizer that wrote no description", async () => {
+    mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata.description).toBe("Competitions organized by Seed Academy on Lombakita.");
+  });
+
+  it("titles a slug that is not usable as not found", async () => {
+    const metadata = await metadataIn("en", "preview", "!!!");
+
+    expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
+  });
+
+  it("titles a hidden workspace as not found for a visitor", async () => {
+    mockGetPublicInstitution.mockResolvedValue(null);
+    mockGetCurrentSession.mockResolvedValue(null);
+
+    const metadata = await metadataIn("en", "preview");
+
+    expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });
 });

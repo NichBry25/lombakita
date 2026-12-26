@@ -2881,6 +2881,27 @@ a.ui-table-link,
 }
 
 /*
+ * Upload progress bar. It waits like a route skeleton does, so a small file shows no flash. The
+ * fill is as wide as the rail and slides in from the left, which keeps its rounded end.
+ */
+.upload-progress-bar {
+  overflow: hidden;
+  inline-size: 100%;
+  block-size: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-line);
+  animation: skeleton-page-reveal 0s linear var(--skeleton-reveal-delay) both;
+}
+
+.upload-progress-bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  transition: transform var(--duration-fast) var(--ease-primary);
+}
+
+/*
  * Page-transition screen — the blocking signal for "your action is saving and you are being
  * taken somewhere". Opaque rather than a scrim: it replaces the page you are leaving, so a
  * half-visible stale form never reads as still-editable.
@@ -8580,6 +8601,12 @@ input.form-input[type="file"]::file-selector-button {
 .pf-cert-file {
   display: grid;
   justify-items: end;
+}
+
+/* Stretched so the upload bar is as wide as the footer. The buttons keep their side through the
+   justify-content of .pf-cert-file-actions. */
+.pf-cert-file > .stack-xs {
+  justify-self: stretch;
 }
 
 .pf-cert-file-actions {
@@ -16005,7 +16032,7 @@ form.competition-edit-form {
     > .ui-table-scroll
     > .ui-table
     > tbody
-    > tr:has(> td[data-label="Buka"]) {
+    > tr:has(> td[data-column="open"]) {
     position: relative;
     padding-inline-end: calc(var(--space-4) + var(--space-5) + var(--space-3));
   }
@@ -16016,7 +16043,7 @@ form.competition-edit-form {
     > .ui-table
     > tbody
     > tr
-    > td[data-label="Buka"] {
+    > td[data-column="open"] {
     position: absolute;
     inset: 0;
   }
@@ -16027,7 +16054,7 @@ form.competition-edit-form {
     > .ui-table
     > tbody
     > tr
-    > td[data-label="Buka"]
+    > td[data-column="open"]
     .ui-icon-button {
     display: flex;
     inline-size: 100%;
@@ -16046,7 +16073,7 @@ form.competition-edit-form {
     > .ui-table
     > tbody
     > tr
-    > td[data-label="Buka"]
+    > td[data-column="open"]
     .ui-icon-button:active:not(:disabled):not([aria-disabled="true"]) {
     background: var(--color-link-card-pressed);
     transform: none;
@@ -16058,7 +16085,7 @@ form.competition-edit-form {
     > .ui-table
     > tbody
     > tr
-    > td[data-label="Buka"]
+    > td[data-column="open"]
     .ui-icon-button[data-tooltip]::after {
     display: none;
   }
@@ -16069,7 +16096,7 @@ form.competition-edit-form {
     > .ui-table
     > tbody
     > tr
-    > td[data-label="Karya"] {
+    > td[data-column="submission"] {
     position: relative;
     z-index: var(--z-content);
     padding: var(--space-2);

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
 import { parseRepostInput } from "@/server/reposts/repost-fields";
 import {
@@ -8,6 +8,7 @@ import {
   toRepostSummary,
 } from "@/server/reposts/repost-route";
 import { deleteStaffRepostDraft, updateRepost } from "@/server/reposts/repost-staff-service";
+import { requestSearchSync } from "@/server/reposts/repost-write-steps";
 
 type RouteParams = { params: Promise<{ competitionId: string }> };
 
@@ -20,6 +21,7 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     assertRepostIdShaped(competitionId);
     const input = parseRepostInput(await readRepostRequestBody(request));
     const repost = await updateRepost(session.user.id, competitionId, input);
+    if (repost.status === "published") after(() => requestSearchSync(repost.id, "upsert"));
     return NextResponse.json({ repost: toRepostSummary(repost) }, { status: 200 });
   } catch (error) {
     return toRepostRouteErrorResponse(error);

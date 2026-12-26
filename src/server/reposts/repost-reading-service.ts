@@ -4,6 +4,7 @@ assertServerOnly("server/reposts/repost-reading-service");
 
 import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
+import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import {
   assertActorFamilyMayReadRepost,
@@ -109,11 +110,13 @@ export type ReadingMaterial = {
 export const gatherReadingMaterial = async (
   sources: ReadingSources,
   competitionId: string,
+  userId: string,
   db: Database,
   progress: ReadingProgress,
 ): Promise<ReadingMaterial> => {
   const { caption, documentKey, websiteUrl } = sources;
-  const documentText = documentKey === null ? "" : await readReadingDocumentText(documentKey);
+  const documentText =
+    documentKey === null ? "" : await readReadingDocumentText(documentKey, userId);
   const website = await readWebsitePage(websiteUrl);
   progress.websiteRead = website.websiteRead;
   const images = await readStoredImages(db, competitionId);
@@ -221,6 +224,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const material = await gatherReadingMaterial(
     { caption, documentKey, websiteUrl },
     repost.id,
+    editor.userId,
     db,
     progress,
   );
@@ -359,7 +363,8 @@ const readPromoPost = async (
   });
   usage.inputTokens = message.usage.input_tokens;
   usage.outputTokens = message.usage.output_tokens;
-  const answer = readAnswerJson(message);
+  const parsedAnswer = readAnswerJson(message);
+  const answer = withCabangDescriptionsCut(parsedAnswer);
 
   const material: ReadingMaterial = {
     documentText: "",
