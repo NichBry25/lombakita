@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Feedback } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
@@ -13,26 +15,10 @@ import {
   LinimasaEditorCard,
   type StageRow,
 } from "@/components/institution/competition-linimasa-editor";
-import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
-import { PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON } from "@/lib/competitions/publish-locks";
-
-const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  competition_rounds_invalid_payload:
-    "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  competition_rounds_invalid_value:
-    "Periksa data tahapan lalu coba lagi. Tanggal selesai tidak boleh sebelum tanggal mulai.",
-  competition_rounds_outside_schedule:
-    "Periksa tanggal tahapan. Setiap tahapan harus berada di antara Pendaftaran tutup dan Acara berakhir.",
-  competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-};
-
-const SAVE_FALLBACK = "Gagal menyimpan tahapan. Coba lagi.";
 
 type RoundRow = StageRow;
 
@@ -106,6 +92,13 @@ export const CompetitionRoundsEditor = ({
   const [savedRows, setSavedRows] = useState<RoundRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const language = useLanguage();
+  const words = useWords(COMPETITION_SECTION_WORDS).rounds;
+  // The loader reads the language from here, so a change of language does not load the stages again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
 
   const loadRounds = useCallback(async () => {
     setIsLoading(true);
@@ -115,7 +108,8 @@ export const CompetitionRoundsEditor = ({
         credentials: "include",
       });
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal memuat tahapan." });
+        const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).rounds;
+        addToast({ type: "error", message: loadFailed });
         return;
       }
       const { rounds } = (await response.json()) as RoundsResponse;
@@ -131,7 +125,8 @@ export const CompetitionRoundsEditor = ({
       setSavedRows(loadedRows);
       setHasLoaded(true);
     } catch {
-      addToast({ type: "error", message: "Gagal memuat tahapan." });
+      const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).rounds;
+      addToast({ type: "error", message: loadFailed });
     } finally {
       setIsLoading(false);
     }
@@ -150,10 +145,7 @@ export const CompetitionRoundsEditor = ({
   const saveRounds = async (): Promise<CompetitionPartSaveResult> => {
     const sentRows = rows.filter((row) => !isBlankRound(row));
     if (sentRows.some((row) => row.title.trim() === "")) {
-      return {
-        ok: false,
-        errorMessage: "Periksa data tahapan lalu coba lagi. Setiap tahapan wajib memiliki judul.",
-      };
+      return { ok: false, errorMessage: words.titleMissing };
     }
     const rounds = sentRows.map((row) => ({
       title: row.title.trim(),
@@ -175,23 +167,26 @@ export const CompetitionRoundsEditor = ({
       );
       if (!response.ok) {
         const code = await readErrorCode(response);
-        return { ok: false, errorMessage: errorMessageFor(code, SAVE_ERROR_COPY, SAVE_FALLBACK) };
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback),
+        };
       }
       setRows(sentRows);
       setSavedRows(sentRows);
       await loadRounds();
       return { ok: true };
     } catch {
-      return { ok: false, errorMessage: "Gagal menyimpan tahapan karena gangguan koneksi." };
+      return { ok: false, errorMessage: words.networkFailed };
     }
   };
 
   useCompetitionEditorPart("rounds", isDirty, saveRounds);
 
   const stageStatus = isLoading ? (
-    <p className="muted-copy">Memuat tahapan…</p>
+    <p className="muted-copy">{words.loadingLine}</p>
   ) : !hasLoaded ? (
-    <Feedback tone="error">{describePartLoadFailure("rounds", "id")}</Feedback>
+    <Feedback tone="error">{describePartLoadFailure("rounds", language)}</Feedback>
   ) : null;
 
   return (

@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 
 const NAMES = {
   id: { title: /Judul/, topic: "Hukum", next: "Lanjut" },
-  en: { title: /Title/, topic: "Hukum", next: "Continue" },
+  en: { title: /Title/, topic: "Law", next: "Continue" },
 };
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -98,6 +98,52 @@ describe("the form that creates a competition in English", () => {
     expect(
       await screen.findByText("Could not send the request because of a connection problem."),
     ).toBeTruthy();
+  });
+});
+
+describe("the sections of the form that creates a competition in English", () => {
+  it("names the documents card, the poster and the hint of the contacts", () => {
+    mount();
+
+    expect(screen.getByRole("heading", { name: "Competition documents" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Competition documents" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Competition posters" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Up to 10 images in one of these formats: JPEG, PNG or WebP, each up to 8 MB. The first image becomes the card cover and the link preview image.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "People that participants can contact, up to 10. The number is shown on the competition page and opens WhatsApp.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("hands its language to the save of topics changed after a failed upload", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/v1/competitions") {
+        return jsonResponse(201, { competition: { id: "comp_new", slug: "lomba-baru" } });
+      }
+      if (url.endsWith("/image-upload-url")) return jsonResponse(500, {});
+      return jsonResponse(409, {
+        error: { code: init?.method === "PUT" ? "competition_topics_duplicate" : "unexpected" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mount();
+    typeTitleAndPickTopic("en");
+    const poster = new File(["x"], "poster.png", { type: "image/png" });
+    fireEvent.change(document.getElementById("repost-image-input")!, {
+      target: { files: [poster] },
+    });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole("option", { name: "Essay", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Each topic can be chosen only once.")).toBeTruthy();
   });
 });
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Feedback,
   FormInput,
@@ -14,12 +16,10 @@ import {
   CabangRow,
   CabangScheduleTable,
   closeAndSubmissionLinesOf,
+  competitionModeChoicesIn,
 } from "@/components/institution/competition-cabang-section";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
-import {
-  AudiencePicker,
-  NOT_STATED_CHOICE_LABEL,
-} from "@/components/reposts/repost-cabang-controls";
+import { AudiencePicker } from "@/components/reposts/repost-cabang-controls";
 import {
   CheckNote,
   checkNoteIdOf,
@@ -32,17 +32,17 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import {
-  REPOST_FEE_BASIS_OPTIONS,
-  REPOST_FEE_STATE_OPTIONS,
-} from "@/components/reposts/repost-form-options";
-import {
   emptyRepostCabang,
   modeHasTeamSize,
   type RepostCabangValues,
 } from "@/components/reposts/repost-form-values";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
-import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
-import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import {
+  categoryFieldKey,
+  type REPOST_CATEGORY_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 
 export const STALE_CATEGORY_CLOSE_MESSAGE =
@@ -88,11 +88,12 @@ function NumberField({
   onChange: (value: string) => void;
   checkNote?: string;
 }) {
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   return (
     <RepostTextField
       errorKey={keyOf(position, field)}
       errors={errors}
-      label={REPOST_CATEGORY_FIELD_LABELS[field]}
+      label={fieldLabels[field]}
       value={value}
       onChange={onChange}
       type="number"
@@ -104,6 +105,8 @@ function NumberField({
 
 /** Peserta: who may join, and whether alone or as a team of what size. */
 function ParticipantFields({ category, position, errors, onChange }: CabangFieldsProps) {
+  const language = useLanguage();
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   return (
     <div className="stack-md">
       <AudiencePicker
@@ -120,10 +123,10 @@ function ParticipantFields({ category, position, errors, onChange }: CabangField
         <RepostChoiceField
           errorKey={keyOf(position, "mode")}
           errors={errors}
-          label={REPOST_CATEGORY_FIELD_LABELS.mode}
+          label={fieldLabels.mode}
           value={category.mode}
           onChange={(mode) => onChange({ mode })}
-          options={COMPETITION_MODE_OPTIONS}
+          options={competitionModeChoicesIn(language)}
         />
         {modeHasTeamSize(category.mode) ? (
           <>
@@ -195,6 +198,9 @@ function RepostCabangFields({
   showsName: boolean;
   notes: CabangCheckNotes;
 }) {
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   const fieldProps = { category, position, errors, onChange };
   const titleKey = keyOf(position, "title");
   const titleNote = category.title === "" ? notes.title : undefined;
@@ -218,11 +224,7 @@ function RepostCabangFields({
         </Feedback>
       ) : null}
       <div className="cabang-rows">
-        <CabangRow
-          label={REPOST_CATEGORY_FIELD_LABELS.title}
-          labelFor={fieldIdOf(titleKey)}
-          required
-        >
+        <CabangRow label={fieldLabels.title} labelFor={fieldIdOf(titleKey)} required>
           <FormInput
             id={fieldIdOf(titleKey)}
             value={category.title}
@@ -236,19 +238,19 @@ function RepostCabangFields({
           <CheckNote errorKey={titleKey} note={titleNote} />
           <FieldError errorKey={titleKey} errors={errors} />
         </CabangRow>
-        <CabangRow label={showsName ? "Jadwal cabang" : "Jadwal"}>
+        <CabangRow label={showsName ? words.scheduleRow : "Jadwal"}>
           <CabangScheduleTable
-            lines={closeAndSubmissionLinesOf(category)}
+            lines={closeAndSubmissionLinesOf(category, language)}
             position={position}
             errors={errors}
             onChange={onChange}
             notes={scheduleNotes}
           />
         </CabangRow>
-        <CabangRow label="Peserta">
+        <CabangRow label={words.participantsRow}>
           <ParticipantFields {...fieldProps} />
         </CabangRow>
-        <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.feeState} labelId={feeLabelId} required>
+        <CabangRow label={fieldLabels.feeState} labelId={feeLabelId} required>
           <CabangFeeFields
             cabang={category}
             position={position}
@@ -256,22 +258,22 @@ function RepostCabangFields({
             locked={false}
             onChange={onChange}
             labelId={feeLabelId}
-            choices={REPOST_FEE_STATE_OPTIONS}
+            choices={words.feeStateOptions}
             checkNoteId={feeNote ? feeNoteId : undefined}
             paidDetails={
               <RepostChoiceField
                 errorKey={keyOf(position, "feeBasis")}
                 errors={errors}
-                label={REPOST_CATEGORY_FIELD_LABELS.feeBasis}
+                label={fieldLabels.feeBasis}
                 value={category.feeBasis}
                 onChange={(feeBasis) => onChange({ feeBasis })}
-                options={REPOST_FEE_BASIS_OPTIONS}
+                options={words.feeBasisOptions}
               />
             }
           />
           <CheckNote errorKey={keyOf(position, "feeState")} note={feeNote} />
         </CabangRow>
-        <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
+        <CabangRow label={fieldLabels.topics} labelId={topicLabelId} required>
           <TopicFieldHead pickedCount={category.topics.length} />
           <TopicPicker
             picked={category.topics}
@@ -290,15 +292,12 @@ function RepostCabangFields({
               checked={category.topicsNotStated}
               onChange={(event) => onChange(topicsNotStatedPatch(event.target.checked))}
             >
-              {NOT_STATED_CHOICE_LABEL}
+              {words.notStatedChoice}
             </TagChoiceChip>
           </div>
           <FieldError errorKey={topicKey} errors={errors} />
         </CabangRow>
-        <CabangRow
-          label={REPOST_CATEGORY_FIELD_LABELS.description}
-          labelFor={fieldIdOf(descriptionKey)}
-        >
+        <CabangRow label={fieldLabels.description} labelFor={fieldIdOf(descriptionKey)}>
           <FormTextareaWithLimit
             id={fieldIdOf(descriptionKey)}
             rows={4}
@@ -308,7 +307,7 @@ function RepostCabangFields({
             onChange={(event) => onChange({ description: event.target.value })}
           />
         </CabangRow>
-        <CabangRow label="Hadiah">
+        <CabangRow label={words.prizesRow}>
           <PrizeFields {...fieldProps} notes={notes} />
         </CabangRow>
       </div>

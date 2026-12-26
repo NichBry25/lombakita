@@ -378,7 +378,7 @@ export function RepostForm({
         jsonRequest(isNew ? "POST" : "PATCH", body),
       );
       if (!response.ok) {
-        showRefusal(await toRefusal(response, SAVE_FALLBACK, values.categories.length));
+        showRefusal(await toRefusal(response, SAVE_FALLBACK, values.categories.length, "id"));
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
@@ -471,7 +471,7 @@ export function RepostForm({
         jsonRequest("POST"),
       );
       if (!response.ok) {
-        showRefusal(await toRefusal(response, PUBLISH_FALLBACK, values.categories.length));
+        showRefusal(await toRefusal(response, PUBLISH_FALLBACK, values.categories.length, "id"));
         return false;
       }
     } catch {
@@ -495,7 +495,10 @@ export function RepostForm({
         jsonRequest("POST", body),
       );
       if (!response.ok) {
-        return { ok: false, message: (await toRefusal(response, TAKEDOWN_FALLBACK)).message };
+        return {
+          ok: false,
+          message: (await toRefusal(response, TAKEDOWN_FALLBACK, undefined, "id")).message,
+        };
       }
     } catch {
       return { ok: false, message: NETWORK_ERROR_MESSAGE };
@@ -550,7 +553,10 @@ export function RepostForm({
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
-        return { ok: false, message: (await toRefusal(response, DELETE_FALLBACK)).message };
+        return {
+          ok: false,
+          message: (await toRefusal(response, DELETE_FALLBACK, undefined, "id")).message,
+        };
       }
     } catch {
       return { ok: false, message: NETWORK_ERROR_MESSAGE };

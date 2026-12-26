@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useWords } from "@/components/language/use-words";
 import {
   Feedback,
   FormField,
@@ -22,7 +23,6 @@ import {
   helpIdOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
 import {
   originalPostLinkIsOptional,
   type RepostFormValues,
@@ -33,6 +33,7 @@ import {
   DOKUMEN_LOMBA_HELP_LINE,
 } from "@/components/institution/dokumen-lomba-texts";
 import { COMPETITION_LOCATION_OPTIONS } from "@/lib/competitions/locations";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
@@ -164,10 +165,9 @@ function SourcePlatformField({
   ...sectionProps
 }: RepostSectionProps & { isLocked: boolean }) {
   const { values, errors, onChange } = sectionProps;
+  const { sourcePlatformOptions } = useWords(BRANCH_EDITOR_WORDS);
   if (isLocked) {
-    const chosen = REPOST_SOURCE_PLATFORM_OPTIONS.find(
-      (option) => option.value === values.sourcePlatform,
-    );
+    const chosen = sourcePlatformOptions.find((option) => option.value === values.sourcePlatform);
     return (
       <LockedField
         field="sourcePlatform"
@@ -184,7 +184,7 @@ function SourcePlatformField({
       label={REPOST_FIELD_LABELS.sourcePlatform}
       value={values.sourcePlatform}
       onChange={(value) => onChange("sourcePlatform", value)}
-      options={REPOST_SOURCE_PLATFORM_OPTIONS}
+      options={sourcePlatformOptions}
       required
     />
   );

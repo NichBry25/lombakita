@@ -1,4 +1,8 @@
-import { REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import {
+  REPOST_CATEGORY_FIELD_LABELS,
+  REPOST_FEE_WAVE_FIELD_LABELS,
+  REPOST_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 import type { WordsByLanguage } from "../words";
 
 type CompetitionFieldKey =
@@ -25,6 +29,8 @@ type CompetitionFieldKey =
 type CompetitionFieldWords = {
   competition: Record<CompetitionFieldKey, string>;
   branch: Record<keyof typeof REPOST_CATEGORY_FIELD_LABELS, string>;
+  repost: Record<keyof typeof REPOST_FIELD_LABELS, string>;
+  feeWave: Record<keyof typeof REPOST_FEE_WAVE_FIELD_LABELS, string>;
   // A field of one branch among several, named by the branch's number and the field's label.
   ofBranch: (branchNumber: number, label: string) => string;
   groupLinks: {
@@ -60,6 +66,8 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       cancellationCutoffDays: "Batas pembatalan",
     },
     branch: REPOST_CATEGORY_FIELD_LABELS,
+    repost: REPOST_FIELD_LABELS,
+    feeWave: REPOST_FEE_WAVE_FIELD_LABELS,
     ofBranch: (branchNumber, label) => `Cabang ${branchNumber}: ${label}`,
     groupLinks: {
       addName: "Tambah tautan grup",
@@ -110,6 +118,29 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       groupLinks: "Group links",
       resultAnnouncement: "Result announcement date",
     },
+    repost: {
+      title: "Title",
+      organizerDisplayName: "Organizer name",
+      organizerWebsiteUrl: "Organizer website",
+      originalPostUrl: "Original post link",
+      sourcePlatform: "Platform",
+      sourcePlatformOther: "Platform name",
+      sourceAccount: "Source account",
+      sourceTakenOn: "Date the post was taken",
+      registrationUrl: "Registration link",
+      guidebookUrl: "Guidebook link",
+      registrationStartDate: "Registration opens",
+      eventStartDate: "Event start",
+      eventEndDate: "Event end",
+      resultAnnouncementDate: "Results announcement",
+      awardingDate: "Award ceremony",
+      location: "Location",
+      locationCity: "City",
+      description: "Competition description",
+      contacts: "Contacts",
+      categories: "Competition branches",
+    },
+    feeWave: { amount: "Fee (rupiah)", endsOn: "Until date" },
     ofBranch: (branchNumber, label) => `Branch ${branchNumber}: ${label}`,
     groupLinks: {
       addName: "Add group link",

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { Feedback, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
@@ -20,7 +21,10 @@ import { HostedCabangSection } from "@/components/institution/competition-cabang
 import { type RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import { minimumEditMessageOf } from "@/lib/competitions/cabang-minimum-rule";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 
@@ -45,29 +49,10 @@ const minimumFactsOf = (answer: CategoriesAnswer): MinimumFacts => ({
   lowerableIds: new Set(answer.minimumLowerableCategoryIds ?? []),
 });
 
-type CabangWording = {
-  saveFallback: string;
-  partLabel: string;
-  savePrizesFirstLine: string;
-  loadingLabel: string;
+const wordingFor = (cabangCount: number, language: AppLanguage) => {
+  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
+  return cabangCount === 1 ? words.only : words.several;
 };
-
-const SEVERAL_CABANG_WORDING: CabangWording = {
-  saveFallback: "Cabang lomba gagal disimpan. Coba lagi.",
-  partLabel: "Cabang lomba",
-  savePrizesFirstLine: "Simpan cabang ini dulu untuk mengisi hadiahnya.",
-  loadingLabel: "Memuat cabang lomba",
-};
-
-const ONLY_CABANG_WORDING: CabangWording = {
-  saveFallback: "Detail lomba gagal disimpan. Coba lagi.",
-  partLabel: "Detail lomba",
-  savePrizesFirstLine: "Simpan detail lomba dulu untuk mengisi hadiahnya.",
-  loadingLabel: "Memuat detail lomba",
-};
-
-const wordingFor = (cabangCount: number): CabangWording =>
-  cabangCount === 1 ? ONLY_CABANG_WORDING : SEVERAL_CABANG_WORDING;
 
 const requestKeyOf = (values: readonly HostedCabangValues[]): string =>
   JSON.stringify(toHostedCategoriesRequestBody(values));
@@ -158,6 +143,12 @@ export const CompetitionCabangEditor = ({
   const [hasLoaded, setHasLoaded] = useState(false);
   // Each stored cabang's prize lock reason, as its prizes editor reports it.
   const [prizeLockReasons, setPrizeLockReasons] = useState<Record<string, string | null>>({});
+  const language = useLanguage();
+  // The loader reads the language from here, so a change of language does not load the list again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const reportPrizeLockReason = useCallback((categoryId: string, reason: string | null) => {
     setPrizeLockReasons((previous) =>
       previous[categoryId] === reason ? previous : { ...previous, [categoryId]: reason },
@@ -170,7 +161,8 @@ export const CompetitionCabangEditor = ({
     try {
       const response = await fetch(categoriesUrl, { cache: "no-store", credentials: "include" });
       if (!response.ok) {
-        addToast({ type: "error", message: describePartLoadFailure("cabang", "id") });
+        const message = describePartLoadFailure("cabang", languageRef.current);
+        addToast({ type: "error", message });
         return;
       }
       const answer = (await response.json()) as CategoriesAnswer;
@@ -181,7 +173,8 @@ export const CompetitionCabangEditor = ({
       setMinimumFacts(minimumFactsOf(answer));
       setHasLoaded(true);
     } catch {
-      addToast({ type: "error", message: describePartLoadFailure("cabang", "id") });
+      const message = describePartLoadFailure("cabang", languageRef.current);
+      addToast({ type: "error", message });
     } finally {
       setIsLoading(false);
     }
@@ -211,7 +204,7 @@ export const CompetitionCabangEditor = ({
     setErrors({});
   };
 
-  const wording = wordingFor(values.length);
+  const wording = wordingFor(values.length, language);
 
   const saveCabang = async (): Promise<CompetitionPartSaveResult> => {
     const shown = values;
@@ -223,7 +216,8 @@ export const CompetitionCabangEditor = ({
         jsonRequest("PUT", toHostedCategoriesRequestBody(sent)),
       );
       if (!response.ok) {
-        const refusal = await toRefusal(response, wordingFor(shown.length).saveFallback);
+        const { saveFallback } = wordingFor(shown.length, language);
+        const refusal = await toRefusal(response, saveFallback, undefined, language);
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
       }
@@ -236,7 +230,8 @@ export const CompetitionCabangEditor = ({
       setErrors({});
       return { ok: true };
     } catch {
-      return { ok: false, errorMessage: NETWORK_ERROR_MESSAGE };
+      const { requestNotSent } = wordsIn(COMPETITION_REFUSAL_WORDS, language);
+      return { ok: false, errorMessage: requestNotSent };
     }
   };
 
@@ -246,7 +241,7 @@ export const CompetitionCabangEditor = ({
   const minimumMessageOf = (cabang: HostedCabangValues): string | null => {
     if (!locked || cabang.id === null || !isMinimumLowerable(cabang)) return null;
     const storedMinimum = minimumFacts.storedMinimumById.get(cabang.id) ?? null;
-    return minimumEditMessageOf(cabang.minimumParticipantEntries, storedMinimum);
+    return minimumEditMessageOf(cabang.minimumParticipantEntries, storedMinimum, language);
   };
 
   const blocksSave = values.some((cabang) => minimumMessageOf(cabang) !== null);
@@ -256,7 +251,7 @@ export const CompetitionCabangEditor = ({
   if (isLoading) {
     return (
       <section className="content-section">
-        <div className="stack-md" aria-label={wording.loadingLabel}>
+        <div className="stack-md" aria-label={wording.loadingName}>
           <Skeleton variant="title" />
           <Skeleton variant="media" />
         </div>
@@ -267,7 +262,7 @@ export const CompetitionCabangEditor = ({
   if (!hasLoaded) {
     return (
       <section className="content-section stack-md">
-        <Feedback tone="error">{describePartLoadFailure("cabang", "id")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("cabang", language)}</Feedback>
       </section>
     );
   }

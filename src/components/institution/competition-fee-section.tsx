@@ -2,70 +2,33 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Feedback, FormInputWithUnit, FormLabel, InfoHint, Skeleton } from "@/components/ui";
 import {
   describePartLoadFailure,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
-import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
-import { errorMessageFor, PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
-import {
-  COMPETITION_CHANGED_DURING_EDIT_REASON,
-  DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
-  PUBLISH_LOCK_REASONS,
-} from "@/lib/competitions/publish-locks";
 
 type FeeState = { pricing: { paymentWindowDays: number } };
 
 type LoadFailure = { code: string | null };
-
-const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  competition_not_found: "Lomba tidak ditemukan.",
-  forbidden: "Anda tidak punya akses untuk mengatur biaya pendaftaran.",
-  competition_invalid_value: "Periksa biaya, mata uang, dan batas waktu pembayaran lalu coba lagi.",
-  competition_fee_locked_after_publish: PUBLISH_LOCK_REASONS.feeAmount,
-  competition_fee_blocked_active_registrations: DRAFT_PRICE_HELD_BY_REGISTRATIONS_REASON,
-  competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
-  competition_institution_not_verified:
-    "Institusi harus terverifikasi sebelum dapat memungut biaya pendaftaran. Lomba gratis tetap dapat dipublikasikan.",
-  payment_instructions_missing: PAYMENT_INSTRUCTIONS_MISSING_TEXT,
-  fee_rule_not_in_force:
-    "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
-  competition_fee_disclosure_required:
-    "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar.",
-  competition_fee_not_enabled: "Biaya pendaftaran belum aktif.",
-};
-
-const SAVE_FALLBACK = "Biaya pendaftaran gagal disimpan. Coba lagi.";
-
-const SEVERAL_CABANG_PAYMENT_WINDOW_NOTE =
-  "Harga diatur per gelombang di setiap cabang. Di sini Anda mengatur batas waktu pembayaran.";
-
-const ONLY_CABANG_PAYMENT_WINDOW_NOTE =
-  "Harga diatur per gelombang di bagian Detail dan peserta. Di sini Anda mengatur batas waktu pembayaran.";
-
-const ALL_CABANG_FREE_LINE =
-  "Semua cabang gratis. Biaya pendaftaran diatur per cabang di bagian Detail dan peserta.";
-
-const ONLY_CABANG_FREE_LINE =
-  "Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta.";
-
-const LOAD_FAILURE_MESSAGE = describePartLoadFailure("fee", "id");
-
-const LOAD_ERROR_COPY: Partial<Record<string, string>> = { forbidden: SAVE_ERROR_COPY.forbidden };
 
 // Moves the payment window alone. The fee route's PATCH reads nothing else, so no price travels here.
 const sendPaymentWindow = async (
   expectedUserId: string,
   base: string,
   windowDays: string,
+  language: AppLanguage,
 ): Promise<CompetitionPartSaveResult> => {
+  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
   try {
     const response = await sessionFetch(expectedUserId, base, {
       method: "PATCH",
@@ -74,25 +37,29 @@ const sendPaymentWindow = async (
     });
     if (!response.ok) {
       const code = await readErrorCode(response);
-      return { ok: false, errorMessage: errorMessageFor(code, SAVE_ERROR_COPY, SAVE_FALLBACK) };
+      return {
+        ok: false,
+        errorMessage: errorMessageFor(code, words.feeSaveRefusals, words.feeSaveFallback),
+      };
     }
     return { ok: true };
   } catch {
-    return {
-      ok: false,
-      errorMessage: "Biaya pendaftaran gagal disimpan karena gangguan koneksi.",
-    };
+    return { ok: false, errorMessage: words.feeNetworkFailed };
   }
 };
 
 const FeeSectionNotice = ({ code }: { code: string | null }) => {
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
   const tone = code === "forbidden" ? "info" : "error";
-  const message = errorMessageFor(code, LOAD_ERROR_COPY, LOAD_FAILURE_MESSAGE);
+  const loadErrorCopy = { forbidden: words.feeSaveRefusals.forbidden };
+  const loadFailureMessage = describePartLoadFailure("fee", language);
+  const message = errorMessageFor(code, loadErrorCopy, loadFailureMessage);
   return (
     <section className="content-section">
       <div className="section-heading">
         <div>
-          <h2>Biaya pendaftaran</h2>
+          <h2>{words.feeHeading}</h2>
         </div>
       </div>
       <Feedback tone={tone}>{message}</Feedback>
@@ -109,25 +76,26 @@ function WindowOnlyFeeFields({
   onWindowDaysChange: (value: string) => void;
   note: string;
 }) {
+  const words = useWords(BRANCH_EDITOR_WORDS);
   return (
     <section className="content-section" aria-labelledby="fee-heading">
       <div className="section-heading control-heading" data-labelled="true">
         <span className="form-label-row">
           <h2 id="fee-heading" className="section-title">
-            Biaya pendaftaran
+            {words.feeHeading}
           </h2>
           <InfoHint text={note} />
         </span>
         <div className="form-field fee-window-field">
           <span className="form-label-row">
             <FormLabel htmlFor="fee-window" required>
-              Batas waktu pembayaran
+              {words.paymentWindowLabel}
             </FormLabel>
-            <InfoHint text="Peserta yang belum membayar setelah batas ini kehilangan pendaftarannya." />
+            <InfoHint text={words.paymentWindowHint} />
           </span>
           <FormInputWithUnit
             id="fee-window"
-            unit="hari"
+            unit={words.paymentWindowUnit(windowDays)}
             inputMode="numeric"
             value={windowDays}
             maxLength={3}
@@ -141,7 +109,7 @@ function WindowOnlyFeeFields({
 
 // The free line names the step where each cabang sets its price, as a link when the page gives one.
 function FreeFeeLine({ line, cabangStepHref }: { line: string; cabangStepHref?: string }) {
-  const place = "Detail dan peserta";
+  const place = useWords(BRANCH_EDITOR_WORDS).priceStepName;
   const [before, after] = line.split(place);
   if (cabangStepHref === undefined || after === undefined) {
     return <p className="muted-copy">{line}</p>;
@@ -171,6 +139,8 @@ export function CompetitionFeeSection({
   // Where each cabang sets its price, linked from the line of a free competition.
   cabangStepHref?: string;
 }) {
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
   const [state, setState] = useState<FeeState | null>(null);
   const [windowDays, setWindowDays] = useState("");
   const [savedWindowDays, setSavedWindowDays] = useState("");
@@ -241,7 +211,7 @@ export function CompetitionFeeSection({
   const isDirty = cabangArePaid === true && windowDays !== savedWindowDays;
 
   const saveWindow = async (): Promise<CompetitionPartSaveResult> => {
-    const result = await sendPaymentWindow(expectedUserId, base, windowDays);
+    const result = await sendPaymentWindow(expectedUserId, base, windowDays, language);
     if (!result.ok) return result;
     // The answer holds no value, so the sent one is the saved one and the field is left as typed.
     setSavedWindowDays(windowDays);
@@ -261,7 +231,7 @@ export function CompetitionFeeSection({
   if (!hasFirstAnswers) {
     return (
       <section className="content-section">
-        <div className="stack-md" aria-label="Memuat biaya pendaftaran">
+        <div className="stack-md" aria-label={words.loadingFeeName}>
           <Skeleton variant="title" />
           <Skeleton variant="media" />
         </div>
@@ -274,11 +244,11 @@ export function CompetitionFeeSection({
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Biaya pendaftaran</h2>
+            <h2>{words.feeHeading}</h2>
           </div>
         </div>
         <FreeFeeLine
-          line={isOnlyCabang ? ONLY_CABANG_FREE_LINE : ALL_CABANG_FREE_LINE}
+          line={isOnlyCabang ? words.onlyBranchFreeLine : words.allBranchesFreeLine}
           cabangStepHref={cabangStepHref}
         />
       </section>
@@ -289,7 +259,7 @@ export function CompetitionFeeSection({
     <WindowOnlyFeeFields
       windowDays={windowDays}
       onWindowDaysChange={setWindowDays}
-      note={isOnlyCabang ? ONLY_CABANG_PAYMENT_WINDOW_NOTE : SEVERAL_CABANG_PAYMENT_WINDOW_NOTE}
+      note={isOnlyCabang ? words.paymentWindowNoteOfOnly : words.paymentWindowNoteOfSeveral}
     />
   );
 }

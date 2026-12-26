@@ -97,7 +97,9 @@ export const uploadReadingDocument = async (
     jsonRequest("POST", { mimeType, sizeBytes: file.size }),
   );
   if (!grantResponse.ok) {
-    return { refusal: (await toRefusal(grantResponse, DOCUMENT_UPLOAD_FALLBACK)).message };
+    return {
+      refusal: (await toRefusal(grantResponse, DOCUMENT_UPLOAD_FALLBACK, undefined, "id")).message,
+    };
   }
   const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
   const put = await sendFileToStorage({
@@ -126,7 +128,7 @@ export async function requestReading<Result>(
     jsonRequest("POST", body),
   );
   if (!response.ok) {
-    const refusal = await toRefusal(response, READING_FALLBACK);
+    const refusal = await toRefusal(response, READING_FALLBACK, undefined, "id");
     return { refusal: refusal.message, fieldErrors: refusal.fieldErrors };
   }
   return { value: (await response.json()) as Result };

@@ -133,7 +133,6 @@ import {
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
 import { isPublishLockedField, type PublishLockedField } from "@/lib/competitions/publish-locks";
-import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
@@ -684,6 +683,13 @@ const StepSummarySection = ({
     </section>
   );
 };
+
+// The editors resolve the refusal code to this sentence, some in the language of the page and some
+// in Indonesian, so either side marks it.
+const isHostCheckLockSentence = (errorMessage: string): boolean =>
+  [COMPETITION_EDITOR_WORDS.id, COMPETITION_EDITOR_WORDS.en].some(
+    (words) => words.hostCheckLocked.body === errorMessage,
+  );
 
 export const InstitutionCompetitionEditShell = ({
   institutionSlug,
@@ -1306,8 +1312,7 @@ export const InstitutionCompetitionEditShell = ({
       if (!part?.isDirty) continue;
       const result = await part.save();
       if (!result.ok) {
-        // The editors resolve the refusal code to this shared sentence, so the sentence marks it.
-        if (result.errorMessage === HOST_CHECK_PENDING_LOCK_MESSAGE) {
+        if (isHostCheckLockSentence(result.errorMessage)) {
           showHostCheckLockRefusal();
           return false;
         }

@@ -9,6 +9,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Button, ChoiceCard, FormError, InfoHint, UploadProgressBar } from "@/components/ui";
 import {
   useModal,
@@ -52,11 +54,6 @@ import {
   toHostedCategoriesRequestBody,
   type HostedCabangValues,
 } from "@/components/institution/competition-cabang-values";
-import {
-  DOKUMEN_LOMBA_HEADING,
-  DOKUMEN_LOMBA_HELP_LINE,
-  READER_PART_HEADING,
-} from "@/components/institution/dokumen-lomba-texts";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import {
   formatContactPhone,
@@ -70,6 +67,9 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatWib } from "@/lib/dates/date-format";
 import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
@@ -408,7 +408,11 @@ const cabangListAfter = (
   return next;
 };
 
-const saveCabangFields = async (route: SaveRoute, choices: TickedChoices): Promise<PartResult> => {
+const saveCabangFields = async (
+  route: SaveRoute,
+  choices: TickedChoices,
+  language: AppLanguage,
+): Promise<PartResult> => {
   const stored = await loadCategories(route.competitionId);
   if (stored === null) return { ok: false, message: CABANG_SAVE_FALLBACK };
   const next = cabangListAfter(stored.map(fromHostedCategoryResponse), choices);
@@ -418,7 +422,8 @@ const saveCabangFields = async (route: SaveRoute, choices: TickedChoices): Promi
     jsonRequest("PUT", toHostedCategoriesRequestBody(next)),
   );
   if (response.ok) return { ok: true };
-  return { ok: false, message: (await toRefusal(response, CABANG_SAVE_FALLBACK)).message };
+  const refusal = await toRefusal(response, CABANG_SAVE_FALLBACK, undefined, language);
+  return { ok: false, message: refusal.message };
 };
 
 const loadContacts = async (competitionId: string): Promise<CompetitionContactView[] | null> => {
@@ -494,6 +499,9 @@ export function HostedReadingPanel({
   onSaved,
   posterPart,
 }: HostedReadingPanelProps) {
+  const language = useLanguage();
+  const documentsHeading = useWords(COMPETITION_EDITOR_WORDS).sections.documents;
+  const documentsWords = useWords(COMPETITION_SECTION_WORDS).documentsPart;
   const { addToast } = useToast();
   const { openModal } = useModal();
   const documentInputRef = useRef<HTMLInputElement>(null);
@@ -552,7 +560,7 @@ export function HostedReadingPanel({
       {
         isTicked: cabangIsTicked,
         saved: CABANG_SAVED,
-        save: () => saveCabangFields(saveRoute, choices),
+        save: () => saveCabangFields(saveRoute, choices, language),
       },
       {
         isTicked: tickedContactsOf(choices).length > 0,
@@ -673,13 +681,13 @@ export function HostedReadingPanel({
     <section className="content-section stack-md" aria-labelledby={HEADING_ID}>
       <span className="form-label-row">
         <h2 className="section-title" id={HEADING_ID}>
-          {DOKUMEN_LOMBA_HEADING}
+          {documentsHeading}
         </h2>
-        <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+        <InfoHint text={documentsWords.helpLine} />
       </span>
       {posterPart}
       <div className="stack-md">
-        <h3 className="dokumen-part-title">{READER_PART_HEADING}</h3>
+        <h3 className="dokumen-part-title">{documentsWords.readerHeading}</h3>
         <ReadingSourceFields
           documentInputId={DOCUMENT_INPUT_ID}
           documentInputRef={documentInputRef}

@@ -17,7 +17,6 @@ import {
 import { useToast } from "@/components/ui/primitives";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import { COMPETITION_CONTACTS_HINT } from "@/components/institution/competition-contacts-editor";
 import {
   CompetitionTopicTile,
   DraftStepSubLine,
@@ -25,12 +24,6 @@ import {
   type EditSectionLink,
 } from "@/components/institution/competition-edit-frame";
 import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
-import {
-  DOKUMEN_LOMBA_HEADING,
-  DOKUMEN_LOMBA_HELP_LINE,
-  HOSTED_POSTER_HEADING,
-  HOSTED_POSTER_HELP_TEXT,
-} from "@/components/institution/dokumen-lomba-texts";
 import {
   GUIDEBOOK_LINK_HINT,
   GUIDEBOOK_LINK_SCHEME_MESSAGE,
@@ -45,6 +38,8 @@ import {
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { ORGANIZER_COMPETITIONS_WORDS } from "@/lib/language/words/organizer-competitions-words";
 
 // A refused guidebook link says what is wrong with it. Any other refusal gets the sentence of
@@ -106,9 +101,9 @@ const CONTACTS_SECTION_ID = "kontak-peserta";
 
 type CreateWords = (typeof ORGANIZER_COMPETITIONS_WORDS)["id"]["create"];
 
-const stepOneSectionsOf = (words: CreateWords): EditSectionLink[] => [
+const stepOneSectionsOf = (words: CreateWords, documentsHeading: string): EditSectionLink[] => [
   { id: BASICS_SECTION_ID, label: words.basicsHeading, isMissing: false },
-  { id: DOCUMENTS_SECTION_ID, label: DOKUMEN_LOMBA_HEADING, isMissing: false },
+  { id: DOCUMENTS_SECTION_ID, label: documentsHeading, isMissing: false },
   { id: CONTACTS_SECTION_ID, label: words.contactsHeading, isMissing: false },
 ];
 
@@ -150,6 +145,9 @@ export const InstitutionCompetitionCreateShell = ({
   const competitionsWords = useWords(ORGANIZER_COMPETITIONS_WORDS);
   const words = competitionsWords.create;
   const { notSent } = competitionsWords;
+  const editorWords = useWords(COMPETITION_EDITOR_WORDS);
+  const documentsHeading = editorWords.sections.documents;
+  const sectionWords = useWords(COMPETITION_SECTION_WORDS);
   // The draft once a poster, a card button or Lanjut made it, or is making it. Every later press
   // reuses it, so two presses at once or a failed upload after the creation never make a second.
   const creationRef = useRef<Promise<CreatedCompetition | null> | null>(null);
@@ -268,7 +266,7 @@ export const InstitutionCompetitionCreateShell = ({
     const saved = await sendChangedTextFields(draft, changed);
     if (saved === null) return null;
     if (topicsChanged) {
-      const result = await saveCompetitionTopics(expectedUserId, draft.id, now.topics);
+      const result = await saveCompetitionTopics(expectedUserId, draft.id, now.topics, language);
       if (!result.ok) {
         addToast({ type: "error", message: result.errorMessage });
         return null;
@@ -331,7 +329,7 @@ export const InstitutionCompetitionCreateShell = ({
         subLine={<DraftStepSubLine step={1} hasRequiredFields />}
       />
       <div className="competition-edit-layout">
-        <UnsavedDraftStepNav sections={stepOneSectionsOf(words)} />
+        <UnsavedDraftStepNav sections={stepOneSectionsOf(words, documentsHeading)} />
         <div className="competition-edit-content" data-sections="bare">
           <section className="ui-page-section" id={BASICS_SECTION_ID}>
             <div className="ui-page-section-heading">
@@ -408,17 +406,17 @@ export const InstitutionCompetitionCreateShell = ({
             <div className="ui-page-section-heading">
               <span className="form-label-row">
                 <h2 className="section-title" id="create-documents-heading">
-                  {DOKUMEN_LOMBA_HEADING}
+                  {documentsHeading}
                 </h2>
-                <InfoHint text={DOKUMEN_LOMBA_HELP_LINE} />
+                <InfoHint text={sectionWords.documentsPart.helpLine} />
               </span>
             </div>
             <CompetitionImageSection
               competitionId={null}
               createCompetitionId={async () => (await ensureDraft())?.id ?? null}
               apiBasePath={COMPETITION_API_BASE_PATH}
-              heading={HOSTED_POSTER_HEADING}
-              helpText={HOSTED_POSTER_HELP_TEXT}
+              heading={editorWords.poster.heading}
+              helpText={editorWords.poster.help}
               initialImages={[]}
               expectedUserId={expectedUserId}
               embedded
@@ -449,7 +447,7 @@ export const InstitutionCompetitionCreateShell = ({
                 <h2 className="section-title" id="create-contacts-heading">
                   {words.contactsHeading}
                 </h2>
-                <InfoHint text={COMPETITION_CONTACTS_HINT} />
+                <InfoHint text={sectionWords.contacts.hint} />
               </span>
               <IconButton
                 type="button"

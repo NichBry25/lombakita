@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   CheckboxField,
   Feedback,
@@ -17,35 +19,15 @@ import {
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
-import {
-  COMPETITION_CHANGED_DURING_EDIT_REASON,
-  DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
-  PRIZE_CORRECTIONS_ONLY_REASON,
-  PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-  PUBLISH_LOCK_REASONS,
-} from "@/lib/competitions/publish-locks";
-import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 const PRIZES_LOCKED_CODE = "competition_prizes_locked_after_publish";
-
-const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  competition_prizes_invalid_payload:
-    "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  competition_prizes_invalid_value: "Periksa data hadiah lalu coba lagi.",
-  [PRIZES_LOCKED_CODE]: PUBLISH_LOCK_REASONS.prizes,
-  competition_prizes_held_by_registrations: DRAFT_PRIZES_HELD_BY_REGISTRATIONS_REASON,
-  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
-  competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-};
-
-const SAVE_FALLBACK = "Gagal menyimpan hadiah. Coba lagi.";
-const PRIZE_LIST_CHANGED_MESSAGE =
-  "Daftar hadiah sudah berubah. Salin isian Anda, lalu muat ulang halaman.";
 
 // id and storedCashAmount are null for a prize that is not stored yet.
 type PrizeRow = {
@@ -96,11 +78,12 @@ const rowOfStoredPrize = (prize: StoredPrize): PrizeRow => ({
 });
 
 // A stored amount only rises, so the amount of a stored prize may not fall below it or be emptied.
-const floorMessageOf = (row: PrizeRow): string | null => {
+const floorMessageOf = (row: PrizeRow, language: AppLanguage): string | null => {
   if (row.id === null || row.storedCashAmount === null) return null;
   const typedAmount = row.cashAmount.trim();
   if (typedAmount !== "" && Number(typedAmount) >= row.storedCashAmount) return null;
-  return `Nominal hadiah tidak bisa lebih kecil dari ${formatRupiah(row.storedCashAmount, "IDR")}.`;
+  const storedAmount = formatRupiah(row.storedCashAmount, "IDR", language);
+  return wordsIn(COMPETITION_SECTION_WORDS, language).prizes.belowStoredAmount(storedAmount);
 };
 
 const isBlankPrize = (row: PrizeRow): boolean =>
@@ -133,29 +116,35 @@ const cashOf = (prize: PrizeRow): number | null => {
 };
 
 // One row per prize after publishing: its rank, its name over its note, the cash at the right.
-const ReadOnlyPrizeList = ({ prizes }: { prizes: PrizeRow[] }) => (
-  <ul className="edit-prize-list">
-    {prizes.map((prize, index) => {
-      const cash = cashOf(prize);
-      return (
-        <li key={`${prize.title}-${index}`} className="edit-prize-row">
-          <span className="edit-number-mark" aria-hidden="true">
-            {index + 1}
-          </span>
-          <span className="edit-prize-name">
-            <strong>{prize.title}</strong>
-            {prize.rankLabel ? <span>{prize.rankLabel}</span> : null}
-            {prize.description ? <span>{prize.description}</span> : null}
-          </span>
-          <span className="edit-prize-value">
-            {cash !== null ? <strong>{formatRupiah(cash, "IDR")}</strong> : null}
-            {prize.isCertificate ? <span className="status-badge">Sertifikat</span> : null}
-          </span>
-        </li>
-      );
-    })}
-  </ul>
-);
+const ReadOnlyPrizeList = ({ prizes }: { prizes: PrizeRow[] }) => {
+  const language = useLanguage();
+  const words = useWords(COMPETITION_SECTION_WORDS).prizes;
+  return (
+    <ul className="edit-prize-list">
+      {prizes.map((prize, index) => {
+        const cash = cashOf(prize);
+        return (
+          <li key={`${prize.title}-${index}`} className="edit-prize-row">
+            <span className="edit-number-mark" aria-hidden="true">
+              {index + 1}
+            </span>
+            <span className="edit-prize-name">
+              <strong>{prize.title}</strong>
+              {prize.rankLabel ? <span>{prize.rankLabel}</span> : null}
+              {prize.description ? <span>{prize.description}</span> : null}
+            </span>
+            <span className="edit-prize-value">
+              {cash !== null ? <strong>{formatRupiah(cash, "IDR", language)}</strong> : null}
+              {prize.isCertificate ? (
+                <span className="status-badge">{words.certificate}</span>
+              ) : null}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 export const CompetitionPrizesEditor = ({
   competitionId,
@@ -180,6 +169,14 @@ export const CompetitionPrizesEditor = ({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [isCorrectionsOnly, setIsCorrectionsOnly] = useState(false);
+  const language = useLanguage();
+  const words = useWords(COMPETITION_SECTION_WORDS).prizes;
+  const lockWords = useWords(PUBLISH_LOCK_WORDS);
+  // The loader reads the language from here, so a change of language does not load the prizes again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
 
   // Null when the list could not be read, after its toast.
   const fetchStoredPrizes = useCallback(async (): Promise<StoredPrizeList | null> => {
@@ -192,7 +189,8 @@ export const CompetitionPrizesEditor = ({
         },
       );
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal memuat hadiah." });
+        const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).prizes;
+        addToast({ type: "error", message: loadFailed });
         return null;
       }
       const { prizes, locked, correctionsOnly } = (await response.json()) as PrizesResponse;
@@ -202,7 +200,8 @@ export const CompetitionPrizesEditor = ({
         isCorrectionsOnly: correctionsOnly === true,
       };
     } catch {
-      addToast({ type: "error", message: "Gagal memuat hadiah." });
+      const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).prizes;
+      addToast({ type: "error", message: loadFailed });
       return null;
     }
   }, [competitionId, categoryId, addToast]);
@@ -247,9 +246,9 @@ export const CompetitionPrizesEditor = ({
   const lockReason = !hasLoaded
     ? null
     : isCorrectionsOnly
-      ? PRIZE_CORRECTIONS_ONLY_REASON
+      ? lockWords.prizeCorrectionsOnly
       : isLocked
-        ? PUBLISH_LOCK_REASONS.prizes
+        ? lockWords.lockedField.prizes
         : null;
   useEffect(() => {
     onLockReasonChange?.(lockReason);
@@ -264,17 +263,10 @@ export const CompetitionPrizesEditor = ({
   const savePrizes = async (): Promise<CompetitionPartSaveResult> => {
     const sentRows = rows.filter((row) => !isBlankPrize(row));
     if (sentRows.some((row) => row.title.trim() === "")) {
-      return {
-        ok: false,
-        errorMessage: "Periksa data hadiah lalu coba lagi. Setiap hadiah wajib memiliki judul.",
-      };
+      return { ok: false, errorMessage: words.titleMissing };
     }
     if (sentRows.some((row) => row.cashAmount.trim() === "" && !row.isCertificate)) {
-      return {
-        ok: false,
-        errorMessage:
-          "Periksa data hadiah lalu coba lagi. Setiap hadiah wajib memiliki nominal tunai atau sertifikat.",
-      };
+      return { ok: false, errorMessage: words.rewardMissing };
     }
     const prizes = sentRows.map((row) => ({
       ...(isCorrectionsOnly && row.id !== null ? { id: row.id } : {}),
@@ -285,8 +277,8 @@ export const CompetitionPrizesEditor = ({
       description: row.description.trim() || null,
     }));
     const lockedMessage = isCorrectionsOnly
-      ? PRIZE_CORRECTIONS_ONLY_REASON
-      : PUBLISH_LOCK_REASONS.prizes;
+      ? lockWords.prizeCorrectionsOnly
+      : lockWords.lockedField.prizes;
 
     try {
       const response = await sessionFetch(
@@ -302,10 +294,10 @@ export const CompetitionPrizesEditor = ({
         const code = await readErrorCode(response);
         if (code === PRIZES_LOCKED_CODE) {
           const isKeptListOutOfDate = await rereadLockAfterRefusal();
-          if (isKeptListOutOfDate) return { ok: false, errorMessage: PRIZE_LIST_CHANGED_MESSAGE };
+          if (isKeptListOutOfDate) return { ok: false, errorMessage: words.listChanged };
         }
-        const copy = { ...SAVE_ERROR_COPY, [PRIZES_LOCKED_CODE]: lockedMessage };
-        return { ok: false, errorMessage: errorMessageFor(code, copy, SAVE_FALLBACK) };
+        const copy = { ...words.saveRefusals, [PRIZES_LOCKED_CODE]: lockedMessage };
+        return { ok: false, errorMessage: errorMessageFor(code, copy, words.saveFallback) };
       }
       if (isCorrectionsOnly) {
         const answer = (await response.json().catch(() => null)) as {
@@ -325,17 +317,17 @@ export const CompetitionPrizesEditor = ({
       await loadPrizes();
       return { ok: true };
     } catch {
-      return { ok: false, errorMessage: "Gagal menyimpan hadiah karena gangguan koneksi." };
+      return { ok: false, errorMessage: words.networkFailed };
     }
   };
 
-  const hasFloorViolation = rows.some((row) => floorMessageOf(row) !== null);
+  const hasFloorViolation = rows.some((row) => floorMessageOf(row, language) !== null);
 
   useCompetitionEditorPart(
     `prizes:${categoryId}`,
     isDirty,
     savePrizes,
-    isOnlyCabang ? "Hadiah" : `Hadiah cabang ${categoryTitle}`,
+    isOnlyCabang ? words.partLabel : words.partLabelOfBranch(categoryTitle),
     isCorrectionsOnly && hasFloorViolation,
   );
 
@@ -343,14 +335,14 @@ export const CompetitionPrizesEditor = ({
   // prizes.
   if (isLoading) {
     return (
-      <div className="stack-sm" aria-label="Memuat hadiah">
+      <div className="stack-sm" aria-label={words.loadingName}>
         <Skeleton variant="block" />
-        <p className="muted-copy">Memuat hadiah…</p>
+        <p className="muted-copy">{words.loadingLine}</p>
       </div>
     );
   }
   if (!hasLoaded) {
-    return <Feedback tone="error">{describePartLoadFailure("prizes", "id")}</Feedback>;
+    return <Feedback tone="error">{describePartLoadFailure("prizes", language)}</Feedback>;
   }
   if (isLocked && !isCorrectionsOnly) {
     return (
@@ -358,7 +350,7 @@ export const CompetitionPrizesEditor = ({
         {savedRows.length > 0 ? (
           <ReadOnlyPrizeList prizes={savedRows} />
         ) : (
-          <p className="muted-copy">Belum ada hadiah.</p>
+          <p className="muted-copy">{words.empty}</p>
         )}
       </div>
     );
@@ -371,13 +363,13 @@ export const CompetitionPrizesEditor = ({
           type="button"
           variant="outline"
           icon="plus"
-          label="Tambah hadiah"
+          label={words.addName}
           onClick={() => setRows((prev) => [...prev, emptyRow()])}
         />
       </div>
       {rows.map((row, index) => {
         const isStoredPrizeInCorrection = isCorrectionsOnly && row.id !== null;
-        const floorMessage = isCorrectionsOnly ? floorMessageOf(row) : null;
+        const floorMessage = isCorrectionsOnly ? floorMessageOf(row, language) : null;
         const floorMessageId = `prize-cash-${categoryId}-${index}-error`;
         return (
           <div key={index} className="edit-prize-entry">
@@ -387,7 +379,7 @@ export const CompetitionPrizesEditor = ({
             <div className="edit-prize-fields">
               <div className="form-field">
                 <FormLabel htmlFor={`prize-rank-${categoryId}-${index}`}>
-                  Tingkat (mis. Juara 1)
+                  {words.rankLabel}
                 </FormLabel>
                 <FormInput
                   id={`prize-rank-${categoryId}-${index}`}
@@ -399,7 +391,7 @@ export const CompetitionPrizesEditor = ({
               </div>
               <div className="form-field">
                 <FormLabel htmlFor={`prize-title-${categoryId}-${index}`} required>
-                  Nama hadiah
+                  {words.nameLabel}
                 </FormLabel>
                 <FormInput
                   id={`prize-title-${categoryId}-${index}`}
@@ -413,7 +405,7 @@ export const CompetitionPrizesEditor = ({
                   htmlFor={`prize-cash-${categoryId}-${index}`}
                   required={!row.isCertificate}
                 >
-                  Nominal tunai (Rp)
+                  {words.cashLabel}
                 </FormLabel>
                 <FormInput
                   id={`prize-cash-${categoryId}-${index}`}
@@ -433,11 +425,13 @@ export const CompetitionPrizesEditor = ({
                   disabled={isStoredPrizeInCorrection}
                   onChange={(event) => updateRow(index, { isCertificate: event.target.checked })}
                 >
-                  Termasuk sertifikat
+                  {words.certificateCheckbox}
                 </CheckboxField>
               </div>
               <div className="form-field edit-prize-description">
-                <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`}>Deskripsi</FormLabel>
+                <FormLabel htmlFor={`prize-desc-${categoryId}-${index}`}>
+                  {words.descriptionLabel}
+                </FormLabel>
                 <FormTextarea
                   id={`prize-desc-${categoryId}-${index}`}
                   rows={2}
@@ -451,7 +445,7 @@ export const CompetitionPrizesEditor = ({
             {isCorrectionsOnly ? null : (
               <IconButton
                 icon="trash"
-                label={`Hapus hadiah ${index + 1}`}
+                label={words.deleteName(index + 1)}
                 variant="outline"
                 className="remove-row-button"
                 onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
