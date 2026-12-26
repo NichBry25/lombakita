@@ -266,11 +266,16 @@ export const buildRepostPatch = (current: RepostRow, input: RepostInput): Repost
     ...timelineColumns(input),
   };
   const merged = { ...current, ...direct } as RepostRow;
-  assertTimelineInOrder(merged);
+  const clearedMarker = clearedMarkerOfRowSignUpKey(current, direct);
+  // While the values stand on the cabang, the dates of the row repeat the first cabang, which its
+  // own check has judged.
+  const valuesStandOnRow =
+    current.cabangFieldsMovedAt === null || clearedMarker.cabangFieldsMovedAt === null;
+  if (valuesStandOnRow) assertTimelineInOrder(merged);
   return {
     ...direct,
     ...settlePairedColumns(merged),
-    ...clearedMarkerOfRowSignUpKey(current, direct),
+    ...clearedMarker,
     updatedAt: new Date(),
   };
 };

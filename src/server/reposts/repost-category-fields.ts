@@ -357,11 +357,13 @@ const CABANG_DATE_FIELDS: Partial<Record<CompetitionTimelineField, keyof CabangD
   resultAnnouncementAt: "resultAnnouncementDate",
 };
 
-// The cabang's close is left out of the order check, as the close of the repost row is.
+// The cabang's close is left out of the order check, as the close of the repost row is. The result is
+// checked as the end of its day, so results may be announced on the day the event ends.
 const assertCabangDatesInOrder = (dates: CabangDates, position: number): void => {
   const [error] = validateCompetitionTimeline({
     ...cabangDateColumns(dates),
     registrationEndAt: null,
+    resultAnnouncementAt: instantOrNull(dates.resultAnnouncementDate, END_OF_DAY_WIB),
   });
   if (!error) return;
   const field = CABANG_DATE_FIELDS[error.field] ?? "eventStartDate";

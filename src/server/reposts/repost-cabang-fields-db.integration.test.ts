@@ -889,6 +889,55 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     });
   });
 
+  it("a repost with results on the last day of its event can be saved again", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const lastDay = futureDate(32);
+      const competitionId = await createDraft(lombaFields([newShapeCabang()]));
+      const cabang = newShapeCabang({
+        eventStartDate: futureDate(30),
+        eventEndDate: lastDay,
+        resultAnnouncementDate: lastDay,
+      });
+
+      const saved = await patchRepost(competitionId, { categories: [cabang] });
+      const retitled = await patchRepost(competitionId, { title: `Lomba Poster ${freshPart()}` });
+
+      expect(saved.status).toBe(200);
+      expect(retitled.status).toBe(200);
+      const [storedCabang] = await cabangRowsOf(tx, competitionId);
+      expect(storedCabang?.resultAnnouncementAt).toEqual(wibMidnight(lastDay));
+      expect((await rowOf(tx, competitionId)).resultAnnouncementAt).toEqual(wibMidnight(lastDay));
+    });
+  });
+
+  it("an old repost whose awarding date is the last day of its event can be saved as it is viewed", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const lastDay = futureDate(32);
+      const competitionId = await createDraft(
+        lombaFields([oldShapeCabang()], {
+          registrationUrl: freshSignUpUrl(),
+          eventStartDate: futureDate(30),
+          eventEndDate: lastDay,
+          awardingDate: lastDay,
+        }),
+      );
+      expect(await rowOf(tx, competitionId)).toMatchObject({
+        awardingAt: wibMidnight(lastDay),
+        resultAnnouncementAt: null,
+      });
+      const stored = await loadRepostCategories(tx, competitionId);
+      const categories = viewRepostCabang(await rowOf(tx, competitionId), stored);
+
+      const saved = await patchRepost(competitionId, { categories });
+
+      expect(saved.status).toBe(200);
+      const [storedCabang] = await cabangRowsOf(tx, competitionId);
+      expect(storedCabang?.resultAnnouncementAt).toEqual(wibMidnight(lastDay));
+    });
+  });
+
   it("an unmoved repost holds no link through its cabang", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

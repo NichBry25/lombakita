@@ -175,6 +175,15 @@ describe("repost cabang fields", () => {
     expect(refusalOf(closeAfterStart)).toBeNull();
   });
 
+  it("a cabang may announce its results on the last day of its event", () => {
+    const eventDates = { eventStartDate: "2027-03-08", eventEndDate: "2027-03-10" };
+
+    expect(refusalOf({ ...eventDates, resultAnnouncementDate: "2027-03-10" })).toBeNull();
+    expect(refusalOf({ ...eventDates, resultAnnouncementDate: "2027-03-09" })?.fields).toEqual([
+      "categories.0.resultAnnouncementDate",
+    ]);
+  });
+
   it("the view gives every cabang the values of the repost row", () => {
     const repost = repostRow({
       registrationUrl: "https://lomba.example/daftar",
