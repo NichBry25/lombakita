@@ -79,7 +79,12 @@ const renderEditor = (
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <ProfileCollectionsEditor expectedUserId="user-1" initial={initial} />
+        <ProfileCollectionsEditor
+          expectedUserId="user-1"
+          initial={initial}
+          handleRef={null}
+          isCvImportPending={false}
+        />
       </UIPrimitivesProvider>
     </LanguageProvider>,
   ).container;

@@ -29,7 +29,7 @@ import {
   type PersonalDataCardHandle,
   type PersonalDataValues,
 } from "./personal-data-card";
-import { ProfileCollectionsEditor } from "./profile-collections-editor";
+import { ProfileCollectionsEditor, type OpenInputHandle } from "./profile-collections-editor";
 import { AvatarUpload, BannerUpload, ResumeSection } from "./profile-media-controls";
 
 type Props = {
@@ -114,13 +114,18 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
     personalDataHasUnsavedChanges;
 
   // The collections editor keeps its entries in state from the first render, so after a CV import
-  // it is mounted again when the refreshed collections arrive.
+  // it is mounted again when the refreshed collections arrive. Input typed into it in between would
+  // be lost, so its forms rest from the start of the import until then. The resume buttons and the
+  // page's Simpan rest for the same time.
   const [collectionsEditorKey, setCollectionsEditorKey] = useState(0);
+  const [isCvImportPending, setIsCvImportPending] = useState(false);
+  const collectionsRef = useRef<OpenInputHandle>(null);
   const isAwaitingImportedCollections = useRef(false);
   useEffect(() => {
     if (!isAwaitingImportedCollections.current) return;
     isAwaitingImportedCollections.current = false;
     setCollectionsEditorKey((key) => key + 1);
+    setIsCvImportPending(false);
   }, [profile.collections]);
 
   // The import saved the bio on the server when it carried one, so the form shows it as saved.
@@ -179,9 +184,10 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
 
   // The bar's one Simpan saves the profile fields, changed or not, then the personal data when it
   // has unsaved changes. It stops at the first section that is refused, whose own toast says which
-  // it was, and a section it did not reach keeps its typed values.
+  // it was, and a section it did not reach keeps its typed values. Nothing is sent while a CV
+  // import is pending, so the bio the form still holds cannot overwrite the imported one.
   const saveAll = async () => {
-    if (isSavingAll) return;
+    if (isSavingAll || isCvImportPending) return;
     setIsSavingAll(true);
     try {
       if ((await saveProfileFields()) !== "saved") return;
@@ -272,12 +278,18 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
         expectedUserId={expectedUserId}
         resume={profile.resume}
         onImported={showImportedProfile}
+        hasOpenInput={() => collectionsRef.current?.hasOpenInput() === true}
+        onImportStarted={() => setIsCvImportPending(true)}
+        onImportFailed={() => setIsCvImportPending(false)}
+        isCvImportPending={isCvImportPending}
       />
 
       <ProfileCollectionsEditor
         key={collectionsEditorKey}
         expectedUserId={expectedUserId}
         initial={profile.collections}
+        handleRef={collectionsRef}
+        isCvImportPending={isCvImportPending}
       />
 
       <FormActionBar>
@@ -294,6 +306,7 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
             type="button"
             onClick={() => void saveAll()}
             loading={isSavingAll}
+            disabled={isCvImportPending}
             leadingIcon={<Icon name="save" />}
           >
             {words.saveButton}

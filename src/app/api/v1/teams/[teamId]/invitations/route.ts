@@ -9,6 +9,7 @@ import {
   TeamError,
   toTeamErrorResponse,
 } from "@/server/teams/team-core";
+import { assertTeamInvitationRequestAllowed } from "@/server/teams/team-invitation-rate-limit";
 import { inviteTeamMember } from "@/server/teams/team-service";
 
 type RouteContext = { params: Promise<{ teamId: string }> };
@@ -29,6 +30,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
   try {
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
+    const limited = await assertTeamInvitationRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { teamId } = await context.params;
     const payload = await parseJsonBody(request);
     const sent = await inviteTeamMember(session.user.id, teamId, payload);

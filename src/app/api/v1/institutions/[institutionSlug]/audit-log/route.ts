@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
@@ -49,7 +49,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
         )
         .leftJoin(users, eq(users.id, institutionMemberships.userId))
         .where(eq(institutionAuditLogs.institutionId, institutionId))
-        .orderBy(desc(institutionAuditLogs.createdAt))
+        .orderBy(desc(institutionAuditLogs.createdAt), asc(institutionAuditLogs.id))
         .limit(limit)
         .offset(offset),
 

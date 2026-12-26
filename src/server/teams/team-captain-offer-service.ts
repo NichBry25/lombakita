@@ -388,7 +388,7 @@ const offerInsideTransaction = async (
 
   const team = await lockTeamRow(tx, input.teamId);
   if (!team) throw new TeamError("team_not_found", "Team not found");
-  if (team.captainId !== input.callerUserId) {
+  if (team.captainId !== input.callerUserId || (await isDeletedAccount(tx, input.callerUserId))) {
     throw new TeamError("team_not_captain", "Only the team captain may perform this action");
   }
   assertTeamTakesACaptainChange(team.status);
@@ -648,6 +648,12 @@ const acceptInsideTransaction = async (
     identity.competitionId,
     identity.teamId,
   );
+  // Both accounts are read before the offer row is written, so a deletion that holds one of them
+  // never waits on that row.
+  if (await isDeletedAccount(tx, userId)) throw toCaptainOfferError("captain_offer_not_open");
+  if (offer.fromUserId !== null && (await isDeletedAccount(tx, offer.fromUserId))) {
+    throw toCaptainOfferError("captain_offer_not_open");
+  }
   assertTeamTakesACaptainChange(team.status);
 
   const decision = decideCaptainOfferAccept({

@@ -31,7 +31,12 @@ const collectionsWithOneExperience = (): ProfileCollections => ({
 const renderEditor = () =>
   render(
     <UIPrimitivesProvider>
-      <ProfileCollectionsEditor expectedUserId={USER_ID} initial={collectionsWithOneExperience()} />
+      <ProfileCollectionsEditor
+        expectedUserId={USER_ID}
+        initial={collectionsWithOneExperience()}
+        handleRef={null}
+        isCvImportPending={false}
+      />
     </UIPrimitivesProvider>,
   );
 
@@ -182,6 +187,8 @@ describe("ordering and linking skills", () => {
       <UIPrimitivesProvider>
         <ProfileCollectionsEditor
           expectedUserId={USER_ID}
+          handleRef={null}
+          isCvImportPending={false}
           initial={{ ...collectionsWithOneExperience(), skills }}
         />
       </UIPrimitivesProvider>,
@@ -316,6 +323,8 @@ describe("the file of a certificate", () => {
       <UIPrimitivesProvider>
         <ProfileCollectionsEditor
           expectedUserId={USER_ID}
+          handleRef={null}
+          isCvImportPending={false}
           initial={{
             ...emptyProfileCollections(),
             certifications: [

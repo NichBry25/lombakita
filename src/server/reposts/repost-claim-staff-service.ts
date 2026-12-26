@@ -71,7 +71,8 @@ import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import { loadHouseWorkspaceId, loadRepostForUpdate } from "@/server/reposts/repost-store";
 import {
   isSlugCollision,
-  requestSearchSync,
+  searchSyncOf,
+  type SearchSync,
   writeRepostInput,
 } from "@/server/reposts/repost-write-steps";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
@@ -104,6 +105,8 @@ type SearchSyncAction = "upsert" | "remove";
 type OpenClaimStatus = "pending" | "disputed";
 
 export type ClaimDecisionOutcome = ClaimApprovalOutcome | "refused" | "overturned";
+
+export type FinishedDecision = { outcome: ClaimDecisionOutcome; searchSync: SearchSync | null };
 
 export type OverturnCorrections = {
   // Either empty or { registrationUrl }, parsed and link-checked as the staff save of a repost does.
@@ -277,13 +280,12 @@ const assertOperatorIsNotTiedToClaims = async (
 const finishAfterCommit = async (
   competitionId: string,
   result: DecisionResult,
-): Promise<ClaimDecisionOutcome> => {
+): Promise<FinishedDecision> => {
   await Promise.all(
     result.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
-  if (result.searchSync !== null) requestSearchSync(competitionId, result.searchSync);
   await result.tellAfterCommit();
-  return result.outcome;
+  return { outcome: result.outcome, searchSync: searchSyncOf(competitionId, result.searchSync) };
 };
 
 // A move whose slug was taken by a competition that committed after the pick is read by the next
@@ -293,7 +295,7 @@ const runClaimDecision = async (
   claimId: string,
   db: Database,
   decide: (context: ClaimContext) => Promise<DecisionResult>,
-): Promise<ClaimDecisionOutcome> => {
+): Promise<FinishedDecision> => {
   const competitionId = await findCompetitionIdOfClaim(db, claimId);
   for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
     try {
@@ -376,7 +378,7 @@ export const approveClaimAsStaff = (
   note: string | null,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<ClaimDecisionOutcome> =>
+): Promise<FinishedDecision> =>
   runClaimDecision(actorUserId, claimId, db, async (context) => {
     await assertOperatorIsNotTiedToClaims(context, [context.claim]);
     const outcome = await approveClaimInTransaction(context.tx, claimId, context.actor.userId, now);
@@ -406,7 +408,7 @@ export const refuseClaim = (
   note: string | null,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<ClaimDecisionOutcome> =>
+): Promise<FinishedDecision> =>
   runClaimDecision(actorUserId, claimId, db, async (context) => {
     await assertOperatorIsNotTiedToClaims(context, [context.claim]);
     await setClaimDecision(context, claimId, ["pending", "disputed"], "refused", now);
@@ -440,7 +442,7 @@ export const keepFirstClaim = (
   note: string | null,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<ClaimDecisionOutcome> =>
+): Promise<FinishedDecision> =>
   runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
     const approvedClaim = await readApprovedClaimOfDispute(context);
     await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
@@ -568,7 +570,7 @@ export const overturnFirstClaim = (
   corrections: OverturnCorrections,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<ClaimDecisionOutcome> =>
+): Promise<FinishedDecision> =>
   runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
     const approvedClaim = await readApprovedClaimOfDispute(context);
     await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
@@ -613,7 +615,7 @@ const applyDecision = (
   decision: ClaimStaffDecision,
   db: Database,
   now: Date,
-): Promise<ClaimDecisionOutcome> => {
+): Promise<FinishedDecision> => {
   if (decision.action === "approve") {
     return approveClaimAsStaff(actorUserId, claimId, decision.note, db, now);
   }
@@ -624,17 +626,20 @@ const applyDecision = (
   return overturnFirstClaim(actorUserId, claimId, decision.note, decision.corrections, db, now);
 };
 
-/** Parses the body of a decision and runs it. */
+/** Parses the body of a decision and runs it. The caller asks for the search update after this returns. */
 export const decideClaimAsStaff = async (
   actorUserId: string,
   claimId: string,
   decisionInput: unknown,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<{ id: string; outcome: ClaimDecisionOutcome }> => {
+): Promise<{
+  claim: { id: string; outcome: ClaimDecisionOutcome };
+  searchSync: SearchSync | null;
+}> => {
   const decision = parseClaimStaffDecision(decisionInput);
-  const outcome = await applyDecision(actorUserId, claimId, decision, db, now);
-  return { id: claimId, outcome };
+  const { outcome, searchSync } = await applyDecision(actorUserId, claimId, decision, db, now);
+  return { claim: { id: claimId, outcome }, searchSync };
 };
 
 // ── Reading a document ───────────────────────────────────────────────────────────────────────

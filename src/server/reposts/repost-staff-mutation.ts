@@ -15,7 +15,11 @@ import {
   isRepostLinkUniqueViolation,
   repostLinkExistsError,
 } from "@/server/reposts/repost-link-guard";
-import { assertEditorMayEditRepost, loadRepostForUpdate } from "@/server/reposts/repost-store";
+import {
+  assertEditorMayEditRepost,
+  assertRepostIsUnclaimedStaffRepost,
+  loadRepostForUpdate,
+} from "@/server/reposts/repost-store";
 
 export type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -67,8 +71,9 @@ export type StaffMutation = {
 };
 
 // Every staff write runs here: the actor is confirmed as platform_ops in the transaction, the row is
-// locked, and canEditRepost has the last word before the change. The transaction keeps the default
-// isolation, because the deferred check of the cabang refuses to run under a higher one.
+// locked, only an unclaimed staff repost passes, and canEditRepost has the last word before the
+// change. The transaction keeps the default isolation, because the deferred check of the cabang
+// refuses to run under a higher one.
 export const runStaffRepostMutation = <T>(
   actorUserId: string,
   competitionId: string,
@@ -79,6 +84,7 @@ export const runStaffRepostMutation = <T>(
     db.transaction(async (tx) => {
       const actor = await resolvePlatformOpsActor(tx, actorUserId);
       const repost = await loadRepostForUpdate(tx, competitionId);
+      assertRepostIsUnclaimedStaffRepost(repost);
       await assertEditorMayEditRepost(tx, { userId: actorUserId, role: STAFF_EDITOR_ROLE }, repost);
       return mutate({ tx, actor, repost });
     }),

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import { deleteObjectAfterCommit } from "@/server/competitions/competition-image-service";
@@ -497,7 +497,7 @@ export const listCompetitionsForMember = async (
     .select(PUBLIC_COMPETITION_COLUMNS)
     .from(competitions)
     .where(where)
-    .orderBy(desc(competitions.createdAt))
+    .orderBy(desc(competitions.createdAt), asc(competitions.id))
     .limit(PAGE_SIZE)
     .offset(offset);
 
