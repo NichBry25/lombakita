@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   FormInput,
   FormTextareaWithLimit,
@@ -29,26 +31,22 @@ import {
   modeHasTeamSize,
   type RepostCategoryValues,
 } from "@/components/reposts/repost-form-values";
-import { COMPETITION_MODE_OPTIONS } from "@/lib/competitions/modes";
-import {
-  CABANG_LIST_LOCK_REASON,
-  MINIMUM_CLOSED_MESSAGE,
-  PUBLISH_LOCK_REASONS,
-} from "@/lib/competitions/publish-locks";
-import { categoryFieldKey, REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import { COMPETITION_MODE_VALUES, getCompetitionModeLabel } from "@/lib/competitions/modes";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
+import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 
-const CABANG_HINT = "Satu cabang untuk setiap lomba yang diikuti peserta.";
-const CABANG_DRAFT_HINT = `${CABANG_HINT} Daftar cabang terkunci setelah lomba tayang.`;
-const TIME_HINT =
-  "Kosongkan bila hanya tanggal yang disebutkan. Berlaku pukul\u00a023.59\u00a0WIB.";
-const MINIMUM_HINT =
-  "Kosongkan bila tidak ada minimum. Satu individu atau satu tim dihitung satu pendaftaran.";
-const PRIZE_HINT = "Nominal tunai hanya ditampilkan, karena pembayaran belum aktif.";
-const SEVERAL_CABANG_GROUP_LINK_HINT =
-  "Hanya peserta cabang ini yang melihatnya. Untuk cabang berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.";
-const ONLY_CABANG_GROUP_LINK_HINT =
-  "Hanya peserta lomba ini yang melihatnya. Untuk lomba berbayar, tautan tampil setelah bukti transfer diterima. Tautan yang sudah terkirim tidak bisa ditarik. Ganti tautan grup jika ada peserta yang dikeluarkan. Peserta mendapat pemberitahuan saat tautan ditambah, diganti atau dihapus, dan tidak saat keterangannya saja yang diubah.";
+/** The choices of how a cabang is entered, alone or as a team. */
+export const competitionModeChoicesIn = (language: AppLanguage) =>
+  COMPETITION_MODE_VALUES.map((value) => ({
+    value,
+    label: getCompetitionModeLabel(value, language),
+  }));
 
 type CabangChange = (patch: Partial<HostedCabangValues>) => void;
 
@@ -102,12 +100,13 @@ export function CabangRow({
   lockId?: string;
   children: ReactNode;
 }) {
+  const fieldMarker = useWords(UI_WORDS).fieldMarker;
   const marker = required ? (
     <>
       <span className="form-label-marker" aria-hidden="true">
         {" *"}
       </span>
-      <span className="sr-only"> (wajib)</span>
+      <span className="sr-only">{fieldMarker.required}</span>
     </>
   ) : null;
   return (
@@ -145,47 +144,56 @@ export type CabangScheduleLine<T> = {
 /** The two dates every cabang has: when its registration closes and when its work is due. */
 export const closeAndSubmissionLinesOf = (
   cabang: RepostCategoryValues,
-): CabangScheduleLine<RepostCategoryValues>[] => [
-  {
-    field: "registrationEnd",
-    label: REPOST_CATEGORY_FIELD_LABELS.registrationEnd,
-    required: true,
-    timeLabel: "Jam penutupan",
-    date: cabang.registrationEndDate,
-    time: cabang.registrationEndTime,
-    patchOf: (registrationEndDate, registrationEndTime) => ({
-      registrationEndDate,
-      registrationEndTime,
-    }),
-  },
-  {
-    field: "submissionDeadline",
-    label: REPOST_CATEGORY_FIELD_LABELS.submissionDeadline,
-    required: false,
-    timeLabel: "Jam pengumpulan",
-    date: cabang.submissionDate,
-    time: cabang.submissionTime,
-    patchOf: (submissionDate, submissionTime) => ({ submissionDate, submissionTime }),
-  },
-];
+  language: AppLanguage,
+): CabangScheduleLine<RepostCategoryValues>[] => {
+  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const fieldLabels = wordsIn(COMPETITION_FIELD_WORDS, language).branch;
+  return [
+    {
+      field: "registrationEnd",
+      label: fieldLabels.registrationEnd,
+      required: true,
+      timeLabel: words.closingTimeName,
+      date: cabang.registrationEndDate,
+      time: cabang.registrationEndTime,
+      patchOf: (registrationEndDate, registrationEndTime) => ({
+        registrationEndDate,
+        registrationEndTime,
+      }),
+    },
+    {
+      field: "submissionDeadline",
+      label: fieldLabels.submissionDeadline,
+      required: false,
+      timeLabel: words.submissionTimeName,
+      date: cabang.submissionDate,
+      time: cabang.submissionTime,
+      patchOf: (submissionDate, submissionTime) => ({ submissionDate, submissionTime }),
+    },
+  ];
+};
 
 const hostedScheduleLinesOf = (
   cabang: HostedCabangValues,
-): CabangScheduleLine<HostedCabangValues>[] => [
-  ...closeAndSubmissionLinesOf(cabang),
-  {
-    field: "resultAnnouncement",
-    label: "Pengumuman hasil",
-    required: true,
-    timeLabel: "Jam pengumuman",
-    date: cabang.resultAnnouncementDate,
-    time: cabang.resultAnnouncementTime,
-    patchOf: (resultAnnouncementDate, resultAnnouncementTime) => ({
-      resultAnnouncementDate,
-      resultAnnouncementTime,
-    }),
-  },
-];
+  language: AppLanguage,
+): CabangScheduleLine<HostedCabangValues>[] => {
+  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
+  return [
+    ...closeAndSubmissionLinesOf(cabang, language),
+    {
+      field: "resultAnnouncement",
+      label: words.resultsLine,
+      required: true,
+      timeLabel: words.resultsTimeName,
+      date: cabang.resultAnnouncementDate,
+      time: cabang.resultAnnouncementTime,
+      patchOf: (resultAnnouncementDate, resultAnnouncementTime) => ({
+        resultAnnouncementDate,
+        resultAnnouncementTime,
+      }),
+    },
+  ];
+};
 
 /** A cabang's dates, each with an optional time, under one Tanggal and Jam header. */
 export function CabangScheduleTable<T>({
@@ -202,14 +210,16 @@ export function CabangScheduleTable<T>({
   // A note under a line's date, keyed like the line's errors.
   notes?: Partial<Record<string, string>>;
 }) {
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const fieldMarker = useWords(UI_WORDS).fieldMarker;
   return (
     <div className="cabang-schedule">
       <div className="cabang-schedule-head" aria-hidden="true">
         <span />
-        <span>Tanggal</span>
+        <span>{words.dateColumn}</span>
         <span className="cabang-schedule-time-head">
-          Jam
-          <InfoHint text={TIME_HINT} />
+          {words.timeColumn}
+          <InfoHint text={words.timeHint} />
         </span>
       </div>
       {lines.map((line) => {
@@ -226,7 +236,7 @@ export function CabangScheduleTable<T>({
                   <span className="form-label-marker" aria-hidden="true">
                     {" *"}
                   </span>
-                  <span className="sr-only"> (wajib)</span>
+                  <span className="sr-only">{fieldMarker.required}</span>
                 </>
               ) : null}
             </label>
@@ -281,6 +291,7 @@ function NumberField({
   hint?: string;
   lockReason?: string;
 }) {
+  const words = useWords(BRANCH_EDITOR_WORDS);
   const lockId = `${fieldIdOf(errorKey)}-lock`;
   const describedBy = [describedByOf(errorKey, errors), lockReason ? lockId : undefined]
     .filter(Boolean)
@@ -298,7 +309,7 @@ function NumberField({
         type="number"
         inputMode="numeric"
         value={value}
-        placeholder={hint ? "Tanpa minimum" : undefined}
+        placeholder={hint ? words.noMinimumPlaceholder : undefined}
         readOnly={disabled}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={errors[errorKey] ? true : undefined}
@@ -312,6 +323,10 @@ function NumberField({
 /** Peserta: who may join, alone or as a team, and the fewest entries the cabang needs. */
 function ParticipantFields(props: CabangFieldsProps) {
   const { cabang, position, errors, locked, minimum, onChange } = props;
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const lockWords = useWords(PUBLISH_LOCK_WORDS);
   const modeKey = keyOf(position, "mode");
   const minimumKey = keyOf(position, "minimumParticipantEntries");
   const minimumErrors =
@@ -320,8 +335,8 @@ function ParticipantFields(props: CabangFieldsProps) {
       : errors;
   const isMinimumClosed = locked && !minimum.isLowerable;
   const modeLockId = `${fieldIdOf(modeKey)}-lock`;
-  const modeLabel = REPOST_CATEGORY_FIELD_LABELS.mode;
-  const modeLockReason = PUBLISH_LOCK_REASONS.mode;
+  const modeLabel = fieldLabels.mode;
+  const modeLockReason = lockWords.lockedField.mode;
   return (
     <div className="stack-md">
       <AudiencePicker position={position} category={cabang} errors={errors} onChange={onChange} />
@@ -336,8 +351,8 @@ function ParticipantFields(props: CabangFieldsProps) {
           <SelectField
             id={fieldIdOf(modeKey)}
             label={modeLabel}
-            placeholder="Pilih"
-            options={[...COMPETITION_MODE_OPTIONS]}
+            placeholder={words.choosePlaceholder}
+            options={competitionModeChoicesIn(language)}
             value={cabang.mode}
             onChange={(mode) => onChange({ mode })}
             disabled={locked}
@@ -353,26 +368,26 @@ function ParticipantFields(props: CabangFieldsProps) {
         <NumberField
           errorKey={minimumKey}
           errors={minimumErrors}
-          label={REPOST_CATEGORY_FIELD_LABELS.minimumParticipantEntries}
+          label={fieldLabels.minimumParticipantEntries}
           value={cabang.minimumParticipantEntries}
           onChange={(minimumParticipantEntries) => onChange({ minimumParticipantEntries })}
           disabled={isMinimumClosed}
-          hint={MINIMUM_HINT}
-          lockReason={isMinimumClosed ? MINIMUM_CLOSED_MESSAGE : undefined}
+          hint={words.minimumHint}
+          lockReason={isMinimumClosed ? lockWords.minimumClosed : undefined}
         />
         {modeHasTeamSize(cabang.mode) ? (
           <>
             <NumberField
               errorKey={keyOf(position, "minTeamSize")}
               errors={errors}
-              label={REPOST_CATEGORY_FIELD_LABELS.minTeamSize}
+              label={fieldLabels.minTeamSize}
               value={cabang.minTeamSize}
               onChange={(minTeamSize) => onChange({ minTeamSize })}
             />
             <NumberField
               errorKey={keyOf(position, "maxTeamSize")}
               errors={errors}
-              label={REPOST_CATEGORY_FIELD_LABELS.maxTeamSize}
+              label={fieldLabels.maxTeamSize}
               value={cabang.maxTeamSize}
               onChange={(maxTeamSize) => onChange({ maxTeamSize })}
             />
@@ -386,10 +401,13 @@ function ParticipantFields(props: CabangFieldsProps) {
 // The fee's lock reason sits in the row label's ⓘ, and the switch points at it by this id.
 const feeLockIdOf = (position: number): string => `${fieldIdOf(keyOf(position, "feeState"))}-lock`;
 
-const HOSTED_FEE_CHOICES = [
-  { value: "free", label: "Gratis" },
-  { value: "stated", label: "Berbayar" },
-] as const;
+const hostedFeeChoicesIn = (language: AppLanguage) => {
+  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
+  return [
+    { value: "free", label: words.freeChoice },
+    { value: "stated", label: words.paidChoice },
+  ];
+};
 
 /**
  * Biaya pendaftaran: one switch between the fee choices, then the price waves of a paid cabang.
@@ -489,6 +507,10 @@ function CabangFields({
   prizes: ReactNode;
   prizeLockReason: string | null;
 }) {
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const lockWords = useWords(PUBLISH_LOCK_WORDS);
   const fieldProps = { cabang, position, errors, locked, minimum, onChange };
   const groupLinksLabelId = `${fieldIdOf(keyOf(position, "groupLinks"))}-label`;
   const titleKey = keyOf(position, "title");
@@ -499,11 +521,7 @@ function CabangFields({
   return (
     <div className="cabang-rows">
       {showsName ? (
-        <CabangRow
-          label={REPOST_CATEGORY_FIELD_LABELS.title}
-          labelFor={fieldIdOf(titleKey)}
-          required
-        >
+        <CabangRow label={fieldLabels.title} labelFor={fieldIdOf(titleKey)} required>
           <FormInput
             id={fieldIdOf(titleKey)}
             value={cabang.title}
@@ -514,21 +532,21 @@ function CabangFields({
           <FieldError errorKey={titleKey} errors={errors} />
         </CabangRow>
       ) : null}
-      <CabangRow label="Jadwal cabang">
+      <CabangRow label={words.scheduleRow}>
         <CabangScheduleTable
-          lines={hostedScheduleLinesOf(cabang)}
+          lines={hostedScheduleLinesOf(cabang, language)}
           position={position}
           errors={errors}
           onChange={onChange}
         />
       </CabangRow>
-      <CabangRow label="Peserta">
+      <CabangRow label={words.participantsRow}>
         <ParticipantFields {...fieldProps} />
       </CabangRow>
       <CabangRow
-        label={REPOST_CATEGORY_FIELD_LABELS.groupLinks}
+        label={fieldLabels.groupLinks}
         labelId={groupLinksLabelId}
-        hint={showsName ? SEVERAL_CABANG_GROUP_LINK_HINT : ONLY_CABANG_GROUP_LINK_HINT}
+        hint={showsName ? words.groupLinkHintOfSeveral : words.groupLinkHintOfOnly}
       >
         <GroupLinkList
           position={position}
@@ -539,10 +557,10 @@ function CabangFields({
         />
       </CabangRow>
       <CabangRow
-        label={REPOST_CATEGORY_FIELD_LABELS.feeState}
+        label={fieldLabels.feeState}
         labelId={feeLabelId}
         required
-        lockReason={locked ? PUBLISH_LOCK_REASONS.feeAmount : undefined}
+        lockReason={locked ? lockWords.lockedField.feeAmount : undefined}
         lockId={feeLockIdOf(position)}
       >
         <CabangFeeFields
@@ -552,10 +570,10 @@ function CabangFields({
           locked={locked}
           onChange={onChange}
           labelId={feeLabelId}
-          choices={HOSTED_FEE_CHOICES}
+          choices={hostedFeeChoicesIn(language)}
         />
       </CabangRow>
-      <CabangRow label={REPOST_CATEGORY_FIELD_LABELS.topics} labelId={topicLabelId} required>
+      <CabangRow label={fieldLabels.topics} labelId={topicLabelId} required>
         <TopicFieldHead pickedCount={cabang.topics.length} />
         <TopicPicker
           picked={cabang.topics}
@@ -566,18 +584,22 @@ function CabangFields({
         />
         <FieldError errorKey={topicKey} errors={errors} />
       </CabangRow>
-      <CabangRow label="Deskripsi" labelFor={fieldIdOf(descriptionKey)}>
+      <CabangRow label={words.descriptionRow} labelFor={fieldIdOf(descriptionKey)}>
         <FormTextareaWithLimit
           id={fieldIdOf(descriptionKey)}
           rows={4}
-          placeholder="Ceritakan isi cabang ini…"
+          placeholder={words.descriptionPlaceholder}
           value={cabang.description}
           maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
           error={errors[descriptionKey]}
           onChange={(event) => onChange({ description: event.target.value })}
         />
       </CabangRow>
-      <CabangRow label="Hadiah" hint={PRIZE_HINT} lockReason={prizeLockReason ?? undefined}>
+      <CabangRow
+        label={words.prizesRow}
+        hint={words.prizeHint}
+        lockReason={prizeLockReason ?? undefined}
+      >
         {prizes}
       </CabangRow>
     </div>
@@ -585,8 +607,14 @@ function CabangFields({
 }
 
 /** The name a tab shows: the cabang's own name, or its number while it has none. */
-const tabLabelOf = (cabang: RepostCategoryValues, position: number): string =>
-  cabang.title.trim() === "" ? `Cabang ${position + 1}` : cabang.title;
+const tabLabelOf = (
+  cabang: RepostCategoryValues,
+  position: number,
+  language: AppLanguage,
+): string => {
+  if (cabang.title.trim() !== "") return cabang.title;
+  return wordsIn(BRANCH_EDITOR_WORDS, language).branchName(position + 1);
+};
 
 // The first cabang with a refusal, so a save that fails opens the tab holding the field.
 const firstPositionWithError = (errors: RepostFieldErrors): number | null => {
@@ -632,6 +660,8 @@ export function CabangCard<T extends RepostCategoryValues>({
   // Controls at the end of the tab row that act on the open cabang, such as its order.
   tabRowActionsOf?: (openPosition: number) => ReactNode;
 }) {
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
   const isOnlyCabang = cabang.length === 1;
   const isFull = cabang.length >= MAX_REPOST_CATEGORIES;
   const [openKey, setOpenKey] = useState(cabang[0]?.key ?? "");
@@ -658,7 +688,7 @@ export function CabangCard<T extends RepostCategoryValues>({
     <section className="content-section cabang-card" aria-labelledby={headingId}>
       <div className="section-heading cabang-card-heading">
         <span className="form-label-row">
-          <h2 id={headingId}>{isOnlyCabang ? "Detail lomba" : "Cabang lomba"}</h2>
+          <h2 id={headingId}>{isOnlyCabang ? words.onlyBranchHeading : words.branchesHeading}</h2>
           <LabelHint hint={hint} lockReason={lockReason} lockId={`${headingId}-lock`} />
         </span>
         {locked ? null : (
@@ -669,8 +699,8 @@ export function CabangCard<T extends RepostCategoryValues>({
             <IconButton
               variant="outline"
               icon="plus"
-              label="Tambah cabang lomba"
-              tooltip={isFull ? `Paling banyak ${MAX_REPOST_CATEGORIES} cabang` : undefined}
+              label={words.addBranchName}
+              tooltip={isFull ? words.branchLimit(MAX_REPOST_CATEGORIES) : undefined}
               disabled={isFull}
               onClick={onAdd}
             />
@@ -679,7 +709,7 @@ export function CabangCard<T extends RepostCategoryValues>({
       </div>
       <FieldError errorKey="categories" errors={errors} />
       <Tabs
-        label="Cabang lomba"
+        label={words.branchesHeading}
         selectedId={cabang[openPosition]?.key ?? ""}
         onSelect={setOpenKey}
         keepsHiddenPanels
@@ -687,26 +717,26 @@ export function CabangCard<T extends RepostCategoryValues>({
         endActions={tabRowActionsOf?.(openPosition)}
         tabs={cabang.map((entry, position) => ({
           id: entry.key,
-          label: tabLabelOf(entry, position),
+          label: tabLabelOf(entry, position, language),
           panel: (
             <div
               className={isOnlyCabang ? undefined : "stack-md"}
               role="group"
-              aria-label={isOnlyCabang ? "Detail lomba" : `Cabang ${position + 1}`}
+              aria-label={isOnlyCabang ? words.onlyBranchHeading : words.branchName(position + 1)}
             >
               {isOnlyCabang ? null : (
                 <div className="cabang-panel-head">
                   <span className="edit-number-mark" aria-hidden="true">
                     {position + 1}
                   </span>
-                  <h3 className="cabang-panel-title">{tabLabelOf(entry, position)}</h3>
+                  <h3 className="cabang-panel-title">{tabLabelOf(entry, position, language)}</h3>
                   {locked ? null : (
                     <span className="cabang-card-actions">
                       <IconButton
                         variant="outline"
                         tone={removeTone}
                         icon="trash"
-                        label={`Hapus cabang ${position + 1}`}
+                        label={words.deleteBranchName(position + 1)}
                         onClick={() => onRemove(position)}
                       />
                     </span>
@@ -747,8 +777,10 @@ export function HostedCabangSection({
   // Why a cabang's prizes are locked, for the ⓘ beside Hadiah, or null.
   prizeLockReasonOf: (cabang: HostedCabangValues) => string | null;
 }) {
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const lockWords = useWords(PUBLISH_LOCK_WORDS);
   const isOnlyCabang = cabang.length === 1;
-  const cabangHint = locked ? CABANG_HINT : CABANG_DRAFT_HINT;
+  const cabangHint = locked ? words.hint : words.draftHint;
   return (
     <CabangCard
       cabang={cabang}
@@ -756,7 +788,7 @@ export function HostedCabangSection({
       locked={locked}
       headingId={HOSTED_HEADING_ID}
       hint={isOnlyCabang ? undefined : cabangHint}
-      lockReason={locked ? CABANG_LIST_LOCK_REASON : undefined}
+      lockReason={locked ? lockWords.cabangList : undefined}
       onAdd={onAdd}
       onRemove={onRemove}
       fieldsOf={(entry, position, showsName) => (

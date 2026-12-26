@@ -1,45 +1,24 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import {
   getCompetitionParticipationStateLabel,
   type CompetitionParticipationState,
 } from "@/lib/competitions/competition-participation";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
+import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 type ParticipationDecision = "cancel" | "proceed";
 
-const INVALID_PAYLOAD_MESSAGE =
-  "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.";
-
-export const PARTICIPATION_DECISION_REFUSAL_COPY: Partial<Record<string, string>> = {
-  competition_not_found: "Lomba tidak ditemukan.",
-  forbidden: "Hanya pemilik dan staf institusi yang dapat memutuskan kelanjutan lomba.",
-  competition_already_cancelled: "Lomba ini sudah dibatalkan.",
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  competition_participation_decision_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat memutuskan kelanjutan lomba ini. Jika ada pemilik atau staf lain di institusi ini, mereka dapat memutuskannya.",
-  competition_invalid_payload: INVALID_PAYLOAD_MESSAGE,
-  competition_participation_decision_unavailable:
-    "Keputusan kelanjutan belum tersedia atau sudah diambil. Muat ulang halaman lalu coba lagi.",
-  competition_participation_not_configured:
-    "Lomba ini tidak memiliki syarat minimum peserta, jadi tidak perlu keputusan kelanjutan.",
-};
-
-export const PARTICIPATION_DECISION_REFUSAL_FALLBACK = "Keputusan gagal disimpan. Coba lagi.";
-
 const FROZEN_REASON_ID = "cabang-participation-frozen-reason";
 
-const PROCEED_TOAST = "Cabang dikonfirmasi tetap berjalan.";
-const CANCEL_TOAST = "Cabang dibatalkan.";
-const CANCEL_LAST_CABANG_TOAST =
-  "Cabang dibatalkan. Semua cabang sudah dibatalkan, jadi lomba ikut dibatalkan.";
-const ONLY_CABANG_PROCEED_TOAST = "Lomba dikonfirmasi tetap berjalan.";
-const ONLY_CABANG_CANCEL_TOAST = "Lomba dibatalkan.";
+type DecisionWords = (typeof ORGANIZER_COMPETITION_PAGE_WORDS)["id"]["decision"];
 
 type ParticipationSummaryView = {
   minimumParticipantEntries: number;
@@ -62,12 +41,13 @@ const successToastFor = (
   decision: ParticipationDecision,
   competitionCancelled: boolean,
   isOnlyCabang: boolean,
+  words: DecisionWords,
 ): string => {
   if (isOnlyCabang) {
-    return decision === "proceed" ? ONLY_CABANG_PROCEED_TOAST : ONLY_CABANG_CANCEL_TOAST;
+    return decision === "proceed" ? words.competitionProceeded : words.competitionCanceled;
   }
-  if (decision === "proceed") return PROCEED_TOAST;
-  return competitionCancelled ? CANCEL_LAST_CABANG_TOAST : CANCEL_TOAST;
+  if (decision === "proceed") return words.branchProceeded;
+  return competitionCancelled ? words.lastBranchCanceled : words.branchCanceled;
 };
 
 export function CabangParticipationPanel({
@@ -93,6 +73,14 @@ export function CabangParticipationPanel({
   const router = useRouter();
   const { openModal } = useModal();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const pageWords = useWords(ORGANIZER_COMPETITION_PAGE_WORDS);
+  const words = pageWords.decision;
+  const { entries } = pageWords;
+  const cancelButtonText = isOnlyCabang
+    ? entries.cancelCompetitionButton
+    : entries.cancelBranchButton;
+  const { frozenMessage } = useWords(PUBLISH_WORDS);
 
   const requestDecision = async (decision: ParticipationDecision): Promise<ModalOutcome> => {
     const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/participation-decision`;
@@ -106,49 +94,45 @@ export function CabangParticipationPanel({
         const code = await readErrorCode(response);
         return {
           ok: false,
-          message: errorMessageFor(
-            code,
-            PARTICIPATION_DECISION_REFUSAL_COPY,
-            PARTICIPATION_DECISION_REFUSAL_FALLBACK,
-          ),
+          message: errorMessageFor(code, words.refusals, words.failed),
         };
       }
       const competitionCancelled = await readCompetitionCancelled(response);
       addToast({
         type: "success",
-        message: successToastFor(decision, competitionCancelled, isOnlyCabang),
+        message: successToastFor(decision, competitionCancelled, isOnlyCabang, words),
       });
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: pageWords.networkFailed };
     }
   };
 
   const confirmProceed = () => {
     openModal({
-      title: isOnlyCabang ? "Tetap jalankan lomba ini?" : "Tetap jalankan cabang ini?",
-      body: isOnlyCabang
-        ? "Lomba ini dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, lomba ini tidak dapat dibatalkan karena kekurangan peserta."
-        : `Cabang ${categoryTitle} dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, cabang ini tidak dapat dibatalkan karena kekurangan peserta.`,
+      title: isOnlyCabang ? words.proceedDialog.title : words.proceedBranchDialog.title,
+      body: isOnlyCabang ? words.proceedDialog.body : words.proceedBranchDialog.body(categoryTitle),
       actions: [
-        { label: "Batal" },
-        { label: "Tetap jalankan", variant: "primary", onClick: () => requestDecision("proceed") },
+        { label: pageWords.goBack },
+        {
+          label: entries.proceedButton,
+          variant: "primary",
+          onClick: () => requestDecision("proceed"),
+        },
       ],
     });
   };
 
   const confirmCancel = () => {
     openModal({
-      title: isOnlyCabang ? "Batalkan lomba ini?" : "Batalkan cabang ini?",
-      body: isOnlyCabang
-        ? "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan."
-        : `Minimum peserta cabang ${categoryTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.`,
+      title: isOnlyCabang ? words.cancelDialog.title : words.cancelBranchDialog.title,
+      body: isOnlyCabang ? words.cancelDialog.body : words.cancelBranchDialog.body(categoryTitle),
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: pageWords.goBack },
         {
-          label: "Batalkan",
+          label: cancelButtonText,
           variant: "primary",
           tone: "danger",
           onClick: () => requestDecision("cancel"),
@@ -163,15 +147,13 @@ export function CabangParticipationPanel({
   return (
     <section className="decision-block participation-decision">
       <div className="decision-block-text">
-        <h2>{getCompetitionParticipationStateLabel(summary.state)}</h2>
+        <h2>{getCompetitionParticipationStateLabel(summary.state, language)}</h2>
         <p className="decision-block-count">
-          <span className="data-text">{summary.participantEntryCount.toLocaleString("id-ID")}</span>{" "}
-          dari {summary.minimumParticipantEntries.toLocaleString("id-ID")} pendaftaran
+          <span className="data-text">{entries.count(summary.participantEntryCount)}</span>{" "}
+          {entries.ofMinimum(summary.minimumParticipantEntries)}
         </p>
-        <p>Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.</p>
-        {isFrozen && canAct ? (
-          <p id={FROZEN_REASON_ID}>{ORGANIZER_COMPETITION_FROZEN_MESSAGE}</p>
-        ) : null}
+        <p>{entries.countingRule}</p>
+        {isFrozen && canAct ? <p id={FROZEN_REASON_ID}>{frozenMessage}</p> : null}
       </div>
       {canAct ? (
         <div className="decision-block-actions">
@@ -182,7 +164,7 @@ export function CabangParticipationPanel({
               aria-describedby={frozenReasonId}
               onClick={confirmProceed}
             >
-              Tetap jalankan
+              {entries.proceedButton}
             </Button>
           ) : null}
           {summary.canCancel ? (
@@ -193,7 +175,7 @@ export function CabangParticipationPanel({
               aria-describedby={frozenReasonId}
               onClick={confirmCancel}
             >
-              Batalkan
+              {cancelButtonText}
             </Button>
           ) : null}
         </div>

@@ -1,8 +1,9 @@
 // @vitest-environment node
 
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const { mockGetCurrentSession, mockIsInstitutionAdminBySlug, mockIsInstitutionOwnerBySlug, route } =
   vi.hoisted(() => ({
@@ -172,5 +173,55 @@ describe("the workspace bar — the open section", () => {
 
     expect(html).toContain(`<a href="/institution/${SLUG}/competitions" aria-current="page">`);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  });
+});
+
+describe("the workspace bar — the language of the page", () => {
+  beforeEach(() => {
+    vi.mocked(readRequestLanguage).mockResolvedValue("en");
+  });
+
+  afterEach(() => {
+    vi.mocked(readRequestLanguage).mockResolvedValue("id");
+    vi.clearAllMocks();
+    route.pathname = `/institution/${SLUG}/team`;
+  });
+
+  it("reads in English for an owner, the spoken name and every label", async () => {
+    const html = await renderLayout(OWNER_ID);
+
+    expect(html).toContain('aria-label="Institution navigation"');
+    expect(linkLabelsOf(html)).toEqual([
+      "Competitions",
+      "Members",
+      "Settings",
+      "Verified checkmark",
+      "Recorded service fees",
+      "Audit log",
+    ]);
+  });
+
+  it("reads in English for a staff member, the spoken name and every label", async () => {
+    const html = await renderLayout(STAFF_ID);
+
+    expect(html).toContain('aria-label="Institution navigation"');
+    expect(linkLabelsOf(html)).toEqual([
+      "Competitions",
+      "Members",
+      "Verified checkmark",
+      "Recorded service fees",
+      "Audit log",
+    ]);
+  });
+
+  it.each([
+    ["a candidate", CANDIDATE_ID],
+    ["a member of another institution", OTHER_INSTITUTION_STAFF_ID],
+    ["a signed out viewer", null],
+  ])("draws no bar on an English page for %s", async (_viewer, userId) => {
+    const html = await renderLayout(userId);
+
+    expect(html).toBe(`<p>${PAGE_BODY}</p>`);
+    expect(readRequestLanguage).not.toHaveBeenCalled();
   });
 });

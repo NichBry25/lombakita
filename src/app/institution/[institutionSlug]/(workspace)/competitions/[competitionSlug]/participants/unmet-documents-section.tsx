@@ -1,12 +1,12 @@
 import type { UnmetDocumentEntry } from "@/server/registration-documents/registration-document-service";
 import { Icon, TableNameLink } from "@/components/ui";
 import {
-  DOCUMENT_REQUEST_STATUS_LABELS,
+  documentRequestStatusLabelsOf,
   documentRequestTone,
 } from "@/lib/registration-documents/request-status";
-
-const BEFORE_START_SENTENCE = "Hapus peserta yang belum memenuhi dokumen sebelum acara dimulai.";
-const AFTER_START_SENTENCE = "Acara sudah dimulai. Peserta tidak dapat dihapus lagi.";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
 
 // The participants who still owe a document, so the organiser sees who has not met one. A team is
 // one entry that lists its members. Each member links to their own page, where a removal is made.
@@ -14,22 +14,27 @@ export function UnmetDocumentsSection({
   entries,
   eventHasStarted,
   participantsPath,
+  language,
 }: {
   entries: UnmetDocumentEntry[];
   eventHasStarted: boolean;
   participantsPath: string;
+  language: AppLanguage;
 }) {
   if (entries.length === 0) return null;
+
+  const words = wordsIn(PARTICIPANT_LIST_WORDS, language).unmetDocuments;
+  const documentStatusNames = documentRequestStatusLabelsOf(language);
 
   return (
     <section className="page-card" aria-labelledby="unmet-documents-heading">
       <div className="page-card-head">
         <h2 id="unmet-documents-heading" className="heading-with-icon">
           <Icon name="alert-triangle" aria-hidden="true" />
-          Dokumen belum terpenuhi
+          {words.heading}
         </h2>
       </div>
-      <p className="muted-copy">{eventHasStarted ? AFTER_START_SENTENCE : BEFORE_START_SENTENCE}</p>
+      <p className="muted-copy">{eventHasStarted ? words.afterStart : words.beforeStart}</p>
 
       <ul className="unmet-rows">
         {entries.map((entry) => (
@@ -56,7 +61,7 @@ export function UnmetDocumentsSection({
                             now: new Date(),
                           })}
                         >
-                          {DOCUMENT_REQUEST_STATUS_LABELS[document.status]}
+                          {documentStatusNames[document.status]}
                         </span>
                       </li>
                     ))}

@@ -37,6 +37,10 @@ import {
   type TickNameState,
 } from "./tick-transition";
 import { assertInstitutionIsNotHouseWorkspace, VerificationError } from "./verification-core";
+import {
+  PROOF_REQUESTED_CLOSES_PATH_B_NOTE,
+  REMOVAL_CLOSES_PATH_B_NOTE,
+} from "./verification-requirements";
 
 assertServerOnly("server/institution-verification/name-check-service");
 
@@ -45,11 +49,6 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 const MAX_REASON_LENGTH = 1000;
 const OVERDUE_AFTER_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const PROOF_REQUESTED_CLOSES_PATH_B_NOTE =
-  "Ditutup karena staf meminta bukti nama. Bukti nama hanya dapat dikirim lewat dokumen.";
-const REMOVAL_CLOSES_PATH_B_NOTE =
-  "Ditutup karena centang institusi dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
 
 export type NameCheckDecision =
   | { decision: "name_ok"; reason?: string }

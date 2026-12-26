@@ -195,7 +195,7 @@ describe("CompetitionTopicsEditor", () => {
       ),
     );
 
-    const result = await saveCompetitionTopics("org_1", "comp_1", ["law"]);
+    const result = await saveCompetitionTopics("org_1", "comp_1", ["law"], "id");
 
     expect(result).toEqual({
       ok: false,

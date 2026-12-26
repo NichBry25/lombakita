@@ -1,5 +1,6 @@
 import { FormPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function CompetitionEditLoading() {
-  return <FormPageSkeleton label="Memuat editor lomba" fields={6} />;
+  return <FormPageSkeleton label={loadingNamePairOf("competitionEditor")} fields={6} />;
 }

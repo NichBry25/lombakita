@@ -214,7 +214,7 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       invitation_accept_retry:
         "Something else is being changed in the competitions of this institution. Try again.",
       invitation_inviter_trust_removed:
-        "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be accepted. Ask another owner of that institution to send a new invitation (for an invitation as a staff member, another staff member can also send it), or contact Lombakita staff through the Contact page.",
+        "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be accepted. Decline this invitation, then ask another owner of that institution to send a new one (for an invitation as a staff member, another staff member can also send it), or contact Lombakita staff through the Contact page.",
       invitation_inviter_not_owner:
         "The sender of this invitation is not an active owner of that institution, so this invitation as an owner cannot be accepted. Decline this invitation, then ask an owner of the institution to send a new one.",
       account_deactivated:

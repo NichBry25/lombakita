@@ -19,7 +19,7 @@ import {
   RegistrationWindowNotice,
 } from "./registration-cards";
 import { Feedback, PageHeader, TileHeader } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 
 type CabangSelection =
   | { kind: "no_cabang" }

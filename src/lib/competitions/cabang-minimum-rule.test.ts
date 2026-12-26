@@ -55,7 +55,7 @@ describe("minimumEditMessageOf", () => {
     ["2", null],
     ["abc", 3],
   ] as const)("refuses a typed %j over a stored %s", (typedValue, storedMinimum) => {
-    expect(minimumEditMessageOf(typedValue, storedMinimum)).toBe(
+    expect(minimumEditMessageOf(typedValue, storedMinimum, "id")).toBe(
       "Minimum peserta hanya bisa diturunkan.",
     );
   });
@@ -66,6 +66,6 @@ describe("minimumEditMessageOf", () => {
     ["0", 3],
     ["", null],
   ] as const)("accepts a typed %j over a stored %s", (typedValue, storedMinimum) => {
-    expect(minimumEditMessageOf(typedValue, storedMinimum)).toBeNull();
+    expect(minimumEditMessageOf(typedValue, storedMinimum, "id")).toBeNull();
   });
 });

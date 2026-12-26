@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CompetitionPublishFormValues } from "@/lib/competitions/competition-publish-required-fields";
-import { COMPETITION_STEP_TITLES, getCompetitionResumeStep } from "./competition-steps";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { getCompetitionResumeStep } from "./competition-steps";
 
 const completeForm = (): CompetitionPublishFormValues => ({
   title: "Lomba Inovasi",
@@ -10,9 +11,9 @@ const completeForm = (): CompetitionPublishFormValues => ({
   eventEndAt: "2026-08-16T17:00",
 });
 
-describe("COMPETITION_STEP_TITLES", () => {
+describe("the Indonesian step titles", () => {
   it("names step 2 Detail dan peserta for every competition", () => {
-    expect(COMPETITION_STEP_TITLES[2]).toBe("Detail dan peserta");
+    expect(COMPETITION_EDITOR_WORDS.id.stepTitles[2]).toBe("Detail dan peserta");
   });
 });
 

@@ -81,9 +81,9 @@ const assertRuleStartsLaterThanAnHour = (rule: FinanceFeeRuleRecord, now: Date):
 
 const exposedRuleMessageOf = (exposedRule: FinanceFeeRuleRecord): string => {
   const scope = exposedRule.institutionId === null ? "global" : "institusi ini";
-  const start = formatFeeRuleStart(exposedRule.effectiveFrom);
+  const start = formatFeeRuleStart(exposedRule.effectiveFrom, "id");
 
-  return `Membatalkan aturan ini membuat aturan ${scope} ${describeFeeTerms(exposedRule)} yang mulai ${start} berlaku untuk institusi ini kurang dari ${FEE_RULE_NOTICE_DAYS} hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.`;
+  return `Membatalkan aturan ini membuat aturan ${scope} ${describeFeeTerms(exposedRule, "id")} yang mulai ${start} berlaku untuk institusi ini kurang dari ${FEE_RULE_NOTICE_DAYS} hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.`;
 };
 
 const assertNoTakeoverWithShortNotice = async (

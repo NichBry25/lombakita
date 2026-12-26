@@ -206,7 +206,7 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
         "Reading a CV replaces the profile sections found in it: education, experience, skills, certifications, summary and links. Upload the CV first, then edit your profile.",
       privacyHintName: "About a public resume",
       privacyNote:
-        "If you check this box, everyone can see the CV on your profile. Remove your phone number and address from it first if you do not want them to be seen.",
+        "The CV is shown to everyone on your profile while this box is checked. Remove your phone number and address from it if you do not want them to be seen.",
       publicCheckbox: "Show the resume on the public profile",
       viewLink: "View",
       pickButton: "Resume",

@@ -13,27 +13,23 @@ import {
   FormTextarea,
   Icon,
 } from "@/components/ui";
-import { ENTRANT_RESULT_MESSAGE, OWN_RESULT_MESSAGE } from "@/lib/errors/error-copy";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 
-const RESULT_ERROR_MESSAGES: Partial<Record<ResultErrorCode, string>> = {
-  result_registration_not_found: "Pendaftaran tidak ditemukan.",
-  result_registration_cancelled:
-    "Pendaftaran ini dibatalkan, jadi hasilnya tidak dapat diterbitkan.",
-  result_competition_cancelled:
-    "Lomba ini dibatalkan, jadi hasilnya tidak dapat disimpan atau diterbitkan.",
-  result_already_published: "Hasil sudah diterbitkan. Batalkan publikasi sebelum mengubahnya.",
-  result_label_required: "Simpan label hasil sebagai draf sebelum menerbitkan.",
-  result_own_place: OWN_RESULT_MESSAGE,
-  result_actor_is_entrant: ENTRANT_RESULT_MESSAGE,
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-};
-
-async function readResultErrorMessage(res: Response, fallback: string): Promise<string> {
+async function readResultErrorMessage(
+  res: Response,
+  fallback: string,
+  language: AppLanguage,
+): Promise<string> {
   const body: { error?: { code?: ResultErrorCode } } | null = await res.json().catch(() => null);
   const code = body?.error?.code;
   if (!code) return fallback;
-  return RESULT_ERROR_MESSAGES[code] ?? fallback;
+  const refusals: Partial<Record<ResultErrorCode, string>> = wordsIn(RESULT_FORM_WORDS, language)
+    .result.refusals;
+  return refusals[code] ?? fallback;
 }
 
 type Props = {
@@ -61,6 +57,8 @@ export function ResultForm({
 }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(RESULT_FORM_WORDS);
   const winnerHelpId = useId();
   const headingId = useId();
   const [label, setLabel] = useState<string>(initialLabel ?? "");
@@ -86,14 +84,14 @@ export function ResultForm({
       if (!res.ok) {
         addToast({
           type: "error",
-          message: await readResultErrorMessage(res, "Gagal menyimpan. Coba lagi."),
+          message: await readResultErrorMessage(res, words.saveFailed, language),
         });
         return;
       }
-      addToast({ type: "success", message: "Tersimpan sebagai draf." });
+      addToast({ type: "success", message: words.result.savedAsDraft });
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal menyimpan: kesalahan jaringan" });
+      addToast({ type: "error", message: words.saveConnectionFailed });
     } finally {
       setSaving(false);
     }
@@ -106,15 +104,15 @@ export function ResultForm({
       if (!res.ok) {
         addToast({
           type: "error",
-          message: await readResultErrorMessage(res, "Gagal mempublikasikan. Coba lagi."),
+          message: await readResultErrorMessage(res, words.result.publishFailed, language),
         });
         return;
       }
       setStatus("published");
-      addToast({ type: "success", message: "Hasil dipublikasikan." });
+      addToast({ type: "success", message: words.result.published });
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal mempublikasikan: kesalahan jaringan" });
+      addToast({ type: "error", message: words.result.publishConnectionFailed });
     } finally {
       setPublishing(false);
     }
@@ -127,15 +125,15 @@ export function ResultForm({
       if (!res.ok) {
         addToast({
           type: "error",
-          message: await readResultErrorMessage(res, "Gagal membatalkan publikasi. Coba lagi."),
+          message: await readResultErrorMessage(res, words.result.unpublishFailed, language),
         });
         return;
       }
       setStatus("draft");
-      addToast({ type: "success", message: "Publikasi dibatalkan. Hasil kembali ke draf." });
+      addToast({ type: "success", message: words.result.unpublished });
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal membatalkan publikasi: kesalahan jaringan" });
+      addToast({ type: "error", message: words.result.unpublishConnectionFailed });
     } finally {
       setUnpublishing(false);
     }
@@ -144,11 +142,12 @@ export function ResultForm({
   const teamContext =
     registrationType === "team" && teamName ? (
       <p className="participant-team-context">
-        Tim: <span className="team-name">{teamName}</span>
+        {words.teamLead}
+        <span className="team-name">{teamName}</span>
         {activeMemberCount !== null && (
-          <span className="record-meta">({activeMemberCount} anggota)</span>
+          <span className="record-meta">{words.result.memberCount(activeMemberCount)}</span>
         )}
-        <span className="record-meta">Menerbitkan akan memperbarui semua anggota tim.</span>
+        <span className="record-meta">{words.result.publishUpdatesTeam}</span>
       </p>
     ) : null;
 
@@ -156,21 +155,21 @@ export function ResultForm({
     return (
       <section className="brand-band palm-block result-block" aria-labelledby={headingId}>
         <div className="result-block-head">
-          <h2 id={headingId}>Hasil lomba</h2>
+          <h2 id={headingId}>{words.result.heading}</h2>
           <span className="result-block-status">
             <Icon name="check" size="sm" aria-hidden="true" />
-            Dipublikasikan
+            {words.result.publishedStatus}
           </span>
         </div>
         {teamContext}
         <div className="result-block-row">
           <dl className="result-block-values">
             <div>
-              <dt>Label hasil</dt>
+              <dt>{words.result.labelName}</dt>
               <dd className="result-block-label">{label}</dd>
             </div>
             <div>
-              <dt>Catatan hasil</dt>
+              <dt>{words.result.notesName}</dt>
               {/* One line: a long note is cut with an ellipsis and read in full on hover. */}
               <dd className="result-block-note" title={notes || undefined}>
                 {notes || "—"}
@@ -178,12 +177,10 @@ export function ResultForm({
             </div>
           </dl>
           <Button variant="outline" type="button" onClick={handleUnpublish} loading={unpublishing}>
-            Batalkan
+            {words.result.unpublishButton}
           </Button>
         </div>
-        {isWinner ? (
-          <p className="result-block-footnote">Tampil sebagai pemenang di halaman publik.</p>
-        ) : null}
+        {isWinner ? <p className="result-block-footnote">{words.result.shownAsWinner}</p> : null}
       </section>
     );
   }
@@ -191,10 +188,10 @@ export function ResultForm({
   return (
     <section className="page-card participant-result-card" aria-labelledby={headingId}>
       <div className="page-card-head">
-        <h2 id={headingId}>Hasil lomba</h2>
+        <h2 id={headingId}>{words.result.heading}</h2>
         <span className="page-card-head-action">
           <span className="status-badge" data-status="awaiting">
-            Draf
+            {words.result.draftStatus}
           </span>
         </span>
       </div>
@@ -202,18 +199,18 @@ export function ResultForm({
       {teamContext}
 
       <label className="form-field">
-        <FormLabelText required>Label hasil</FormLabelText>
+        <FormLabelText required>{words.result.labelName}</FormLabelText>
         <FormInput
           type="text"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          placeholder="cth. Juara 1, Finalis, Winner"
+          placeholder={words.result.labelPlaceholder}
         />
-        <span className="form-help">Wajib diisi sebelum publikasi.</span>
+        <span className="form-help">{words.result.labelHint}</span>
       </label>
 
       <label className="form-field">
-        <FormLabelText optional>Catatan hasil</FormLabelText>
+        <FormLabelText optional>{words.result.notesName}</FormLabelText>
         <FormTextarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} />
       </label>
 
@@ -223,19 +220,19 @@ export function ResultForm({
           onChange={(e) => setIsWinner(e.target.checked)}
           aria-describedby={winnerHelpId}
         >
-          Tampilkan sebagai pemenang di halaman publik
+          {words.result.winnerCheckbox}
         </CheckboxField>
         <span className="form-help" id={winnerHelpId}>
-          Label hasil dan nama pemenang akan tampil untuk umum.
+          {words.result.winnerHelp}
         </span>
       </div>
 
       <div className="card-actions">
         <Button variant="outline" type="button" onClick={handleSaveDraft} loading={saving}>
-          Simpan
+          {words.saveButton}
         </Button>
         <Button type="button" onClick={handlePublish} loading={publishing} disabled={!label.trim()}>
-          Terbitkan
+          {words.result.publishButton}
         </Button>
       </div>
     </section>

@@ -3,10 +3,10 @@ import {
   checkNotesOf,
   checkRowsOf,
   longDateOf,
-  READING_SOURCE_LABELS,
 } from "@/components/reposts/repost-reading-check-rows";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
 import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
@@ -52,14 +52,14 @@ describe("the rows of the checks of a reading", () => {
     };
 
     for (const [field, label] of Object.entries(labelOfField)) {
-      const [row] = checkRowsOf([checkOf(field as ReadingCheckField, "not_stated")]);
+      const [row] = checkRowsOf([checkOf(field as ReadingCheckField, "not_stated")], "id");
 
       expect(row?.label).toBe(label);
     }
   });
 
   it("names each source as the developer chose", () => {
-    expect(READING_SOURCE_LABELS).toEqual({
+    expect(AI_FILL_WORDS.id.sources).toEqual({
       poster: "Poster",
       caption: "Keterangan",
       document: "Dokumen",
@@ -72,7 +72,7 @@ describe("the rows of the checks of a reading", () => {
       { source: "document", value: "150000, 175000 per tim" },
     ]);
 
-    const [row] = checkRowsOf([check]);
+    const [row] = checkRowsOf([check], "id");
 
     expect(row?.lines).toEqual([
       `Dokumen: ${formatRupiah(150000, "IDR")}, ${formatRupiah(175000, "IDR")} per tim`,
@@ -82,7 +82,7 @@ describe("the rows of the checks of a reading", () => {
   it("shows a location value by its label", () => {
     const check = checkOf("location", "sources_differ", [{ source: "poster", value: "offline" }]);
 
-    const [row] = checkRowsOf([check]);
+    const [row] = checkRowsOf([check], "id");
 
     expect(row?.lines).toEqual([`Poster: ${getCompetitionLocationLabel("offline")}`]);
   });
@@ -92,10 +92,10 @@ describe("the rows of the checks of a reading", () => {
       { source: null, value: "2028-02-29" },
     ]);
 
-    const [row] = checkRowsOf([check]);
+    const [row] = checkRowsOf([check], "id");
 
     expect(row?.lines).toEqual([
-      `Terbaca ${longDateOf("2028-02-29")}, sebelum pendaftaran ditutup.`,
+      `Terbaca ${longDateOf("2028-02-29", "id")}, sebelum pendaftaran ditutup.`,
     ]);
   });
 
@@ -104,16 +104,16 @@ describe("the rows of the checks of a reading", () => {
       { source: null, value: "2027-02-05" },
     ]);
 
-    expect(checkRowsOf([check])).toEqual([
+    expect(checkRowsOf([check], "id")).toEqual([
       {
         key: "awarding_date:all",
         label: "Penganugerahan",
         lines: [
-          `Terbaca ${longDateOf("2027-02-05")}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`,
+          `Terbaca ${longDateOf("2027-02-05", "id")}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`,
         ],
       },
     ]);
-    expect(checkNotesOf([check], undefined).lomba).toEqual({
+    expect(checkNotesOf([check], undefined, "id").lomba).toEqual({
       awardingDate: "Perlu dicek: tanggal sebelum jadwal lain",
     });
   });

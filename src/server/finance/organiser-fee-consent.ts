@@ -7,6 +7,7 @@ import { describeFeeTerms } from "@/lib/finance/fee-display";
 import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
 import type { FeeConsentBannerView } from "@/components/institution/fee-rule-consent-banner";
 import { getDb, type Database } from "@/server/db/client";
+import { readRequestLanguage } from "@/server/language/request-language";
 import {
   financeFeeRuleConsents,
   financeFeeRules,
@@ -265,13 +266,15 @@ export const loadFeeConsentBanner = async (
   const justBeforeStart = new Date(rule.effectiveFrom.getTime() - 1);
   const previous = await resolveFeeRule(institutionId, justBeforeStart, db);
   const institutionName = await readInstitutionDisplayName(institutionId, db);
+  // The view is drawn on a page as it stands, so its texts are in the language of the request.
+  const language = await readRequestLanguage();
 
   return {
     feeRuleId: rule.id,
     phase,
-    startDateText: formatFeeRuleStart(rule.effectiveFrom),
-    currentTermsText: previous === null ? null : describeFeeTerms(previous),
-    newTermsText: describeFeeTerms(rule),
+    startDateText: formatFeeRuleStart(rule.effectiveFrom, language),
+    currentTermsText: previous === null ? null : describeFeeTerms(previous, language),
+    newTermsText: describeFeeTerms(rule, language),
     institutionName,
   };
 };

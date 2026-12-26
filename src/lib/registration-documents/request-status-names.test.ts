@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOCUMENT_REQUEST_STATUS_LABELS, documentRequestStatusLabelsOf } from "./request-status";
+import { documentRequestStatusLabelsOf } from "./request-status";
 
 const INDONESIAN_NAMES = {
   requested: "Diminta",
@@ -27,6 +27,6 @@ describe("the names of the document request statuses", () => {
   });
 
   it("are the Indonesian ones on the organiser pages", () => {
-    expect(DOCUMENT_REQUEST_STATUS_LABELS).toEqual(INDONESIAN_NAMES);
+    expect(documentRequestStatusLabelsOf("id")).toEqual(INDONESIAN_NAMES);
   });
 });

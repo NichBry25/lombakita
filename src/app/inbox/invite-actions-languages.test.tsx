@@ -145,7 +145,7 @@ const REFUSALS: Array<[string, string, string]> = [
   [
     "invitation_inviter_trust_removed",
     "Status tepercaya akun pengundang dicabut staf Lombakita, jadi undangan sebagai pemilik atau staf ini tidak dapat diterima. Minta pemilik lain di institusi itu mengirim undangan baru (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
-    "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be accepted. Ask another owner of that institution to send a new invitation (for an invitation as a staff member, another staff member can also send it), or contact Lombakita staff through the Contact page.",
+    "Lombakita staff removed the trusted status of the account that invited you, so this invitation as an owner or staff member cannot be accepted. Decline this invitation, then ask another owner of that institution to send a new one (for an invitation as a staff member, another staff member can also send it), or contact Lombakita staff through the Contact page.",
   ],
   [
     "invitation_inviter_not_owner",
