@@ -29,6 +29,9 @@ export type InstagramMedia = {
   mediaUrl: string | null;
   // The image links of the post in slide order: its own for a single image, one per image slide of a carousel.
   imageUrls: string[];
+  // How many images of the post a reading should hold: the links in imageUrls, plus each of the first
+  // MAX_REPOST_IMAGES images the answer gave no link for. It can be higher than MAX_REPOST_IMAGES.
+  imageCount: number;
   // False when a carousel answer carried no children list at all.
   hasChildrenList: boolean;
   permalink: string | null;
@@ -156,6 +159,20 @@ const imageUrlsOf = (item: Record<string, unknown>, children: unknown[] | null):
   return links.slice(0, MAX_REPOST_IMAGES);
 };
 
+const isImageChild = (child: unknown): boolean => isRecord(child) && child.media_type === "IMAGE";
+
+const imageCountOf = (
+  item: Record<string, unknown>,
+  children: unknown[] | null,
+  imageUrls: string[],
+): number => {
+  if (item.media_type === "IMAGE") return 1;
+  if (item.media_type !== "CAROUSEL_ALBUM" || children === null) return 0;
+  const firstImageChildren = children.filter(isImageChild).slice(0, MAX_REPOST_IMAGES);
+  const unlinkedChildren = firstImageChildren.filter((child) => imageLinkOf(child) === null);
+  return imageUrls.length + unlinkedChildren.length;
+};
+
 const toInstagramMedia = (item: unknown): InstagramMedia | null => {
   if (!isRecord(item)) return null;
   if (typeof item.id !== "string" || item.id === "") return null;
@@ -163,12 +180,14 @@ const toInstagramMedia = (item: unknown): InstagramMedia | null => {
   const timestamp = new Date(item.timestamp);
   if (Number.isNaN(timestamp.getTime())) return null;
   const children = childItemsOf(item);
+  const imageUrls = imageUrlsOf(item, children);
   return {
     id: item.id,
     caption: textOrNull(item.caption) ?? "",
     mediaType: textOrNull(item.media_type) ?? "",
     mediaUrl: textOrNull(item.media_url),
-    imageUrls: imageUrlsOf(item, children),
+    imageUrls,
+    imageCount: imageCountOf(item, children, imageUrls),
     hasChildrenList: children !== null,
     permalink: textOrNull(item.permalink),
     timestamp,

@@ -150,6 +150,17 @@ const WORKER_DESCRIPTION_RULE =
   "marks, and keep description under 500 characters, the most useful first. Quote a theme only " +
   "when the post labels it as the theme. Leave description empty when the post states neither. ";
 
+const WORKER_LOMBA_RULE = [
+  "A post is a lomba only when all four hold: (1) people enter with a work or a performance (an essay, a design, a video, a match, a test), (2) the entries are judged or ranked, (3) winners are named or will be named, (4) the post states something the winners receive.",
+  "Money, goods, a trophy, a medal, a certificate for the winners or another appreciation for the winners all count.",
+  "A certificate or a gift that every participant receives does not count.",
+  "A class, a course, a webinar, a seminar, a scholarship, a job or internship offer, an open recruitment, a student admission, an education fair, a giveaway by draw and a product promotion are not competitions.",
+  "A tryout or an olympiad that ranks its participants and states a prize for the top ranks is a competition.",
+  "A not_lomba line of reading_checks is required when no competition in the post meets all four conditions, written at most once for the whole post, with the reason of the first condition that fails: no_entry for condition 1, not_judged for condition 2, no_winners for condition 3 and no_prize for condition 4.",
+  "A post that only holds kinds that are not competitions gets the reason no_entry, also when it selects people by a test, an essay or an interview.",
+  "Never write a not_lomba line for one cabang of a post that holds another competition, and never to say that the post is a lomba.",
+].join(" ");
+
 const promoHandlesText = (): string => {
   const handles = PROMO_INSTAGRAM_ACCOUNTS.map((account) => `@${account}`);
   const leading = handles.slice(0, -1).join(", ");
@@ -168,9 +179,14 @@ const workerChecksDescription = (): string => {
   const openNowForm =
     "open_now | registration_open | cabang |, when the post says that registration is open now " +
     "and prints no date for it, for example sekarang, hari ini, mulai hari ini or sudah dibuka. ";
-  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of six forms").replace(
+  const notLombaForm =
+    "not_lomba | | | reason, at most one line for the whole post, only when no competition in " +
+    "the post meets all four conditions of a lomba, with reason one of no_entry, not_judged, " +
+    "no_winners or no_prize. Never write it for one cabang of a post that holds another " +
+    "competition, and never write it to say that the post is a lomba. ";
+  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of seven forms").replace(
     CHECKS_CLOSING_SENTENCE,
-    `${watermarkForm}${openNowForm}${CHECKS_CLOSING_SENTENCE}`,
+    `${watermarkForm}${openNowForm}${notLombaForm}${CHECKS_CLOSING_SENTENCE}`,
   );
 };
 
@@ -203,16 +219,24 @@ const workerReadingInstruction = (): string => {
   const openNowRule =
     "An open_now line of reading_checks is required when the post says that registration is open " +
     "now and prints no date for the opening.";
-  return [sharedInstruction, imageLabels, promoAccounts, watermarkRule, openNowRule].join(" ");
+  return [
+    sharedInstruction,
+    imageLabels,
+    promoAccounts,
+    watermarkRule,
+    openNowRule,
+    WORKER_LOMBA_RULE,
+  ].join(" ");
 };
 
 /**
  * The worker's request: the reading request of a person with thinking disabled and each image
  * labelled with its number. Its instruction asks for a description that also holds what no other
  * field holds, names the image labels, keeps the promo accounts out of every description and asks
- * for a watermark line for each marked image and an open_now line for an undated opening. Its
- * reading_checks also lists the watermark and open_now forms. The shared instruction and schema are
- * never changed.
+ * for a watermark line for each marked image and an open_now line for an undated opening. It states
+ * what makes a post a lomba and asks for one not_lomba line when no competition in the post is one.
+ * Its reading_checks also lists the watermark, open_now and not_lomba forms. The shared instruction
+ * and schema are never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
