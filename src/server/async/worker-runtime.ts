@@ -12,6 +12,7 @@ import {
   type AsyncJobPayloadByName,
   type AsyncQueueName,
 } from "@/server/async/contracts";
+import { assertJobWasNotQueuedLocally } from "@/server/async/enqueue-environment";
 import {
   logProcessFailed,
   logProcessRetryScheduled,
@@ -20,6 +21,7 @@ import {
   toSafeErrorMessage,
 } from "@/server/async/observability";
 import { emailFailureClassOf } from "@/server/email/send-failure";
+import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import { getQueueRegistrations, getRegisteredQueueNames } from "@/server/async/registry";
 import { registerRetentionPurgeSchedule } from "@/server/async/retention-scheduler";
 import { registerPaymentExpirySchedule } from "@/server/async/payment-expiry-scheduler";
@@ -94,6 +96,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
           throw new Error(`No processor registered for job '${job.name}' on queue '${queueName}'`);
         }
 
+        assertJobWasNotQueuedLocally(job);
         await processor(job as Job<AsyncJobPayloadByName[AsyncJobName], void, AsyncJobName>);
       },
       {
@@ -204,7 +207,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
     worker.on("error", (error) => {
       logger.error("Async worker error", {
         queueName,
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     });
 
@@ -218,7 +221,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
     queueEvents.on("error", (error) => {
       logger.error("Async queue events error", {
         queueName,
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     });
 
@@ -245,7 +248,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerRetentionPurgeSchedule();
     } catch (error) {
       logger.error("Retention purge schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -256,7 +259,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerPaymentExpirySchedule();
     } catch (error) {
       logger.error("Payment expiry schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -266,7 +269,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerEmailEgressSchedule();
     } catch (error) {
       logger.error("Email egress schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -276,7 +279,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerTeamCloseCheckSchedule();
     } catch (error) {
       logger.error("Team close check schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -286,7 +289,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerSavedListingReminderSchedule();
     } catch (error) {
       logger.error("Saved listing reminder schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -296,7 +299,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerPendingNoticeSchedule();
     } catch (error) {
       logger.error("Pending notice sweep schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -306,7 +309,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerRegistrantReminderSchedule();
     } catch (error) {
       logger.error("Registrant reminder schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -316,7 +319,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerNameProofSweepSchedule();
     } catch (error) {
       logger.error("Name proof sweep schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -325,7 +328,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       await registerInstagramWorkerSchedule();
     } catch (error) {
       logger.error("Instagram worker schedule registration failed", {
-        detail: toSafeErrorMessage(error),
+        detail: describeFailureWithoutAddress(error),
       });
     }
 
@@ -350,7 +353,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
     for (const result of shutdownResults) {
       if (result.status === "rejected") {
         logger.warn("Async worker runtime close warning", {
-          detail: toSafeErrorMessage(result.reason),
+          detail: describeFailureWithoutAddress(result.reason),
         });
       }
     }

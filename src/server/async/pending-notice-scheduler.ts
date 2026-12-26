@@ -12,7 +12,8 @@ import { TEAM_CLOSE_CHECK_TIMEZONE } from "@/server/async/team-close-check-sched
 // it safe to call on every worker boot, and what stops a redeploy from doubling the run rate.
 export const PENDING_NOTICE_SCHEDULER_ID = "pending-notice-sweep";
 
-export const PENDING_NOTICE_CRON = "* * * * *";
+// A quarter of an hour, so a notice goes out within 15 minutes of becoming due.
+export const PENDING_NOTICE_CRON = "0,15,30,45 * * * *";
 export const PENDING_NOTICE_TIMEZONE = TEAM_CLOSE_CHECK_TIMEZONE;
 
 /**
@@ -31,7 +32,7 @@ export const registerPendingNoticeSchedule = async (): Promise<void> => {
       data: { scheduledFor: PENDING_NOTICE_CRON },
       opts: {
         // One attempt. A row is claimed before its notice is enqueued and a failed enqueue rolls the
-        // claim back, so the next minute is the retry.
+        // claim back, so the next run is the retry.
         attempts: 1,
       },
     },

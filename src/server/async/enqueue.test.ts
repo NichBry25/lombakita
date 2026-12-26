@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Job } from "bullmq";
+import { serverEnv } from "@/config/env.server";
 import { ASYNC_JOB_NAMES, ASYNC_QUEUE_NAMES } from "@/server/async/contracts";
 
 const { getAsyncQueue } = vi.hoisted(() => ({
@@ -20,6 +21,8 @@ import {
   enqueueTeamCancelledBelowMinimum,
   enqueueTeamJoinReminder,
 } from "@/server/async/enqueue";
+
+const stampedOptions = (jobId: string) => ({ jobId, enqueuedByEnvironment: serverEnv.appEnv });
 
 const createAcceptingQueue = () => ({
   getJob: vi.fn(async () => undefined),
@@ -141,7 +144,7 @@ describe("enqueueProbeJob", () => {
         probeId: "probe-123",
         triggeredBy: "script",
       }),
-      { jobId: "infrastructure.probe.ping__probe-123" },
+      stampedOptions("infrastructure.probe.ping__probe-123"),
     );
     expect(result.duplicate).toBe(true);
     expect(result.jobId).toBe("existing-job");
@@ -187,13 +190,13 @@ describe("the team close check's notices", () => {
       1,
       ASYNC_JOB_NAMES.teamJoinReminder,
       { teamId: "team-1", competitionId: "comp-1", markedClose: "2026-12-15T16:59:00.000000Z" },
-      { jobId: first.jobId },
+      stampedOptions(first.jobId),
     );
     expect(queue.add).toHaveBeenNthCalledWith(
       2,
       ASYNC_JOB_NAMES.teamJoinReminder,
       { teamId: "team-1", competitionId: "comp-1", markedClose: "2026-12-15T17:59:00.000000Z" },
-      { jobId: second.jobId },
+      stampedOptions(second.jobId),
     );
   });
 
@@ -213,9 +216,11 @@ describe("the team close check's notices", () => {
 
     expect(result.jobId).toBe("team.cancelled.below_minimum__reg-1");
     expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
-    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.teamCancelledBelowMinimum, notice, {
-      jobId: "team.cancelled.below_minimum__reg-1",
-    });
+    expect(queue.add).toHaveBeenCalledWith(
+      ASYNC_JOB_NAMES.teamCancelledBelowMinimum,
+      notice,
+      stampedOptions("team.cancelled.below_minimum__reg-1"),
+    );
   });
 });
 
@@ -244,7 +249,7 @@ describe("the cabang cancel notice", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.competitionCategoryCancelled,
       { competitionId: "comp-1", categoryId: "cat-1", epoch: 1767225600000 },
-      { jobId: "competition.category_cancelled__cat-1__1767225600000" },
+      stampedOptions("competition.category_cancelled__cat-1__1767225600000"),
     );
   });
 });
