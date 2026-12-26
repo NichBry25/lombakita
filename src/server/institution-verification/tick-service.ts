@@ -33,6 +33,7 @@ import {
   type TickPath,
 } from "./tick-transition";
 import { VerificationError } from "./verification-core";
+import { PATH_A_CLOSED_REQUEST_NOTE } from "./verification-requirements";
 
 assertServerOnly("server/institution-verification/tick-service");
 
@@ -41,7 +42,6 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 const OWNER_ROLE = "institution_owner";
 const ACTIVE_MEMBERSHIP = "active";
 const PATH_A_AUDIT_REASON = "tick_path_a_domain";
-const PATH_A_CLOSED_REQUEST_NOTE = "Ditutup karena centang sudah didapat lewat email organisasi.";
 
 export type TickClosure =
   | { closed: false }

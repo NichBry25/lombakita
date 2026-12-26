@@ -18,6 +18,7 @@ import {
   isVerificationStatus,
   VerificationError,
 } from "@/server/institution-verification/verification-core";
+import { TICK_TAKEN_CLOSED_REQUEST_NOTE } from "@/server/institution-verification/verification-requirements";
 import {
   acquireInstitutionSubmissionLock,
   closePendingRequestInTransaction,
@@ -228,9 +229,6 @@ type StaffDecisionInput = {
   actor: ResolvedPlatformOpsActor;
   reason: string | null;
 };
-
-const TICK_TAKEN_CLOSED_REQUEST_NOTE =
-  "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
 
 const toStaffDecision = (written: TickTransitionResult): StaffDecision => ({
   institution: {
