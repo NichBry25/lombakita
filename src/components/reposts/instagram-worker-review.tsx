@@ -70,15 +70,17 @@ export function WorkerReviewCard({
         Catatan pembaca Instagram
       </h2>
       {sourcePostLink === null ? null : (
-        <ButtonLink
-          href={sourcePostLink}
-          variant="outline"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Buka postingan sumber, buka di tab baru"
-        >
-          Buka postingan sumber
-        </ButtonLink>
+        <div className="cluster">
+          <ButtonLink
+            href={sourcePostLink}
+            variant="outline"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Buka postingan sumber, buka di tab baru"
+          >
+            Buka postingan sumber
+          </ButtonLink>
+        </div>
       )}
       {review.possibleDuplicate === null ? null : (
         <PossibleDuplicateRow duplicate={review.possibleDuplicate} />

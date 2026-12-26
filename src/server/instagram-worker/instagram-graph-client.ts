@@ -29,8 +29,8 @@ export type InstagramMedia = {
   mediaUrl: string | null;
   // The image links of the post in slide order: its own for a single image, one per image slide of a carousel.
   imageUrls: string[];
-  // How many images of the post a reading should hold, at most MAX_REPOST_IMAGES. An image the answer
-  // gave no link for counts too, so this can be higher than the number of links.
+  // How many images of the post a reading should hold: the links in imageUrls, plus each of the first
+  // MAX_REPOST_IMAGES images the answer gave no link for. It can be higher than MAX_REPOST_IMAGES.
   imageCount: number;
   // False when a carousel answer carried no children list at all.
   hasChildrenList: boolean;
@@ -161,10 +161,16 @@ const imageUrlsOf = (item: Record<string, unknown>, children: unknown[] | null):
 
 const isImageChild = (child: unknown): boolean => isRecord(child) && child.media_type === "IMAGE";
 
-const imageCountOf = (item: Record<string, unknown>, children: unknown[] | null): number => {
+const imageCountOf = (
+  item: Record<string, unknown>,
+  children: unknown[] | null,
+  imageUrls: string[],
+): number => {
   if (item.media_type === "IMAGE") return 1;
   if (item.media_type !== "CAROUSEL_ALBUM" || children === null) return 0;
-  return Math.min(children.filter(isImageChild).length, MAX_REPOST_IMAGES);
+  const firstImageChildren = children.filter(isImageChild).slice(0, MAX_REPOST_IMAGES);
+  const unlinkedChildren = firstImageChildren.filter((child) => imageLinkOf(child) === null);
+  return imageUrls.length + unlinkedChildren.length;
 };
 
 const toInstagramMedia = (item: unknown): InstagramMedia | null => {
@@ -174,13 +180,14 @@ const toInstagramMedia = (item: unknown): InstagramMedia | null => {
   const timestamp = new Date(item.timestamp);
   if (Number.isNaN(timestamp.getTime())) return null;
   const children = childItemsOf(item);
+  const imageUrls = imageUrlsOf(item, children);
   return {
     id: item.id,
     caption: textOrNull(item.caption) ?? "",
     mediaType: textOrNull(item.media_type) ?? "",
     mediaUrl: textOrNull(item.media_url),
-    imageUrls: imageUrlsOf(item, children),
-    imageCount: imageCountOf(item, children),
+    imageUrls,
+    imageCount: imageCountOf(item, children, imageUrls),
     hasChildrenList: children !== null,
     permalink: textOrNull(item.permalink),
     timestamp,

@@ -192,6 +192,30 @@ describe("fetchRecentInstagramMedia", () => {
     expect(media?.imageCount).toBe(10);
   });
 
+  it("counts an image without a link among the first 10 slides of a longer carousel", async () => {
+    const slides = Array.from({ length: 12 }, (_, index) =>
+      index === 2
+        ? { media_type: "IMAGE" }
+        : {
+            media_type: "IMAGE",
+            media_url: `https://scontent.cdninstagram.com/slide-${index}.jpg`,
+          },
+    );
+    const carousel = {
+      id: "15",
+      media_type: "CAROUSEL_ALBUM",
+      timestamp: POST_AT,
+      children: { data: slides },
+    };
+    const double = doubleAnswering(jsonAnswer(200, mediaListOf(carousel)));
+
+    const [media] = await fetchRecentInstagramMedia("infolomba", CREDENTIALS, double);
+
+    const otherLinks = slides.flatMap((slide) => (slide.media_url ? [slide.media_url] : []));
+    expect(media?.imageUrls).toEqual(otherLinks.slice(0, 10));
+    expect(media?.imageCount).toBe(11);
+  });
+
   it("counts an image the answer gives no link for", async () => {
     const single = { id: "13", media_type: "IMAGE", timestamp: POST_AT };
     const carousel = {

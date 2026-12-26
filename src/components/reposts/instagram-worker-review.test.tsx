@@ -104,7 +104,11 @@ describe("the mark and the notes Card of a draft the Instagram worker made", () 
     expect(linked).toContain('aria-label="Buka postingan sumber, buka di tab baru"');
     expect(linked).toContain('data-variant="outline"');
     expect(linked).toContain("Buka postingan sumber");
+    expect(linked).toMatch(
+      /<div class="cluster"><a [^>]*><span>Buka postingan sumber<\/span><\/a><\/div>/,
+    );
     expect(cardOf(REVIEW)).not.toContain("Buka postingan sumber");
+    expect(cardOf(REVIEW)).not.toContain('class="cluster"');
   });
 
   it("writes no em dash and no en dash", () => {
