@@ -2041,6 +2041,7 @@ describeDb("the staff routes to an operator who may edit the repost (real databa
         const { competitionId, documentKey } = await bar(tx);
         state.storageReads = 0;
         state.create.mockResolvedValue(modelReply());
+        state.fetchPage.mockResolvedValue({ kind: "text", text: WEBSITE_TEXT });
 
         const refused = await readStaff(competitionId, {
           caption: CAPTION,
