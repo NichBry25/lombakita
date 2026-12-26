@@ -182,9 +182,11 @@ describe("the server's use of the timeline check", () => {
   });
 
   it("refuses a repost with the Indonesian sentence", () => {
-    const row = { ...dates, registrationStartAt: null } as unknown as Parameters<
-      typeof buildRepostPatch
-    >[0];
+    const row = {
+      ...dates,
+      registrationStartAt: null,
+      cabangFieldsMovedAt: null,
+    } as unknown as Parameters<typeof buildRepostPatch>[0];
 
     expect(() => buildRepostPatch(row, {} as Parameters<typeof buildRepostPatch>[1])).toThrow(
       "Acara berakhir harus setelah acara mulai.",

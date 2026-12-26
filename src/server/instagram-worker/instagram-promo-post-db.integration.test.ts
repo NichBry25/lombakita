@@ -521,7 +521,7 @@ const makeRemovedListing = async (
   tx: Database,
   title: string,
   registrationUrl: string,
-): Promise<void> => {
+): Promise<string> => {
   const staffId = await seedStaff(tx);
   const fields = listingFieldsOf(freshPart(), { title, registrationUrl });
   const listing = await makePublishedListing(tx, staffId, fields);
@@ -534,6 +534,7 @@ const makeRemovedListing = async (
     status: "open",
   });
   await takedownRepostAsStaff(staffId, listing.id, "Diturunkan staf", tx, NOW);
+  return listing.id;
 };
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
@@ -1949,7 +1950,11 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     await inRollback(async (tx) => {
       stageStockCase(suffix);
       await makeRemovedListing(tx, `Lomba Lain A ${suffix}`, linkOf(`a-${suffix}`));
-      await makeRemovedListing(tx, `Lomba Lain B ${suffix}`, linkOf(`b-${suffix}`));
+      const listingOfB = await makeRemovedListing(
+        tx,
+        `Lomba Lain B ${suffix}`,
+        linkOf(`b-${suffix}`),
+      );
       const answer = answerOf(suffix, {
         cabang: [
           cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
@@ -1962,7 +1967,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const result = await runPost(tx, post);
 
       expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
-      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBeNull();
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listingOfB);
       expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
