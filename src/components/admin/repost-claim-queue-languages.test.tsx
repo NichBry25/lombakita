@@ -606,6 +606,12 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "Your account no longer has the role that this action needs.",
   ],
   [
+    "repost_image_not_found",
+    "overturn",
+    `Gambar tidak ditemukan. ${RELOAD_ID}`,
+    `Image not found. ${RELOAD_EN}`,
+  ],
+  [
     "a_code_without_a_sentence",
     "document",
     "Dokumen gagal dibuka. Coba lagi.",
