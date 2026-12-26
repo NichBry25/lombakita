@@ -1016,6 +1016,7 @@ export const instagramSeenPostOutcomeEnum = pgEnum("instagram_seen_post_outcome"
   "reading_failed",
   "watermark",
   "below_bar_draft",
+  "not_lomba",
 ]);
 
 export const instagramWorkerRunOutcomeEnum = pgEnum("instagram_worker_run_outcome", [
@@ -1213,6 +1214,8 @@ export const competitions = pgTable(
     organizerInstagramHandle: text("organizer_instagram_handle"),
     // The publish-check keys the worker's reading lacked when it made this draft. Null on a publish-ready worker draft and on every other listing.
     workerMissingFields: jsonb("worker_missing_fields"),
+    // Null while the values of a repost stand on its own row, set once they stand on its cabang.
+    cabangFieldsMovedAt: timestamp("cabang_fields_moved_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -1286,7 +1289,7 @@ export const competitions = pgTable(
     ),
     check(
       "competitions_hosted_no_repost_columns_chk",
-      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL AND ${table.repostOrigin} IS NULL AND ${table.possibleDuplicateOfId} IS NULL AND ${table.workerReviewNotes} IS NULL AND ${table.organizerInstagramHandle} IS NULL)`,
+      sql`${table.channel} <> 'hosted' OR (${table.organizerDisplayName} IS NULL AND ${table.organizerWebsiteUrl} IS NULL AND ${table.sourcePlatform} IS NULL AND ${table.sourcePlatformOther} IS NULL AND ${table.sourceAccount} IS NULL AND ${table.sourceTakenOn} IS NULL AND ${table.originalPostUrl} IS NULL AND ${table.originalPostUrlKey} IS NULL AND ${table.registrationUrl} IS NULL AND ${table.registrationUrlKey} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.registrationEndHasTime} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL AND ${table.claimedAt} IS NULL AND ${table.claimedByUserId} IS NULL AND ${table.takenDownAt} IS NULL AND ${table.takenDownKind} IS NULL AND ${table.takenDownReason} IS NULL AND ${table.takenDownByUserId} IS NULL AND ${table.linksReleasedAt} IS NULL AND ${table.linksReleasedByUserId} IS NULL AND ${table.repostOrigin} IS NULL AND ${table.possibleDuplicateOfId} IS NULL AND ${table.workerReviewNotes} IS NULL AND ${table.organizerInstagramHandle} IS NULL AND ${table.cabangFieldsMovedAt} IS NULL)`,
     ),
     check(
       "competitions_worker_missing_fields_worker_only_chk",
@@ -1316,20 +1319,15 @@ export const competitions = pgTable(
     // checked at commit by repost_categories_require_complete.
     check(
       "competitions_repost_published_required_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (${table.sourcePlatform} IS NOT NULL AND ${table.sourceAccount} IS NOT NULL AND ${table.sourceTakenOn} IS NOT NULL AND ${table.registrationUrl} IS NOT NULL AND ${table.registrationUrlKey} IS NOT NULL AND ${table.registrationEndAt} IS NOT NULL AND ${table.registrationEndHasTime} IS NOT NULL)`,
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR (${table.registrationEndAt} IS NOT NULL AND ${table.registrationEndHasTime} IS NOT NULL)`,
     ),
     check(
       "competitions_published_repost_not_blank_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ((${table.organizerDisplayName} IS NULL OR btrim(${table.organizerDisplayName}) <> '') AND btrim(${table.sourceAccount}) <> '' AND btrim(${table.registrationUrl}) <> '' AND btrim(${table.registrationUrlKey}) <> '')`,
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ((${table.organizerDisplayName} IS NULL OR btrim(${table.organizerDisplayName}) <> '') AND (${table.sourceAccount} IS NULL OR btrim(${table.sourceAccount}) <> '') AND (coalesce(btrim(${table.organizerDisplayName}), '') <> '' OR coalesce(btrim(${table.sourceAccount}), '') <> '') AND btrim(${table.registrationUrl}) <> '' AND btrim(${table.registrationUrlKey}) <> '')`,
     ),
     check(
       "competitions_repost_cabang_columns_retired_chk",
       sql`${table.channel} = 'hosted' OR (${table.mode} IS NULL AND ${table.minTeamSize} IS NULL AND ${table.maxTeamSize} IS NULL AND ${table.audience} IS NULL AND ${table.posterR2Key} IS NULL AND ${table.repostFeeState} IS NULL AND ${table.repostFeeBasis} IS NULL AND ${table.repostFeeAmount} IS NULL AND ${table.prizeTotalAmount} IS NULL)`,
-    ),
-    // A WhatsApp broadcast has no public link.
-    check(
-      "competitions_repost_published_original_post_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.sourcePlatform} = 'whatsapp' OR (${table.originalPostUrl} IS NOT NULL AND ${table.originalPostUrlKey} IS NOT NULL)`,
     ),
     check(
       "competitions_repost_published_city_chk",
@@ -1343,9 +1341,10 @@ export const competitions = pgTable(
       "competitions_original_post_url_pair_chk",
       sql`(${table.originalPostUrl} IS NULL) = (${table.originalPostUrlKey} IS NULL)`,
     ),
+    // While cabang_fields_moved_at is set, the repost row may hold a link without a key.
     check(
       "competitions_registration_url_pair_chk",
-      sql`(${table.registrationUrl} IS NULL) = (${table.registrationUrlKey} IS NULL)`,
+      sql`(${table.registrationUrl} IS NULL) = (${table.registrationUrlKey} IS NULL) OR (${table.cabangFieldsMovedAt} IS NOT NULL AND ${table.registrationUrlKey} IS NULL)`,
     ),
     check(
       "competitions_repost_fee_stated_amount_chk",
@@ -1560,6 +1559,7 @@ export const instagramSeenPosts = pgTable("instagram_seen_posts", {
   latestCloseAt: timestamp("latest_close_at", { mode: "date", withTimezone: true }),
   modelCalls: smallint("model_calls").notNull().default(0),
   seenAt: timestamp("seen_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  permalink: text("permalink"),
 });
 
 // One row per run of the Instagram worker. The newest rows give the empty-run streak and the stale check.
@@ -1764,6 +1764,37 @@ export const competitionTopics = pgTable(
   ],
 );
 
+// The guidebook files of one repost. A save replaces every cabang row, so a file stands in a table of its own and a cabang points at it.
+export const repostGuidebookFiles = pgTable(
+  "repost_guidebook_files",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    r2Key: text("r2_key").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    uploadedAt: timestamp("uploaded_at", { mode: "date", withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("repost_guidebook_files_r2_key_unique_idx").on(table.r2Key),
+    uniqueIndex("repost_guidebook_files_competition_id_id_unique_idx").on(
+      table.competitionId,
+      table.id,
+    ),
+    check(
+      "repost_guidebook_files_r2_key_prefix_chk",
+      sql`left(${table.r2Key}, char_length('repost-guidebooks/' || ${table.competitionId} || '/')) = 'repost-guidebooks/' || ${table.competitionId} || '/' AND substr(${table.r2Key}, char_length('repost-guidebooks/' || ${table.competitionId} || '/') + 1) ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$'`,
+    ),
+  ],
+);
+
 // One cabang lomba of a competition, 1 to 20 per competition, on a repost or a hosted competition.
 // A draft's cabang may hold any nullable column NULL. What a published repost needs from its cabang
 // is checked at commit by repost_categories_require_complete.
@@ -1817,6 +1848,16 @@ export const competitionCategories = pgTable(
       mode: "date",
       withTimezone: true,
     }),
+    // Values of a repost cabang.
+    registrationUrl: text("registration_url"),
+    registrationUrlKey: text("registration_url_key"),
+    guidebookUrl: text("guidebook_url"),
+    guidebookFileId: text("guidebook_file_id"),
+    registrationStartAt: timestamp("registration_start_at", { mode: "date", withTimezone: true }),
+    eventStartAt: timestamp("event_start_at", { mode: "date", withTimezone: true }),
+    eventEndAt: timestamp("event_end_at", { mode: "date", withTimezone: true }),
+    location: competitionLocationEnum("location"),
+    locationCity: text("location_city"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -1900,9 +1941,24 @@ export const competitionCategories = pgTable(
       "competition_categories_prize_first_within_total_chk",
       sql`${table.prizeFirstAmount} IS NULL OR ${table.prizeTotalAmount} IS NULL OR ${table.prizeFirstAmount} <= ${table.prizeTotalAmount}`,
     ),
+    // A repost cabang may hold this many. The code limits a hosted cabang to fewer.
     check(
       "competition_categories_description_length_chk",
-      sql`${table.description} IS NULL OR char_length(${table.description}) <= 500`,
+      sql`${table.description} IS NULL OR char_length(${table.description}) <= 2000`,
+    ),
+    index("competition_categories_registration_url_key_idx").on(table.registrationUrlKey),
+    foreignKey({
+      columns: [table.competitionId, table.guidebookFileId],
+      foreignColumns: [repostGuidebookFiles.competitionId, repostGuidebookFiles.id],
+      name: "competition_categories_guidebook_file_fk",
+    }),
+    check(
+      "competition_categories_registration_url_pair_chk",
+      sql`(${table.registrationUrl} IS NULL) = (${table.registrationUrlKey} IS NULL)`,
+    ),
+    check(
+      "competition_categories_city_chk",
+      sql`${table.locationCity} IS NULL OR (${table.location} IS NOT NULL AND ${table.location} IN ('offline', 'hybrid'))`,
     ),
   ],
 );

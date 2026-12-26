@@ -418,6 +418,7 @@ describe.skipIf(skipWithoutDatabase)("instagram worker schema", () => {
         "model_calls",
         "organizer_key",
         "outcome",
+        "permalink",
         "post_id",
         "seen_at",
       ]);
