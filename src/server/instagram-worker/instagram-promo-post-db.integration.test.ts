@@ -128,6 +128,8 @@ const DOWNLOADED_PNG = { bytes: PNG_BYTES, contentType: "image/png" };
 const DATE_NOT_PRINTED = { day: 0, month: 0, year: 0 };
 const SOURCE_POST_NOTE = "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
 const OPEN_NOW_LINE = "open_now | registration_open | Cabang Olimpiade |";
+const INSTAGRAM_LINK = "https://www.instagram.com/p/UJI1/";
+const FOREIGN_LINK = "https://example.test/p/UJI1/";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -262,6 +264,9 @@ const replyWithAnswer = (answer: unknown) => ({
   content: [{ type: "text", text: JSON.stringify(answer) }],
   usage: { input_tokens: 1200, output_tokens: 300 },
 });
+
+const replyWithCheckLine = (suffix: string, line: string) =>
+  replyWithAnswer(answerOf(suffix, { readingChecks: [line] }));
 
 const noClose = { registration_close: DATE_NOT_PRINTED };
 
@@ -401,6 +406,27 @@ const expectSkippedAsWatermark = async (tx: Database, post: InstagramMedia): Pro
   expect((await seenRowOf(tx, post.id))?.outcome).toBe("watermark");
   expect(await workerDraftsOf(tx)).toHaveLength(0);
   expect(state.storedObjects.size).toBe(0);
+};
+
+const expectEndedAsReadingFailed = async (
+  tx: Database,
+  post: InstagramMedia,
+  result: Awaited<ReturnType<typeof runPost>>,
+): Promise<void> => {
+  expect(result).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
+  const seen = await seenRowOf(tx, post.id);
+  expect(seen?.outcome).toBe("reading_failed");
+  expect(seen?.attempts).toBe(1);
+  expect(seen?.modelCalls).toBe(1);
+  expect(await workerDraftsOf(tx)).toHaveLength(0);
+  expect(state.storedObjects.size).toBe(0);
+};
+
+// The first run of a post whose image does not download, so its claim can be taken back.
+const failFirstRun = async (tx: Database, post: InstagramMedia): Promise<void> => {
+  state.downloadImage.mockResolvedValueOnce(null);
+  const first = await runPost(tx, post);
+  expect(first).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
 };
 
 // ── Other people's listings, made through the staff services ─────────────────────────────────
@@ -2052,23 +2078,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
   // ── A post that is no lomba ──────────────────────────────────────────────────────────────────
 
-  const replyWithCheckLine = (suffix: string, line: string) =>
-    replyWithAnswer(answerOf(suffix, { readingChecks: [line] }));
-
-  const expectEndedAsReadingFailed = async (
-    tx: Database,
-    post: InstagramMedia,
-    result: Awaited<ReturnType<typeof runPost>>,
-  ): Promise<void> => {
-    expect(result).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
-    const seen = await seenRowOf(tx, post.id);
-    expect(seen?.outcome).toBe("reading_failed");
-    expect(seen?.attempts).toBe(1);
-    expect(seen?.modelCalls).toBe(1);
-    expect(await workerDraftsOf(tx)).toHaveLength(0);
-    expect(state.storedObjects.size).toBe(0);
-  };
-
   it("makes no draft for a post the reader says is no lomba", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -2183,16 +2192,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
   });
 
   // ── The link of the post ─────────────────────────────────────────────────────────────────────
-
-  const INSTAGRAM_LINK = "https://www.instagram.com/p/UJI1/";
-  const FOREIGN_LINK = "https://example.test/p/UJI1/";
-
-  // The first run of a post whose image does not download, so its claim can be taken back.
-  const failFirstRun = async (tx: Database, post: InstagramMedia): Promise<void> => {
-    state.downloadImage.mockResolvedValueOnce(null);
-    const first = await runPost(tx, post);
-    expect(first).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
-  };
 
   it("stores the post's link on its seen row only when it is an https link of instagram.com", async () => {
     const cases = [

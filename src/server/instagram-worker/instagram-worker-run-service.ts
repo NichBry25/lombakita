@@ -299,7 +299,8 @@ const raiseOrClearAlert = async (
 /**
  * Runs one pass of the Instagram worker: it checks the settings and the worker account, reads the
  * promo accounts, hands each post to readAndRecordPromoPost, records the run and raises or clears
- * the alert. It logs no caption, no setting value and no link of a post, and stores no caption and no setting value.
+ * the alert. It logs no caption, no setting value and no link of a post, and stores no caption and
+ * no setting value.
  */
 export const runInstagramWorker = async (
   db: Database,
