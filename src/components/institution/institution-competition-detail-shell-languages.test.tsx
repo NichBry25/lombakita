@@ -907,6 +907,9 @@ describe("a change of the language of a paid draft page", () => {
     const view = await pageWithTickedApprovalInIndonesian();
 
     view.rerender(pageIn("en"));
+    // React draws at the end of an act. This first one ends before a second read could answer,
+    // so a loading state that such a read starts is drawn and takes the tick with it.
+    await act(() => wait(0));
     await act(() => wait(READ_DELAY_MS * 4));
 
     expect(approvalInEnglish().checked).toBe(true);
