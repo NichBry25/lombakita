@@ -10,7 +10,8 @@
  *
  * A PRODUCTION build is the honest environment for the first:
  * `next start` serves a stylesheet fixed at build time, so an edit to the source is a real
- * source-versus-served divergence rather than a race with a recompile.
+ * source-versus-served divergence rather than a race with a recompile. The declaration cases need
+ * one, because no declaration is compared on a page of the dev server.
  *
  *   BASE_URL=http://localhost:3100 node scripts/testing/probes/browser-audit-refusals.mjs
  *
@@ -97,6 +98,35 @@ const REACHES_THE_APP =
 const TOKENS = "src/styles/brand-tokens.css";
 const editToken = () =>
   substituteOnce(TOKENS, "  --color-info-surface: #e4ede4;", "  --color-info-surface: #e4ede5;");
+
+const GLOBALS = "src/app/globals.css";
+
+/**
+ * An edit of one declaration that leaves every selector and every root token as it was, so only the
+ * declaration comparison can refuse it.
+ *
+ * Both stylesheets are backdated, because the restore of any earlier probe gives its file a
+ * timestamp newer than the build, and the freshness layer would then refuse instead.
+ */
+const declarationProbe = ({ edit, property, find, replace }) => ({
+  name: `preflight refuses an uncompiled edit of ${edit}`,
+  klass: "D",
+  harmfulMove: "measuring a declaration the source no longer has, and quoting the number",
+  files: [GLOBALS, TOKENS],
+  appliedMarkers: [replace],
+  mutate: () => {
+    substituteOnce(GLOBALS, find, replace);
+    backdateToBuild(GLOBALS);
+    backdateToBuild(TOKENS);
+  },
+  detect: async () =>
+    refusedWhen(runAudit("mobile-audit.mjs", "^01-home"), {
+      status: STALE_STYLESHEET_EXIT,
+      reached: new RegExp(`\\{ ${property} \\}: disk`),
+      forbidden: REPORT_LINE,
+      label: "declarations",
+    }),
+});
 
 export const probes = [
   {
@@ -271,6 +301,24 @@ export const probes = [
     compiles: () => execFileSync("node", ["--check", "scripts/testing/lib-contrast.mjs"]),
     detect: async () => fails("node", ["scripts/testing/contrast-audit-selftest.mjs"]),
   },
+  declarationProbe({
+    edit: "the height of .status-badge",
+    property: "height",
+    find: "  max-width: 100%;\n  height: var(--pill-height);\n  flex: none;",
+    replace: "  max-width: 100%;\n  height: calc(var(--pill-height) + 1px);\n  flex: none;",
+  }),
+  declarationProbe({
+    edit: "a component token",
+    property: "--table-head-fill",
+    find: "  --table-head-fill: var(--color-panel);",
+    replace: "  --table-head-fill: var(--color-line);",
+  }),
+  declarationProbe({
+    edit: "a shorthand that holds var()",
+    property: "padding-left",
+    find: "  padding: var(--space-0) var(--space-3) var(--space-0) var(--pill-pad-start);",
+    replace: "  padding: var(--space-0) var(--space-3) var(--space-0) var(--space-2);",
+  }),
 ];
 
 // Exported as DATA and run only when this file IS the entry point, so a test can read the probe
