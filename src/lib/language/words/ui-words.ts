@@ -1,4 +1,5 @@
 import type { WordsByLanguage } from "../words";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "./organizer-competition-page-words";
 
 // The words the shared controls write themselves. A label or a name that a caller hands to a
 // control belongs to the word file of that caller.
@@ -97,6 +98,20 @@ type UiWords = {
     profile: string;
     profileEditor: string;
     savedCompetitions: string;
+    auditLog: string;
+    competitionEditor: string;
+    organizerCompetition: string;
+    participantDetails: string;
+    participants: string;
+    paymentVerification: string;
+    institutionCompetitions: string;
+    competitionForm: string;
+    serviceFees: string;
+    institutionSettings: string;
+    institutionMembers: string;
+    institutionVerification: string;
+    institutionForm: string;
+    organizerDashboard: string;
   };
   uploadProgress: {
     barName: string;
@@ -198,6 +213,20 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       profile: "Memuat profil",
       profileEditor: "Memuat editor profil",
       savedCompetitions: "Memuat lomba tersimpan",
+      auditLog: "Memuat log audit",
+      competitionEditor: "Memuat editor lomba",
+      organizerCompetition: ORGANIZER_COMPETITION_PAGE_WORDS.id.page.loadingName,
+      participantDetails: "Memuat detail peserta",
+      participants: "Memuat peserta",
+      paymentVerification: "Memuat bukti transfer",
+      institutionCompetitions: "Memuat lomba institusi",
+      competitionForm: "Memuat formulir lomba",
+      serviceFees: "Memuat tagihan biaya layanan",
+      institutionSettings: "Memuat pengaturan institusi",
+      institutionMembers: "Memuat anggota institusi",
+      institutionVerification: "Memuat verifikasi institusi",
+      institutionForm: "Memuat formulir institusi",
+      organizerDashboard: "Memuat dasbor perekrut",
     },
     uploadProgress: {
       barName: "Berkas sedang diunggah",
@@ -297,6 +326,20 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       profile: "Loading profile",
       profileEditor: "Loading profile editor",
       savedCompetitions: "Loading saved competitions",
+      auditLog: "Loading audit log",
+      competitionEditor: "Loading competition editor",
+      organizerCompetition: ORGANIZER_COMPETITION_PAGE_WORDS.en.page.loadingName,
+      participantDetails: "Loading participant details",
+      participants: "Loading participants",
+      paymentVerification: "Loading payment verification",
+      institutionCompetitions: "Loading competitions",
+      competitionForm: "Loading the competition form",
+      serviceFees: "Loading recorded service fees",
+      institutionSettings: "Loading institution settings",
+      institutionMembers: "Loading institution members",
+      institutionVerification: "Loading verified checkmark",
+      institutionForm: "Loading institution form",
+      organizerDashboard: "Loading Organizer Dashboard",
     },
     uploadProgress: {
       barName: "File is uploading",

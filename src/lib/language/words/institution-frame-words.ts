@@ -29,6 +29,7 @@ type CreateRefusalCode =
 type InstitutionFrameWords = {
   sections: SectionsWords;
   sectionsName: string;
+  sectionBarName: string;
   dashboardName: string;
   publicViewLink: string;
   create: {
@@ -85,6 +86,7 @@ export const INSTITUTION_FRAME_WORDS: WordsByLanguage<InstitutionFrameWords> = {
       },
     },
     sectionsName: "Fitur institusi",
+    sectionBarName: "Navigasi institusi",
     dashboardName: "Dasbor penyelenggara",
     publicViewLink: "Lihat halaman publik",
     create: {
@@ -153,6 +155,7 @@ export const INSTITUTION_FRAME_WORDS: WordsByLanguage<InstitutionFrameWords> = {
       },
     },
     sectionsName: "Institution features",
+    sectionBarName: "Institution navigation",
     dashboardName: "Organizer Dashboard",
     publicViewLink: "View public page",
     create: {
