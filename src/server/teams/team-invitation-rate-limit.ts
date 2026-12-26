@@ -1,5 +1,5 @@
 import type { NextResponse } from "next/server";
-import { assertAccountBudgetAllows } from "@/server/registrations/registration-rate-limit";
+import { assertAccountBudgetAllows } from "@/server/redis/account-rate-limit";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-invitation-rate-limit");
