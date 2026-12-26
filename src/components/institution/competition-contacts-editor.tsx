@@ -260,7 +260,7 @@ export const CompetitionContactsEditor = ({
       {isLoading ? (
         <p className="muted-copy">Memuat…</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("contact")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("contact", "id")}</Feedback>
       ) : (
         <div className="stack-md">
           <ContactRowsEditor

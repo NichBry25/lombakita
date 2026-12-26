@@ -59,7 +59,7 @@ const incompleteBannerOf = (
   const restCount = names.length - shown.length;
   const listed = restCount > 0 ? [...shown, `${restCount} isian lain`] : shown;
   const list = listed
-    .map((name, index) => `${separatorBefore(index, listed.length)}${name}`)
+    .map((name, index) => `${separatorBefore(index, listed.length, "id")}${name}`)
     .join("");
   return `${lead}: ${list}.`;
 };

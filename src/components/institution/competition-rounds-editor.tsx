@@ -191,7 +191,7 @@ export const CompetitionRoundsEditor = ({
   const stageStatus = isLoading ? (
     <p className="muted-copy">Memuat tahapan…</p>
   ) : !hasLoaded ? (
-    <Feedback tone="error">{describePartLoadFailure("rounds")}</Feedback>
+    <Feedback tone="error">{describePartLoadFailure("rounds", "id")}</Feedback>
   ) : null;
 
   return (

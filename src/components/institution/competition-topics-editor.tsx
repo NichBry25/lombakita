@@ -401,7 +401,7 @@ const StoredTopicsEditor = ({ competitionId, expectedUserId }: StoredTopicsProps
       {isLoading ? (
         <p className="muted-copy">Memuat topik…</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("topics")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("topics", "id")}</Feedback>
       ) : (
         <div className="stack-md">
           <TopicCheckboxes

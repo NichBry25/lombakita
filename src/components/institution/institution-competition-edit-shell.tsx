@@ -37,15 +37,13 @@ import {
   focusFirstInvalidField,
   usePageTransition,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
-import {
-  HOSTED_POSTER_HEADING,
-  HOSTED_POSTER_HELP_TEXT,
-} from "@/components/institution/dokumen-lomba-texts";
 import {
   GUIDEBOOK_LINK_HINT,
   GUIDEBOOK_LINK_SCHEME_MESSAGE,
@@ -55,7 +53,6 @@ import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import {
-  COMPETITION_EDITOR_PART_LABELS,
   CompetitionEditorPartsContext,
   CompetitionScheduleContext,
   CompetitionTitleContext,
@@ -69,7 +66,6 @@ import {
   type ReportCompetitionEditorPart,
 } from "@/components/institution/competition-editor-parts";
 import {
-  FEE_CONSENT_REQUIRED_REASON,
   feeConsentBodyOf,
   PaidPublishConsent,
   type GivenFeeConsent,
@@ -78,7 +74,6 @@ import {
 } from "@/components/institution/paid-publish-consent";
 import {
   COMPETITION_STEP_COUNT,
-  COMPETITION_STEP_TITLES,
   getCompetitionResumeStep,
   getCompetitionStepHref,
   getCompetitionStepsWithMissingFields,
@@ -90,35 +85,35 @@ import {
   DraftStepNav,
   DraftStepSubLine,
   EditBarLeaveControl,
-  MISSING_REQUIRED_FIELD_SENTENCE,
   PublishedSectionNav,
   type EditSectionLink,
   type EditStepLink,
 } from "@/components/institution/competition-edit-frame";
-import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
+import { competitionFieldLabelIn } from "@/lib/competitions/fields";
 import {
-  COMPETITION_LOCATION_OPTIONS,
+  competitionLocationOptionsIn,
   getCompetitionLocationLabel,
 } from "@/lib/competitions/locations";
-import { getMissingCompetitionPublishFields } from "@/lib/competitions/competition-publish-required-fields";
+import {
+  getMissingCompetitionPublishFieldKeys,
+  getMissingCompetitionPublishFields,
+  type RequiredPublishField,
+} from "@/lib/competitions/competition-publish-required-fields";
 import {
   validateCompetitionTimeline,
   type CompetitionTimelineError,
   type CompetitionTimelineField,
 } from "@/lib/competitions/competition-timeline";
 import {
-  CONTACT_REQUIRED_TO_SAVE_MESSAGE,
   formatContactPhone,
   type CompetitionContactView,
 } from "@/lib/competitions/competition-contacts";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 import {
   describePublishControl,
   getPublishBlockerReason,
-  HOST_CHECK_SENT_TOAST_TEXT,
-  HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT,
   readConsentCarried,
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
@@ -137,20 +132,16 @@ import {
   type ClassifiableCompetition,
   type EditClassificationSnapshot,
 } from "@/server/competitions/edit-classification";
-import {
-  CANCELLATION_SECTION_LOCK_REASON,
-  CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
-  COMPETITION_CHANGED_DURING_EDIT_REASON,
-  isPublishLockedField,
-  PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-  PUBLISH_LOCK_REASONS,
-  type PublishLockedField,
-} from "@/lib/competitions/publish-locks";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import {
-  HOST_CHECK_PENDING_LOCK_MESSAGE,
-  HOST_CHECK_PENDING_LOCK_NOTE,
-} from "@/lib/competitions/host-check-copy";
+import { isPublishLockedField, type PublishLockedField } from "@/lib/competitions/publish-locks";
+import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
+import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
+import { SERVICE_FEE_WORDS } from "@/lib/language/words/service-fee-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { CompetitionLocation } from "@/server/db/schema";
 
@@ -218,48 +209,20 @@ type MainFieldsSaveOutcome =
   | { status: "unchanged" }
   | { status: "failed" };
 
-type RefusalAction = "load" | "save";
-
-const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
-  load: {
-    competition_not_found: "Lomba tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  },
-  save: {
-    competition_not_found: "Lomba tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-    competition_invalid_payload:
-      "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-    competition_invalid_value: "Periksa isian formulir lalu coba lagi.",
-    competition_field_immutable: "Beberapa bidang tidak dapat diubah setelah lomba diterbitkan.",
-    competition_post_publish_blocked: "Perubahan ini tidak dapat disimpan setelah lomba terbit.",
-    competition_close_waits_for_transfer_review: CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
-    competition_changed_during_edit: COMPETITION_CHANGED_DURING_EDIT_REASON,
-    competition_publish_validation_failed:
-      "Bidang wajib pada lomba yang sudah terbit tidak dapat dikosongkan.",
-    competition_slug_taken: "Slug ini sudah dipakai lomba lain di institusi ini. Pilih slug lain.",
-    competition_public_edit_blocked_trust_removed: PUBLIC_EDIT_HELD_AFTER_TRUST_REMOVAL_REASON,
-    competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-    competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-    competition_city_missing: "Isi kota lokasi lomba.",
-  },
-};
-
 // A refused value of these two fields says what is wrong with it. Any other refused value gets the
 // shared sentence of its code.
-const INVALID_VALUE_COPY_BY_FIELD: Partial<Record<string, string>> = {
-  locationCity: "Kota terlalu panjang. Maksimal 200 karakter.",
-  guidebookUrl: GUIDEBOOK_LINK_SCHEME_MESSAGE,
+const invalidValueCopyByFieldIn = (language: AppLanguage): Partial<Record<string, string>> => {
+  const words = wordsIn(COMPETITION_EDITOR_WORDS, language);
+  return {
+    locationCity: words.cityTooLong,
+    guidebookUrl: words.guidebookLinkScheme(GUIDEBOOK_LINK_SCHEME_MESSAGE),
+  };
 };
 
-const invalidValueCopyOf = (fields: string[] | undefined): string | null => {
-  const field = fields?.find((name) => INVALID_VALUE_COPY_BY_FIELD[name] !== undefined);
-  return field === undefined ? null : (INVALID_VALUE_COPY_BY_FIELD[field] ?? null);
-};
-
-const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  load: "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.",
-  save: "Perubahan gagal disimpan. Coba lagi.",
+const invalidValueCopyOf = (fields: string[] | undefined, language: AppLanguage): string | null => {
+  const copyByField = invalidValueCopyByFieldIn(language);
+  const field = fields?.find((name) => copyByField[name] !== undefined);
+  return field === undefined ? null : (copyByField[field] ?? null);
 };
 
 const extractError = async (
@@ -320,42 +283,38 @@ const getTimelineFieldError = (
   field: CompetitionTimelineField,
 ): string | null => errors.find((error) => error.field === field)?.message ?? null;
 
-// The sentences for the problems this form can see by itself. The toast of a refused save or
-// Terbitkan and the notice on step 5 say them in the same words.
-const UNSAVED_PUBLISH_REASON = "Simpan perubahan sebelum menerbitkan lomba.";
-const missingFieldsPublishReason = (fieldLabels: string[]): string =>
-  `Lengkapi bidang wajib sebelum menerbitkan: ${fieldLabels.join(", ")}.`;
 // The card each missing field sits in, for the step 5 notice's links.
-const MISSING_FIELD_SECTION_IDS: Record<string, string> = {
-  Judul: "informasi-utama",
-  Lokasi: "lokasi",
-  "Pendaftaran mulai": "tahapan",
-  "Acara mulai": "tahapan",
-  "Acara berakhir": "tahapan",
+const MISSING_FIELD_SECTION_IDS: Record<RequiredPublishField, string> = {
+  title: "informasi-utama",
+  location: "lokasi",
+  registrationStartAt: "tahapan",
+  eventStartAt: "tahapan",
+  eventEndAt: "tahapan",
 };
 
 /** "Lengkapi Lokasi, Acara mulai, dan Acara berakhir." with each field a link to its card. */
 const MissingFieldsLine = ({
-  fieldLabels,
+  fields,
   hrefOf,
 }: {
-  fieldLabels: string[];
-  hrefOf: (fieldLabel: string) => string;
-}) => (
-  <>
-    {"Lengkapi "}
-    {fieldLabels.map((label, index) => (
-      <Fragment key={label}>
-        {separatorBefore(index, fieldLabels.length)}
-        <Link href={hrefOf(label)}>{label}</Link>
-      </Fragment>
-    ))}
-    .
-  </>
-);
-
-const outOfOrderScheduleSentence = (message: string): string =>
-  `Perbaiki urutan jadwal: ${message}`;
+  fields: RequiredPublishField[];
+  hrefOf: (field: RequiredPublishField) => string;
+}) => {
+  const language = useLanguage();
+  const { completeLead } = useWords(COMPETITION_EDITOR_WORDS);
+  return (
+    <>
+      {completeLead}
+      {fields.map((field, index) => (
+        <Fragment key={field}>
+          {separatorBefore(index, fields.length, language)}
+          <Link href={hrefOf(field)}>{competitionFieldLabelIn(field, language)}</Link>
+        </Fragment>
+      ))}
+      .
+    </>
+  );
+};
 
 type PublishReason = {
   key: string;
@@ -461,33 +420,23 @@ type PublishLockProps = {
 // The reason a field is locked or moves one way only after publishing, in the ⓘ beside its label.
 // While the value on screen is one the server would refuse, the reason is the field's error
 // instead, under the field.
-const PublishLockHint = ({
-  id,
-  field,
-  brokenLocks,
-  reason = PUBLISH_LOCK_REASONS[field],
-}: PublishLockProps) => (brokenLocks.includes(field) ? null : <InfoHint id={id} text={reason} />);
+const PublishLockHint = ({ id, field, brokenLocks, reason }: PublishLockProps) => {
+  const { lockedField } = useWords(PUBLISH_LOCK_WORDS);
+  return brokenLocks.includes(field) ? null : (
+    <InfoHint id={id} text={reason ?? lockedField[field]} />
+  );
+};
 
 // The lock reason as the field's error, keyed so the new alert is announced. Nothing while the
 // value keeps to the lock.
-const PublishLockError = ({
-  id,
-  field,
-  brokenLocks,
-  reason = PUBLISH_LOCK_REASONS[field],
-}: PublishLockProps) =>
-  brokenLocks.includes(field) ? (
+const PublishLockError = ({ id, field, brokenLocks, reason }: PublishLockProps) => {
+  const { lockedField } = useWords(PUBLISH_LOCK_WORDS);
+  return brokenLocks.includes(field) ? (
     <FormError key="error" id={id}>
-      {reason}
+      {reason ?? lockedField[field]}
     </FormError>
   ) : null;
-
-const describePartSaveFailure = (label: string, reason: string): string =>
-  `${label} belum tersimpan. ${reason}`;
-
-// A prizes:<id> part always carries its own label, so only the base keys are looked up here.
-const labelOfBasePart = (key: CompetitionEditorPartKey): string =>
-  COMPETITION_EDITOR_PART_LABELS[key as CompetitionEditorPartBaseKey];
+};
 
 // A cabang the shell could not read leaves the last answer in place, so a failed read never hides
 // a paid cabang the viewer already saw.
@@ -526,7 +475,6 @@ type SummaryRow = { term: string; value: string; isLongText?: boolean };
 
 const CONTACT_MISSING_BLOCKER = "competition_organizer_contact_missing";
 const CONTACT_SECTION_ID = "kontak-peserta";
-const CONTACT_TERM = "Kontak panitia";
 
 const contactSummaryOf = (contact: CompetitionContactView): string =>
   `${contact.name} (${contact.roleLabel}) ${formatContactPhone(contact.phone)}`;
@@ -536,9 +484,11 @@ const contactSummaryOf = (contact: CompetitionContactView): string =>
 const getContactSummaryRows = (
   savedContacts: CompetitionContactView[] | null,
   contactIsMissing: boolean,
+  language: AppLanguage,
 ): SummaryRow[] => {
-  if (savedContacts === null) return contactIsMissing ? [{ term: CONTACT_TERM, value: "" }] : [];
-  return [{ term: CONTACT_TERM, value: savedContacts.map(contactSummaryOf).join(", ") }];
+  const term = wordsIn(COMPETITION_EDITOR_WORDS, language).summary.contacts;
+  if (savedContacts === null) return contactIsMissing ? [{ term, value: "" }] : [];
+  return [{ term, value: savedContacts.map(contactSummaryOf).join(", ") }];
 };
 
 // Resolves to the saved contacts of a competition, or to null when they cannot be read.
@@ -559,69 +509,85 @@ const readSavedContacts = async (
 };
 
 // The summary rows a draft cannot be published without. An empty one is marked in orange.
-const REQUIRED_SUMMARY_TERMS = new Set([
-  "Judul",
-  CONTACT_TERM,
-  "Lokasi",
-  "Kota",
-  "Pendaftaran mulai",
-  "Acara mulai",
-  "Acara berakhir",
-  "Batas pembatalan",
-]);
+const requiredSummaryTermsIn = (language: AppLanguage): ReadonlySet<string> => {
+  const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
+  const { summary } = wordsIn(COMPETITION_EDITOR_WORDS, language);
+  return new Set([
+    fields.title,
+    summary.contacts,
+    fields.location,
+    fields.locationCity,
+    fields.registrationStartAt,
+    fields.eventStartAt,
+    fields.eventEndAt,
+    fields.cancellationCutoffDays,
+  ]);
+};
 
 // The detail page's date format prints UTC, which is off by hours in WIB, so step 5 shows the
 // form's own value in the browser's time zone instead.
 const formatDateTimeInputValue = (value: string): string => value.replace("T", " ");
 
-const getBasicInfoRows = (values: FormSnapshot): SummaryRow[] => [
-  { term: "Judul", value: values.title },
-  { term: "Deskripsi", value: values.description.trim(), isLongText: true },
-  { term: "Slug", value: values.slug },
-  { term: "Buku panduan", value: values.guidebookUrl.trim() },
-];
+const getBasicInfoRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
+  const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
+  const { summary } = wordsIn(COMPETITION_EDITOR_WORDS, language);
+  return [
+    { term: fields.title, value: values.title },
+    { term: fields.description, value: values.description.trim(), isLongText: true },
+    { term: fields.slug, value: values.slug },
+    { term: summary.guidebook, value: values.guidebookUrl.trim() },
+  ];
+};
 
 const getParticipantRows = (
   values: FormSnapshot,
   cabangTitles: readonly string[],
+  language: AppLanguage,
 ): SummaryRow[] => {
+  const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
+  const { summary } = wordsIn(COMPETITION_EDITOR_WORDS, language);
   const rows: SummaryRow[] = [];
   if (cabangTitles.length !== 1) {
-    rows.push({ term: "Cabang lomba", value: cabangTitles.join(", ") });
+    rows.push({ term: summary.cabang, value: cabangTitles.join(", ") });
   }
-  rows.push({ term: "Lokasi", value: getCompetitionLocationLabel(values.location) });
+  const locationLabel = getCompetitionLocationLabel(values.location, language);
+  rows.push({ term: fields.location, value: locationLabel });
   if (isPhysicalLocation(toLocationOrNull(values.location))) {
-    rows.push({ term: "Kota", value: values.locationCity.trim() });
+    rows.push({ term: fields.locationCity, value: values.locationCity.trim() });
   }
   return rows;
 };
 
-const getScheduleRows = (values: FormSnapshot): SummaryRow[] => [
-  { term: "Pendaftaran mulai", value: formatDateTimeInputValue(values.regStart) },
-  { term: "Acara mulai", value: formatDateTimeInputValue(values.evtStart) },
-  { term: "Acara berakhir", value: formatDateTimeInputValue(values.evtEnd) },
-];
-
-const getCancellationRows = (values: FormSnapshot): SummaryRow[] => {
-  if (!values.allowCancellation) {
-    return [{ term: "Pembatalan oleh peserta", value: "Tidak diizinkan" }];
-  }
-  const cutoff =
-    values.cutoffDays.trim() === "" ? "" : `${values.cutoffDays} hari sebelum acara mulai`;
+const getScheduleRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
+  const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
   return [
-    { term: "Pembatalan oleh peserta", value: "Diizinkan" },
-    { term: "Batas pembatalan", value: cutoff },
+    { term: fields.registrationStartAt, value: formatDateTimeInputValue(values.regStart) },
+    { term: fields.eventStartAt, value: formatDateTimeInputValue(values.evtStart) },
+    { term: fields.eventEndAt, value: formatDateTimeInputValue(values.evtEnd) },
+  ];
+};
+
+const getCancellationRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
+  const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
+  const { summary } = wordsIn(COMPETITION_EDITOR_WORDS, language);
+  if (!values.allowCancellation) {
+    return [{ term: fields.allowCancellation, value: summary.notAllowed }];
+  }
+  const cutoff = values.cutoffDays.trim() === "" ? "" : summary.cutoffValue(values.cutoffDays);
+  return [
+    { term: fields.allowCancellation, value: summary.allowed },
+    { term: fields.cancellationCutoffDays, value: cutoff },
   ];
 };
 
 const SUMMARY_ROWS_BY_STEP: Record<
   SectionStep,
-  (values: FormSnapshot, cabangTitles: readonly string[]) => SummaryRow[]
+  (values: FormSnapshot, cabangTitles: readonly string[], language: AppLanguage) => SummaryRow[]
 > = {
-  1: getBasicInfoRows,
+  1: (values, _cabangTitles, language) => getBasicInfoRows(values, language),
   2: getParticipantRows,
-  3: getScheduleRows,
-  4: getCancellationRows,
+  3: (values, _cabangTitles, language) => getScheduleRows(values, language),
+  4: (values, _cabangTitles, language) => getCancellationRows(values, language),
 };
 
 const ClampedSummaryText = ({ text }: { text: string }) => {
@@ -629,6 +595,7 @@ const ClampedSummaryText = ({ text }: { text: string }) => {
   const textRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
+  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
 
   useLayoutEffect(() => {
     const element = textRef.current;
@@ -658,7 +625,7 @@ const ClampedSummaryText = ({ text }: { text: string }) => {
           aria-controls={textId}
           onClick={() => setIsExpanded((expanded) => !expanded)}
         >
-          {isExpanded ? "Tampilkan lebih sedikit" : "Lihat selengkapnya"}
+          {isExpanded ? summary.showLess : summary.showMore}
           <Icon name="chevron-down" size="sm" aria-hidden="true" />
         </Button>
       ) : null}
@@ -667,9 +634,12 @@ const ClampedSummaryText = ({ text }: { text: string }) => {
 };
 
 function SummaryMissing({ term }: { term: string }) {
+  const language = useLanguage();
+  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const isRequired = requiredSummaryTermsIn(language).has(term);
   return (
-    <span className="summary-missing" data-required={REQUIRED_SUMMARY_TERMS.has(term) || undefined}>
-      Belum diisi
+    <span className="summary-missing" data-required={isRequired || undefined}>
+      {summary.notFilledIn}
     </span>
   );
 }
@@ -682,35 +652,38 @@ const StepSummarySection = ({
   step: SectionStep;
   rows: SummaryRow[];
   editHref: string;
-}) => (
-  <section className="content-section" aria-labelledby={`summary-heading-${step}`}>
-    <div className="section-heading">
-      <h2 id={`summary-heading-${step}`}>{COMPETITION_STEP_TITLES[step]}</h2>
-      <IconButtonLink
-        href={editHref}
-        icon="edit"
-        label={`Edit ${COMPETITION_STEP_TITLES[step].toLowerCase()}`}
-        variant="outline"
-      />
-    </div>
-    <dl className="edit-summary-rows">
-      {rows.map((row) => (
-        <div key={row.term}>
-          <dt>{row.term}</dt>
-          {row.value === "" ? (
-            <dd>
-              <SummaryMissing term={row.term} />
-            </dd>
-          ) : row.isLongText ? (
-            <ClampedSummaryText text={row.value} />
-          ) : (
-            <dd className="data-text">{row.value}</dd>
-          )}
-        </div>
-      ))}
-    </dl>
-  </section>
-);
+}) => {
+  const { stepTitles, summary } = useWords(COMPETITION_EDITOR_WORDS);
+  return (
+    <section className="content-section" aria-labelledby={`summary-heading-${step}`}>
+      <div className="section-heading">
+        <h2 id={`summary-heading-${step}`}>{stepTitles[step]}</h2>
+        <IconButtonLink
+          href={editHref}
+          icon="edit"
+          label={summary.editStepName(stepTitles[step])}
+          variant="outline"
+        />
+      </div>
+      <dl className="edit-summary-rows">
+        {rows.map((row) => (
+          <div key={row.term}>
+            <dt>{row.term}</dt>
+            {row.value === "" ? (
+              <dd>
+                <SummaryMissing term={row.term} />
+              </dd>
+            ) : row.isLongText ? (
+              <ClampedSummaryText text={row.value} />
+            ) : (
+              <dd className="data-text">{row.value}</dd>
+            )}
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+};
 
 export const InstitutionCompetitionEditShell = ({
   institutionSlug,
@@ -755,6 +728,19 @@ export const InstitutionCompetitionEditShell = ({
   const confirmLeavingUnsavedChanges = useConfirmLeavingUnsavedChanges();
   const { addToast } = useToast();
   const { begin, end, runAndNavigate } = usePageTransition();
+  const language = useLanguage();
+  const words = useWords(COMPETITION_EDITOR_WORDS);
+  const fieldWords = useWords(COMPETITION_FIELD_WORDS).competition;
+  const lockWords = useWords(PUBLISH_LOCK_WORDS);
+  const publishWords = useWords(PUBLISH_WORDS);
+  const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
+  const uiWords = useWords(UI_WORDS);
+  // The reads of the competition take their sentences from here and not from their dependencies,
+  // so a change of language reads nothing again and keeps what is typed.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
 
   const [competition, setCompetition] = useState<Competition | null>(null);
   // Seeded from the page's server answer, then refreshed by every `load()`. `load()` runs after a
@@ -892,20 +878,25 @@ export const InstitutionCompetitionEditShell = ({
     (key) => editorParts[key]?.blocksSave === true,
   );
   const hasUnsavedChanges = isDirty || partsHaveUnsavedChanges;
-  const missingPublishFields = getMissingCompetitionPublishFields({
+  const publishFormValues = {
     title,
     location: competitionLocation,
     registrationStartAt: regStart,
     eventStartAt: evtStart,
     eventEndAt: evtEnd,
-  });
-  const timelineErrors = validateCompetitionTimeline({
-    registrationStartAt: regStart,
-    registrationEndAt: null,
-    eventStartAt: evtStart,
-    eventEndAt: evtEnd,
-    resultAnnouncementAt: null,
-  });
+  };
+  const missingPublishFields = getMissingCompetitionPublishFieldKeys(publishFormValues);
+  const missingFieldLabels = getMissingCompetitionPublishFields(publishFormValues, language);
+  const timelineErrors = validateCompetitionTimeline(
+    {
+      registrationStartAt: regStart,
+      registrationEndAt: null,
+      eventStartAt: evtStart,
+      eventEndAt: evtEnd,
+      resultAnnouncementAt: null,
+    },
+    language,
+  );
   const eventStartError = getTimelineFieldError(timelineErrors, "eventStartAt");
   const eventEndError = getTimelineFieldError(timelineErrors, "eventEndAt");
   const timelineIsInvalid = timelineErrors.length > 0;
@@ -959,7 +950,7 @@ export const InstitutionCompetitionEditShell = ({
     // rendered as a control that sends the user to the page they are already on. The contact's
     // link stays: it leads to the contact card of step 1.
     .map((code) => {
-      const reason = getPublishBlockerReason(code, "id");
+      const reason = getPublishBlockerReason(code, language);
       if (code === CONTACT_MISSING_BLOCKER) return reason;
       return reason.link?.kind === "edit" ? { ...reason, link: null } : reason;
     });
@@ -970,7 +961,7 @@ export const InstitutionCompetitionEditShell = ({
   // shell could not refresh names none, so the control falls back to Terbitkan.
   const publishControl = describePublishControl(
     readinessIsKnown ? publishReadiness.hostCheck : undefined,
-    "id",
+    language,
   );
 
   // Every reason publishing is blocked, one item each, for the notice on step 5: the server's
@@ -978,21 +969,23 @@ export const InstitutionCompetitionEditShell = ({
   const clientPublishReasons: PublishReason[] = [
     ...timelineErrors.map(({ message }, index) => ({
       key: `timeline-${index}`,
-      text: outOfOrderScheduleSentence(message),
+      text: words.fixScheduleOrder(message),
       link: null,
     })),
-    ...(hasUnsavedChanges ? [{ key: "unsaved", text: UNSAVED_PUBLISH_REASON, link: null }] : []),
+    ...(hasUnsavedChanges
+      ? [{ key: "unsaved", text: words.unsavedPublishReason, link: null }]
+      : []),
     ...(missingPublishFields.length > 0
       ? [
           {
             key: "missing-fields",
-            text: missingFieldsPublishReason(missingPublishFields),
+            text: words.missingFieldsPublishReason(missingFieldLabels.join(", ")),
             link: null,
           },
         ]
       : []),
     ...(feeConsentIsMissing
-      ? [{ key: "fee-consent", text: FEE_CONSENT_REQUIRED_REASON, link: null }]
+      ? [{ key: "fee-consent", text: consentRequiredReason, link: null }]
       : []),
   ];
   const publishReasons: PublishReason[] = [
@@ -1007,19 +1000,18 @@ export const InstitutionCompetitionEditShell = ({
   // while the control is enabled. When a server refusal is what blocks, that refusal is on screen
   // above this line instead of a sentence here — there is always one, because a block with no client
   // check behind it is a server refusal.
-  const readyStatusMessage = "Semua perubahan tersimpan dan siap diterbitkan";
   // A host check sentence is too long for the fixed action bar, so it sits in the page flow
   // (showsHostCheckNote) and the bar says nothing beside the button.
   let editorStatusMessage: string | null =
-    publishIsBlocked || publishControl.note !== null ? null : readyStatusMessage;
+    publishIsBlocked || publishControl.note !== null ? null : words.readyStatus;
   if (timelineIsInvalid) {
-    editorStatusMessage = outOfOrderScheduleSentence(timelineErrors[0]?.message ?? "");
+    editorStatusMessage = words.fixScheduleOrder(timelineErrors[0]?.message ?? "");
   } else if (hasUnsavedChanges) {
-    editorStatusMessage = "Simpan perubahan sebelum menerbitkan";
+    editorStatusMessage = words.saveBeforePublishing;
   } else if (competition?.status === "draft" && missingPublishFields.length > 0) {
-    editorStatusMessage = `Lengkapi untuk menerbitkan: ${missingPublishFields.join(", ")}`;
+    editorStatusMessage = words.completeToPublish(missingFieldLabels.join(", "));
   } else if (feeConsentIsMissing) {
-    editorStatusMessage = FEE_CONSENT_REQUIRED_REASON;
+    editorStatusMessage = consentRequiredReason;
   }
 
   const load = useCallback(async () => {
@@ -1030,10 +1022,8 @@ export const InstitutionCompetitionEditShell = ({
     });
     if (!response.ok) {
       const { code } = await extractError(response);
-      addToast({
-        type: "error",
-        message: errorMessageFor(code, REFUSAL_COPY.load, REFUSAL_FALLBACK.load),
-      });
+      const { loadRefusals, loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
+      addToast({ type: "error", message: errorMessageFor(code, loadRefusals, loadFailed) });
       // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
       setReadinessIsKnown(false);
       setIsLoading(false);
@@ -1103,7 +1093,8 @@ export const InstitutionCompetitionEditShell = ({
     void readStoredCabang(competitionId).then((read) => {
       if (!isCurrent) return;
       if (read === null) {
-        addToast({ type: "error", message: describePartLoadFailure("cabang") });
+        const message = describePartLoadFailure("cabang", languageRef.current);
+        addToast({ type: "error", message });
         return;
       }
       setStoredCabang(read);
@@ -1114,7 +1105,7 @@ export const InstitutionCompetitionEditShell = ({
   }, [readsStoredCabang, competitionId, competitionReadCount, addToast]);
 
   const endThrownReload = () => {
-    addToast({ type: "error", message: REFUSAL_FALLBACK.load });
+    addToast({ type: "error", message: words.loadFailed });
     setReadinessIsKnown(false);
     setIsLoading(false);
   };
@@ -1140,7 +1131,7 @@ export const InstitutionCompetitionEditShell = ({
     if (competition && competition.status !== "draft" && competition.status !== "published") {
       addToast({
         type: "error",
-        message: `Lomba berstatus ${getCompetitionStatusLabel(competition.status, "id")} tidak dapat diubah.`,
+        message: words.statusNotEditable(getCompetitionStatusLabel(competition.status, language)),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1176,10 +1167,10 @@ export const InstitutionCompetitionEditShell = ({
   // brings the lock and the withdraw control onto the page.
   const showHostCheckLockRefusal = () => {
     openModal({
-      title: "Draf terkunci",
+      title: words.hostCheckLocked.title,
       alert: true,
-      body: <p>{HOST_CHECK_PENDING_LOCK_MESSAGE}</p>,
-      actions: [{ label: "Mengerti", variant: "primary" }],
+      body: <p>{words.hostCheckLocked.body}</p>,
+      actions: [{ label: words.understoodButton, variant: "primary" }],
     });
     void load().catch(endThrownReload);
   };
@@ -1190,13 +1181,13 @@ export const InstitutionCompetitionEditShell = ({
     if (timelineIsInvalid) {
       addToast({
         type: "error",
-        message: outOfOrderScheduleSentence(timelineErrors.map(({ message }) => message).join(" ")),
+        message: words.fixScheduleOrder(timelineErrors.map(({ message }) => message).join(" ")),
       });
       return { status: "failed" };
     }
     const firstBrokenLock = brokenPublishLocks[0];
     if (firstBrokenLock !== undefined) {
-      addToast({ type: "error", message: PUBLISH_LOCK_REASONS[firstBrokenLock] });
+      addToast({ type: "error", message: lockWords.lockedField[firstBrokenLock] });
       return { status: "failed" };
     }
     if (isPublished && !isDirty) return { status: "unchanged" };
@@ -1252,9 +1243,9 @@ export const InstitutionCompetitionEditShell = ({
     if (!response.ok) {
       const { code, blockedFields } = await extractError(response);
       const invalidValueCopy =
-        code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields) : null;
+        code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields, language) : null;
       const message =
-        invalidValueCopy ?? errorMessageFor(code, REFUSAL_COPY.save, REFUSAL_FALLBACK.save);
+        invalidValueCopy ?? errorMessageFor(code, words.saveRefusals, words.saveFailed);
       if (code === "competition_host_check_pending") {
         showHostCheckLockRefusal();
         return { status: "failed" };
@@ -1263,10 +1254,10 @@ export const InstitutionCompetitionEditShell = ({
       // instead of naming locked fields and the unpublish route.
       if (code === "competition_close_waits_for_transfer_review") {
         openModal({
-          title: "Perubahan belum dapat disimpan",
+          title: words.saveHeld.title,
           alert: true,
           body: <p>{message}</p>,
-          actions: [{ label: "Mengerti", variant: "primary" }],
+          actions: [{ label: words.understoodButton, variant: "primary" }],
         });
         return { status: "failed" };
       }
@@ -1277,28 +1268,25 @@ export const InstitutionCompetitionEditShell = ({
         openModal({
           title:
             code === "competition_field_immutable"
-              ? "Bidang tidak dapat diubah"
-              : "Perubahan ditolak",
+              ? words.lockedFields.immutableTitle
+              : words.lockedFields.blockedTitle,
           alert: true,
           body: (
             <div className="stack-sm">
               <p>
                 {code === "competition_field_immutable"
-                  ? "Bidang berikut tidak dapat diubah setelah lomba diterbitkan:"
-                  : "Perubahan berikut tidak dapat disimpan setelah lomba terbit:"}
+                  ? words.lockedFields.immutableLead
+                  : words.lockedFields.blockedLead}
               </p>
               <ul>
                 {fields.map((f) => (
-                  <li key={f}>{getCompetitionFieldLabel(f)}</li>
+                  <li key={f}>{competitionFieldLabelIn(f, language)}</li>
                 ))}
               </ul>
-              <p className="form-help">
-                Untuk mengubah bidang ini, batalkan publikasi lomba terlebih dahulu (ini akan
-                membatalkan semua pendaftaran yang ada).
-              </p>
+              <p className="form-help">{words.lockedFields.unpublishHelp}</p>
             </div>
           ),
-          actions: [{ label: "Mengerti", variant: "primary" }],
+          actions: [{ label: words.understoodButton, variant: "primary" }],
         });
         addToast({ type: "error", message });
         return { status: "failed" };
@@ -1323,10 +1311,11 @@ export const InstitutionCompetitionEditShell = ({
           showHostCheckLockRefusal();
           return false;
         }
-        const partLabel = part.label ?? labelOfBasePart(key);
+        // A prizes:<id> part always carries its own label, so only the base keys are looked up.
+        const partLabel = part.label ?? words.partLabels[key as CompetitionEditorPartBaseKey];
         addToast({
           type: "error",
-          message: describePartSaveFailure(partLabel, result.errorMessage),
+          message: words.partSaveFailed(partLabel, result.errorMessage),
         });
         return false;
       }
@@ -1350,12 +1339,12 @@ export const InstitutionCompetitionEditShell = ({
       }
       const partsSaved = await saveChangedParts();
       if (!partsSaved) return null;
-      addToast({ type: "success", message: "Perubahan tersimpan." });
+      addToast({ type: "success", message: words.saved });
       void load().catch(endThrownReload);
       if (mainOutcome.status === "unchanged") return currentSnapshot();
       return mainOutcome.sentSnapshot;
     } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: words.networkFailed });
       return null;
     } finally {
       setIsSubmitting(false);
@@ -1365,7 +1354,7 @@ export const InstitutionCompetitionEditShell = ({
   const reportFieldsInError = () => {
     const fieldCount = findInvalidFields(stepFieldsRef.current).length;
     if (fieldCount === 0) return;
-    setInvalidFieldsMessage(`Periksa ${fieldCount} isian`);
+    setInvalidFieldsMessage(words.checkEntries(fieldCount));
     setErrorFocusRequest((request) => request + 1);
   };
 
@@ -1438,7 +1427,7 @@ export const InstitutionCompetitionEditShell = ({
     const nextStep = (activeStep + 1) as CompetitionStep;
     setInvalidFieldsMessage("");
     setPendingStepAction("next");
-    begin("Menyimpan lomba…");
+    begin(words.savingCompetition);
     const savedValues = await saveStepAfterAutosave();
     setPendingStepAction(null);
     if (!savedValues) {
@@ -1466,7 +1455,7 @@ export const InstitutionCompetitionEditShell = ({
         router.push(listHref);
         return true;
       },
-      { message: "Menyimpan lomba…" },
+      { message: words.savingCompetition },
     );
 
   // Resolves to whether the press went through: the competition published, or a host check opened.
@@ -1478,13 +1467,13 @@ export const InstitutionCompetitionEditShell = ({
         type: "error",
         message: clientPublishIsBlocked
           ? timelineIsInvalid
-            ? outOfOrderScheduleSentence(timelineErrors.map(({ message }) => message).join(" "))
+            ? words.fixScheduleOrder(timelineErrors.map(({ message }) => message).join(" "))
             : hasUnsavedChanges
-              ? UNSAVED_PUBLISH_REASON
+              ? words.unsavedPublishReason
               : missingPublishFields.length > 0
-                ? missingFieldsPublishReason(missingPublishFields)
-                : FEE_CONSENT_REQUIRED_REASON
-          : (serverPublishReasons[0]?.text ?? "Lomba belum dapat diterbitkan saat ini."),
+                ? words.missingFieldsPublishReason(missingFieldLabels.join(", "))
+                : consentRequiredReason
+          : (serverPublishReasons[0]?.text ?? words.publishUnavailable),
       });
       return false;
     }
@@ -1511,7 +1500,7 @@ export const InstitutionCompetitionEditShell = ({
               failures,
               pendingCompetitionTitle,
               storedCabang.length,
-              "id",
+              language,
             ),
           ),
         });
@@ -1522,16 +1511,16 @@ export const InstitutionCompetitionEditShell = ({
       // A 202 is the host check the press opened instead of publishing.
       if (response.status === 202) {
         const consentCarried = await readConsentCarried(response);
-        addToast({ type: "success", message: HOST_CHECK_SENT_TOAST_TEXT });
+        addToast({ type: "success", message: publishWords.hostCheckSent });
         if (paidCabang.length > 0 && !consentCarried) {
-          addToast({ type: "info", message: HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT });
+          addToast({ type: "info", message: publishWords.hostCheckSentWithoutConsent });
         }
         return true;
       }
-      addToast({ type: "success", message: "Lomba diterbitkan." });
+      addToast({ type: "success", message: publishWords.published });
       return true;
     } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: words.networkFailed });
       return false;
     } finally {
       setIsSubmitting(false);
@@ -1556,7 +1545,7 @@ export const InstitutionCompetitionEditShell = ({
         );
         return true;
       },
-      { message: "Menerbitkan lomba…" },
+      { message: words.publishingCompetition },
     );
 
   // Page routes are slug-keyed, so the back control follows the last saved slug, which a save can
@@ -1575,7 +1564,7 @@ export const InstitutionCompetitionEditShell = ({
       return;
     }
     const previousStep = (activeStep - 1) as CompetitionStep;
-    begin("Membuka langkah sebelumnya…");
+    begin(words.openingPreviousStep);
     router.push(getCompetitionStepHref(institutionSlug, savedCompetitionSlug, previousStep));
   };
 
@@ -1595,7 +1584,7 @@ export const InstitutionCompetitionEditShell = ({
     if (!hasUnsavedChanges || isCurrentSection) return;
     event.preventDefault();
     confirmLeavingUnsavedChanges(() => {
-      begin("Membuka bagian lomba…");
+      begin(words.openingSection);
       router.push(href);
     });
   };
@@ -1620,7 +1609,7 @@ export const InstitutionCompetitionEditShell = ({
   if (isShowingSkeleton) {
     return (
       <main className="page-shell app-page competition-form-page">
-        <div className="stack-md" aria-label="Memuat formulir lomba">
+        <div className="stack-md" aria-label={words.loadingName}>
           <Skeleton variant="title" />
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -1635,10 +1624,10 @@ export const InstitutionCompetitionEditShell = ({
         <EmptyState
           kind="not-found"
           titleIsPageHeading
-          title="Lomba tidak ditemukan"
-          description="Formulir lomba tidak dapat dimuat."
+          title={words.notFound.title}
+          description={words.notFound.description}
           action={{
-            label: "Kembali ke daftar",
+            label: words.notFound.backToList,
             href: `/institution/${institutionSlug}/competitions`,
           }}
         />
@@ -1665,7 +1654,7 @@ export const InstitutionCompetitionEditShell = ({
 
   const titleField = (
     <label className="form-field">
-      <FormLabelText required>Judul</FormLabelText>
+      <FormLabelText required>{fieldWords.title}</FormLabelText>
       <FormInputWithLimit
         type="text"
         value={title}
@@ -1680,12 +1669,12 @@ export const InstitutionCompetitionEditShell = ({
     <div className="form-field">
       <span className="form-label-row">
         <label className="form-label" htmlFor="competition-slug">
-          Slug
+          {fieldWords.slug}
         </label>
         {isPublished ? (
           <PublishLockHint id="slug-lock" field="slug" brokenLocks={brokenPublishLocks} />
         ) : (
-          <InfoHint text="Gunakan huruf kecil, angka, dan tanda hubung." />
+          <InfoHint text={words.slugHint} />
         )}
       </span>
       <FormInput
@@ -1703,7 +1692,7 @@ export const InstitutionCompetitionEditShell = ({
   );
   const descriptionField = (
     <label className="form-field">
-      <FormLabelText optional>Deskripsi</FormLabelText>
+      <FormLabelText optional>{fieldWords.description}</FormLabelText>
       <FormTextarea
         value={description}
         onChange={(e) => setDescription(e.target.value)}
@@ -1716,9 +1705,9 @@ export const InstitutionCompetitionEditShell = ({
     <div className="form-field">
       <span className="form-label-row">
         <label className="form-label" htmlFor="competition-guidebook">
-          Tautan buku panduan
+          {words.guidebookLinkLabel}
         </label>
-        <InfoHint text={GUIDEBOOK_LINK_HINT} />
+        <InfoHint text={words.guidebookLinkHint(GUIDEBOOK_LINK_HINT)} />
       </span>
       {/* Text and not url, so a link without a scheme reaches the server and its sentence shows. */}
       <FormInput
@@ -1775,38 +1764,46 @@ export const InstitutionCompetitionEditShell = ({
     href: getCompetitionStepHref(institutionSlug, savedCompetitionSlug, navStep),
     isMissing: stepsWithMissingFields.has(navStep) || (contactIsMissing && navStep === 1),
   }));
-  const isMissingField = (label: string) => missingPublishFields.includes(label);
+  const isMissingField = (field: RequiredPublishField) => missingPublishFields.includes(field);
   const sectionLinksByStep: Record<CompetitionStep, EditSectionLink[]> = {
     1: [
       {
         id: "informasi-utama",
-        label: "Informasi utama",
-        isMissing: isMissingField("Judul"),
+        label: words.sections.basics,
+        isMissing: isMissingField("title"),
       },
       ...(initialImages !== undefined
-        ? [{ id: "dokumen-kompetisi", label: "Dokumen lomba", isMissing: false }]
+        ? [{ id: "dokumen-kompetisi", label: words.sections.documents, isMissing: false }]
         : []),
       ...(showsContactEditor
-        ? [{ id: CONTACT_SECTION_ID, label: CONTACT_TERM, isMissing: contactIsMissing }]
+        ? [{ id: CONTACT_SECTION_ID, label: words.sections.contacts, isMissing: contactIsMissing }]
         : []),
     ],
     2: [
-      { id: "lokasi", label: "Lokasi", isMissing: isMissingField("Lokasi") },
-      { id: "cabang-lomba", label: "Cabang lomba", isMissing: false },
-      { id: "kelayakan", label: "Kelayakan", isMissing: false },
-      { id: "dokumen-peserta", label: "Dokumen peserta", isMissing: false },
+      { id: "lokasi", label: words.sections.location, isMissing: isMissingField("location") },
+      { id: "cabang-lomba", label: words.sections.cabang, isMissing: false },
+      { id: "kelayakan", label: words.sections.eligibility, isMissing: false },
+      { id: "dokumen-peserta", label: words.sections.participantDocuments, isMissing: false },
     ],
-    3: [{ id: "tahapan", label: "Linimasa", isMissing: stepsWithMissingFields.has(3) }],
+    3: [
+      { id: "tahapan", label: words.sections.timeline, isMissing: stepsWithMissingFields.has(3) },
+    ],
     4: [
-      { id: "pembatalan", label: "Pembatalan", isMissing: false },
-      { id: "biaya-pendaftaran", label: "Biaya pendaftaran", isMissing: false },
+      { id: "pembatalan", label: words.sections.cancellation, isMissing: false },
+      { id: "biaya-pendaftaran", label: words.sections.fee, isMissing: false },
     ],
     5: [
-      { id: "ringkasan", label: "Ringkasan", isMissing: false },
+      { id: "ringkasan", label: words.sections.summary, isMissing: false },
       ...(feeConsentIsRequired
-        ? [{ id: "persetujuan-biaya", label: "Persetujuan biaya", isMissing: feeConsentIsMissing }]
+        ? [
+            {
+              id: "persetujuan-biaya",
+              label: words.sections.feeApproval,
+              isMissing: feeConsentIsMissing,
+            },
+          ]
         : []),
-      { id: "pedoman-kompetisi", label: "Pedoman lomba", isMissing: false },
+      { id: "pedoman-kompetisi", label: words.sections.guidelines, isMissing: false },
     ],
   };
   const editNav =
@@ -1832,9 +1829,9 @@ export const InstitutionCompetitionEditShell = ({
   const cabangTitles = [...storedCabang]
     .sort((first, second) => first.position - second.position)
     .map((cabang) => cabang.title);
-  const contactSummaryRows = getContactSummaryRows(savedContacts, contactIsMissing);
+  const contactSummaryRows = getContactSummaryRows(savedContacts, contactIsMissing, language);
   const summaryRowsOf = (summaryStep: SectionStep): SummaryRow[] => {
-    const rows = SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles);
+    const rows = SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles, language);
     return summaryStep === 1 ? [...rows, ...contactSummaryRows] : rows;
   };
   const stepSummarySections = SECTION_STEPS.map((summaryStep) => (
@@ -1852,7 +1849,7 @@ export const InstitutionCompetitionEditShell = ({
       className="status-badge"
       data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
     >
-      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status, "id")}
+      {isCancelled ? words.canceledPill : getCompetitionStatusLabel(competition.status, language)}
     </span>
   );
   const stepPartsNode =
@@ -1869,7 +1866,8 @@ export const InstitutionCompetitionEditShell = ({
   const missingFieldsBarNote =
     missingPublishFields.length > 0 ? (
       <BarNote>
-        <strong>{missingPublishFields.length}</strong> isian wajib belum diisi
+        <strong>{missingPublishFields.length}</strong>
+        {words.requiredLeftAfterCount(missingPublishFields.length)}
       </BarNote>
     ) : null;
   // Step 5 counts the missing fields only when they are all that blocks publishing. Its notice
@@ -1877,7 +1875,7 @@ export const InstitutionCompetitionEditShell = ({
   const reviewBarNote = !publishIsBlocked ? null : onlyMissingFieldsBlockPublishing ? (
     missingFieldsBarNote
   ) : (
-    <BarNote>Belum bisa diterbitkan</BarNote>
+    <BarNote>{words.cannotPublishYet}</BarNote>
   );
 
   // Steps 1 and 4 save as the author types, so Keluar saves only what is still waiting and leaves.
@@ -1885,12 +1883,12 @@ export const InstitutionCompetitionEditShell = ({
   // leaves.
   const draftStepBarStart =
     activeStep === COMPETITION_STEP_COUNT ? (
-      <EditBarLeaveControl icon="door-open" label="Keluar" href={listHref} />
+      <EditBarLeaveControl icon="door-open" label={words.leaveButton} href={listHref} />
     ) : (
       <>
         <EditBarLeaveControl
           icon="door-open"
-          label={autosaveIsOn ? "Keluar" : "Simpan dan keluar"}
+          label={autosaveIsOn ? words.leaveButton : words.saveAndLeaveButton}
           onClick={onSaveAndExit}
           loading={pendingStepAction === "exit"}
           disabled={isSubmitting || isHostCheckPending}
@@ -1910,7 +1908,7 @@ export const InstitutionCompetitionEditShell = ({
   const previousStepButton =
     activeStep !== null && activeStep > 1 ? (
       <Button variant="outline" type="button" onClick={handleBack} disabled={isSubmitting}>
-        Kembali
+        {words.previousButton}
       </Button>
     ) : null;
   const draftStepBarEnd =
@@ -1939,7 +1937,7 @@ export const InstitutionCompetitionEditShell = ({
           loading={pendingStepAction === "next"}
           disabled={isSubmitting || isHostCheckPending}
         >
-          Lanjut
+          {words.nextButton}
           <Icon name="arrow-right" size="sm" />
         </Button>
       </>
@@ -1958,7 +1956,7 @@ export const InstitutionCompetitionEditShell = ({
         icon="arrow-left"
         variant="plain"
         size="back"
-        label={`Kembali ke ${competition.title}`}
+        label={uiWords.backArrow.nameWithPage(competition.title)}
         onClick={handleBack}
       />
       {isEditable ? (
@@ -1971,7 +1969,7 @@ export const InstitutionCompetitionEditShell = ({
             aria-describedby={isFrozen ? "competition-frozen-note" : undefined}
             leadingIcon={<Icon name="save" />}
           >
-            Simpan
+            {words.saveButton}
           </Button>
         </div>
       ) : null}
@@ -1985,7 +1983,7 @@ export const InstitutionCompetitionEditShell = ({
         icon="arrow-left"
         variant="plain"
         size="back"
-        label={`Kembali ke ${competition.title}`}
+        label={uiWords.backArrow.nameWithPage(competition.title)}
         onClick={handleBack}
       />
       <div className="form-action-bar-end">
@@ -1997,7 +1995,7 @@ export const InstitutionCompetitionEditShell = ({
           disabled={isHostCheckPending}
           leadingIcon={<Icon name="save" />}
         >
-          Simpan
+          {words.saveButton}
         </Button>
         <Button
           variant="outline"
@@ -2021,7 +2019,7 @@ export const InstitutionCompetitionEditShell = ({
   const scheduleMainPoints: ScheduleMainPoint[] = [
     {
       key: "registrationStart",
-      label: "Pendaftaran mulai",
+      label: fieldWords.registrationStartAt,
       value: regStart,
       onChange: setRegStart,
       required: true,
@@ -2033,7 +2031,7 @@ export const InstitutionCompetitionEditShell = ({
     },
     {
       key: "eventStart",
-      label: "Acara mulai",
+      label: fieldWords.eventStartAt,
       value: evtStart,
       onChange: setEvtStart,
       required: true,
@@ -2059,7 +2057,7 @@ export const InstitutionCompetitionEditShell = ({
     },
     {
       key: "eventEnd",
-      label: "Acara berakhir",
+      label: fieldWords.eventEndAt,
       value: evtEnd,
       onChange: setEvtEnd,
       required: true,
@@ -2101,8 +2099,8 @@ export const InstitutionCompetitionEditShell = ({
       hasMissingRequiredField={activeStepHasMissingField}
     />
   ) : isPublished && !isFrozen && activeStep !== null ? (
-    `Perubahan yang memengaruhi peserta akan mengirim notifikasi.${
-      activeStepHasMissingField ? ` ${MISSING_REQUIRED_FIELD_SENTENCE}` : ""
+    `${words.participantsNotified}${
+      activeStepHasMissingField ? ` ${words.frame.missingFieldSentence}` : ""
     }`
   ) : null;
 
@@ -2136,12 +2134,12 @@ export const InstitutionCompetitionEditShell = ({
         >
           {isFrozen ? (
             <Feedback tone="warning" id="competition-frozen-note">
-              {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+              {publishWords.frozenMessage}
             </Feedback>
           ) : null}
           {isHostCheckPending ? (
             <Feedback tone="info" id="competition-host-check-lock-note">
-              {HOST_CHECK_PENDING_LOCK_NOTE}
+              {words.hostCheckLocked.note}
             </Feedback>
           ) : null}
           <p role="status" className="sr-only">
@@ -2151,7 +2149,7 @@ export const InstitutionCompetitionEditShell = ({
           {isDraftStep && activeStep === COMPETITION_STEP_COUNT && publishIsBlocked ? (
             <Feedback
               tone="warning"
-              lead="Draf belum bisa diterbitkan."
+              lead={words.draftCannotPublishYet}
               className="publish-reasons-notice"
             >
               <ul className="publish-reasons-list">
@@ -2159,13 +2157,13 @@ export const InstitutionCompetitionEditShell = ({
                   <li key={reason.key}>
                     {reason.key === "missing-fields" ? (
                       <MissingFieldsLine
-                        fieldLabels={missingPublishFields}
-                        hrefOf={(label) =>
+                        fields={missingPublishFields}
+                        hrefOf={(field) =>
                           `${getCompetitionStepHref(
                             institutionSlug,
                             savedCompetitionSlug,
-                            stepOfMissingField(label),
-                          )}#${MISSING_FIELD_SECTION_IDS[label] ?? ""}`
+                            stepOfMissingField(field),
+                          )}#${MISSING_FIELD_SECTION_IDS[field]}`
                         }
                       />
                     ) : (
@@ -2212,7 +2210,7 @@ export const InstitutionCompetitionEditShell = ({
                   <section className="content-section" id="informasi-utama">
                     <div className="section-heading">
                       <div>
-                        <h2>Informasi utama</h2>
+                        <h2>{words.sections.basics}</h2>
                       </div>
                     </div>
                     {activeStep === null ? (
@@ -2259,8 +2257,8 @@ export const InstitutionCompetitionEditShell = ({
                         <CompetitionImageSection
                           competitionId={competitionId}
                           apiBasePath={COMPETITION_IMAGE_API_BASE_PATH}
-                          heading={HOSTED_POSTER_HEADING}
-                          helpText={HOSTED_POSTER_HELP_TEXT}
+                          heading={words.poster.heading}
+                          helpText={words.poster.help}
                           initialImages={initialImages}
                           expectedUserId={expectedUserId}
                           embedded
@@ -2275,13 +2273,13 @@ export const InstitutionCompetitionEditShell = ({
                     <div className="section-heading control-heading">
                       <span className="form-label-row">
                         <h2 id="competition-location-label">
-                          Lokasi
+                          {fieldWords.location}
                           {isDraft ? (
                             <>
                               <span className="form-label-marker" aria-hidden="true">
                                 {" *"}
                               </span>
-                              <span className="sr-only"> (wajib)</span>
+                              <span className="sr-only">{uiWords.fieldMarker.required}</span>
                             </>
                           ) : null}
                         </h2>
@@ -2295,12 +2293,12 @@ export const InstitutionCompetitionEditShell = ({
                       </span>
                       <div className="location-select">
                         <SelectField
-                          label="Lokasi"
+                          label={fieldWords.location}
                           id="competition-location"
                           value={competitionLocation}
                           required={isDraft}
-                          placeholder="Pilih lokasi"
-                          options={[...COMPETITION_LOCATION_OPTIONS]}
+                          placeholder={words.locationPlaceholder}
+                          options={competitionLocationOptionsIn(language)}
                           onChange={setCompetitionLocation}
                         />
                         {isPublished ? (
@@ -2314,7 +2312,7 @@ export const InstitutionCompetitionEditShell = ({
                     </div>
                     {showsCityField ? (
                       <label className="form-field">
-                        <FormLabelText required>Kota</FormLabelText>
+                        <FormLabelText required>{fieldWords.locationCity}</FormLabelText>
                         <FormInput
                           type="text"
                           value={locationCity}
@@ -2329,14 +2327,14 @@ export const InstitutionCompetitionEditShell = ({
 
                 {showsStep(4) ? (
                   <fieldset className="content-section competition-policy-fieldset" id="pembatalan">
-                    <legend className="sr-only">Kebijakan pembatalan peserta</legend>
+                    <legend className="sr-only">{words.cancellation.heading}</legend>
                     <div className="section-heading">
                       <span className="form-label-row">
-                        <h2>Kebijakan pembatalan peserta</h2>
+                        <h2>{words.cancellation.heading}</h2>
                         {cancellationRightIsLocked ? (
                           <InfoHint
                             id="allow-cancellation-lock"
-                            text={CANCELLATION_SECTION_LOCK_REASON}
+                            text={lockWords.cancellationSection}
                           />
                         ) : null}
                       </span>
@@ -2350,16 +2348,16 @@ export const InstitutionCompetitionEditShell = ({
                           cancellationRightIsLocked ? "allow-cancellation-lock" : undefined
                         }
                       >
-                        Izinkan peserta membatalkan pendaftaran sendiri
+                        {words.cancellation.allowLabel}
                       </CheckboxField>
                       {allowCancellation ? (
                         <div className="form-field cancellation-cutoff-field">
                           <FormLabel htmlFor="cancellation-cutoff" required>
-                            Batas pembatalan
+                            {fieldWords.cancellationCutoffDays}
                           </FormLabel>
                           <FormInputWithUnit
                             id="cancellation-cutoff"
-                            unit="hari sebelum acara mulai"
+                            unit={words.cancellation.cutoffUnit(cutoffDays)}
                             type="number"
                             value={cutoffDays}
                             onChange={(e) => setCutoffDays(e.target.value)}
@@ -2418,7 +2416,7 @@ export const InstitutionCompetitionEditShell = ({
                   aria-labelledby="persetujuan-biaya-heading"
                 >
                   <h2 id="persetujuan-biaya-heading" className="section-title">
-                    Persetujuan biaya
+                    {words.sections.feeApproval}
                   </h2>
                   <PaidPublishConsent
                     competitionId={competitionId}
@@ -2440,18 +2438,12 @@ export const InstitutionCompetitionEditShell = ({
   );
 };
 
-const AUTOSAVE_STATUS_TEXT: Record<AutosaveState, string> = {
-  idle: "",
-  saving: "Menyimpan…",
-  saved: "Tersimpan",
-  failed: "Gagal menyimpan",
-};
-
 // What the autosave of a draft step is doing, read out as it changes.
 function AutosaveStatus({ state }: { state: AutosaveState }) {
+  const { autosave } = useWords(COMPETITION_EDITOR_WORDS);
   return (
     <span className="edit-bar-autosave" role="status" data-state={state}>
-      {AUTOSAVE_STATUS_TEXT[state]}
+      {autosave[state]}
     </span>
   );
 }

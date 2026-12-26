@@ -8,6 +8,9 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 
 export const COMPETITION_EDITOR_PART_ORDER = [
   "cabang",
@@ -22,20 +25,13 @@ export const COMPETITION_EDITOR_PART_ORDER = [
 export type CompetitionEditorPartBaseKey = (typeof COMPETITION_EDITOR_PART_ORDER)[number];
 export type CompetitionEditorPartKey = CompetitionEditorPartBaseKey | `prizes:${string}`;
 
-// The words a failure message names a part with, the same as the part's heading.
-export const COMPETITION_EDITOR_PART_LABELS: Record<CompetitionEditorPartBaseKey, string> = {
-  cabang: "Cabang lomba",
-  topics: "Topik",
-  eligibility: "Kelayakan",
-  documents: "Dokumen",
-  rounds: "Tahapan & linimasa",
-  prizes: "Hadiah",
-  fee: "Biaya pendaftaran",
-  contact: "Kontak panitia",
+export const describePartLoadFailure = (
+  key: CompetitionEditorPartBaseKey,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(COMPETITION_EDITOR_WORDS, language);
+  return words.partLoadFailed(words.partLabels[key]);
 };
-
-export const describePartLoadFailure = (key: CompetitionEditorPartBaseKey): string =>
-  `${COMPETITION_EDITOR_PART_LABELS[key]} gagal dimuat. Muat ulang halaman lalu coba lagi.`;
 
 export type CompetitionPartSaveResult = { ok: true } | { ok: false; errorMessage: string };
 

@@ -111,7 +111,7 @@ export const CompetitionEligibilityEditor = ({
       {isLoading ? (
         <p className="muted-copy">Memuat…</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("eligibility")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("eligibility", "id")}</Feedback>
       ) : (
         <div className="form-field">
           <label className="sr-only" htmlFor="competition-eligibility-note">

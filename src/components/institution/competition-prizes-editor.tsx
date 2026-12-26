@@ -350,7 +350,7 @@ export const CompetitionPrizesEditor = ({
     );
   }
   if (!hasLoaded) {
-    return <Feedback tone="error">{describePartLoadFailure("prizes")}</Feedback>;
+    return <Feedback tone="error">{describePartLoadFailure("prizes", "id")}</Feedback>;
   }
   if (isLocked && !isCorrectionsOnly) {
     return (

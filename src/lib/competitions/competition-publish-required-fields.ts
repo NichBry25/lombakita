@@ -1,3 +1,6 @@
+import { competitionFieldLabelIn } from "@/lib/competitions/fields";
+import type { AppLanguage } from "@/lib/language/app-languages";
+
 export type CompetitionPublishFormValues = {
   title: string;
   location: string;
@@ -6,20 +9,25 @@ export type CompetitionPublishFormValues = {
   eventEndAt: string;
 };
 
-const REQUIRED_PUBLISH_FIELDS: ReadonlyArray<{
-  field: keyof CompetitionPublishFormValues;
-  label: string;
-}> = [
-  { field: "title", label: "Judul" },
-  { field: "location", label: "Lokasi" },
-  { field: "registrationStartAt", label: "Pendaftaran mulai" },
-  { field: "eventStartAt", label: "Acara mulai" },
-  { field: "eventEndAt", label: "Acara berakhir" },
+export type RequiredPublishField = keyof CompetitionPublishFormValues;
+
+const REQUIRED_PUBLISH_FIELDS: ReadonlyArray<RequiredPublishField> = [
+  "title",
+  "location",
+  "registrationStartAt",
+  "eventStartAt",
+  "eventEndAt",
 ];
 
+export const getMissingCompetitionPublishFieldKeys = (
+  values: CompetitionPublishFormValues,
+): RequiredPublishField[] => REQUIRED_PUBLISH_FIELDS.filter((field) => values[field].trim() === "");
+
+/** The labels of the fields the competition still needs before it can be published. */
 export const getMissingCompetitionPublishFields = (
   values: CompetitionPublishFormValues,
+  language: AppLanguage,
 ): string[] =>
-  REQUIRED_PUBLISH_FIELDS.filter(({ field }) => values[field].trim() === "").map(
-    ({ label }) => label,
+  getMissingCompetitionPublishFieldKeys(values).map((field) =>
+    competitionFieldLabelIn(field, language),
   );

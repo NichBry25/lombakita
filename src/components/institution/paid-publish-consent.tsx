@@ -47,8 +47,6 @@ export type GivenFeeConsent = { feeRuleId: string };
 
 const CURRENCY = "IDR";
 
-export const FEE_CONSENT_REQUIRED_REASON = SERVICE_FEE_WORDS.id.publish.consentRequired;
-
 const toFeeRuleTerms = (feeRule: FeeRule): FeeRuleTerms => ({
   basisPoints: feeRule.basisPoints,
   flatAmount: feeRule.flatAmount,
@@ -206,7 +204,9 @@ export function PaidPublishConsent({
   }
 
   if (outcome.failed) {
-    return <Feedback tone="error">{words.loadFailed(describePartLoadFailure("fee"))}</Feedback>;
+    return (
+      <Feedback tone="error">{words.loadFailed(describePartLoadFailure("fee", language))}</Feedback>
+    );
   }
 
   if (outcome.feeRule === null) {

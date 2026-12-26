@@ -56,7 +56,7 @@ const ALL_CABANG_FREE_LINE =
 const ONLY_CABANG_FREE_LINE =
   "Lomba ini gratis. Biaya pendaftaran diatur di bagian Detail dan peserta.";
 
-const LOAD_FAILURE_MESSAGE = describePartLoadFailure("fee");
+const LOAD_FAILURE_MESSAGE = describePartLoadFailure("fee", "id");
 
 const LOAD_ERROR_COPY: Partial<Record<string, string>> = { forbidden: SAVE_ERROR_COPY.forbidden };
 

@@ -170,7 +170,7 @@ export const CompetitionCabangEditor = ({
     try {
       const response = await fetch(categoriesUrl, { cache: "no-store", credentials: "include" });
       if (!response.ok) {
-        addToast({ type: "error", message: describePartLoadFailure("cabang") });
+        addToast({ type: "error", message: describePartLoadFailure("cabang", "id") });
         return;
       }
       const answer = (await response.json()) as CategoriesAnswer;
@@ -181,7 +181,7 @@ export const CompetitionCabangEditor = ({
       setMinimumFacts(minimumFactsOf(answer));
       setHasLoaded(true);
     } catch {
-      addToast({ type: "error", message: describePartLoadFailure("cabang") });
+      addToast({ type: "error", message: describePartLoadFailure("cabang", "id") });
     } finally {
       setIsLoading(false);
     }
@@ -267,7 +267,7 @@ export const CompetitionCabangEditor = ({
   if (!hasLoaded) {
     return (
       <section className="content-section stack-md">
-        <Feedback tone="error">{describePartLoadFailure("cabang")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("cabang", "id")}</Feedback>
       </section>
     );
   }

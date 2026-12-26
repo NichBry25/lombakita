@@ -313,7 +313,7 @@ export const CompetitionRequiredDocumentsEditor = ({
       {isLoading ? (
         <p className="muted-copy">Memuat daftar dokumen…</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("documents")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("documents", "id")}</Feedback>
       ) : (
         <div className="stack-md">
           {listClosed ? (
