@@ -1,9 +1,11 @@
 "use client";
 
 import { Icon } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
 import { CroppedImageUpload } from "@/components/media/cropped-image-upload";
 import { AVATAR_FRAME, BANNER_FRAME } from "@/lib/media/image-frames";
 import { INSTITUTION_MEDIA_RULES } from "@/lib/media/institution-media-rules";
+import { INSTITUTION_SETTINGS_WORDS } from "@/lib/language/words/institution-settings-words";
 
 const basePath = (institutionSlug: string, kind: "logo" | "banner"): string =>
   `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/profile/${kind}`;
@@ -19,6 +21,8 @@ export function InstitutionLogoUpload({
   institutionSlug: string;
   currentUrl: string | null;
 }) {
+  const words = useWords(INSTITUTION_SETTINGS_WORDS).logo;
+
   return (
     <div className="pf-media">
       <CroppedImageUpload
@@ -29,13 +33,13 @@ export function InstitutionLogoUpload({
           shape: "blob",
           rules: INSTITUTION_MEDIA_RULES.logo,
           basePath: basePath(institutionSlug, "logo"),
-          modalTitle: "Sesuaikan logo institusi",
-          saveLabel: "Simpan logo",
-          uploadLabel: "Logo",
-          removeLabel: "Hapus logo institusi",
-          uploadedMessage: "Logo institusi diperbarui.",
-          removedMessage: "Logo institusi dihapus.",
-          hint: "JPG, PNG, atau WebP · maks 5 MB",
+          modalTitle: words.cropTitle,
+          saveLabel: words.saveButton,
+          uploadLabel: words.pickButton,
+          removeLabel: words.removeName,
+          uploadedMessage: words.uploaded,
+          removedMessage: words.removed,
+          hint: words.hint,
         }}
         preview={
           <span className="pf-media-avatar">
@@ -61,6 +65,8 @@ export function InstitutionBannerUpload({
   institutionSlug: string;
   currentUrl: string | null;
 }) {
+  const words = useWords(INSTITUTION_SETTINGS_WORDS).cover;
+
   return (
     <div className="pf-media pf-media-stacked">
       <CroppedImageUpload
@@ -71,13 +77,13 @@ export function InstitutionBannerUpload({
           shape: "rect",
           rules: INSTITUTION_MEDIA_RULES.banner,
           basePath: basePath(institutionSlug, "banner"),
-          modalTitle: "Sesuaikan sampul institusi",
-          saveLabel: "Simpan sampul",
-          uploadLabel: "Sampul",
-          removeLabel: "Hapus sampul institusi",
-          uploadedMessage: "Sampul institusi diperbarui.",
-          removedMessage: "Sampul institusi dihapus.",
-          hint: `JPG, PNG, atau WebP · maks 8 MB · dipotong ke ${BANNER_FRAME.outputWidth}×${BANNER_FRAME.outputHeight}`,
+          modalTitle: words.cropTitle,
+          saveLabel: words.saveButton,
+          uploadLabel: words.pickButton,
+          removeLabel: words.removeName,
+          uploadedMessage: words.uploaded,
+          removedMessage: words.removed,
+          hint: words.hint(BANNER_FRAME),
         }}
         preview={
           <span className="pf-media-banner">

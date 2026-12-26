@@ -16,15 +16,15 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { TablePagingFooter, usePagedRows } from "@/components/dashboard/table-parts";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
-import {
-  COMPETITIONS_CHANGING_RETRY_MESSAGE,
-  errorMessageFor,
-  MEMBER_HOLDS_PLACE_MESSAGE,
-} from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { INSTITUTION_MEMBERS_WORDS } from "@/lib/language/words/institution-members-words";
 import { readErrorCode } from "@/lib/session/session-fetch";
 
 type MemberRole = "institution_owner" | "institution_staff" | "institution_member";
@@ -53,61 +53,23 @@ type Invitation = {
   createdAt: string;
 };
 
-type RefusalAction = "role" | "remove" | "invite" | "cancel";
-
-const INVALID_PAYLOAD_MESSAGE =
-  "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.";
-
-const TEAM_ERROR_COPY: Partial<Record<string, string>> = {
-  forbidden: "Hanya pemilik atau staf institusi yang dapat mengelola anggota.",
-  member_invalid_payload: INVALID_PAYLOAD_MESSAGE,
-  invitation_invalid_payload: INVALID_PAYLOAD_MESSAGE,
-  member_invalid_role: "Peran yang dipilih tidak valid. Muat ulang halaman lalu coba lagi.",
-  member_not_found: "Anggota tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  member_self_action: "Anda tidak dapat mengubah peran atau menghapus akun Anda sendiri.",
-  role_escalation_forbidden:
-    "Akun ini harus menyelesaikan verifikasi penyelenggara sebelum dapat menjadi pemilik atau staf.",
-  last_owner_demotion_forbidden: "Institusi harus memiliki paling sedikit satu pemilik.",
-  member_holds_competition_place: MEMBER_HOLDS_PLACE_MESSAGE,
-  member_role_retry: COMPETITIONS_CHANGING_RETRY_MESSAGE,
-  member_last_admin:
-    "Pemilik terakhir tidak dapat dihapus. Institusi harus memiliki paling sedikit satu pemilik.",
-  invitation_invalid_identifier: "Masukkan username atau alamat email yang valid.",
-  invitation_invalid_role: "Peran undangan tidak valid. Muat ulang halaman lalu coba lagi.",
-  invitation_recipient_not_found: "Tidak ada akun dengan username ini.",
-  invitation_already_member: "Orang ini sudah menjadi anggota institusi.",
-  invitation_already_pending: "Undangan untuk orang ini masih menunggu jawaban.",
-  invitation_not_found: "Undangan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  invitation_not_actionable: "Undangan ini sudah tidak aktif, jadi tidak dapat dibatalkan.",
-  member_owner_action_forbidden:
-    "Hanya pemilik institusi yang dapat menambah, mengubah, atau menghapus pemilik.",
-  invitation_owner_role_forbidden: "Hanya pemilik institusi yang dapat mengundang pemilik.",
-  invitation_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik lain di institusi ini mengirim undangannya (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
-  member_role_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik lain di institusi ini mengubah perannya (peran staf juga dapat diberikan staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
-};
-
-const TEAM_FALLBACK: Record<RefusalAction, string> = {
-  role: "Peran gagal diperbarui. Coba lagi.",
-  remove: "Anggota gagal dihapus. Coba lagi.",
-  invite: "Undangan gagal dikirim. Coba lagi.",
-  cancel: "Undangan gagal dibatalkan. Coba lagi.",
-};
-
-const MEMBER_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name" },
-  { key: "email", header: "Email", kind: "text" },
-  { key: "role", header: "Peran", kind: "text" },
-  { key: "joinedAt", header: "Bergabung", kind: "date" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true },
+const memberColumnsOf = (
+  headers: (typeof INSTITUTION_MEMBERS_WORDS)["id"]["columns"],
+): readonly TableColumn[] => [
+  { key: "name", header: headers.name, kind: "name" },
+  { key: "email", header: headers.email, kind: "text" },
+  { key: "role", header: headers.role, kind: "text" },
+  { key: "joinedAt", header: headers.joined, kind: "date" },
+  { key: "actions", header: headers.actions, kind: "control", hideHeader: true },
 ];
 
-const INVITATION_COLUMNS: readonly TableColumn[] = [
-  { key: "email", header: "Email", kind: "name" },
-  { key: "role", header: "Peran", kind: "text" },
-  { key: "expiresAt", header: "Kedaluwarsa", kind: "date" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true },
+const invitationColumnsOf = (
+  headers: (typeof INSTITUTION_MEMBERS_WORDS)["id"]["columns"],
+): readonly TableColumn[] => [
+  { key: "email", header: headers.email, kind: "name" },
+  { key: "role", header: headers.role, kind: "text" },
+  { key: "expiresAt", header: headers.expires, kind: "date" },
+  { key: "actions", header: headers.actions, kind: "control", hideHeader: true },
 ];
 
 // A long address may break after the "@", so a pop-up title that names it wraps there.
@@ -159,6 +121,8 @@ export const InstitutionTeamShell = ({
   const [inviteRole, setInviteRole] = useState<MemberRole>("institution_staff");
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(INSTITUTION_MEMBERS_WORDS);
 
   const loadMembers = useCallback(async () => {
     setIsLoadingMembers(true);
@@ -221,12 +185,12 @@ export const InstitutionTeamShell = ({
       const code = await readErrorCode(response);
       addToast({
         type: "error",
-        message: errorMessageFor(code, TEAM_ERROR_COPY, TEAM_FALLBACK.role),
+        message: errorMessageFor(code, words.refusals, words.fallbacks.role),
       });
       return;
     }
 
-    addToast({ type: "success", message: "Peran berhasil diperbarui." });
+    addToast({ type: "success", message: words.roleUpdated });
     void loadMembers();
   };
 
@@ -242,23 +206,23 @@ export const InstitutionTeamShell = ({
 
     if (!response.ok) {
       const code = await readErrorCode(response);
-      return { ok: false, message: errorMessageFor(code, TEAM_ERROR_COPY, TEAM_FALLBACK.remove) };
+      return { ok: false, message: errorMessageFor(code, words.refusals, words.fallbacks.remove) };
     }
 
-    addToast({ type: "success", message: "Anggota berhasil dihapus." });
+    addToast({ type: "success", message: words.memberRemoved });
     void loadMembers();
     return { ok: true };
   };
 
   const confirmRemoveMember = (member: Member) => {
     openModal({
-      title: "Hapus anggota ini?",
-      body: `${member.name ?? member.email} akan dihapus dari institusi. Tindakan ini tidak dapat dibatalkan.`,
+      title: words.removeDialog.title,
+      body: words.removeDialog.body(member.name ?? member.email),
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.removeDialog.keepButton },
         {
-          label: "Hapus anggota",
+          label: words.removeDialog.removeButton,
           variant: "primary",
           tone: "danger",
           onClick: () => removeMember(member.membershipId),
@@ -284,14 +248,14 @@ export const InstitutionTeamShell = ({
       const code = await readErrorCode(response);
       addToast({
         type: "error",
-        message: errorMessageFor(code, TEAM_ERROR_COPY, TEAM_FALLBACK.invite),
+        message: errorMessageFor(code, words.refusals, words.fallbacks.invite),
       });
       setIsInviting(false);
       return;
     }
 
     setIdentifier("");
-    addToast({ type: "success", message: "Undangan berhasil dikirim." });
+    addToast({ type: "success", message: words.invitationSent });
     setIsInviting(false);
     void loadInvitations();
   };
@@ -305,23 +269,29 @@ export const InstitutionTeamShell = ({
 
     if (!response.ok) {
       const code = await readErrorCode(response);
-      return { ok: false, message: errorMessageFor(code, TEAM_ERROR_COPY, TEAM_FALLBACK.cancel) };
+      return { ok: false, message: errorMessageFor(code, words.refusals, words.fallbacks.cancel) };
     }
 
-    addToast({ type: "success", message: "Undangan dibatalkan." });
+    addToast({ type: "success", message: words.invitationCanceled });
     void loadInvitations();
     return { ok: true };
   };
 
   const confirmCancelInvitation = (invitation: Invitation) => {
     openModal({
-      title: <>Batalkan undangan untuk {withBreakAfterAt(invitation.invitedEmail)}?</>,
-      body: "Undangan ini tidak berlaku lagi. Anda bisa mengirim undangan baru kapan saja.",
+      title: (
+        <>
+          {words.cancelDialog.titleBeforeEmail}
+          {withBreakAfterAt(invitation.invitedEmail)}
+          {words.cancelDialog.titleAfterEmail}
+        </>
+      ),
+      body: words.cancelDialog.body,
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.cancelDialog.keepButton },
         {
-          label: "Batalkan undangan",
+          label: words.cancelDialog.cancelInvitationButton,
           variant: "primary",
           tone: "danger",
           onClick: () => cancelInvitation(invitation.id),
@@ -344,29 +314,29 @@ export const InstitutionTeamShell = ({
         name: (
           <>
             {member.name ?? "—"}
-            {isSelf ? <span className="record-meta"> (Anda)</span> : null}
+            {isSelf ? <span className="record-meta">{words.selfMarker}</span> : null}
           </>
         ),
         email: member.email,
-        role: getInstitutionRoleLabel(member.role, "id"),
+        role: getInstitutionRoleLabel(member.role, language),
         joinedAt: <LocalDate value={member.joinedAt} format="shortDate" />,
         actions: hasNoActions ? null : (
           <div className="table-actions">
             <MenuButton
               icon="edit"
-              label={`Ubah peran ${displayName}`}
-              tooltip="Ubah peran"
+              label={words.changeRoleName(displayName)}
+              tooltip={words.changeRoleTooltip}
               loading={isChangingRole}
               disabled={isActing}
               items={otherRoles.map((role) => ({
                 key: role,
-                label: `Jadikan ${getInstitutionRoleLabel(role, "id").toLowerCase()}`,
+                label: words.makeRole(getInstitutionRoleLabel(role, language).toLowerCase()),
                 onSelect: () => void onRoleChange(member.membershipId, role),
               }))}
             />
             <IconButton
               icon="trash"
-              label={`Hapus anggota ${displayName}`}
+              label={words.removeMemberName(displayName)}
               variant="outline"
               tone="danger"
               disabled={isActing}
@@ -382,12 +352,12 @@ export const InstitutionTeamShell = ({
     key: invitation.id,
     cells: {
       email: invitation.invitedEmail,
-      role: getInstitutionRoleLabel(invitation.invitedRole, "id"),
+      role: getInstitutionRoleLabel(invitation.invitedRole, language),
       expiresAt: <LocalDate value={invitation.expiresAt} format="shortDate" />,
       actions: (
         <IconButton
           icon="trash"
-          label={`Batalkan undangan untuk ${invitation.invitedEmail}`}
+          label={words.cancelInvitationName(invitation.invitedEmail)}
           variant="outline"
           tone="danger"
           disabled={pendingAction !== null}
@@ -406,18 +376,19 @@ export const InstitutionTeamShell = ({
     <main className="page-shell app-page institution-team-page">
       <TileHeader
         tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
-        title="Anggota institusi"
-        backHref={`/institution/${institutionSlug}`}
+        title={words.title}
+        backHref={addressInLanguage(language, `/institution/${institutionSlug}`)}
+        language={language}
       />
 
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Daftar akses institusi</h2>
+            <h2>{words.accessListName}</h2>
           </div>
         </div>
         {isLoadingMembers ? (
-          <div className="stack-sm" aria-label="Memuat anggota">
+          <div className="stack-sm" aria-label={words.membersLoadingName}>
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
@@ -425,16 +396,18 @@ export const InstitutionTeamShell = ({
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada anggota aktif"
-            description="Undang pengelola pada formulir di bawah untuk menambah anggota."
+            title={words.noMembersTitle}
+            description={words.noMembersDescription}
           />
         ) : (
           <Table
-            label="Daftar akses institusi"
-            columns={MEMBER_COLUMNS}
+            label={words.accessListName}
+            columns={memberColumnsOf(words.columns)}
             rows={memberPaging.pageRows}
             stacked
-            footer={<TablePagingFooter label="Halaman anggota" {...memberPaging.pagingProps} />}
+            footer={
+              <TablePagingFooter label={words.memberPagingName} {...memberPaging.pagingProps} />
+            }
           />
         )}
       </section>
@@ -442,34 +415,34 @@ export const InstitutionTeamShell = ({
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Tambah pengelola</h2>
+            <h2>{words.inviteHeading}</h2>
           </div>
         </div>
         <form className="institution-invite-form" onSubmit={onInvite}>
           <div className="form-field">
             <FormLabel htmlFor="institution-invite-identifier" required>
-              Username atau Email
+              {words.identifierLabel}
             </FormLabel>
             <FormInput
               id="institution-invite-identifier"
               type="text"
-              placeholder="Username atau Email"
+              placeholder={words.identifierLabel}
               value={identifier}
               onChange={(event) => setIdentifier(event.target.value)}
               required
             />
           </div>
           <SelectField
-            label="Peran"
+            label={words.roleLabel}
             value={inviteRole}
             onChange={(value) => setInviteRole(value as MemberRole)}
             options={offeredRoles.map((role) => ({
               value: role,
-              label: getInstitutionRoleLabel(role, "id"),
+              label: getInstitutionRoleLabel(role, language),
             }))}
           />
           <Button type="submit" loading={isInviting}>
-            Undang
+            {words.inviteButton}
           </Button>
         </form>
       </section>
@@ -477,11 +450,11 @@ export const InstitutionTeamShell = ({
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Undangan terkirim</h2>
+            <h2>{words.invitationsHeading}</h2>
           </div>
         </div>
         {isLoadingInvitations ? (
-          <div className="stack-sm" aria-label="Memuat undangan">
+          <div className="stack-sm" aria-label={words.invitationsLoadingName}>
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
@@ -489,17 +462,20 @@ export const InstitutionTeamShell = ({
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Tidak ada undangan tertunda"
-            description="Undangan yang dikirim akan muncul di sini sampai dijawab atau dibatalkan."
+            title={words.noInvitationsTitle}
+            description={words.noInvitationsDescription}
           />
         ) : (
           <Table
-            label="Undangan terkirim"
-            columns={INVITATION_COLUMNS}
+            label={words.invitationsHeading}
+            columns={invitationColumnsOf(words.columns)}
             rows={invitationPaging.pageRows}
             stacked
             footer={
-              <TablePagingFooter label="Halaman undangan" {...invitationPaging.pagingProps} />
+              <TablePagingFooter
+                label={words.invitationPagingName}
+                {...invitationPaging.pagingProps}
+              />
             }
           />
         )}

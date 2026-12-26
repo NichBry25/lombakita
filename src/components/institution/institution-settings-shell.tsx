@@ -18,6 +18,8 @@ import {
   TileHeader,
   usePageTransition,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import {
   InstitutionBannerUpload,
@@ -27,9 +29,10 @@ import {
   PaymentInstructionsSection,
   type PaymentInstructionsHandle,
 } from "@/components/institution/payment-instructions-section";
-import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
 import { formatDisplayToken } from "@/lib/text/capitalize";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { INSTITUTION_SETTINGS_WORDS } from "@/lib/language/words/institution-settings-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import type { InstitutionType } from "@/server/db/schema";
@@ -85,54 +88,7 @@ const emptySocials = (): Record<SocialPlatform, string> => ({
   website: "",
 });
 
-type RefusalAction = "load" | "identity" | "profile";
-
-const INVALID_PAYLOAD_MESSAGE =
-  "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.";
-const TICK_REMOVAL_UNCONFIRMED_MESSAGE =
-  "Perubahan ini mencabut centang. Setujui peringatannya dulu.";
-
-const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
-  load: {
-    institution_invalid_value: "Institusi tidak ditemukan. Periksa tautan lalu coba lagi.",
-    forbidden: "Hanya pemilik institusi yang dapat membuka pengaturan ini.",
-  },
-  identity: {
-    forbidden: "Hanya pemilik institusi yang dapat mengubah pengaturan ini.",
-    institution_invalid_payload: INVALID_PAYLOAD_MESSAGE,
-    institution_protected_fields: INVALID_PAYLOAD_MESSAGE,
-    institution_invalid_fields: INVALID_PAYLOAD_MESSAGE,
-    institution_invalid_value: "Periksa nama institusi dan slug lalu coba lagi.",
-    institution_display_name_reserved: "Nama institusi ini tidak dapat digunakan. Pilih nama lain.",
-    institution_slug_reserved: "Slug ini tidak dapat digunakan. Pilih slug lain.",
-    institution_slug_conflicts_with_username:
-      "Slug ini sudah dipakai sebagai username. Pilih slug lain.",
-    institution_tick_removal_unconfirmed: TICK_REMOVAL_UNCONFIRMED_MESSAGE,
-  },
-  profile: {
-    forbidden: "Hanya pemilik institusi yang dapat mengubah profil penyelenggara.",
-    institution_profile_invalid_payload: INVALID_PAYLOAD_MESSAGE,
-    institution_profile_invalid_fields: INVALID_PAYLOAD_MESSAGE,
-    institution_profile_invalid_value:
-      "Periksa kontak, situs web, dan tautan media sosial lalu coba lagi.",
-    institution_tick_removal_unconfirmed: TICK_REMOVAL_UNCONFIRMED_MESSAGE,
-  },
-};
-
 const TICK_REMOVAL_UNCONFIRMED_CODE = "institution_tick_removal_unconfirmed";
-
-const TICK_REMOVAL_WARNING_TITLE = "Centang akan dicabut";
-const TICK_REMOVAL_WARNING_CONSEQUENCE =
-  "Selama itu, lomba berbayar baru tidak dapat diterbitkan dan peserta lomba berbayar yang sedang berjalan tidak dapat membayar.";
-const WEBSITE_TICK_REMOVAL_BODY = `Mengganti situs web institusi yang terverifikasi mencabut centangnya sampai lolos pemeriksaan lagi. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
-const NAME_TICK_REMOVAL_BODY = `Nama baru berbeda dari nama yang sudah diperiksa, jadi institusi ini kehilangan centangnya. ${TICK_REMOVAL_WARNING_CONSEQUENCE}`;
-const INSTAGRAM_BIO_NOTE = "Perbarui juga tautan di bio media sosial Anda ke alamat baru.";
-
-const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  load: "Pengaturan institusi gagal dimuat. Muat ulang halaman lalu coba lagi.",
-  identity: "Pengaturan institusi gagal disimpan. Coba lagi.",
-  profile: "Gagal menyimpan profil. Coba lagi.",
-};
 
 export const InstitutionSettingsShell = ({
   institutionSlug,
@@ -151,6 +107,14 @@ export const InstitutionSettingsShell = ({
   const { begin: beginPageTransition } = usePageTransition();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(INSTITUTION_SETTINGS_WORDS);
+  // The two reads run once for each institution and take their sentences from this ref, so that a
+  // change of the page's language does not read again over what the owner has typed.
+  const wordsRef = useRef(words);
+  useEffect(() => {
+    wordsRef.current = words;
+  }, [words]);
   const [activeSlug, setActiveSlug] = useState(institutionSlug);
 
   // Identity — the page's primary form, saved from the sticky action bar.
@@ -208,9 +172,10 @@ export const InstitutionSettingsShell = ({
 
     if (!response.ok) {
       const code = await readErrorCode(response);
+      const { refusals, fallbacks } = wordsRef.current;
       addToast({
         type: "error",
-        message: errorMessageFor(code, REFUSAL_COPY.load, REFUSAL_FALLBACK.load),
+        message: errorMessageFor(code, refusals.load, fallbacks.load),
       });
       setIsLoading(false);
       return;
@@ -228,7 +193,7 @@ export const InstitutionSettingsShell = ({
         { cache: "no-store", credentials: "include" },
       );
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal memuat profil penyelenggara." });
+        addToast({ type: "error", message: wordsRef.current.profileNotLoaded });
         return;
       }
       const { profile } = (await response.json()) as ProfileResponse;
@@ -252,7 +217,7 @@ export const InstitutionSettingsShell = ({
       setBannerUrl(profile.bannerUrl);
       setHasProfile(true);
     } catch {
-      addToast({ type: "error", message: "Gagal memuat profil penyelenggara." });
+      addToast({ type: "error", message: wordsRef.current.profileNotLoaded });
     } finally {
       setIsProfileLoading(false);
     }
@@ -275,11 +240,11 @@ export const InstitutionSettingsShell = ({
     confirmChange: () => Promise<ModalOutcome>;
   }) => {
     openModal({
-      title: TICK_REMOVAL_WARNING_TITLE,
+      title: words.tickRemoval.title,
       body: warning.body,
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.tickRemoval.keepButton },
         { label: warning.confirmLabel, variant: "primary", onClick: warning.confirmChange },
       ],
     });
@@ -307,14 +272,14 @@ export const InstitutionSettingsShell = ({
     const nextSlug = data.institution.slug;
 
     applyInstitution(data);
-    addToast({ type: "success", message: "Pengaturan institusi berhasil disimpan." });
+    addToast({ type: "success", message: words.saved });
     setIsSaving(false);
 
     // A renamed institution moves to a new URL. Only that branch is a page change, so the
     // blocking screen is raised here rather than at submit time.
     if (nextSlug !== activeSlug) {
       setActiveSlug(nextSlug);
-      beginPageTransition("Memindahkan ke alamat baru…");
+      beginPageTransition(words.movingToNewAddress);
       router.replace(`/institution/${nextSlug}/settings`);
     }
   };
@@ -324,14 +289,14 @@ export const InstitutionSettingsShell = ({
     try {
       response = await sendIdentityPatch({ acknowledgeTickRemoval: true });
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: words.requestNotSent };
     }
 
     if (!response.ok) {
       const code = await readErrorCode(response);
       return {
         ok: false,
-        message: errorMessageFor(code, REFUSAL_COPY.identity, REFUSAL_FALLBACK.identity),
+        message: errorMessageFor(code, words.refusals.identity, words.fallbacks.identity),
       };
     }
 
@@ -341,12 +306,12 @@ export const InstitutionSettingsShell = ({
 
   const saveIdentity = async (): Promise<"saved" | "stopped"> => {
     if (displayName.trim().length < 2) {
-      addToast({ type: "error", message: "Nama institusi minimal terdiri dari 2 karakter." });
+      addToast({ type: "error", message: words.nameTooShort });
       return "stopped";
     }
 
     if (slug.trim().length < 3) {
-      addToast({ type: "error", message: "Slug minimal terdiri dari 3 karakter." });
+      addToast({ type: "error", message: words.slugTooShort });
       return "stopped";
     }
 
@@ -359,15 +324,15 @@ export const InstitutionSettingsShell = ({
       setIsSaving(false);
       if (code === TICK_REMOVAL_UNCONFIRMED_CODE) {
         openTickRemovalWarning({
-          body: NAME_TICK_REMOVAL_BODY,
-          confirmLabel: "Ganti nama dan cabut centang",
+          body: words.tickRemoval.renameBody,
+          confirmLabel: words.tickRemoval.renameButton,
           confirmChange: confirmIdentityChange,
         });
         return "stopped";
       }
       addToast({
         type: "error",
-        message: errorMessageFor(code, REFUSAL_COPY.identity, REFUSAL_FALLBACK.identity),
+        message: errorMessageFor(code, words.refusals.identity, words.fallbacks.identity),
       });
       return "stopped";
     }
@@ -408,19 +373,19 @@ export const InstitutionSettingsShell = ({
     try {
       response = await sendProfilePatch({ acknowledgeTickRemoval: true });
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: words.requestNotSent };
     }
 
     if (!response.ok) {
       const code = await readErrorCode(response);
       return {
         ok: false,
-        message: errorMessageFor(code, REFUSAL_COPY.profile, REFUSAL_FALLBACK.profile),
+        message: errorMessageFor(code, words.refusals.profile, words.fallbacks.profile),
       };
     }
 
     setSavedProfile(profileFields);
-    addToast({ type: "success", message: "Profil penyelenggara berhasil disimpan." });
+    addToast({ type: "success", message: words.profileSaved });
     return { ok: true };
   };
 
@@ -435,24 +400,24 @@ export const InstitutionSettingsShell = ({
         const code = await readErrorCode(response);
         if (code === TICK_REMOVAL_UNCONFIRMED_CODE) {
           openTickRemovalWarning({
-            body: WEBSITE_TICK_REMOVAL_BODY,
-            confirmLabel: "Simpan dan cabut centang",
+            body: words.tickRemoval.websiteBody,
+            confirmLabel: words.tickRemoval.websiteButton,
             confirmChange: confirmProfileChange,
           });
           return "stopped";
         }
         addToast({
           type: "error",
-          message: errorMessageFor(code, REFUSAL_COPY.profile, REFUSAL_FALLBACK.profile),
+          message: errorMessageFor(code, words.refusals.profile, words.fallbacks.profile),
         });
         return "stopped";
       }
 
       setSavedProfile(profileFields);
-      addToast({ type: "success", message: "Profil penyelenggara berhasil disimpan." });
+      addToast({ type: "success", message: words.profileSaved });
       return "saved";
     } catch {
-      addToast({ type: "error", message: "Gagal menyimpan profil karena gangguan koneksi." });
+      addToast({ type: "error", message: words.profileNotSavedOffline });
       return "stopped";
     } finally {
       setIsSavingProfile(false);
@@ -483,11 +448,11 @@ export const InstitutionSettingsShell = ({
     <main className="page-shell app-page institution-form-page">
       <TileHeader
         tile={<HeaderPictureTile pictureUrl={headerLogoUrl} motifSeedText={institutionName} />}
-        title="Pengaturan institusi"
+        title={words.title}
         mark={
           institutionType ? (
             <span className="status-badge">
-              {INSTITUTION_TYPE_LABELS[institutionType as InstitutionType] ??
+              {words.institutionTypes[institutionType as InstitutionType] ??
                 formatDisplayToken(institutionType)}
             </span>
           ) : null
@@ -497,11 +462,11 @@ export const InstitutionSettingsShell = ({
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Identitas institusi</h2>
+            <h2>{words.identityHeading}</h2>
           </div>
         </div>
         {isLoading ? (
-          <div className="stack-md" aria-label="Memuat data institusi">
+          <div className="stack-md" aria-label={words.identityLoadingName}>
             <Skeleton variant="title" />
             <Skeleton variant="media" />
             <Skeleton variant="media" />
@@ -516,7 +481,7 @@ export const InstitutionSettingsShell = ({
           >
             <div className="form-field">
               <FormLabel htmlFor="institution-settings-display-name" required>
-                Nama institusi
+                {words.nameLabel}
               </FormLabel>
               <FormInput
                 id="institution-settings-display-name"
@@ -528,7 +493,7 @@ export const InstitutionSettingsShell = ({
 
             <div className="form-field">
               <FormLabel htmlFor="institution-settings-slug" required>
-                Slug
+                {words.slugLabel}
               </FormLabel>
               <FormInput
                 id="institution-settings-slug"
@@ -537,7 +502,7 @@ export const InstitutionSettingsShell = ({
                 required
               />
               {tickPath === "instagram" && slug !== savedIdentity.slug ? (
-                <FormHelp>{INSTAGRAM_BIO_NOTE}</FormHelp>
+                <FormHelp>{words.socialBioNote}</FormHelp>
               ) : null}
             </div>
           </form>
@@ -546,7 +511,7 @@ export const InstitutionSettingsShell = ({
 
       {isProfileLoading ? (
         <section className="content-section">
-          <div className="stack-md" aria-label="Memuat profil penyelenggara">
+          <div className="stack-md" aria-label={words.profileLoadingName}>
             <Skeleton variant="title" />
             <Skeleton variant="media" />
             <Skeleton variant="media" />
@@ -556,12 +521,10 @@ export const InstitutionSettingsShell = ({
         <section className="content-section">
           <div className="section-heading">
             <div>
-              <h2>Profil penyelenggara</h2>
+              <h2>{words.profileHeading}</h2>
             </div>
           </div>
-          <p className="muted-copy">
-            Informasi ini tampil di halaman lomba yang Anda selenggarakan.
-          </p>
+          <p className="muted-copy">{words.profileShownWhere}</p>
 
           <form
             className="stack-md"
@@ -571,7 +534,7 @@ export const InstitutionSettingsShell = ({
             }}
           >
             <div className="form-field">
-              <FormLabelText optional>Logo</FormLabelText>
+              <FormLabelText optional>{words.logoLabel}</FormLabelText>
               <InstitutionLogoUpload
                 expectedUserId={expectedUserId}
                 institutionSlug={activeSlug}
@@ -580,7 +543,7 @@ export const InstitutionSettingsShell = ({
             </div>
 
             <div className="form-field">
-              <FormLabelText optional>Sampul</FormLabelText>
+              <FormLabelText optional>{words.coverLabel}</FormLabelText>
               <InstitutionBannerUpload
                 expectedUserId={expectedUserId}
                 institutionSlug={activeSlug}
@@ -590,7 +553,7 @@ export const InstitutionSettingsShell = ({
 
             <div className="form-field">
               <FormLabel htmlFor="institution-profile-about" optional>
-                Tentang
+                {words.aboutLabel}
               </FormLabel>
               <FormTextarea
                 id="institution-profile-about"
@@ -599,14 +562,12 @@ export const InstitutionSettingsShell = ({
                 maxLength={2000}
                 onChange={(event) => setAbout(event.target.value)}
               />
-              <p className="form-help">
-                Deskripsi singkat organisasi Anda (maksimal 2000 karakter).
-              </p>
+              <p className="form-help">{words.aboutHelp}</p>
             </div>
 
             <div className="form-field">
               <FormLabel htmlFor="institution-profile-contact-name" optional>
-                Nama Narahubung
+                {words.contactNameLabel}
               </FormLabel>
               <FormInput
                 id="institution-profile-contact-name"
@@ -618,7 +579,7 @@ export const InstitutionSettingsShell = ({
 
             <div className="form-field">
               <FormLabel htmlFor="institution-profile-contact-email" optional>
-                Email Narahubung
+                {words.contactEmailLabel}
               </FormLabel>
               <FormInput
                 id="institution-profile-contact-email"
@@ -631,7 +592,7 @@ export const InstitutionSettingsShell = ({
 
             <div className="form-field">
               <FormLabel htmlFor="institution-profile-contact-phone" optional>
-                Telepon Narahubung
+                {words.contactPhoneLabel}
               </FormLabel>
               <FormInput
                 id="institution-profile-contact-phone"
@@ -659,7 +620,7 @@ export const InstitutionSettingsShell = ({
                   />
                 </div>
               ))}
-              <p className="form-help">Kosongkan tautan yang tidak ingin ditampilkan.</p>
+              <p className="form-help">{words.emptyLinkHelp}</p>
             </fieldset>
           </form>
         </section>
@@ -681,19 +642,19 @@ export const InstitutionSettingsShell = ({
           variant="plain"
           size="back"
           icon="arrow-left"
-          label="Kembali"
-          onClick={() => router.push(`/institution/${activeSlug}`)}
+          label={words.backName}
+          onClick={() => router.push(addressInLanguage(language, `/institution/${activeSlug}`))}
         />
         {!isLoading ? (
           <div className="form-action-bar-end">
-            {hasUnsavedChanges ? <BarNote>Belum disimpan</BarNote> : null}
+            {hasUnsavedChanges ? <BarNote>{words.unsavedNote}</BarNote> : null}
             <Button
               type="button"
               onClick={() => void saveAll()}
               loading={isSavingAll || isSaving}
               leadingIcon={<Icon name="save" />}
             >
-              Simpan
+              {words.saveButton}
             </Button>
           </div>
         ) : null}

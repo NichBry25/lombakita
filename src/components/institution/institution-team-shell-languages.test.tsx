@@ -1,0 +1,468 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { InstitutionTeamShell } from "./institution-team-shell";
+
+const MEMBERS_URL = "/api/v1/institutions/academy/members";
+const INVITATIONS_URL = "/api/v1/institutions/academy/invitations";
+
+const MEMBERS = [
+  {
+    membershipId: "mem_owner",
+    userId: "user_owner",
+    name: "Rina Owner",
+    email: "rina@contoh.id",
+    role: "institution_owner",
+    joinedAt: "2026-01-01T00:00:00.000Z",
+  },
+  {
+    membershipId: "mem_staff",
+    userId: "user_staff",
+    name: "Dina Kusuma",
+    email: "dina@contoh.id",
+    role: "institution_staff",
+    joinedAt: "2026-02-01T00:00:00.000Z",
+  },
+];
+
+const INVITATIONS = [
+  {
+    id: "inv_1",
+    invitedEmail: "calon@contoh.id",
+    invitedRole: "institution_staff",
+    status: "pending",
+    expiresAt: "2026-12-01T00:00:00.000Z",
+    createdAt: "2026-11-01T00:00:00.000Z",
+  },
+];
+
+const jsonResponse = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+let writeAnswer: () => Response;
+let members: typeof MEMBERS;
+let invitations: typeof INVITATIONS;
+
+const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (init?.method) return writeAnswer();
+  if (String(input) === MEMBERS_URL) return jsonResponse(200, { members });
+  return jsonResponse(200, { invitations });
+};
+
+beforeEach(() => {
+  writeAnswer = () => jsonResponse(200, {});
+  members = MEMBERS;
+  invitations = INVITATIONS;
+  vi.stubGlobal("fetch", vi.fn(answer));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const NAMES = {
+  id: {
+    loadingMembers: "Memuat anggota",
+    loadingInvitations: "Memuat undangan",
+    changeRole: "Ubah peran Dina Kusuma",
+    makeMember: "Jadikan anggota",
+    removeMember: "Hapus anggota Dina Kusuma",
+    confirmRemoval: "Hapus anggota",
+    cancelInvitation: "Batalkan undangan untuk calon@contoh.id",
+    confirmCancel: "Batalkan undangan",
+    identifier: "Username atau Email",
+    invite: "Undang",
+  },
+  en: {
+    loadingMembers: "Loading members",
+    loadingInvitations: "Loading invitations",
+    changeRole: "Change role of Dina Kusuma",
+    makeMember: "Make member",
+    removeMember: "Remove member Dina Kusuma",
+    confirmRemoval: "Remove member",
+    cancelInvitation: "Cancel the invitation for calon@contoh.id",
+    confirmCancel: "Cancel invitation",
+    identifier: "Username or email",
+    invite: "Invite",
+  },
+};
+
+const renderTeam = async (language: AppLanguage = "en") => {
+  const { container } = render(
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <InstitutionTeamShell
+          institutionSlug="academy"
+          actorUserId="user_owner"
+          institutionName="Akademi Lama"
+          logoUrl={null}
+          actorIsOwner
+        />
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+  const names = NAMES[language];
+  await waitFor(() => expect(screen.queryByLabelText(names.loadingMembers)).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText(names.loadingInvitations)).toBeNull());
+  return container;
+};
+
+const openRoleMenu = (language: AppLanguage) =>
+  fireEvent.click(screen.getByRole("button", { name: NAMES[language].changeRole }));
+
+const changeRole = async (language: AppLanguage) => {
+  openRoleMenu(language);
+  fireEvent.click(await screen.findByRole("menuitem", { name: NAMES[language].makeMember }));
+};
+
+const askToRemove = async (language: AppLanguage) => {
+  fireEvent.click(screen.getByRole("button", { name: NAMES[language].removeMember }));
+  return screen.findByRole("alertdialog");
+};
+
+const removeMember = async (language: AppLanguage) => {
+  const dialog = await askToRemove(language);
+  fireEvent.click(within(dialog).getByRole("button", { name: NAMES[language].confirmRemoval }));
+};
+
+const askToCancel = async (language: AppLanguage) => {
+  fireEvent.click(screen.getByRole("button", { name: NAMES[language].cancelInvitation }));
+  return screen.findByRole("alertdialog");
+};
+
+const cancelInvitation = async (language: AppLanguage) => {
+  const dialog = await askToCancel(language);
+  fireEvent.click(within(dialog).getByRole("button", { name: NAMES[language].confirmCancel }));
+};
+
+const sendInvitation = async (language: AppLanguage) => {
+  fireEvent.change(screen.getByPlaceholderText(NAMES[language].identifier), {
+    target: { value: "rudi@contoh.example" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: NAMES[language].invite }));
+};
+
+const textsOf = (elements: Iterable<Element>): string[] =>
+  Array.from(elements, (element) => (element.textContent ?? "").trim());
+
+describe("the members in English", () => {
+  it("reads the header, the headings and the form", async () => {
+    await renderTeam();
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Institution members");
+    expect(screen.getByRole("link", { name: "Back" }).getAttribute("href")).toBe(
+      "/en/institution/academy",
+    );
+    expect(textsOf(screen.getAllByRole("heading", { level: 2 }))).toEqual([
+      "Institution access list",
+      "Add a manager",
+      "Sent invitations",
+    ]);
+    expect(screen.getByLabelText(/^Username or email/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
+  });
+
+  it("reads both tables", async () => {
+    const container = await renderTeam();
+
+    const [memberTable, invitationTable] = Array.from(container.querySelectorAll("table"));
+    expect(textsOf(memberTable!.querySelectorAll("thead th"))).toEqual([
+      "Name",
+      "Email",
+      "Role",
+      "Joined",
+      "Actions",
+    ]);
+    expect(textsOf(invitationTable!.querySelectorAll("thead th"))).toEqual([
+      "Email",
+      "Role",
+      "Expires",
+      "Actions",
+    ]);
+    const ownerRow = memberTable!.querySelector("tbody tr")!;
+    expect(ownerRow.textContent).toContain("Rina Owner (You)");
+    expect(ownerRow.textContent).toContain("Owner");
+    expect(invitationTable!.querySelector("tbody tr")!.textContent).toContain("Staff");
+  });
+
+  it("names the paging of both tables", async () => {
+    members = Array.from({ length: 11 }, (_, index) => ({
+      ...MEMBERS[1]!,
+      membershipId: `mem_${index}`,
+      userId: `user_${index}`,
+    }));
+    invitations = Array.from({ length: 11 }, (_, index) => ({
+      ...INVITATIONS[0]!,
+      id: `inv_${index}`,
+    }));
+
+    await renderTeam();
+
+    expect(screen.getByRole("navigation", { name: "Member pages" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Invitation pages" })).toBeTruthy();
+  });
+
+  it("offers the roles by their English names", async () => {
+    await renderTeam();
+
+    openRoleMenu("en");
+    expect(textsOf(await screen.findAllByRole("menuitem"))).toEqual(["Make owner", "Make member"]);
+    fireEvent.keyDown(screen.getAllByRole("menuitem")[0]!, { key: "Escape" });
+
+    fireEvent.click(screen.getByRole("combobox", { name: /^Role/ }));
+    expect(textsOf(screen.getAllByRole("option"))).toEqual(["Owner", "Staff", "Member"]);
+  });
+
+  it("says that nobody is there and nothing is pending", async () => {
+    members = [];
+    invitations = [];
+
+    await renderTeam();
+
+    expect(screen.getByText("No active members yet")).toBeTruthy();
+    expect(screen.getByText("Invite a manager in the form below to add a member.")).toBeTruthy();
+    expect(screen.getByText("No pending invitations")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Invitations that are sent appear here until they are answered or canceled.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says that a role is updated", async () => {
+    await renderTeam();
+
+    await changeRole("en");
+
+    expect(await screen.findByText("Role updated.")).toBeTruthy();
+  });
+
+  it("asks before it removes a member and then says that the member is removed", async () => {
+    await renderTeam();
+
+    const dialog = await askToRemove("en");
+    expect(within(dialog).getByRole("heading").textContent).toBe("Remove this member?");
+    expect(dialog.textContent).toContain(
+      "Dina Kusuma will be removed from the institution. This cannot be undone.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove member" }));
+
+    expect(await screen.findByText("Member removed.")).toBeTruthy();
+  });
+
+  it("says that an invitation is sent", async () => {
+    writeAnswer = () => jsonResponse(201, {});
+    await renderTeam();
+
+    await sendInvitation("en");
+
+    expect(await screen.findByText("Invitation sent.")).toBeTruthy();
+  });
+
+  it("asks before it cancels an invitation and then says that it is canceled", async () => {
+    await renderTeam();
+
+    const dialog = await askToCancel("en");
+    expect(within(dialog).getByRole("heading").textContent).toBe(
+      "Cancel the invitation for calon@contoh.id?",
+    );
+    expect(dialog.textContent).toContain(
+      "This invitation will no longer be valid. You can send a new invitation at any time.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel invitation" }));
+
+    expect(await screen.findByText("Invitation canceled.")).toBeTruthy();
+  });
+});
+
+const CONTROLS = {
+  role: changeRole,
+  remove: removeMember,
+  invite: sendInvitation,
+  cancel: cancelInvitation,
+};
+
+describe("every refusal in both languages", () => {
+  const REFUSALS = [
+    [
+      "role",
+      "forbidden",
+      "Hanya pemilik atau staf institusi yang dapat mengelola anggota.",
+      "Only an owner or a staff member of the institution can manage members.",
+    ],
+    [
+      "role",
+      "member_invalid_payload",
+      "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
+      "The request cannot be processed. Reload the page, then try again.",
+    ],
+    [
+      "invite",
+      "invitation_invalid_payload",
+      "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
+      "The request cannot be processed. Reload the page, then try again.",
+    ],
+    [
+      "role",
+      "member_invalid_role",
+      "Peran yang dipilih tidak valid. Muat ulang halaman lalu coba lagi.",
+      "The chosen role is not valid. Reload the page, then try again.",
+    ],
+    [
+      "remove",
+      "member_not_found",
+      "Anggota tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+      "The member was not found. Reload the page, then try again.",
+    ],
+    [
+      "role",
+      "member_self_action",
+      "Anda tidak dapat mengubah peran atau menghapus akun Anda sendiri.",
+      "You cannot change your own role or remove your own account.",
+    ],
+    [
+      "role",
+      "role_escalation_forbidden",
+      "Akun ini harus menyelesaikan verifikasi penyelenggara sebelum dapat menjadi pemilik atau staf.",
+      "This account must complete organizer verification before it can become an owner or a staff member.",
+    ],
+    [
+      "role",
+      "last_owner_demotion_forbidden",
+      "Institusi harus memiliki paling sedikit satu pemilik.",
+      "The institution must have at least one owner.",
+    ],
+    [
+      "role",
+      "member_holds_competition_place",
+      "Anggota ini masih terdaftar di lomba lembaga ini yang belum selesai, jadi belum dapat dijadikan pemilik atau staf.",
+      "This member is still registered for a competition of this institution that has not finished, so this member cannot be made an owner or a staff member yet.",
+    ],
+    [
+      "role",
+      "member_role_retry",
+      "Sedang ada perubahan lain pada lomba lembaga ini. Coba lagi.",
+      "Something else is being changed in the competitions of this institution. Try again.",
+    ],
+    [
+      "remove",
+      "member_last_admin",
+      "Pemilik terakhir tidak dapat dihapus. Institusi harus memiliki paling sedikit satu pemilik.",
+      "The last owner cannot be removed. The institution must have at least one owner.",
+    ],
+    [
+      "invite",
+      "invitation_invalid_identifier",
+      "Masukkan username atau alamat email yang valid.",
+      "Enter a valid username or email address.",
+    ],
+    [
+      "invite",
+      "invitation_invalid_role",
+      "Peran undangan tidak valid. Muat ulang halaman lalu coba lagi.",
+      "The invitation role is not valid. Reload the page, then try again.",
+    ],
+    [
+      "invite",
+      "invitation_recipient_not_found",
+      "Tidak ada akun dengan username ini.",
+      "There is no account with this username.",
+    ],
+    [
+      "invite",
+      "invitation_already_member",
+      "Orang ini sudah menjadi anggota institusi.",
+      "This person is already a member of the institution.",
+    ],
+    [
+      "invite",
+      "invitation_already_pending",
+      "Undangan untuk orang ini masih menunggu jawaban.",
+      "The invitation for this person is still waiting for an answer.",
+    ],
+    [
+      "cancel",
+      "invitation_not_found",
+      "Undangan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+      "The invitation was not found. Reload the page, then try again.",
+    ],
+    [
+      "cancel",
+      "invitation_not_actionable",
+      "Undangan ini sudah tidak aktif, jadi tidak dapat dibatalkan.",
+      "This invitation is no longer active, so it cannot be canceled.",
+    ],
+    [
+      "role",
+      "member_owner_action_forbidden",
+      "Hanya pemilik institusi yang dapat menambah, mengubah, atau menghapus pemilik.",
+      "Only an owner of the institution can add, change or remove an owner.",
+    ],
+    [
+      "invite",
+      "invitation_owner_role_forbidden",
+      "Hanya pemilik institusi yang dapat mengundang pemilik.",
+      "Only an owner of the institution can invite an owner.",
+    ],
+    [
+      "invite",
+      "invitation_blocked_trust_removed",
+      "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat mengundang pemilik atau staf. Minta pemilik lain di institusi ini mengirim undangannya (undangan sebagai staf juga dapat dikirim staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
+      "Staff removed the trusted status of your account, so you cannot invite an owner or a staff member. Ask another owner of this institution to send the invitation (another staff member can also send an invitation as staff), or contact Lombakita staff through the Contact page.",
+    ],
+    [
+      "role",
+      "member_role_blocked_trust_removed",
+      "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat menjadikan siapa pun pemilik atau staf. Minta pemilik lain di institusi ini mengubah perannya (peran staf juga dapat diberikan staf lain), atau hubungi staf Lombakita lewat halaman Kontak.",
+      "Staff removed the trusted status of your account, so you cannot make anyone an owner or a staff member. Ask another owner of this institution to change the role (another staff member can also give the staff role), or contact Lombakita staff through the Contact page.",
+    ],
+    [
+      "role",
+      "code_without_a_sentence",
+      "Peran gagal diperbarui. Coba lagi.",
+      "Could not update the role. Try again.",
+    ],
+    [
+      "remove",
+      "code_without_a_sentence",
+      "Anggota gagal dihapus. Coba lagi.",
+      "Could not remove the member. Try again.",
+    ],
+    [
+      "invite",
+      "code_without_a_sentence",
+      "Undangan gagal dikirim. Coba lagi.",
+      "Could not send the invitation. Try again.",
+    ],
+    [
+      "cancel",
+      "code_without_a_sentence",
+      "Undangan gagal dibatalkan. Coba lagi.",
+      "Could not cancel the invitation. Try again.",
+    ],
+  ] as const;
+
+  const CASES = REFUSALS.flatMap(([control, code, indonesian, english]) => [
+    ["id", control, code, indonesian] as const,
+    ["en", control, code, english] as const,
+  ]);
+
+  it.each(CASES)("in %s: %s refused with %s", async (language, control, code, sentence) => {
+    writeAnswer = () => jsonResponse(409, { error: { code, message: "x" } });
+    await renderTeam(language);
+
+    await CONTROLS[control](language);
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
