@@ -148,6 +148,20 @@ describe("CabangResultsPublishButton", () => {
     ).toBeTruthy();
   });
 
+  it("shows the route's sentence to a host who holds an entry", async () => {
+    const sentence = "Anda peserta lomba ini.";
+    stubFetchWith(async () =>
+      responseOf(403, { error: { code: "result_actor_is_entrant", message: sentence } }),
+    );
+
+    renderButton();
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terbitkan" }));
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("is dimmed before the event end with the line beside it", () => {
     renderButton(false, WAIT_SENTENCE);
 

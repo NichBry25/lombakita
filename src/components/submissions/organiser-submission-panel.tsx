@@ -5,6 +5,7 @@ import { Button, Icon, IconButton, SideScrollRow, TextWithLinks } from "@/compon
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatFileSize } from "@/lib/text/format-file-size";
+import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserSubmissionView = {
   fileName: string;
@@ -46,7 +47,8 @@ export function OrganiserSubmissionPanel({
       );
 
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal membuka berkas. Coba lagi." });
+        const message = await failureMessageFrom(response, "Gagal membuka berkas. Coba lagi.");
+        addToast({ type: "error", message });
         return;
       }
 

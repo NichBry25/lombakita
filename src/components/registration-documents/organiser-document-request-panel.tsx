@@ -28,6 +28,7 @@ import {
   resolveDocumentRequestErrorMessage,
 } from "@/lib/registration-documents/document-request-error-copy";
 import { formatFileSize } from "@/lib/text/format-file-size";
+import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserDocumentRequest = {
   id: string;
@@ -221,7 +222,8 @@ export function OrganiserDocumentRequestPanel({
       );
 
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal membuka dokumen. Coba lagi." });
+        const message = await failureMessageFrom(response, "Gagal membuka dokumen. Coba lagi.");
+        addToast({ type: "error", message });
         return;
       }
 
