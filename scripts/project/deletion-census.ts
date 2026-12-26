@@ -2291,7 +2291,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competitions`, which survives; nothing reaches it. Its `title` and `description` " +
-      "are the words of the post the repost was written from and stay on the row",
+      "are the words of the post the repost was written from, and they stay on the row with the " +
+      "links and the city of a repost cabang",
   },
   {
     store: "competition_category_fee_waves",
