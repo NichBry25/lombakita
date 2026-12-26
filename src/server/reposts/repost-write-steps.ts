@@ -47,9 +47,17 @@ import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+/** The search update a write leaves for its route, which starts it after the answer. */
+export type SearchSync = { competitionId: string; action: "upsert" | "remove" };
+
+export const searchSyncOf = (
+  competitionId: string,
+  action: SearchSync["action"] | null,
+): SearchSync | null => (action === null ? null : { competitionId, action });
+
 // Called only after the commit: a failed enqueue is logged and never undoes a write that has
-// already committed. The promise never rejects, so a route may hand it to after(). The save, publish
-// and takedown services of posters and staff leave this call to their routes.
+// already committed. The promise never rejects, so a route may hand it to after(). The services that
+// write a repost leave this call to their routes.
 export const requestSearchSync = (
   competitionId: string,
   action: "upsert" | "remove",
