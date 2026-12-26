@@ -19,7 +19,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 // POST returns a short-lived URL for uploading this institution's QRIS image.
 //
-// The caller sends only a FILE NAME. The object key is derived server-side from the institution
+// The caller sends a FILE NAME and a size. The object key is derived server-side from the institution
 // resolved out of the slug, so there is no request field that can aim the upload at another
 // institution's storage.
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
@@ -42,7 +42,10 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     const body = isRecord(payload) ? payload : {};
     const fileName = typeof body.fileName === "string" ? body.fileName : "";
 
-    const grant = await generateQrisUploadUrl(institutionId, { fileName });
+    const grant = await generateQrisUploadUrl(institutionId, {
+      fileName,
+      sizeBytes: body.sizeBytes,
+    });
     return NextResponse.json(grant);
   } catch (error) {
     if (error instanceof PaymentInstructionsError) {

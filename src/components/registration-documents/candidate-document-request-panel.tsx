@@ -82,6 +82,7 @@ const uploadUrlErrorCopyOf = (
 ): SurfaceCopy => ({
   ...documentFileErrorCopyOf(words, sendingWords),
   ...sendingWords.uploadAddressRefusals,
+  ...words.uploadAddressRefusals,
 });
 
 // On finalize a missing file means the upload never landed; on delete it means the row is gone.

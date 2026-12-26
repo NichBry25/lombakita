@@ -35,7 +35,7 @@ describe("presigned URL signed headers", () => {
 
   it("generatePresignedPutUrl with a mime type signs content-type and host", async () => {
     const { generatePresignedPutUrl } = await loadR2Client();
-    const url = await generatePresignedPutUrl("avatars/user_1/file", "image/png", 900);
+    const url = await generatePresignedPutUrl("avatars/user_1/file", "image/png", 900, null);
     const signedHeaders = readSignedHeaders(url);
     expect(signedHeaders).toContain("content-type");
     expect(signedHeaders).toContain("host");
@@ -43,7 +43,7 @@ describe("presigned URL signed headers", () => {
 
   it("generatePresignedPutUrl with a null mime type signs only host", async () => {
     const { generatePresignedPutUrl } = await loadR2Client();
-    const url = await generatePresignedPutUrl("avatars/user_1/file", null, 900);
+    const url = await generatePresignedPutUrl("avatars/user_1/file", null, 900, null);
     expect(readSignedHeaders(url)).toEqual(["host"]);
   });
 
@@ -64,9 +64,9 @@ describe("presigned URL signed headers", () => {
     expect(readSignedHeaders(url).sort()).toEqual(["content-length", "host"]);
   });
 
-  it("generatePresignedPutUrl with no declared byte length does not sign content-length", async () => {
+  it("generatePresignedPutUrl with a null byte length does not sign content-length", async () => {
     const { generatePresignedPutUrl } = await loadR2Client();
-    const url = await generatePresignedPutUrl("avatars/user_1/file", "image/png", 900);
+    const url = await generatePresignedPutUrl("avatars/user_1/file", "image/png", 900, null);
     expect(readSignedHeaders(url)).not.toContain("content-length");
   });
 

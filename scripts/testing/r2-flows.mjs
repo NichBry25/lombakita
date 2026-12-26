@@ -51,7 +51,12 @@ const main = async () => {
   // ============ 1. Submission upload round trip (candidate A, seed-reg-a-open) ============
   const presign = await apiFetch(
     `/api/v1/competitions/${COMP.inprogress.id}/registrations/${REG.aInprog}/submission/upload-url`,
-    { method: "POST", cookie: cand.cookie, headers: hA, json: { fileName: "karya-uji.pdf" } },
+    {
+      method: "POST",
+      cookie: cand.cookie,
+      headers: hA,
+      json: { fileName: "karya-uji.pdf", sizeBytes: pdfBytes().length },
+    },
   );
   record(
     "R2-01",
@@ -106,7 +111,7 @@ const main = async () => {
       method: "POST",
       cookie: cand.cookie,
       headers: hA,
-      json: { fileName: "karya-uji-revisi.pdf" },
+      json: { fileName: "karya-uji-revisi.pdf", sizeBytes: pdfBytes().length },
     },
   );
   await putToR2(presign2.body.uploadUrl, pdfBytes(), presign2.body.contentType);
@@ -134,7 +139,12 @@ const main = async () => {
   // Negative: .pdf extension carrying PNG bytes must be refused
   const presignBad = await apiFetch(
     `/api/v1/competitions/${COMP.inprogress.id}/registrations/${REG.aInprog}/submission/upload-url`,
-    { method: "POST", cookie: cand.cookie, headers: hA, json: { fileName: "penipuan.pdf" } },
+    {
+      method: "POST",
+      cookie: cand.cookie,
+      headers: hA,
+      json: { fileName: "penipuan.pdf", sizeBytes: pngBytes().length },
+    },
   );
   await putToR2(presignBad.body.uploadUrl, pngBytes(), presignBad.body.contentType);
   const recBad = await apiFetch(
@@ -174,7 +184,12 @@ const main = async () => {
   // Disallowed extension refused at presign
   const presignExe = await apiFetch(
     `/api/v1/competitions/${COMP.inprogress.id}/registrations/${REG.aInprog}/submission/upload-url`,
-    { method: "POST", cookie: cand.cookie, headers: hA, json: { fileName: "virus.exe" } },
+    {
+      method: "POST",
+      cookie: cand.cookie,
+      headers: hA,
+      json: { fileName: "virus.exe", sizeBytes: pdfBytes().length },
+    },
   );
   record(
     "R2-08",

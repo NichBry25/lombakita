@@ -575,7 +575,7 @@ const submitEntryFile = async (
     competitionId,
     entry.registrationId,
     entry.candidate.id,
-    { fileName },
+    { fileName, sizeBytes: 1024 },
     tx,
     entryAt,
   );

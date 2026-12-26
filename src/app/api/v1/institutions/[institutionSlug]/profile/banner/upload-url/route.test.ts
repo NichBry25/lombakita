@@ -42,7 +42,7 @@ const makeRequest = (headers: Record<string, string> = {}, mimeType = "image/png
   new Request("http://localhost/api/v1/institutions/academy/profile/banner/upload-url", {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ mimeType }),
+    body: JSON.stringify({ mimeType, sizeBytes: 1024 }),
   });
 
 beforeEach(() => {
@@ -65,6 +65,7 @@ describe("POST institutions/[institutionSlug]/profile/banner/upload-url", () => 
     expect((await res.json()).uploadUrl).toBe("https://signed.example/put");
     expect(generateInstitutionMediaUploadUrl).toHaveBeenCalledWith("usr_1", "academy", "banner", {
       contentType: "image/png",
+      sizeBytes: 1024,
     });
   });
 

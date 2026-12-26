@@ -124,11 +124,6 @@ describe("every refusal in both languages", () => {
       "Your account is not a candidate account. Sign in with a candidate account to continue.",
     ],
     [
-      "submission_invalid_payload",
-      "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
-      "The file details are incomplete. Choose the file again, then send it.",
-    ],
-    [
       "submission_invalid_file_key",
       "Unggahan tidak cocok dengan pendaftaran ini. Muat ulang halaman lalu unggah ulang.",
       "The upload does not match this registration. Reload the page, then upload again.",
@@ -183,6 +178,21 @@ describe("every refusal in both languages", () => {
   // As [request, code, Indonesian, English].
   const REFUSALS: ReadonlyArray<readonly [RequestName, string, string, string]> = [
     ...REQUESTS.flatMap((request) => SHARED_REFUSALS.map((row) => [request, ...row] as const)),
+    [
+      "upload address",
+      "submission_invalid_payload",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
+    ],
+    ...(["record", "description", "open"] as const).map(
+      (request) =>
+        [
+          request,
+          "submission_invalid_payload",
+          "Data berkas tidak lengkap. Unggah berkas lagi lalu kirim ulang.",
+          "The file details are incomplete. Choose the file again, then send it.",
+        ] as const,
+    ),
     [
       "upload address",
       "rate_limited",

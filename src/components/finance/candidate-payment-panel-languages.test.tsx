@@ -177,11 +177,6 @@ describe("every refusal in both languages", () => {
       "File uploads are not available right now. Try again later.",
     ],
     [
-      "manual_proof_file_size_invalid",
-      "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
-      "The size of the proof of transfer file is not valid. Choose another file, then send it.",
-    ],
-    [
       "manual_proof_file_too_large",
       "Ukuran berkas melebihi 10 MB.",
       "The file is larger than 10 MB.",
@@ -202,6 +197,18 @@ describe("every refusal in both languages", () => {
   const REFUSALS: ReadonlyArray<readonly [RequestName, string, string, string]> = [
     ...SHARED_REFUSALS.map((row) => ["upload address", ...row] as const),
     ...SHARED_REFUSALS.map((row) => ["record", ...row] as const),
+    [
+      "upload address",
+      "manual_proof_file_size_invalid",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
+    ],
+    [
+      "record",
+      "manual_proof_file_size_invalid",
+      "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
+      "The size of the proof of transfer file is not valid. Choose another file, then send it.",
+    ],
     [
       "upload address",
       "rate_limited",

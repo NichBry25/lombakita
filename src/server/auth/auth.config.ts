@@ -299,6 +299,7 @@ export const authOptions: NextAuthOptions = {
           (await isFailedAttemptLimited({
             key: failedAttemptKey,
             limit: LOGIN_FAILED_ATTEMPT_LIMIT.limit,
+            windowSeconds: LOGIN_FAILED_ATTEMPT_LIMIT.windowSeconds,
           }))
         ) {
           throw new Error("RATE_LIMITED");

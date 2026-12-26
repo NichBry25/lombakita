@@ -113,12 +113,17 @@ describe("generatePresignedPutUrl", () => {
     applyEnv({});
     mockGetSignedUrl.mockResolvedValueOnce("https://signed.url/key");
     const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");
-    const url = await generatePresignedPutUrl("submissions/reg_1/file.pdf", "application/pdf", 900);
+    const url = await generatePresignedPutUrl(
+      "submissions/reg_1/file.pdf",
+      "application/pdf",
+      900,
+      null,
+    );
     expect(url).toBe("https://signed.url/key");
     expect(mockGetSignedUrl).toHaveBeenCalledOnce();
   });
 
-  it("puts the declared byte length on the command, and none when no length is given", async () => {
+  it("puts the declared byte length on the command, and none when the length is null", async () => {
     applyEnv({});
     mockGetSignedUrl.mockResolvedValue("https://signed.url/key");
     const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");
@@ -129,7 +134,7 @@ describe("generatePresignedPutUrl", () => {
       300,
       4096,
     );
-    await generatePresignedPutUrl("submissions/reg_1/file.pdf", "application/pdf", 900);
+    await generatePresignedPutUrl("submissions/reg_1/file.pdf", "application/pdf", 900, null);
 
     const [withLength, withoutLength] = mockGetSignedUrl.mock.calls.map(
       ([, command]) => command.input.ContentLength,
@@ -141,9 +146,9 @@ describe("generatePresignedPutUrl", () => {
   it("throws when bucket is not configured", async () => {
     applyEnv({ r2Bucket: undefined as unknown as string });
     const { generatePresignedPutUrl } = await import("@/server/storage/r2.client");
-    await expect(generatePresignedPutUrl("submissions/reg_1/file.pdf", null, 900)).rejects.toThrow(
-      "R2_BUCKET is not configured",
-    );
+    await expect(
+      generatePresignedPutUrl("submissions/reg_1/file.pdf", null, 900, null),
+    ).rejects.toThrow("R2_BUCKET is not configured");
   });
 });
 

@@ -7,6 +7,7 @@ import {
   TICK_TAKEN_CLOSED_REQUEST_NOTE,
 } from "@/server/institution-verification/verification-requirements";
 import type { WordsByLanguage } from "../words";
+import { CANDIDATE_PAYMENT_WORDS } from "./candidate-payment-words";
 import { COMPETITION_ACTION_WORDS } from "./competition-action-words";
 import { COMPETITION_REFUSAL_WORDS } from "./competition-refusal-words";
 import { DOCUMENT_REQUEST_WORDS } from "./document-request-words";
@@ -76,6 +77,7 @@ type InstitutionVerificationWords = {
     pickName: (documentName: string) => string;
     pickButton: string;
     sendButton: string;
+    emptyFile: string;
     otherDocument: string;
     incompleteTitle: string;
     incompleteBody: (documentName: string) => string;
@@ -169,6 +171,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       pickName: (documentName) => `Unggah berkas ${documentName}`,
       pickButton: "Unggah",
       sendButton: "Kirim",
+      emptyFile: CANDIDATE_PAYMENT_WORDS.id.emptyFile,
       otherDocument: "Dokumen lainnya",
       incompleteTitle: "Dokumen belum lengkap",
       incompleteBody: (documentName) => `Unggah dokumen ${documentName} sebelum melanjutkan.`,
@@ -273,6 +276,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       pickName: (documentName) => `Choose file for ${documentName}`,
       pickButton: "Choose file",
       sendButton: "Send",
+      emptyFile: CANDIDATE_PAYMENT_WORDS.en.emptyFile,
       otherDocument: "Other document",
       incompleteTitle: "Documents incomplete",
       incompleteBody: (documentName) => `Choose a file for ${documentName} before you continue.`,

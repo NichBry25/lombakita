@@ -14,6 +14,7 @@ const {
   mockPurgeReadingDocuments,
   mockPurgePosterImages,
   mockPurgeGuidebookFiles,
+  mockPurgeClaimDocuments,
   mockPurgeUnnamedDrafts,
   mockAlertInstagramWorkerStale,
   mockExpireWorkerDrafts,
@@ -33,6 +34,7 @@ const {
   mockPurgeReadingDocuments: vi.fn(),
   mockPurgePosterImages: vi.fn(),
   mockPurgeGuidebookFiles: vi.fn(),
+  mockPurgeClaimDocuments: vi.fn(),
   mockPurgeUnnamedDrafts: vi.fn(),
   mockAlertInstagramWorkerStale: vi.fn(),
   mockExpireWorkerDrafts: vi.fn(),
@@ -72,6 +74,9 @@ vi.mock("@/server/reposts/repost-poster-purge", () => ({
 }));
 vi.mock("@/server/reposts/repost-guidebook-purge", () => ({
   purgeUnusedGuidebookFiles: mockPurgeGuidebookFiles,
+}));
+vi.mock("@/server/reposts/repost-claim-purge", () => ({
+  purgeUnusedClaimDocuments: mockPurgeClaimDocuments,
 }));
 vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
   purgeAbandonedUnnamedRepostDrafts: mockPurgeUnnamedDrafts,
@@ -114,6 +119,11 @@ beforeEach(() => {
     fileRowsRemoved: 0,
     filesDeleted: 0,
     filesUnknown: 0,
+  });
+  mockPurgeClaimDocuments.mockResolvedValue({
+    filesDeleted: 0,
+    filesUnknown: 0,
+    filesKeptFromBeforeStart: 0,
   });
   mockPurgeUnnamedDrafts.mockResolvedValue(0);
   mockAlertInstagramWorkerStale.mockResolvedValue(false);
@@ -191,6 +201,18 @@ describe("processRetentionPurgeJob", () => {
     await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledWith("retention.purge.guidebook_files_failed", {
+      error: "r2_timeout",
+    });
+    expect(mockPurgeDocuments).toHaveBeenCalledWith("comp_1");
+  });
+
+  it("logs a failed claim document purge and goes on to the document purge", async () => {
+    mockPurgeClaimDocuments.mockRejectedValue(new Error("r2_timeout"));
+    mockListDocumentsDue.mockResolvedValue(["comp_1"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.claim_documents_failed", {
       error: "r2_timeout",
     });
     expect(mockPurgeDocuments).toHaveBeenCalledWith("comp_1");

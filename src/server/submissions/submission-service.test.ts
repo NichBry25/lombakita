@@ -479,7 +479,7 @@ describe("generateSubmissionUploadUrl", () => {
         "comp_1",
         "reg_1",
         "stud_1",
-        { fileName: "report.pdf" },
+        { fileName: "report.pdf", sizeBytes: 1024 },
         db,
         NOW_IN_WINDOW,
       ),
@@ -496,7 +496,7 @@ describe("generateSubmissionUploadUrl", () => {
         "comp_1",
         "reg_1",
         "stud_1",
-        { fileName: "payload.html" },
+        { fileName: "payload.html", sizeBytes: 1024 },
         db,
         NOW_IN_WINDOW,
       ),
@@ -513,7 +513,7 @@ describe("generateSubmissionUploadUrl", () => {
       "reg_1",
       "stud_1",
       // The client claims HTML for a file named .pdf; the signed URL must bind the PDF type.
-      { fileName: "report.pdf" },
+      { fileName: "report.pdf", sizeBytes: 1024 },
       db,
       NOW_IN_WINDOW,
     );
@@ -523,6 +523,7 @@ describe("generateSubmissionUploadUrl", () => {
       expect.stringContaining("submissions/comp_1/reg_1/"),
       "application/pdf",
       expect.any(Number),
+      1024,
     );
   });
 
@@ -532,7 +533,7 @@ describe("generateSubmissionUploadUrl", () => {
       "comp_1",
       "reg_1",
       "stud_1",
-      { fileName: "report.pdf" },
+      { fileName: "report.pdf", sizeBytes: 1024 },
       db,
       NOW_IN_WINDOW,
     );
@@ -540,7 +541,12 @@ describe("generateSubmissionUploadUrl", () => {
     // Competition first, then registration — the layout a per-competition sweep depends on.
     expect(grant.fileKey).toMatch(/^submissions\/comp_1\/reg_1\//);
     expect(grant.expiresAt).toBeInstanceOf(Date);
-    expect(mockGeneratePresignedPutUrl).toHaveBeenCalledWith(grant.fileKey, "application/pdf", 900);
+    expect(mockGeneratePresignedPutUrl).toHaveBeenCalledWith(
+      grant.fileKey,
+      "application/pdf",
+      900,
+      1024,
+    );
   });
 
   it("rejects with submission_window_closed outside the window", async () => {
@@ -550,7 +556,7 @@ describe("generateSubmissionUploadUrl", () => {
         "comp_1",
         "reg_1",
         "stud_1",
-        { fileName: "report.pdf" },
+        { fileName: "report.pdf", sizeBytes: 1024 },
         db,
         NOW_AFTER_WINDOW,
       ),

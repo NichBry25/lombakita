@@ -567,6 +567,12 @@ const REFUSAL_ROWS: RefusalRow[] = [
     en: "This file format is not supported. Use a file in one of these formats: PDF, JPG, JPEG, PNG, WEBP.",
   },
   {
+    code: "verification_document_too_large",
+    path: "documents",
+    id: "Ukuran berkas melebihi 50 MB.",
+    en: "The file is larger than 50 MB.",
+  },
+  {
     code: "verification_submission_already_pending",
     path: "instagram",
     id: "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
@@ -743,4 +749,53 @@ describe.each(["id", "en"] as const)("every refusal in both languages, %s", (lan
       expect(screen.getAllByText(row[language])).toHaveLength(blockedCards);
     },
   );
+});
+
+const DOCUMENT_LIMIT_BYTES = 50 * 1024 * 1024;
+
+const sendOneDocumentOfSize = async (language: AppLanguage, sizeBytes: number) => {
+  mountIn(language);
+  const sendButton = await screen.findByRole("button", {
+    name: PATH_BUTTONS[language].documents,
+  });
+  const file = new File(["%PDF-1.4"], "sk-pendirian.pdf", { type: "application/pdf" });
+  Object.defineProperty(file, "size", { value: sizeBytes });
+  fireEvent.change(document.getElementById("doc-sk_pendirian")!, { target: { files: [file] } });
+  fireEvent.click(sendButton);
+  await act(async () => {});
+};
+
+describe("a verification document that the page does not send", () => {
+  it.each([
+    ["id", 0, "Berkas kosong. Pilih berkas lain."],
+    ["en", 0, "The file is empty. Choose another file."],
+    ["id", DOCUMENT_LIMIT_BYTES + 1, "Ukuran berkas melebihi 50 MB."],
+    ["en", DOCUMENT_LIMIT_BYTES + 1, "The file is larger than 50 MB."],
+  ] as const)(
+    "sends no request in %s for a document of %i bytes",
+    async (language, sizeBytes, sentence) => {
+      mockSessionFetch.mockResolvedValue(jsonAnswer(400, {}));
+
+      await sendOneDocumentOfSize(language, sizeBytes);
+
+      expect(mockSessionFetch).not.toHaveBeenCalled();
+      const dialog = await failureDialog(language);
+      expect(within(dialog).getByText(sentence)).toBeTruthy();
+    },
+  );
+});
+
+describe("a submission of documents refused for its payload", () => {
+  it.each([
+    ["id", "Muat ulang halaman, lalu unggah berkas sekali lagi."],
+    ["en", "Reload the page, then upload the file again."],
+  ] as const)("says in %s to upload the file again", async (language, sentence) => {
+    mockSessionFetch.mockResolvedValue(jsonAnswer(422, { error: { code: "invalid_payload" } }));
+    mountIn(language);
+
+    await press(language, "documents");
+
+    const dialog = await failureDialog(language);
+    expect(within(dialog).getByText(sentence)).toBeTruthy();
+  });
 });

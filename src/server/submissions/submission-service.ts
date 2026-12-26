@@ -301,6 +301,23 @@ export type UploadUrlGrant = {
   contentType: string;
 };
 
+// A page that sends no size has its own text for submission_invalid_file_key, which says to load the
+// page again.
+const assertDeclaredUploadSize = (sizeBytes: unknown): number => {
+  if (sizeBytes === undefined) {
+    throw new SubmissionError("submission_invalid_file_key", "sizeBytes is required");
+  }
+  if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
+    throw new SubmissionError("submission_invalid_payload", "sizeBytes must be a positive integer");
+  }
+  if (sizeBytes > SUBMISSIONS_MAX_FILE_SIZE_BYTES) {
+    throw new SubmissionError("submission_invalid_payload", "sizeBytes exceeds maximum size", {
+      details: { maxBytes: SUBMISSIONS_MAX_FILE_SIZE_BYTES },
+    });
+  }
+  return sizeBytes;
+};
+
 // Mint a presigned PUT URL the browser uses to upload a file directly to R2. The generated key is
 // `submissions/{registrationId}/{uuid}` — the candidate cannot choose the key, so it is always
 // correctly scoped. Degrades to a 503 (submission_upload_unavailable), never a 500, when R2 is
@@ -311,7 +328,7 @@ export const generateSubmissionUploadUrl = async (
   userId: string,
   // No declared MIME: the accepted type is derived from the filename and confirmed against the
   // stored bytes later, so a client-supplied content type has nothing left to influence.
-  input: { fileName: string },
+  input: { fileName: string; sizeBytes: unknown },
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<UploadUrlGrant> => {
@@ -337,6 +354,8 @@ export const generateSubmissionUploadUrl = async (
       { details: { allowedFormats: SUBMISSION_FORMAT_HINT } },
     );
   }
+
+  const sizeBytes = assertDeclaredUploadSize(input.sizeBytes);
 
   if (!isSubmissionWindowOpen(competition, now)) {
     throw new SubmissionError(
@@ -369,6 +388,7 @@ export const generateSubmissionUploadUrl = async (
     fileKey,
     declaredMimeType,
     SUBMISSIONS_UPLOAD_EXPIRY_SECONDS,
+    sizeBytes,
   );
   const expiresAt = new Date(now.getTime() + SUBMISSIONS_UPLOAD_EXPIRY_SECONDS * 1000);
 
