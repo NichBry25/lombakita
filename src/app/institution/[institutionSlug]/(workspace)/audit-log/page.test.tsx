@@ -210,7 +210,7 @@ describe("the audit log paging", () => {
     await renderPage();
     await renderPage({ baris: "100000" });
 
-    expect(mockListAuditLogPage.mock.calls.map((call) => call[2])).toEqual([
+    expect(mockListAuditLogPage.mock.calls.map((call) => call[3])).toEqual([
       { limit: 5, offset: 0 },
       { limit: 50, offset: 0 },
       { limit: 50, offset: 0 },
@@ -248,7 +248,7 @@ describe("the audit log paging", () => {
   it("opens page 1 for a page number of twenty digits", async () => {
     await renderPage({ page: "12345678901234567890" });
 
-    expect(mockListAuditLogPage.mock.calls[0]?.[2]).toEqual({ limit: 50, offset: 0 });
+    expect(mockListAuditLogPage.mock.calls[0]?.[3]).toEqual({ limit: 50, offset: 0 });
   });
 
   it("keeps the rows when Bersihkan filter clears a search that matched nothing", async () => {

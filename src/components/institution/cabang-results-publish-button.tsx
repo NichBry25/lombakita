@@ -9,7 +9,12 @@ const PUBLISH_FAILED_MESSAGE = "Hasil gagal diterbitkan. Coba lagi.";
 const NOTHING_TO_PUBLISH_TOAST = "Belum ada hasil draf untuk diterbitkan.";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
 const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
-const REFUSAL_CODES_WITH_OWN_MESSAGE = [CATEGORY_NOT_FOUND_CODE, BEFORE_EVENT_END_CODE];
+const ACTOR_IS_ENTRANT_CODE = "result_actor_is_entrant";
+const REFUSAL_CODES_WITH_OWN_MESSAGE = [
+  CATEGORY_NOT_FOUND_CODE,
+  BEFORE_EVENT_END_CODE,
+  ACTOR_IS_ENTRANT_CODE,
+];
 
 type PublishAllCounts = { publishedCount: number; skippedWithoutLabelCount: number };
 

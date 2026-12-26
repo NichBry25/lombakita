@@ -50,6 +50,7 @@ const lombaOf = (patch: Partial<HostDashboardLomba> = {}): HostDashboardLomba =>
   submittedDocumentCount: 0,
   newestSubmittedDocumentAt: null,
   staffCheck: null,
+  hostHoldsEntry: false,
   cabang: [],
   ...patch,
 });
@@ -315,6 +316,66 @@ describe("the tasks that wait on an organizer", () => {
     const lomba = lombaOf({ awaitingProofCount: 4, submittedDocumentCount: 2 });
 
     expect(hostTasksOf(dashboardOf([lomba], [suspended]), TRUSTED, NOW)).toEqual([]);
+  });
+});
+
+describe("a lomba in which the organizer holds an entry", () => {
+  const overdue = { resultAnnouncementAt: daysFromNow(-1), hostHoldsEntry: true };
+  const otherStaffTask = {
+    key: "other_staff_needed:lomba-1",
+    kind: "other_staff_needed",
+    text: "Ada peserta yang perlu diperiksa staf lain",
+    subject: "Lomba Esai",
+    href: "/institution/seed-academy/team",
+    dueAt: null,
+  };
+
+  it("gives no result and no document task, one line for other staff, and keeps the transfer task", () => {
+    const lomba = lombaOf({ ...overdue, submittedDocumentCount: 2, awaitingProofCount: 4 });
+
+    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW);
+
+    expect(tasks.map((task) => task.kind)).toEqual(["transfer_proofs", "other_staff_needed"]);
+    expect(tasks[1]).toEqual(otherStaffTask);
+  });
+
+  it("gives one line for other staff when several cabang wait for judging", () => {
+    const cabang: HostDashboardCabang = {
+      id: "cabang-a",
+      title: "Fisika",
+      resultAnnouncementAt: daysFromNow(-1),
+      cancelledAt: null,
+      hasPublishedResult: false,
+      participantCount: 4,
+      awaitingProofCount: 0,
+      submittedDocumentCount: 1,
+    };
+    const lomba = lombaOf({
+      hostHoldsEntry: true,
+      cabang: [cabang, { ...cabang, id: "cabang-b", title: "Kimia" }],
+    });
+
+    expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW)).toEqual([otherStaffTask]);
+  });
+
+  it("gives no line for other staff when nothing waits to be judged", () => {
+    const lomba = lombaOf({ hostHoldsEntry: true, awaitingProofCount: 4 });
+
+    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW);
+
+    expect(tasks.map((task) => task.kind)).toEqual(["transfer_proofs"]);
+  });
+
+  it("shows no waiting documents in the lomba table", () => {
+    const lomba = lombaOf({
+      hostHoldsEntry: true,
+      submittedDocumentCount: 2,
+      newestSubmittedDocumentAt: daysFromNow(-1),
+    });
+
+    const row = lombaRowsOf(dashboardOf([lomba]), NOW)[0];
+
+    expect(row).toMatchObject({ activity: { label: "Pendaftaran masuk" }, isNew: false });
   });
 });
 

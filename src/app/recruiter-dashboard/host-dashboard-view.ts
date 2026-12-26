@@ -19,6 +19,7 @@ export type HostTaskKind =
   | "draft_turned_down"
   | "transfer_proofs"
   | "documents"
+  | "other_staff_needed"
   | "organization_email";
 
 // One thing that waits on the organizer, with the page where it is done.
@@ -56,6 +57,7 @@ const UNDATED_KIND_ORDER: readonly HostTaskKind[] = [
   "draft_turned_down",
   "transfer_proofs",
   "documents",
+  "other_staff_needed",
   "organization_email",
 ];
 
@@ -117,6 +119,16 @@ const taskScopesOf = (lomba: HostDashboardLomba, now: Date): TaskScope[] => {
   }));
 };
 
+// The work that judges a participant: publishing results and checking documents.
+const hasJudgingWork = (scope: TaskScope): boolean =>
+  scope.resultDueDate !== null || scope.submittedDocumentCount > 0;
+
+const withoutJudgingWork = (scope: TaskScope): TaskScope => ({
+  ...scope,
+  resultDueDate: null,
+  submittedDocumentCount: 0,
+});
+
 const tasksOfLomba = (
   lomba: HostDashboardLomba,
   institution: UserInstitutionMembership,
@@ -146,7 +158,9 @@ const tasksOfLomba = (
   if (lomba.staffCheck === "turned_down" && hostStatus.state !== "trusted") {
     tasks.push(taskOf(lombaScope, "draft_turned_down", "Draf dikembalikan staf", manageHref));
   }
-  for (const scope of taskScopesOf(lomba, now)) {
+  const scopes = taskScopesOf(lomba, now);
+  const ownScopes = lomba.hostHoldsEntry ? scopes.map(withoutJudgingWork) : scopes;
+  for (const scope of ownScopes) {
     if (scope.resultDueDate !== null) {
       const text = "Hasil belum diterbitkan";
       const href = `${manageHref}/participants`;
@@ -160,6 +174,11 @@ const tasksOfLomba = (
       const text = `${scope.submittedDocumentCount} dokumen peserta menunggu diperiksa`;
       tasks.push(taskOf(scope, "documents", text, `${manageHref}/participants`));
     }
+  }
+  if (lomba.hostHoldsEntry && scopes.some(hasJudgingWork)) {
+    const text = "Ada peserta yang perlu diperiksa staf lain";
+    const teamHref = `/institution/${institution.slug}/team`;
+    tasks.push(taskOf(lombaScope, "other_staff_needed", text, teamHref));
   }
   return tasks;
 };
@@ -305,7 +324,12 @@ const waitingActivityOf = (lomba: HostDashboardLomba): Activity | null => {
   if (lomba.awaitingProofCount > 0 && lomba.newestAwaitingProofAt !== null) {
     waiting.push({ label: "Bukti transfer masuk", at: lomba.newestAwaitingProofAt });
   }
-  if (lomba.submittedDocumentCount > 0 && lomba.newestSubmittedDocumentAt !== null) {
+  const ownsDocumentCheck = !lomba.hostHoldsEntry;
+  if (
+    ownsDocumentCheck &&
+    lomba.submittedDocumentCount > 0 &&
+    lomba.newestSubmittedDocumentAt !== null
+  ) {
     waiting.push({ label: "Dokumen peserta masuk", at: lomba.newestSubmittedDocumentAt });
   }
   return newestOf(waiting);

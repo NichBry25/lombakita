@@ -31,8 +31,10 @@ import { CabangResultsPublishButton } from "@/components/institution/cabang-resu
 import {
   listCompetitionParticipants,
   PARTICIPANTS_PAGE_SIZE,
-  type ParticipantRecord,
+  type ListedParticipant,
 } from "@/server/participants/participant-service";
+import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
+import { HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 import {
   listDocumentRequestsForCompetition,
   listDocumentRequestTargets,
@@ -53,6 +55,7 @@ import { ParticipantTeamMembers } from "./participant-team-members";
 import {
   ButtonLink,
   EmptyState,
+  Feedback,
   Icon,
   SideScrollRow,
   Table,
@@ -87,14 +90,14 @@ const REMOVED_STATUS_LABEL = "Dihapus";
 const getRegistrationStatusLabel = (status: string): string =>
   REGISTRATION_STATUS_LABELS[status] ?? formatDisplayToken(status);
 
-const registrationStatusTone = (status: ParticipantRecord["status"]): string => {
+const registrationStatusTone = (status: ListedParticipant["status"]): string => {
   if (status === "confirmed") return "open";
   if (status === "cancelled") return "closed";
   return "awaiting";
 };
 
-const describeSubmission = (submission: ParticipantRecord["submission"]): string => {
-  if (submission === null) return "Tidak ada";
+const describeSubmission = (submission: ListedParticipant["submission"]): string => {
+  if (!submission) return "Tidak ada";
   return "Diunggah";
 };
 
@@ -115,7 +118,10 @@ const PAID_CABANG_COLUMNS: readonly TableColumn[] = PARTICIPANT_COLUMNS.flatMap(
   column.key === "status" ? [column, PAYMENT_COLUMN] : [column],
 );
 
-function PaymentStateBadge({ paymentState }: { paymentState: ParticipantRecord["paymentState"] }) {
+// The columns a host who holds an entry in the competition does not get.
+const JUDGING_COLUMN_KEYS: readonly string[] = ["submission", "review", "documents"];
+
+function PaymentStateBadge({ paymentState }: { paymentState: ListedParticipant["paymentState"] }) {
   if (paymentState === "not_required") return null;
   const isPaid = paymentState === "paid";
   return (
@@ -186,6 +192,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     throw error;
   }
 
+  // Asked before any participant read, so this page never meets a refusal of its own services.
+  const readerIsEntrant = await holdsEntryInCompetition(db, session.user.id, competitionId);
+
   const competitionPath = `/institution/${institutionSlug}/competitions/${competitionSlug}`;
   const requestedCabang = Array.isArray(sp.cabang) ? sp.cabang[0] : sp.cabang;
   const categories = await loadHostedCategories(db, competitionId);
@@ -221,8 +230,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const bayarParam = resolveParam(sp.bayar, "all");
   const payment =
     cabangIsPaid && (bayarParam === "paid" || bayarParam === "unpaid") ? bayarParam : "all";
-  const documents = resolveParam(sp.dokumen, "all") === "missing" ? "missing" : "all";
-  const reviewStatus = reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
+  const asksForMissingDocuments = resolveParam(sp.dokumen, "all") === "missing";
+  const documents = !readerIsEntrant && asksForMissingDocuments ? "missing" : "all";
+  const reviewStatus = readerIsEntrant
+    ? "all"
+    : reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
   const page = parsePageParam(sp[PAGE_KEY]) ?? 1;
   const limit = pageSizeOf(sp[ROWS_KEY], PARTICIPANTS_PAGE_SIZE);
   const hasActiveFilter =
@@ -235,6 +247,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   const result = await listCompetitionParticipants(
     institutionId,
+    session.user.id,
     competitionId,
     {
       status: status as "all" | "confirmed" | "cancelled",
@@ -265,11 +278,21 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   // One query for the whole competition, indexed by registration, so the table can show each
   // participant's document state without a per-row lookup. Only the newest request per participant
   // is displayed — the list is already ordered newest-first.
-  const [documentRequests, batchTargets, unmetDocumentEntries] = await Promise.all([
-    listDocumentRequestsForCompetition(institutionId, competitionId, { categoryId }, db),
-    listDocumentRequestTargets(institutionId, competitionId, db, categoryId),
-    listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
-  ]);
+  const loadDocumentOverview = () =>
+    Promise.all([
+      listDocumentRequestsForCompetition(
+        institutionId,
+        session.user.id,
+        competitionId,
+        { categoryId },
+        db,
+      ),
+      listDocumentRequestTargets(institutionId, competitionId, db, categoryId),
+      listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
+    ]);
+  const [documentRequests, batchTargets, unmetDocumentEntries]: Awaited<
+    ReturnType<typeof loadDocumentOverview>
+  > = readerIsEntrant ? [[], [], []] : await loadDocumentOverview();
   const eventHasStarted = hasCompetitionStarted(eventStartAt);
   const publishWaitMessage = hasEventEnded(eventEndAt, new Date())
     ? null
@@ -289,14 +312,14 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     }
   }
 
-  const participantLabel = (participant: ParticipantRecord): string => {
+  const participantLabel = (participant: ListedParticipant): string => {
     if (participant.registrationType === "team" && participant.team) {
       return participant.team.teamName;
     }
     return participant.candidate?.displayName ?? participant.candidate?.username ?? "Peserta";
   };
 
-  const buildParticipantRow = (participant: ParticipantRecord): TableRowData => {
+  const buildParticipantRow = (participant: ListedParticipant): TableRowData => {
     const name = participantLabel(participant);
     const team = participant.registrationType === "team" ? participant.team : null;
     const latestRequest = latestRequestByRegistration.get(participant.registrationId);
@@ -327,11 +350,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           </TableExpandToggle>
         ) : null,
         submission: describeSubmission(participant.submission),
-        review: (
+        review: participant.internalReviewStatus ? (
           <span className="status-badge">
             {REVIEW_STATUS_LABELS[participant.internalReviewStatus]}
           </span>
-        ),
+        ) : null,
         documents: latestRequest ? (
           <span
             className="status-badge"
@@ -371,8 +394,27 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     cabangSummary.minimumParticipantEntries !== null &&
     cabangSummary.minimumParticipantEntries >= 1;
   const showsPublishAll =
-    cabang !== null && (cabangSummary === null || cabangSummary.state !== "cancelled");
+    !readerIsEntrant &&
+    cabang !== null &&
+    (cabangSummary === null || cabangSummary.state !== "cancelled");
   const paymentsHref = `${competitionPath}/payments${cabangParam ? `?cabang=${encodeURIComponent(cabangParam)}` : ""}`;
+  const shownColumns = cabangIsPaid ? PAID_CABANG_COLUMNS : PARTICIPANT_COLUMNS;
+  const columns = readerIsEntrant
+    ? shownColumns.filter((column) => !JUDGING_COLUMN_KEYS.includes(column.key))
+    : shownColumns;
+
+  const exportArea = exportsWithheld ? (
+    <p className="participant-summary-withheld">
+      <Icon name="lock" size="sm" aria-hidden="true" />
+      {SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}
+    </p>
+  ) : (
+    <SideScrollRow as="nav" className="participant-summary-exports" aria-label="Ekspor">
+      <ExportDownloadLink href={`${exportBasePath}/registrants${exportQuery}`} label="Pendaftar" />
+      <ExportDownloadLink href={`${exportBasePath}/submissions${exportQuery}`} label="Karya" />
+      <ExportDownloadLink href={`${exportBasePath}/results${exportQuery}`} label="Hasil" />
+    </SideScrollRow>
+  );
 
   return (
     <main className="page-shell app-page card-stack-page participants-page">
@@ -394,6 +436,8 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           backName={competitionTitle}
         />
       )}
+
+      {readerIsEntrant ? <Feedback tone="info">{HOST_IS_ENTRANT_MESSAGE}</Feedback> : null}
 
       {showsParticipationDecision && cabang && cabangSummary ? (
         <CabangParticipationPanel
@@ -438,24 +482,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           </div>
         </dl>
         <div className="participant-summary-actions">
-          {exportsWithheld ? (
-            <p className="participant-summary-withheld">
-              <Icon name="lock" size="sm" aria-hidden="true" />
-              {SUSPENDED_WORKSPACE_EXPORTS_MESSAGE}
-            </p>
-          ) : (
-            <SideScrollRow as="nav" className="participant-summary-exports" aria-label="Ekspor">
-              <ExportDownloadLink
-                href={`${exportBasePath}/registrants${exportQuery}`}
-                label="Pendaftar"
-              />
-              <ExportDownloadLink
-                href={`${exportBasePath}/submissions${exportQuery}`}
-                label="Karya"
-              />
-              <ExportDownloadLink href={`${exportBasePath}/results${exportQuery}`} label="Hasil" />
-            </SideScrollRow>
-          )}
+          {readerIsEntrant ? null : exportArea}
           <div className="participant-summary-buttons">
             {/* Shown only on a PAID competition. A free one has no bukti transfer and never will,
                 so the link would lead every organiser who tried it to a permanently empty queue. */}
@@ -478,19 +505,23 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         </div>
       </section>
 
-      <UnmetDocumentsSection
-        entries={unmetDocumentEntries}
-        eventHasStarted={eventHasStarted}
-        participantsPath={path}
-      />
+      {readerIsEntrant ? null : (
+        <>
+          <UnmetDocumentsSection
+            entries={unmetDocumentEntries}
+            eventHasStarted={eventHasStarted}
+            participantsPath={path}
+          />
 
-      <BatchDocumentRequestForm
-        institutionSlug={institutionSlug}
-        competitionId={competitionId}
-        targets={batchTargets}
-        maxBatchSize={MAX_BATCH_REGISTRATIONS}
-        askingPausedUntilStart={askingPausedUntilStart}
-      />
+          <BatchDocumentRequestForm
+            institutionSlug={institutionSlug}
+            competitionId={competitionId}
+            targets={batchTargets}
+            maxBatchSize={MAX_BATCH_REGISTRATIONS}
+            askingPausedUntilStart={askingPausedUntilStart}
+          />
+        </>
+      )}
 
       <section className="ui-page-section participants-card" aria-label="Daftar peserta">
         <ParticipantsFilterForm
@@ -504,6 +535,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           reviewStatus={reviewStatus}
           rows={chosenRows}
           cabangIsPaid={cabangIsPaid}
+          offersJudgingFilters={!readerIsEntrant}
         />
 
         {/* The one node that is already on the page when the filter changes, so a screen reader
@@ -529,12 +561,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             action={{ label: "Bersihkan filter", href: clearFiltersHref }}
           />
         ) : (
-          <Table
-            label="Peserta"
-            columns={cabangIsPaid ? PAID_CABANG_COLUMNS : PARTICIPANT_COLUMNS}
-            rows={participantRows}
-            stacked
-          />
+          <Table label="Peserta" columns={columns} rows={participantRows} stacked />
         )}
 
         <TablePaging

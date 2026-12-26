@@ -1,5 +1,6 @@
 import type { RegistrationDocumentErrorCode } from "@/server/registration-documents/registration-document-core";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
 const DOCUMENT_REQUEST_ERROR_COPY: Partial<Record<RegistrationDocumentErrorCode, string>> = {
   document_request_invalid_value: "Periksa isian formulir lalu coba lagi.",
@@ -13,6 +14,7 @@ const DOCUMENT_REQUEST_ERROR_COPY: Partial<Record<RegistrationDocumentErrorCode,
   document_request_wrong_status:
     "Status permintaan ini sudah berubah. Muat ulang halaman lalu coba lagi.",
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  [HOST_IS_ENTRANT_CODE]: HOST_IS_ENTRANT_MESSAGE,
 };
 
 // Shown in place of every host control that asks a participant for a new document.

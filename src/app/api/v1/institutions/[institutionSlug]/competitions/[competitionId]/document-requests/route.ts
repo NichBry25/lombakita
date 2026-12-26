@@ -32,7 +32,13 @@ export async function GET(
       db,
     );
 
-    const requests = await listDocumentRequestsForCompetition(institutionId, competitionId, {}, db);
+    const requests = await listDocumentRequestsForCompetition(
+      institutionId,
+      session.user.id,
+      competitionId,
+      {},
+      db,
+    );
     return NextResponse.json({ requests });
   } catch (error) {
     if (error instanceof RegistrationDocumentError) {

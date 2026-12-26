@@ -28,6 +28,10 @@ const {
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
+// The reader of these pages holds no entry.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  holdsEntryInCompetition: vi.fn(async () => false),
+}));
 vi.mock("@/server/institution-members/member-service", () => ({
   requireAdminInstitutionBySlug: mockRequireAdminInstitutionBySlug,
 }));

@@ -41,6 +41,7 @@ export async function GET(
 
     const result = await listCompetitionParticipants(
       institutionId,
+      session.user.id,
       competitionId,
       { status, type, page, limit },
       db,

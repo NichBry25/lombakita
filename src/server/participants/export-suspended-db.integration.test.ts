@@ -711,10 +711,15 @@ const settle = (promise: Promise<unknown>): Promise<Settled> =>
     (error: unknown) => ({ fulfilled: false as const, error }),
   );
 
-const exportsOf = (tx: Database, institutionId: string, competitionId: string) => [
-  exportRegistrantsAsCsv(institutionId, competitionId, tx),
-  exportSubmissionsAsCsv(institutionId, competitionId, tx),
-  exportResultsAsCsv(institutionId, competitionId, tx),
+const exportsOf = (
+  tx: Database,
+  actorUserId: string,
+  institutionId: string,
+  competitionId: string,
+) => [
+  exportRegistrantsAsCsv(institutionId, actorUserId, competitionId, tx),
+  exportSubmissionsAsCsv(institutionId, actorUserId, competitionId, tx),
+  exportResultsAsCsv(institutionId, actorUserId, competitionId, tx),
 ];
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
@@ -748,7 +753,7 @@ describe.skipIf(skipWithoutDatabase)("exports of a suspended workspace (real dat
       }
 
       const directCalls = await Promise.all(
-        exportsOf(tx, institutionId, competitionId).map((call) => settle(call)),
+        exportsOf(tx, owner.ownerId, institutionId, competitionId).map((call) => settle(call)),
       );
       for (const outcome of directCalls) {
         if (outcome.fulfilled) throw new Error("Expected a refusal, but the export resolved");
@@ -837,7 +842,9 @@ describe.skipIf(skipWithoutDatabase)("exports of a suspended workspace (real dat
         otherCompetitionId,
       );
       const directCalls = await Promise.all(
-        exportsOf(tx, owner.institutionId, otherCompetitionId).map((call) => settle(call)),
+        exportsOf(tx, owner.ownerId, owner.institutionId, otherCompetitionId).map((call) =>
+          settle(call),
+        ),
       );
 
       expect(answer.status).toBe(404);

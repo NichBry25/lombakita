@@ -42,6 +42,8 @@ import {
 
 const AUDIT_LOG_PAGE_SIZE = 50;
 
+const HIDDEN_FROM_ENTRANT_SUMMARY = "Disembunyikan karena Anda terdaftar di lomba ini.";
+
 type Props = {
   params: Promise<{ institutionSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -89,6 +91,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const choices = await listAuditLogFilterChoices(institutionId, db);
   const { rows: events, total } = await listAuditLogPage(
     institutionId,
+    session.user.id,
     toAuditLogQuery(filters, choices.eventTypes),
     { limit, offset },
     db,
@@ -114,11 +117,15 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     cells: {
       event: auditEventName(event.eventType),
       actor: event.actorName,
-      summary: auditEventSummary(event.eventType, event.metadata, event.participantRemoval),
+      summary: event.isHiddenFromEntrant
+        ? HIDDEN_FROM_ENTRANT_SUMMARY
+        : auditEventSummary(event.eventType, event.metadata, event.participantRemoval),
       time: <LocalDate value={event.createdAt} format="shortDateTimeSeconds" />,
-      data: <TableExpandToggle>Lihat data</TableExpandToggle>,
+      data: event.isHiddenFromEntrant ? null : <TableExpandToggle>Lihat data</TableExpandToggle>,
     },
-    band: <TableDataList entries={auditEventDataEntries(event.metadata)} />,
+    band: event.isHiddenFromEntrant ? undefined : (
+      <TableDataList entries={auditEventDataEntries(event.metadata)} />
+    ),
   }));
 
   return (

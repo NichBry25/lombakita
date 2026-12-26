@@ -30,7 +30,13 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
       db,
     );
 
-    const result = await getResultForInstitution(institutionId, competitionId, registrationId, db);
+    const result = await getResultForInstitution(
+      institutionId,
+      session.user.id,
+      competitionId,
+      registrationId,
+      db,
+    );
     if (!result) {
       return NextResponse.json(
         { error: { code: "result_registration_not_found", message: "Registration not found" } },

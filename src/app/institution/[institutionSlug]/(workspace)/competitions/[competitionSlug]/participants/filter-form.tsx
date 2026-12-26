@@ -21,6 +21,8 @@ type FilterValues = {
 type Props = FilterValues & {
   path: string;
   cabangIsPaid: boolean;
+  // The Dokumen and Catatan filters, which a host who holds an entry does not get.
+  offersJudgingFilters: boolean;
 };
 
 const PARAMETER_NAMES: ReadonlyArray<readonly [keyof FilterValues, string]> = [
@@ -52,6 +54,7 @@ export function ParticipantsFilterForm({
   reviewStatus,
   rows,
   cabangIsPaid,
+  offersJudgingFilters,
 }: Props) {
   const router = useRouter();
   const [isSearching, startSearching] = useTransition();
@@ -143,24 +146,31 @@ export function ParticipantsFilterForm({
             ]}
           />
         ) : null}
-        <FilterDropdown
-          label="Dokumen"
-          value={documents}
-          onChange={(value) => push({ documents: value })}
-          options={[
-            { value: "all", label: "Semua" },
-            { value: "missing", label: "Dokumen kurang" },
-          ]}
-        />
-        <FilterDropdown
-          label="Catatan"
-          value={reviewStatus}
-          onChange={(value) => push({ reviewStatus: value })}
-          options={[
-            { value: "all", label: "Semua" },
-            ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
-          ]}
-        />
+        {offersJudgingFilters ? (
+          <>
+            <FilterDropdown
+              label="Dokumen"
+              value={documents}
+              onChange={(value) => push({ documents: value })}
+              options={[
+                { value: "all", label: "Semua" },
+                { value: "missing", label: "Dokumen kurang" },
+              ]}
+            />
+            <FilterDropdown
+              label="Catatan"
+              value={reviewStatus}
+              onChange={(value) => push({ reviewStatus: value })}
+              options={[
+                { value: "all", label: "Semua" },
+                ...REVIEW_STATUS_ORDER.map((value) => ({
+                  value,
+                  label: REVIEW_STATUS_LABELS[value],
+                })),
+              ]}
+            />
+          </>
+        ) : null}
       </SideScrollRow>
     </div>
   );

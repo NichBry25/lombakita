@@ -5,6 +5,7 @@ import { requireAdminInstitutionBySlug } from "@/server/institution-members/memb
 import { getDb } from "@/server/db/client";
 import { toAccessDeniedResponse } from "@/server/auth/access-core";
 import { institutionAuditLogs, institutionMemberships, users } from "@/server/db/schema";
+import { emptyRowsOfEnteredLomba } from "@/server/institution-workspace/audit-log-query";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -33,7 +34,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
       Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(rawLimit, MAX_LIMIT) : DEFAULT_LIMIT;
     const offset = (page - 1) * limit;
 
-    const [events, countRows] = await Promise.all([
+    const [storedEvents, countRows] = await Promise.all([
       db
         .select({
           id: institutionAuditLogs.id,
@@ -60,6 +61,7 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
     ]);
 
     const total = countRows[0]?.count ?? 0;
+    const events = await emptyRowsOfEnteredLomba(storedEvents, session.user.id, db);
 
     return NextResponse.json({ events, total, page, limit });
   } catch (error) {

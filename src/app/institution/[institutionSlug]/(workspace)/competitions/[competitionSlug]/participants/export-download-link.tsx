@@ -3,8 +3,15 @@
 import { useState, type MouseEvent } from "react";
 import { Icon, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
 const EXPORT_FAILED_MESSAGE = "Gagal mengunduh ekspor. Coba lagi.";
+
+const failureMessageFrom = async (response: Response): Promise<string> => {
+  const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+  if (body?.error?.code === HOST_IS_ENTRANT_CODE) return HOST_IS_ENTRANT_MESSAGE;
+  return EXPORT_FAILED_MESSAGE;
+};
 
 // The server names the file in Content-Disposition. The fallback is only used when it does not.
 const fileNameOf = (response: Response, fallback: string): string => {
@@ -39,7 +46,8 @@ export function ExportDownloadLink({ href, label }: { href: string; label: strin
     try {
       const response = await fetch(href);
       if (!response.ok) {
-        addToast({ type: "error", message: EXPORT_FAILED_MESSAGE });
+        const message = await failureMessageFrom(response);
+        addToast({ type: "error", message });
         return;
       }
       const blob = await response.blob();

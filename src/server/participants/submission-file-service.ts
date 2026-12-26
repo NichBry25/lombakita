@@ -26,15 +26,20 @@ import {
   sanitizeFileName,
 } from "@/lib/recruiter-verification/verification-document";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 
 assertServerOnly("server/participants/submission-file-service");
 
-export type SubmissionFileErrorCode = "submission_not_found" | "submission_download_unavailable";
+export type SubmissionFileErrorCode =
+  | "submission_not_found"
+  | "submission_download_unavailable"
+  | typeof HOST_IS_ENTRANT_CODE;
 
 export class SubmissionFileError extends Error {
   constructor(
     public readonly code: SubmissionFileErrorCode,
-    public readonly httpStatus: 404 | 503,
+    public readonly httpStatus: 403 | 404 | 503,
     message: string,
   ) {
     super(message);
@@ -207,6 +212,8 @@ const buildDownloadName = (row: SubmissionRow): string => {
  * unrecorded read. A submission is a candidate's own work and often unpublished, so "who
  * downloaded this entry, and when" has to stay answerable.
  *
+ * An actor who holds an entry in the competition is refused.
+ *
  * `inline` is honoured only for a content type this app is willing to render in a tab; everything
  * else is forced to an attachment download with an opaque content type. The caller's requested
  * disposition is therefore a preference, not a command — see INLINE_RENDERABLE_CONTENT_TYPES.
@@ -223,6 +230,12 @@ export const resolveSubmissionFileUrlForInstitution = async (
   if (!row) {
     throw new SubmissionFileError("submission_not_found", 404, "Submission not found");
   }
+  await assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new SubmissionFileError(code, 403, message),
+  );
 
   if (!isR2Available()) {
     throw new SubmissionFileError(

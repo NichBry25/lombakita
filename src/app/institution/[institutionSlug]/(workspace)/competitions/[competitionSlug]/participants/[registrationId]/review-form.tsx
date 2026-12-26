@@ -8,12 +8,14 @@ import { useToast } from "@/components/ui/primitives";
 import { Button, FormLabelText, FormTextarea, SelectField } from "@/components/ui";
 import type { ReviewErrorCode } from "@/server/participants/review-service";
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
 const REVIEW_ERROR_MESSAGES: Partial<Record<ReviewErrorCode, string>> = {
   review_registration_not_found: "Pendaftaran tidak ditemukan.",
   review_invalid_payload:
     "Catatan tidak dapat disimpan. Catatan internal paling banyak 5.000 karakter.",
   competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+  [HOST_IS_ENTRANT_CODE]: HOST_IS_ENTRANT_MESSAGE,
 };
 
 async function readReviewErrorMessage(res: Response, fallback: string): Promise<string> {

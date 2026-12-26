@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+// The actor of these tests holds no entry. The mocked database answers no read of one.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  assertHostHoldsNoEntry: vi.fn(async () => undefined),
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -130,6 +134,7 @@ describe("updateRegistrationReview", () => {
       "comp_1",
       "reg_1",
       { internalReviewStatus: "shortlisted" },
+      "host_1",
       "user_1",
       db,
     );
@@ -146,6 +151,7 @@ describe("updateRegistrationReview", () => {
       "comp_1",
       "reg_1",
       { internalNotes: "catatan" },
+      "host_1",
       "user_1",
       db,
     );
@@ -162,6 +168,7 @@ describe("updateRegistrationReview", () => {
       "comp_1",
       "reg_1",
       { internalReviewStatus: "rejected", internalNotes: "no" },
+      "host_1",
       "user_1",
       db,
     );
@@ -176,6 +183,7 @@ describe("updateRegistrationReview", () => {
         "comp_other",
         "reg_1",
         { internalReviewStatus: "rejected" },
+        "host_1",
         "user_1",
         db,
       ),
@@ -193,6 +201,7 @@ describe("updateRegistrationReview", () => {
         "comp_1",
         "reg_unknown",
         { internalReviewStatus: "rejected" },
+        "host_1",
         "user_1",
         db,
       ),
@@ -209,6 +218,7 @@ describe("updateRegistrationReview", () => {
       "comp_1",
       "reg_captain",
       { internalReviewStatus: "shortlisted" },
+      "host_1",
       "user_1",
       db,
     );
@@ -257,6 +267,7 @@ describe("updateRegistrationReview", () => {
       "comp_1",
       "reg_1",
       { internalReviewStatus: "shortlisted" },
+      "host_1",
       "mem_1",
       db as never,
     );
