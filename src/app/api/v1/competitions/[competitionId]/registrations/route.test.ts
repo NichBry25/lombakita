@@ -64,6 +64,27 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+    );
+  });
+
+  it("passes the fee the page showed to the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    createIndividualRegistration.mockResolvedValue(sampleRegistration);
+
+    const res = await POST(
+      makeRequestWithBody(JSON.stringify({ categoryId: "cat_1", expectedFeeAmount: 75000 })),
+      makeContext(),
+    );
+
+    expect(res.status).toBe(201);
+    expect(createIndividualRegistration).toHaveBeenCalledWith(
+      "stud_1",
+      "comp_1",
+      undefined,
+      undefined,
+      "cat_1",
+      75000,
     );
   });
 
@@ -82,6 +103,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       undefined,
       undefined,
       "cat_1",
+      undefined,
     );
 
     const notJson = await POST(makeRequestWithBody("not json"), makeContext());
@@ -92,6 +114,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
     );
 
     const emptyObject = await POST(makeRequestWithBody("{}"), makeContext());
@@ -99,6 +122,7 @@ describe("POST /api/v1/competitions/[competitionId]/registrations", () => {
     expect(createIndividualRegistration).toHaveBeenLastCalledWith(
       "stud_1",
       "comp_1",
+      undefined,
       undefined,
       undefined,
       undefined,

@@ -62,6 +62,10 @@ export const ENTRANT_RESULT_MESSAGE =
 export const COMPETITIONS_CHANGING_RETRY_MESSAGE =
   "Sedang ada perubahan lain pada lomba lembaga ini. Coba lagi.";
 
+// The server refuses a registration with this sentence, and both registration sections show it.
+export const REGISTRATION_FEE_CHANGED_MESSAGE =
+  "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.";
+
 export const MEMBER_OWNER_PROTECTED_MESSAGE =
   "Pemilik tidak dapat mengubah peran atau mengeluarkan pemilik lain. Pemilik tersebut dapat mundur sendiri.";
 

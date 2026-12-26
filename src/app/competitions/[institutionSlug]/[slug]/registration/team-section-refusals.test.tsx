@@ -274,3 +274,67 @@ describe("the create-team form of a competition with cabang", () => {
     expect(await screen.findByText("Cabang ini dibatalkan penyelenggara.")).toBeTruthy();
   });
 });
+
+describe("the fee a team's registration states", () => {
+  const renderFullTeam = (shownFeeAmount: number | null) =>
+    render(
+      <UIPrimitivesProvider>
+        <CompetitionTeamSection
+          competitionId="comp-1"
+          competitionMode="team"
+          minTeamSize={1}
+          maxTeamSize={4}
+          registrationOpen
+          expectedUserId={CAPTAIN}
+          initialTeam={{ id: "team-1", name: "Tim Uji", captainId: CAPTAIN, status: "forming" }}
+          initialMembers={[
+            {
+              membershipId: "m-1",
+              userId: CAPTAIN,
+              role: "captain",
+              displayName: "Kapten",
+              email: "kapten@example.com",
+            },
+          ]}
+          initialPendingInvitations={[]}
+          registrationWithheld={false}
+          cancellationClosedByPaymentProof={false}
+          isFreeCompetition={false}
+          openInvitationCount={0}
+          registrationClosesAt={null}
+          registerAgainClosedByPaymentProof={false}
+          shownFeeAmount={shownFeeAmount}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+  it.each([60000, 0, null])("sends %s, the fee the section was given", async (shownFeeAmount) => {
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    renderFullTeam(shownFeeAmount);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/v1/competitions/comp-1/teams/team-1/registrations",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ expectedFeeAmount: shownFeeAmount }),
+      }),
+    );
+  });
+
+  it("says the fee changed when the server refuses it", async () => {
+    stubRefusal("registration_fee_changed", 409);
+    renderFullTeam(60000);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftarkan" }));
+
+    expect(
+      await screen.findByText(
+        "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+      ),
+    ).toBeTruthy();
+  });
+});

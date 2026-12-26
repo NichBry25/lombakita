@@ -20,6 +20,7 @@ import { COMPETITION_FREEZE_REFUSAL_COPY } from "@/lib/competitions/competition-
 import {
   COMPETITION_HOST_CANNOT_JOIN_MESSAGE,
   INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  REGISTRATION_FEE_CHANGED_MESSAGE,
 } from "@/lib/errors/error-copy";
 
 type RegistrationStatus = "confirmed" | "cancelled" | "pending_payment";
@@ -53,6 +54,9 @@ type Props = {
   // and no permission of theirs would.
   registrationWithheld: boolean;
   registerAgainClosedByPaymentProof: boolean;
+  // The fee the page shows, sent with the registration so the server can refuse another one.
+  // Absent states none.
+  shownFeeAmount?: number | null;
 };
 
 const TEAM_ROW_CANCEL_MESSAGE =
@@ -87,6 +91,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   cancellation_disabled_by_institution:
     "Penyelenggara tidak mengizinkan pembatalan untuk lomba ini.",
   cancellation_window_closed: "Batas waktu pembatalan telah terlewat.",
+  registration_fee_changed: REGISTRATION_FEE_CHANGED_MESSAGE,
   [SESSION_MISMATCH_CODE]: SESSION_MISMATCH_MESSAGE,
 };
 
@@ -168,6 +173,7 @@ export function IndividualRegistrationSection({
   cancellationClosedForTeamRow,
   registrationWithheld,
   registerAgainClosedByPaymentProof,
+  shownFeeAmount,
 }: Props) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -184,7 +190,7 @@ export function IndividualRegistrationSection({
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ categoryId }),
+          body: JSON.stringify({ categoryId, expectedFeeAmount: shownFeeAmount }),
         },
       );
       const body = (await res.json()) as { registration?: Registration; error?: { code?: string } };

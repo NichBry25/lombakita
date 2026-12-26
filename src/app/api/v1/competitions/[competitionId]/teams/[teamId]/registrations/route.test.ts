@@ -48,7 +48,39 @@ describe("POST /api/v1/competitions/[competitionId]/teams/[teamId]/registrations
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.registration.status).toBe("submitted");
-    expect(submitTeamRegistration).toHaveBeenCalledWith("cand_1", "comp_1", "team_1");
+    expect(submitTeamRegistration).toHaveBeenCalledWith(
+      "cand_1",
+      "comp_1",
+      "team_1",
+      undefined,
+      undefined,
+      undefined,
+    );
+  });
+
+  it("passes the fee the page showed to the service", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    submitTeamRegistration.mockResolvedValue({ teamId: "team_1", status: "submitted" });
+
+    const request = new Request(
+      "http://localhost/api/v1/competitions/comp_1/teams/team_1/registrations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedFeeAmount: 75000 }),
+      },
+    );
+    const res = await POST(request, makeContext());
+
+    expect(res.status).toBe(201);
+    expect(submitTeamRegistration).toHaveBeenCalledWith(
+      "cand_1",
+      "comp_1",
+      "team_1",
+      undefined,
+      undefined,
+      75000,
+    );
   });
 
   it("returns 401 when unauthenticated and never touches the service", async () => {

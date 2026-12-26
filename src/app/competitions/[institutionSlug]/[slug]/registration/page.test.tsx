@@ -643,3 +643,28 @@ describe("the fee and close summary of the registration page", () => {
     expect(html.indexOf("<dt>Biaya</dt>")).toBeLessThan(html.indexOf("INDIVIDUAL SECTION"));
   });
 });
+
+describe("the fee the registration page gives its sections", () => {
+  it.each([
+    { title: "a paid cabang", todayPrice: 75000 },
+    { title: "a free cabang", todayPrice: 0 },
+    { title: "a cabang with no price today", todayPrice: null },
+  ])("is the one it names for $title, for a person and for a team", async ({ todayPrice }) => {
+    await renderPage(competitionWith([cabangOf({ mode: "both", todayPrice })]));
+
+    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ shownFeeAmount: todayPrice }),
+    );
+    expect(mocks.teamSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ shownFeeAmount: todayPrice }),
+    );
+  });
+
+  it("is the lomba's own price when the lomba holds no cabang", async () => {
+    await renderPage({ ...COMPETITION, feeAmount: 150000, feeCurrency: "IDR" });
+
+    expect(mocks.individualSectionProps).toHaveBeenCalledWith(
+      expect.objectContaining({ shownFeeAmount: 150000 }),
+    );
+  });
+});

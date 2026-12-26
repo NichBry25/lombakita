@@ -4,7 +4,10 @@ assertServerOnly("server/teams/team-registration-service");
 
 import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
-import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  REGISTRATION_FEE_CHANGED_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { getDb, type Database } from "@/server/db/client";
 import { pgErrorCode } from "@/server/db/pg-error-code";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
@@ -43,6 +46,7 @@ import {
 } from "@/server/finance/paid-registration";
 import {
   createRegistrationPayment,
+  isShownFeeOutdated,
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
 import {
@@ -396,6 +400,7 @@ export const submitTeamRegistration = async (
   teamId: string,
   db: Database = getDb(),
   now?: Date,
+  expectedFeeAmount?: unknown,
 ): Promise<TeamRegistrationResult> => {
   const requestAt = now ?? new Date();
   // (a) team exists and belongs to the URL competition; caller is the captain.
@@ -583,6 +588,10 @@ export const submitTeamRegistration = async (
       }
 
       const pricing = await loadRegistrationPricing(competitionId, team.categoryId, mutationAt, tx);
+
+      if (isShownFeeOutdated(expectedFeeAmount, pricing)) {
+        throw new TeamError("registration_fee_changed", REGISTRATION_FEE_CHANGED_MESSAGE);
+      }
 
       if (pricing) {
         await createRegistrationPayment(

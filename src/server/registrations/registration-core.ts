@@ -15,6 +15,7 @@ export type RegistrationErrorCode =
   | "competition_wrong_mode"
   | "registration_deadline_passed"
   | "registration_already_exists"
+  | "registration_fee_changed"
   | "registration_host_of_competition"
   | "registration_removed_by_host"
   | "institution_suspended"
@@ -42,6 +43,7 @@ const STATUS_BY_CODE: Record<RegistrationErrorCode, number> = {
   competition_wrong_mode: 409,
   registration_deadline_passed: 409,
   registration_already_exists: 409,
+  registration_fee_changed: 409,
   registration_host_of_competition: 403,
   registration_removed_by_host: 403,
   institution_suspended: 403,
@@ -114,6 +116,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
 // unknown keys) and returns the trimmed reason or null. The required-and-length business rules
 // are enforced in the cancelRegistration service AFTER the ownership and status gates so the
 // documented check order holds (a non-owner never sees a reason-validation error).
+export type RegistrationRequestBody = { categoryId?: unknown; expectedFeeAmount?: unknown };
+
+/** What a registration request states. A request without a JSON object states nothing. */
+export const readRegistrationRequestBody = async (
+  request: Request,
+): Promise<RegistrationRequestBody> => {
+  const body: unknown = await request.json().catch(() => null);
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
+  return body as RegistrationRequestBody;
+};
+
 export const parseCancelPayload = (payload: unknown): { cancellationReason: string | null } => {
   if (payload === undefined || payload === null) {
     return { cancellationReason: null };

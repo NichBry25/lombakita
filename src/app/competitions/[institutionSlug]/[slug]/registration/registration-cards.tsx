@@ -296,6 +296,8 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
   if (state.removedByHostReason !== null) return null;
 
   const registrationOpen = ctaState === "open";
+  // The amount RegistrationSummary names above these cards.
+  const shownFeeAmount = cabang ? cabang.todayPrice : competition.feeAmount;
   // Closed by its dates, paused or under review, the page offers no way to start a registration:
   // a person who has none sees the sentence that says why alone, and a person who has one still
   // sees its state.
@@ -337,6 +339,7 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
           cancellationClosedForTeamRow={state.teamRowCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}
           registerAgainClosedByPaymentProof={state.registerAgainClosedByPaymentProof}
+          shownFeeAmount={shownFeeAmount}
         />
       )}
 
@@ -349,6 +352,7 @@ export function RegistrationSections({ state }: { state: RegistrationCardsState 
           maxTeamSize={cabang ? cabang.maxTeamSize : competition.maxTeamSize}
           registrationOpen={registrationOpen && !paidRegistrationUnavailable}
           registrationWindowOpen={registrationOpen}
+          shownFeeAmount={shownFeeAmount}
           expectedUserId={userId}
           cancellationClosedByPaymentProof={state.teamCancellationClosed}
           registrationWithheld={paidRegistrationUnavailable}

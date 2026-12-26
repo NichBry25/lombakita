@@ -4,6 +4,7 @@ import {
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
+import { readRegistrationRequestBody } from "@/server/registrations/registration-core";
 import {
   RegistrationPaymentError,
   toRegistrationPaymentErrorResponse,
@@ -23,7 +24,15 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
     const { competitionId, teamId } = await context.params;
-    const result = await submitTeamRegistration(session.user.id, competitionId, teamId);
+    const { expectedFeeAmount } = await readRegistrationRequestBody(request);
+    const result = await submitTeamRegistration(
+      session.user.id,
+      competitionId,
+      teamId,
+      undefined,
+      undefined,
+      expectedFeeAmount,
+    );
     return NextResponse.json({ registration: result }, { status: 201 });
   } catch (error) {
     if (error instanceof TeamError) return toTeamErrorResponse(error);

@@ -41,13 +41,14 @@ const renderCancelledCard = (overrides: {
     </UIPrimitivesProvider>,
   );
 
-const renderRegisterCard = (categoryId?: string) =>
+const renderRegisterCard = (categoryId?: string, shownFeeAmount?: number | null) =>
   render(
     <UIPrimitivesProvider>
       <IndividualRegistrationSection
         competitionId="comp-1"
         competitionTitle="Seed Hackathon Nusantara"
         categoryId={categoryId}
+        shownFeeAmount={shownFeeAmount}
         ctaState="open"
         initialRegistration={null}
         expectedUserId="user-1"
@@ -444,5 +445,39 @@ describe("the cancel pop-up", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("the fee a person's registration states", () => {
+  it.each([75000, 0, null])("sends %s, the fee the section was given", async (shownFeeAmount) => {
+    vi.mocked(sessionFetch).mockClear();
+    renderRegisterCard("cat_1", shownFeeAmount);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    await waitFor(() => expect(sessionFetch).toHaveBeenCalledTimes(1));
+    expect(sessionFetch).toHaveBeenCalledWith(
+      "user-1",
+      "/api/v1/competitions/comp-1/registrations",
+      expect.objectContaining({
+        body: JSON.stringify({ categoryId: "cat_1", expectedFeeAmount: shownFeeAmount }),
+      }),
+    );
+  });
+
+  it("says the fee changed when the server refuses it", async () => {
+    vi.mocked(sessionFetch).mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: { code: "registration_fee_changed" } }),
+    } as unknown as Response);
+    renderRegisterCard("cat_1", 50000);
+
+    fireEvent.click(screen.getByRole("button", { name: "Daftar" }));
+
+    expect(
+      await screen.findByText(
+        "Biaya pendaftaran berubah. Muat ulang halaman untuk melihat biaya terbaru.",
+      ),
+    ).toBeTruthy();
   });
 });

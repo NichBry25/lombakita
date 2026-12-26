@@ -27,6 +27,7 @@ export type TeamErrorCode =
   | "team_competition_not_published"
   | "team_competition_mode_not_allowed"
   | "team_competition_registration_closed"
+  | "registration_fee_changed"
   | "team_not_found"
   | "team_not_forming"
   | "team_name_taken"
@@ -101,6 +102,7 @@ const STATUS_BY_CODE: Record<TeamErrorCode, number> = {
   team_competition_not_published: 422,
   team_competition_mode_not_allowed: 422,
   team_competition_registration_closed: 422,
+  registration_fee_changed: 409,
   team_not_found: 404,
   team_not_forming: 409,
   team_name_taken: 409,

@@ -12,7 +12,10 @@ import {
 } from "@/server/registrations/registration-core";
 import { LEGAL_DOCUMENT } from "@/config/company";
 import { logger } from "@/lib/logger";
-import { INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE } from "@/lib/errors/error-copy";
+import {
+  INSTITUTION_SUSPENDED_REGISTRATION_MESSAGE,
+  REGISTRATION_FEE_CHANGED_MESSAGE,
+} from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
@@ -36,6 +39,7 @@ import {
 } from "@/server/finance/paid-registration";
 import {
   createRegistrationPayment,
+  isShownFeeOutdated,
   loadRegistrationPricing,
 } from "@/server/registrations/registration-payment";
 import { RegistrationPaymentError } from "@/server/registrations/registration-payment-core";
@@ -344,6 +348,7 @@ export const createIndividualRegistration = async (
   db: Database = getDb(),
   now?: Date,
   requestedCategoryId?: unknown,
+  expectedFeeAmount?: unknown,
 ): Promise<RegistrationRecord> => {
   const requestAt = now ?? new Date();
 
@@ -451,6 +456,10 @@ export const createIndividualRegistration = async (
       // payment cannot exist. A refusal here (unverified institution, no published account, no fee
       // rule) rolls the registration back with it.
       const pricing = await loadRegistrationPricing(competitionId, categoryId, mutationAt, tx);
+
+      if (isShownFeeOutdated(expectedFeeAmount, pricing)) {
+        throw new RegistrationError("registration_fee_changed", REGISTRATION_FEE_CHANGED_MESSAGE);
+      }
 
       if (pricing) {
         await createRegistrationPayment(pricing, row.id, studentId, mutationAt, tx);
