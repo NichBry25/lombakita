@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Icon, SideScrollRow, Spinner, TileHeader } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import {
   COMPETITION_STEP_COUNT,
-  COMPETITION_STEP_TITLES,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 
 /** One card of an edit step, as the left list links to it. */
 export type EditSectionLink = { id: string; label: string; isMissing: boolean };
@@ -20,16 +22,6 @@ export type EditStepLink = {
 };
 
 // --------------------------------------------------------------------------------- Header
-
-/** The square before the title, drawn in the colour of the competition's first topic. */
-export function CompetitionTopicTile({ topic }: { topic: string | null }) {
-  return (
-    <span className="competition-edit-tile" data-topic={topic ?? "other"} aria-hidden="true">
-      <span className="competition-edit-tile-stripes" />
-      <span className="competition-edit-tile-dot" />
-    </span>
-  );
-}
 
 /**
  * The editor's header: the topic tile, the title with its status pill, and one line under it.
@@ -56,10 +48,6 @@ export function CompetitionEditHeader({
   );
 }
 
-// Said by the title of a step link that shows the dot, and in the header of the open step, which
-// is the place a keyboard or screen reader user reaches.
-export const MISSING_REQUIRED_FIELD_SENTENCE = "Ada isian wajib yang kosong.";
-
 /**
  * "Langkah N dari 5 · <step> · * wajib diisi", the last part only where the step has one, then
  * the sentence that names an empty required field when the step holds one.
@@ -73,20 +61,21 @@ export function DraftStepSubLine({
   hasRequiredFields: boolean;
   hasMissingRequiredField?: boolean;
 }) {
+  const { stepTitles, frame } = useWords(COMPETITION_EDITOR_WORDS);
   return (
     <>
-      {`Langkah ${step} dari ${COMPETITION_STEP_COUNT} · `}
-      <strong>{COMPETITION_STEP_TITLES[step]}</strong>
+      {frame.stepPosition(step, COMPETITION_STEP_COUNT)}
+      <strong>{stepTitles[step]}</strong>
       {hasRequiredFields ? (
         <>
           {" · "}
           <span className="form-label-marker" aria-hidden="true">
             *
           </span>
-          {" wajib diisi"}
+          {frame.requiredLegend}
         </>
       ) : null}
-      {hasMissingRequiredField ? ` · ${MISSING_REQUIRED_FIELD_SENTENCE}` : null}
+      {hasMissingRequiredField ? ` · ${frame.missingFieldSentence}` : null}
     </>
   );
 }
@@ -130,6 +119,7 @@ function MissingDot({ label }: { label: string }) {
 }
 
 function SectionLinks({ sections }: { sections: EditSectionLink[] }) {
+  const { missingFieldDotName } = useWords(COMPETITION_EDITOR_WORDS).frame;
   const currentId = useCurrentSectionId(sections);
   if (sections.length < 2) return null;
   return (
@@ -142,7 +132,7 @@ function SectionLinks({ sections }: { sections: EditSectionLink[] }) {
             aria-current={section.id === currentId ? "location" : undefined}
           >
             {section.label}
-            {section.isMissing ? <MissingDot label="ada isian wajib yang kosong" /> : null}
+            {section.isMissing ? <MissingDot label={missingFieldDotName} /> : null}
           </a>
         </li>
       ))}
@@ -199,8 +189,9 @@ export function DraftStepNav({
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
   const listRef = useCurrentStepCentred(currentStep);
+  const { stepTitles, frame } = useWords(COMPETITION_EDITOR_WORDS);
   return (
-    <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
+    <nav className="competition-edit-nav" data-kind="steps" aria-label={frame.stepNavName}>
       <SideScrollRow as="ol" rowRef={listRef}>
         {steps.map(({ step, href, isMissing }) => {
           const state = stepStateOf(step, currentStep);
@@ -211,14 +202,14 @@ export function DraftStepNav({
                 href={href}
                 className="competition-edit-nav-step"
                 aria-current={isCurrent ? "step" : undefined}
-                title={isMissing && !isCurrent ? MISSING_REQUIRED_FIELD_SENTENCE : undefined}
+                title={isMissing && !isCurrent ? frame.missingFieldSentence : undefined}
                 onClick={(event) => onStepLinkClick(event, href, isCurrent)}
               >
                 <StepMark step={step} state={state} />
                 <span className="competition-edit-nav-label">
-                  {COMPETITION_STEP_TITLES[step]}
+                  {stepTitles[step]}
                   {isMissing && !isCurrent ? (
-                    <MissingDot label="ada isian wajib yang kosong" />
+                    <MissingDot label={frame.missingFieldDotName} />
                   ) : null}
                 </span>
               </Link>
@@ -239,8 +230,9 @@ const DRAFT_STEPS: CompetitionStep[] = [1, 2, 3, 4, 5];
  */
 export function UnsavedDraftStepNav({ sections }: { sections: EditSectionLink[] }) {
   const listRef = useCurrentStepCentred(1);
+  const { stepTitles, frame } = useWords(COMPETITION_EDITOR_WORDS);
   return (
-    <nav className="competition-edit-nav" data-kind="steps" aria-label="Langkah lomba">
+    <nav className="competition-edit-nav" data-kind="steps" aria-label={frame.stepNavName}>
       <SideScrollRow as="ol" rowRef={listRef}>
         {DRAFT_STEPS.map((step) => {
           const state = stepStateOf(step, 1);
@@ -252,7 +244,7 @@ export function UnsavedDraftStepNav({ sections }: { sections: EditSectionLink[] 
                 aria-current={isCurrent ? "step" : undefined}
               >
                 <StepMark step={step} state={state} />
-                <span className="competition-edit-nav-label">{COMPETITION_STEP_TITLES[step]}</span>
+                <span className="competition-edit-nav-label">{stepTitles[step]}</span>
               </span>
               {isCurrent ? <SectionLinks sections={sections} /> : null}
             </li>
@@ -280,8 +272,9 @@ export function PublishedSectionNav({
   onStepLinkClick: (event: MouseEvent<HTMLAnchorElement>, href: string, isCurrent: boolean) => void;
 }) {
   const listRef = useCurrentStepCentred(currentStep);
+  const { stepTitles, frame } = useWords(COMPETITION_EDITOR_WORDS);
   return (
-    <nav className="competition-edit-nav" data-kind="steps" aria-label="Bagian lomba">
+    <nav className="competition-edit-nav" data-kind="steps" aria-label={frame.sectionNavName}>
       <SideScrollRow as="ol" rowRef={listRef}>
         {steps.map(({ step, href, isMissing }) => {
           const isCurrent = step === currentStep;
@@ -292,14 +285,14 @@ export function PublishedSectionNav({
                 href={href}
                 className="competition-edit-nav-step"
                 aria-current={isCurrent ? "page" : undefined}
-                title={isMissing && !isCurrent ? MISSING_REQUIRED_FIELD_SENTENCE : undefined}
+                title={isMissing && !isCurrent ? frame.missingFieldSentence : undefined}
                 onClick={(event) => onStepLinkClick(event, href, isCurrent)}
               >
                 <StepMark step={step} state={state} />
                 <span className="competition-edit-nav-label">
-                  {COMPETITION_STEP_TITLES[step]}
+                  {stepTitles[step]}
                   {isMissing && !isCurrent ? (
-                    <MissingDot label="ada isian wajib yang kosong" />
+                    <MissingDot label={frame.missingFieldDotName} />
                   ) : null}
                 </span>
               </Link>

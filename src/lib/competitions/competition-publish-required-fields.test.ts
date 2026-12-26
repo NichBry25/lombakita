@@ -12,22 +12,25 @@ const completeForm = () => ({
 
 describe("getMissingCompetitionPublishFields", () => {
   it("allows posting when every required editor field is available", () => {
-    expect(getMissingCompetitionPublishFields(completeForm())).toEqual([]);
+    expect(getMissingCompetitionPublishFields(completeForm(), "id")).toEqual([]);
   });
 
   it("reports every requested schedule field", () => {
-    const missing = getMissingCompetitionPublishFields({
-      ...completeForm(),
-      registrationStartAt: "",
-      eventStartAt: "",
-      eventEndAt: "",
-    });
+    const missing = getMissingCompetitionPublishFields(
+      {
+        ...completeForm(),
+        registrationStartAt: "",
+        eventStartAt: "",
+        eventEndAt: "",
+      },
+      "id",
+    );
 
     expect(missing).toEqual(["Pendaftaran mulai", "Acara mulai", "Acara berakhir"]);
   });
 
   it("names Lokasi when no location is chosen", () => {
-    const missing = getMissingCompetitionPublishFields({ ...completeForm(), location: "" });
+    const missing = getMissingCompetitionPublishFields({ ...completeForm(), location: "" }, "id");
 
     expect(missing).toEqual(["Lokasi"]);
   });
@@ -35,6 +38,6 @@ describe("getMissingCompetitionPublishFields", () => {
   it("treats a whitespace-only title as missing and an empty description as allowed", () => {
     const values = { ...completeForm(), title: " ", description: "\n" };
 
-    expect(getMissingCompetitionPublishFields(values)).toEqual(["Judul"]);
+    expect(getMissingCompetitionPublishFields(values, "id")).toEqual(["Judul"]);
   });
 });

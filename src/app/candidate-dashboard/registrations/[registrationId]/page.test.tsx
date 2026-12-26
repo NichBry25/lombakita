@@ -750,7 +750,7 @@ describe("the registration-detail page in English", () => {
 
     expect(lineOf(html, "TITLE")).toBe("Registration for Lomba Desain Poster");
     expect(lineOf(html, "HEADER")).toBe("Branch Fisika.");
-    expect(lineOf(html, "BACK")).toBe("Candidate dashboard");
+    expect(lineOf(html, "BACK")).toBe("Candidate Dashboard");
     expect(lineOf(html, "ACTION")).toBe(
       "View competition=/en/competitions/acme/lomba-desain-poster",
     );

@@ -1,4 +1,5 @@
 import { formatWib, formatWibDateStamp } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { wibClockTimeOf } from "@/server/reposts/repost-wib";
 
 export const FEE_RULE_NOTICE_DAYS = 14;
@@ -28,15 +29,15 @@ export const wibDateTimeInputValue = (instant: Date): string =>
   `${formatWibDateStamp(instant)}T${wibClockTimeOf(instant)}`;
 
 /** A start as a sentence shows it, for example "3 Januari 2027 pukul 15.00 WIB". */
-export const formatFeeRuleStart = (start: Date | string): string =>
-  `${formatWib(start, "longDateTime")} WIB`;
+export const formatFeeRuleStart = (start: Date | string, language: AppLanguage): string =>
+  `${formatWib(start, "longDateTime", language)} WIB`;
 
 /** A start as a table cell shows it, for example "3 Jan 2027, 15.00 WIB". */
-export const formatFeeRuleStartShort = (start: Date | string): string =>
-  `${formatWib(start, "shortDateTime")} WIB`;
+export const formatFeeRuleStartShort = (start: Date | string, language: AppLanguage): string =>
+  `${formatWib(start, "shortDateTime", language)} WIB`;
 
 /** The refusal of a start that is too early, naming the earliest start a save at `now` allows. */
 export const feeRuleStartTooEarlyMessage = (now: Date): string => {
-  const earliest = formatFeeRuleStart(earliestFeeRuleStartMinute(now));
+  const earliest = formatFeeRuleStart(earliestFeeRuleStartMinute(now), "id");
   return `${FEE_RULE_START_TOO_EARLY_MESSAGE} Paling cepat sekarang ${earliest}.`;
 };

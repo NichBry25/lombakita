@@ -10,6 +10,8 @@ import {
   type SearchSuggestion,
   type SelectFieldOption,
 } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { AUDIT_LOG_WORDS } from "@/lib/language/words/audit-log-words";
 import {
   auditLogHref,
   hasAuditLogFilters,
@@ -23,6 +25,7 @@ const suggestionsFor = (
   typed: string,
   events: readonly SelectFieldOption[],
   actors: readonly SelectFieldOption[],
+  kindNames: { event: string; actor: string },
 ): SearchSuggestion[] => {
   const needle = typed.trim().toLowerCase();
   const matches = (option: SelectFieldOption) => option.label.toLowerCase().includes(needle);
@@ -30,12 +33,12 @@ const suggestionsFor = (
     ...events.filter(matches).map((option) => ({
       id: `peristiwa:${option.value}`,
       label: option.label,
-      kind: "Peristiwa",
+      kind: kindNames.event,
     })),
     ...actors.filter(matches).map((option) => ({
       id: `aktor:${option.value}`,
       label: option.label,
-      kind: "Aktor",
+      kind: kindNames.actor,
     })),
   ];
 };
@@ -59,6 +62,7 @@ export function AuditLogControls({
   matchCount: number;
 }) {
   const router = useRouter();
+  const words = useWords(AUDIT_LOG_WORDS);
   const [isLoading, startLoading] = useTransition();
   const [typed, setTyped] = useState(filters.q);
 
@@ -82,11 +86,11 @@ export function AuditLogControls({
     <div className="stack-md">
       <div className="admin-list-controls">
         <SearchSuggest
-          label="Cari"
-          placeholder="Nama peristiwa atau aktor"
+          label={words.searchLabel}
+          placeholder={words.searchPlaceholder}
           value={typed}
           onValueChange={setTyped}
-          suggestions={suggestionsFor(typed, events, actors)}
+          suggestions={suggestionsFor(typed, events, actors, words.columns)}
           onSearch={(query) => apply({ q: query })}
           onPick={pick}
           onClear={() => {
@@ -96,21 +100,21 @@ export function AuditLogControls({
           searching={isLoading}
         />
         <div className="form-field admin-list-select">
-          <FormLabel htmlFor="audit-log-event">Peristiwa</FormLabel>
+          <FormLabel htmlFor="audit-log-event">{words.columns.event}</FormLabel>
           <SelectField
             id="audit-log-event"
-            label="Peristiwa"
+            label={words.columns.event}
             value={filters.event}
             onChange={(value) => apply({ event: value })}
-            options={[{ value: ALL, label: "Semua" }, ...events]}
+            options={[{ value: ALL, label: words.allEvents }, ...events]}
           />
         </div>
       </div>
       {hasAuditLogFilters(filters) ? (
         <p className="search-result-line" role="status">
-          {`${matchCount} entri cocok`}
+          {words.matchCount(matchCount)}
           <Button variant="link" size="sm" onClick={clearAll}>
-            Tampilkan semua
+            {words.showAll}
           </Button>
         </p>
       ) : null}

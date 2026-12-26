@@ -80,7 +80,7 @@ describe("the candidate results list in English", () => {
     const markup = await renderInEnglish(11);
 
     expect(markup).toContain("Competition history");
-    expect(markup).toContain('aria-label="Back to Candidate dashboard"');
+    expect(markup).toContain('aria-label="Back to Candidate Dashboard"');
     expect(markup).toContain('aria-label="Competition history pages"');
     expect(markup).toContain('<span class="record-meta">Result</span>');
   });

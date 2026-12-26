@@ -9,6 +9,7 @@ import {
   deriveSlugBaseFromTitle,
   MAX_SLUG_ATTEMPTS,
 } from "@/server/competitions/competition-service";
+import { ORGANIZER_TAKEDOWN_REASON } from "@/lib/reposts/repost-takedown-reasons";
 import type { Database } from "@/server/db/client";
 import {
   competitionAddressRedirects,
@@ -28,7 +29,6 @@ import { assertRepostWorkspaceNotSuspended } from "@/server/reposts/repost-store
 
 export type ClaimApprovalOutcome = "moved" | "taken_down" | "disputed";
 
-export const ORGANIZER_TAKEDOWN_REASON = "Diturunkan atas permintaan penyelenggara.";
 export const CLAIM_AUDIT_ACTION = "repost.claimed";
 
 type ClaimRow = typeof repostClaims.$inferSelect;

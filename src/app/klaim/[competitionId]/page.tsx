@@ -2,9 +2,14 @@ import { notFound } from "next/navigation";
 import { ButtonLink, Feedback, PageHeader } from "@/components/ui";
 import { RepostClaimForm } from "@/components/reposts/repost-claim-form";
 import { absoluteSiteUrl } from "@/config/site-url";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
+import { readRequestLanguage } from "@/server/language/request-language";
 import {
   CLAIM_DOCUMENT_RULES,
   readClaimPageState,
@@ -50,16 +55,19 @@ export default async function RepostClaimPage({
   const session = await requireActiveSessionPage({ callbackPath: `/klaim/${competitionId}` });
   if (!isRepostIdShaped(competitionId)) notFound();
   const userId = session.user.id;
+  const language = await readRequestLanguage();
+  const pageTitle = wordsIn(COMPETITION_REPOST_WORDS, language).claim;
 
   const refusalMessage = await loadAccountRefusalMessage(userId);
   if (refusalMessage !== null) {
+    const { seeCompetitionList } = wordsIn(REPOST_FORM_WORDS, language).page;
     return (
       <main className="page-shell app-page admin-page">
-        <PageHeader title="Ini lomba saya" />
+        <PageHeader title={pageTitle} />
         <Feedback tone="warning">{refusalMessage}</Feedback>
         <div>
-          <ButtonLink href="/competitions" variant="outline">
-            Lihat daftar lomba
+          <ButtonLink href={addressInLanguage(language, "/competitions")} variant="outline">
+            {seeCompetitionList}
           </ButtonLink>
         </div>
       </main>
@@ -82,7 +90,7 @@ export default async function RepostClaimPage({
 
   return (
     <main className="page-shell app-page admin-page">
-      <PageHeader title="Ini lomba saya" description={state.title} />
+      <PageHeader title={pageTitle} description={state.title} />
       <RepostClaimForm
         competitionId={competitionId}
         expectedUserId={userId}
