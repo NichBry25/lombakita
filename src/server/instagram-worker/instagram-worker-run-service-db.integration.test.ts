@@ -232,6 +232,7 @@ const postOf = (): InstagramMedia => ({
   mediaType: "IMAGE",
   mediaUrl: "https://scontent.cdninstagram.com/p.jpg",
   imageUrls: ["https://scontent.cdninstagram.com/p.jpg"],
+  imageCount: 1,
   hasChildrenList: false,
   permalink: "https://www.instagram.com/p/AAA/",
   timestamp: new Date(NOW.getTime() - DAY_MS),
@@ -856,6 +857,23 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
 
       expect(summary.outcomes).toEqual({ draft_created: 1, below_bar_draft: 1, watermark: 1 });
       expect(summary).toMatchObject({ newPosts: 3, drafts: 2 });
+    });
+  });
+
+  it("ends a run completed when its one finished reading is a not_lomba post", async () => {
+    await inRollback(async (tx) => {
+      await startFromCleanSlateWithStaff(tx);
+      stageFeeds({ lomba_mahasiswa: [postOf()], infolomba: [postOf()] });
+      state.readPost
+        .mockResolvedValueOnce(recorded("not_lomba"))
+        .mockResolvedValueOnce(recorded("reading_failed"));
+
+      const summary = await runInstagramWorker(tx, NOW);
+
+      expect(summary.outcome).toBe("completed");
+      expect(summary.newPosts).toBe(2);
+      expect(summary.drafts).toBe(0);
+      expect(summary.outcomes).toEqual({ not_lomba: 1, reading_failed: 1 });
     });
   });
 });

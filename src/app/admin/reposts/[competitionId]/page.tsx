@@ -7,6 +7,7 @@ import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readSourcePostLinkOfDraft } from "@/server/instagram-worker/instagram-seen-post-store";
 import { RepostError } from "@/server/reposts/repost-error";
 import {
   getStaffRepostDetail,
@@ -67,7 +68,11 @@ export default async function EditRepostPage({
     detail.workerReview === null ? undefined : <FromInstagramBadge language="id" />;
   const workerReviewPart =
     detail.workerReview !== null && repost.status === "draft" ? (
-      <WorkerReviewCard review={detail.workerReview} language="id" />
+      <WorkerReviewCard
+        review={detail.workerReview}
+        language="id"
+        sourcePostLink={await readSourcePostLinkOfDraft(repost.id)}
+      />
     ) : undefined;
   const lockedMessage =
     repost.claimedAt !== null

@@ -39,6 +39,8 @@ type RepostListWords = {
   workerReview: {
     fromInstagram: string;
     heading: string;
+    openSourcePost: string;
+    openSourcePostName: string;
     possibleDuplicate: string;
     duplicateGone: string;
     // Each lead ends in a space, because the link to the other listing follows it.
@@ -84,6 +86,8 @@ export const REPOST_LIST_WORDS: WordsByLanguage<RepostListWords> = {
     workerReview: {
       fromInstagram: "Dari Instagram",
       heading: "Catatan pembaca Instagram",
+      openSourcePost: "Buka postingan sumber",
+      openSourcePostName: "Buka postingan sumber, buka di tab baru",
       possibleDuplicate: "Mungkin duplikat",
       duplicateGone: "Listing yang mirip sudah dihapus.",
       similarDraftLead: "Judulnya mirip dengan draf repost ",
@@ -126,6 +130,8 @@ export const REPOST_LIST_WORDS: WordsByLanguage<RepostListWords> = {
     workerReview: {
       fromInstagram: "From Instagram",
       heading: "Notes from the Instagram reader",
+      openSourcePost: "Open source post",
+      openSourcePostName: "Open source post, opens in a new tab",
       possibleDuplicate: "Possible duplicate",
       duplicateGone: "The similar listing has been deleted.",
       similarDraftLead: "The title is similar to the repost draft ",

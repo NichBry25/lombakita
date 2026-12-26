@@ -1,6 +1,6 @@
 import { checkRowsOf } from "@/components/reposts/repost-reading-check-rows";
 import { ReadingCheckRowView } from "@/components/reposts/repost-reading-panel";
-import { Card } from "@/components/ui";
+import { ButtonLink, Card } from "@/components/ui";
 import { TextWithLinks } from "@/components/ui/text-with-links";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -70,9 +70,11 @@ function PossibleDuplicateRow({
 export function WorkerReviewCard({
   review,
   language,
+  sourcePostLink,
 }: {
   review: WorkerDraftReview;
   language: AppLanguage;
+  sourcePostLink: string | null;
 }) {
   const words = wordsIn(REPOST_LIST_WORDS, language).workerReview;
   const checkRows = checkRowsOf(review.checks, language);
@@ -87,6 +89,19 @@ export function WorkerReviewCard({
       <h2 id={WORKER_REVIEW_HEADING_ID} className="section-title">
         {words.heading}
       </h2>
+      {sourcePostLink === null ? null : (
+        <div className="cluster">
+          <ButtonLink
+            href={sourcePostLink}
+            variant="outline"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={words.openSourcePostName}
+          >
+            {words.openSourcePost}
+          </ButtonLink>
+        </div>
+      )}
       {review.possibleDuplicate === null ? null : (
         <PossibleDuplicateRow duplicate={review.possibleDuplicate} language={language} />
       )}

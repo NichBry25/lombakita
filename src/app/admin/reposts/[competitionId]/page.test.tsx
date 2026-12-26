@@ -1,24 +1,35 @@
 // @vitest-environment node
 
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const REPOST_ID = "0b6a3c1e-5d2f-4a8b-9c7e-1f2a3b4c5d6e";
 
-const { mockRequireRolePage, mockGetStaffRepostDetail, mockGetTakedownActorName, formProps } =
-  vi.hoisted(() => ({
-    mockRequireRolePage: vi.fn(),
-    mockGetStaffRepostDetail: vi.fn(),
-    mockGetTakedownActorName: vi.fn(),
-    formProps: [] as Array<Record<string, unknown>>,
-  }));
+const {
+  mockRequireRolePage,
+  mockGetStaffRepostDetail,
+  mockGetTakedownActorName,
+  mockReadSourcePostLink,
+  formProps,
+} = vi.hoisted(() => ({
+  mockRequireRolePage: vi.fn(),
+  mockGetStaffRepostDetail: vi.fn(),
+  mockGetTakedownActorName: vi.fn(),
+  mockReadSourcePostLink: vi.fn(),
+  formProps: [] as Array<Record<string, unknown>>,
+}));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/reposts/repost-staff-service", () => ({
   getStaffRepostDetail: mockGetStaffRepostDetail,
   getTakedownActorName: mockGetTakedownActorName,
+}));
+vi.mock("@/server/instagram-worker/instagram-seen-post-store", () => ({
+  readSourcePostLinkOfDraft: mockReadSourcePostLink,
 }));
 vi.mock("@/components/reposts/repost-form", () => ({
   RepostForm: (props: Record<string, unknown>) => {
@@ -75,6 +86,7 @@ beforeEach(() => {
   formProps.length = 0;
   mockRequireRolePage.mockResolvedValue({ user: { id: "user-1" } });
   mockGetTakedownActorName.mockResolvedValue("Rina Staf");
+  mockReadSourcePostLink.mockResolvedValue(null);
 });
 
 describe("the staff page of a taken-down repost", () => {
@@ -202,5 +214,90 @@ describe("the staff page of a repost the Instagram worker made", () => {
 
     expect(h1Of(markedHtml)).toContain("Dari Instagram");
     expect(h1Of(unmarkedHtml)).not.toContain("Dari Instagram");
+  });
+
+  const SOURCE_LINK = "https://www.instagram.com/p/SUMBER1/";
+
+  const workerDetailOf = (status: string) => ({
+    ...detailOf({ status }),
+    workerReview: REVIEW_OF_DRAFT,
+  });
+
+  const reviewMarkupOfLastForm = (): string =>
+    renderToStaticMarkup(lastFormProps().reviewPart as ReactElement);
+
+  it("hands the notes Card of a worker draft the button to its source post", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDetailOf("draft"));
+    mockReadSourcePostLink.mockResolvedValue(SOURCE_LINK);
+
+    await renderPage();
+
+    expect(mockReadSourcePostLink).toHaveBeenCalledWith(REPOST_ID);
+    expect(reviewMarkupOfLastForm()).toContain("Buka postingan sumber");
+    expect(reviewMarkupOfLastForm()).toContain(`href="${SOURCE_LINK}"`);
+  });
+
+  it("shows no button on a worker draft with no stored link", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDetailOf("draft"));
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).not.toContain("Buka postingan sumber");
+  });
+
+  it("reads no source link for a published worker repost or a repost a person started", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDetailOf("published"));
+    await renderPage();
+
+    mockGetStaffRepostDetail.mockResolvedValue(detailOf({ status: "draft" }));
+    await renderPage();
+
+    expect(mockReadSourcePostLink).not.toHaveBeenCalled();
+  });
+
+  it("reads no source link when the staff gate refuses", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDetailOf("draft"));
+    mockRequireRolePage.mockRejectedValue(new Error("gate refused"));
+
+    await expect(renderPage()).rejects.toThrow("gate refused");
+
+    expect(mockReadSourcePostLink).not.toHaveBeenCalled();
+  });
+});
+
+const sourceFilesUnder = (directory: string): string[] =>
+  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return sourceFilesUnder(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+
+describe("the reads of a source post link", () => {
+  it("only the staff page of a repost reads the source post link", () => {
+    const readers = sourceFilesUnder("src").filter((path) =>
+      readFileSync(path, "utf8").includes("readSourcePostLinkOfDraft"),
+    );
+
+    expect(readers.sort()).toEqual([
+      "src/app/admin/reposts/[competitionId]/page.tsx",
+      "src/server/instagram-worker/instagram-seen-post-store.ts",
+    ]);
+  });
+
+  it("only the seen post store reads the stored link, and no new file reads the seen posts", () => {
+    const filesHolding = (text: string): string[] =>
+      sourceFilesUnder("src")
+        .filter((path) => readFileSync(path, "utf8").includes(text))
+        .sort();
+
+    expect(filesHolding("instagramSeenPosts.permalink")).toEqual([
+      "src/server/instagram-worker/instagram-seen-post-store.ts",
+    ]);
+    expect(filesHolding("instagramSeenPosts")).toEqual([
+      "src/server/db/schema.ts",
+      "src/server/instagram-worker/instagram-duplicate-check.ts",
+      "src/server/instagram-worker/instagram-seen-post-store.ts",
+      "src/server/instagram-worker/instagram-worker-draft-retention.ts",
+    ]);
   });
 });

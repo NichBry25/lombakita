@@ -36,8 +36,13 @@ const DUPLICATE_LINK =
 const inEnglish = (element: ReactElement): string =>
   renderToStaticMarkup(<LanguageProvider language="en">{element}</LanguageProvider>);
 
+const inIndonesian = (element: ReactElement): string =>
+  renderToStaticMarkup(<LanguageProvider language="id">{element}</LanguageProvider>);
+
 const cardOf = (review: WorkerDraftReview): string =>
-  inEnglish(<WorkerReviewCard review={review} language="en" />);
+  inEnglish(<WorkerReviewCard review={review} language="en" sourcePostLink={null} />);
+
+const SOURCE_POST_LINK = "https://www.instagram.com/p/SUMBER1/";
 
 describe("the review box of an Instagram draft in English", () => {
   it("names the mark", () => {
@@ -81,5 +86,26 @@ describe("the review box of an Instagram draft in English", () => {
 
     expect(html).toContain("The Instagram reader left no notes for this draft.");
     expect(html).not.toContain("Possible duplicate");
+  });
+
+  it("shows the button to the source post in both languages, and none without a link", () => {
+    const review: WorkerDraftReview = { possibleDuplicate: null, checks: [], notes: [] };
+    const english = inEnglish(
+      <WorkerReviewCard review={review} language="en" sourcePostLink={SOURCE_POST_LINK} />,
+    );
+    const indonesian = inIndonesian(
+      <WorkerReviewCard review={review} language="id" sourcePostLink={SOURCE_POST_LINK} />,
+    );
+    const englishWithoutLink = cardOf(review);
+    const indonesianWithoutLink = inIndonesian(
+      <WorkerReviewCard review={review} language="id" sourcePostLink={null} />,
+    );
+
+    expect(english).toContain('aria-label="Open source post, opens in a new tab"');
+    expect(english).toContain("<span>Open source post</span></a>");
+    expect(indonesian).toContain('aria-label="Buka postingan sumber, buka di tab baru"');
+    expect(indonesian).toContain("<span>Buka postingan sumber</span></a>");
+    expect(englishWithoutLink).not.toContain("Open source post");
+    expect(indonesianWithoutLink).not.toContain("Buka postingan sumber");
   });
 });

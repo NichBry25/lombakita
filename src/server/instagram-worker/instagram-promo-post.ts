@@ -27,9 +27,11 @@ import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
 import { readingOfOpenCabang } from "@/server/instagram-worker/instagram-open-cabang";
 import {
   latestCloseOf,
+  notLombaLineOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
+  type NotLombaLine,
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
   isPromoLink,
@@ -120,7 +122,7 @@ type PostKeys = DuplicateSubject;
 
 type FinishDetails = Omit<SeenPostFinish, "modelCalls">;
 
-type SkippedOutcome = "video" | "watermark" | "no_title" | "closed" | "school_only";
+type SkippedOutcome = "video" | "watermark" | "not_lomba" | "no_title" | "closed" | "school_only";
 
 const isTooOld = (post: InstagramMedia, now: Date): boolean =>
   post.timestamp.getTime() < now.getTime() - PROMO_POST_MAX_AGE_DAYS * DAY_MS;
@@ -231,8 +233,8 @@ const downloadSlides = async (post: InstagramMedia): Promise<DownloadedImage[]> 
   return downloaded;
 };
 
-// A passing CDN failure is retried on a later run, up to the post's last try. No request was made.
-const endAfterFailedReadingWithoutCall = async (run: PostRun): Promise<PromoPostResult> => {
+// The post is read again on a later run, up to its last try.
+const endAsReadingFailed = async (run: PostRun): Promise<PromoPostResult> => {
   await markReadingFailed(run, true);
   return { kind: "recorded", outcome: "reading_failed", draftId: null };
 };
@@ -240,7 +242,7 @@ const endAfterFailedReadingWithoutCall = async (run: PostRun): Promise<PromoPost
 const readPost = async (run: PostRun): Promise<ReadStep> => {
   const images = await downloadSlides(run.post);
   if (run.post.imageUrls.length > 0 && images.length === 0) {
-    return endedWith(await endAfterFailedReadingWithoutCall(run));
+    return endedWith(await endAsReadingFailed(run));
   }
   return askReader(run, images);
 };
@@ -486,6 +488,28 @@ const logDroppedForMarks = (
   });
 };
 
+type UnsettledVerdictCause = "unreadable_reason" | "images_not_seen";
+
+const endAsUnsettledVerdict = (
+  run: PostRun,
+  cause: UnsettledVerdictCause,
+): Promise<PromoPostResult> => {
+  logger.warn("instagram.worker.not_lomba_unsettled", { postId: run.post.id, cause });
+  return endAsReadingFailed(run);
+};
+
+const endOnNotLombaLine = async (
+  run: PostRun,
+  line: NotLombaLine,
+  sentImageCount: number,
+): Promise<PromoPostResult> => {
+  if (line === "unreadable_reason") return endAsUnsettledVerdict(run, "unreadable_reason");
+  // A verdict on a post the reader did not see in full is not final.
+  if (sentImageCount < run.post.imageCount) return endAsUnsettledVerdict(run, "images_not_seen");
+  logger.info("instagram.worker.not_lomba", { postId: run.post.id, reason: line.reason });
+  return finishSkipped(run, "not_lomba");
+};
+
 const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
   const { db, now } = run.context;
   const markedPositions = markedImagePositionsOf(read.answer, read.sentImages.length);
@@ -493,6 +517,9 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
     logDroppedForMarks(run.post.id, markedPositions, read.sentImages.length);
     return finishSkipped(run, "watermark");
   }
+
+  const notLombaLine = notLombaLineOf(read.answer);
+  if (notLombaLine !== null) return endOnNotLombaLine(run, notLombaLine, read.sentImages.length);
 
   const openCabangReading = readingOfOpenCabang(read, now);
   const reading = withPostDayAsRegistrationStart(
@@ -522,7 +549,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
 };
 
 const endClaimedPost = async (run: PostRun): Promise<PromoPostResult> => {
-  if (isCarouselWithoutChildrenList(run.post)) return endAfterFailedReadingWithoutCall(run);
+  if (isCarouselWithoutChildrenList(run.post)) return endAsReadingFailed(run);
   if (isUnreadableMedia(run.post)) return finishSkipped(run, "video");
   const step = await readPost(run);
   if (step.kind === "ended") return step.result;
@@ -541,7 +568,8 @@ export const readAndRecordPromoPost = async (
   const { db, now } = context;
   if (isTooOld(post, now)) return { kind: "too_old" };
 
-  const claimed = await claimInstagramPost(db, { postId: post.id, account }, now);
+  const claim = { postId: post.id, account, permalink: post.permalink };
+  const claimed = await claimInstagramPost(db, claim, now);
   if (!claimed) return { kind: "already_claimed" };
 
   const run: PostRun = { post, account, context, modelCallsSent: 0 };
