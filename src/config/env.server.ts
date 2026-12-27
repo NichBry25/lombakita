@@ -151,6 +151,8 @@ export const buildServerEnv = (env: NodeJS.ProcessEnv) => {
     resendApiKey: read(env.RESEND_API_KEY),
     // Absent, the repost reading routes answer 503 and a run of the Instagram worker ends as config_missing.
     anthropicApiKey: read(env.ANTHROPIC_API_KEY),
+    // Comma separated names of the MCP tools that are switched off.
+    mcpDisabledTools: read(env.MCP_DISABLED_TOOLS),
     // Worker runtime only. Read by the Instagram worker at the start of each run and never at boot,
     // so a missing or wrong value fails that run alone and every other job keeps running.
     instagramDiscoveryToken: read(env.INSTAGRAM_DISCOVERY_TOKEN),
