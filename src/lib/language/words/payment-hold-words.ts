@@ -1,0 +1,221 @@
+import type { WordsByLanguage } from "../words";
+import { PAYMENT_DISPUTE_WORDS } from "./payment-dispute-words";
+import { PROOF_CHECK_WORDS } from "./proof-check-words";
+import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
+import { STAFF_INSTITUTION_WORDS } from "./staff-institution-words";
+
+type VoidRefusalCode =
+  | "ops_reason_required"
+  | "manual_proof_not_voidable"
+  | "operator_actor_is_target"
+  | "operator_actor_conflicted"
+  | "operator_actor_not_found"
+  | "operator_actor_not_platform_ops"
+  | "operator_actor_suspended";
+
+// The finance page of payments on hold: its two lists, its search and the pop-up that voids a proof.
+type PaymentHoldWords = {
+  page: {
+    title: string;
+    metadataDescription: string;
+    proofCount: (count: number) => string;
+    barredCount: (count: number) => string;
+    matchLine: (competitionCount: number, participantCount: number, searchedFor: string) => string;
+    showAll: string;
+    blockedPagingName: string;
+    barredPagingName: string;
+  };
+  search: {
+    label: string;
+    placeholder: string;
+    // Keyed by the kind that the suggestions route answers with.
+    suggestionKinds: { Lomba: string; Peserta: string };
+  };
+  lists: {
+    noMatchTitle: string;
+    noMatchDescription: (searchedFor: string) => string;
+    clearFilters: string;
+    queueClearTitle: string;
+    queueClearDescription: string;
+    barredHeading: string;
+    barredIntro: string;
+    organizerReason: (reason: string) => string;
+    published: string;
+    notPublished: string;
+    closeGroupName: (competitionTitle: string) => string;
+    openGroupName: (competitionTitle: string) => string;
+    proofStatuses: (typeof PROOF_CHECK_WORDS)["id"]["statuses"];
+    alreadyVerified: string;
+    attempt: (attemptNumber: number) => string;
+    sentByLabel: string;
+    sentAtLabel: string;
+    deadlineLabel: string;
+  };
+  voiding: {
+    button: string;
+    title: string;
+    pendingWarning: string;
+    pendingPlaceholder: string;
+    barredWarning: string;
+    barredPlaceholder: string;
+    reasonLabel: string;
+    goBack: string;
+    voided: string;
+    refusals: Record<VoidRefusalCode, string>;
+    fallback: string;
+    connectionFailed: string;
+  };
+};
+
+export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
+  id: {
+    page: {
+      title: "Pembayaran tertahan",
+      metadataDescription:
+        "Batalkan bukti transfer yang menahan lomba atau menghalangi pengiriman ulang.",
+      proofCount: PAYMENT_DISPUTE_WORDS.id.proofCount,
+      barredCount: (count) => `${count} peserta terhalang`,
+      matchLine: (competitionCount, participantCount, searchedFor) =>
+        `${competitionCount} lomba tertahan dan ${participantCount} peserta terhalang untuk “${searchedFor}”`,
+      showAll: "Tampilkan semua",
+      blockedPagingName: "Halaman lomba tertahan",
+      barredPagingName: "Halaman peserta terhalang",
+    },
+    search: {
+      label: "Cari pembayaran tertahan",
+      placeholder: "Lomba, institusi, atau nama peserta",
+      suggestionKinds: { Lomba: "Lomba", Peserta: "Peserta" },
+    },
+    lists: {
+      noMatchTitle: "Tidak ada lomba tertahan yang cocok",
+      noMatchDescription: (searchedFor) => `Tidak ada pembayaran tertahan untuk “${searchedFor}”.`,
+      clearFilters: PROOF_CHECK_WORDS.id.clearFilters,
+      queueClearTitle: "Tidak ada pembayaran yang tertahan",
+      queueClearDescription: "Pembayaran yang perlu ditinjau akan muncul di sini.",
+      barredHeading: "Peserta yang tidak dapat mengirim ulang",
+      barredIntro:
+        "Penyelenggara menolak bukti transfer ini dan melarang pengiriman ulang. Hanya tim Lombakita yang dapat membuka kembali kesempatan itu sebelum batas waktu terlewat.",
+      organizerReason: (reason) => `Alasan penyelenggara: ${reason}`,
+      published: "Terbit",
+      notPublished: "Tidak terbit",
+      closeGroupName: (competitionTitle) => `Tutup ${competitionTitle}`,
+      openGroupName: (competitionTitle) => `Buka ${competitionTitle}`,
+      proofStatuses: PROOF_CHECK_WORDS.id.statuses,
+      alreadyVerified:
+        "Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi. Koreksi pembayaran yang sudah diverifikasi ditangani terpisah.",
+      attempt: PAYMENT_DISPUTE_WORDS.id.detail.attempt,
+      sentByLabel: PROOF_CHECK_WORDS.id.sentByLabel,
+      sentAtLabel: PROOF_CHECK_WORDS.id.sentAtLabel,
+      deadlineLabel: PROOF_CHECK_WORDS.id.deadlineLabel,
+    },
+    voiding: {
+      button: "Batalkan bukti transfer",
+      title: "Batalkan bukti transfer?",
+      pendingWarning:
+        "Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya, dan peserta dapat mengirim bukti baru. Tidak ada catatan keuangan yang ditulis. Tindakan ini juga membuka kembali blokir penarikan lomba bagi penyelenggara.",
+      pendingPlaceholder:
+        "Contoh: bukti transfer milik peserta lain, diunggah ke pendaftaran yang keliru.",
+      barredWarning:
+        "Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Membatalkannya membuka kembali kesempatan mengirim bukti baru sebelum batas waktu. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya.",
+      barredPlaceholder: "Contoh: peserta menghubungi dukungan dengan bukti transfer yang sah.",
+      reasonLabel: PROOF_CHECK_WORDS.id.reasonLabel,
+      goBack: "Batal",
+      voided: "Bukti transfer dibatalkan.",
+      refusals: {
+        ops_reason_required: "Alasan wajib diisi.",
+        manual_proof_not_voidable:
+          "Bukti transfer ini tidak dapat dibatalkan lagi. Muat ulang halaman untuk melihat status terbaru.",
+        operator_actor_is_target:
+          "Anda tidak dapat menangani pembayaran yang Anda lakukan sendiri.",
+        operator_actor_conflicted:
+          STAFF_INSTITUTION_WORDS.id.list.rename.refusals.operator_actor_conflicted,
+        operator_actor_not_found: REPOST_REFUSAL_WORDS.id.refusals.operator_actor_not_found,
+        operator_actor_not_platform_ops:
+          REPOST_REFUSAL_WORDS.id.refusals.operator_actor_not_platform_ops,
+        operator_actor_suspended: REPOST_REFUSAL_WORDS.id.refusals.operator_actor_suspended,
+      },
+      fallback: "Bukti transfer gagal dibatalkan. Coba lagi.",
+      connectionFailed: "Tindakan gagal disimpan karena gangguan koneksi.",
+    },
+  },
+  en: {
+    page: {
+      title: "Payments on hold",
+      metadataDescription:
+        "Void the proofs of transfer that hold a competition or stop a participant from sending again.",
+      proofCount: PAYMENT_DISPUTE_WORDS.en.proofCount,
+      barredCount: (count) =>
+        count === 1 ? "1 blocked participant" : `${count} blocked participants`,
+      matchLine: (competitionCount, participantCount, searchedFor) => {
+        const competitions =
+          competitionCount === 1
+            ? "1 competition on hold"
+            : `${competitionCount} competitions on hold`;
+        const participants =
+          participantCount === 1
+            ? "1 blocked participant"
+            : `${participantCount} blocked participants`;
+        return `${competitions} and ${participants} for “${searchedFor}”`;
+      },
+      showAll: "Show all",
+      blockedPagingName: "Pages of competitions on hold",
+      barredPagingName: "Pages of blocked participants",
+    },
+    search: {
+      label: "Search payments on hold",
+      placeholder: "Competition, institution or participant name",
+      suggestionKinds: { Lomba: "Competition", Peserta: "Participant" },
+    },
+    lists: {
+      noMatchTitle: "No matching competitions on hold",
+      noMatchDescription: (searchedFor) => `No payments on hold for “${searchedFor}”.`,
+      clearFilters: PROOF_CHECK_WORDS.en.clearFilters,
+      queueClearTitle: "No payments on hold",
+      queueClearDescription: "Payments that need a review appear here.",
+      barredHeading: "Participants who cannot send again",
+      barredIntro:
+        "The organizer rejected these proofs of transfer and does not allow a new one. Only Lombakita staff can reopen that chance before the deadline passes.",
+      organizerReason: (reason) => `Organizer's reason: ${reason}`,
+      published: "Published",
+      notPublished: "Not published",
+      closeGroupName: (competitionTitle) => `Close ${competitionTitle}`,
+      openGroupName: (competitionTitle) => `Open ${competitionTitle}`,
+      proofStatuses: PROOF_CHECK_WORDS.en.statuses,
+      alreadyVerified:
+        "Already verified by the organizer. Voiding the proof no longer applies. A correction of a verified payment is handled separately.",
+      attempt: PAYMENT_DISPUTE_WORDS.en.detail.attempt,
+      sentByLabel: PROOF_CHECK_WORDS.en.sentByLabel,
+      sentAtLabel: PROOF_CHECK_WORDS.en.sentAtLabel,
+      deadlineLabel: PROOF_CHECK_WORDS.en.deadlineLabel,
+    },
+    voiding: {
+      button: "Void the proof of transfer",
+      title: "Void the proof of transfer?",
+      pendingWarning:
+        "This proof of transfer is voided without any decision about the money, and the participant can send a new proof. No financial record is written. It also lifts the block that keeps the organizer from unpublishing the competition.",
+      pendingPlaceholder:
+        "Example: the proof of transfer belongs to another participant and was uploaded to the wrong registration.",
+      barredWarning:
+        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Voiding it lets the participant send a new proof before the deadline. No financial record is written and no decision is made about the money.",
+      barredPlaceholder:
+        "Example: the participant contacted support with a valid proof of transfer.",
+      reasonLabel: PROOF_CHECK_WORDS.en.reasonLabel,
+      goBack: "Go back",
+      voided: "Proof of transfer voided.",
+      refusals: {
+        ops_reason_required: "A reason is required.",
+        manual_proof_not_voidable:
+          "This proof of transfer can no longer be voided. Reload the page to see the latest status.",
+        operator_actor_is_target: "You cannot handle a payment that you made yourself.",
+        operator_actor_conflicted:
+          STAFF_INSTITUTION_WORDS.en.list.rename.refusals.operator_actor_conflicted,
+        operator_actor_not_found: REPOST_REFUSAL_WORDS.en.refusals.operator_actor_not_found,
+        operator_actor_not_platform_ops:
+          REPOST_REFUSAL_WORDS.en.refusals.operator_actor_not_platform_ops,
+        operator_actor_suspended: REPOST_REFUSAL_WORDS.en.refusals.operator_actor_suspended,
+      },
+      fallback: "Could not void the proof of transfer. Try again.",
+      connectionFailed: "Could not save the action because of a connection problem.",
+    },
+  },
+};

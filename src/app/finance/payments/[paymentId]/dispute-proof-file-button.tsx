@@ -1,24 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Icon } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-
-const OPEN_PROOF_ERROR_COPY: Partial<Record<string, string>> = {
-  manual_proof_upload_unavailable:
-    "Penyimpanan berkas tidak tersedia, jadi bukti transfer belum dapat dibuka. Coba lagi nanti.",
-  manual_proof_not_found: "Bukti transfer tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  operator_actor_is_target: "Anda tidak dapat membuka bukti transfer dari pembayaran Anda sendiri.",
-  operator_actor_conflicted:
-    "Anda tidak dapat mengambil tindakan atas institusi ini karena akun Anda pernah mengajukan verifikasi, diundang, atau menjadi anggota institusi tersebut.",
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-};
-
-const OPEN_PROOF_FALLBACK = "Bukti transfer tidak dapat dibuka. Coba lagi.";
+import { useLanguage } from "@/components/language/language-context";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_DISPUTE_WORDS } from "@/lib/language/words/payment-dispute-words";
 
 /**
  * Opens the receipt itself, through a short-lived signed link.
@@ -31,6 +19,13 @@ const OPEN_PROOF_FALLBACK = "Bukti transfer tidak dapat dibuka. Coba lagi.";
 export function DisputeProofFileButton({ proofId }: { proofId: string }) {
   const { addToast } = useToast();
   const [isOpening, setIsOpening] = useState(false);
+  const language = useLanguage();
+  // A failure is worded in the language the page has when the answer arrives.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
+  const words = wordsIn(PAYMENT_DISPUTE_WORDS, language).proofFile;
 
   const open = async () => {
     setIsOpening(true);
@@ -43,12 +38,13 @@ export function DisputeProofFileButton({ proofId }: { proofId: string }) {
         const payload = (await response.json().catch(() => null)) as {
           error?: { code?: string };
         } | null;
+        const failureWords = wordsIn(PAYMENT_DISPUTE_WORDS, languageRef.current).proofFile;
         addToast({
           type: "error",
           message: errorMessageFor(
             payload?.error?.code,
-            OPEN_PROOF_ERROR_COPY,
-            OPEN_PROOF_FALLBACK,
+            failureWords.refusals,
+            failureWords.fallback,
           ),
         });
         return;
@@ -57,7 +53,8 @@ export function DisputeProofFileButton({ proofId }: { proofId: string }) {
       const { url } = (await response.json()) as { url: string };
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "Gagal membuka bukti transfer karena gangguan koneksi." });
+      const failureWords = wordsIn(PAYMENT_DISPUTE_WORDS, languageRef.current).proofFile;
+      addToast({ type: "error", message: failureWords.connectionFailed });
     } finally {
       setIsOpening(false);
     }
@@ -71,7 +68,7 @@ export function DisputeProofFileButton({ proofId }: { proofId: string }) {
       leadingIcon={<Icon name="eye" size="sm" />}
       onClick={() => void open()}
     >
-      Lihat bukti transfer
+      {words.viewButton}
     </Button>
   );
 }

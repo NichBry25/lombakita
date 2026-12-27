@@ -15,28 +15,18 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { asSentence, formatCurrencyCode } from "@/lib/finance/payment-display";
-import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_HOLD_WORDS } from "@/lib/language/words/payment-hold-words";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { QueueCard } from "@/components/admin/queue-card";
 
-const OPS_PAYMENT_ERROR_COPY: Partial<Record<string, string>> = {
-  ops_reason_required: "Alasan wajib diisi.",
-  manual_proof_not_voidable:
-    "Bukti transfer ini tidak dapat dibatalkan lagi. Muat ulang halaman untuk melihat status terbaru.",
-  operator_actor_is_target: "Anda tidak dapat menangani pembayaran yang Anda lakukan sendiri.",
-  operator_actor_conflicted:
-    "Anda tidak dapat mengambil tindakan atas institusi ini karena akun Anda pernah mengajukan verifikasi, diundang, atau menjadi anggota institusi tersebut.",
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-};
-
 const OPS_REASON_FORM_ID = "ops-reason-form";
-
-const VOID_PROOF_FALLBACK = "Bukti transfer gagal dibatalkan. Coba lagi.";
 
 export type OpsProofView = {
   proofId: string;
@@ -104,6 +94,8 @@ export function OpsPaymentActions({
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(PAYMENT_HOLD_WORDS);
 
   // The reason pop-up shows the waiting and the failure, so this reports an outcome.
   const post = async (
@@ -125,7 +117,7 @@ export function OpsPaymentActions({
         } | null;
         return {
           ok: false,
-          message: errorMessageFor(payload?.error?.code, OPS_PAYMENT_ERROR_COPY, refusalFallback),
+          message: errorMessageFor(payload?.error?.code, words.voiding.refusals, refusalFallback),
         };
       }
 
@@ -133,36 +125,36 @@ export function OpsPaymentActions({
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Tindakan gagal disimpan karena gangguan koneksi." };
+      return { ok: false, message: words.voiding.connectionFailed };
     }
   };
 
   const openVoid = (competition: OpsCompetitionView, proof: OpsProofView) => {
     openModal({
-      title: "Batalkan bukti transfer?",
+      title: words.voiding.title,
       wide: true,
       formId: OPS_REASON_FORM_ID,
       body: (
         <ReasonForm
-          intro={`${proof.payerDisplayName} · ${formatCurrencyCode(proof.owedAmount, proof.currency)} · ${competition.title}`}
+          intro={`${proof.payerDisplayName} · ${formatCurrencyCode(proof.owedAmount, proof.currency, language)} · ${competition.title}`}
           // Both consequences, stated before the operator commits. The second is the one that is
           // easy to forget: a void releases the DEC-0132 block, so the organiser can then unpublish
           // this competition themselves.
-          warning="Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya, dan peserta dapat mengirim bukti baru. Tidak ada catatan keuangan yang ditulis. Tindakan ini juga membuka kembali blokir penarikan lomba bagi penyelenggara."
-          placeholder="Contoh: bukti transfer milik peserta lain, diunggah ke pendaftaran yang keliru."
+          warning={words.voiding.pendingWarning}
+          placeholder={words.voiding.pendingPlaceholder}
           onSubmit={(reason) =>
             post(
               `/api/finance-ops/payment-proofs/${proof.proofId}/void`,
               reason,
-              "Bukti transfer dibatalkan.",
-              VOID_PROOF_FALLBACK,
+              words.voiding.voided,
+              words.voiding.fallback,
             )
           }
         />
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Batalkan bukti transfer", variant: "primary", tone: "danger" },
+        { label: words.voiding.goBack },
+        { label: words.voiding.button, variant: "primary", tone: "danger" },
       ],
     });
   };
@@ -171,27 +163,27 @@ export function OpsPaymentActions({
   // what this one releases is a person rather than a competition.
   const openBarredVoid = (proof: OpsBarredProofView) => {
     openModal({
-      title: "Batalkan bukti transfer?",
+      title: words.voiding.title,
       wide: true,
       formId: OPS_REASON_FORM_ID,
       body: (
         <ReasonForm
-          intro={`${proof.payerDisplayName} · ${formatCurrencyCode(proof.owedAmount, proof.currency)} · ${proof.competitionTitle}`}
-          warning="Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Membatalkannya membuka kembali kesempatan mengirim bukti baru sebelum batas waktu. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya."
-          placeholder="Contoh: peserta menghubungi dukungan dengan bukti transfer yang sah."
+          intro={`${proof.payerDisplayName} · ${formatCurrencyCode(proof.owedAmount, proof.currency, language)} · ${proof.competitionTitle}`}
+          warning={words.voiding.barredWarning}
+          placeholder={words.voiding.barredPlaceholder}
           onSubmit={(reason) =>
             post(
               `/api/finance-ops/payment-proofs/${proof.proofId}/void`,
               reason,
-              "Bukti transfer dibatalkan.",
-              VOID_PROOF_FALLBACK,
+              words.voiding.voided,
+              words.voiding.fallback,
             )
           }
         />
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Batalkan bukti transfer", variant: "primary", tone: "danger" },
+        { label: words.voiding.goBack },
+        { label: words.voiding.button, variant: "primary", tone: "danger" },
       ],
     });
   };
@@ -202,17 +194,17 @@ export function OpsPaymentActions({
         <EmptyState
           kind="no-match"
           size="compact"
-          title="Tidak ada lomba tertahan yang cocok"
-          description={`Tidak ada pembayaran tertahan untuk “${searchedFor}”.`}
-          action={{ label: "Bersihkan filter", href: clearSearchHref }}
+          title={words.lists.noMatchTitle}
+          description={words.lists.noMatchDescription(searchedFor)}
+          action={{ label: words.lists.clearFilters, href: clearSearchHref }}
         />
       ) : null}
       {competitions.length === 0 && searchedFor === null ? (
         <EmptyState
           kind="queue-clear"
           size="compact"
-          title="Tidak ada pembayaran yang tertahan"
-          description="Pembayaran yang perlu ditinjau akan muncul di sini."
+          title={words.lists.queueClearTitle}
+          description={words.lists.queueClearDescription}
         />
       ) : null}
       {competitions.length > 0 ? (
@@ -236,22 +228,19 @@ export function OpsPaymentActions({
           only by knowing a proof id. */}
       {barredProofs.length > 0 && (
         <section className="content-section">
-          <h2>Peserta yang tidak dapat mengirim ulang</h2>
-          <p className="muted-copy">
-            Penyelenggara menolak bukti transfer ini dan melarang pengiriman ulang. Hanya tim
-            Lombakita yang dapat membuka kembali kesempatan itu sebelum batas waktu terlewat.
-          </p>
+          <h2>{words.lists.barredHeading}</h2>
+          <p className="muted-copy">{words.lists.barredIntro}</p>
           <ul className="record-list">
             {barredProofs.map((proof) => (
               <QueueCard
                 key={proof.proofId}
                 title={proof.payerDisplayName}
-                meta={`${proof.institutionName} (${proof.institutionSlug}) · ${amountLineOf(proof)} · ${proof.competitionTitle}`}
+                meta={`${proof.institutionName} (${proof.institutionSlug}) · ${amountLineOf(proof, language)} · ${proof.competitionTitle}`}
                 headerAside={<ProofFacts proof={proof} />}
                 main={
                   proof.rejectionReason ? (
                     <Feedback tone="error">
-                      {`Alasan penyelenggara: ${asSentence(proof.rejectionReason)}`}
+                      {words.lists.organizerReason(asSentence(proof.rejectionReason))}
                     </Feedback>
                   ) : null
                 }
@@ -263,7 +252,7 @@ export function OpsPaymentActions({
                     size="sm"
                     onClick={() => openBarredVoid(proof)}
                   >
-                    Batalkan bukti transfer
+                    {words.voiding.button}
                   </Button>
                 }
               />
@@ -286,6 +275,8 @@ function BlockedCompetitionGroup({
   onVoid: (proof: OpsProofView) => void;
 }) {
   const [isOpen, setIsOpen] = useState(true);
+  const language = useLanguage();
+  const words = useWords(PAYMENT_HOLD_WORDS);
   const proofListId = `ops-payment-proofs-${competition.competitionId}`;
   return (
     <li className="ops-payment-group">
@@ -303,12 +294,16 @@ function BlockedCompetitionGroup({
             className="status-badge"
             data-status={competition.status === "published" ? "open" : "closed"}
           >
-            {competition.status === "published" ? "Terbit" : "Tidak terbit"}
+            {competition.status === "published" ? words.lists.published : words.lists.notPublished}
           </span>
           <IconButton
             variant="plain"
             icon={isOpen ? "chevron-down" : "chevron-right"}
-            label={isOpen ? `Tutup ${competition.title}` : `Buka ${competition.title}`}
+            label={
+              isOpen
+                ? words.lists.closeGroupName(competition.title)
+                : words.lists.openGroupName(competition.title)
+            }
             aria-expanded={isOpen}
             aria-controls={proofListId}
             onClick={() => setIsOpen((current) => !current)}
@@ -321,24 +316,19 @@ function BlockedCompetitionGroup({
             <QueueCard
               key={proof.proofId}
               title={proof.payerDisplayName}
-              meta={amountLineOf(proof)}
+              meta={amountLineOf(proof, language)}
               headerAside={<ProofFacts proof={proof} />}
               status={
                 <>
                   <span className="status-badge" data-status={PROOF_STATUS_TONES[proof.status]}>
-                    {PROOF_STATUS_LABELS[proof.status]}
+                    {words.lists.proofStatuses[proof.status]}
                   </span>
                   {/* WITHHELD, not disabled, on a verified proof. The void CAS accepts
                     only `pending_review`; a disabled button would advertise an action this
                     surface cannot perform and send the operator looking for the
                     permission to enable it. The sentence says what would have to happen
                     instead. */}
-                  {proof.voidable ? null : (
-                    <p>
-                      Sudah diverifikasi penyelenggara. Pembatalan bukti tidak berlaku lagi. Koreksi
-                      pembayaran yang sudah diverifikasi ditangani terpisah.
-                    </p>
-                  )}
+                  {proof.voidable ? null : <p>{words.lists.alreadyVerified}</p>}
                 </>
               }
               actions={
@@ -350,7 +340,7 @@ function BlockedCompetitionGroup({
                     size="sm"
                     onClick={() => onVoid(proof)}
                   >
-                    Batalkan bukti transfer
+                    {words.voiding.button}
                   </Button>
                 ) : null
               }
@@ -369,20 +359,28 @@ type ProofFactsSource = {
 };
 
 // The amount and, from the second try on, which try this is.
-const amountLineOf = (proof: { owedAmount: number; currency: string; attempt: number }): string => {
-  const amount = formatCurrencyCode(proof.owedAmount, proof.currency);
+const amountLineOf = (
+  proof: { owedAmount: number; currency: string; attempt: number },
+  language: AppLanguage,
+): string => {
+  const amount = formatCurrencyCode(proof.owedAmount, proof.currency, language);
   if (proof.attempt === 0) return amount;
-  return `${amount} · Percobaan ke-${proof.attempt + 1}`;
+  const attemptText = wordsIn(PAYMENT_HOLD_WORDS, language).lists.attempt(proof.attempt + 1);
+  return `${amount} · ${attemptText}`;
 };
 
 function ProofFacts({ proof }: { proof: ProofFactsSource }) {
+  const words = useWords(PAYMENT_HOLD_WORDS).lists;
   const rows = [
-    { label: "Dikirim oleh", value: proof.sentByDisplayName },
-    { label: "Dikirim", value: <LocalDate value={proof.submittedAt} format="shortDateTime" /> },
+    { label: words.sentByLabel, value: proof.sentByDisplayName },
+    {
+      label: words.sentAtLabel,
+      value: <LocalDate value={proof.submittedAt} format="shortDateTime" />,
+    },
   ];
   if (proof.dueAt) {
     rows.push({
-      label: "Batas waktu",
+      label: words.deadlineLabel,
       value: <LocalDate value={proof.dueAt} format="shortDateTime" />,
     });
   }
@@ -408,6 +406,7 @@ function ReasonForm({
   onSubmit: (reason: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const words = useWords(PAYMENT_HOLD_WORDS).voiding;
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
@@ -427,7 +426,7 @@ function ReasonForm({
 
       <FormField>
         <FormLabel htmlFor="ops-reason" required>
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
         <FormTextarea
           id="ops-reason"
@@ -439,7 +438,7 @@ function ReasonForm({
           aria-describedby={showsReasonError ? "ops-reason-error" : undefined}
         />
         {showsReasonError ? (
-          <FormError id="ops-reason-error">{OPS_PAYMENT_ERROR_COPY.ops_reason_required}</FormError>
+          <FormError id="ops-reason-error">{words.refusals.ops_reason_required}</FormError>
         ) : null}
       </FormField>
     </form>

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useWords } from "@/components/language/use-words";
 import { SearchSuggest, useFetchedSuggestions, type SearchSuggestion } from "@/components/ui";
+import { PAYMENT_HOLD_WORDS } from "@/lib/language/words/payment-hold-words";
 import { heldPaymentsHref, type ChosenRows } from "./held-payments-href";
 
 const suggestionsOf = (body: unknown): SearchSuggestion[] =>
@@ -18,16 +20,22 @@ export function OpsPaymentSearch({ query, chosenRows }: { query: string; chosenR
   const router = useRouter();
   const [typed, setTyped] = useState(query);
   const { suggestions, isLoading } = useFetchedSuggestions(typed, suggestionsUrlFor, suggestionsOf);
+  const words = useWords(PAYMENT_HOLD_WORDS).search;
+  const kindNames: Partial<Record<string, string>> = words.suggestionKinds;
+  const shownSuggestions = suggestions.map((suggestion) => ({
+    ...suggestion,
+    kind: kindNames[suggestion.kind] ?? suggestion.kind,
+  }));
 
   const searchFor = (text: string) => router.push(heldPaymentsHref(text, chosenRows));
 
   return (
     <SearchSuggest
-      label="Cari pembayaran tertahan"
-      placeholder="Lomba, institusi, atau nama peserta"
+      label={words.label}
+      placeholder={words.placeholder}
       value={typed}
       onValueChange={setTyped}
-      suggestions={suggestions}
+      suggestions={shownSuggestions}
       suggestionsLoading={isLoading}
       onSearch={searchFor}
       onPick={(suggestion) => {
