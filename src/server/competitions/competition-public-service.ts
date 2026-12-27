@@ -59,7 +59,6 @@ import {
   isExpandedQuery,
   readSearchTerms,
   requiredSearchTerms,
-  splitSearchWords,
   type SearchTerm,
 } from "@/lib/competitions/search-word-groups";
 import { parseAudienceFilterParam } from "@/lib/competitions/audiences";
@@ -804,34 +803,13 @@ const buildRepostDescriptionCondition = (word: string): SQL | undefined => {
   return anyRepostDescriptionMeets(everyPartStandsIn);
 };
 
-// A hosted competition is found by the name of its institution, as a repost is by the organiser it
-// names. The institution on a repost's row is not its organiser, so it is not read there.
-const buildWordCondition = (word: string): SQL => {
-  const term = containsPattern(word);
-  const titleMatches = ilike(competitions.title, term);
-  const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
-  return forEitherChannel(
-    or(
-      titleMatches,
-      anyCabangTitleMatches,
-      ilike(competitions.description, term),
-      ilike(institutions.displayName, term),
-    )!,
-    or(
-      titleMatches,
-      anyCabangTitleMatches,
-      ilike(competitions.organizerDisplayName, term),
-      buildRepostDescriptionCondition(word),
-    )!,
-  );
-};
-
-// Any of the words as a whole word, in the fields that buildWordCondition reads.
-const buildOtherWordsCondition = (otherWords: readonly string[]): SQL => {
-  const anyOfTheWords = `(?:${otherWords.join("|")})`;
-  const standsIn = (column: AnyColumn): SQL => buildWholeWordCondition(column, anyOfTheWords);
-  const standsInHidden = (column: AnyColumn): SQL =>
-    buildHiddenWordCondition(column, anyOfTheWords);
+// The fields one word is looked for in, any of which finds the competition. A hosted competition is
+// found by the name of its institution, as a repost is by the organiser it names. The institution on
+// a repost's row is not its organiser, so it is not read there.
+const buildWordFieldsCondition = (
+  standsIn: (column: AnyColumn) => SQL,
+  hiddenDescriptionCondition: SQL | undefined,
+): SQL => {
   const titleMatches = standsIn(competitions.title);
   const anyCabangTitleMatches = anyCabangMeets(standsIn(competitionCategories.title));
   return forEitherChannel(
@@ -845,17 +823,45 @@ const buildOtherWordsCondition = (otherWords: readonly string[]): SQL => {
       titleMatches,
       anyCabangTitleMatches,
       standsIn(competitions.organizerDisplayName),
-      anyRepostDescriptionMeets(standsInHidden),
+      hiddenDescriptionCondition,
     )!,
   );
 };
 
-// Each typed word matches by itself, so the words of a term of several words may stand apart.
-const buildTermCondition = ({ typed, otherWords }: SearchTerm): SQL => {
-  const typedWordConditions = splitSearchWords(typed).map(buildWordCondition);
-  const everyTypedWordMatches = and(...typedWordConditions)!;
-  if (otherWords.length === 0) return everyTypedWordMatches;
-  return or(everyTypedWordMatches, buildOtherWordsCondition(otherWords))!;
+// A word that is not listed, found anywhere inside a public text.
+const buildWordCondition = (word: string): SQL => {
+  const term = containsPattern(word);
+  return buildWordFieldsCondition(
+    (column) => ilike(column, term),
+    buildRepostDescriptionCondition(word),
+  );
+};
+
+// A word of a listed term, found from the start of a word in a public text and as a whole word in a
+// hidden one. It holds letters only, so it carries no regular expression syntax.
+const buildListedWordCondition = (word: string): SQL =>
+  buildWordFieldsCondition(
+    (column) => sql`${column} ~* ${`\\m${word}`}`,
+    buildRepostDescriptionCondition(word),
+  );
+
+// Any of the words as a whole word.
+const buildOtherWordsCondition = (otherWords: readonly string[]): SQL => {
+  const anyOfTheWords = `(?:${otherWords.join("|")})`;
+  return buildWordFieldsCondition(
+    (column) => buildWholeWordCondition(column, anyOfTheWords),
+    anyRepostDescriptionMeets((description) =>
+      buildHiddenWordCondition(description, anyOfTheWords),
+    ),
+  );
+};
+
+// Each word of a listed term matches by itself, so the words may stand apart.
+const buildTermCondition = ({ typed, listedTerm, otherWords }: SearchTerm): SQL => {
+  if (listedTerm === null) return buildWordCondition(typed);
+  const listedWordConditions = listedTerm.split(" ").map(buildListedWordCondition);
+  const everyListedWordMatches = and(...listedWordConditions)!;
+  return or(everyListedWordMatches, buildOtherWordsCondition(otherWords))!;
 };
 
 const buildEveryTermCondition = (q: string): SQL => {
@@ -863,15 +869,12 @@ const buildEveryTermCondition = (q: string): SQL => {
   return and(...requiredSearchTerms(terms).map(buildTermCondition))!;
 };
 
-// The search for programs asks for every term. The search of the site asks for the whole typed
-// text, and a query with a listed word is also matched term by term. The whole text of such a query
-// is its words joined by one space, because Postgres refuses a text with a NUL.
+// The search for programs, and a search of the site with a listed word, ask for every term. Every
+// other search of the site asks for the whole typed text.
 const buildQueryCondition = (q: string, textMatch: PublicListingFilters["textMatch"]): SQL => {
-  if (textMatch === "by_word") return buildEveryTermCondition(q);
-  if (!isExpandedQuery(q)) return buildTextCondition(containsPattern(q.trim()));
-  const joinedWords = splitSearchWords(q).join(" ");
-  const wholeTextMatches = buildTextCondition(containsPattern(joinedWords));
-  return or(wholeTextMatches, buildEveryTermCondition(q))!;
+  const matchesTermByTerm = textMatch === "by_word" || isExpandedQuery(q);
+  if (matchesTermByTerm) return buildEveryTermCondition(q);
+  return buildTextCondition(containsPattern(q.trim()));
 };
 
 const buildDbWhere = (filters: PublicListingFilters) => {

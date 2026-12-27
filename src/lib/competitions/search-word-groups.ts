@@ -1,6 +1,6 @@
 // The words a competition search reads as meaning the same in Indonesian and English. The words of a
 // group are written in small letters and hold letters and spaces only, because a database search
-// matches them as a pattern. A term may stand in more than one group: "student" means both a "siswa"
+// makes patterns of them. A term may stand in more than one group: "student" means both a "siswa"
 // and a "mahasiswa", which do not mean each other.
 
 // Every listing is a competition, so these words say nothing about which one is looked for.
@@ -82,14 +82,17 @@ export const SEARCH_WORD_GROUPS: readonly (readonly string[])[] = [
 
 export type SearchTerm = {
   typed: string;
-  // The words of the term's groups that differ from the typed text, none when it stands in no group.
+  // The term as the word list writes it, without the capitals and the end signs that were typed.
+  // Null when it stands in no group or the query has too many words to expand.
+  listedTerm: string | null;
+  // The other words of the listed term's groups, none without a listed term.
   otherWords: readonly string[];
   isGeneral: boolean;
 };
 
 // Each term adds conditions to the database query, and the search of the site takes any number of
-// words.
-const MAX_EXPANDED_WORD_COUNT = 4;
+// words. A general word beside another word adds none, so it is not counted.
+const MAX_EXPANDED_SPECIFIC_WORD_COUNT = 8;
 
 // A control character separates words too, because Postgres text cannot hold a NUL.
 const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;
@@ -144,7 +147,8 @@ const readTermWordCount = (comparedWords: readonly string[], start: number): num
 export const readSearchTerms = (query: string): SearchTerm[] => {
   const typedWords = splitSearchWords(query);
   const comparedWords = typedWords.map(toComparedWord);
-  const isExpandable = typedWords.length <= MAX_EXPANDED_WORD_COUNT;
+  const specificWords = comparedWords.filter((word) => !GENERAL_SEARCH_WORDS.includes(word));
+  const isExpandable = specificWords.length <= MAX_EXPANDED_SPECIFIC_WORD_COUNT;
 
   const terms: SearchTerm[] = [];
   let start = 0;
@@ -152,10 +156,11 @@ export const readSearchTerms = (query: string): SearchTerm[] => {
     const wordCount = isExpandable ? readTermWordCount(comparedWords, start) : 1;
     const typed = typedWords.slice(start, start + wordCount).join(" ");
     const compared = comparedWords.slice(start, start + wordCount).join(" ");
-    const groupWords = isExpandable ? (groupWordsByListedTerm.get(compared) ?? []) : [];
-    const otherWords = groupWords.filter((word) => word !== typed.toLowerCase());
+    const groupWords = isExpandable ? groupWordsByListedTerm.get(compared) : undefined;
+    const listedTerm = groupWords ? compared : null;
+    const otherWords = (groupWords ?? []).filter((word) => word !== compared);
     const isGeneral = GENERAL_SEARCH_WORDS.includes(compared);
-    terms.push({ typed, otherWords, isGeneral });
+    terms.push({ typed, listedTerm, otherWords, isGeneral });
     start += wordCount;
   }
   return terms;

@@ -92,6 +92,7 @@ import { POST as takedownStaffRepostRoute } from "@/app/api/platform-ops/reposts
 import { POST as reportRoute } from "@/app/api/v1/competitions/[competitionId]/reports/route";
 import { POST as freezeRoute } from "@/app/api/platform-ops/competitions/[competitionId]/freeze/route";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
+import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 import {
   type Body,
   type Host,
@@ -410,9 +411,124 @@ describeDb("what a search with a listed word reads", () => {
       const found = (q: string) => siteFoundIds(tx, host.institutionSlug, q);
 
       expect(await found("student")).toEqual([mahasiswa, siswa].sort());
-      // The typed word also matches inside a word, and "Mahasiswa" holds "siswa".
-      expect(await found("siswa")).toEqual([mahasiswa, siswa].sort());
+      expect(await found("siswa")).toEqual([siswa]);
       expect(await found("english debate")).toEqual([english]);
+    });
+  });
+});
+
+const publishedDescribed = async (
+  tx: Database,
+  host: Host,
+  description: string,
+): Promise<string> => {
+  const title = `Ajang ${freshLetters()}`;
+  const competitionId = await createHostedDraft(tx, host, undefined, null, title);
+  await updateCompetitionDraft(host.ownerId, competitionId, { description }, tx);
+  await publishHosted(tx, host, competitionId, [hostedCabang("Umum")]);
+  return competitionId;
+};
+
+// Both searches list exactly these competitions of the institution for the query.
+const expectBothToFind = async (
+  tx: Database,
+  institutionSlug: string,
+  q: string,
+  competitionIds: string[],
+): Promise<void> => {
+  const slugs: string[] = [];
+  for (const competitionId of competitionIds) {
+    const { slug } = await competitionRowOf(tx, competitionId);
+    slugs.push(slug);
+  }
+  const siteIds = await siteFoundIds(tx, institutionSlug, q);
+  const programSlugs = await programFoundSlugs(institutionSlug, q);
+  expect(siteIds, q).toEqual([...competitionIds].sort());
+  expect(programSlugs.sort(), q).toEqual(slugs.sort());
+};
+
+describeDb("where in a text a listed word is found", () => {
+  it("finds a listed word from the start of a word, in a title and a description", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const kti = await publishedTitled(tx, host, `Lomba KTI ${mark}`);
+      const karyaTulis = await publishedTitled(tx, host, `Karya Tulis Ilmiah ${mark}`);
+      await publishedTitled(tx, host, `Lomba Aktif ${mark}`);
+      const describedKti = await publishedDescribed(tx, host, "Kirim KTI kamu.");
+      const describedKaryaTulis = await publishedDescribed(tx, host, "Kirim karya tulis ilmiah.");
+      await publishedDescribed(tx, host, "Peserta harus aktif.");
+
+      await expectBothToFind(tx, host.institutionSlug, "kti", [
+        kti,
+        karyaTulis,
+        describedKti,
+        describedKaryaTulis,
+      ]);
+    });
+  });
+
+  it("finds a listed word that begins a longer word, and none that only holds it", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const seni = await publishedTitled(tx, host, `Lomba Seni ${mark}`);
+      const artwork = await publishedTitled(tx, host, `Artwork ${mark}`);
+      await publishedTitled(tx, host, `Smart ${mark}`);
+      const siswa = await publishedTitled(tx, host, `Lomba Siswa ${mark}`);
+      const mahasiswa = await publishedTitled(tx, host, `Lomba Mahasiswa ${mark}`);
+      const debater = await publishedTitled(tx, host, `Debater ${mark}`);
+
+      await expectBothToFind(tx, host.institutionSlug, "art", [seni, artwork]);
+      await expectBothToFind(tx, host.institutionSlug, "siswa", [siswa]);
+      await expectBothToFind(tx, host.institutionSlug, "student", [siswa, mahasiswa]);
+      await expectBothToFind(tx, host.institutionSlug, "debat", [debater]);
+    });
+  });
+
+  it("finds the words of a listed term where they stand apart", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const apart = await publishedTitled(tx, host, `Plan for a Business ${mark}`);
+      await publishedTitled(tx, host, `Business Case ${mark}`);
+
+      await expectBothToFind(tx, host.institutionSlug, "business plan", [apart]);
+    });
+  });
+
+  it("finds a word that is not listed inside a word, beside a listed one", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const debatRobot = await publishedTitled(tx, host, `Lomba Debat Robot ${mark}`);
+      await publishedTitled(tx, host, `Lomba Debat ${mark}`);
+
+      await expectBothToFind(tx, host.institutionSlug, "debat bot", [debatRobot]);
+    });
+  });
+
+  it("finds the same with a comma or a NUL character after a listed word", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const lombaDebat = await publishedTitled(tx, host, `Lomba Debat ${mark}`);
+      const nationalDebate = await publishedTitled(tx, host, `National Debate ${mark}`);
+      await publishedTitled(tx, host, `Lomba Esai ${mark}`);
+
+      for (const q of ["debate", "debate,", "debate\u0000"]) {
+        await expectBothToFind(tx, host.institutionSlug, q, [lombaDebat, nationalDebate]);
+      }
+    });
+  });
+
+  it("finds no listed word that only begins a word of a hidden description", async () => {
+    await inRollback(async (tx) => {
+      const description = "Undangan bagi para debaters.";
+      const competitionId = await publishedRepost(tx, {}, { description });
+
+      expect(await foundBy(tx, competitionId, "debaters")).toEqual(FOUND_BY_BOTH);
+      expect(await foundBy(tx, competitionId, "debate")).toEqual(FOUND_BY_NEITHER);
     });
   });
 });
@@ -471,18 +587,22 @@ describeDb("the cost of a search with many listed words", () => {
       schema,
       logger: { logQuery: (query, params) => loggedQueries.push({ query, params }) },
     });
-    // As many words as a query is expanded for, from groups of several words. Each row holds
-    // only the last word of each group, at the end of its descriptions, so no row lets a term or a
-    // word of its group be skipped.
-    const q = "paper quiz student dance";
+    // As many words as a query is expanded for, each from a group of its own. Each row holds only
+    // the last word of each group, at the end of its descriptions, so no row lets a term or a word
+    // of its group be skipped.
+    const q = "paper quiz storytelling dance math photography speech university";
     const filler = "Peserta mengirim naskah sesuai ketentuan panitia. ".repeat(8);
-    const description = `${filler}KTI, cerdas cermat, mahasiswa, menari, matematika, foto, pidato, kampus.`;
-    expect(splitSearchWords(q)).toHaveLength(4);
+    const description = `${filler}KTI, cerdas cermat, dongeng, menari, matematika, foto, pidato, kampus.`;
+    expect(splitSearchWords(q)).toHaveLength(8);
     expect(readSearchTerms(q).map((term) => term.otherWords.at(-1))).toEqual([
       "kti",
       "cerdas cermat",
-      "mahasiswa",
+      "dongeng",
       "menari",
+      "matematika",
+      "foto",
+      "pidato",
+      "kampus",
     ]);
 
     try {

@@ -18,20 +18,20 @@ const requiredTypedWordsOf = (query: string) =>
 describe("readSearchTerms", () => {
   it("gives a listed word the other words of its group", () => {
     expect(readSearchTerms("debate")).toEqual([
-      { typed: "debate", otherWords: ["debat"], isGeneral: false },
+      { typed: "debate", listedTerm: "debate", otherWords: ["debat"], isGeneral: false },
     ]);
   });
 
   it("gives each of two listed words its own group, in the order typed", () => {
     expect(readSearchTerms("national essay")).toEqual([
-      { typed: "national", otherWords: ["nasional"], isGeneral: false },
-      { typed: "essay", otherWords: ["essays", "esai"], isGeneral: false },
+      { typed: "national", listedTerm: "national", otherWords: ["nasional"], isGeneral: false },
+      { typed: "essay", listedTerm: "essay", otherWords: ["essays", "esai"], isGeneral: false },
     ]);
   });
 
-  it("gives a listed word with a comma after it the word itself too", () => {
-    expect(readSearchTerms("debate,")).toEqual([
-      { typed: "debate,", otherWords: ["debate", "debat"], isGeneral: false },
+  it("gives a listed term without the signs and the capitals that were typed", () => {
+    expect(readSearchTerms("(Debate)?")).toEqual([
+      { typed: "(Debate)?", listedTerm: "debate", otherWords: ["debat"], isGeneral: false },
     ]);
   });
 
@@ -42,13 +42,23 @@ describe("readSearchTerms", () => {
 
   it("keeps a listed term of two words as one term", () => {
     expect(readSearchTerms("digital art")).toEqual([
-      { typed: "digital art", otherWords: ["seni digital"], isGeneral: false },
+      {
+        typed: "digital art",
+        listedTerm: "digital art",
+        otherWords: ["seni digital"],
+        isGeneral: false,
+      },
     ]);
   });
 
   it("takes the longer term before a shorter one", () => {
     expect(readSearchTerms("business plan")).toEqual([
-      { typed: "business plan", otherWords: ["rencana bisnis"], isGeneral: false },
+      {
+        typed: "business plan",
+        listedTerm: "business plan",
+        otherWords: ["rencana bisnis"],
+        isGeneral: false,
+      },
     ]);
     expect(readSearchTerms("karya tulis ilmiah nasional").map((term) => term.typed)).toEqual([
       "karya tulis ilmiah",
@@ -64,7 +74,7 @@ describe("readSearchTerms", () => {
   });
 
   it("compares a word without the signs at its ends", () => {
-    expect(otherWordsOf("(law).")).toEqual([["law", "hukum"]]);
+    expect(otherWordsOf("(law).")).toEqual([["hukum"]]);
   });
 
   it("gives no other word to a word that only holds a listed word inside", () => {
@@ -73,27 +83,41 @@ describe("readSearchTerms", () => {
 
   it("splits a query with no listed word into its words", () => {
     expect(readSearchTerms("robot  arm ;")).toEqual([
-      { typed: "robot", otherWords: [], isGeneral: false },
-      { typed: "arm", otherWords: [], isGeneral: false },
+      { typed: "robot", listedTerm: null, otherWords: [], isGeneral: false },
+      { typed: "arm", listedTerm: null, otherWords: [], isGeneral: false },
     ]);
     expect(isExpandedQuery("robot arm")).toBe(false);
   });
 
-  it("expands a query of 4 words, a sign alone not counted", () => {
-    const fourWords = "debate ; satu dua tiga";
+  it("expands a query of 8 words, a sign alone not counted", () => {
+    const eightWords = "debate ; satu dua tiga empat lima enam tujuh";
 
-    expect(splitSearchWords(fourWords)).toHaveLength(4);
-    expect(isExpandedQuery(fourWords)).toBe(true);
+    expect(splitSearchWords(eightWords)).toHaveLength(8);
+    expect(isExpandedQuery(eightWords)).toBe(true);
   });
 
-  it("gives no word of a query of 5 words another word, and joins none", () => {
-    const fiveWords = "business plan satu dua tiga";
+  it("gives no word of a query of 9 words another word, and joins none", () => {
+    const nineWords = "business plan satu dua tiga empat lima enam tujuh";
 
-    expect(splitSearchWords(fiveWords)).toHaveLength(5);
-    expect(isExpandedQuery(fiveWords)).toBe(false);
-    expect(readSearchTerms(fiveWords).map((term) => term.typed)).toEqual(
-      splitSearchWords(fiveWords),
+    expect(splitSearchWords(nineWords)).toHaveLength(9);
+    expect(isExpandedQuery(nineWords)).toBe(false);
+    expect(readSearchTerms(nineWords).map((term) => term.typed)).toEqual(
+      splitSearchWords(nineWords),
     );
+  });
+
+  it("does not count a general word toward the largest number of words", () => {
+    const eightWordsAndTwoGeneral = "lomba debat bahasa inggris nasional satu dua tiga empat lomba";
+
+    expect(splitSearchWords(eightWordsAndTwoGeneral)).toHaveLength(10);
+    expect(isExpandedQuery(eightWordsAndTwoGeneral)).toBe(true);
+  });
+
+  it("gives a query of only general words no other words", () => {
+    const generalWords = GENERAL_SEARCH_WORDS.join(" ");
+
+    expect(otherWordsOf(generalWords)).toEqual(GENERAL_SEARCH_WORDS.map(() => []));
+    expect(isExpandedQuery(generalWords)).toBe(false);
   });
 });
 
@@ -105,8 +129,8 @@ describe("requiredSearchTerms", () => {
 
   it("keeps general words when the query holds nothing else, without a group", () => {
     expect(requiredSearchTerms(readSearchTerms("lomba competition"))).toEqual([
-      { typed: "lomba", otherWords: [], isGeneral: true },
-      { typed: "competition", otherWords: [], isGeneral: true },
+      { typed: "lomba", listedTerm: null, otherWords: [], isGeneral: true },
+      { typed: "competition", listedTerm: null, otherWords: [], isGeneral: true },
     ]);
     expect(isExpandedQuery("lomba")).toBe(false);
   });

@@ -553,10 +553,10 @@ describe("resolveUseSearch — Meili routing (spec §6)", () => {
     expect(resolveUseSearch({ q: "lomba robot" }, true)).toBe(true);
   });
 
-  it("uses search for a listed word in a query of 5 words", () => {
-    const fiveWords = "debate satu dua tiga empat";
+  it("uses search for a listed word in a query of 9 words", () => {
+    const nineWords = "debate satu dua tiga empat lima enam tujuh delapan";
 
-    expect(resolveUseSearch({ q: fiveWords }, true)).toBe(true);
+    expect(resolveUseSearch({ q: nineWords }, true)).toBe(true);
   });
 
   it("uses search for a query that has at least one letter or digit", () => {
