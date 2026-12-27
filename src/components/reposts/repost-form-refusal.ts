@@ -3,7 +3,10 @@ import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
-import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
+import {
+  REPOST_REFUSAL_WORDS,
+  type DraftOnlyAction,
+} from "@/lib/language/words/repost-refusal-words";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 
@@ -21,11 +24,14 @@ export type Refusal = {
   message: string;
   fieldErrors: RepostFieldErrors;
   listingPath: string | null;
+  // The code of the refused answer. A refusal the form makes itself has none.
+  code?: string | null;
 };
 
 const INCOMPLETE_PUBLISH_CODE = "repost_publish_incomplete";
 const INVALID_VALUE_CODE = "repost_invalid_value";
 const REMOVED_LINK_CODE = "repost_link_removed";
+const NOT_DRAFT_CODE = "repost_not_draft";
 
 const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
 const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
@@ -178,6 +184,18 @@ const waitMessageOf = (
   return words.waitMessage(opening, phrase);
 };
 
+/** An Indonesian page words an unlisted code by the server's message, an English page never does. */
+const sentenceOfCode = (
+  payload: RefusalPayload,
+  fallback: string,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(REPOST_REFUSAL_WORDS, language);
+  const surfaceCopy = { ...words.refusals, ...words.serverWorded };
+  const unlistedSentence = language === "id" ? (payload.message ?? fallback) : fallback;
+  return errorMessageFor(payload.code, surfaceCopy, unlistedSentence, language);
+};
+
 const readRefusalPayload = async (response: Response): Promise<RefusalPayload> => {
   try {
     const body = (await response.json()) as {
@@ -240,19 +258,31 @@ export const toRefusal = async (
 ): Promise<Refusal> => {
   const words = wordsIn(REPOST_REFUSAL_WORDS, language);
   const payload = await readRefusalPayload(response);
-  const serverMessage = payload.message ?? fallback;
+  const { code, listingPath } = payload;
   const message =
     removedLinkMessageOf(payload, fallback, language) ??
     waitMessageOf(payload.code, response, language) ??
     refusedValueMessageOf(payload, cabangCount, language) ??
-    errorMessageFor(payload.code, words.refusals, serverMessage, language);
+    sentenceOfCode(payload, fallback, language);
   const fieldErrors = toFieldErrors(payload, message, language);
   if (payload.code !== INCOMPLETE_PUBLISH_CODE) {
-    return { message, fieldErrors, listingPath: payload.listingPath };
+    return { message, fieldErrors, listingPath, code };
   }
   const sentence = words.incompleteSentence(message);
   const banner = incompleteBannerOf(sentence, payload.fields, cabangCount, language);
-  return { message: banner, fieldErrors, listingPath: payload.listingPath };
+  return { message: banner, fieldErrors, listingPath, code };
+};
+
+/** Gives repost_not_draft the sentence of the action that met it, where the page has one. */
+export const withDraftOnlySentence = (
+  refusal: Refusal,
+  action: DraftOnlyAction,
+  language: AppLanguage,
+): Refusal => {
+  const { draftOnly } = wordsIn(REPOST_REFUSAL_WORDS, language);
+  const sentence = draftOnly[action];
+  if (refusal.code !== NOT_DRAFT_CODE || sentence === undefined) return refusal;
+  return { ...refusal, message: sentence };
 };
 
 export const jsonRequest = (method: string, body?: unknown): RequestInit => ({

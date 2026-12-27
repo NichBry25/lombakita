@@ -37,6 +37,7 @@ const messageForRefusal = (code: string | null, language: AppLanguage): string =
   const words = wordsIn(PASSWORD_WORDS, language);
   if (code === "invalid_current_password") return words.wrongCurrentPassword;
   if (code === "invalid_password") return wordsIn(SIGN_IN_WORDS, language).passwordLength;
+  if (code === "password_not_set") return words.refusals.password_not_set;
   return resolveSessionMismatchMessage(code, words.somethingWentWrong, language);
 };
 

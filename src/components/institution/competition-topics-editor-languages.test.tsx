@@ -179,6 +179,7 @@ describe("every refusal in both languages", () => {
       "Each topic can be chosen only once.",
     ],
     ["competition_topics_too_many", "Maksimal 5 topik.", "At most 5 topics."],
+    ["competition_topics_required", "Pilih minimal satu topik.", "Choose at least one topic."],
     [
       "competition_public_edit_blocked_trust_removed",
       "Status tepercaya akun Anda dicabut staf, jadi isi lomba yang sudah terbit tidak dapat Anda ubah. Kontak, pengumuman, bukti transfer, dan hasil tetap dapat Anda kelola.",

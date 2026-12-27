@@ -272,3 +272,49 @@ describe("a sentence any route can send, on the prizes in English", () => {
     cleanup();
   });
 });
+
+describe("a branch that is gone", () => {
+  const GONE = {
+    id: "Cabang tidak ditemukan di lomba ini.",
+    en: "The branch was not found in this competition.",
+  };
+  const goneAnswer = () => refusedWith("competition_category_not_found");
+
+  it.each(["id", "en"] as const)("is named by a refused save in %s", async (language) => {
+    stubRoutes({ save: goneAnswer });
+    await mountEditor(language);
+    type(language === "id" ? "Deskripsi" : "Description", "Trophy");
+
+    expect(await save()).toEqual({ ok: false, errorMessage: GONE[language] });
+  });
+
+  it.each(["id", "en"] as const)("is named by a refused load in %s", async (language) => {
+    stubRoutes({ list: goneAnswer });
+
+    await mountEditor(language);
+
+    expect(screen.getByText(GONE[language])).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Gagal memuat hadiah."],
+    ["en", "Could not load the prizes."],
+  ] as const)("is not named by a load refused for another code in %s", async (language, shown) => {
+    stubRoutes({ list: () => refusedWith("no_such_code") });
+
+    await mountEditor(language);
+
+    expect(screen.getByText(shown)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Gagal menyimpan hadiah. Coba lagi."],
+    ["en", "Could not save the prizes. Try again."],
+  ] as const)("leaves a code without a sentence general in %s", async (language, shown) => {
+    stubRoutes({ save: () => refusedWith("no_such_code") });
+    await mountEditor(language);
+    type(language === "id" ? "Deskripsi" : "Description", "Trophy");
+
+    expect(await save()).toEqual({ ok: false, errorMessage: shown });
+  });
+});

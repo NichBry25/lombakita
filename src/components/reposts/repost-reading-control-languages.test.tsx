@@ -258,8 +258,12 @@ describe("every refusal in both languages", () => {
       "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
       "Your account is suspended by Lombakita staff.",
     ],
-    // A code without a sentence shows what the server wrote, in either language.
-    ["no_such_code", "Kalimat dari server.", "Kalimat dari server."],
+    // A code without a sentence shows the server's words in Indonesian, the fallback in English.
+    [
+      "no_such_code",
+      "Kalimat dari server.",
+      "Could not read the post. Try again or fill in the fields manually.",
+    ],
   ])("shows a reading refused with %s", async (code, indonesian, english) => {
     const sentences = { id: indonesian, en: english };
     for (const language of ["id", "en"] as const) {

@@ -130,10 +130,6 @@ export async function POST(request: Request): Promise<Response> {
 
     return NextResponse.json({ rule: created }, { status: 201 });
   } catch (error) {
-    if (error instanceof FeeRuleError && error.details) {
-      const { code, message, details, status } = error;
-      return NextResponse.json({ error: { code, message, details } }, { status });
-    }
     return toFeeRuleErrorResponse(error);
   }
 }

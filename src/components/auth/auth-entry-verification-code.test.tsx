@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { AuthEntry } from "./auth-entry";
@@ -385,5 +386,70 @@ describe("verifying an email address with a code on the sign-in page", () => {
       /^Nomor telepon(?: \* \(wajib\)| \(opsional\))?$/,
     )) as HTMLInputElement;
     expect(phoneNumberField.value).toBe("0812345678");
+  });
+});
+
+describe("a code that cannot be checked right now", () => {
+  const unavailable = {
+    error: { code: "verification_unavailable", message: "Verifikasi sedang tidak tersedia." },
+  };
+
+  it("says so in Indonesian", async () => {
+    answer("/api/v1/auth/register/verify", 503, unavailable);
+    await reachCodeStageFromVerifyNotice();
+
+    submitCode("123456");
+
+    expect(
+      await screen.findByText("Verifikasi sedang tidak tersedia. Coba lagi beberapa saat."),
+    ).toBeTruthy();
+  });
+
+  const changeEnglishField = (label: RegExp, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  const pressEnglishButton = (name: string | RegExp) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  const reachCodeStageInEnglish = async () => {
+    answer("/api/v1/auth/identify", 200, { state: "unverified" });
+    answer("/api/v1/auth/register/resend", 200, { resend: { email: ADDRESS } });
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>
+            <AuthEntry googleEnabled={false} verificationEnabled />
+          </PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    pressEnglishButton(/Continue with email/);
+    changeEnglishField(/^Email(?: \* \(required\))?$/, ADDRESS);
+    changeEnglishField(/^Password(?: \* \(required\))?$/, PASSWORD);
+    pressEnglishButton("Continue");
+    fireEvent.click(await screen.findByRole("button", { name: "Complete details" }));
+    await screen.findByLabelText(/^Confirm password/);
+    changeEnglishField(/^Confirm password/, PASSWORD);
+    pressEnglishButton("Continue");
+    await screen.findByLabelText(/^Phone number/);
+    changeEnglishField(/^Full name/, "Rina Pratama");
+    changeEnglishField(/^Phone number/, "0812345678");
+    fireEvent.click(screen.getByRole("combobox", { name: "Current status (required)" }));
+    fireEvent.click(screen.getByRole("option", { name: "University student" }));
+    changeEnglishField(/^Date of birth/, "2000-01-31");
+    pressEnglishButton("Finish");
+    await screen.findByLabelText(/^Verification code/);
+  };
+
+  it("says so in English", async () => {
+    answer("/api/v1/auth/register/verify", 503, unavailable);
+    await reachCodeStageInEnglish();
+
+    changeEnglishField(/^Verification code/, "123456");
+    pressEnglishButton("Verify");
+
+    expect(
+      await screen.findByText("Verification is unavailable right now. Try again in a moment."),
+    ).toBeTruthy();
   });
 });

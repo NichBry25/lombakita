@@ -313,8 +313,8 @@ describe("the hosted AI Fill at work on an English page", () => {
       "repost_reading_rate_limited",
       "The automatic reading has been used too many times. Try again later.",
     ],
-    ["no_such_code", "Kalimat dari server."],
-  ])("shows the refusal of a reading answered %s", async (code, sentence) => {
+    ["no_such_code", "Could not read the post. Try again or fill in the fields manually."],
+  ])("shows the refusal, or the fallback of the reading, for %s", async (code, sentence) => {
     stubFetch({ answers: { [`POST ${BASE}/reading`]: () => refusedWith(code) } });
     mount();
 

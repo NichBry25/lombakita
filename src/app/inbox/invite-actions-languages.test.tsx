@@ -65,6 +65,11 @@ const answerAndRead = async (
 };
 
 const REFUSALS: Array<[string, string, string]> = [
+  [
+    "registration_removed_by_host",
+    "Anda telah dihapus dari lomba ini oleh penyelenggara dan tidak dapat mendaftar lagi.",
+    "The organizer removed you from this competition, so you cannot register again.",
+  ],
   ["captain_offer_not_found", "Tawaran tidak ditemukan.", "The offer was not found."],
   ["captain_offer_not_open", "Tawaran ini sudah tidak berlaku.", "This offer is no longer valid."],
   [

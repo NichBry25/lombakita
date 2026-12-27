@@ -8,6 +8,7 @@ import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
 import { RepostForm, type RepostFormStatus, type RepostPoster } from "./repost-form";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -622,11 +623,11 @@ describe("every refusal in both languages", () => {
     expect(await saveAgainst("en", refused())).toContain(inEnglish);
   });
 
-  it("shows the sentence of the server for a code without one", async () => {
+  it("shows the server's words in Indonesian and the fallback in English for a code without one", async () => {
     const refused = () => refusalResponse({ code: "repost_unknown", message: "Pesan server." });
 
     expect(await saveAgainst("id", refused())).toContain("Pesan server.");
-    expect(await saveAgainst("en", refused())).toContain("Pesan server.");
+    expect(await saveAgainst("en", refused())).toContain("Could not save the repost. Try again.");
   });
 
   it("shows the sentence of the action for a code without one and no server sentence", async () => {
@@ -634,5 +635,152 @@ describe("every refusal in both languages", () => {
 
     expect(await saveAgainst("id", refused())).toContain("Gagal menyimpan repost. Coba lagi.");
     expect(await saveAgainst("en", refused())).toContain("Could not save the repost. Try again.");
+  });
+});
+
+describe("a refusal that a new try cannot change", () => {
+  const NAMES = {
+    id: {
+      save: "Simpan",
+      publish: "Tayangkan",
+      deleteDraft: "Hapus Draf",
+      confirmDelete: "Hapus Draf",
+      takeDown: "Turunkan",
+      confirmTakeDown: "Turunkan repost",
+      removePoster: "Hapus gambar 1",
+      confirmRemove: "Hapus gambar",
+    },
+    en: {
+      save: "Save",
+      publish: "Publish",
+      deleteDraft: "Delete draft",
+      confirmDelete: "Delete draft",
+      takeDown: "Take down",
+      confirmTakeDown: "Take down repost",
+      removePoster: "Delete image 1",
+      confirmRemove: "Delete image",
+    },
+  };
+  const refused = (code: string) => () =>
+    refusalResponse({ code, message: "Kalimat dari server." });
+
+  // A publish saves first, so the save answers before the refused request does.
+  const publishAgainst = async (language: AppLanguage, code: string) => {
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(savedResponse())
+      .mockImplementation(async () => refused(code)());
+    renderForm({ language, status: "draft" });
+    press(NAMES[language].publish);
+  };
+
+  const deleteAgainst = async (language: AppLanguage, code: string) => {
+    fetchMock.mockImplementation(async () => refused(code)());
+    renderForm({ language, status: "draft" });
+    press(NAMES[language].deleteDraft);
+    pressInDialog(NAMES[language].confirmDelete);
+  };
+
+  const takeDownAgainst = async (language: AppLanguage, code: string) => {
+    fetchMock.mockImplementation(async () => refused(code)());
+    renderForm({ language, status: "published", poster: POSTER });
+    press(NAMES[language].takeDown);
+    pressInDialog(NAMES[language].confirmTakeDown);
+  };
+
+  const shownByForm = async (sentence: string) => {
+    await waitFor(() =>
+      expect(document.getElementById("repost-form-refusal")?.textContent).toContain(sentence),
+    );
+  };
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Only a draft can be published."],
+  ] as const)("says why a repost cannot be published in %s", async (language, sentence) => {
+    await publishAgainst(language, "repost_not_draft");
+
+    await shownByForm(sentence);
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Only a draft can be deleted."],
+  ] as const)("says why a draft cannot be deleted in %s", async (language, sentence) => {
+    await deleteAgainst(language, "repost_not_draft");
+
+    expect(await dialog().findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Only a published repost can be taken down."],
+  ] as const)("says why a repost cannot be taken down in %s", async (language, sentence) => {
+    await takeDownAgainst(language, "repost_not_published");
+
+    expect(await dialog().findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "You cannot post in the name of this institution."],
+  ] as const)("says why a save cannot post as an institution in %s", async (language, sentence) => {
+    fetchMock.mockImplementation(async () => refused("repost_post_as_refused")());
+    renderForm({ language, poster: POSTER });
+
+    press(NAMES[language].save);
+
+    await shownByForm(sentence);
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "You cannot post in the name of this institution."],
+  ] as const)(
+    "says why a publish cannot post as an institution in %s",
+    async (language, sentence) => {
+      await publishAgainst(language, "repost_post_as_refused");
+
+      await shownByForm(sentence);
+    },
+  );
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Could not delete the draft. Try again."],
+  ] as const)(
+    "keeps a delete refused without a sentence general in %s",
+    async (language, sentence) => {
+      await deleteAgainst(language, "repost_unknown");
+
+      expect(await dialog().findByText(sentence)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "The image was not found."],
+  ] as const)("says why a poster cannot be removed in %s", async (language, sentence) => {
+    fetchMock.mockImplementation(async () => refused("repost_image_not_found")());
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <CompetitionImageSection
+            competitionId="repost-1"
+            createCompetitionId={async () => "repost-1"}
+            apiBasePath={STAFF_PATH}
+            heading="Poster"
+            helpText="Poster"
+            initialImages={[{ id: "image-1", previewUrl: "https://r2.test/poster.png" }]}
+            expectedUserId={null}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    press(NAMES[language].removePoster);
+    pressInDialog(NAMES[language].confirmRemove);
+
+    expect(await dialog().findByText(sentence)).toBeTruthy();
   });
 });

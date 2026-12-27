@@ -125,6 +125,7 @@ const teamErrorCopyOf = (language: AppLanguage): SurfaceCopy => {
     registration_fee_changed: sharedRefusals.registration_fee_changed,
     rate_limited: sharedRefusals.rate_limited,
     registration_payment_unavailable: registrationRefusals.registration_payment_unavailable,
+    registration_removed_by_host: registrationRefusals.registration_removed_by_host,
   };
 };
 

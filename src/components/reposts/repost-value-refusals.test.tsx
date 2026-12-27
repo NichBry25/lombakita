@@ -553,11 +553,11 @@ describe("a refused value without a reason the page can word", () => {
     await expect(messageOf(response(), "id", 2)).resolves.toBe("Kalimat dari server.");
   });
 
-  it("keeps the sentence of the server for another code", async () => {
+  it("says the fallback of the action for another code in English", async () => {
     const response = () =>
       refusedWith({ fields: ["sourceAccount"] }, "Kalimat dari server.", "repost_field_locked");
 
-    await expect(messageOf(response(), "en")).resolves.toBe("Kalimat dari server.");
+    await expect(messageOf(response(), "en")).resolves.toBe("fallback");
   });
 
   it("words a reason whatever the code of the answer is", async () => {

@@ -27,7 +27,12 @@ import {
   type RepostPostAsControl,
 } from "@/components/reposts/repost-form-fields";
 import { withOnlyCabangFollowingTitle } from "@/components/reposts/repost-form-initial-values";
-import { jsonRequest, toRefusal, type Refusal } from "@/components/reposts/repost-form-refusal";
+import {
+  jsonRequest,
+  toRefusal,
+  withDraftOnlySentence,
+  type Refusal,
+} from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
   emptyRepostCabang,
@@ -471,9 +476,10 @@ export function RepostForm({
         jsonRequest("POST"),
       );
       if (!response.ok) {
-        showRefusal(
-          await toRefusal(response, words.form.publishFailed, values.categories.length, language),
-        );
+        const { publishFailed } = words.form;
+        const cabangCount = values.categories.length;
+        const refusal = await toRefusal(response, publishFailed, cabangCount, language);
+        showRefusal(withDraftOnlySentence(refusal, "publish", language));
         return false;
       }
     } catch {
@@ -556,11 +562,8 @@ export function RepostForm({
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
-        return {
-          ok: false,
-          message: (await toRefusal(response, words.form.deleteFailed, undefined, language))
-            .message,
-        };
+        const refusal = await toRefusal(response, words.form.deleteFailed, undefined, language);
+        return { ok: false, message: withDraftOnlySentence(refusal, "delete", language).message };
       }
     } catch {
       return { ok: false, message: requestNotSent };

@@ -60,7 +60,7 @@ export const MEMBER_LAST_ACTING_OWNER_MESSAGE =
 // What a surface says when a request was refused. The server's own message is written for a log, so a
 // surface shows its own copy for the codes it expects, the shared copy for the codes any route can
 // send, and its own fallback sentence for everything else. repost_link_removed has no shared entry
-// because its server sentence is shown as written.
+// because its sentence depends on the reason in its details.
 export const errorMessageFor = (
   code: string | null | undefined,
   surfaceCopy: Partial<Record<string, string>>,

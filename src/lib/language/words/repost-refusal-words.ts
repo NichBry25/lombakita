@@ -22,8 +22,29 @@ type RepostRefusalCode =
   | "operator_actor_not_platform_ops"
   | "operator_actor_suspended";
 
+// The codes an Indonesian page words with the message of the server.
+type ServerWordedCode =
+  | "repost_not_published"
+  | "repost_post_as_refused"
+  | "repost_image_not_found"
+  | "repost_not_hosted"
+  | "repost_not_claimable"
+  | "repost_claim_method_unavailable"
+  | "repost_claim_email_mismatch"
+  | "repost_claim_target_invalid"
+  | "repost_claim_open_exists"
+  | "repost_claim_not_open"
+  | "repost_claim_document_limit";
+
+// The actions that can meet repost_not_draft.
+export type DraftOnlyAction = "delete" | "publish";
+
 type RepostRefusalWords = {
   refusals: Record<RepostRefusalCode, string>;
+  // The sentences an English page holds for them. The Indonesian side holds none.
+  serverWorded: Partial<Record<ServerWordedCode, string>>;
+  // The sentence of repost_not_draft for the action that met it, on an English page only.
+  draftOnly: Partial<Record<DraftOnlyAction, string>>;
   // The sentence of repost_link_removed for each reason the server names.
   removedLinkReasons: Record<RepostLinkRemovalReason, string>;
   // What the new repost page and the claim page say to an account that may not act on reposts.
@@ -74,6 +95,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
         "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
       operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
     },
+    serverWorded: {},
+    draftOnly: {},
     removedLinkReasons: {
       organizer_request: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
       open_request:
@@ -123,6 +146,24 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       operator_actor_not_platform_ops:
         "Your account no longer has the role that this action needs.",
       operator_actor_suspended: "Your account is suspended by Lombakita staff.",
+    },
+    serverWorded: {
+      repost_not_published: "Only a published repost can be taken down.",
+      repost_post_as_refused: "You cannot post in the name of this institution.",
+      repost_image_not_found: "The image was not found.",
+      repost_not_hosted: "The repost was not found.",
+      repost_not_claimable: "This competition is already managed by its organizer.",
+      repost_claim_method_unavailable: "This type of proof is not available for this competition.",
+      repost_claim_email_mismatch:
+        "The domain of your organization email does not match the website of the organizer.",
+      repost_claim_target_invalid: "You cannot move the competition to this institution.",
+      repost_claim_open_exists: "You already have a claim waiting for this competition.",
+      repost_claim_not_open: "This claim has already been decided.",
+      repost_claim_document_limit: "A claim can have at most 3 documents.",
+    },
+    draftOnly: {
+      delete: "Only a draft can be deleted.",
+      publish: "Only a draft can be published.",
     },
     removedLinkReasons: {
       organizer_request: "This link was taken down before at the organizer's request.",
