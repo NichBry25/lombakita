@@ -5,6 +5,7 @@
 import { useState, type FormEvent } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import {
   cabangCorrectionBodyOf,
   CabangCorrectionFields,
@@ -210,5 +211,33 @@ describe("the correction fields of a cabang", () => {
     render(<CorrectionForm categories={[ESSAY]} />);
 
     expect(fieldOf("Deskripsi singkat").getAttribute("maxlength")).toBe("2000");
+  });
+
+  it("names the fields and the errors in English on an English page", () => {
+    render(
+      <LanguageProvider language="en">
+        <CorrectionForm categories={[ESSAY]} withRegistrationUrl />
+      </LanguageProvider>,
+    );
+
+    for (const label of [
+      "Registration link",
+      "Guidebook link",
+      "Delete guidebook file",
+      "Prize 1",
+      "Short description",
+    ]) {
+      expect(fieldOf(label), label).toBeTruthy();
+    }
+    expect(screen.getByRole("link", { name: "View guidebook file" }).textContent).toBe("View");
+    expect(screen.getByRole("button", { name: "Remove prize 1" })).toBeTruthy();
+    expect(screen.getByText(/panduan-esai\.pdf/).textContent).toContain("Uploaded");
+
+    typeInto("Prize name 1", "");
+    typeInto("Prize 1", "0812-3456-7890");
+    clickButton("Kirim");
+
+    expect(screen.getByText("Enter the name of the prize.")).toBeTruthy();
+    expect(screen.getByText("A prize row cannot contain a link or a phone number.")).toBeTruthy();
   });
 });

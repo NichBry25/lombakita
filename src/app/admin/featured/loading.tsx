@@ -1,5 +1,6 @@
 import { TablePageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function AdminFeaturedLoading() {
-  return <TablePageSkeleton label="Memuat penempatan unggulan" />;
+  return <TablePageSkeleton label={loadingNamePairOf("featuredPlacement")} />;
 }

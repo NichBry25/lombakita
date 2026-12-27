@@ -1,6 +1,5 @@
 import { OWN_PROOF_VERDICT_MESSAGE } from "@/lib/errors/error-copy";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
-import { PROOF_STATUS_LABELS } from "@/lib/finance/proof-display";
 import type { WordsByLanguage } from "../words";
 import { CANDIDATE_PAYMENT_WORDS } from "./candidate-payment-words";
 import { COMPETITION_LIST_WORDS } from "./competition-list-words";
@@ -94,7 +93,13 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
     searchPlaceholder: "Cari nama peserta…",
     searchButton: "Cari",
     statusFilterLabel: "Status",
-    statuses: PROOF_STATUS_LABELS,
+    // Single-word values capitalized, multi-word sentence case, per the form and control standards.
+    statuses: {
+      pending_review: "Perlu ditinjau",
+      verified: "Diverifikasi",
+      rejected: "Ditolak",
+      voided: "Dibatalkan platform",
+    },
     refusals: {
       forbidden: "Hanya pemilik atau staf institusi yang dapat meninjau bukti transfer.",
       manual_proof_not_found: "Bukti transfer tidak ditemukan.",
@@ -174,7 +179,7 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
       pending_review: "Needs review",
       verified: "Verified",
       rejected: "Rejected",
-      voided: "Canceled by the platform",
+      voided: "Voided by Lombakita staff",
     },
     refusals: {
       forbidden: "Only an owner or staff member of the institution can review proofs of transfer.",

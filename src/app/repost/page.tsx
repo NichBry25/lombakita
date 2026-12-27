@@ -11,11 +11,7 @@ import { formatWib } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REPOST_LIST_WORDS } from "@/lib/language/words/repost-list-words";
-import {
-  DEIDENTIFIED_REPOST_TAKEDOWN_REASON,
-  ORGANIZER_TAKEDOWN_REASON,
-  POSTER_TAKEDOWN_REASON,
-} from "@/lib/reposts/repost-takedown-reasons";
+import { shownTakedownReasonOf } from "@/lib/reposts/shown-takedown-reason";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import {
   listMyManualReposts,
@@ -45,21 +41,12 @@ const titleCellOf = (repost: ManualRepostListItem, language: AppLanguage) => {
   return <TableNameLink href={`/repost/${repost.id}`}>{title}</TableNameLink>;
 };
 
-// A reason the server wrote is shown in the language of the reader. A typed one is shown as stored.
-const shownReasonOf = (storedReason: string, language: AppLanguage): string => {
-  const words = wordsIn(REPOST_LIST_WORDS, language).takedownReasons;
-  if (storedReason === ORGANIZER_TAKEDOWN_REASON) return words.organizerRequest;
-  if (storedReason === POSTER_TAKEDOWN_REASON) return words.byPoster;
-  if (storedReason === DEIDENTIFIED_REPOST_TAKEDOWN_REASON) return words.ownerAccountDeleted;
-  return storedReason;
-};
-
 // Only a taken-down repost with a non-blank stored reason has anything to read.
 const reasonCellOf = (repost: ManualRepostListItem, language: AppLanguage) => {
   if (repost.takenDownAt === null) return null;
   if (repost.takenDownReason === null || repost.takenDownReason.trim() === "") return null;
   const title = titleOf(repost, language);
-  const reason = shownReasonOf(repost.takenDownReason, language);
+  const reason = shownTakedownReasonOf(repost.takenDownReason, language);
   return <TakenDownReasonButton title={title} reason={reason} />;
 };
 

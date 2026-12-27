@@ -1,5 +1,6 @@
 import { DetailPageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function Loading() {
-  return <DetailPageSkeleton label="Memuat rincian pembayaran" withRail={false} />;
+  return <DetailPageSkeleton label={loadingNamePairOf("paymentDetail")} withRail={false} />;
 }

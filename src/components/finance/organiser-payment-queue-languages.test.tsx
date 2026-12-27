@@ -116,7 +116,7 @@ describe("the proof queue in English", () => {
   it.each([
     ["verified", "Verified"],
     ["rejected", "Rejected"],
-    ["voided", "Canceled by the platform"],
+    ["voided", "Voided by Lombakita staff"],
   ] as const)("names the status %s", (status, label) => {
     drawQueue("en", [proof({ status })]);
 

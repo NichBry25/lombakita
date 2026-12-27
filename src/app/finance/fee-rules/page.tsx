@@ -1,4 +1,6 @@
 import { PageHeader } from "@/components/ui";
+import { wordsIn } from "@/lib/language/words";
+import { FEE_RULE_WORDS } from "@/lib/language/words/fee-rule-words";
 import {
   countFeeRuleConsents,
   listInstitutionsAskedByRule,
@@ -8,6 +10,7 @@ import type { FeeRuleListEntry } from "@/server/finance/fee-rule-service";
 import { feeRuleStatusOf, selectActiveFeeRules, type FeeRuleStatus } from "./active-fee-rules";
 import { FeeRuleTables, type FeeRuleRow } from "./fee-rule-tables";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -58,6 +61,8 @@ const toFeeRuleRow = async (
 export default async function FinanceFeeRulesPage() {
   await requireRolePage("finance_ops", { callbackPath: "/finance/fee-rules" });
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(FEE_RULE_WORDS, language).page;
   const rules = await listFeeRules();
   const now = new Date();
   const rows = await Promise.all(rules.map((rule) => toFeeRuleRow(rule, rules, now)));
@@ -66,10 +71,7 @@ export default async function FinanceFeeRulesPage() {
 
   return (
     <main className="page-shell app-page admin-page">
-      <PageHeader
-        title="Aturan biaya platform"
-        description="Tarif komisi platform, berlaku mulai tanggal dan jam yang ditetapkan (WIB). Tarif baru dicatat sebagai aturan baru yang menggantikan aturan lama sejak waktu mulainya."
-      />
+      <PageHeader title={words.title} description={words.description} />
 
       <FeeRuleTables
         rules={rows}

@@ -29,7 +29,10 @@ import {
 } from "@/server/competitions/competition-report-core";
 import { hasCompetitionPaymentInFlight } from "@/server/finance/paid-registration";
 import type { CompetitionContactView } from "@/lib/competitions/competition-contacts";
-import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import {
+  isCompetitionGuidelineCode,
+  type CompetitionGuidelineCode,
+} from "@/lib/competitions/competition-guidelines";
 import { NAME_CHECK_OPEN } from "@/server/institution-verification/name-check-service";
 import {
   assertOperatorHasNoInstitutionRelationship,
@@ -604,7 +607,7 @@ export const closeCompetitionReports = async (
 
 export type OrganizerFreezeNotice = {
   decisionDueAt: Date;
-  guidelineText: string | null;
+  guidelineItem: CompetitionGuidelineCode | null;
   staffNote: string | null;
 };
 
@@ -630,13 +633,13 @@ export const getOrganizerFreezeNotice = async (
     competition.institutionId,
     competitionId,
   );
-  const guidelineItem = metadata?.guidelineItem;
-  const guidelineText =
-    typeof guidelineItem === "string" ? competitionGuidelineTextOf(guidelineItem) : null;
+  const storedItem = metadata?.guidelineItem;
+  const isListedItem = typeof storedItem === "string" && isCompetitionGuidelineCode(storedItem);
+  const guidelineItem = isListedItem ? storedItem : null;
 
   return {
     decisionDueAt: freezeDecisionDueAtOf(competition.frozenAt),
-    guidelineText,
+    guidelineItem,
     staffNote: freezeRow?.frozenReason ?? null,
   };
 };

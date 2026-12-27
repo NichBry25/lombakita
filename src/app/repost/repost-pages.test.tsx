@@ -421,7 +421,7 @@ describe("the poster form loading screens", () => {
 
     expect(poster.type).toBe(FormPageSkeleton);
     expect(poster.props).toEqual({ ...staff.props, label: loadingNamePairOf("repost") });
-    expect(loadingNamePairOf("repost").id).toBe(staff.props.label);
+    expect(staff.props.label).toEqual(loadingNamePairOf("repost"));
   });
 });
 

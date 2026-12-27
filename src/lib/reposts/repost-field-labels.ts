@@ -1,62 +1,14 @@
 // The names the repost form prints on its fields. A refusal names a field with the same words, so a
 // staff member never reads a code name. Client-safe.
-export const REPOST_FIELD_LABELS = {
-  title: "Judul",
-  organizerDisplayName: "Nama penyelenggara",
-  organizerWebsiteUrl: "Situs penyelenggara",
-  originalPostUrl: "Tautan postingan asli",
-  sourcePlatform: "Platform",
-  sourcePlatformOther: "Nama platform",
-  sourceAccount: "Akun penyelenggara",
-  sourceTakenOn: "Tanggal postingan diambil",
-  registrationUrl: "Tautan pendaftaran",
-  guidebookUrl: "Tautan buku panduan",
-  registrationStartDate: "Pendaftaran dibuka",
-  eventStartDate: "Acara mulai",
-  eventEndDate: "Acara selesai",
-  resultAnnouncementDate: "Pengumuman hasil",
-  awardingDate: "Penganugerahan",
-  location: "Lokasi",
-  locationCity: "Kota",
-  description: "Deskripsi lomba",
-  contacts: "Kontak",
-  categories: "Cabang lomba",
-} as const;
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 
-export const REPOST_CATEGORY_FIELD_LABELS = {
-  title: "Nama cabang",
-  registrationEnd: "Pendaftaran ditutup",
-  submissionDeadline: "Batas pengumpulan karya",
-  audience: "Audiens",
-  mode: "Individu atau tim",
-  minTeamSize: "Anggota tim minimum",
-  maxTeamSize: "Anggota tim maksimum",
-  feeState: "Biaya pendaftaran",
-  feeBasis: "Biaya dihitung",
-  feeWaves: "Gelombang biaya",
-  prizeTotalAmount: "Total hadiah (rupiah)",
-  prizeFirstAmount: "Hadiah juara 1 (rupiah)",
-  topics: "Topik",
-  description: "Deskripsi cabang",
-  minimumParticipantEntries: "Minimum peserta",
-  groupLinks: "Tautan grup",
-  resultAnnouncement: "Tanggal pengumuman hasil",
-  registrationUrl: "Tautan pendaftaran",
-  guidebookUrl: "Tautan buku panduan",
-  guidebookFileId: "Berkas buku panduan",
-  registrationStartDate: "Pendaftaran dibuka",
-  eventStartDate: "Pelaksanaan mulai",
-  eventEndDate: "Pelaksanaan selesai",
-  resultAnnouncementDate: "Pengumuman hasil",
-  location: "Lokasi",
-  locationCity: "Kota",
-  prizes: "Hadiah",
-} as const;
+export const REPOST_FIELD_LABELS = COMPETITION_FIELD_WORDS.id.repost;
 
-export const REPOST_FEE_WAVE_FIELD_LABELS = {
-  amount: "Biaya (rupiah)",
-  endsOn: "Sampai tanggal",
-} as const;
+export const REPOST_CATEGORY_FIELD_LABELS = COMPETITION_FIELD_WORDS.id.branch;
+
+export const REPOST_FEE_WAVE_FIELD_LABELS = COMPETITION_FIELD_WORDS.id.feeWave;
 
 export const REPOST_GROUP_LINK_FIELD_LABELS = {
   url: "Tautan grup",
@@ -69,24 +21,25 @@ const isKeyOf = <T extends object>(labels: T, key: string): key is Extract<keyof
   Object.hasOwn(labels, key);
 
 /** The words staff read for one entry of a worker draft's missing fields. */
-export const workerMissingFieldLabelOf = (key: string): string => {
-  if (isKeyOf(REPOST_FIELD_LABELS, key)) return REPOST_FIELD_LABELS[key];
-  if (key === "images") return "Poster";
+export const workerMissingFieldLabelOf = (key: string, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_FIELD_WORDS, language);
+  if (isKeyOf(words.repost, key)) return words.repost[key];
+  if (key === "images") return words.workerMissing.poster;
   const categoryMatch = CATEGORY_MISSING_KEY.exec(key);
-  if (categoryMatch === null) return "Kolom lain";
+  if (categoryMatch === null) return words.workerMissing.otherField;
   const [, position, field] = categoryMatch;
-  if (position === undefined || field === undefined) return "Kolom lain";
-  const categoryName = `Cabang ${Number(position) + 1}`;
-  if (field === "registrationEndPast") return `${categoryName}: Pendaftaran sudah ditutup`;
-  if (isKeyOf(REPOST_CATEGORY_FIELD_LABELS, field)) {
-    return `${categoryName}: ${REPOST_CATEGORY_FIELD_LABELS[field]}`;
+  if (position === undefined || field === undefined) return words.workerMissing.otherField;
+  const branchNumber = Number(position) + 1;
+  if (field === "registrationEndPast") {
+    return words.ofBranch(branchNumber, words.workerMissing.registrationPast);
   }
-  return "Kolom lain";
+  if (isKeyOf(words.branch, field)) return words.ofBranch(branchNumber, words.branch[field]);
+  return words.workerMissing.otherField;
 };
 
 /** The missing fields of a worker draft as one line, a label that repeats kept once. */
-export const workerMissingFieldsText = (keys: readonly string[]): string => {
-  const labels = keys.map(workerMissingFieldLabelOf);
+export const workerMissingFieldsText = (keys: readonly string[], language: AppLanguage): string => {
+  const labels = keys.map((key) => workerMissingFieldLabelOf(key, language));
   return [...new Set(labels)].join(", ");
 };
 

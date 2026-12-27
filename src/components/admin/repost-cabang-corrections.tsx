@@ -3,6 +3,7 @@
 // The fields of the staff dialogs that correct what each cabang of a repost holds.
 
 import { useEffect, useRef } from "react";
+import { useWords } from "@/components/language/use-words";
 import {
   CheckboxField,
   FormError,
@@ -15,6 +16,8 @@ import {
   IconButton,
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
 import {
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
@@ -52,9 +55,8 @@ type EditedCabang = Record<string, CabangCorrectionBody>;
 
 const URL_MAX_LENGTH = 2048;
 
-const PRIZE_TITLE_MISSING_MESSAGE = "Isi nama hadiah.";
-const PRIZE_DESCRIPTION_MISSING_MESSAGE = "Isi keterangan hadiah.";
-const PRIZE_CONTACT_MESSAGE = "Baris hadiah tidak boleh berisi tautan atau nomor telepon.";
+// The key of the sentence shown under a refused prize text.
+type PrizeTextError = "prizeNameMissing" | "prizeTextMissing" | "prizeWithContact";
 
 const TEXT_KEYS = ["registrationUrl", "guidebookUrl", "description"] as const;
 
@@ -86,9 +88,12 @@ export const cabangCorrectionBodyOf = (
       .filter(([, body]) => Object.keys(body).length > 0),
   );
 
-const prizeTextErrorOf = (text: string, missingMessage: string): string | undefined => {
-  if (text.trim() === "") return missingMessage;
-  if (holdsLinkOrPhoneNumber(text)) return PRIZE_CONTACT_MESSAGE;
+const prizeTextErrorOf = (
+  text: string,
+  missingError: PrizeTextError,
+): PrizeTextError | undefined => {
+  if (text.trim() === "") return missingError;
+  if (holdsLinkOrPhoneNumber(text)) return "prizeWithContact";
   return undefined;
 };
 
@@ -99,8 +104,8 @@ const prizeRowErrorsOf = (category: CabangCorrectionContent, row: PrizeRow) => {
   );
   if (isStored) return { title: undefined, description: undefined };
   return {
-    title: prizeTextErrorOf(row.title, PRIZE_TITLE_MISSING_MESSAGE),
-    description: prizeTextErrorOf(row.description, PRIZE_DESCRIPTION_MISSING_MESSAGE),
+    title: prizeTextErrorOf(row.title, "prizeNameMissing"),
+    description: prizeTextErrorOf(row.description, "prizeTextMissing"),
   };
 };
 
@@ -136,6 +141,7 @@ function PrizeRowFields({
   onChange,
   onRemove,
 }: PrizeRowFieldsProps) {
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   const titleId = `${idPrefix}-title`;
   const titleErrorId = `${titleId}-error`;
   const descriptionId = `${idPrefix}-description`;
@@ -143,7 +149,7 @@ function PrizeRowFields({
     <div className="stack-xs">
       <div className="fee-wave-row">
         <FormField>
-          <FormLabel htmlFor={titleId}>{labelOf(`Nama hadiah ${number}`)}</FormLabel>
+          <FormLabel htmlFor={titleId}>{labelOf(words.prizeName(number))}</FormLabel>
           <FormInputWithLimit
             id={titleId}
             value={row.title}
@@ -152,24 +158,24 @@ function PrizeRowFields({
             aria-describedby={errors?.title ? titleErrorId : undefined}
             onChange={(event) => onChange({ title: event.target.value })}
           />
-          {errors?.title ? <FormError id={titleErrorId}>{errors.title}</FormError> : null}
+          {errors?.title ? <FormError id={titleErrorId}>{words[errors.title]}</FormError> : null}
         </FormField>
         <IconButton
           id={removeButtonId}
           variant="outline"
           icon="trash"
-          label={labelOf(`Hapus hadiah ${number}`)}
+          label={labelOf(words.removePrize(number))}
           onClick={onRemove}
         />
       </div>
       <FormField>
-        <FormLabel htmlFor={descriptionId}>{labelOf(`Hadiah ${number}`)}</FormLabel>
+        <FormLabel htmlFor={descriptionId}>{labelOf(words.prizeText(number))}</FormLabel>
         <FormTextareaWithLimit
           id={descriptionId}
           value={row.description}
           maxLength={MAX_REPOST_PRIZE_TEXT_LENGTH}
           rows={2}
-          error={errors?.description}
+          error={errors?.description ? words[errors.description] : undefined}
           onChange={(event) => onChange({ description: event.target.value })}
         />
       </FormField>
@@ -185,13 +191,15 @@ type GuidebookFileFieldProps = {
 };
 
 function GuidebookFileField({ file, isRemoved, labelOf, onToggle }: GuidebookFileFieldProps) {
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   return (
     <FormField>
       <CheckboxField checked={isRemoved} onChange={(event) => onToggle(event.target.checked)}>
-        {labelOf("Hapus berkas buku panduan")}
+        {labelOf(words.removeFile)}
       </CheckboxField>
       <p className="repost-reading-file">
-        {file.fileName} · Diunggah <LocalDate value={file.uploadedAt} format="shortDate" />
+        {file.fileName} · {words.uploadedLead}{" "}
+        <LocalDate value={file.uploadedAt} format="shortDate" />
       </p>
       {file.openPath === null ? null : (
         <div className="record-actions">
@@ -203,10 +211,10 @@ function GuidebookFileField({ file, isRemoved, labelOf, onToggle }: GuidebookFil
             href={file.openPath}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={labelOf("Lihat berkas buku panduan")}
+            aria-label={labelOf(words.viewFileName)}
           >
             <Icon name="eye" size="sm" aria-hidden="true" />
-            <span>Lihat</span>
+            <span>{words.viewFile}</span>
           </a>
         </div>
       )}
@@ -235,7 +243,10 @@ function OneCabangFields({
   showsErrors,
   idPrefix,
 }: OneCabangFieldsProps) {
-  const cabangName = category.title.trim() === "" ? `Cabang ${position + 1}` : category.title;
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const cabangName =
+    category.title.trim() === "" ? words.unnamedBranch(position + 1) : category.title;
   const labelOf = (label: string): string => (hasSiblings ? `${label}: ${cabangName}` : label);
   const registrationUrlId = `${idPrefix}-registration-url`;
   const guidebookUrlId = `${idPrefix}-guidebook-url`;
@@ -265,7 +276,7 @@ function OneCabangFields({
     <>
       {withRegistrationUrl ? (
         <FormField>
-          <FormLabel htmlFor={registrationUrlId}>{labelOf("Tautan pendaftaran")}</FormLabel>
+          <FormLabel htmlFor={registrationUrlId}>{labelOf(fieldLabels.registrationUrl)}</FormLabel>
           <FormInput
             id={registrationUrlId}
             type="url"
@@ -276,7 +287,7 @@ function OneCabangFields({
         </FormField>
       ) : null}
       <FormField>
-        <FormLabel htmlFor={guidebookUrlId}>{labelOf("Tautan buku panduan")}</FormLabel>
+        <FormLabel htmlFor={guidebookUrlId}>{labelOf(fieldLabels.guidebookUrl)}</FormLabel>
         <FormInput
           id={guidebookUrlId}
           type="url"
@@ -308,7 +319,7 @@ function OneCabangFields({
       ))}
       <FormField>
         <FormLabel htmlFor={descriptionId}>
-          {hasSiblings ? `Deskripsi cabang: ${cabangName}` : "Deskripsi singkat"}
+          {hasSiblings ? words.branchDescription(cabangName) : words.shortDescription}
         </FormLabel>
         <FormTextareaWithLimit
           id={descriptionId}

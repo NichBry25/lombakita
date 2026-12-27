@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   ButtonLink,
@@ -29,16 +31,19 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { verificationRefusalIn } from "@/components/admin/verification-refusal-in-language";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
-import {
-  resolveVerificationRefusalMessage,
-  VERIFICATION_REFUSAL_COPY,
-} from "@/lib/institutions/verification-refusal-copy";
-import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verification-status-labels";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { storedVerificationReasonIn } from "@/lib/language/stored-verification-reason";
+import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
+import { UI_WORDS } from "@/lib/language/words/ui-words";
 
 type VerificationStatus = "pending_verification" | "under_review" | "verified" | "rejected";
 
@@ -51,9 +56,14 @@ type InstitutionSearch =
   | { kind: "text"; query: string }
   | { kind: "institution"; slug: string; name: string };
 
-const SORT_OPTIONS = [
-  { value: "newest", label: "Terbaru bergabung" },
-  { value: "name", label: "Nama (A–Z)" },
+type ListWords = (typeof STAFF_INSTITUTION_WORDS)["id"]["list"];
+
+const listWordsIn = (language: AppLanguage): ListWords =>
+  wordsIn(STAFF_INSTITUTION_WORDS, language).list;
+
+const sortOptionsOf = (words: ListWords) => [
+  { value: "newest", label: words.sortOptions.newest },
+  { value: "name", label: words.sortOptions.name },
 ];
 
 const listParamsOf = (
@@ -76,39 +86,14 @@ const searchedForText = (search: InstitutionSearch): string | null => {
   return search.kind === "text" ? search.query : search.name;
 };
 
+// The kind is added where the list is drawn, so a change of language reads no suggestions again.
 const institutionSuggestionsOf = (body: unknown): SearchSuggestion[] =>
   (body as ListResponse).institutions.map((row) => ({
     id: row.slug,
-    kind: "Institusi",
+    kind: "",
     label: row.displayName,
     detail: row.slug,
   }));
-
-const GIVE_TICK_FALLBACK = "Centang gagal diberikan. Coba lagi.";
-const REVOKE_FALLBACK = "Centang gagal dicabut. Coba lagi.";
-const RENAME_FALLBACK = "Nama gagal diubah. Coba lagi.";
-const RENAME_SUCCESS_MESSAGE = "Perubahan disimpan.";
-
-// The identity route's own refusals. The server modules that raise them load the database client,
-// and this is a client component.
-const RENAME_REFUSAL_COPY: Partial<Record<string, string>> = {
-  institution_rename_reason_required: VERIFICATION_REFUSAL_COPY.verification_reason_required,
-  institution_invalid_payload: VERIFICATION_REFUSAL_COPY.invalid_payload,
-  institution_invalid_value: "Periksa nama dan alamat lalu coba lagi.",
-  institution_slug_reserved: "Alamat ini tidak dapat digunakan. Pilih alamat lain.",
-  institution_display_name_reserved: "Nama ini tidak dapat digunakan. Pilih nama lain.",
-  institution_slug_conflicts_with_username:
-    "Alamat ini sudah dipakai sebagai username. Pilih alamat lain.",
-  operator_actor_conflicted:
-    "Anda tidak dapat mengambil tindakan atas institusi ini karena akun Anda pernah mengajukan verifikasi, diundang, atau menjadi anggota institusi tersebut.",
-};
-
-const TICK_PATH_LABELS: Record<TickPath, string> = {
-  domain: "Email organisasi",
-  instagram: "Media sosial",
-  documents: "Dokumen",
-  staff: "Keputusan staf",
-};
 
 // The identity route caps a reason at 1000 characters.
 const RENAME_REASON_MAX_LENGTH = 1000;
@@ -155,54 +140,44 @@ const waitingRequestHrefOf = (row: InstitutionRow): string =>
 const moderationHrefOf = (row: InstitutionRow): string =>
   `/admin/moderation?${new URLSearchParams({ cari: "institusi", slug: row.slug })}`;
 
-const INSTITUTION_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name", wide: true },
-  { key: "adminEmail", header: "Admin", kind: "text", nowrap: true },
-  { key: "status", header: "Status", kind: "text" },
-  { key: "tickPath", header: "Jalur centang", kind: "text" },
-  { key: "createdAt", header: "Terdaftar", kind: "date" },
-  { key: "actions", header: "Aksi", kind: "control", pin: "end", align: "center" },
+const institutionColumnsOf = ({ columns }: ListWords): readonly TableColumn[] => [
+  { key: "name", header: columns.name, kind: "name", wide: true },
+  { key: "adminEmail", header: columns.adminEmail, kind: "text", nowrap: true },
+  { key: "status", header: columns.status, kind: "text" },
+  { key: "tickPath", header: columns.tickPath, kind: "text" },
+  { key: "createdAt", header: columns.createdAt, kind: "date" },
+  { key: "actions", header: columns.actions, kind: "control", pin: "end", align: "center" },
 ];
-
-// Short words for the filter of this table. The status history band keeps the shared words.
-const SHORT_STATUS_LABELS: Partial<Record<VerificationStatus, string>> = {
-  pending_verification: "Belum bercentang",
-  under_review: "Ditinjau",
-  verified: "Terverifikasi",
-  rejected: "Ditolak",
-};
-
-const shortStatusLabel = (status: VerificationStatus): string =>
-  SHORT_STATUS_LABELS[status] ?? INSTITUTION_VERIFICATION_STATUS_LABELS[status];
 
 type StatusBadge = { label: string; tone: string | undefined };
 
 // A row nothing is decided or waiting on reads as not yet ticked, so its status cell is never empty.
-const statusBadgesOf = (row: InstitutionRow): StatusBadge[] => {
+const statusBadgesOf = (row: InstitutionRow, language: AppLanguage): StatusBadge[] => {
+  const { badges: names, shortStatusNames } = listWordsIn(language);
   const badges: StatusBadge[] = [
-    ...(row.verificationStatus === "verified" ? [{ label: "Centang", tone: "open" }] : []),
-    ...(row.verificationStatus === "rejected" ? [{ label: "Ditolak", tone: "closing" }] : []),
-    ...(row.verificationStatus === "under_review" ? [{ label: "Ditinjau", tone: undefined }] : []),
-    ...(row.isSuspended ? [{ label: "Ditangguhkan", tone: "closing" }] : []),
-    ...(row.waitingRequestId === null ? [] : [{ label: "Menunggu", tone: "closing" }]),
+    ...(row.verificationStatus === "verified" ? [{ label: names.checkmark, tone: "open" }] : []),
+    ...(row.verificationStatus === "rejected" ? [{ label: names.rejected, tone: "closing" }] : []),
+    ...(row.verificationStatus === "under_review"
+      ? [{ label: names.underReview, tone: undefined }]
+      : []),
+    ...(row.isSuspended ? [{ label: names.suspended, tone: "closing" }] : []),
+    ...(row.waitingRequestId === null ? [] : [{ label: names.waiting, tone: "closing" }]),
   ];
   if (badges.length > 0) return badges;
-  return [{ label: shortStatusLabel("pending_verification"), tone: undefined }];
+  return [{ label: shortStatusNames.pending_verification, tone: undefined }];
 };
 
-const SYSTEM_ACTOR_LABEL = "Sistem";
-
-const actorLabelOf = (entry: AuditEntry): string => {
-  if (entry.actorUserId === null) return SYSTEM_ACTOR_LABEL;
+const actorLabelOf = (entry: AuditEntry, language: AppLanguage): string => {
+  if (entry.actorUserId === null) return listWordsIn(language).systemActor;
   return entry.actorName ?? entry.actorUsername ?? entry.actorUserId;
 };
 
-const STATUS_HISTORY_COLUMNS: readonly TableColumn[] = [
-  { key: "from", header: "Dari", kind: "name" },
-  { key: "to", header: "Ke", kind: "text" },
-  { key: "reason", header: "Alasan", kind: "wrap" },
-  { key: "actor", header: "Aktor", kind: "text" },
-  { key: "at", header: "Waktu", kind: "date" },
+const statusHistoryColumnsOf = ({ history }: ListWords): readonly TableColumn[] => [
+  { key: "from", header: history.columns.from, kind: "name" },
+  { key: "to", header: history.columns.to, kind: "text" },
+  { key: "reason", header: history.columns.reason, kind: "wrap" },
+  { key: "actor", header: history.columns.actor, kind: "text" },
+  { key: "at", header: history.columns.at, kind: "date" },
 ];
 
 // The verification status history of one institution, oldest first, flat inside the band of its row.
@@ -213,17 +188,19 @@ function StatusHistory({
   institutionName: string;
   entries: AuditEntry[];
 }) {
+  const language = useLanguage();
+  const words = useWords(STAFF_INSTITUTION_WORDS).list;
   if (entries.length === 0) {
-    return <em className="record-meta">Belum ada log audit.</em>;
+    return <em className="record-meta">{words.history.empty}</em>;
   }
 
   const historyRows: TableRowData[] = entries.map((entry) => ({
     key: entry.id,
     cells: {
-      from: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.fromStatus],
-      to: INSTITUTION_VERIFICATION_STATUS_LABELS[entry.toStatus],
-      reason: entry.reason,
-      actor: actorLabelOf(entry),
+      from: words.statusNames[entry.fromStatus],
+      to: words.statusNames[entry.toStatus],
+      reason: entry.reason === null ? null : storedVerificationReasonIn(entry.reason, language),
+      actor: actorLabelOf(entry, language),
       at: <LocalDate value={entry.createdAt} format="shortDateTime" />,
     },
   }));
@@ -232,8 +209,8 @@ function StatusHistory({
     <Table
       flat
       stacked
-      label={`Riwayat status ${institutionName}`}
-      columns={STATUS_HISTORY_COLUMNS}
+      label={words.history.tableName(institutionName)}
+      columns={statusHistoryColumnsOf(words)}
       rows={historyRows}
     />
   );
@@ -254,54 +231,31 @@ function InstitutionMainAction({
   row: InstitutionRow;
   onDecide: (decision: TickDecision) => void;
 }) {
+  const words = useWords(STAFF_INSTITUTION_WORDS).list;
   const hasWaitingRequest = row.waitingRequestId !== null;
   const holdsTick = row.verificationStatus === "verified";
   return (
     <span className="institution-main-action">
       {hasWaitingRequest ? (
         <ButtonLink href={waitingRequestHrefOf(row)} variant="outline" size="sm">
-          Buka
+          {words.openButton}
         </ButtonLink>
       ) : holdsTick ? (
         <Button variant="outline" size="sm" onClick={() => onDecide("remove")}>
-          Cabut centang
+          {words.tickDecisions.remove.title}
         </Button>
       ) : (
         <Button size="sm" onClick={() => onDecide("give")}>
-          Beri centang
+          {words.tickDecisions.give.title}
         </Button>
       )}
     </span>
   );
 }
 
-const TICK_DECISION_COPY: Record<
-  TickDecision,
-  {
-    title: string;
-    targetStatus: VerificationStatus;
-    reasonLabel: string;
-    reasonMissing: string;
-    fallback: string;
-    success: string;
-  }
-> = {
-  give: {
-    title: "Beri centang",
-    targetStatus: "verified",
-    reasonLabel: "Alasan memberi centang",
-    reasonMissing: "Alasan memberi centang wajib diisi.",
-    fallback: GIVE_TICK_FALLBACK,
-    success: "Centang diberikan.",
-  },
-  remove: {
-    title: "Cabut centang",
-    targetStatus: "rejected",
-    reasonLabel: "Alasan pencabutan",
-    reasonMissing: "Alasan pencabutan wajib diisi.",
-    fallback: REVOKE_FALLBACK,
-    success: "Centang dicabut.",
-  },
+const TICK_TARGET_STATUS: Record<TickDecision, VerificationStatus> = {
+  give: "verified",
+  remove: "rejected",
 };
 
 // The pop-up footer submits this form. An empty reason shows the field error and sends nothing.
@@ -316,9 +270,11 @@ function TickDecisionForm({
 }) {
   const { addToast } = useToast();
   const runModalTask = useModalTask();
+  const language = useLanguage();
+  const words = useWords(STAFF_INSTITUTION_WORDS).list;
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
-  const copy = TICK_DECISION_COPY[decision];
+  const copy = words.tickDecisions[decision];
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
 
@@ -327,21 +283,22 @@ function TickDecisionForm({
       const res = await fetch(`/api/admin/institutions/${institutionId}/verify`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ targetStatus: copy.targetStatus, reason: trimmedReason }),
+        body: JSON.stringify({
+          targetStatus: TICK_TARGET_STATUS[decision],
+          reason: trimmedReason,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        return {
-          ok: false,
-          message: resolveVerificationRefusalMessage(data?.error, copy.fallback),
-        };
+        const sentence = resolveVerificationRefusalMessage(data?.error, copy.fallback);
+        return { ok: false, message: verificationRefusalIn(sentence, language) };
       }
 
       addToast({ type: "success", message: copy.success });
       onSuccess();
       return { ok: true };
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: words.networkFailed };
     }
   };
 
@@ -356,11 +313,7 @@ function TickDecisionForm({
     <form id={TICK_DECISION_FORM_ID} noValidate onSubmit={submit} className="stack-md">
       {decision === "remove" ? (
         <Feedback tone="warning">
-          <p>
-            Institusi ini akan kehilangan status terverifikasi, dan pemiliknya dapat mengajukan
-            dokumen baru. Lomba yang sudah terbit tidak ikut dicabut. Gunakan penangguhan jika
-            institusi ini harus dihentikan operasinya.
-          </p>
+          <p>{words.removeTickWarning}</p>
         </Feedback>
       ) : null}
       <div className="form-field">
@@ -400,6 +353,8 @@ function RenameInstitutionForm({
 }) {
   const { addToast } = useToast();
   const runModalTask = useModalTask();
+  const language = useLanguage();
+  const words = useWords(STAFF_INSTITUTION_WORDS).list;
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [slug, setSlug] = useState(initialSlug);
   const [reason, setReason] = useState("");
@@ -423,17 +378,18 @@ function RenameInstitutionForm({
       });
       if (!res.ok) {
         const payload = await res.json().catch(() => null);
-        const fallbackMessage = resolveVerificationRefusalMessage(payload?.error, RENAME_FALLBACK);
+        const sentence = resolveVerificationRefusalMessage(payload?.error, words.rename.fallback);
+        const fallbackMessage = verificationRefusalIn(sentence, language);
         return {
           ok: false,
-          message: errorMessageFor(payload?.error?.code, RENAME_REFUSAL_COPY, fallbackMessage),
+          message: errorMessageFor(payload?.error?.code, words.rename.refusals, fallbackMessage),
         };
       }
-      addToast({ type: "success", message: RENAME_SUCCESS_MESSAGE });
+      addToast({ type: "success", message: words.rename.success });
       onSuccess();
       return { ok: true };
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: words.networkFailed };
     }
   };
 
@@ -457,7 +413,7 @@ function RenameInstitutionForm({
     >
       <FormField>
         <FormLabel htmlFor="rename-display-name" required>
-          Nama
+          {words.rename.nameLabel}
         </FormLabel>
         <FormInput
           id="rename-display-name"
@@ -467,7 +423,7 @@ function RenameInstitutionForm({
       </FormField>
       <FormField>
         <FormLabel htmlFor="rename-slug" required>
-          Alamat
+          {words.rename.slugLabel}
         </FormLabel>
         <FormInput
           id="rename-slug"
@@ -477,7 +433,7 @@ function RenameInstitutionForm({
       </FormField>
       <FormField>
         <FormLabel htmlFor="rename-reason" required>
-          Alasan
+          {words.rename.reasonLabel}
         </FormLabel>
         <FormTextareaWithLimit
           id="rename-reason"
@@ -485,7 +441,7 @@ function RenameInstitutionForm({
           maxLength={RENAME_REASON_MAX_LENGTH}
           rows={3}
           error={
-            showsReasonError ? VERIFICATION_REFUSAL_COPY.verification_reason_required : undefined
+            showsReasonError ? words.rename.refusals.institution_rename_reason_required : undefined
           }
           onChange={(event) => setReason(event.target.value)}
         />
@@ -497,6 +453,14 @@ function RenameInstitutionForm({
 export default function AdminInstitutionsPage() {
   const { openModal } = useModal();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(STAFF_INSTITUTION_WORDS).list;
+  const loadingName = useWords(UI_WORDS).loadingNames.staffInstitutions;
+  // The loader reads the language from here, so a change of language does not load the list again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [rows, setRows] = useState<InstitutionRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -516,6 +480,10 @@ export default function AdminInstitutionsPage() {
       `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
     institutionSuggestionsOf,
   );
+  const suggestionsInLanguage = suggestions.map((suggestion) => ({
+    ...suggestion,
+    kind: words.suggestionKind,
+  }));
   // Rows each carry their own controls, so the key records which row-action is running.
   const [pendingRowAction, setPendingRowAction] = useState<string | null>(null);
 
@@ -544,11 +512,11 @@ export default function AdminInstitutionsPage() {
       const res = await fetch(`/api/admin/institutions?${params}`);
       if (!isNewestRead()) return;
       if (res.status === 403) {
-        failRead("Akses ditolak. Halaman ini hanya untuk tim Platform Operations.");
+        failRead(listWordsIn(languageRef.current).accessDenied);
         return;
       }
       if (!res.ok) {
-        failRead("Gagal memuat data institusi.");
+        failRead(listWordsIn(languageRef.current).loadFailed);
         return;
       }
       const data: ListResponse = await res.json();
@@ -557,7 +525,7 @@ export default function AdminInstitutionsPage() {
       setTotal(data.total);
       setRowsPage(page);
     } catch {
-      if (isNewestRead()) failRead("Terjadi kesalahan saat memuat data.");
+      if (isNewestRead()) failRead(listWordsIn(languageRef.current).loadWentWrong);
     } finally {
       if (isNewestRead()) setLoading(false);
     }
@@ -568,8 +536,8 @@ export default function AdminInstitutionsPage() {
   }, [fetchInstitutions]);
 
   const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
-    const { title: actionLabel } = TICK_DECISION_COPY[decision];
-    const title = `${actionLabel} ${row.displayName}?`;
+    const { title: actionLabel, confirmTitle } = words.tickDecisions[decision];
+    const title = confirmTitle(row.displayName);
     openModal({
       title,
       wide: true,
@@ -582,7 +550,7 @@ export default function AdminInstitutionsPage() {
         />
       ),
       actions: [
-        { label: "Batal" },
+        { label: words.goBackButton },
         {
           label: actionLabel,
           variant: "primary",
@@ -594,7 +562,7 @@ export default function AdminInstitutionsPage() {
 
   const openRenameModal = (row: InstitutionRow) => {
     openModal({
-      title: "Ubah nama",
+      title: words.rename.title,
       wide: true,
       formId: RENAME_INSTITUTION_FORM_ID,
       body: (
@@ -605,7 +573,10 @@ export default function AdminInstitutionsPage() {
           onSuccess={() => void fetchInstitutions()}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Simpan", variant: "primary" }],
+      actions: [
+        { label: words.rename.cancelButton },
+        { label: words.rename.saveButton, variant: "primary" },
+      ],
     });
   };
 
@@ -642,17 +613,17 @@ export default function AdminInstitutionsPage() {
 
   const moreActionsOf = (row: InstitutionRow): MenuButtonItem[] => {
     const items: MenuButtonItem[] = [
-      { key: "moderation", label: "Moderasi", href: moderationHrefOf(row) },
+      { key: "moderation", label: words.moderationLink, href: moderationHrefOf(row) },
       {
         key: "audit",
-        label: row.auditExpanded === true ? "Tutup log" : "Lihat log",
+        label: row.auditExpanded === true ? words.closeLog : words.openLog,
         onSelect: () => onAuditOpenChange(row.id, row.auditExpanded !== true),
       },
     ];
     if (holdsTickAndWaitingOf(row)) {
       items.push({
         key: "remove-tick",
-        label: "Cabut centang",
+        label: words.tickDecisions.remove.title,
         onSelect: () => openTickDecisionModal(row, "remove"),
       });
     }
@@ -668,8 +639,8 @@ export default function AdminInstitutionsPage() {
         name: (
           <>
             <TableNameLink
-              href={`/institution/${row.slug}`}
-              aria-label={`Buka institusi ${row.displayName}`}
+              href={addressInLanguage(language, `/institution/${row.slug}`)}
+              aria-label={words.openName(row.displayName)}
             >
               {row.displayName}
             </TableNameLink>
@@ -683,7 +654,7 @@ export default function AdminInstitutionsPage() {
         status: (
           <>
             <span className="cluster">
-              {statusBadgesOf(row).map((badge) => (
+              {statusBadgesOf(row, language).map((badge) => (
                 <span key={badge.label} className="status-badge" data-status={badge.tone}>
                   {badge.label}
                 </span>
@@ -691,12 +662,12 @@ export default function AdminInstitutionsPage() {
             </span>
             {row.rejectionReason ? (
               <div className="admin-rejection-reason">
-                <TableClamp>{row.rejectionReason}</TableClamp>
+                <TableClamp>{storedVerificationReasonIn(row.rejectionReason, language)}</TableClamp>
               </div>
             ) : null}
           </>
         ),
-        tickPath: row.tickPath === null ? null : TICK_PATH_LABELS[row.tickPath],
+        tickPath: row.tickPath === null ? null : words.tickPaths[row.tickPath],
         createdAt: <LocalDate value={row.createdAt} format="shortDate" />,
         actions: (
           <div className="table-actions institution-row-actions">
@@ -707,13 +678,13 @@ export default function AdminInstitutionsPage() {
             <IconButton
               icon="edit"
               variant="outline"
-              label={`Ubah nama ${row.displayName}`}
+              label={words.renameName(row.displayName)}
               onClick={() => openRenameModal(row)}
             />
             <MenuButton
               icon="more"
-              label={`Aksi lainnya untuk ${row.displayName}`}
-              tooltip="Aksi lainnya"
+              label={words.moreActionsName(row.displayName)}
+              tooltip={words.moreActions}
               loading={pendingRowAction === `audit:${row.id}`}
               items={moreActionsOf(row)}
             />
@@ -739,18 +710,15 @@ export default function AdminInstitutionsPage() {
 
   return (
     <main className="page-shell app-page admin-page">
-      <PageHeader
-        title="Institusi"
-        description="Daftar institusi terdaftar dan jejak audit statusnya."
-      />
+      <PageHeader title={words.heading} description={words.description} />
 
       <div className="admin-list-controls">
         <SearchSuggest
-          label="Cari institusi"
-          placeholder="Nama atau slug institusi"
+          label={words.searchLabel}
+          placeholder={words.searchPlaceholder}
           value={typed}
           onValueChange={setTyped}
-          suggestions={suggestions}
+          suggestions={suggestionsInLanguage}
           suggestionsLoading={suggestionsLoading}
           onSearch={(query) => {
             setSearch(query === "" ? { kind: "all" } : { kind: "text", query });
@@ -765,41 +733,41 @@ export default function AdminInstitutionsPage() {
         />
 
         <div className="form-field admin-list-select">
-          <FormLabel htmlFor="institution-sort">Urutkan</FormLabel>
+          <FormLabel htmlFor="institution-sort">{words.sortLabel}</FormLabel>
           <SelectField
             id="institution-sort"
-            label="Urutkan"
+            label={words.sortLabel}
             value={sort}
             onChange={(value) => {
               setSort(value);
               setPage(1);
             }}
-            options={SORT_OPTIONS}
+            options={sortOptionsOf(words)}
           />
         </div>
         <div className="form-field admin-list-select">
-          <FormLabel htmlFor="institution-status-filter">Filter</FormLabel>
+          <FormLabel htmlFor="institution-status-filter">{words.filterLabel}</FormLabel>
           <SelectField
             id="institution-status-filter"
-            label="Filter"
+            label={words.filterLabel}
             value={statusFilter}
             onChange={(value) => {
               setStatusFilter(value);
               setPage(1);
             }}
             options={[
-              { value: "", label: "Semua Institusi" },
-              { value: "pending_verification", label: shortStatusLabel("pending_verification") },
-              { value: "under_review", label: shortStatusLabel("under_review") },
-              { value: "verified", label: shortStatusLabel("verified") },
-              { value: "rejected", label: shortStatusLabel("rejected") },
+              { value: "", label: words.allInstitutions },
+              { value: "pending_verification", label: words.shortStatusNames.pending_verification },
+              { value: "under_review", label: words.shortStatusNames.under_review },
+              { value: "verified", label: words.shortStatusNames.verified },
+              { value: "rejected", label: words.shortStatusNames.rejected },
             ]}
           />
         </div>
       </div>
 
       {isWaiting && (
-        <div className="content-section stack-sm" aria-label="Memuat institusi">
+        <div className="content-section stack-sm" aria-label={loadingName}>
           <Skeleton variant="media" />
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -809,17 +777,17 @@ export default function AdminInstitutionsPage() {
       {showsReadFailure && (
         <EmptyState
           kind="not-found"
-          title="Daftar institusi belum dapat dimuat"
-          description="Muat ulang untuk mencoba lagi."
-          action={{ label: "Muat ulang", onSelect: () => void fetchInstitutions() }}
+          title={words.readFailedTitle}
+          description={words.readFailedDescription}
+          action={{ label: words.reloadButton, onSelect: () => void fetchInstitutions() }}
         />
       )}
 
       {searchedFor === null || !showsAnswer ? null : (
         <p className="search-result-line" role="status">
-          {`${total} institusi untuk “${searchedFor}”`}
+          {words.countLine(total, searchedFor)}
           <Button variant="link" size="sm" onClick={showAllInstitutions}>
-            Tampilkan semua
+            {words.showAll}
           </Button>
         </p>
       )}
@@ -827,18 +795,18 @@ export default function AdminInstitutionsPage() {
       {showsAnswer && rows.length === 0 && statusFilter === "" && searchedFor === null && (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada institusi"
-          description="Institusi yang mendaftar akan muncul di sini."
+          title={words.emptyTitle}
+          description={words.emptyDescription}
         />
       )}
 
       {showsAnswer && rows.length === 0 && (statusFilter !== "" || searchedFor !== null) && (
         <EmptyState
           kind="no-match"
-          title="Belum ada institusi yang cocok"
-          description="Ubah pencarian atau filter status untuk melihat institusi lainnya."
+          title={words.noMatchTitle}
+          description={words.noMatchDescription}
           action={{
-            label: "Bersihkan filter",
+            label: words.clearFilters,
             onSelect: () => {
               setStatusFilter("");
               showAllInstitutions();
@@ -848,12 +816,17 @@ export default function AdminInstitutionsPage() {
       )}
 
       {showsAnswer && rows.length > 0 && (
-        <Table label="Institusi" columns={INSTITUTION_COLUMNS} rows={institutionRows} stacked />
+        <Table
+          label={words.tableName}
+          columns={institutionColumnsOf(words)}
+          rows={institutionRows}
+          stacked
+        />
       )}
 
       {showsReadFailure ? null : (
         <TablePaging
-          label="Halaman institusi"
+          label={words.pagingName}
           className="card-list-paging"
           {...pagingPropsFor(rows.length)}
           isReading={false}

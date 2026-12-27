@@ -385,7 +385,7 @@ describe("a frozen competition page in English", () => {
     const decisionDueAt = "2027-01-12T03:00:00.000Z";
     await mount({
       competition: { ...PUBLISHED, frozenAt: daysFromNow(-1) },
-      freezeNotice: { decisionDueAt, guidelineText: "Pedoman A", staffNote: "Catatan A" },
+      freezeNotice: { decisionDueAt, guidelineItem: "tanpa-kata-sandi", staffNote: "Catatan A" },
     });
 
     const date = formatDateIn(new Date(decisionDueAt), "longDate", undefined, "en");
@@ -394,13 +394,31 @@ describe("a frozen competition page in English", () => {
     expect(screen.getByText(/^Lombakita staff froze/).textContent).toBe(
       `Lombakita staff froze this competition. During the check you can only view the data and verify or reject proofs of transfer. Staff will decide by ${date}.`,
     );
-    expect(screen.getByText("Guideline:").parentElement?.textContent).toBe("Guideline: Pedoman A");
+    expect(screen.getByText("Guideline:").parentElement?.textContent).toBe(
+      "Guideline: The organizer does not ask for a password, an OTP code, a PIN or bank account details other than for the payment written on the competition page.",
+    );
     expect(screen.getByText("Staff note:").parentElement?.textContent).toBe(
       "Staff note: Catatan A",
     );
     expect(
       screen.getByRole("link", { name: "What happens during the check" }).getAttribute("href"),
     ).toBe("/en/panduan#pemeriksaan");
+  });
+
+  it("shows no guideline line for a freeze without a listed guideline", async () => {
+    await mount({
+      competition: { ...PUBLISHED, frozenAt: daysFromNow(-1) },
+      freezeNotice: {
+        decisionDueAt: "2027-01-12T03:00:00.000Z",
+        guidelineItem: null,
+        staffNote: "Catatan A",
+      },
+    });
+
+    expect(screen.getByText("Staff note:").parentElement?.textContent).toBe(
+      "Staff note: Catatan A",
+    );
+    expect(screen.queryByText("Guideline:")).toBeNull();
   });
 });
 

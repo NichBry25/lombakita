@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { HostCheckQueue } from "@/components/admin/host-check-queue";
@@ -7,16 +8,18 @@ import { RepostClaimQueue } from "@/components/admin/repost-claim-queue";
 import { RepostTakedownQueue } from "@/components/admin/repost-takedown-queue";
 import { TickQueue } from "@/components/admin/tick-queue";
 import { PageHeader, TabLinks } from "@/components/ui";
+import { wordsIn } from "@/lib/language/words";
+import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import { requireRolePage } from "@/server/auth/page-guard";
-import { QUEUE_TABS, queueTabOf, sectionHrefOf } from "../../queue-sections";
+import { readRequestLanguage } from "@/server/language/request-language";
+import { queueTabsIn, sectionHrefOf } from "../../queue-sections";
 
-const QUEUE_TITLE = "Antrean pemeriksaan";
-const QUEUE_DESCRIPTION = "Periksa penyelenggara baru, centang institusi, dan laporan lomba.";
-
-export const metadata = {
-  title: QUEUE_TITLE,
-  description: QUEUE_DESCRIPTION,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(PAGE_TITLE_WORDS, language).staffQueue;
+  return { title, description };
+}
 
 // Each queue section is read in the browser through its own route, whose role gate guards the data.
 const SECTION_VIEWS: Record<string, Record<string, ReactNode>> = {
@@ -59,7 +62,10 @@ export default async function AdminHostChecksSectionPage(props: {
 }) {
   await requireRolePage("platform_ops", { callbackPath: "/admin/host-checks" });
   const { tab: tabId, section: sectionId } = await props.params;
-  const tab = queueTabOf(tabId);
+  const language = await readRequestLanguage();
+  const words = wordsIn(STAFF_FRAME_WORDS, language).queue;
+  const tabs = queueTabsIn(language);
+  const tab = tabs.find((entry) => entry.id === tabId);
   const section = tab?.sections.find((entry) => entry.id === sectionId);
   const searchParams = await props.searchParams;
   const view =
@@ -69,18 +75,18 @@ export default async function AdminHostChecksSectionPage(props: {
 
   return (
     <main className="page-shell app-page admin-page host-check-page">
-      <PageHeader title={QUEUE_TITLE} description={QUEUE_DESCRIPTION} />
+      <PageHeader title={words.title} description={words.description} />
       <div className="stack-md">
         <TabLinks
-          label={QUEUE_TITLE}
-          links={QUEUE_TABS.map((entry) => ({
+          label={words.title}
+          links={tabs.map((entry) => ({
             href: sectionHrefOf(entry),
             label: entry.label,
             isCurrent: entry.id === tab.id,
           }))}
         />
         <TabLinks
-          label={`Bagian ${tab.label}`}
+          label={words.sectionRowName(tab.label)}
           level="section"
           links={tab.sections.map((entry) => ({
             href: sectionHrefOf(tab, entry),

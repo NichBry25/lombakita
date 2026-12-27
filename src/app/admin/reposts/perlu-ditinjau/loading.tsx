@@ -1,5 +1,6 @@
 import { TablePageSkeleton } from "@/components/ui";
+import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 
 export default function Loading() {
-  return <TablePageSkeleton label="Memuat draf yang perlu ditinjau" />;
+  return <TablePageSkeleton label={loadingNamePairOf("draftsToReview")} />;
 }

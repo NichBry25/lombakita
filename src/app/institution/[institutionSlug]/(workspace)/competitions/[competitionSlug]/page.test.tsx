@@ -89,7 +89,7 @@ describe("the organizer competition page", () => {
   it("passes the freeze notice of a frozen competition to the shell", async () => {
     mockGetOrganizerFreezeNotice.mockResolvedValue({
       decisionDueAt: new Date("2027-01-12T03:00:00.000Z"),
-      guidelineText: "Pedoman A",
+      guidelineItem: "tanpa-kata-sandi",
       staffNote: "Catatan A",
     });
 
@@ -98,7 +98,7 @@ describe("the organizer competition page", () => {
     expect(mockGetOrganizerFreezeNotice).toHaveBeenCalledExactlyOnceWith("user-7", "comp_1");
     expect(html).toContain(
       escapedForMarkup(
-        'NOTICE:{"decisionDueAt":"2027-01-12T03:00:00.000Z","guidelineText":"Pedoman A","staffNote":"Catatan A"}',
+        'NOTICE:{"decisionDueAt":"2027-01-12T03:00:00.000Z","guidelineItem":"tanpa-kata-sandi","staffNote":"Catatan A"}',
       ),
     );
   });
