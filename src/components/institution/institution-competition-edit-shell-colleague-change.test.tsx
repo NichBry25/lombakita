@@ -750,8 +750,13 @@ const saveFromReader = async () => {
 
 // The draft's cabang fields have shown once the minimum can be typed in.
 const seeCabangFields = () => field(/^Minimum peserta/);
-// The step's Linimasa has drawn once the shell's own read of the cabang is back.
-const seeTimeline = () => act(async () => {});
+type Server = ReturnType<typeof stubServer>;
+
+// The Linimasa has the cabang once the shell's own read of them, the given one, is back.
+const seeTimeline = async (server: Server, readNumber: number) => {
+  await waitFor(() => expect(server.sent("GET /categories")).toHaveLength(readNumber));
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+};
 
 describe("the time the reader panel sends for a part the page has shown", () => {
   it.each([
@@ -767,7 +772,7 @@ describe("the time the reader panel sends for a part the page has shown", () => 
     });
     const { goTo } = mountWithReader(shownStep);
     if (shownStep === 2) await seeCabangFields();
-    await seeTimeline();
+    else await seeTimeline(server, 1);
 
     goTo(1);
     await field(DESCRIPTION);
@@ -790,7 +795,7 @@ describe("the time the reader panel sends for a part the page has shown", () => 
     await seeCabangFields();
 
     goTo(3);
-    await seeTimeline();
+    await seeTimeline(server, 2);
     goTo(1);
     await field(DESCRIPTION);
     pressReader();
