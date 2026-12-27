@@ -158,7 +158,6 @@ function PrizeRowFields({
             aria-describedby={errors?.title ? titleErrorId : undefined}
             onChange={(event) => onChange({ title: event.target.value })}
           />
-          {errors?.title ? <FormError id={titleErrorId}>{words[errors.title]}</FormError> : null}
         </FormField>
         <IconButton
           id={removeButtonId}
@@ -168,6 +167,7 @@ function PrizeRowFields({
           onClick={onRemove}
         />
       </div>
+      {errors?.title ? <FormError id={titleErrorId}>{words[errors.title]}</FormError> : null}
       <FormField>
         <FormLabel htmlFor={descriptionId}>{labelOf(words.prizeText(number))}</FormLabel>
         <FormTextareaWithLimit

@@ -186,6 +186,21 @@ describe("the correction fields of a cabang", () => {
     expect(fieldOf("Hadiah 1").getAttribute("aria-invalid")).not.toBe("true");
   });
 
+  it("keeps the delete button beside the name field while the name shows an error", () => {
+    render(<CorrectionForm categories={[ESSAY]} />);
+    typeInto("Nama hadiah 1", "");
+    clickButton("Kirim");
+
+    const nameField = fieldOf("Nama hadiah 1");
+    const nameRow = nameField.closest(".fee-wave-row")!;
+    const removeButton = screen.getByRole("button", { name: "Hapus hadiah 1" });
+    expect(nameRow.contains(removeButton)).toBe(true);
+    expect(nameRow.textContent).not.toContain(EMPTY_TITLE_MESSAGE);
+    const describedByIds = nameField.getAttribute("aria-describedby")!.split(" ");
+    const describedText = describedByIds.map((id) => document.getElementById(id)?.textContent);
+    expect(describedText).toContain(EMPTY_TITLE_MESSAGE);
+  });
+
   it("opens the file only while the repost shows it", () => {
     render(<CorrectionForm categories={[ESSAY]} />);
 

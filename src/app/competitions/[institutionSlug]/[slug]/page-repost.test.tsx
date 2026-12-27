@@ -1008,6 +1008,35 @@ describe("the values each cabang of a repost shows", () => {
     expect(first).not.toContain("<dt>Kota</dt>");
   });
 
+  it("marks only a closing date with a time as one that can break across lines", async () => {
+    stageCabang([{ ...FIRST_CABANG, registrationEndHasTime: true }, SECOND_CABANG]);
+
+    const html = await renderPage();
+
+    const [withTime, dateOnly] = panelsOf(html);
+    expect(ddAfterLabel(withTime!, "Pendaftaran ditutup")).toContain(
+      '<span class="detail-date-with-time"><time',
+    );
+    expect(ddAfterLabel(dateOnly!, "Pendaftaran ditutup")).toContain("<time");
+    expect(ddAfterLabel(dateOnly!, "Pendaftaran ditutup")).not.toContain("detail-date-with-time");
+  });
+
+  it("keeps the line break of a cabang description and marks nothing without one", async () => {
+    const twoLines = "Baris pertama.\nBaris kedua.";
+    stageCabang([
+      { ...FIRST_CABANG, description: twoLines },
+      { ...SECOND_CABANG, description: null },
+    ]);
+
+    const html = await renderPage();
+
+    const [described, undescribed] = panelsOf(html);
+    expect(ddAfterLabel(described!, "Deskripsi")).toBe(
+      `<span class="detail-cabang-description">${twoLines}</span>`,
+    );
+    expect(ddAfterLabel(undescribed!, "Deskripsi")).toBe("Tidak disebut");
+  });
+
   it("shows the guidebook link first and then the uploaded copy", async () => {
     stageCabang([{ ...FIRST_CABANG, guidebookUrl: GUIDEBOOK_URL, guidebookFile: UPLOADED_FILE }]);
 

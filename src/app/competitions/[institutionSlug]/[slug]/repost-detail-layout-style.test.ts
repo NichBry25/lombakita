@@ -56,3 +56,49 @@ describe("the placeholder and side stack styles of a repost page", () => {
     expect(ruleBody).toMatch(/white-space:\s*nowrap;/);
   });
 });
+
+describe("the narrow screen and cabang detail styles", () => {
+  it("lets a closing date with a time break across lines", () => {
+    const stylesheet = readStylesheet();
+    const selector = ".detail-date-with-time > time";
+
+    const ruleBody = findRuleBody(stylesheet, selector);
+
+    expect(ruleBody, `globals.css has no rule for ${selector}`).not.toBeNull();
+    expect(ruleBody).toMatch(/white-space:\s*normal;/);
+    const timeRuleAt = stylesheet.indexOf("\ntime {");
+    expect(timeRuleAt).toBeGreaterThan(-1);
+    expect(stylesheet.indexOf(`\n${selector} {`)).toBeGreaterThan(timeRuleAt);
+  });
+
+  it("keeps the line breaks of a cabang description", () => {
+    const ruleBody = findRuleBody(readStylesheet(), ".detail-cabang-description");
+
+    expect(ruleBody, "globals.css has no rule for .detail-cabang-description").not.toBeNull();
+    expect(ruleBody).toMatch(/white-space:\s*pre-line;/);
+  });
+
+  it("starts the note under a value of a detail row at the left", () => {
+    const selector = ".ui-detail-row .detail-rail-note";
+
+    const ruleBody = findRuleBody(readStylesheet(), selector);
+
+    expect(ruleBody, `globals.css has no rule for ${selector}`).not.toBeNull();
+    expect(ruleBody).toMatch(/text-align:\s*start;/);
+  });
+
+  it("wraps a choice of three options on a screen of 360px or less", () => {
+    const stylesheet = readStylesheet();
+    const queryStart = stylesheet.indexOf("\n@media (max-width: 360px) {");
+    expect(queryStart, "globals.css has no query for 360px").toBeGreaterThan(-1);
+    const queryEnd = stylesheet.indexOf("\n}", queryStart);
+    const query = stylesheet.slice(queryStart, queryEnd);
+
+    const ruleBody = findRuleBody(query, "  .segmented-choice:has(> :nth-child(3))");
+
+    expect(ruleBody, "the 360px query has no rule for three options").not.toBeNull();
+    expect(ruleBody).toMatch(/flex-wrap:\s*wrap;/);
+    expect(ruleBody).toMatch(/max-width:\s*100%;/);
+    expect(queryStart).toBeGreaterThan(stylesheet.indexOf("\n.segmented-choice {"));
+  });
+});

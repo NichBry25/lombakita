@@ -5858,6 +5858,10 @@ input.form-input[type="file"]::file-selector-button {
   white-space: pre-line;
 }
 
+.detail-cabang-description {
+  white-space: pre-line;
+}
+
 .detail-timeline {
   display: grid;
 }
@@ -5978,6 +5982,10 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-ink-soft);
   font-size: var(--text-meta);
   text-align: center;
+}
+
+.ui-detail-row .detail-rail-note {
+  text-align: start;
 }
 
 .detail-verification-panel {
@@ -11735,6 +11743,14 @@ form.competition-edit-form {
   }
 }
 
+@media (max-width: 360px) {
+  .segmented-choice:has(> :nth-child(3)) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--radius-card);
+  }
+}
+
 /* Topik: the picked topics as chips inside one field, the list of topics under it. */
 .topic-picker {
   position: relative;
@@ -16717,6 +16733,11 @@ form.competition-edit-form {
 /* Dates and times never break inside themselves. */
 time {
   white-space: nowrap;
+}
+
+/* A long date with its time is wider than a narrow screen's value column, so it may break. */
+.detail-date-with-time > time {
+  white-space: normal;
 }
 
 /* Phone: neighbouring targets keep 8px between them, an icon beside a wrapped title lines up with

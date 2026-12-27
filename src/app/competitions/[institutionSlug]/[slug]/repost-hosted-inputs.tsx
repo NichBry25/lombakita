@@ -33,7 +33,12 @@ import {
   type FactCell,
 } from "./detail-hosted-parts";
 import type { LinimasaNode } from "./linimasa-nodes";
-import { DateOrNotStated, FeeValue, formatCalendarDate } from "./repost-category-section";
+import {
+  DateOrNotStated,
+  DescriptionOrNotStated,
+  FeeValue,
+  formatCalendarDate,
+} from "./repost-category-section";
 import { ExternalLink, GuidebookValue, lombaCloseHasTime } from "./repost-page-parts";
 import { isGuidebookShared, sharedCityOf, sharedLocationOf } from "./repost-shared-values";
 import type { RepostTeaserCompetition } from "./repost-teaser";
@@ -592,7 +597,7 @@ export const signedInCabangTabRowsOf = (
     ),
     teamSize: teamSizeText || words.notStated,
     fee: <FeeValue category={cabang} kind="repost" language={language} />,
-    description: cabang.description || words.notStated,
+    description: <DescriptionOrNotStated description={cabang.description} language={language} />,
     guidebook: options.showsGuidebook
       ? guidebookValueOf(options.competitionId, cabang, language)
       : null,
