@@ -50,7 +50,7 @@ vi.mock("@/server/search/probe", () => ({
 }));
 vi.mock("@/server/storage/probe", () => ({
   isR2Configured: mocks.isR2Configured,
-  probeR2: mocks.probeR2,
+  probeR2Bucket: mocks.probeR2,
 }));
 
 import { runWorkerSelfCheck } from "@/worker/worker-self-check";
@@ -154,6 +154,21 @@ describe("runWorkerSelfCheck", () => {
       expect(completedLines()).toEqual([{ failedChecks: [check] }]);
     },
   );
+
+  it("asks the bucket check for the environment of the worker", async () => {
+    await runWorkerSelfCheck();
+
+    expect(mocks.probeR2).toHaveBeenCalledWith("preview");
+  });
+
+  it("reports the two bucket names of a mismatch", async () => {
+    const mismatch = 'bucket: observed "lombakita-prod", expected "lombakita-preview"';
+    mocks.probeR2.mockRejectedValue(new Error(mismatch));
+
+    await runWorkerSelfCheck();
+
+    expect(reported()).toEqual([["worker_self_check_r2", mismatch]]);
+  });
 
   it("names the failed checks once in one completed line", async () => {
     mocks.probeR2.mockRejectedValue(new Error("down"));

@@ -43,6 +43,26 @@ export const PROTECTED_DATABASE_NAMES: readonly string[] = Object.freeze(
 );
 
 /**
+ * The only databases a guarded operation may run against: the local and CI databases, and the
+ * throwaways of the probe suites. Any other name is refused.
+ */
+export const DISPOSABLE_DATABASE_NAMES: readonly string[] = Object.freeze([
+  "lombakita",
+  "lombakita_ci",
+  "lombakita_verify",
+  "lombakita_probes",
+  "lombakita_audits",
+  "lombakita_protected_staging",
+  "lombakita_disposable",
+  "lombakita_hostprobe",
+  "lombakita_loopback_witness",
+  "lombakita_priceclaim_premise",
+  "lombakita_priceclaim_removed",
+  "lombakita_priceclaim_moved",
+  "lombakita_precondition_unseeded",
+]);
+
+/**
  * Environments whose data is disposable by definition.
  *
  * AN ALLOW-LIST, NOT A DENY-LIST. `resolveAppEnvironment` falls back to "local" when nothing is
@@ -86,8 +106,21 @@ export type ResetRefusal = {
   message: string;
 };
 
+// The protected names are asked first, so a canonical name stays refused even if it is ever listed.
+const findNameObjection = (databaseName: string): string | null => {
+  if (PROTECTED_DATABASE_NAMES.includes(databaseName)) {
+    return `which is a protected database (${PROTECTED_DATABASE_NAMES.join(", ")}). `;
+  }
+
+  if (!DISPOSABLE_DATABASE_NAMES.includes(databaseName)) {
+    return `which is not a listed disposable database (${DISPOSABLE_DATABASE_NAMES.join(", ")}). `;
+  }
+
+  return null;
+};
+
 /**
- * Refuses a database this must never reach, by the name the SERVER reported.
+ * Refuses every database that is not listed as disposable, by the name the SERVER reported.
  *
  * Takes the name rather than a connection string on purpose: passing a URL here would make it
  * possible to call this with the string instead of the server's answer, which is the whole defect
@@ -97,7 +130,9 @@ export const findDatabaseNameRefusal = (
   verb: GuardedVerb,
   databaseName: string,
 ): ResetRefusal | null => {
-  if (!PROTECTED_DATABASE_NAMES.includes(databaseName)) {
+  const objection = findNameObjection(databaseName);
+
+  if (objection === null) {
     return null;
   }
 
@@ -105,7 +140,7 @@ export const findDatabaseNameRefusal = (
     layer: "database-identity",
     message:
       `${refusalPrefix(verb)}the server on this connection reports current_database() = ` +
-      `"${databaseName}", which is a protected database (${PROTECTED_DATABASE_NAMES.join(", ")}). ` +
+      `"${databaseName}", ${objection}` +
       "This is the database's own answer, not the connection string's, so there is no value to " +
       "correct here other than where this process is pointed.",
   };

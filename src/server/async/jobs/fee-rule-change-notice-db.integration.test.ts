@@ -22,6 +22,7 @@ import {
 } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import type { FeeRuleChangeNoticePayload } from "@/server/async/contracts";
+import { stampEnqueueEnvironment } from "@/server/async/enqueue-environment";
 import { cancelFeeRule } from "@/server/finance/fee-rule-cancel";
 import { createFeeRule, type CreateFeeRuleInput } from "@/server/finance/fee-rule-service";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -330,6 +331,27 @@ describe.skipIf(skipWithoutDatabase)("the fee rule change notices (real database
       await processFeeRuleChangeNoticeJob(secondRun);
 
       expect(await noticeRowsOf(tx, everyone)).toHaveLength(2);
+    });
+  });
+
+  it("keeps the environment stamp of its job options through its own data write", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedAskedInstitution(tx);
+      await seedNonAskingGlobalRule(tx);
+      const rule = await saveRule(tx, fixture.operatorId, null, 250, dayOf(20), dayOf(0));
+      const job = makeNoticeJob({
+        feeRuleId: rule.id,
+        institutionId: fixture.institution.id,
+        kind: "scheduled",
+      });
+      const stampedOptions = stampEnqueueEnvironment({ jobId: "job-fee-notice" });
+      job.opts = stampEnqueueEnvironment({ jobId: "job-fee-notice" });
+
+      await processFeeRuleChangeNoticeJob(job);
+
+      expect(job.data.inboxWritten).toBe(true);
+      expect(stampedOptions).toHaveProperty("enqueuedByEnvironment");
+      expect(job.opts).toEqual(stampedOptions);
     });
   });
 

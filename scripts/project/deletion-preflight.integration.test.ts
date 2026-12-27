@@ -67,6 +67,7 @@ import {
   PROCEDURE_PATH,
   PreflightRefusal,
   ProcedureRefusal,
+  describeStepRows,
   parseProcedure,
   runProcedure,
   type ProcedureStep,
@@ -749,6 +750,59 @@ describe.skipIf(skipWithoutDatabase)("the command line", () => {
       expect(await rowExists(sql, "users", fixture.subject)).toBe(true);
     } finally {
       await removeBlockingNote(sql, fixture.subject);
+      await removeFixture(sql, fixture);
+    }
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("what the report says of the blockers and the delete", () => {
+  const rowsReportedFor = async (
+    sql: Sql,
+    subject: string,
+    steps: readonly ProcedureStep[],
+    stepName: string,
+  ): Promise<string> => {
+    const run = await runProcedure(sql, steps, subject);
+    const outcome = run.steps.find((step) => step.name === stepName);
+    if (outcome === undefined || outcome.error !== null) {
+      throw new Error(`the \`${stepName}\` step did not run`);
+    }
+
+    return describeStepRows(outcome);
+  };
+
+  it("gives the sum of the blocking rows and each count that is not zero", async () => {
+    const sql = guardedClient();
+    const fixture = await plantFixture(sql, []);
+    const noteId = randomUUID();
+
+    try {
+      await sql`insert into platform_ops_notes (id, target_user_id, note, created_by_id)
+        values (${noteId}, ${fixture.coOwner}, 'Catatan uji', ${fixture.subject})`;
+      const withoutDelete = procedureSteps().filter((step) => step.name !== "delete");
+
+      const reported = await rowsReportedFor(sql, fixture.subject, withoutDelete, "blockers");
+
+      expect(reported).toBe("sum 1, `platform_ops_notes.created_by_id` 1");
+    } finally {
+      await sql`delete from platform_ops_notes where id = ${noteId}`;
+      await removeFixture(sql, fixture);
+    }
+  });
+
+  it("gives the sum zero and the one account that the delete affects", async () => {
+    const sql = guardedClient();
+    const fixture = await plantFixture(sql, []);
+
+    try {
+      const run = await runProcedure(sql, procedureSteps(), fixture.subject);
+      const reportedByName = new Map(run.steps.map((step) => [step.name, describeStepRows(step)]));
+
+      expect(run.committed).toBe(true);
+      expect(reportedByName.get("blockers")).toBe("sum 0");
+      expect(reportedByName.get("delete")).toBe("1 affected in `users`");
+      expect(await rowExists(sql, "users", fixture.subject)).toBe(false);
+    } finally {
       await removeFixture(sql, fixture);
     }
   });

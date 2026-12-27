@@ -306,6 +306,32 @@ describe("findDeployConfigProblems", () => {
     }
   });
 
+  describe.each([
+    ["preview", "lombakita-preview", "lombakita-prod"],
+    ["production", "lombakita-prod", "lombakita-preview"],
+  ] as const)("R2_BUCKET in %s", (environment, ownBucket, otherBucket) => {
+    const bucketProblem = (bucket: string) =>
+      problemFor(
+        findDeployConfigProblems({ ...wellFormedEnv(), R2_BUCKET: bucket }, environment),
+        "R2_BUCKET",
+      );
+
+    it("accepts the bucket of this environment", () => {
+      expect(bucketProblem(ownBucket)).toBeUndefined();
+    });
+
+    it.each([
+      ["the bucket of the other environment", otherBucket],
+      ["a well formed name of no environment", "lombakita-staging"],
+      ["the bucket name with a suffix", `${ownBucket}-copy`],
+    ])("refuses %s", (_label, bucket) => {
+      const problem = bucketProblem(bucket);
+
+      expect(problem?.severity).toBe("error");
+      expect(problem?.problem).toContain("the bucket of its environment");
+    });
+  });
+
   // THE VALUE, NOT THE SHAPE. `https://example.com` is a flawless https origin, so every check in
   // this repository accepted it, and it would have pointed robots.txt, all 46 sitemap entries and
   // every canonical and Open Graph URL at someone else's domain. This is the one key whose exact
