@@ -21,6 +21,7 @@ const showForm = () =>
         reviewStatus="all"
         rows=""
         cabangIsPaid
+        offersJudgingFilters
       />
     </LanguageProvider>,
   );

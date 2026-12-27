@@ -104,6 +104,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const choices = await listAuditLogFilterChoices(institutionId, db);
   const { rows: events, total } = await listAuditLogPage(
     institutionId,
+    session.user.id,
     toAuditLogQuery(filters, choices.eventTypes, language),
     { limit, offset },
     db,
@@ -129,16 +130,17 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     cells: {
       event: auditEventName(event.eventType, language),
       actor: event.actorName,
-      summary: auditEventSummary(
-        event.eventType,
-        event.metadata,
-        event.participantRemoval,
-        language,
-      ),
+      summary: event.isHiddenFromEntrant
+        ? words.hiddenFromEntrant
+        : auditEventSummary(event.eventType, event.metadata, event.participantRemoval, language),
       time: <LocalDate value={event.createdAt} format="shortDateTimeSeconds" />,
-      data: <TableExpandToggle>{words.viewData}</TableExpandToggle>,
+      data: event.isHiddenFromEntrant ? null : (
+        <TableExpandToggle>{words.viewData}</TableExpandToggle>
+      ),
     },
-    band: <TableDataList entries={auditEventDataEntries(event.metadata)} />,
+    band: event.isHiddenFromEntrant ? undefined : (
+      <TableDataList entries={auditEventDataEntries(event.metadata)} />
+    ),
   }));
 
   return (

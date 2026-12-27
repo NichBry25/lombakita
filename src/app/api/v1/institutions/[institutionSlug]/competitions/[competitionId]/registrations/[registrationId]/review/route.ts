@@ -39,6 +39,7 @@ export async function PATCH(
       competitionId,
       registrationId,
       patch,
+      session.user.id,
       actorMembershipId,
       db,
     );

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { OrganiserSubmissionPanel } from "./organiser-submission-panel";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
 const SUBMISSION = {
   fileName: "karya.pdf",
@@ -30,6 +31,32 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+const refuseWith = (code: string) =>
+  vi.fn(async () => new Response(JSON.stringify({ error: { code } }), { status: 403 }));
+
+describe("a file button of the submission panel on a page that was left open", () => {
+  it.each(["Lihat berkas karya.pdf", "Unduh berkas karya.pdf"])(
+    "%s shows the notice for a host who now holds an entry",
+    async (buttonName) => {
+      vi.stubGlobal("fetch", refuseWith(HOST_IS_ENTRANT_CODE));
+      renderPanel();
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      expect(await screen.findByText(HOST_IS_ENTRANT_MESSAGE)).toBeTruthy();
+    },
+  );
+
+  it("keeps its own sentence for every other refusal", async () => {
+    vi.stubGlobal("fetch", refuseWith("submission_not_found"));
+    renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Unduh berkas karya.pdf" }));
+
+    expect(await screen.findByText("Gagal membuka berkas. Coba lagi.")).toBeTruthy();
+  });
 });
 
 describe("the download control of a submitted file", () => {

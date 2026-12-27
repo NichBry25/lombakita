@@ -7,6 +7,10 @@ import { PgDialect } from "drizzle-orm/pg-core";
 const { mockGetDb } = vi.hoisted(() => ({ mockGetDb: vi.fn() }));
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+// The reader of these lists holds no entry, so the counter of the db mock starts at the ownership read.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  holdsEntryInCompetition: vi.fn().mockResolvedValue(false),
+}));
 
 import { listCompetitionParticipants } from "./participant-service";
 
@@ -118,7 +122,13 @@ describe("listCompetitionParticipants", () => {
       [{ count: 1 }],
       [oneConfirmedAgg],
     ]);
-    const result = await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+    const result = await listCompetitionParticipants(
+      "inst_1",
+      "host_1",
+      "comp_1",
+      defaultFilters,
+      db,
+    );
     expect(result.participants).toHaveLength(1);
     const p = result.participants[0]!;
     expect(p.registrationType).toBe("individual");
@@ -138,7 +148,13 @@ describe("listCompetitionParticipants", () => {
       [oneConfirmedAgg],
       [cap1Member, mem2Member],
     ]);
-    const result = await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+    const result = await listCompetitionParticipants(
+      "inst_1",
+      "host_1",
+      "comp_1",
+      defaultFilters,
+      db,
+    );
     expect(result.participants).toHaveLength(1);
     const p = result.participants[0]!;
     expect(p.registrationType).toBe("team");
@@ -170,14 +186,26 @@ describe("listCompetitionParticipants", () => {
       [oneConfirmedAgg],
       threeMembers,
     ]);
-    const result = await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+    const result = await listCompetitionParticipants(
+      "inst_1",
+      "host_1",
+      "comp_1",
+      defaultFilters,
+      db,
+    );
     expect(result.participants[0]!.team?.activeMemberCount).toBe(3);
     expect(result.participants[0]!.team?.members).toHaveLength(3);
   });
 
   it("(d) cross-institution competitionId returns empty result with zero counts", async () => {
     const { db } = createDbMock([[]]);
-    const result = await listCompetitionParticipants("inst_1", "comp_other", defaultFilters, db);
+    const result = await listCompetitionParticipants(
+      "inst_1",
+      "host_1",
+      "comp_other",
+      defaultFilters,
+      db,
+    );
     expect(result.participants).toHaveLength(0);
     expect(result.counts.total).toBe(0);
     expect(result.counts.confirmed).toBe(0);
@@ -194,6 +222,7 @@ describe("listCompetitionParticipants", () => {
     ]);
     const result = await listCompetitionParticipants(
       "inst_1",
+      "host_1",
       "comp_1",
       { status: "confirmed", type: "all", page: 1, limit: 20 },
       db,
@@ -211,6 +240,7 @@ describe("listCompetitionParticipants", () => {
     ]);
     const result = await listCompetitionParticipants(
       "inst_1",
+      "host_1",
       "comp_1",
       { status: "all", type: "team", page: 1, limit: 20 },
       db,
@@ -228,6 +258,7 @@ describe("listCompetitionParticipants", () => {
     ]);
     const result = await listCompetitionParticipants(
       "inst_1",
+      "host_1",
       "comp_1",
       { status: "confirmed" },
       db,
@@ -250,7 +281,13 @@ describe("listCompetitionParticipants", () => {
       [{ count: 1 }],
       [oneConfirmedAgg],
     ]);
-    const result = await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+    const result = await listCompetitionParticipants(
+      "inst_1",
+      "host_1",
+      "comp_1",
+      defaultFilters,
+      db,
+    );
     const sub = result.participants[0]!.submission;
     expect(sub).not.toBeNull();
     expect(sub?.exists).toBe(true);
@@ -264,7 +301,13 @@ describe("listCompetitionParticipants", () => {
       [{ count: 1 }],
       [oneConfirmedAgg],
     ]);
-    const result = await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+    const result = await listCompetitionParticipants(
+      "inst_1",
+      "host_1",
+      "comp_1",
+      defaultFilters,
+      db,
+    );
     expect(result.participants[0]!.submission).toBeNull();
   });
 
@@ -284,6 +327,7 @@ describe("listCompetitionParticipants", () => {
 
       const result = await listCompetitionParticipants(
         "inst_1",
+        "host_1",
         "comp_1",
         { ...defaultFilters, page: 2, limit: 5 },
         db,
@@ -303,7 +347,7 @@ describe("listCompetitionParticipants", () => {
         [oneConfirmedAgg],
       ]);
 
-      await listCompetitionParticipants("inst_1", "comp_1", defaultFilters, db);
+      await listCompetitionParticipants("inst_1", "host_1", "comp_1", defaultFilters, db);
 
       const orderArguments = pageQueryOf(db).orderBy.mock.calls[0] as SQL[];
       expect(orderArguments.map((order) => new PgDialect().sqlToQuery(order).sql)).toEqual([

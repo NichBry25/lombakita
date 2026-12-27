@@ -21,6 +21,7 @@ type OrganizerDashboardWords = {
     resultsDue: string;
     transferProofs: (count: number) => string;
     documents: (count: number) => string;
+    otherStaffNeeded: string;
     nameProof: string;
     organizationEmail: string;
     cabangSubject: (competitionTitle: string, cabangTitle: string) => string;
@@ -91,6 +92,7 @@ export const ORGANIZER_DASHBOARD_WORDS: WordsByLanguage<OrganizerDashboardWords>
       resultsDue: "Hasil belum diterbitkan",
       transferProofs: (count) => `${count} bukti transfer menunggu keputusan`,
       documents: (count) => `${count} dokumen peserta menunggu diperiksa`,
+      otherStaffNeeded: "Ada peserta yang perlu diperiksa staf lain",
       nameProof: "Kirim bukti nama institusi",
       organizationEmail: "Konfirmasi email organisasi agar lomba Anda langsung tayang",
       cabangSubject: (competitionTitle, cabangTitle) =>
@@ -163,6 +165,7 @@ export const ORGANIZER_DASHBOARD_WORDS: WordsByLanguage<OrganizerDashboardWords>
         count === 1
           ? "1 participant document waiting to be checked"
           : `${count} participant documents waiting to be checked`,
+      otherStaffNeeded: "Participants need a review by another owner or staff member",
       nameProof: "Send the name proof of the institution",
       organizationEmail: "Confirm your organization email so your competitions go live right away",
       cabangSubject: (competitionTitle, cabangTitle) =>

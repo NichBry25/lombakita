@@ -130,6 +130,7 @@ describe("GET /api/v1/institutions/[institutionSlug]/competitions/[competitionId
     await GET(makeGet("lk-univ", "comp-1", "?limit=200"), makeParams("lk-univ", "comp-1"));
     expect(listCompetitionParticipants).toHaveBeenCalledWith(
       "inst_1",
+      "owner_1",
       "comp-1",
       expect.objectContaining({ limit: 50 }),
       expect.anything(),

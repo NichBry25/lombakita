@@ -818,6 +818,7 @@ describe.skipIf(skipWithoutDatabase)("the free and paid team rules read the team
 
       const list = await listCompetitionParticipants(
         fixture.host.institutionId,
+        fixture.host.ownerId,
         fixture.competitionId,
         {},
         tx,

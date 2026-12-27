@@ -8,7 +8,12 @@ import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitive
 import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
 const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
-const REFUSAL_CODES_WITH_OWN_MESSAGE = [CATEGORY_NOT_FOUND_CODE, BEFORE_EVENT_END_CODE];
+const ACTOR_IS_ENTRANT_CODE = "result_actor_is_entrant";
+const REFUSAL_CODES_WITH_OWN_MESSAGE = [
+  CATEGORY_NOT_FOUND_CODE,
+  BEFORE_EVENT_END_CODE,
+  ACTOR_IS_ENTRANT_CODE,
+];
 
 type PublishAllCounts = { publishedCount: number; skippedWithoutLabelCount: number };
 
@@ -29,8 +34,10 @@ const refusalMessageFrom = async (response: Response, words: ResultsWords): Prom
     const body = (await response.json()) as { error?: { code?: string; message?: string } };
     const code = body.error?.code;
     const speaksForItself = code !== undefined && REFUSAL_CODES_WITH_OWN_MESSAGE.includes(code);
-    if (speaksForItself && typeof body.error?.message === "string") return body.error.message;
-    return words.publishFailed;
+    const routeSentence = body.error?.message;
+    if (!speaksForItself || typeof routeSentence !== "string") return words.publishFailed;
+    if (code === ACTOR_IS_ENTRANT_CODE) return words.actorIsEntrant(routeSentence);
+    return routeSentence;
   } catch {
     return words.publishFailed;
   }

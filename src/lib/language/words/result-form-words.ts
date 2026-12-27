@@ -7,6 +7,7 @@ import type { ReviewErrorCode } from "@/server/participants/review-service";
 import type { WordsByLanguage } from "../words";
 import { AUDIT_LOG_WORDS } from "./audit-log-words";
 import { DOCUMENT_REQUEST_WORDS } from "./document-request-words";
+import { HOST_IS_ENTRANT_WORDS } from "./host-is-entrant-words";
 import { PUBLISH_WORDS } from "./publish-words";
 import { SUBMISSION_WORDS } from "./submission-words";
 
@@ -24,7 +25,10 @@ type ResultRefusalCode = Extract<
 
 type ReviewRefusalCode = Extract<
   ReviewErrorCode,
-  "review_registration_not_found" | "review_invalid_payload" | "competition_frozen"
+  | "review_registration_not_found"
+  | "review_invalid_payload"
+  | "competition_frozen"
+  | "host_is_entrant"
 >;
 
 // The result, the internal notes and the submission on the page of one participant.
@@ -137,6 +141,7 @@ export const RESULT_FORM_WORDS: WordsByLanguage<ResultFormWords> = {
         review_invalid_payload:
           "Catatan tidak dapat disimpan. Catatan internal paling banyak 5.000 karakter.",
         competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+        host_is_entrant: HOST_IS_ENTRANT_WORDS.id.notice,
       },
     },
     submission: {
@@ -208,6 +213,7 @@ export const RESULT_FORM_WORDS: WordsByLanguage<ResultFormWords> = {
         review_invalid_payload:
           "The notes cannot be saved. Internal notes can have up to 5,000 characters.",
         competition_frozen: PUBLISH_WORDS.en.frozenMessage,
+        host_is_entrant: HOST_IS_ENTRANT_WORDS.en.notice,
       },
     },
     submission: {
