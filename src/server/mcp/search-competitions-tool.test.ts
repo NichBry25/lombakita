@@ -53,16 +53,15 @@ describe("the input of the search tool", () => {
     async (_name, input, nextStepStart, sentValue) => {
       const result = await search(input);
 
+      expect(searchOpenCompetitions).not.toHaveBeenCalled();
+
       const { error } = result.structuredContent as {
         error: { code: string; nextStep: string };
       };
       expect(result.isError).toBe(true);
       expect(error.code).toBe("invalid_input");
       expect(error.nextStep.startsWith(nextStepStart), error.nextStep).toBe(true);
-      // The allowed values of our own schema can hold the same digits as a sent number.
-      const isShortNumber = /^\d{1,2}$/.test(sentValue);
-      if (!isShortNumber) expect(JSON.stringify(result)).not.toContain(sentValue);
-      expect(searchOpenCompetitions).not.toHaveBeenCalled();
+      expect(JSON.stringify(result)).not.toContain(sentValue);
     },
   );
 

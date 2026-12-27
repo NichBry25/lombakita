@@ -331,6 +331,7 @@ describe("the MCP address", () => {
       const response = await POST(postRequest(JSON.stringify(array), "203.0.113.45"));
       const reply = await readReply(response);
 
+      expect(searchOpenCompetitions).not.toHaveBeenCalled();
       expect(reply.status).toBe(400);
       expect(reply.body).toEqual({
         jsonrpc: "2.0",
@@ -338,7 +339,6 @@ describe("the MCP address", () => {
         error: { code: -32600, message: "Send one message per request." },
       });
     }
-    expect(searchOpenCompetitions).not.toHaveBeenCalled();
   });
 
   it("a foreign origin is refused before the body is read", async () => {
@@ -348,6 +348,7 @@ describe("the MCP address", () => {
 
       const response = await POST(request);
 
+      expect(searchOpenCompetitions, origin).not.toHaveBeenCalled();
       expect(response.status, origin).toBe(403);
       expect(request.bodyUsed, origin).toBe(false);
       for (const [method, handle] of [
@@ -358,7 +359,6 @@ describe("the MCP address", () => {
         expect(refused.status, `${method} ${origin}`).toBe(403);
       }
     }
-    expect(searchOpenCompetitions).not.toHaveBeenCalled();
     expect(vi.mocked(logger.warn).mock.calls).toContainEqual([
       "mcp.origin_refused",
       { host: "claude.ai.evil.example" },
