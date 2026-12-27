@@ -1,0 +1,56 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/mcp/mcp-tools");
+
+import type { Tool } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
+import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
+import type { ToolError } from "@/server/mcp/tool-error";
+
+export type ToolRunResult = { answer: unknown } | { error: ToolError };
+
+export type McpTool<Input = unknown> = {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodType<Input>;
+  // inputSchema as the listing and the input errors show it.
+  inputJsonSchema: z.core.JSONSchema.BaseSchema;
+  outputSchema: z.ZodType;
+  // Whether an answer is kept for a short time and given again to the same input.
+  isAnswerCopied: boolean;
+  // `input` has passed inputSchema.
+  run(input: Input): Promise<ToolRunResult>;
+};
+
+export const MCP_TOOLS: readonly McpTool[] = [searchCompetitionsTool, readCompetitionTool];
+
+export const MCP_TOOL_NAMES = MCP_TOOLS.map((tool) => tool.name);
+
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+// The long pattern written for a date tells a reader no more than the format beside it.
+const dropDatePattern = ({ jsonSchema }: { jsonSchema: z.core.JSONSchema.BaseSchema }): void => {
+  if (jsonSchema.format === "date-time") delete jsonSchema.pattern;
+};
+
+const toToolListing = (tool: McpTool): Tool => {
+  const outputJsonSchema = z.toJSONSchema(tool.outputSchema, { override: dropDatePattern });
+  return {
+    name: tool.name,
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.inputJsonSchema as Tool["inputSchema"],
+    // Clients of the older protocol need "object" at the root, also on a union of shapes.
+    outputSchema: { ...outputJsonSchema, type: "object" } as Tool["outputSchema"],
+    annotations: READ_ONLY_ANNOTATIONS,
+  };
+};
+
+export const MCP_TOOL_LISTING: Tool[] = MCP_TOOLS.map(toToolListing);
