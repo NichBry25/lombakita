@@ -44,6 +44,7 @@ import {
   GONE_DRAFT_CLOSE_REASON,
   isLiveDraft,
   liveDraftOfCheck,
+  lockActorUsersRowShared,
   lockCompetitionRow,
   runsInstitutionOfCompetition,
   WITHDRAWN_BY_HOST_CLOSE_REASON,
@@ -429,14 +430,6 @@ export const publishOrOpenHostCheck = async (
   };
   const { hostCheck, consentCarried } = await openHostCheck(press, db, options);
   return { outcome: "host_check_opened", hostCheck, consentCarried };
-};
-
-// The audit row of a withdraw takes FOR KEY SHARE on the actor's users row through its foreign key,
-// and a staff decision takes the host's users row FOR UPDATE before it takes the check row. A withdraw
-// by the host that already held the check row would wait on staff while staff wait on it. Taking the
-// share first moves that wait ahead of the check row.
-const lockActorUsersRowShared = async (tx: Database, actorUserId: string): Promise<void> => {
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, actorUserId)).for("key share");
 };
 
 // An owner or staff member of the draft's institution takes back the pending check on this draft, so

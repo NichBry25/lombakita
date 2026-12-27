@@ -15,6 +15,10 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+} from "@/server/competitions/competition-part-edits";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isCompetitionAudience, normalizeAudience } from "@/lib/competitions/audiences";
 import {
@@ -101,10 +105,17 @@ export const getCompetitionEligibilityForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionEligibilityFields> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  return loadStoredEligibility(competition.id, db);
+};
+
+const loadStoredEligibility = async (
+  competitionId: string,
+  db: Database,
+): Promise<CompetitionEligibilityFields> => {
   const [row] = await db
     .select({ eligibilityNote: competitions.eligibilityNote, audience: competitions.audience })
     .from(competitions)
-    .where(eq(competitions.id, competition.id));
+    .where(eq(competitions.id, competitionId));
   return { eligibilityNote: row?.eligibilityNote ?? null, audience: row?.audience ?? null };
 };
 
@@ -146,10 +157,24 @@ const buildRefusalForUnsavedEligibility = async (
   );
 };
 
-// The eligibility note and the audience are public on a live competition, so a host whose trust
-// staff removed keeps them as they are there. A save that resends the stored values goes through.
 // The note is written on every save, so it is compared on every save. The audience is compared only
 // when the save carries it.
+const listChangedEligibilityFields = (
+  stored: CompetitionEligibilityFields,
+  eligibilityNote: string | null,
+  audience: CompetitionAudience[] | null | undefined,
+): string[] => {
+  const changedFields: string[] = [];
+  if (eligibilityNote !== stored.eligibilityNote) changedFields.push("eligibilityNote");
+  const storedAudienceKey = (stored.audience ?? []).join(",");
+  const nextAudienceKey = (audience ?? []).join(",");
+  const audienceChanges = audience !== undefined && storedAudienceKey !== nextAudienceKey;
+  if (audienceChanges) changedFields.push("audience");
+  return changedFields;
+};
+
+// The eligibility note and the audience are public on a live competition, so a host whose trust
+// staff removed keeps them as they are there. A save that resends the stored values goes through.
 const assertEligibilityUnchangedByRemovedHost = async (
   actorUserId: string,
   competition: CompetitionRow,
@@ -158,17 +183,8 @@ const assertEligibilityUnchangedByRemovedHost = async (
   db: Database,
 ): Promise<void> => {
   if (competition.status !== "published") return;
-  const [stored] = await db
-    .select({ eligibilityNote: competitions.eligibilityNote, audience: competitions.audience })
-    .from(competitions)
-    .where(eq(competitions.id, competition.id));
-  const changedFields: string[] = [];
-  const storedNote = stored?.eligibilityNote ?? null;
-  if (eligibilityNote !== storedNote) changedFields.push("eligibilityNote");
-  const storedAudienceKey = (stored?.audience ?? []).join(",");
-  const nextAudienceKey = (audience ?? []).join(",");
-  const audienceChanges = audience !== undefined && storedAudienceKey !== nextAudienceKey;
-  if (audienceChanges) changedFields.push("audience");
+  const stored = await loadStoredEligibility(competition.id, db);
+  const changedFields = listChangedEligibilityFields(stored, eligibilityNote, audience);
   await assertPublicFieldsUnchangedByRemovedHost(actorUserId, changedFields, db);
 };
 
@@ -179,6 +195,13 @@ export const setCompetitionEligibilityForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionEligibilityFields> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const partSave = {
+    competitionId: competition.id,
+    part: "eligibility" as const,
+    scopeId: competition.id,
+    actorUserId,
+    seenEditedAt: readSeenEditedAt(payload),
+  };
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const eligibilityNote = parseEligibilityNote(payload);
@@ -192,27 +215,32 @@ export const setCompetitionEligibilityForEditor = async (
     db,
   );
 
-  const [saved] = await db.transaction(async (tx) => {
-    await assertNoPendingHostCheck(tx, competition.id);
-    await assertPublishedHostedHasContact(tx, competition);
-    return tx
-      .update(competitions)
-      .set({
-        eligibilityNote,
-        ...(audience !== undefined && { audience }),
-        updatedAt: sql`now()`,
-      })
-      .where(
-        and(
-          eq(competitions.id, competition.id),
-          isEmptyingAudience ? audienceMayBeEmptied : undefined,
-        ),
-      )
-      .returning({
-        eligibilityNote: competitions.eligibilityNote,
-        audience: competitions.audience,
-      });
-  });
+  const saved = await db.transaction(async (tx) =>
+    saveUnlessColleagueChangedPart(tx, partSave, async () => {
+      await assertNoPendingHostCheck(tx, competition.id);
+      await assertPublishedHostedHasContact(tx, competition);
+      const stored = await loadStoredEligibility(competition.id, tx);
+      const changedFields = listChangedEligibilityFields(stored, eligibilityNote, audience);
+      const [written] = await tx
+        .update(competitions)
+        .set({
+          eligibilityNote,
+          ...(audience !== undefined && { audience }),
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(competitions.id, competition.id),
+            isEmptyingAudience ? audienceMayBeEmptied : undefined,
+          ),
+        )
+        .returning({
+          eligibilityNote: competitions.eligibilityNote,
+          audience: competitions.audience,
+        });
+      return { result: written, changedThePart: written !== undefined && changedFields.length > 0 };
+    }),
+  );
 
   if (!saved) {
     throw await buildRefusalForUnsavedEligibility(competition.id, isEmptyingAudience, db);

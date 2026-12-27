@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type {
   CompetitionLocation,
   CompetitionMode,
+  CompetitionPart,
   CompetitionStatus,
   CompetitionTopic,
 } from "@/server/db/schema";
@@ -106,6 +107,8 @@ type CompetitionErrorCode =
   | "competition_close_waits_for_transfer_review"
   // The row changed between the read a change was judged on and its write.
   | "competition_changed_during_edit"
+  // Another account changed the same part after the caller opened it, so the save asks first.
+  | "competition_changed_by_other"
   // A set audience stays set once the competition is published.
   | "competition_audience_cannot_be_emptied"
   // Staff removed the actor's host trust, so the public fields of a live competition stay as they are.
@@ -159,6 +162,11 @@ export type CompetitionErrorDetails = {
   pendingCompetitionTitle?: string;
   // Why a contact field was refused when the field alone does not say, so the editor can word it.
   reason?: "contact_number_removed";
+  // Of competition_changed_by_other: the colleague's display name, left out when their account is
+  // deactivated or gone, the time of their edit and the part they edited.
+  editorName?: string;
+  editedAt?: string;
+  part?: CompetitionPart;
 };
 
 export class CompetitionError extends Error {

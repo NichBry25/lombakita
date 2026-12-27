@@ -14,6 +14,10 @@ import {
   competitionNotHostedError,
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
+import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+} from "@/server/competitions/competition-part-edits";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   assertRoundsWithinSchedule,
@@ -59,6 +63,15 @@ const toComparableRound = (round: CompetitionRoundInput) => ({
   endsAt: round.endsAt?.getTime() ?? null,
 });
 
+const roundListsMatch = (
+  storedRounds: CompetitionRoundRecord[],
+  rounds: CompetitionRoundInput[],
+): boolean => {
+  const storedKey = JSON.stringify(storedRounds.map(toComparableRound));
+  const nextKey = JSON.stringify(rounds.map(toComparableRound));
+  return storedKey === nextKey;
+};
+
 // The rounds are public on a live competition: its page shows each round's title, description,
 // platform label and dates, in order. A host whose trust staff removed keeps them as they are there.
 // A save that resends the stored rounds in their order goes through.
@@ -70,9 +83,7 @@ const assertRoundsUnchangedByRemovedHost = async (
 ): Promise<void> => {
   if (competition.status !== "published") return;
   const storedRounds = await selectRoundsByCompetition(competition.id, db);
-  const storedKey = JSON.stringify(storedRounds.map(toComparableRound));
-  const nextKey = JSON.stringify(rounds.map(toComparableRound));
-  const changedFields = storedKey === nextKey ? [] : ["rounds"];
+  const changedFields = roundListsMatch(storedRounds, rounds) ? [] : ["rounds"];
   await assertPublicFieldsUnchangedByRemovedHost(actorUserId, changedFields, db);
 };
 
@@ -115,30 +126,41 @@ export const setCompetitionRoundsForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionRoundRecord[]> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
+  const partSave = {
+    competitionId: competition.id,
+    part: "stages" as const,
+    scopeId: competition.id,
+    actorUserId,
+    seenEditedAt: readSeenEditedAt(payload),
+  };
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
   const rounds: CompetitionRoundInput[] = parseCompetitionRoundsInput(payload);
   assertRoundsWithinSchedule(rounds, await readRoundScheduleWindow(competition, db));
   await assertRoundsUnchangedByRemovedHost(actorUserId, competition, rounds, db);
 
-  await db.transaction(async (tx) => {
-    await assertNoPendingHostCheck(tx, competition.id);
-    await assertPublishedHostedHasContact(tx, competition);
-    await tx.delete(competitionRounds).where(eq(competitionRounds.competitionId, competition.id));
-    if (rounds.length > 0) {
-      await tx.insert(competitionRounds).values(
-        rounds.map((round, index) => ({
-          competitionId: competition.id,
-          sortOrder: index,
-          title: round.title,
-          description: round.description,
-          startsAt: round.startsAt,
-          endsAt: round.endsAt,
-          platformLabel: round.platformLabel,
-        })),
-      );
-    }
-  });
+  await db.transaction(async (tx) =>
+    saveUnlessColleagueChangedPart(tx, partSave, async () => {
+      await assertNoPendingHostCheck(tx, competition.id);
+      await assertPublishedHostedHasContact(tx, competition);
+      const storedRounds = await selectRoundsByCompetition(competition.id, tx);
+      await tx.delete(competitionRounds).where(eq(competitionRounds.competitionId, competition.id));
+      if (rounds.length > 0) {
+        await tx.insert(competitionRounds).values(
+          rounds.map((round, index) => ({
+            competitionId: competition.id,
+            sortOrder: index,
+            title: round.title,
+            description: round.description,
+            startsAt: round.startsAt,
+            endsAt: round.endsAt,
+            platformLabel: round.platformLabel,
+          })),
+        );
+      }
+      return { result: undefined, changedThePart: !roundListsMatch(storedRounds, rounds) };
+    }),
+  );
 
   return selectRoundsByCompetition(competition.id, db);
 };
