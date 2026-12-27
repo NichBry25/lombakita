@@ -152,7 +152,10 @@ const readsCalled = (services: object): string[] =>
 
 const database = openEntrantDatabase();
 afterAll(database.close);
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(readRequestLanguage).mockResolvedValue("id");
+});
 
 type Scene = { tx: Database; world: EntrantWorld; rival: RivalWork; hostUserId: string };
 
@@ -281,9 +284,8 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
     ],
   ] as const)("words the notice of both pages in %s", async (language, notice) => {
     await inScene(buildHostWithOwnEntry, async (scene) => {
-      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+      vi.mocked(readRequestLanguage).mockResolvedValue(language);
       const list = await renderList(scene);
-      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
       const detail = await renderDetail(scene);
 
       expect(list).toContain(notice);

@@ -7,7 +7,7 @@
 
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { competitionParticipantRemovals, institutionAuditLogs } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { skipWithoutDatabase } from "@/server/testing/database-url";
@@ -67,6 +67,9 @@ const OTHER_LOMBA_LABEL = "LABEL-LOMBA-LAIN";
 
 const database = openEntrantDatabase();
 afterAll(database.close);
+beforeEach(() => {
+  vi.mocked(readRequestLanguage).mockResolvedValue("id");
+});
 
 const plantRows = async (tx: Database, world: EntrantWorld): Promise<void> => {
   const institutionId = world.institutionId;
@@ -179,7 +182,7 @@ describe.skipIf(skipWithoutDatabase)("the audit log of a host with an entry", ()
     ["en", "Hidden because you are registered for this competition.", "View data"],
   ] as const)("words the hidden row in %s", async (language, summary, openRow) => {
     await inScene(buildHostWithOwnEntry, async (scene) => {
-      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+      vi.mocked(readRequestLanguage).mockResolvedValue(language);
 
       const html = await renderPage(scene);
 
