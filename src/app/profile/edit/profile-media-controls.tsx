@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -9,6 +9,7 @@ import {
   IconButton,
   InfoHint,
   SideScrollRow,
+  Spinner,
   UploadProgressBar,
 } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -153,8 +154,11 @@ export function ResumeSection({
   const words = fileWords.resume;
   const inputRef = useRef<HTMLInputElement>(null);
   const [runningAction, setRunningAction] = useState<ResumeAction | null>(null);
+  // Pending until the page rendered again by the server, with the saved value, is on screen.
+  const [isShowingSavedVisibility, startShowingSavedVisibility] = useTransition();
   const uploadProgress = useUploadProgress();
-  const isBusy = runningAction !== null;
+  const isSavingVisibility = runningAction === "visibility" || isShowingSavedVisibility;
+  const isBusy = runningAction !== null || isShowingSavedVisibility;
   const isPickDisabled = isCvImportPending || (isBusy && runningAction !== "upload");
   const isRemoveDisabled = isCvImportPending || (isBusy && runningAction !== "remove");
   // Counts the uploads whose text has been sent to be read; the panel of each one is its own mount.
@@ -256,7 +260,7 @@ export function ResumeSection({
       addToast({ type: "error", message: result.message });
       return;
     }
-    refresh();
+    startShowingSavedVisibility(refresh);
   };
 
   return (
@@ -322,11 +326,17 @@ export function ResumeSection({
               className="pf-editor-check"
               checked={resume.isPublic}
               disabled={isBusy}
+              aria-busy={isSavingVisibility || undefined}
               onChange={(e) => onToggleVisibility(e.target.checked)}
             >
               {words.publicCheckbox}
             </CheckboxField>
-            <InfoHint text={words.privacyNote} label={words.privacyHintName} />
+            {/* The spinner takes the place of the ⓘ so that the label does not wrap on a phone. */}
+            {isSavingVisibility ? (
+              <Spinner size="sm" />
+            ) : (
+              <InfoHint text={words.privacyNote} label={words.privacyHintName} />
+            )}
           </div>
         </>
       ) : (

@@ -15,6 +15,7 @@ vi.mock("next/link", () => {
 
 import PrivacyPage from "@/app/kebijakan-privasi/page";
 import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
+import { CLAIM_DOCUMENT_PURGE_START } from "@/server/reposts/claim-document-age";
 
 function renderPage(): string {
   return renderToStaticMarkup(PrivacyPage());
@@ -65,9 +66,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.1</span>");
+    expect(html).toContain("<span>Versi 2.3</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 16 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 27 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -344,10 +345,23 @@ describe("PrivacyPage", () => {
         "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",
       );
       expect(html).toContain(
-        "Dokumen yang diunggah untuk klaim listing disimpan sampai akun pengunggah dihapus.",
+        "Dokumen yang dilampirkan pada klaim listing disimpan sampai akun pengunggah dihapus. " +
+          "Dokumen yang diunggah tetapi tidak dilampirkan dihapus setelah 7 hari. Yang diunggah " +
+          "sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.",
       );
       expect(html).toContain(
         "Akun yang membagikan info lomba tidak ditampilkan ke publik, tetapi tercatat untuk tim Lombakita.",
+      );
+    });
+
+    it("names the day the daily deletion of claim documents starts from", () => {
+      const startDay = new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "long",
+        timeZone: "Asia/Jakarta",
+      }).format(CLAIM_DOCUMENT_PURGE_START);
+
+      expect(renderPage()).toContain(
+        `Yang diunggah sebelum ${startDay} disimpan sampai akun pengunggah dihapus.`,
       );
     });
 

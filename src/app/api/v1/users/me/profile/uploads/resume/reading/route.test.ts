@@ -136,7 +136,7 @@ describe("POST users/me/profile/uploads/resume/upload-url — which files are ac
     new Request("http://localhost/api/v1/users/me/profile/uploads/resume/upload-url", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileName, mimeType }),
+      body: JSON.stringify({ fileName, mimeType, sizeBytes: 1024 }),
     });
 
   it("refuses a .doc with profile_resume_doc_unsupported", async () => {
@@ -170,6 +170,7 @@ describe("POST users/me/profile/uploads/resume/upload-url — which files are ac
     expect(generateResumeUploadUrl).toHaveBeenCalledWith("usr_1", {
       fileName: "cv.docx",
       mimeType: docxType,
+      sizeBytes: 1024,
     });
   });
 });

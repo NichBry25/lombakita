@@ -110,7 +110,16 @@ describe("the sentence of each refusal code of a picture, in both languages", ()
       "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       "File uploads are not available right now. Try again later.",
     ],
-    ["institution_profile_invalid_value", "Berkas tidak valid.", "The file is not valid."],
+    [
+      "institution_profile_invalid_value",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
+    ],
+    [
+      "profile_file_invalid_payload",
+      "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+      "Reload the page, then upload the file again.",
+    ],
     [
       "institution_profile_storage_unavailable",
       "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
@@ -242,3 +251,53 @@ describe("a failure of a picture that has no code, in both languages", () => {
     }
   });
 });
+
+const rulesForPng = { mimeTypes: ["image/png"], maxBytes: 1000 };
+
+it("asks for the address with the size of the very file that goes to storage", async () => {
+  const file = new File(["0123456789"], "logo.png", { type: "image/png" });
+  fetchMock
+    .mockResolvedValueOnce(
+      jsonResponse(201, { uploadUrl: "https://upload.example.test/put", fileKey: "key" }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    .mockResolvedValueOnce(jsonResponse(200, {}));
+
+  await uploadCroppedImage(
+    "user-42",
+    "/api/v1/institutions/academy/profile/logo",
+    rulesForPng,
+    file,
+    createUploadProgress(),
+    "id",
+  );
+
+  expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toEqual({
+    fileName: "logo.png",
+    mimeType: "image/png",
+    sizeBytes: 10,
+  });
+  expect(fetchMock.mock.calls[1]![1].body).toBe(file);
+});
+
+it.each(["institution_profile_invalid_value", "profile_file_invalid_payload"])(
+  "says to load the page again when the address is refused with %s",
+  async (code) => {
+    const file = new File(["x"], "logo.png", { type: "image/png" });
+    fetchMock.mockResolvedValueOnce(jsonResponse(400, { error: { code } }));
+
+    const outcome = await uploadCroppedImage(
+      "user-42",
+      "/api/v1/institutions/academy/profile/logo",
+      rulesForPng,
+      file,
+      createUploadProgress(),
+      "id",
+    );
+
+    expect(outcome).toEqual({
+      ok: false,
+      message: "Muat ulang halaman, lalu unggah berkas sekali lagi.",
+    });
+  },
+);

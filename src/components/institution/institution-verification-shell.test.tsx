@@ -884,6 +884,21 @@ describe("the progress of the verification documents", () => {
 
   const percentShown = () => screen.getByRole("progressbar").getAttribute("aria-valuenow");
 
+  it("names the size of each very file that goes to storage", async () => {
+    const { uploads } = await startSendingTwoDocuments();
+    const sent = JSON.parse(String(mockSessionFetch.mock.calls[0]![2].body));
+
+    act(() => uploads[0]!.answer(200));
+    await waitFor(() => expect(uploads).toHaveLength(2));
+
+    expect(sent.documents.map((entry: { fileSizeBytes: number }) => entry.fileSizeBytes)).toEqual(
+      uploads.map((upload) => upload.body!.size),
+    );
+    expect(
+      sent.documents.map((entry: { originalFileName: string }) => entry.originalFileName),
+    ).toEqual(uploads.map((upload) => upload.body!.name));
+  });
+
   it("shows one bar over the bytes of all the documents until they are sent", async () => {
     const { uploads, send } = await startSendingTwoDocuments();
 
@@ -918,5 +933,95 @@ describe("the progress of the verification documents", () => {
       await screen.findByText(/^Pengajuan dibuat, tetapi dokumen berikut gagal diunggah: NPWP/),
     ).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+  });
+});
+
+describe("the size limit of a verification document", () => {
+  const LIMIT_BYTES = 50 * 1024 * 1024;
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  const sendADocumentOfSize = async (sizeBytes: number) => {
+    mount();
+    const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+    const file = new File(["%PDF-1.4"], "sk-pendirian.pdf", { type: "application/pdf" });
+    Object.defineProperty(file, "size", { value: sizeBytes });
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+  };
+
+  it("sends nothing for a document one byte above 50 MB and says why", async () => {
+    mockSessionFetch.mockResolvedValue(new Response("{}", { status: 400 }));
+
+    await sendADocumentOfSize(LIMIT_BYTES + 1);
+    await act(async () => {});
+
+    expect(mockSessionFetch).not.toHaveBeenCalled();
+    expect(await screen.findByText("Ukuran berkas melebihi 50 MB.")).toBeTruthy();
+    expect(screen.getByRole("alertdialog", { name: "Pengajuan gagal" })).toBeTruthy();
+  });
+
+  it("sends a document of exactly 50 MB", async () => {
+    mockSessionFetch.mockResolvedValue(
+      new Response(JSON.stringify({ documents: [] }), { status: 201 }),
+    );
+
+    await sendADocumentOfSize(LIMIT_BYTES);
+
+    await waitFor(() => expect(mockSessionFetch).toHaveBeenCalledTimes(1));
+    const sent = JSON.parse(String(mockSessionFetch.mock.calls[0]![2].body));
+    expect(sent.documents[0].fileSizeBytes).toBe(LIMIT_BYTES);
+  });
+
+  it.each([
+    ["verification_document_too_large", "Ukuran berkas melebihi 50 MB."],
+    ["invalid_payload", "Muat ulang halaman, lalu unggah berkas sekali lagi."],
+  ])("says what to do when the request is refused with %s", async (code, sentence) => {
+    mockSessionFetch.mockResolvedValue(
+      new Response(JSON.stringify({ error: { code } }), { status: 422 }),
+    );
+
+    await sendADocumentOfSize(1024);
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("choosing an empty verification document", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(JSON.stringify({ submissions: [] }))),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("refuses it before any request", async () => {
+    mockSessionFetch.mockResolvedValue(new Response("{}", { status: 400 }));
+    mount();
+    const input = await screen.findByLabelText(/^SK pendirian(?: \* \(wajib\)| \(opsional\))?$/);
+    const file = new File([], "sk-pendirian.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+    await act(async () => {});
+
+    expect(mockSessionFetch).not.toHaveBeenCalled();
+    const dialog = await openFailureDialog();
+    expect(dialog.textContent).toContain("Berkas kosong. Pilih berkas lain.");
   });
 });

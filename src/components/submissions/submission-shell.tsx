@@ -84,6 +84,7 @@ const submissionErrorCopyOf = ({
 const uploadUrlErrorCopyOf = (sources: SubmissionRefusalSources): SurfaceCopy => ({
   ...submissionErrorCopyOf(sources),
   ...sources.sendingWords.uploadAddressRefusals,
+  submission_invalid_payload: sources.words.uploadAddressRefusals.submission_invalid_payload,
   submission_invalid_file_type:
     sources.words.uploadAddressRefusals.submission_invalid_file_type(SUBMISSION_FORMAT_HINT),
 });
@@ -186,7 +187,7 @@ export const SubmissionShell = ({
       const presign = await sessionFetch(expectedUserId, `${url}/upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: selectedFile.name }),
+        body: JSON.stringify({ fileName: selectedFile.name, sizeBytes: selectedFile.size }),
       });
       if (!presign.ok) {
         const uploadUrlRefusals = uploadUrlErrorCopyOf(refusalSources);

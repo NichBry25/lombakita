@@ -66,7 +66,7 @@ export async function uploadCroppedImage(
   const urlRes = await sessionFetch(expectedUserId, `${basePath}/upload-url`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName: file.name, mimeType: file.type }),
+    body: JSON.stringify({ fileName: file.name, mimeType: file.type, sizeBytes: file.size }),
   }).catch(() => null);
   if (!urlRes) return { ok: false, message: words.connectionFailed };
   const urlData = await readJson(urlRes);

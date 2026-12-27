@@ -425,6 +425,7 @@ describe.skipIf(skipWithoutDatabase)(
         const avatarGrant = await generateAvatarUploadUrl(host, {
           fileName: "foto.png",
           mimeType: "image/png",
+          sizeBytes: 1024,
         });
         await recordAvatar(
           host,
@@ -455,7 +456,7 @@ describe.skipIf(skipWithoutDatabase)(
           host,
           workspace.slug,
           "logo",
-          { contentType: "image/png" },
+          { contentType: "image/png", sizeBytes: 1024 },
           tx,
         );
         await recordInstitutionMedia(host, workspace.slug, "logo", logoGrant.fileKey, tx);

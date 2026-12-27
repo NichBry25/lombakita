@@ -150,8 +150,11 @@ export function PaymentInstructionsSection({
     }
   };
 
+  const qrisTooLargeMessage = (sizeBytes: number): string =>
+    words.qrisTooLarge(formatFileSize(sizeBytes), formatFileSize(QRIS_MAX_BYTES));
+
   const uploadQris = async (file: File) => {
-    // Both checks are repeated on the server. They run here as well so the organiser is told before
+    // These checks are repeated on the server. They run here as well so the organiser is told before
     // a file leaves their machine, rather than after an upload that was always going to be refused.
     if (qrisMimeTypeForFileName(file.name) === null) {
       addToast({
@@ -160,11 +163,12 @@ export function PaymentInstructionsSection({
       });
       return;
     }
+    if (file.size === 0) {
+      addToast({ type: "error", message: words.qrisEmpty });
+      return;
+    }
     if (file.size > QRIS_MAX_BYTES) {
-      addToast({
-        type: "error",
-        message: words.qrisTooLarge(formatFileSize(file.size), formatFileSize(QRIS_MAX_BYTES)),
-      });
+      addToast({ type: "error", message: qrisTooLargeMessage(file.size) });
       return;
     }
 
@@ -174,14 +178,18 @@ export function PaymentInstructionsSection({
       const grantResponse = await sessionFetch(expectedUserId, `${base}/qris-upload-url`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fileName: file.name }),
+        body: JSON.stringify({ fileName: file.name, sizeBytes: file.size }),
       });
 
       if (!grantResponse.ok) {
         const code = await readErrorCode(grantResponse);
+        const grantRefusals = {
+          ...words.refusals,
+          payment_instructions_qris_too_large: qrisTooLargeMessage(file.size),
+        };
         addToast({
           type: "error",
-          message: errorMessageFor(code, words.refusals, words.fallbacks.grant),
+          message: errorMessageFor(code, grantRefusals, words.fallbacks.grant),
         });
         return;
       }

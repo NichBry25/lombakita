@@ -143,10 +143,16 @@ const main = async (): Promise<void> => {
   // Uploads real bytes through the real presigned PUT. Returns the key so a caller can decide
   // whether to also write a row for it — an upload with no row is exactly the orphan case.
   const putObject = async (key: string): Promise<string> => {
-    const url = await generatePresignedPutUrl(key, "application/pdf", PUT_URL_EXPIRY_SECONDS);
+    const bytes = new Uint8Array(pdfBytes());
+    const url = await generatePresignedPutUrl(
+      key,
+      "application/pdf",
+      PUT_URL_EXPIRY_SECONDS,
+      bytes.byteLength,
+    );
     const response = await fetch(url, {
       method: "PUT",
-      body: new Uint8Array(pdfBytes()),
+      body: bytes,
       headers: { "content-type": "application/pdf" },
     });
     if (!response.ok) {
