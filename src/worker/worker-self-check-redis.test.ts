@@ -30,7 +30,7 @@ vi.mock("@/server/search/probe", () => ({
 }));
 vi.mock("@/server/storage/probe", () => ({
   isR2Configured: () => true,
-  probeR2: async () => undefined,
+  probeR2Bucket: async () => undefined,
 }));
 
 import { getRedisClient } from "@/server/redis/client";

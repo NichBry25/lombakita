@@ -20,6 +20,7 @@ vi.mock("@/server/notifications/notification-email", () => ({
 import { absoluteSiteUrl } from "@/config/site-url";
 import { formatWib } from "@/lib/dates/date-format";
 import type { InstitutionTickNoticeKind } from "@/server/async/contracts";
+import { stampEnqueueEnvironment } from "@/server/async/enqueue-environment";
 import {
   processInstitutionTickNoticeJob,
   type InstitutionTickNoticeJob,
@@ -109,6 +110,19 @@ describe("processInstitutionTickNoticeJob", () => {
     );
     expect(lastInboxOrder).toBeLessThan(recordOrder);
     expect(recordOrder).toBeLessThan(firstEmailOrder);
+  });
+
+  it("keeps the environment stamp of its job options through its own data write", async () => {
+    mockGetDb.mockReturnValue({ select: makeSequencedSelect([[WORKSPACE_ROW], OWNER_ROWS]) });
+    const job = noticeJob({ institutionId: "inst_1", kind: "tick_granted", epoch: 1 });
+    const stampedOptions = stampEnqueueEnvironment({ jobId: "job_t" });
+    job.opts = stampEnqueueEnvironment({ jobId: "job_t" });
+
+    await processInstitutionTickNoticeJob(job);
+
+    expect(mockUpdateData).toHaveBeenCalledTimes(1);
+    expect(stampedOptions).toHaveProperty("enqueuedByEnvironment");
+    expect(job.opts).toEqual(stampedOptions);
   });
 
   it("writes no inbox row again on a retry after a failed email", async () => {

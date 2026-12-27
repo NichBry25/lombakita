@@ -14,7 +14,9 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { PROBE_DATABASES } from "../testing/probes/throwaway-database.mjs";
 import {
+  DISPOSABLE_DATABASE_NAMES,
   PROTECTED_DATABASE_NAMES,
   ResetRefused,
   assertResetTargetIsDisposable,
@@ -162,9 +164,56 @@ describe("the database-identity layer", () => {
     expect(findDatabaseNameRefusal("reset", "lombakita_staging")?.layer).toBe("database-identity");
   });
 
-  it("permits a database that is not protected", () => {
+  it("permits a listed database", () => {
     expect(findDatabaseNameRefusal("reset", "lombakita")).toBeNull();
     expect(findDatabaseNameRefusal("reset", "lombakita_ci")).toBeNull();
+  });
+
+  it.each([
+    PROBE_DATABASES.unlistedTarget,
+    "postgres",
+    "template1",
+    "lombakita_copy",
+    "LOMBAKITA",
+    "",
+  ])("refuses %j, which is on no list", (databaseName) => {
+    const refusal = findDatabaseNameRefusal("reset", databaseName);
+
+    expect(refusal?.layer).toBe("database-identity");
+    expect(refusal?.message).toContain(`"${databaseName}", which is not a listed disposable`);
+  });
+
+  it("refuses a canonical name as a protected database", () => {
+    for (const databaseName of PROTECTED_DATABASE_NAMES) {
+      expect(findDatabaseNameRefusal("reset", databaseName)?.message).toContain(
+        `"${databaseName}", which is a protected database (${PROTECTED_DATABASE_NAMES.join(", ")}).`,
+      );
+    }
+  });
+});
+
+describe("the disposable database list", () => {
+  it("holds no canonical name", () => {
+    for (const databaseName of PROTECTED_DATABASE_NAMES) {
+      expect(DISPOSABLE_DATABASE_NAMES).not.toContain(databaseName);
+    }
+  });
+
+  it("is the local and CI databases plus the throwaways that pass the guard", () => {
+    const passingThrowaways = Object.values(PROBE_DATABASES).filter(
+      (name) => name !== PROBE_DATABASES.protectedTarget && name !== PROBE_DATABASES.unlistedTarget,
+    );
+
+    expect([...DISPOSABLE_DATABASE_NAMES].sort()).toEqual(
+      [
+        "lombakita",
+        "lombakita_ci",
+        "lombakita_verify",
+        "lombakita_probes",
+        "lombakita_audits",
+        ...passingThrowaways,
+      ].sort(),
+    );
   });
 });
 

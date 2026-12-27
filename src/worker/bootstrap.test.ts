@@ -53,7 +53,7 @@ vi.mock("@/server/search/probe", () => ({
 }));
 vi.mock("@/server/storage/probe", () => ({
   isR2Configured: () => true,
-  probeR2: mocks.probeR2,
+  probeR2Bucket: mocks.probeR2,
 }));
 vi.mock("@/server/db/client", () => ({
   createSqlClient: () => ({ unsafe: mocks.readIdentity, end: async () => undefined }),

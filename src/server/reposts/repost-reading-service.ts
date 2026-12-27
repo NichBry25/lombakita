@@ -13,6 +13,7 @@ import {
   editorOfReadingActor,
   type RepostReadingActor,
 } from "@/server/reposts/repost-reading-access";
+import { alertOnManyStaffReadings } from "@/server/reposts/repost-reading-alert";
 import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bounds";
 import {
   assertReadingDocumentKeyBelongsToCompetition,
@@ -243,6 +244,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     const websitesSent = website.websiteRead ? 1 : 0;
     const counts = { imagesSent: images.blocks.length, documentsSent, websitesSent };
     await writeStaffReadingAudit(actor.userId, repost, counts, db);
+    await alertOnManyStaffReadings(actor.userId, db, now);
   }
 
   const params = buildReadingParams(readingInputsOf(caption, material));
