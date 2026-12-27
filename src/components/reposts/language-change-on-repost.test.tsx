@@ -34,6 +34,7 @@ const PAGE_WORDS = {
     title: "Ganti bahasa sekarang?",
     cancel: "Batal",
     change: "Ganti bahasa",
+    aiFill: "Isian AI",
     captionField: /^Keterangan postingan/,
     oneImage: "1 dari 10 gambar",
     formBody:
@@ -62,6 +63,7 @@ const PAGE_WORDS = {
     title: "Change the language now?",
     cancel: "Cancel",
     change: "Change the language",
+    aiFill: "AI Fill",
     captionField: /^Post caption/,
     oneImage: "1 of 10 images",
     formBody:
@@ -152,13 +154,17 @@ const drawRepostForm = (language: AppLanguage, competitionId: string | null) =>
   );
 
 const captionField = (language: AppLanguage) =>
-  screen.getByRole<HTMLTextAreaElement>("textbox", {
-    name: PAGE_WORDS[language].captionField,
-    hidden: true,
-  });
+  screen.getByRole<HTMLTextAreaElement>("textbox", { name: PAGE_WORDS[language].captionField });
 
-const typeCaption = (language: AppLanguage) =>
+const openAiFill = (language: AppLanguage) =>
+  fireEvent.click(screen.getByRole("button", { name: PAGE_WORDS[language].aiFill }));
+
+async function typeCaption(language: AppLanguage) {
+  openAiFill(language);
   fireEvent.change(captionField(language), { target: { value: "Daftar sekarang" } });
+  fireEvent.click(screen.getByRole("button", { name: PAGE_WORDS[language].cancel }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
 
 function answerDraftAndPoster() {
   const answers: Record<string, () => Response> = {
@@ -187,9 +193,9 @@ describe.each(PAGE_LANGUAGES)("the form of a new repost in %s", (language) => {
     answerDraftAndPoster();
   });
 
-  it("asks nothing before its draft exists", () => {
+  it("asks nothing before its draft exists", async () => {
     drawRepostForm(language, null);
-    typeCaption(language);
+    await typeCaption(language);
 
     pressTheOtherLanguage(language);
 
@@ -198,7 +204,7 @@ describe.each(PAGE_LANGUAGES)("the form of a new repost in %s", (language) => {
 
   it("asks once an upload has made the draft, and keeps the caption", async () => {
     drawRepostForm(language, null);
-    typeCaption(language);
+    await typeCaption(language);
     await uploadPoster(language);
     expect(window.location.pathname).toBe(`/admin/reposts/${CREATED_ID}`);
 
@@ -212,6 +218,7 @@ describe.each(PAGE_LANGUAGES)("the form of a new repost in %s", (language) => {
     fireEvent.click(screen.getByRole("button", { name: words.cancel }));
 
     await popUpIsGone();
+    openAiFill(language);
     expect(captionField(language).value).toBe("Daftar sekarang");
     expectNothingChanged();
   });
@@ -219,7 +226,7 @@ describe.each(PAGE_LANGUAGES)("the form of a new repost in %s", (language) => {
   it("asks nothing when it was opened on its draft", async () => {
     window.history.replaceState(null, "", `/admin/reposts/${CREATED_ID}`);
     drawRepostForm(language, CREATED_ID);
-    typeCaption(language);
+    await typeCaption(language);
     await uploadPoster(language);
 
     pressTheOtherLanguage(language);
