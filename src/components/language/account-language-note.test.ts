@@ -88,12 +88,12 @@ describe("sending the noted language", () => {
     writeUnsentLanguage("en");
 
     const sending = sendUnsentLanguage("user_1");
-
-    expect(readUnsentLanguage()).toBe("en");
-
+    const noteWhileSaving = readUnsentLanguage();
+    // Answered before any assertion, because a save left open holds back every later one.
     answerSave(new Response(null, { status: 200 }));
     await sending;
 
+    expect(noteWhileSaving).toBe("en");
     expect(readUnsentLanguage()).toBeNull();
   });
 
