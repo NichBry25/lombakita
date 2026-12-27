@@ -21,6 +21,11 @@ describe("every refusal in both languages", () => {
     ],
     ["repost_not_found", "Repost tidak ditemukan.", "Repost not found."],
     [
+      "repost_page_outdated",
+      "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
+      "This page has changed. Reload the page, then try again.",
+    ],
+    [
       "repost_storage_unavailable",
       "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       "File upload is not available right now. Try again later.",

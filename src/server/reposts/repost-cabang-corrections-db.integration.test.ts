@@ -865,15 +865,10 @@ describe.skipIf(skipWithoutDatabase)(
           expect(refused.body.error.code, lockedName).toBe("repost_field_locked");
           expect(refused.body.error.details.fields).toEqual([lockedName]);
         }
-        const rowLink = await patch(manualLane, competitionId, {
-          guidebookUrl: "https://lomba.example/panduan/baris",
-        });
         const newSignUpLink = await saveChanging(tx, manualLane, competitionId, {
           1: { registrationUrl: freshSignUpUrl() },
         });
 
-        expect(rowLink.status).toBe(409);
-        expect(rowLink.body.error.details.fields).toEqual(["categoryGuidebookUrls"]);
         expect(newSignUpLink.status).toBe(200);
       });
     });

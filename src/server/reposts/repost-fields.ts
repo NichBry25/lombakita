@@ -1,11 +1,6 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
-import {
-  validateCompetitionTimeline,
-  type CompetitionTimelineField,
-} from "@/lib/competitions/competition-timeline";
-import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
 import { competitions, repostSourcePlatformEnum } from "@/server/db/schema";
 import {
   isBody,
@@ -22,9 +17,8 @@ import {
   readCategories,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
-import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { invalidRepostValue, outdatedPageError } from "@/server/reposts/repost-error";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
-import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type RepostRow = typeof competitions.$inferSelect;
 export type RepostPatch = Partial<typeof competitions.$inferInsert>;
@@ -46,16 +40,6 @@ export type RepostInput = {
   sourcePlatformOther?: string | null;
   sourceAccount?: string | null;
   sourceTakenOn?: string | null;
-  registrationUrl?: string | null;
-  guidebookUrl?: string | null;
-  registrationStartDate?: string | null;
-  eventStartDate?: string | null;
-  eventEndDate?: string | null;
-  resultAnnouncementDate?: string | null;
-  awardingDate?: string | null;
-  location?: RepostRow["location"];
-  locationCity?: string | null;
-  description?: string;
   contacts?: RepostContactInput[];
   categories?: RepostCabangInput[];
 };
@@ -85,19 +69,6 @@ const readContacts = (body: Body): RepostContactInput[] => {
     throw invalidRepostValue(ref.key, `Maksimal ${MAX_REPOST_CONTACTS} kontak.`);
   }
   return raw.map(readContact);
-};
-
-const readDescription = (body: Body): string => {
-  const ref = refOf("description");
-  const raw = body.description;
-  if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
-  if (raw.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    throw invalidRepostValue(
-      ref.key,
-      `${ref.label} maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
-    );
-  }
-  return raw;
 };
 
 const readTitle = (body: Body): string => {
@@ -134,25 +105,38 @@ const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
   sourceAccount: (body) =>
     readText(body, "sourceAccount", refOf("sourceAccount"), MAX_SHORT_TEXT_LENGTH),
   sourceTakenOn: (body) => readDate(body, "sourceTakenOn", refOf("sourceTakenOn")),
-  registrationUrl: (body) => readLink(body, "registrationUrl", refOf("registrationUrl")),
-  guidebookUrl: (body) => readLink(body, "guidebookUrl", refOf("guidebookUrl")),
-  registrationStartDate: (body) =>
-    readDate(body, "registrationStartDate", refOf("registrationStartDate")),
-  eventStartDate: (body) => readDate(body, "eventStartDate", refOf("eventStartDate")),
-  eventEndDate: (body) => readDate(body, "eventEndDate", refOf("eventEndDate")),
-  resultAnnouncementDate: (body) =>
-    readDate(body, "resultAnnouncementDate", refOf("resultAnnouncementDate")),
-  awardingDate: (body) => readDate(body, "awardingDate", refOf("awardingDate")),
-  location: (body) => readChoice(body, "location", refOf("location"), COMPETITION_LOCATION_VALUES),
-  locationCity: (body) =>
-    readText(body, "locationCity", refOf("locationCity"), MAX_SHORT_TEXT_LENGTH),
-  description: readDescription,
   contacts: readContacts,
   categories: (body) => readCategories(body.categories),
 };
 
+// A page opened before each cabang held its own values sends these keys. Dropping them in silence
+// would lose what was typed, so the request is refused.
+const OLD_PAGE_LOMBA_KEYS = [
+  "registrationUrl",
+  "guidebookUrl",
+  "registrationStartDate",
+  "eventStartDate",
+  "eventEndDate",
+  "resultAnnouncementDate",
+  "awardingDate",
+  "location",
+  "locationCity",
+  "description",
+];
+const OLD_PAGE_CABANG_KEYS = ["prizeTotalAmount", "prizeFirstAmount", "topicsNotStated"];
+
+const assertNoOldPageKeys = (body: Body): void => {
+  const sendsOldLombaKey = OLD_PAGE_LOMBA_KEYS.some((key) => key in body);
+  const categories = Array.isArray(body.categories) ? body.categories : [];
+  const sendsOldCabangKey = categories.some(
+    (cabang) => isBody(cabang) && OLD_PAGE_CABANG_KEYS.some((key) => key in cabang),
+  );
+  if (sendsOldLombaKey || sendsOldCabangKey) throw outdatedPageError();
+};
+
 export const parseRepostInput = (value: unknown): RepostInput => {
   if (!isBody(value)) throw invalidRepostValue("body", "Isi permintaan harus berupa objek JSON.");
+  assertNoOldPageKeys(value);
   const input: Record<string, unknown> = {};
   for (const field of Object.keys(FIELD_READERS) as (keyof RepostInput)[]) {
     if (field in value) input[field] = FIELD_READERS[field](value);
@@ -169,33 +153,6 @@ const linkColumns = (input: RepostInput): RepostPatch => {
     patch.originalPostUrl = link;
     patch.originalPostUrlKey = link === null ? null : repostLinkKey(link);
   }
-  if (has(input, "registrationUrl")) {
-    const link = input.registrationUrl ?? null;
-    patch.registrationUrl = link;
-    patch.registrationUrlKey = link === null ? null : repostLinkKey(link);
-  }
-  return patch;
-};
-
-const timelineColumns = (input: RepostInput): RepostPatch => {
-  const patch: RepostPatch = {};
-  const instantOf = (date: string | null | undefined, time: string): Date | null =>
-    date ? wibInstant(date, time) : null;
-  if (has(input, "registrationStartDate")) {
-    patch.registrationStartAt = instantOf(input.registrationStartDate, START_OF_DAY_WIB);
-  }
-  if (has(input, "eventStartDate")) {
-    patch.eventStartAt = instantOf(input.eventStartDate, START_OF_DAY_WIB);
-  }
-  if (has(input, "eventEndDate")) {
-    patch.eventEndAt = instantOf(input.eventEndDate, END_OF_DAY_WIB);
-  }
-  if (has(input, "resultAnnouncementDate")) {
-    patch.resultAnnouncementAt = instantOf(input.resultAnnouncementDate, START_OF_DAY_WIB);
-  }
-  if (has(input, "awardingDate")) {
-    patch.awardingAt = instantOf(input.awardingDate, START_OF_DAY_WIB);
-  }
   return patch;
 };
 
@@ -208,10 +165,6 @@ const plainColumns = (input: RepostInput): RepostPatch => {
   if (has(input, "sourcePlatformOther")) patch.sourcePlatformOther = input.sourcePlatformOther;
   if (has(input, "sourceAccount")) patch.sourceAccount = input.sourceAccount;
   if (has(input, "sourceTakenOn")) patch.sourceTakenOn = input.sourceTakenOn;
-  if (has(input, "guidebookUrl")) patch.guidebookUrl = input.guidebookUrl;
-  if (has(input, "location")) patch.location = input.location;
-  if (has(input, "locationCity")) patch.locationCity = input.locationCity;
-  if (has(input, "description")) patch.description = input.description;
   return patch;
 };
 
@@ -226,61 +179,14 @@ const settlePairedColumns = (merged: RepostRow): RepostPatch => {
   } else {
     settled.sourcePlatformOther = null;
   }
-  if (merged.location === null || merged.location === "online") settled.locationCity = null;
   return settled;
-};
-
-const TIMELINE_INPUT_FIELDS: Partial<Record<CompetitionTimelineField, LombaField>> = {
-  eventStartAt: "eventStartDate",
-  eventEndAt: "eventEndDate",
-  resultAnnouncementAt: "resultAnnouncementDate",
-};
-
-// The registration close belongs to the cabang, so it is left out of the order check here.
-const assertTimelineInOrder = (merged: RepostRow): void => {
-  const [error] = validateCompetitionTimeline(
-    {
-      registrationStartAt: merged.registrationStartAt,
-      registrationEndAt: null,
-      eventStartAt: merged.eventStartAt,
-      eventEndAt: merged.eventEndAt,
-      resultAnnouncementAt: merged.resultAnnouncementAt,
-    },
-    "id",
-  );
-  if (!error) return;
-  const field = TIMELINE_INPUT_FIELDS[error.field] ?? "eventStartDate";
-  throw invalidRepostValue(field, error.message);
-};
-
-// The database clears the marker on a write that gives the row its sign-up key, and the checks that
-// run before the write must see the same.
-const clearedMarkerOfRowSignUpKey = (current: RepostRow, direct: RepostPatch): RepostPatch => {
-  if (current.registrationUrlKey !== null) return {};
-  if (direct.registrationUrlKey === null || direct.registrationUrlKey === undefined) return {};
-  return { cabangFieldsMovedAt: null };
 };
 
 /** The columns a save writes, with the pairs the table checks settled against the stored row. */
 export const buildRepostPatch = (current: RepostRow, input: RepostInput): RepostPatch => {
-  const direct: RepostPatch = {
-    ...plainColumns(input),
-    ...linkColumns(input),
-    ...timelineColumns(input),
-  };
+  const direct: RepostPatch = { ...plainColumns(input), ...linkColumns(input) };
   const merged = { ...current, ...direct } as RepostRow;
-  const clearedMarker = clearedMarkerOfRowSignUpKey(current, direct);
-  // While the values stand on the cabang, the dates of the row repeat the first cabang, which its
-  // own check has judged.
-  const valuesStandOnRow =
-    current.cabangFieldsMovedAt === null || clearedMarker.cabangFieldsMovedAt === null;
-  if (valuesStandOnRow) assertTimelineInOrder(merged);
-  return {
-    ...direct,
-    ...settlePairedColumns(merged),
-    ...clearedMarker,
-    updatedAt: new Date(),
-  };
+  return { ...direct, ...settlePairedColumns(merged), updatedAt: new Date() };
 };
 
 /**

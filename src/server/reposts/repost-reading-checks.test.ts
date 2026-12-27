@@ -411,39 +411,6 @@ describe("the checks of a reading with values per cabang", () => {
 
   const date = (day: number, month: number, year: number) => ({ day, month, year });
 
-  it("gives the lomba fields the form reads from the cabang that hold them", () => {
-    const first = {
-      ...posterCabangWithFee,
-      competition_title: "Lomba Esai",
-      registration_open: date(5, 12, 2026),
-      event_start: date(10, 1, 2027),
-      event_end: date(12, 1, 2027),
-      location_type: "online",
-    };
-    const second = {
-      ...posterCabangWithFee,
-      competition_title: "Lomba Poster",
-      registration_link: "https://lomba.example/daftar",
-      guidebook_link: "https://lomba.example/panduan",
-      registration_open: date(1, 12, 2026),
-      event_start: date(8, 1, 2027),
-      event_end: date(9, 1, 2027),
-      location_type: "offline",
-      city: "Bandung",
-    };
-
-    const { proposal } = checkedOf(answerOf([first, second]));
-
-    expect(proposal.registrationUrl).toBe("https://lomba.example/daftar");
-    expect(proposal.guidebookUrl).toBe("https://lomba.example/panduan");
-    expect(proposal.location).toBe("online");
-    expect(proposal).not.toHaveProperty("locationCity");
-    expect(proposal.registrationStartDate).toBe("2026-12-01");
-    expect(proposal.eventStartDate).toBe("2027-01-08");
-    expect(proposal.eventEndDate).toBe("2027-01-12");
-    expect(proposal).not.toHaveProperty("resultAnnouncementDate");
-  });
-
   const cabangWithEveryValue = (title: string) => ({
     ...posterCabangWithFee,
     competition_title: title,
@@ -575,9 +542,26 @@ describe("the checks of a reading with values per cabang", () => {
 
     expect(unchecked.proposal.categories?.[0]?.resultAnnouncementDate).toBe("2027-02-01");
     expect(unchecked.proposal.categories?.[1]?.resultAnnouncementDate).toBe("2027-02-27");
-    expect(unchecked.proposal.resultAnnouncementDate).toBe("2027-02-01");
-    expect(unchecked.proposal.awardingDate).toBe("2027-02-27");
+    expect(unchecked.proposal).not.toHaveProperty("resultAnnouncementDate");
+    expect(unchecked.proposal).not.toHaveProperty("awardingDate");
     expect(checked.proposal.categories?.[1]?.resultAnnouncementDate).toBeNull();
+  });
+
+  it("compares the awards date with the dates of every cabang", () => {
+    const closing = { ...posterCabangWithFee, registration_close: date(20, 1, 2027) };
+    const cabang = [
+      { ...closing, competition_title: "Lomba Esai", result_date: date(1, 2, 2027) },
+      { ...closing, competition_title: "Lomba Poster", result_date: date(10, 3, 2027) },
+      { ...closing, competition_title: "Lomba Debat" },
+    ];
+    const awards = { awarding_date: date(27, 2, 2027) };
+
+    const { proposal, checks } = checkedReadingOfAnswer(answerOf(cabang, [], awards), SENT, TODAY);
+
+    const resultDates = proposal.categories?.map((one) => one.resultAnnouncementDate);
+    expect(resultDates).toEqual(["2027-02-01", "2027-03-10", null]);
+    expect(checks.map((check) => check.field)).toEqual(["awarding_date"]);
+    expect(proposal).not.toHaveProperty("awardingDate");
   });
 
   it("keeps the prize rows when the sources differ on a total", () => {
@@ -685,7 +669,7 @@ describe("withAwardingDateInOrder", () => {
       "differ | result_date | | poster: 2027-02-06 ; caption: 2027-02-01",
     ]);
 
-    expect(checked.proposal).not.toHaveProperty("resultAnnouncementDate");
+    expect(checked.proposal.categories?.[0]?.resultAnnouncementDate).toBeNull();
 
     const ordered = withAwardingDateInOrder(checked);
 
@@ -696,7 +680,7 @@ describe("withAwardingDateInOrder", () => {
   it("leaves out an awards date before the event start with a check in its place, and keeps one on its day", () => {
     const before = readingOf(awardsOn(5, 2, 2027), { event_start: FEB_6 });
 
-    expect(before.proposal.eventStartDate).toBe("2027-02-06");
+    expect(before.proposal.categories?.[0]?.eventStartDate).toBe("2027-02-06");
 
     const orderedBefore = withAwardingDateInOrder(before);
 
@@ -715,7 +699,7 @@ describe("withAwardingDateInOrder", () => {
       "differ | event_start | | poster: 2027-02-06 ; caption: 2027-02-01",
     ]);
 
-    expect(checked.proposal).not.toHaveProperty("eventStartDate");
+    expect(checked.proposal.categories?.[0]?.eventStartDate).toBeNull();
 
     const ordered = withAwardingDateInOrder(checked);
 

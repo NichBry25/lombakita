@@ -1,4 +1,4 @@
-import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { cleanRepostLink } from "@/server/reposts/repost-link-key";
 import { isCalendarDate, isClockTime } from "@/server/reposts/repost-wib";
 
@@ -41,6 +41,16 @@ export const readLink = (source: Body, property: string, ref: FieldRef): string 
     throw invalidRepostValue(ref.key, `${ref.label} harus diawali http:// atau https://.`);
   }
   return link;
+};
+
+/** The link readLink gives for this text, or null when it refuses it. */
+export const acceptedLinkOf = (text: string): string | null => {
+  try {
+    return readLink({ link: text }, "link", { key: "link", label: "Tautan" });
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return null;
+  }
 };
 
 export const readDate = (source: Body, property: string, ref: FieldRef): string | null => {

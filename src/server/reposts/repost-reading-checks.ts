@@ -1,7 +1,6 @@
 import { awardingOrderBreakOf } from "@/server/reposts/repost-awarding-order";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
-import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
   buildProposal,
@@ -9,9 +8,9 @@ import {
   textOf,
   tidyText,
   withGivenSiteAsRegistrationLink,
-  withLombaFieldsFromCabang,
   withWebScheme,
   type CalendarMonth,
+  type RepostProposal,
 } from "@/server/reposts/repost-reading-proposal";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
@@ -403,7 +402,7 @@ const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCa
 };
 
 const repostHoldsValue =
-  (proposal: RepostInput) =>
+  (proposal: RepostProposal) =>
   (field: ReadingCheckField, cabangIndex: number | null): boolean => {
     const categories = proposal.categories ?? [];
     const concerned =
@@ -417,14 +416,22 @@ const repostHoldsValue =
   };
 
 // The latest cabang close date of a proposal, or null when no cabang states one.
-const latestCloseDateOf = (proposal: RepostInput): string | null => {
+const latestCloseDateOf = (proposal: RepostProposal): string | null => {
   const closes = (proposal.categories ?? []).flatMap((one) =>
     one.registrationEnd === null ? [] : [one.registrationEnd.date],
   );
   return closes.sort().at(-1) ?? null;
 };
 
-const repostResultDateChecks = (proposal: RepostInput): ReadingCheck[] =>
+type CabangDateKey = "eventStartDate" | "eventEndDate" | "resultAnnouncementDate";
+
+const sortedCabangDatesOf = (proposal: RepostProposal, key: CabangDateKey): string[] =>
+  (proposal.categories ?? [])
+    .map((cabang) => cabang[key])
+    .filter((date): date is string => Boolean(date))
+    .sort();
+
+const repostResultDateChecks = (proposal: RepostProposal): ReadingCheck[] =>
   (proposal.categories ?? []).flatMap((cabang, index) => {
     const resultDate = cabang.resultAnnouncementDate;
     const closeDate = cabang.registrationEnd?.date;
@@ -446,7 +453,10 @@ const leftOutOfCategory = (
     return { ...current, ...leftOut };
   }, category);
 
-const withCheckedValuesLeftOut = (proposal: RepostInput, checks: ReadingCheck[]): RepostInput => {
+const withCheckedValuesLeftOut = (
+  proposal: RepostProposal,
+  checks: ReadingCheck[],
+): RepostProposal => {
   if (proposal.categories === undefined) return { ...proposal };
   const categories = proposal.categories.map((category, index) =>
     leftOutOfCategory(category, index, checks),
@@ -456,18 +466,18 @@ const withCheckedValuesLeftOut = (proposal: RepostInput, checks: ReadingCheck[])
 
 /** A repost reading after its checks: the proposal with every checked value left out. */
 export type CheckedRepostReading = {
-  proposal: RepostInput;
+  proposal: RepostProposal;
   checks: ReadingCheck[];
   imageCutOff: boolean;
 };
 
 /**
- * The checks of one repost reading, and a copy of the proposal with every checked value left out and
- * the lomba fields of the form taken from the cabang. The proposal it is given is never changed.
+ * The checks of one repost reading, and a copy of the proposal with every checked value left out.
+ * The proposal it is given is never changed.
  */
 export const applyRepostReadingChecks = (
   answer: unknown,
-  proposal: RepostInput,
+  proposal: RepostProposal,
   sentSources: readonly ReadingSource[],
   today: CalendarMonth,
 ): CheckedRepostReading => {
@@ -487,7 +497,7 @@ export const applyRepostReadingChecks = (
     repostResultDateChecks(proposal),
   );
   const kept = withCheckedValuesLeftOut(proposal, checks);
-  return { proposal: withLombaFieldsFromCabang(kept), checks, imageCutOff };
+  return { proposal: kept, checks, imageCutOff };
 };
 
 const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
@@ -508,14 +518,17 @@ const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
 export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedRepostReading => {
   const awardingDate = reading.proposal.awardingDate;
   if (!awardingDate) return reading;
+  const resultDates = sortedCabangDatesOf(reading.proposal, "resultAnnouncementDate");
+  const eventEndDates = sortedCabangDatesOf(reading.proposal, "eventEndDate");
+  const eventStartDates = sortedCabangDatesOf(reading.proposal, "eventStartDate");
   const orderBreak = awardingOrderBreakOf(awardingDate, {
-    resultDate: reading.proposal.resultAnnouncementDate ?? null,
-    eventEndDate: reading.proposal.eventEndDate ?? null,
-    eventStartDate: reading.proposal.eventStartDate ?? null,
+    resultDate: resultDates.at(-1) ?? null,
+    eventEndDate: eventEndDates.at(-1) ?? null,
+    eventStartDate: eventStartDates.at(0) ?? null,
     latestCloseDate: latestCloseDateOf(reading.proposal),
   });
   if (orderBreak === null) return reading;
-  const proposal: RepostInput = { ...reading.proposal };
+  const proposal: RepostProposal = { ...reading.proposal };
   delete proposal.awardingDate;
   const checks = [...reading.checks, awardingOutOfOrderCheck(awardingDate)];
   return { ...reading, proposal, checks };
@@ -523,11 +536,13 @@ export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedR
 
 /**
  * The checked reading where each cabang with no result date takes the awards date as its result
- * date, unless a check stands on its result date. The reading it is given is never changed.
+ * date, unless a check stands on its result date, and where the proposal holds no awards date any
+ * more. The reading it is given is never changed.
  */
 export const withAwardingDateAsResult = (reading: CheckedRepostReading): CheckedRepostReading => {
-  const { awardingDate, categories } = reading.proposal;
-  if (!awardingDate || categories === undefined) return reading;
+  const { awardingDate, ...proposal } = reading.proposal;
+  const { categories } = proposal;
+  if (!awardingDate || categories === undefined) return { ...reading, proposal };
   const resultChecks = reading.checks.filter((check) => check.field === "result_date");
   const isResultChecked = (index: number): boolean =>
     resultChecks.some((check) => check.cabangIndex === null || check.cabangIndex === index);
@@ -535,7 +550,7 @@ export const withAwardingDateAsResult = (reading: CheckedRepostReading): Checked
     if (cabang.resultAnnouncementDate || isResultChecked(index)) return cabang;
     return { ...cabang, resultAnnouncementDate: awardingDate };
   });
-  return { ...reading, proposal: { ...reading.proposal, categories: withResults } };
+  return { ...reading, proposal: { ...proposal, categories: withResults } };
 };
 
 /**

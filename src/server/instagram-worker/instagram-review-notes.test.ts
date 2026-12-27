@@ -99,23 +99,21 @@ describe("buildWorkerReviewNotes", () => {
   });
 
   it("adds no note for a description that names a promo account", () => {
-    const inLomba: RepostInput = {
+    const namedByHandle: RepostInput = {
       title: "Olimpiade Sains Contoh",
-      description: "Info lengkap di @infolomba",
-      categories: [cabang()],
+      categories: [cabang({ description: "Info lengkap di @infolomba" })],
     };
-    const inCabang: RepostInput = {
+    const namedByName: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang({ description: "Dari Info_Lomba.Beasiswa" })],
     };
     const clean: RepostInput = {
       title: "Olimpiade Sains Contoh",
-      description: "Lomba esai nasional",
       categories: [cabang({ description: "Terbuka untuk umum" })],
     };
 
-    expect(buildWorkerReviewNotes(inLomba, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(inCabang, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
     expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import type { RepostProposal } from "@/server/reposts/repost-reading-proposal";
 import { requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const TEAM_CABANG: RepostCabangInput = {
@@ -35,7 +36,7 @@ describe("proposalToFormValues", () => {
     const proposal: RepostInput = {
       title: "Lomba Esai Nasional",
       organizerDisplayName: null,
-      locationCity: null,
+      sourceAccount: null,
       contacts: [],
       categories: [],
     };
@@ -70,15 +71,6 @@ describe("proposalToFormValues", () => {
       sourcePlatformOther: null,
       sourceAccount: "@himpunan",
       sourceTakenOn: "2026-12-01",
-      registrationUrl: "https://daftar.example/esai",
-      guidebookUrl: "https://daftar.example/panduan.pdf",
-      registrationStartDate: "2026-12-05",
-      eventStartDate: "2027-02-01",
-      eventEndDate: "2027-02-03",
-      resultAnnouncementDate: "2027-02-10",
-      location: "hybrid",
-      locationCity: "Bandung",
-      description: "Esai untuk mahasiswa.",
     };
 
     expect(proposalToFormValues(proposal)).toEqual({
@@ -142,7 +134,9 @@ describe("proposalToFormValues", () => {
   });
 
   it("reads no awards date, which the form does not hold", () => {
-    expect(proposalToFormValues({ awardingDate: "2027-02-27" })).toEqual({});
+    const proposal: RepostProposal = { awardingDate: "2027-02-27" };
+
+    expect(proposalToFormValues(proposal)).toEqual({});
   });
 
   it("gives each cabang its own key, in the order the reading found them", () => {

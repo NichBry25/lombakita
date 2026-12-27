@@ -12,7 +12,11 @@ import {
 } from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
-import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import {
+  invalidRepostValue,
+  OUTDATED_PAGE_MESSAGE,
+  RepostError,
+} from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import type { StoredGuidebookObject } from "@/server/reposts/repost-guidebook-store";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
@@ -40,7 +44,6 @@ const CORRECTION_KEYS: readonly string[] = [...TYPED_KEYS, "removeGuidebookFile"
 const KEYS_OUTSIDE_CATEGORIES = ["description", "categoryDescriptions", "registrationUrl"];
 
 const INVALID_CORRECTION_MESSAGE = "Koreksi tidak valid.";
-const STALE_PAGE_MESSAGE = "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.";
 const UNKNOWN_CABANG_MESSAGE =
   "Cabang tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.";
 
@@ -64,7 +67,7 @@ export const parseCabangCorrections = (
   options: { withRegistrationUrl: boolean },
 ): CabangCorrections => {
   if (KEYS_OUTSIDE_CATEGORIES.some((key) => key in body)) {
-    throw invalidCorrection(STALE_PAGE_MESSAGE);
+    throw invalidCorrection(OUTDATED_PAGE_MESSAGE);
   }
   const { categories } = body;
   if (categories === undefined) return {};

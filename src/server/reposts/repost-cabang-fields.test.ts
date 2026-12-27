@@ -62,10 +62,21 @@ const repostRow = (overrides: Partial<RepostRow> = {}): RepostRow =>
   }) as RepostRow;
 
 describe("repost cabang fields", () => {
-  it("a cabang without a new key reads as before", () => {
-    const cabang = cabangOf({ title: "Fisika" });
+  it("a cabang reads each own value it leaves out as empty", () => {
+    const cabang = cabangOf({ title: "Kimia" });
 
-    expect(OWN_KEYS.filter((key) => key in cabang)).toEqual([]);
+    expect(cabang).toMatchObject({
+      registrationUrl: null,
+      guidebookUrl: null,
+      guidebookFileId: null,
+      registrationStartDate: null,
+      eventStartDate: null,
+      eventEndDate: null,
+      resultAnnouncementDate: null,
+      location: null,
+      locationCity: null,
+      prizes: [],
+    });
   });
 
   it("a cabang with one new key reads all ten", () => {
@@ -196,12 +207,11 @@ describe("repost cabang fields", () => {
       locationCity: "Bandung",
       description: "Deskripsi umum lomba",
     });
-    const described = cabangOf({
-      title: "Fisika",
-      description: "Deskripsi Fisika",
+    const described = {
+      ...cabangOf({ title: "Fisika", description: "Deskripsi Fisika" }),
       prizeFirstAmount: 1_000_000,
       prizeTotalAmount: 3_000_000,
-    });
+    };
     const undescribed = cabangOf({ title: "Kimia" });
 
     const viewed = viewRepostCabang(repost, [described, undescribed]);

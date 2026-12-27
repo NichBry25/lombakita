@@ -11,7 +11,7 @@ import {
   withoutLinksAndPhoneNumbers,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { isBody } from "@/server/reposts/repost-body-readers";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
   type RepostCabangInput,
@@ -27,6 +27,10 @@ import { isCalendarDate } from "@/server/reposts/repost-wib";
 export type JsonObject = Record<string, unknown>;
 
 export type CalendarMonth = { year: number; month: number };
+
+// A cabang holds no awards date. The reading keeps the one it read only until it has been compared
+// with the other dates.
+export type RepostProposal = RepostInput & { awardingDate?: string };
 
 export const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -169,7 +173,6 @@ const prizeRowsOf = (cabang: JsonObject): RepostPrizeRow[] =>
     .filter(isUsablePrizeRow)
     .slice(0, MAX_REPOST_PRIZE_ROWS);
 
-// The two keys that are always set make the parse read all the own values of the cabang.
 const repostCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
   const body = cabangBody(cabang, today);
   const registrationStartDate = completeDate(cabang.registration_open, today);
@@ -293,13 +296,12 @@ export const datesOf = (cabangs: JsonObject[], key: string, today: CalendarMonth
     .filter((date) => date !== null)
     .sort();
 
-const lombaBody = (lomba: JsonObject, today: CalendarMonth): JsonObject => {
+const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
   putIfPresent(body, "organizerWebsiteUrl", textOf(lomba.organizer_website));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
-  putIfPresent(body, "awardingDate", completeDate(lomba.awarding_date, today));
   return body;
 };
 
@@ -366,16 +368,6 @@ const isBareSiteAddress = (address: string): boolean => {
   }
 };
 
-const isAcceptedRegistrationUrl = (address: string): boolean => {
-  try {
-    parseRepostInput({ registrationUrl: address });
-    return true;
-  } catch (error) {
-    if (!(error instanceof RepostError)) throw error;
-    return false;
-  }
-};
-
 const withGivenSiteAsCabangLink = (
   cabang: RepostCabangInput,
   websiteUrl: string,
@@ -393,55 +385,15 @@ const withGivenSiteAsCabangLink = (
  * and never changes the one it is given.
  */
 export const withGivenSiteAsRegistrationLink = (
-  proposal: RepostInput,
+  proposal: RepostProposal,
   websiteUrl: string | null,
-): RepostInput => {
+): RepostProposal => {
   if (websiteUrl === null || proposal.categories === undefined) return proposal;
-  if (!isAcceptedRegistrationUrl(websiteUrl)) return proposal;
+  if (acceptedLinkOf(websiteUrl) === null) return proposal;
   const categories = proposal.categories.map((cabang) =>
     withGivenSiteAsCabangLink(cabang, websiteUrl),
   );
   return { ...proposal, categories };
-};
-
-type CabangDateKey =
-  | "registrationStartDate"
-  | "eventStartDate"
-  | "eventEndDate"
-  | "resultAnnouncementDate";
-
-const sortedDatesOf = (cabangs: RepostCabangInput[], key: CabangDateKey): string[] =>
-  cabangs
-    .map((cabang) => cabang[key])
-    .filter((date): date is string => Boolean(date))
-    .sort();
-
-/**
- * A copy of the proposal with the link, place and date fields of the lomba taken from its cabang,
- * because the repost form reads these fields from the top of the proposal. A field no cabang gives
- * stays absent.
- */
-export const withLombaFieldsFromCabang = (proposal: RepostInput): RepostInput => {
-  const cabangs = proposal.categories ?? [];
-  const linked = cabangs.find((cabang) => cabang.registrationUrl);
-  const withGuidebook = cabangs.find((cabang) => cabang.guidebookUrl);
-  const placed = cabangs.find((cabang) => cabang.location);
-  const registrationStartDate = sortedDatesOf(cabangs, "registrationStartDate").at(0);
-  const eventStartDate = sortedDatesOf(cabangs, "eventStartDate").at(0);
-  const eventEndDate = sortedDatesOf(cabangs, "eventEndDate").at(-1);
-  const resultDate = sortedDatesOf(cabangs, "resultAnnouncementDate").at(-1);
-
-  const copy: RepostInput = { ...proposal };
-  putIfPresent(copy, "registrationUrl", linked?.registrationUrl);
-  putIfPresent(copy, "guidebookUrl", withGuidebook?.guidebookUrl);
-  putIfPresent(copy, "location", placed?.location);
-  putIfPresent(copy, "locationCity", placed?.locationCity);
-  putIfPresent(copy, "registrationStartDate", registrationStartDate);
-  if (eventStartDate !== registrationStartDate)
-    putIfPresent(copy, "eventStartDate", eventStartDate);
-  putIfPresent(copy, "eventEndDate", eventEndDate);
-  putIfPresent(copy, "resultAnnouncementDate", resultDate);
-  return copy;
 };
 
 // The parse leaves out a result date before the event end, also one before the cabang's own close,
@@ -463,16 +415,18 @@ const keptRepostCabang = (cabang: JsonObject, today: CalendarMonth): RepostCaban
 };
 
 /**
- * The proposal for the form from the model's answer. Every value passes the same parse the save of
- * the form uses, one field at a time, and a value that parse refuses is left out. A date without a
- * year is completed against `today`, and a phone number becomes the digits the contacts store.
- * Nothing is written.
+ * The proposal for the form from the model's answer. Every value the form saves passes the same
+ * parse as that save, one field at a time, and a value that parse refuses is left out. A date
+ * without a year is completed against `today`, and a phone number becomes the digits the contacts
+ * store. Nothing is written.
  */
-export const buildProposal = (answer: unknown, today: CalendarMonth): RepostInput => {
+export const buildProposal = (answer: unknown, today: CalendarMonth): RepostProposal => {
   if (!isBody(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
   const cabangs = objectsOf(answer.cabang);
 
-  const proposal = keepAcceptedLombaFields(lombaBody(answer, today));
+  const proposal: RepostProposal = keepAcceptedLombaFields(lombaBody(answer));
+  const awardingDate = completeDate(answer.awarding_date, today);
+  if (awardingDate !== null && isCalendarDate(awardingDate)) proposal.awardingDate = awardingDate;
   const contacts = keepAcceptedContacts(collectContacts(cabangs));
   if (contacts.length > 0) proposal.contacts = contacts;
 

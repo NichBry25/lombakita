@@ -138,6 +138,7 @@ import {
 } from "@/server/competitions/competition-public-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
+import { OUTDATED_PAGE_MESSAGE } from "@/server/reposts/repost-error";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { getPublicRepostDetail } from "@/server/reposts/repost-public-read";
 import {
@@ -1211,6 +1212,40 @@ describeDb("what the poster may change (real database)", () => {
 
       expect(changed.status).toBe(200);
       expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@akunbaru");
+    });
+  });
+
+  it("a poster's old page is refused, on a new repost and on a save", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const oldPageBody = (): Body => ({
+        ...lombaFields(),
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      });
+      const refusal = {
+        status: 400,
+        body: {
+          error: {
+            code: "repost_page_outdated",
+            message: OUTDATED_PAGE_MESSAGE,
+            details: { fields: ["body"] },
+          },
+        },
+      };
+
+      const refusedNew = await postDraft(oldPageBody());
+      const created = await competitionsOf(tx, poster.id);
+      expect({ refusedNew, created }).toEqual({ refusedNew: refusal, created: [] });
+
+      const competitionId = await createBaseDraft();
+      const rowBefore = await rowOf(tx, competitionId);
+      const cabangBefore = await categoryRowsOf(tx, competitionId);
+
+      const refusedSave = await patchRepost(competitionId, oldPageBody());
+
+      expect(refusedSave).toEqual(refusal);
+      expect(await rowOf(tx, competitionId)).toEqual(rowBefore);
+      expect(await categoryRowsOf(tx, competitionId)).toEqual(cabangBefore);
     });
   });
 

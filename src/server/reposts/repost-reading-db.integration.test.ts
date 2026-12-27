@@ -1548,7 +1548,7 @@ describeDb("the checks of a reading (real database)", () => {
 
       expect(answer.status).toBe(200);
       expect(answer.body.checks).toEqual([]);
-      expect(answer.body.proposal.locationCity).toBe("Bandung");
+      expect(answer.body.proposal.categories[0].locationCity).toBe("Bandung");
       expect(answer.body.proposal.categories[0].feeWaves).toEqual([
         { amount: 75000, endsOn: null },
       ]);
@@ -1565,7 +1565,7 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("registrationStartDate");
+      expect(answer.body.proposal.categories[0].registrationStartDate).toBeNull();
       expect(answer.body.checks).toEqual([
         {
           field: "registration_open",
@@ -1668,7 +1668,7 @@ describeDb("the checks of a reading (real database)", () => {
       const second = await readManual(competitionId, body);
 
       expect(first.status).toBe(200);
-      expect(first.body.proposal).not.toHaveProperty("registrationUrl");
+      expect(first.body.proposal.categories[0].registrationUrl).toBeNull();
       expect(first.body.checks).toEqual([
         {
           field: "registration_link",
@@ -1681,7 +1681,9 @@ describeDb("the checks of a reading (real database)", () => {
       ]);
       expect(second.status).toBe(200);
       expect(second.body.checks).toEqual([]);
-      expect(second.body.proposal.registrationUrl).toBe("https://lomba.example/daftar");
+      expect(second.body.proposal.categories[0].registrationUrl).toBe(
+        "https://lomba.example/daftar",
+      );
     });
   });
 
@@ -1723,7 +1725,7 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("resultAnnouncementDate");
+      expect(answer.body.proposal.categories[0].resultAnnouncementDate).toBeNull();
       expect(answer.body.checks).toEqual([resultBeforeCloseCheckOf("Cabang Olimpiade")]);
     });
   });
@@ -1739,7 +1741,7 @@ describeDb("the checks of a reading (real database)", () => {
 
       expect(answer.status).toBe(200);
       expect(answer.body.proposal).not.toHaveProperty("awardingDate");
-      expect(answer.body.proposal.resultAnnouncementDate).toBe("2027-02-06");
+      expect(answer.body.proposal.categories[0].resultAnnouncementDate).toBe("2027-02-06");
       expect(answer.body.checks).toEqual([
         {
           field: "awarding_date",
@@ -1752,11 +1754,15 @@ describeDb("the checks of a reading (real database)", () => {
       ]);
 
       const onResultDay = { awarding_date: { day: 6, month: 2, year: 2027 } };
-      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, lomba: onResultDay })));
+      const noResultDay = { day: 0, month: 0, year: 0 };
+      const withUndated = [...cabang, { competition_title: "Debat", result_date: noResultDay }];
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerWith({ cabang: withUndated, lomba: onResultDay })),
+      );
 
       const sameDay = await readManual(competitionId, body);
 
-      expect(sameDay.body.proposal.awardingDate).toBe("2027-02-06");
+      expect(sameDay.body.proposal.categories[1].resultAnnouncementDate).toBe("2027-02-06");
       expect(sameDay.body.checks).toEqual([]);
     });
   });
@@ -1812,9 +1818,10 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("eventStartDate");
-      expect(answer.body.proposal.registrationStartDate).toBe("2026-12-01");
-      expect(answer.body.proposal.eventEndDate).toBe("2027-01-10");
+      const [category] = answer.body.proposal.categories;
+      expect(category.eventStartDate).toBeNull();
+      expect(category.registrationStartDate).toBe("2026-12-01");
+      expect(category.eventEndDate).toBe("2027-01-10");
     });
   });
 
@@ -1834,8 +1841,9 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("eventStartDate");
-      expect(answer.body.proposal).not.toHaveProperty("registrationStartDate");
+      const [category] = answer.body.proposal.categories;
+      expect(category.eventStartDate).toBeNull();
+      expect(category.registrationStartDate).toBeNull();
     });
   });
 
@@ -1854,7 +1862,7 @@ describeDb("the checks of a reading (real database)", () => {
     });
   });
 
-  it("proposes each cabang's submission deadline and the latest result date", async () => {
+  it("proposes each cabang's submission deadline and result date", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx);
       const close = { day: 20, month: 12, year: 2026 };
@@ -1880,7 +1888,8 @@ describeDb("the checks of a reading (real database)", () => {
       const categories = answer.body.proposal.categories;
       expect(categories[0].submissionDeadline).toEqual({ date: "2027-01-10", time: null });
       expect(categories[1].submissionDeadline).toEqual({ date: "2027-01-12", time: null });
-      expect(answer.body.proposal.resultAnnouncementDate).toBe("2027-01-25");
+      expect(categories[0].resultAnnouncementDate).toBe("2027-01-20");
+      expect(categories[1].resultAnnouncementDate).toBe("2027-01-25");
     });
   });
 
@@ -1895,8 +1904,9 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal.registrationUrl).toBe("https://bit.ly/daftar-contoh");
-      expect(answer.body.proposal.guidebookUrl).toBe("https://www.lomba.example/panduan");
+      const [category] = answer.body.proposal.categories;
+      expect(category.registrationUrl).toBe("https://bit.ly/daftar-contoh");
+      expect(category.guidebookUrl).toBe("https://www.lomba.example/panduan");
     });
   });
 
@@ -1916,9 +1926,11 @@ describeDb("the checks of a reading (real database)", () => {
       const second = await readManual(competitionId, body);
 
       expect(first.status).toBe(200);
-      expect(first.body.proposal.registrationUrl).toBe(WEBSITE_ADDRESS);
+      expect(first.body.proposal.categories[0].registrationUrl).toBe(WEBSITE_ADDRESS);
       expect(second.status).toBe(200);
-      expect(second.body.proposal.registrationUrl).toBe("https://lomba-uji.example.org/daftar");
+      expect(second.body.proposal.categories[0].registrationUrl).toBe(
+        "https://lomba-uji.example.org/daftar",
+      );
     });
   });
 
@@ -1945,11 +1957,10 @@ describeDb("the checks of a reading (real database)", () => {
         "https://lomba-uji.example.org/daftar",
         "https://lain.example.org",
       ]);
-      expect(answer.body.proposal.registrationUrl).toBe(WEBSITE_ADDRESS);
     });
   });
 
-  it("answers each cabang with its own values and the old fields beside them", async () => {
+  it("answers each cabang with its own values and none beside them", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx);
       const cabang = [
@@ -2002,14 +2013,19 @@ describeDb("the checks of a reading (real database)", () => {
         locationCity: "Bandung",
         prizes: [{ title: "Juara 1", description: "Medali" }],
       });
-      expect(proposal.registrationUrl).toBe("https://lomba.example/daftar");
-      expect(proposal.guidebookUrl).toBe("https://lomba.example/panduan");
-      expect(proposal.location).toBe("online");
-      expect(proposal).not.toHaveProperty("locationCity");
-      expect(proposal.registrationStartDate).toBe("2026-12-01");
-      expect(proposal.eventStartDate).toBe("2027-01-08");
-      expect(proposal.eventEndDate).toBe("2027-01-12");
-      expect(proposal).not.toHaveProperty("resultAnnouncementDate");
+      const oldTopKeys = [
+        "registrationUrl",
+        "guidebookUrl",
+        "registrationStartDate",
+        "eventStartDate",
+        "eventEndDate",
+        "resultAnnouncementDate",
+        "awardingDate",
+        "location",
+        "locationCity",
+        "description",
+      ];
+      expect(oldTopKeys.filter((key) => key in proposal)).toEqual([]);
     });
   });
 

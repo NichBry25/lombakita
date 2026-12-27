@@ -20,7 +20,6 @@ import {
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
-import { carriesOwnValues } from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { RepostError, invalidRepostValue } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
@@ -245,28 +244,21 @@ const CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL = [
   { value: "guidebookFileId", lockedName: "categoryGuidebookFiles" },
 ] as const;
 
-// The row the save would leave, as far as the values of the cabang are read from it.
-const rowLeftBySave = (repost: RepostRow, input: RepostInput): RepostRow => {
-  const sendsValuesOnCabang = input.categories?.some(carriesOwnValues) ?? false;
-  if (sendsValuesOnCabang) return { ...repost, cabangFieldsMovedAt: new Date() };
-  return { ...repost, ...buildRepostPatch(repost, input) } as RepostRow;
-};
-
 const findCabangValuesChangedBySave = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-  changedFields: readonly string[],
 ): Promise<string[]> => {
+  if (input.categories === undefined) return [];
   const stored = await loadRepostCategories(tx, repost.id);
   const before = viewRepostCabang(repost, stored);
-  const after = viewRepostCabang(rowLeftBySave(repost, input), input.categories ?? stored);
+  // The save leaves the values on the cabang it sends, so those are read as sent.
+  const rowLeftBySave = { ...repost, cabangFieldsMovedAt: new Date() };
+  const after = viewRepostCabang(rowLeftBySave, input.categories);
   const changed = CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL.filter(({ value }) => {
     const valuesBefore = before.map((cabang) => cabang[value] ?? null);
     const valuesAfter = after.map((cabang) => cabang[value] ?? null);
-    // The row's own guidebook link shows again when an old version of the site saves the repost.
-    const writesRowLink = value === "guidebookUrl" && changedFields.includes("guidebookUrl");
-    return !sameJson(valuesBefore, valuesAfter) || writesRowLink;
+    return !sameJson(valuesBefore, valuesAfter);
   });
   return changed.map(({ lockedName }) => lockedName);
 };
@@ -277,15 +269,13 @@ const findFieldsChangedAgainstContactRemoval = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-  changedFields: readonly string[],
 ): Promise<string[]> => {
   const changed: string[] = [];
-  if (changedFields.includes("description")) changed.push("description");
   if (input.contacts !== undefined) {
     const storedContacts = await loadRepostContacts(tx, repost.id);
     if (!sameJson(storedContacts, input.contacts)) changed.push("contacts");
   }
-  const changedCabangValues = await findCabangValuesChangedBySave(tx, repost, input, changedFields);
+  const changedCabangValues = await findCabangValuesChangedBySave(tx, repost, input);
   return [...changed, ...changedCabangValues];
 };
 
@@ -293,10 +283,9 @@ const assertSaveKeepsWhatStaffRemoved = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-  changedFields: readonly string[],
 ): Promise<void> => {
   if (!(await isLockedByContactRemoval(tx, repost.id))) return;
-  const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input, changedFields);
+  const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input);
   if (locked.length > 0) throw fieldLockedError(locked);
 };
 
@@ -384,7 +373,7 @@ export const updateManualRepost = async (
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
     assertOrganizerNameNotChangedInWorkspace(changedFields, isHouseWorkspace);
     await assertSourceFieldsNotChangedUnderClaim(tx, repost, changedFields);
-    await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
+    await assertSaveKeepsWhatStaffRemoved(tx, repost, input);
 
     const { saved, auditMetadata, removedGuidebookFiles } = await writeRepostInput(
       tx,

@@ -102,8 +102,8 @@ const namesOnlyClosedCabang = (positions: number[], states: CabangState[]): bool
 /**
  * The answer and checked reading of the post as if it had printed its open cabang only, or the given
  * answer with read.reading itself when no cabang has closed or none is open. The reading is built
- * again from the answer because the contacts, the organiser and the old top-level fields are still
- * gathered from every cabang of the answer. The given answer is never changed.
+ * again from the answer because the contacts and the organiser are still gathered from every cabang
+ * of the answer. The given answer is never changed.
  */
 export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabangReading => {
   const { answer } = read;

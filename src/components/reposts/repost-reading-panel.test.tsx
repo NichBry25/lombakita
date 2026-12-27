@@ -392,7 +392,9 @@ describe("the reading panel", () => {
   });
 
   it("gives a row with neither a link nor a contact no Perlu dicek mark", () => {
-    renderPanel({ proposal: { title: "Lomba Esai Nasional", locationCity: "Bandung" } });
+    renderPanel({
+      proposal: { title: "Lomba Esai Nasional", organizerDisplayName: "Himpunan Mahasiswa" },
+    });
 
     expect(screen.queryByText("Perlu dicek")).toBeNull();
   });

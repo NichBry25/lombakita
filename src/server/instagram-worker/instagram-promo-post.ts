@@ -261,8 +261,6 @@ const keysOf = (proposal: RepostInput): PostKeys => ({
   latestCloseAt: latestCloseOf(proposal),
 });
 
-const PROMO_LINK_FIELDS = ["registrationUrl", "guidebookUrl", "organizerWebsiteUrl"] as const;
-
 const CABANG_LINK_FIELDS = ["registrationUrl", "guidebookUrl"] as const;
 
 const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput => {
@@ -277,10 +275,8 @@ const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput
 // A promo account or a promo link in these fields would show the promo account as the listing's own.
 const withoutPromoDetails = (base: RepostInput): RepostInput => {
   const input: RepostInput = { ...base };
-  for (const field of PROMO_LINK_FIELDS) {
-    const link = input[field];
-    if (typeof link === "string" && isPromoLink(link)) delete input[field];
-  }
+  const website = input.organizerWebsiteUrl;
+  if (typeof website === "string" && isPromoLink(website)) delete input.organizerWebsiteUrl;
   if (input.categories !== undefined) {
     input.categories = input.categories.map(withoutCabangPromoLinks);
   }
@@ -304,30 +300,8 @@ const withInstagramSource = (base: RepostInput, organiserHandle: string | null):
   return input;
 };
 
-const FIELDS_REPEATED_FROM_CABANG = [
-  "registrationUrl",
-  "guidebookUrl",
-  "registrationStartDate",
-  "eventStartDate",
-  "eventEndDate",
-  "resultAnnouncementDate",
-  "awardingDate",
-  "location",
-  "locationCity",
-] as const;
-
-const withoutRepeatedCabangValues = (base: RepostInput): RepostInput => {
-  if (!base.categories?.length) return base;
-  const input: RepostInput = { ...base };
-  // The reading repeats the values of the cabang at the top of the proposal for the repost form.
-  for (const field of FIELDS_REPEATED_FROM_CABANG) delete input[field];
-  return input;
-};
-
-const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput => {
-  const sourced = withInstagramSource(withoutPromoDetails(base), organiserHandle);
-  return withoutRepeatedCabangValues(sourced);
-};
+const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput =>
+  withInstagramSource(withoutPromoDetails(base), organiserHandle);
 
 type DraftPlan = {
   reading: CheckedRepostReading;
@@ -466,11 +440,7 @@ const finishAsLinkDuplicate = async (
   input: RepostInput,
 ): Promise<PromoPostResult> => {
   const cabangKeys = (input.categories ?? []).map((cabang) => linkKeyOf(cabang.registrationUrl));
-  const linkKeys = [
-    ...cabangKeys,
-    linkKeyOf(input.registrationUrl),
-    linkKeyOf(input.originalPostUrl),
-  ];
+  const linkKeys = [...cabangKeys, linkKeyOf(input.originalPostUrl)];
   const holderId = await findRepostLinkHolderId(run.context.db, linkKeys);
   return finishAsDuplicate(run, keys, holderId);
 };

@@ -2,7 +2,8 @@
 
 // The values each cabang of a repost holds for itself, through the real route handlers, against real
 // rows. Every test runs in a transaction that is rolled back. A row is planted directly where no
-// route of this file writes it: an account, a guidebook file and the state of another repost.
+// route of this file writes it: an account, a guidebook file, the state of another repost and the
+// stored shape of an unmoved repost.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
@@ -79,7 +80,9 @@ import { POST as moderationTakedownRoute } from "@/app/api/platform-ops/reposts/
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { OUTDATED_PAGE_MESSAGE } from "@/server/reposts/repost-error";
 import { REPOST_AUDIT_EVENTS, getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -300,6 +303,12 @@ const updateAuditRowsOf = (tx: Database, competitionId: string) =>
       ),
     );
 
+const storedRepostOf = async (tx: Database, competitionId: string) => ({
+  row: await rowOf(tx, competitionId),
+  cabang: await cabangRowsOf(tx, competitionId),
+  prizes: await prizeRowsOf(tx, competitionId),
+});
+
 const claimStatusOf = async (tx: Database, claimId: string): Promise<string> => {
   const [row] = await tx
     .select({ status: schema.repostClaims.status })
@@ -378,18 +387,42 @@ const futureDate = (days: number): string =>
 
 const freshSignUpUrl = (): string => `https://lomba.example/daftar/${freshPart()}`;
 
-const oldShapeCabang = (overrides: Body = {}): Body => ({
+const newShapeCabang = (overrides: Body = {}): Body => ({
   title: "Cabang Poster",
   registrationEnd: { date: futureDate(20), time: null },
   audience: ["umum"],
   mode: "individual",
   feeState: "free",
   topics: ["design"],
+  registrationUrl: freshSignUpUrl(),
   ...overrides,
 });
 
-const newShapeCabang = (overrides: Body = {}): Body =>
-  oldShapeCabang({ registrationUrl: freshSignUpUrl(), ...overrides });
+const OUTDATED_PAGE_REPLY = {
+  status: 400,
+  body: {
+    error: {
+      code: "repost_page_outdated",
+      message: OUTDATED_PAGE_MESSAGE,
+      details: { fields: ["body"] },
+    },
+  },
+};
+
+const OWN_KEYS = [
+  "registrationUrl",
+  "guidebookUrl",
+  "guidebookFileId",
+  "registrationStartDate",
+  "eventStartDate",
+  "eventEndDate",
+  "resultAnnouncementDate",
+  "location",
+  "locationCity",
+  "prizes",
+] as const;
+
+const ownValuesOf = (cabang: RepostCabangInput) => OWN_KEYS.map((key) => cabang[key]);
 
 const lombaFields = (categories: Body[], overrides: Body = {}): Body => ({
   title: `Lomba Desain Poster ${freshPart()}`,
@@ -500,54 +533,124 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     });
   });
 
-  it("an old shape save leaves the marker null and the row as before", async () => {
+  const publishedWithOnePrize = (): Promise<string> =>
+    createPublished(
+      lombaFields([newShapeCabang({ prizes: [{ title: "Juara 1", description: "Piala" }] })]),
+    );
+
+  const expectRefusedSaveChangesNothing = async (tx: Database, oldPageBody: Body) => {
+    const competitionId = await publishedWithOnePrize();
+    const before = await storedRepostOf(tx, competitionId);
+
+    const refused = await patchRepost(competitionId, {
+      title: "Judul Dari Halaman Lama",
+      ...oldPageBody,
+    });
+
+    const after = await storedRepostOf(tx, competitionId);
+    expect({ refused, after }).toEqual({ refused: OUTDATED_PAGE_REPLY, after: before });
+  };
+
+  it.each([
+    ["registrationUrl", null],
+    ["guidebookUrl", null],
+    ["registrationStartDate", futureDate(1)],
+    ["eventStartDate", futureDate(30)],
+    ["eventEndDate", futureDate(31)],
+    ["resultAnnouncementDate", futureDate(40)],
+    ["awardingDate", null],
+    ["location", "online"],
+    ["locationCity", null],
+    ["description", ""],
+  ])("a save of an old page is refused and changes nothing: %s", async (key, value) => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const registrationUrl = freshSignUpUrl();
-      const body = lombaFields([oldShapeCabang()], { registrationUrl, location: "online" });
-
-      const competitionId = await createDraft(body);
-      expect((await patchRepost(competitionId, body)).status).toBe(200);
-
-      expect(await rowOf(tx, competitionId)).toMatchObject({
-        cabangFieldsMovedAt: null,
-        registrationUrl,
-        registrationUrlKey: keyOfUrl(registrationUrl),
-        location: "online",
-      });
-      const [cabang] = await cabangRowsOf(tx, competitionId);
-      expect(cabang).toMatchObject({
-        registrationUrl: null,
-        registrationUrlKey: null,
-        location: null,
-      });
-      expect(await prizeRowsOf(tx, competitionId)).toEqual([]);
+      await expectRefusedSaveChangesNothing(tx, { [key]: value });
     });
   });
 
-  it("an old shape save with a sign-up link brings a moved repost back", async () => {
+  it.each([
+    ["prizeTotalAmount", null],
+    ["prizeFirstAmount", 1_000_000],
+    ["topicsNotStated", false],
+  ])("a cabang of an old page is refused and changes nothing: %s", async (key, value) => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const registrationUrl = freshSignUpUrl();
-      const moved = () => lombaFields([newShapeCabang({ registrationUrl })]);
-      const back = () => lombaFields([oldShapeCabang()], { registrationUrl });
-      const draftId = await createDraft(moved());
-      expect((await rowOf(tx, draftId)).cabangFieldsMovedAt).not.toBeNull();
+      await expectRefusedSaveChangesNothing(tx, {
+        categories: [newShapeCabang({ [key]: value })],
+      });
+    });
+  });
 
-      expect((await patchRepost(draftId, back())).status).toBe(200);
-      expect((await rowOf(tx, draftId)).cabangFieldsMovedAt).toBeNull();
+  it("a new repost of an old page is refused", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await stageStaff(tx);
 
-      const publishedId = await createPublished(
-        lombaFields([newShapeCabang({ registrationUrl: freshSignUpUrl() })]),
+      const refused = await postDraft(
+        lombaFields([newShapeCabang()], { registrationUrl: freshSignUpUrl() }),
       );
-      const [cabang] = await cabangRowsOf(tx, publishedId);
-      const saved = await patchRepost(publishedId, {
-        ...back(),
-        registrationUrl: cabang?.registrationUrl,
+
+      const created = await tx
+        .select({ id: schema.competitions.id })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.createdByUserId, staffId));
+      expect({ refused, created }).toEqual({ refused: OUTDATED_PAGE_REPLY, created: [] });
+    });
+  });
+
+  it("an unmoved repost keeps its place through a save of the title and moves with its first save of cabang", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createPublished(
+        lombaFields([newShapeCabang(), newShapeCabang({ title: "Cabang Debat" })]),
+      );
+      await plantUnmovedRepost(
+        tx,
+        competitionId,
+        {
+          registrationUrl: freshSignUpUrl(),
+          guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
+          registrationStartDate: futureDate(1),
+          eventStartDate: futureDate(30),
+          eventEndDate: futureDate(31),
+          awardingDate: futureDate(40),
+          location: "offline",
+          locationCity: "Bandung",
+          description: "Keterangan umum lomba uji.",
+        },
+        [
+          { prizeFirstAmount: null, prizeTotalAmount: null },
+          { prizeFirstAmount: 1_000_000, prizeTotalAmount: 3_000_000 },
+        ],
+      );
+      await checkDeferredConstraints(tx);
+      // The save below replaces the cabang, so the checks wait for its end again.
+      await tx.execute(sql`set constraints all deferred`);
+      const viewedOf = async () =>
+        viewRepostCabang(
+          await rowOf(tx, competitionId),
+          await loadRepostCategories(tx, competitionId),
+        );
+      const viewedBefore = await viewedOf();
+
+      expect((await patchRepost(competitionId, { title: "Judul Yang Baru" })).status).toBe(200);
+      expect((await rowOf(tx, competitionId)).cabangFieldsMovedAt).toBeNull();
+      expect(await viewedOf()).toEqual(viewedBefore);
+
+      const moved = await patchRepost(competitionId, {
+        categories: viewedBefore.map(requestCabangOf),
       });
 
-      expect(saved.status).toBe(200);
-      expect((await rowOf(tx, publishedId)).cabangFieldsMovedAt).toBeNull();
+      expect(moved.status).toBe(200);
+      const row = await rowOf(tx, competitionId);
+      expect(row.cabangFieldsMovedAt).toBeInstanceOf(Date);
+      expect(row).toMatchObject({ registrationUrlKey: null, awardingAt: null });
+      const stored = await loadRepostCategories(tx, competitionId);
+      expect(stored.map(ownValuesOf)).toEqual(viewedBefore.map(ownValuesOf));
+      expect(stored.map((cabang) => [cabang.prizeTotalAmount, cabang.prizeFirstAmount])).toEqual([
+        [null, null],
+        [null, null],
+      ]);
     });
   });
 
@@ -799,14 +902,9 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       const changed = await patchRepost(competitionId, {
         categories: [newShapeCabang({ registrationUrl: heldUrl })],
       });
-      const oldShape = await patchRepost(competitionId, {
-        registrationUrl,
-        categories: [oldShapeCabang()],
-      });
 
       expect(again.status).toBe(200);
       expect(changed.body.error.code).toBe("repost_link_exists");
-      expect(oldShape.status).toBe(200);
     });
   });
 

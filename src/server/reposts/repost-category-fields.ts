@@ -91,28 +91,12 @@ export type RepostCabangOwnFields = {
 };
 
 // A repost cabang may say that its post states no audience or no topic. The hosted reader and
-// writer share RepostCategoryInput and never see these two flags, nor the cabang's own values. A
-// cabang of a request carries all of its own values or none of them.
+// writer share RepostCategoryInput and never see these two flags, nor the cabang's own values. The
+// own values are absent only on the stored cabang of an unmoved repost.
 export type RepostCabangInput = RepostCategoryInput & {
   audienceNotStated: boolean;
   topicsNotStated: boolean;
 } & Partial<RepostCabangOwnFields>;
-
-export const CABANG_OWN_KEYS: readonly (keyof RepostCabangOwnFields)[] = [
-  "registrationUrl",
-  "guidebookUrl",
-  "guidebookFileId",
-  "registrationStartDate",
-  "eventStartDate",
-  "eventEndDate",
-  "resultAnnouncementDate",
-  "location",
-  "locationCity",
-  "prizes",
-];
-
-export const carriesOwnValues = (cabang: RepostCabangInput): boolean =>
-  cabang.registrationUrl !== undefined;
 
 type CabangDates = Pick<
   RepostCabangOwnFields,
@@ -357,8 +341,8 @@ const CABANG_DATE_FIELDS: Partial<Record<CompetitionTimelineField, keyof CabangD
   resultAnnouncementAt: "resultAnnouncementDate",
 };
 
-// The cabang's close is left out of the order check, as the close of the repost row is. The result is
-// checked as the end of its day, so results may be announced on the day the event ends.
+// The cabang's close is left out of the order check. The result is checked as the end of its day,
+// so results may be announced on the day the event ends.
 export const assertCabangDatesInOrder = (dates: Partial<CabangDates>, position: number): void => {
   const [error] = validateCompetitionTimeline(
     {
@@ -445,43 +429,32 @@ const readCabangOwnValues = (source: Body, position: number): RepostCabangOwnFie
   };
 };
 
-type NotStatedKey = "audienceNotStated" | "topicsNotStated";
-
-// A request from a form that predates the flags carries no key, which reads as false.
-const readNotStated = (
-  source: Body,
-  key: NotStatedKey,
-  ref: FieldRef,
-  message: string,
-): boolean => {
-  const raw = source[key];
+// A cabang that carries no flag reads as false.
+const readAudienceNotStated = (source: Body, ref: FieldRef): boolean => {
+  const raw = source.audienceNotStated;
   if (raw === undefined) return false;
-  if (typeof raw !== "boolean") throw invalidRepostValue(ref.key, message);
+  if (typeof raw !== "boolean") throw invalidRepostValue(ref.key, "Audiens tidak valid.");
   return raw;
 };
 
-/** One repost cabang of a request: the shared fields, the two not-stated flags, then its own values. */
+/**
+ * One repost cabang of a request: the shared fields, the audience flag, then its own values. The
+ * topics flag reads as false, because the save sets it from the topics.
+ */
 export const readRepostCategory = (raw: unknown, position: number): RepostCabangInput => {
   const category = readCategory(raw, position, MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
   const source = raw as Body;
   const audienceRef = fieldRef(position, "audience");
-  const topicsRef = fieldRef(position, "topics");
-  const audienceNotStated = readNotStated(
-    source,
-    "audienceNotStated",
-    audienceRef,
-    "Audiens tidak valid.",
-  );
-  const topicsNotStated = readNotStated(source, "topicsNotStated", topicsRef, "Topik tidak valid.");
+  const audienceNotStated = readAudienceNotStated(source, audienceRef);
   if (audienceNotStated && category.audience.length > 0) {
     throw invalidRepostValue(audienceRef.key, "Pilih audiens atau Tidak disebut, bukan keduanya.");
   }
-  if (topicsNotStated && category.topics.length > 0) {
-    throw invalidRepostValue(topicsRef.key, "Pilih topik atau Tidak disebut, bukan keduanya.");
-  }
-  const cabang = { ...category, audienceNotStated, topicsNotStated };
-  if (!CABANG_OWN_KEYS.some((key) => key in source)) return cabang;
-  return { ...cabang, ...readCabangOwnValues(source, position) };
+  return {
+    ...category,
+    audienceNotStated,
+    topicsNotStated: false,
+    ...readCabangOwnValues(source, position),
+  };
 };
 
 /** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */

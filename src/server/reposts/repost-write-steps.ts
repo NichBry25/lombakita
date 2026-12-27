@@ -4,7 +4,6 @@ assertServerOnly("server/reposts/repost-write-steps");
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
-import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
@@ -25,10 +24,8 @@ import {
 } from "@/server/db/schema";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import {
-  carriesOwnValues,
   findMissingCategoryFields,
   latestCategoryClose,
-  wibStampOrNull,
   type RepostCabangInput,
   type RepostCategoryInput,
 } from "@/server/reposts/repost-category-fields";
@@ -43,10 +40,6 @@ import {
   type RepostGuidebookFileRow,
   type StoredGuidebookObject,
 } from "@/server/reposts/repost-guidebook-store";
-import {
-  awardingOrderBreakOf,
-  type AwardingOrderBreak,
-} from "@/server/reposts/repost-awarding-order";
 import {
   buildRepostPatch,
   findMissingLombaFields,
@@ -223,10 +216,7 @@ const assertWrittenLinksFree = async (
 ): Promise<void> => {
   const heldKeys = await loadHeldRegistrationKeys(tx, repost);
   const unlessHeld = (key: string | null): string | null => (heldKeys.has(key) ? null : key);
-  const writtenKeys = [
-    patch.originalPostUrlKey ?? null,
-    unlessHeld(patch.registrationUrlKey ?? null),
-  ];
+  const writtenKeys = [patch.originalPostUrlKey ?? null];
   const cabangLinks = cabangWithOwnValues.map(({ title, registrationUrl }) => {
     const linkKey = registrationUrl ? repostLinkKey(registrationUrl) : null;
     return { title, linkKey: unlessHeld(linkKey) };
@@ -383,7 +373,7 @@ const isSameValue = (before: unknown, after: unknown): boolean => {
 };
 
 // Columns the server sets for itself, which no one typed.
-const SERVER_SET_COLUMNS = new Set(["updatedAt", "cabangFieldsMovedAt"]);
+const SERVER_SET_COLUMNS = new Set(["updatedAt"]);
 
 export const changedLombaFields = (repost: RepostRow, patch: RepostPatch): string[] =>
   Object.entries(patch)
@@ -391,8 +381,8 @@ export const changedLombaFields = (repost: RepostRow, patch: RepostPatch): strin
     .filter(([field, value]) => !isSameValue(repost[field as keyof RepostRow], value))
     .map(([field]) => field);
 
-// A cabang with no topic is stored as one whose post states none. The request reader leaves the
-// flag as sent, because the reading proposal reads its cabang through the same reader.
+// A cabang with no topic is stored as one whose post states none. The request reader reads the flag
+// as false, because the reading proposal reads its cabang through the same reader.
 const withTopicsNotStatedFromTopics = (input: RepostInput): RepostInput => {
   if (input.categories === undefined) return input;
   const categories = input.categories.map((category) => ({
@@ -446,53 +436,19 @@ const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): v
   throw invalidRepostValue("title", "Judul wajib diisi.");
 };
 
-const AWARDING_ORDER_SENTENCES: Record<AwardingOrderBreak, string> = {
-  result: "Penganugerahan harus pada atau setelah pengumuman hasil.",
-  event_end: "Penganugerahan harus pada atau setelah acara selesai.",
-  event_start: "Penganugerahan harus pada atau setelah acara mulai.",
-  close: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-};
-
-/**
- * Refuses an awards date before the result announcement, the event end, the event start or the
- * lomba close.
- */
-const assertAwardingDateInOrder = (merged: RepostRow, lombaClose: Date | null): void => {
-  const awardingAt = merged.awardingAt;
-  if (awardingAt === null) return;
-  // Compared as WIB calendar dates: the awards date is stored at the start of its day and the event
-  // end at its last minute, so instants would refuse an awards date on the day the event ends.
-  const orderBreak = awardingOrderBreakOf(formatWibDateStamp(awardingAt), {
-    resultDate: wibStampOrNull(merged.resultAnnouncementAt),
-    eventEndDate: wibStampOrNull(merged.eventEndAt),
-    eventStartDate: wibStampOrNull(merged.eventStartAt),
-    latestCloseDate: wibStampOrNull(lombaClose),
-  });
-  if (orderBreak === null) return;
-  throw invalidRepostValue("awardingDate", AWARDING_ORDER_SENTENCES[orderBreak]);
-};
-
-// The close this save leaves behind: the latest cabang close of the list it sends, which
-// writeLombaCloseFrom writes, or the stored close when it sends no list.
-const lombaCloseAfterSave = (repost: RepostRow, input: RepostInput): Date | null => {
-  if (input.categories === undefined) return repost.registrationEndAt;
-  return latestCategoryClose(input.categories)?.at ?? null;
-};
-
 export const writeRepostInput = async (
   tx: TransactionClient,
   repost: RepostRow,
   requested: RepostInput,
 ): Promise<SaveResult> => {
   const input = withTopicsNotStatedFromTopics(requested);
-  const holdsValuesOnCabang = input.categories?.some(carriesOwnValues) ?? false;
-  const cabangWithOwnValues = holdsValuesOnCabang ? (input.categories ?? []) : [];
+  // Each cabang a save sends holds its own values.
+  const cabangWithOwnValues = input.categories ?? [];
+  const holdsValuesOnCabang = cabangWithOwnValues.length > 0;
   const requestedPatch = buildRepostPatch(repost, input);
   const patch = patchWithCabangMirror(requestedPatch, cabangWithOwnValues);
   assertNamedRepostKeepsItsName(repost, patch);
   assertPublishedRepostStaysComplete(repost, patch, input);
-  const lombaClose = lombaCloseAfterSave(repost, input);
-  assertAwardingDateInOrder({ ...repost, ...patch } as RepostRow, lombaClose);
   await assertGuidebookFilesBelongToRepost(tx, repost.id, cabangWithOwnValues);
   await assertWrittenLinksFree(tx, repost, patch, cabangWithOwnValues);
 

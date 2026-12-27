@@ -4,14 +4,13 @@ assertServerOnly("server/instagram-worker/instagram-post-checks");
 
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
-import { isBody } from "@/server/reposts/repost-body-readers";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   closeInstantOf,
   latestCategoryClose,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
-import { RepostError } from "@/server/reposts/repost-error";
-import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
+import type { RepostInput } from "@/server/reposts/repost-fields";
 import {
   cabangIndexOf,
   type CheckedRepostReading,
@@ -80,19 +79,6 @@ const POSTER_LINK_FIELDS = {
   guidebook_link: "guidebookUrl",
 } as const;
 
-type PosterLinkKey = (typeof POSTER_LINK_FIELDS)[keyof typeof POSTER_LINK_FIELDS];
-
-// A poster is a third party's print, so its link passes the check a link typed by staff passes.
-const checkedPosterLinkOf = (key: PosterLinkKey, value: string): string | null => {
-  try {
-    const parsed = parseRepostInput({ [key]: withWebScheme(value) });
-    return parsed[key] ?? null;
-  } catch (error) {
-    if (error instanceof RepostError) return null;
-    throw error;
-  }
-};
-
 const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostInput => {
   const value = posterValueOf(check);
   if (value === null) return proposal;
@@ -108,7 +94,8 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
   }
   if (check.field in POSTER_LINK_FIELDS) {
     const key = POSTER_LINK_FIELDS[check.field as keyof typeof POSTER_LINK_FIELDS];
-    const link = checkedPosterLinkOf(key, value);
+    // A poster is a third party's print, so its link passes the check a link typed by staff passes.
+    const link = acceptedLinkOf(withWebScheme(value));
     if (link === null) return proposal;
     return withCabangValues(proposal, check, { [key]: link });
   }

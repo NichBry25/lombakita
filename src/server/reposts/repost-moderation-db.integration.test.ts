@@ -1330,9 +1330,9 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const generalText = await save({ description: LOMBA_DESCRIPTION });
       const resent = await save({ contacts: storedContacts, categories: sentBack });
 
-      expect(generalText.status).toBe(409);
-      expect(generalText.body.error.code).toBe("repost_field_locked");
-      expect(generalText.body.error.details.fields).toContain("description");
+      expect(generalText.status).toBe(400);
+      expect(generalText.body.error.code).toBe("repost_page_outdated");
+      expect(generalText.body.error.details.fields).toEqual(["body"]);
       expect(addedContact.status).toBe(409);
       expect(addedContact.body.error.code).toBe("repost_field_locked");
       expect(addedContact.body.error.details.fields).toEqual(["contacts"]);

@@ -109,16 +109,18 @@ describe("readingOfOpenCabang", () => {
 
     const { proposal } = readingOfOpenCabang(read, NOW).reading;
 
-    expect(read.reading.proposal.registrationUrl).toBe("https://a.example/daftar");
-    expect(proposal.registrationUrl).toBe("https://b.example/daftar");
-    expect(proposal.guidebookUrl).toBe("https://b.example/panduan");
+    expect(read.reading.proposal.categories?.[0]?.registrationUrl).toBe("https://a.example/daftar");
     expect(proposal.contacts?.map((contact) => contact.name)).toEqual(["Panitia B"]);
-    expect(proposal.location).toBe("offline");
-    expect(proposal.locationCity).toBe("Surabaya");
-    expect(proposal.registrationStartDate).toBe("2026-11-02");
-    expect(proposal.eventStartDate).toBe("2027-01-15");
-    expect(proposal.eventEndDate).toBe("2027-01-16");
-    expect(proposal.resultAnnouncementDate).toBe("2027-01-25");
+    expect(proposal.categories?.[0]).toMatchObject({
+      registrationUrl: "https://b.example/daftar",
+      guidebookUrl: "https://b.example/panduan",
+      location: "offline",
+      locationCity: "Surabaya",
+      registrationStartDate: "2026-11-02",
+      eventStartDate: "2027-01-15",
+      eventEndDate: "2027-01-16",
+      resultAnnouncementDate: "2027-01-25",
+    });
     expect(titlesOf(proposal)).toEqual(["Cabang B"]);
   });
 

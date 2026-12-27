@@ -14,7 +14,6 @@ import {
 } from "@/server/db/schema";
 import {
   cabangDateColumns,
-  carriesOwnValues,
   closeInstantOf,
   wibStampOrNull,
   type RepostCabangInput,
@@ -168,9 +167,8 @@ export const toCategoryValues = (
   };
 };
 
-// A cabang with its own values holds its prizes as text rows, so it keeps no rupiah amount.
+// A written cabang holds its prizes as text rows, so it keeps no rupiah amount.
 const ownColumnsOf = (category: RepostCabangInput) => {
-  if (!carriesOwnValues(category)) return {};
   const registrationUrl = category.registrationUrl ?? null;
   return {
     registrationUrl,

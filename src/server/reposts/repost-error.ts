@@ -5,6 +5,7 @@ export type RepostErrorCode =
   | "forbidden"
   | "repost_claimed"
   | "repost_invalid_value"
+  | "repost_page_outdated"
   | "repost_publish_incomplete"
   | "repost_registration_closed"
   | "repost_link_exists"
@@ -86,3 +87,10 @@ export const toRepostErrorResponse = (error: RepostError): NextResponse =>
 
 export const invalidRepostValue = (field: string, message: string): RepostError =>
   new RepostError("repost_invalid_value", 400, message, { fields: [field] });
+
+export const OUTDATED_PAGE_MESSAGE =
+  "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.";
+
+/** The refusal of a request that only a page opened before a change of the request shape sends. */
+export const outdatedPageError = (): RepostError =>
+  new RepostError("repost_page_outdated", 400, OUTDATED_PAGE_MESSAGE, { fields: ["body"] });

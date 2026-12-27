@@ -5,6 +5,7 @@ import { COMPETITION_EDITOR_WORDS } from "./competition-editor-words";
 type RepostRefusalCode =
   | "forbidden"
   | "repost_not_found"
+  | "repost_page_outdated"
   | "repost_storage_unavailable"
   | "repost_already_taken_down"
   | "repost_email_not_confirmed"
@@ -46,6 +47,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     refusals: {
       forbidden: "Anda tidak punya akses untuk mengubah repost ini.",
       repost_not_found: "Repost tidak ditemukan.",
+      repost_page_outdated: "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
       repost_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       repost_already_taken_down: "Repost ini sudah diturunkan.",
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum melanjutkan.",
@@ -88,6 +90,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     refusals: {
       forbidden: "You do not have access to change this repost.",
       repost_not_found: "Repost not found.",
+      repost_page_outdated: "This page has changed. Reload the page, then try again.",
       repost_storage_unavailable: "File upload is not available right now. Try again later.",
       repost_already_taken_down: "This repost has already been taken down.",
       repost_email_not_confirmed: "Confirm your email first before you continue.",

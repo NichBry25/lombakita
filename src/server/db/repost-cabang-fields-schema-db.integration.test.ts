@@ -231,11 +231,11 @@ const completeFields = (suffix: string) => ({
   sourcePlatform: "instagram",
   sourceAccount: "@himpunancontoh",
   originalPostUrl: `https://instagram.com/p/${suffix}`,
-  registrationUrl: `https://lomba.example/daftar/${suffix}`,
-  location: "online",
   categories: [
     {
       title: "Cabang Poster",
+      registrationUrl: `https://lomba.example/daftar/${suffix}`,
+      location: "online",
       registrationEnd: { date: futureDate(20), time: null },
       audience: ["umum"],
       mode: "individual",
@@ -763,48 +763,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
     });
   });
 
-  it("a save of the live form on a moved repost puts its values back on the repost row", async () => {
-    await inRollback(async (tx) => {
-      const database = tx as unknown as Database;
-      const staffId = await seedStaff(tx);
-      const fields = completeFields(freshPart());
-      const titleOnly = parseRepostInput({ title: fields.title });
-      const completeInput = parseRepostInput(fields);
-      const link = uniqueLink();
-
-      const draft = await createStaffRepostDraft(staffId, titleOnly, database);
-      await updateRepost(staffId, draft.id, completeInput, database);
-      await publishStaffRepost(staffId, draft.id, database);
-
-      const [cabang] = await tx
-        .select()
-        .from(schema.competitionCategories)
-        .where(eq(schema.competitionCategories.competitionId, draft.id));
-      await updateRow(tx, "competition_categories", cabang!.id, {
-        registration_url: link.url,
-        registration_url_key: link.key,
-      });
-      await updateRow(tx, "competitions", draft.id, {
-        cabang_fields_moved_at: MARKED_AT,
-        registration_url_key: null,
-      });
-      await tx.execute(sql`set constraints all immediate`);
-      await tx.execute(sql`set constraints all deferred`);
-
-      const moved = await readRepost(tx, draft.id);
-      expect(moved.cabang_fields_moved_at).not.toBeNull();
-      expect(moved.registration_url_key).toBeNull();
-
-      await updateRepost(staffId, draft.id, completeInput, database);
-      await tx.execute(sql`set constraints all immediate`);
-
-      const stored = await readRepost(tx, draft.id);
-      expect(stored.cabang_fields_moved_at).toBeNull();
-      expect(stored.registration_url).toBe(fields.registrationUrl);
-      expect(stored.registration_url_key).not.toBeNull();
-    });
-  });
-
   it("a seen post holds the not_lomba outcome and a permalink", async () => {
     await inRollback(async (tx) => {
       const seenPost = (extra: Row = {}): Row => ({
@@ -896,12 +854,10 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
     await inRollback(async (tx) => {
       const database = tx as unknown as Database;
       const staffId = await seedStaff(tx);
-      const { registrationUrl, location, categories, ...fields } = completeFields(freshPart());
+      const fields = completeFields(freshPart());
+      const { registrationUrl } = fields.categories[0]!;
       const titleOnly = parseRepostInput({ title: fields.title });
-      const completeInput = parseRepostInput({
-        ...fields,
-        categories: categories.map((cabang) => ({ ...cabang, registrationUrl, location })),
-      });
+      const completeInput = parseRepostInput(fields);
       const newTitle = parseRepostInput({ title: "Judul Baru" });
 
       const draft = await createStaffRepostDraft(staffId, titleOnly, database);
