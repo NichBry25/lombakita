@@ -316,9 +316,10 @@ export default function PrivacyPage() {
             Jika kami menghapus akun Anda, nama, email, profil, dan semua berkas Anda dihapus, dan
             akun tidak dapat digunakan untuk masuk lagi. Catatan yang juga menyangkut orang lain
             tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil
-            lomba, keanggotaan tim, karya yang diunggah anggota tim lain, laporan yang Anda kirim,
-            dan catatan audit keamanan. Catatan keuangan, termasuk bukti transfer, tetap disimpan
-            apa adanya sebagai catatan pembayaran.
+            lomba, keanggotaan tim, karya yang diunggah anggota tim lain, info lomba yang Anda
+            bagikan beserta poster dan buku panduannya, laporan yang Anda kirim, dan catatan audit
+            keamanan. Catatan keuangan, termasuk bukti transfer, tetap disimpan apa adanya sebagai
+            catatan pembayaran.
           </p>
           <p>
             Jika Anda pemilik terakhir sebuah institusi yang masih memiliki anggota lain,

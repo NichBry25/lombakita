@@ -93,6 +93,10 @@ const refusalResponse = (error: Record<string, unknown>, headers: Record<string,
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+const actionBar = () => within(document.querySelector<HTMLElement>(".form-action-bar")!);
+
+const pressInBar = (name: string) => fireEvent.click(actionBar().getByRole("button", { name }));
+
 const dialog = () => within(screen.getByRole("alertdialog"));
 
 const pressInDialog = (name: string) => fireEvent.click(dialog().getByRole("button", { name }));
@@ -128,7 +132,7 @@ describe("each state of the repost form in English", () => {
     renderForm({ status: "draft", heading: "", values: {} });
 
     expect(screen.getByRole("heading", { level: 1, name: "Untitled repost" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete draft" })).toBeTruthy();
+    expect(actionBar().getByRole("button", { name: "Delete draft" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
   });
@@ -395,7 +399,7 @@ describe("taking down and deleting in English", () => {
     fetchMock.mockResolvedValue(jsonResponse(200, {}));
     renderForm({ status: "draft" });
 
-    press("Delete draft");
+    pressInBar("Delete draft");
 
     expect(dialog().getByText("Delete this draft?")).toBeTruthy();
     expect(
@@ -415,7 +419,7 @@ describe("taking down and deleting in English", () => {
 
   const openDelete = () => {
     renderForm({ status: "draft" });
-    press("Delete draft");
+    pressInBar("Delete draft");
     pressInDialog("Delete draft");
   };
 
