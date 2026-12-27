@@ -215,18 +215,30 @@ describe("the guidebook file of a cabang", () => {
     expect(await savedIds()).toEqual(["file-1"]);
   });
 
-  it("refuses a file of another type or size before any request", () => {
-    answerByUrl({ [`${REPOST_PATH}/guidebook-upload-url`]: () => new Promise<Response>(() => {}) });
-    renderForm();
+  const WRONG_TYPE = "Dokumen harus berupa PDF atau DOCX.";
 
-    chooseFile(fileOfSize("foto.png", "image/png", 10));
-    expect(screen.getByRole("alert").textContent).toBe("Dokumen harus berupa PDF atau DOCX.");
-    chooseFile(fileOfSize("catatan.txt", "", 10));
-    expect(screen.getByRole("alert").textContent).toBe("Dokumen harus berupa PDF atau DOCX.");
-    chooseFile(fileOfSize("panduan.pdf", PDF_TYPE, MAX_BYTES + 1));
-    expect(screen.getByRole("alert").textContent).toBe("Ukuran dokumen melebihi 10 MB.");
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["foto.png", "image/png", 10, WRONG_TYPE],
+    ["catatan.txt", "", 10, WRONG_TYPE],
+    ["panduan.pdf", PDF_TYPE, MAX_BYTES + 1, "Ukuran dokumen melebihi 10 MB."],
+  ])(
+    "refuses a file of another type or size before any request: %s",
+    async (fileName, type, sizeBytes, sentence) => {
+      // Every call is answered, so an upload that does start runs to its end.
+      stubStorageUploads((upload) => upload.answer(200));
+      answerByUrl(uploadAnswers(REPOST_PATH));
+      renderForm();
+
+      chooseFile(fileOfSize(fileName, type, sizeBytes));
+      await waitFor(() => expect(uploadButton().getAttribute("aria-busy")).toBeNull());
+
+      const shown = screen.queryByRole("alert")?.textContent;
+      expect({ requests: fetchMock.mock.calls.length, shown }).toEqual({
+        requests: 0,
+        shown: sentence,
+      });
+    },
+  );
 
   it.each([
     ["a PDF of exactly 10 MB", "panduan.pdf", PDF_TYPE, MAX_BYTES],
@@ -348,8 +360,8 @@ describe("the guidebook file of a cabang", () => {
     expect(error.textContent).toBe(failure.sentence);
     expect(uploadButton().getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
     expect(screen.queryByRole("progressbar")).toBeNull();
-    expect(fileRows()[0]!.textContent).toContain("lama.pdf");
     expect(await savedIds()).toEqual(["file-old"]);
+    expect(fileRows()[0]!.textContent).toContain("lama.pdf");
     expect(guidebookInput().value).toBe("");
 
     chooseFile(guidebookPdf());
