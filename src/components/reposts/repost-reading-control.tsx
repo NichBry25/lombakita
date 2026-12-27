@@ -252,15 +252,15 @@ type RepostReadingControlProps = {
 
 // What the reading request takes from the form as it stands when the dialog opens.
 type ReadingSources = {
-  guidebooks: (ReadingGuidebookFile & { fileName: string })[];
+  guidebooks: (ReadingGuidebookFile & { fileName: string; cabangPosition: number })[];
   websiteUrl: string | undefined;
 };
 
 const guidebooksOf = (categories: RepostFormValues["categories"]): ReadingSources["guidebooks"] =>
-  categories.flatMap(({ title, guidebookFile }) => {
+  categories.flatMap(({ title, guidebookFile }, cabangPosition) => {
     if (guidebookFile === null) return [];
     const { id, fileName } = guidebookFile;
-    return [{ fileId: id, fileName, cabangTitle: title }];
+    return [{ fileId: id, fileName, cabangTitle: title, cabangPosition }];
   });
 
 const readingSourcesOf = (values: RepostFormValues): ReadingSources => {
@@ -277,6 +277,16 @@ const guidebookFilesToSend = (
   if (guidebooks.length === 0) return undefined;
   return guidebooks.map(({ fileId, cabangTitle }) => ({ fileId, cabangTitle }));
 };
+
+// The server counts a position over the files sent, and a cabang is named by its place in the form.
+const unreadGuidebooksByCabang = (
+  unreadGuidebooks: RepostReadingResult["unreadGuidebooks"],
+  guidebooks: ReadingSources["guidebooks"],
+): RepostReadingResult["unreadGuidebooks"] =>
+  unreadGuidebooks.map(({ position, title }) => ({
+    position: guidebooks[position]?.cabangPosition ?? position,
+    title,
+  }));
 
 // The dialog names one sentence for the whole request, so a refused website says which field it is.
 const dialogRefusalOf = (
@@ -321,7 +331,8 @@ export function RepostReadingControl({
     setOpenReading(readingToOpen);
   }, [readingToOpen]);
 
-  const keepResult = (result: RepostReadingResult) => {
+  const keepResult = (result: RepostReadingResult, sources: ReadingSources) => {
+    const unreadGuidebooks = unreadGuidebooksByCabang(result.unreadGuidebooks, sources.guidebooks);
     const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
     const holdsNothingToShow =
@@ -329,7 +340,7 @@ export function RepostReadingControl({
     if (holdsNothingToShow) {
       const lines = [
         words.nothingFound,
-        unreadGuidebooksLineOf(result.unreadGuidebooks, language),
+        unreadGuidebooksLineOf(unreadGuidebooks, language),
         websiteSkipLineOf(result.websiteSkipReason, language),
       ];
       addToast({ type: "info", message: lines.filter((line) => line !== null).join(" ") });
@@ -338,7 +349,7 @@ export function RepostReadingControl({
     finishedReadingRef.current = {
       proposed,
       leftOutImagePositions: result.leftOutImagePositions,
-      unreadGuidebooks: result.unreadGuidebooks,
+      unreadGuidebooks,
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
       imageCutOff: result.imageCutOff,
@@ -359,7 +370,7 @@ export function RepostReadingControl({
       if ("refusal" in reading) {
         return { ok: false, message: dialogRefusalOf(reading, language) };
       }
-      keepResult(reading.value);
+      keepResult(reading.value, sources);
       return { ok: true };
     } catch {
       const { requestNotSent } = wordsIn(COMPETITION_REFUSAL_WORDS, language);

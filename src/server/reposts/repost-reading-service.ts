@@ -78,8 +78,8 @@ import {
 } from "@/server/reposts/repost-store";
 import { isR2Available } from "@/server/storage/r2.client";
 
-// The route has 120 seconds and the model request may take 60, so the guidebook files of one
-// reading together get 40: a file whose turn comes after that is not read.
+// The reading route has 180 seconds, of which the last guidebook may take 30, the website page 10
+// and the model request 60. A guidebook file whose turn comes after the first 40 is not read.
 const GUIDEBOOK_READING_TIME_MS = 40_000;
 const MAX_GUIDEBOOK_TEXT_CHARACTERS = 200_000;
 

@@ -193,4 +193,5 @@ export const GUIDEBOOK_SECTIONS_INSTRUCTION =
   "guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a " +
   "date, a prize, a fee or a link of one cabang to another one that the section does not name. " +
   "Keep one cabang for each guidebook section, and use the name in the form as its title when " +
-  "the source prints no other label for it.";
+  "the source prints no other label for it. A guidebook section is an attached document, so in " +
+  "reading_checks its source is document.";

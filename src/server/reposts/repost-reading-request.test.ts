@@ -86,6 +86,22 @@ describe("parseReadingBody", () => {
     expect(parseReadingBody({ guidebookFiles }).guidebookFiles).toHaveLength(20);
   });
 
+  it.each<[string, string, string]>([
+    ["one character too many", "a".repeat(201), "a".repeat(200)],
+    ["a two-unit character across the limit", `${"a".repeat(199)}😀`, "a".repeat(199)],
+    [
+      "a two-unit character that ends at the limit",
+      `${"a".repeat(198)}😀b`,
+      `${"a".repeat(198)}😀`,
+    ],
+  ])("cuts a title of more than 200 characters after trimming: %s", (_name, title, cut) => {
+    const body = { guidebookFiles: [guidebookFileOf("berkas-1", `  ${title}  `)] };
+
+    expect(parseReadingBody(body).guidebookFiles).toEqual([
+      { fileId: "berkas-1", cabangTitle: cut },
+    ]);
+  });
+
   it("refuses a guidebook file id that is no text or blank", () => {
     for (const fileId of [5, "", "  ", undefined]) {
       const body = { guidebookFiles: [guidebookFileOf(fileId)] };
@@ -105,7 +121,6 @@ describe("parseReadingBody", () => {
     ["an entry that is no object", ["berkas-1"]],
     ["a title that is no text", [guidebookFileOf("berkas-1", 5)]],
     ["no title", [{ fileId: "berkas-1" }]],
-    ["a title of 201 characters", [guidebookFileOf("berkas-1", "a".repeat(201))]],
     ["the same file twice", [guidebookFileOf("berkas-1", "A"), guidebookFileOf(" berkas-1", "B")]],
   ])("refuses guidebook files that are %s, on the field guidebookFiles", (_name, value) => {
     const refusal = refusalOf(() => parseReadingBody({ guidebookFiles: value }));
@@ -592,7 +607,7 @@ describe("buildWorkerReadingParams", () => {
 });
 
 const GUIDEBOOK_PASSAGE =
-  "Each guidebook section names the cabang whose form field holds it. Give the values of a section to that cabang. When a section states a value for another cabang by its name, or for the whole competition, give it there too. When two sources disagree on a cabang, its own guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a date, a prize, a fee or a link of one cabang to another one that the section does not name. Keep one cabang for each guidebook section, and use the name in the form as its title when the source prints no other label for it.";
+  "Each guidebook section names the cabang whose form field holds it. Give the values of a section to that cabang. When a section states a value for another cabang by its name, or for the whole competition, give it there too. When two sources disagree on a cabang, its own guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a date, a prize, a fee or a link of one cabang to another one that the section does not name. Keep one cabang for each guidebook section, and use the name in the form as its title when the source prints no other label for it. A guidebook section is an attached document, so in reading_checks its source is document.";
 
 const textWithTagReplaced = (params: Anthropic.MessageCreateParamsNonStreaming): string => {
   const text = textOfFirstBlock(params);

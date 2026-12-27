@@ -2308,6 +2308,16 @@ const DEBATE_TEXT = "Buku panduan lomba debat dengan biaya pendaftaran seratus r
 const ESSAY_TEXT = "Buku panduan lomba esai dengan batas pengumpulan naskah bulan depan";
 const SCANNED_TEXT = "";
 
+describe("the repost reading route limits", () => {
+  it("each repost reading route allows 180 seconds", async () => {
+    const manualRoute = await import("@/app/api/v1/reposts/[competitionId]/reading/route");
+    const staffRoute = await import("@/app/api/platform-ops/reposts/[competitionId]/reading/route");
+
+    expect(manualRoute.maxDuration).toBe(180);
+    expect(staffRoute.maxDuration).toBe(180);
+  });
+});
+
 describeDb("the guidebook files of several cabang (real database)", () => {
   it("sends each cabang's file in its own section with its title, in the order sent", async () => {
     await inRollback(async (tx) => {

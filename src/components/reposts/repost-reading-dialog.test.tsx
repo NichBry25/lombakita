@@ -402,6 +402,13 @@ const DEBATE_AND_ESSAY: Partial<RepostFormValues> = {
   ],
 };
 
+const FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG: Partial<RepostFormValues> = {
+  categories: [
+    emptyRepostCabang("Debat"),
+    { ...emptyRepostCabang(""), guidebookFile: fileNamed("file-esai", "esai.pdf") },
+  ],
+};
+
 const NOT_PRINTED = { day: 0, month: 0, year: 0 };
 
 // The proposal of a reading that found these cabang, built by the production proposal code.
@@ -506,6 +513,31 @@ describe("the guidebook files of several cabang", () => {
       "Buku panduan yang tidak terbaca: Debat dan Cabang 2. Isi datanya sendiri.",
     );
     expect(line.className).toBe("form-help");
+  });
+
+  it("names an untitled cabang by its place in the form, not among the files sent", async () => {
+    const unread = [{ position: 0, title: "" }];
+    answerByUrl({ [READING_URL]: () => unreadResult(unread) });
+    renderForm({ values: FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG });
+
+    startReading();
+    const panel = await readingPanel();
+
+    const line = within(panel).getByText(/^Buku panduan yang tidak terbaca:/);
+    expect(line.textContent).toBe(
+      "Buku panduan yang tidak terbaca: Cabang 2. Isi datanya sendiri.",
+    );
+  });
+
+  it("names that cabang the same way in the notice when nothing was found", async () => {
+    const unread = [{ position: 0, title: "" }];
+    answerByUrl({ [READING_URL]: () => unreadResult(unread, { proposal: {} }) });
+    renderForm({ values: FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG });
+
+    startReading();
+
+    const notice = `${NOTHING_FOUND} Buku panduan yang tidak terbaca: Cabang 2. Isi datanya sendiri.`;
+    expect(await screen.findByText(notice)).toBeTruthy();
   });
 
   it("shows no such line when every guidebook was read", async () => {

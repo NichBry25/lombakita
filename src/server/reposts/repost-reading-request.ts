@@ -54,14 +54,16 @@ const readDocumentKey = (value: unknown): string | null => {
 const invalidGuidebookFiles = () =>
   invalidRepostValue("guidebookFiles", "Isi permintaan tidak valid.");
 
+// A title over the limit is cut, and the cut drops a first half of a two-unit character.
+const cutCabangTitle = (title: string): string =>
+  title.slice(0, MAX_READING_CABANG_TITLE_CHARACTERS).replace(/[\uD800-\uDBFF]$/, "");
+
 const readGuidebookFile = (entry: unknown): ReadingGuidebookFile => {
   if (!isBody(entry)) throw invalidGuidebookFiles();
   const { fileId, cabangTitle } = entry;
   if (typeof fileId !== "string" || fileId.trim() === "") throw guidebookFileNotFoundError();
   if (typeof cabangTitle !== "string") throw invalidGuidebookFiles();
-  const title = cabangTitle.trim();
-  if (title.length > MAX_READING_CABANG_TITLE_CHARACTERS) throw invalidGuidebookFiles();
-  return { fileId: fileId.trim(), cabangTitle: title };
+  return { fileId: fileId.trim(), cabangTitle: cutCabangTitle(cabangTitle.trim()) };
 };
 
 const readGuidebookFiles = (value: unknown): ReadingGuidebookFile[] => {
