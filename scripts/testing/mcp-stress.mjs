@@ -66,6 +66,10 @@ const toolCallOf = (callNumber, readTarget) => {
   return { name: "search_competitions", input };
 };
 
+/** "ok", or the code that the text of an error result holds. */
+export const outcomeOfResult = ({ isError, content }) =>
+  isError ? JSON.parse(content[0].text).error.code : "ok";
+
 const sendToolCall = async (target, address, { name, input }) => {
   const meta = {
     "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
@@ -90,8 +94,7 @@ const sendToolCall = async (target, address, { name, input }) => {
 
   const { result, error } = JSON.parse(text);
   if (error) return { outcome: `rpc_${error.code}`, structured: null };
-  const outcome = result.structuredContent?.error?.code ?? "ok";
-  return { outcome, structured: result.structuredContent };
+  return { outcome: outcomeOfResult(result), structured: result.structuredContent };
 };
 
 const readTargetFrom = async (target) => {
