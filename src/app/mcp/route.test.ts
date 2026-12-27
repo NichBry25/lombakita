@@ -325,7 +325,7 @@ describe("the MCP address", () => {
       params: { requestId: 1 },
     };
     const legacyCall = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
-    const arrays = [[call], Array(100).fill(legacyCall), [legacyCall, cancel]];
+    const arrays = [Array(100).fill(legacyCall), [legacyCall, cancel], [call]];
 
     for (const array of arrays) {
       const response = await POST(postRequest(JSON.stringify(array), "203.0.113.45"));
