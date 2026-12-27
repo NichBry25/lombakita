@@ -81,13 +81,15 @@ describe("LanguageSwitch", () => {
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("choosing the marked option does nothing", () => {
+  it("choosing the marked option saves the choice and leaves the page as it is", () => {
     const writtenCookie = vi.spyOn(document, "cookie", "set");
     render(<LanguageSwitch />);
 
     fireEvent.click(radio("Bahasa Indonesia"));
 
-    expect(writtenCookie).not.toHaveBeenCalled();
+    expect(writtenCookie.mock.calls).toEqual([
+      ["lombakita-language=id; path=/; max-age=31536000; SameSite=Lax"],
+    ]);
     expect(router.refresh).not.toHaveBeenCalled();
   });
 });
@@ -121,20 +123,25 @@ describe("LanguageSwitch mark", () => {
     expect(iconCountOf("English")).toBe(0);
   });
 
-  it("a press on the marked option writes no cookie", async () => {
+  it("a press on the marked option writes its cookie and builds no page", async () => {
     const finishRebuild = holdThePageRebuild();
     const writtenCookie = vi.spyOn(document, "cookie", "set");
     render(<LanguageSwitch />);
 
     fireEvent.click(radio("Bahasa Indonesia"));
 
-    expect(writtenCookie).not.toHaveBeenCalled();
+    expect(writtenCookie.mock.calls).toEqual([
+      ["lombakita-language=id; path=/; max-age=31536000; SameSite=Lax"],
+    ]);
+    expect(router.refresh).not.toHaveBeenCalled();
 
     fireEvent.click(radio("English"));
     writtenCookie.mockClear();
     fireEvent.click(radio("English"));
 
-    expect(writtenCookie).not.toHaveBeenCalled();
+    expect(writtenCookie.mock.calls).toEqual([
+      ["lombakita-language=en; path=/; max-age=31536000; SameSite=Lax"],
+    ]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     await finishRebuild();
   });
@@ -365,7 +372,7 @@ describe("LanguageSwitch and the account", () => {
     ]);
   });
 
-  it("sends none on a second press on the chosen language", async () => {
+  it("sends no second request on a second press while the first save still runs", async () => {
     const finishRebuild = holdThePageRebuild();
     render(<LanguageSwitch />);
 
