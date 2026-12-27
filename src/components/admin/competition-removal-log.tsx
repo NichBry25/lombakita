@@ -6,6 +6,7 @@ import { useWords } from "@/components/language/use-words";
 import { Button, Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownAccountName } from "@/lib/accounts/shown-account-name";
 import { wordsIn } from "@/lib/language/words";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
@@ -45,14 +46,17 @@ type LogPage = { removals: ParticipantRemovalLogItem[]; hasMore: boolean; page: 
 const LOG_URL = "/api/platform-ops/participant-removals";
 function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   const words = useWords(STAFF_INSTITUTION_WORDS).removalLog;
+  const language = useLanguage();
   const { facts } = words;
+  const hostName =
+    item.hostName === null ? words.deletedAccount : shownAccountName(item.hostName, language);
   const factRows = [
-    { label: facts.organizer, value: item.hostName ?? words.deletedAccount },
+    { label: facts.organizer, value: hostName },
     { label: facts.removed, value: words.scopes[item.scope] },
     ...(item.teamName === null ? [] : [{ label: facts.team, value: item.teamName }]),
     ...(item.newCaptainName === null
       ? []
-      : [{ label: facts.newCaptain, value: item.newCaptainName }]),
+      : [{ label: facts.newCaptain, value: shownAccountName(item.newCaptainName, language) }]),
     { label: facts.reason, value: item.reason },
     { label: facts.at, value: <LocalDate value={item.removedAt} format="longDateTime" /> },
     ...(item.undoneAt === null
@@ -68,7 +72,7 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   return (
     <Card as="li" className="content-section stack-md">
       <div className="section-heading">
-        <h3>{item.participantName}</h3>
+        <h3>{shownAccountName(item.participantName, language)}</h3>
         {item.undoneAt === null ? null : (
           <span className="status-badge" data-status="closed">
             {words.undonePill}

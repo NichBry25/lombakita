@@ -32,6 +32,8 @@ import {
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import type { Database } from "@/server/db/client";
 import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
+import { refusalMessageFrom } from "@/components/institution/cabang-results-publish-button";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 
 const DATABASE_URL = TEST_DATABASE_URL;
 const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
@@ -1495,6 +1497,36 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await resultStatusOf(tx, entrant.registrationId)).toBe("draft");
         expect(await publishedAuditMetadataOf(tx, host.institutionId)).toEqual([]);
         expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each([
+      ["the event end", false],
+      ["no event end", true],
+    ])("answers the route with %s, which the button reads", async (_case, hasNoEnd) => {
+      await inRollback(async (tx) => {
+        const fixture = await publishedFourCabang(tx, await seedHost(tx));
+        const { host, competitionId } = fixture;
+        const entrant = await registerIndividualAtT5(tx, competitionId, fixture.biologi, "a");
+        await draftResultViaRoute(tx, host, competitionId, entrant.registrationId, "Juara 1");
+        if (hasNoEnd) await moveTheEventEnd(tx, competitionId, null);
+        const storedEnd = await eventEndOf(tx, competitionId);
+
+        const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
+
+        const refusal = refusalOfAnswer(answer, 409, "result_publish_before_event_end");
+        expect(refusal.message).toBe(bulkPublishWaitMessageOf(storedEnd, "id"));
+        expect((answer.body.error as { details?: unknown }).details).toEqual({
+          eventEndAt: storedEnd?.toISOString() ?? null,
+        });
+        const sentenceIn = (language: "id" | "en") =>
+          refusalMessageFrom(
+            new Response(JSON.stringify(answer.body), { status: answer.status }),
+            ORGANIZER_COMPETITION_PAGE_WORDS[language].results,
+            language,
+          );
+        expect(await sentenceIn("en")).toBe(bulkPublishWaitMessageOf(storedEnd, "en"));
+        expect(await sentenceIn("id")).toBe(refusal.message);
       });
     });
 

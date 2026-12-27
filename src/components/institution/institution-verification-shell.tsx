@@ -635,7 +635,7 @@ export const InstitutionVerificationShell = ({
       path === "documents"
         ? { ...refusalWords.refusals, ...refusalWords.documentSubmissionRefusals }
         : refusalWords.refusals;
-    return errorMessageFor(error.code ?? null, refusalsOfPath, refusalWords.fallback);
+    return errorMessageFor(error.code ?? null, refusalsOfPath, refusalWords.fallback, language);
   };
 
   const showRefusal = async (response: Response, path: PendingPath) => {

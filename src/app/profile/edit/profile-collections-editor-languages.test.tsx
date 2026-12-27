@@ -483,3 +483,17 @@ describe("every refusal of a list in both languages", () => {
     });
   });
 });
+
+describe("a refusal that any route can send, in a profile list", () => {
+  it("is said in English", async () => {
+    answerWith(() => jsonResponse({ error: { code: "unauthenticated" } }, 401));
+    renderEditor(FILLED, "en");
+
+    typeInto(/^Skill name/, "Figma");
+    press("Add a skill");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

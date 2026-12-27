@@ -86,6 +86,7 @@ type CompetitionPageWords = {
   plusCertificate: string;
   winnerTeamName: (teamName: string) => string;
   reviewsHeading: string;
+  reviewWriterWithoutName: string;
   allReviews: string;
   reviewCount: (count: number) => string;
   seeAllReviews: (count: number) => string;
@@ -182,6 +183,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     plusCertificate: "+ sertifikat",
     winnerTeamName: (teamName) => `Anggota tim ${teamName}`,
     reviewsHeading: "Ulasan",
+    reviewWriterWithoutName: "Peserta",
     allReviews: "Semua ulasan",
     reviewCount: (count) => `${count} ulasan`,
     seeAllReviews: (count) => `Lihat semua ulasan (${count})`,
@@ -279,6 +281,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     plusCertificate: "+ certificate",
     winnerTeamName: (teamName) => `Members of team ${teamName}`,
     reviewsHeading: "Reviews",
+    reviewWriterWithoutName: "Participant",
     allReviews: "All reviews",
     reviewCount: (count) => (count === 1 ? "1 review" : `${count} reviews`),
     seeAllReviews: (count) => `See all reviews (${count})`,

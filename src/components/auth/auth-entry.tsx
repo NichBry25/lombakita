@@ -101,7 +101,7 @@ const signupRefusalMessage = (
     username_generation_failed: words.accountNotCreatedYet,
   };
   const copyKey = refusalCopyKey(code, field, refusalCopy);
-  return errorMessageFor(copyKey, refusalCopy, words.signUpFailed);
+  return errorMessageFor(copyKey, refusalCopy, words.signUpFailed, language);
 };
 
 const verificationFailureMessage = (

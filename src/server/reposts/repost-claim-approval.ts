@@ -25,6 +25,7 @@ import {
   competitionContacts,
   users,
 } from "@/server/db/schema";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { hostTrustRemovedError } from "@/server/reposts/repost-manual-mutation";
@@ -39,7 +40,9 @@ type ClaimRow = typeof repostClaims.$inferSelect;
 type Reader = Pick<Database, "select">;
 
 export const targetSlugUnavailableError = (): RepostError =>
-  invalidRepostValue("slug", "Alamat lomba tidak tersedia di institusi ini.");
+  invalidRepostValue("slug", REPOST_VALUE_WORDS.id.fixed.address_taken_in_institution, {
+    reason: "address_taken_in_institution",
+  });
 
 export const repostNotFoundError = (): RepostError =>
   new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");

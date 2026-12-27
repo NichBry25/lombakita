@@ -35,6 +35,7 @@ type PasswordWords = {
   lockedOutForMinutes: (minutes: number) => string;
   serviceUnavailable: string;
   signingOutMessage: string;
+  refusals: Record<"password_not_set", string>;
 };
 
 export const PASSWORD_WORDS: WordsByLanguage<PasswordWords> = {
@@ -77,6 +78,9 @@ export const PASSWORD_WORDS: WordsByLanguage<PasswordWords> = {
       `Terlalu banyak password saat ini yang salah. Coba lagi dalam ${minutes} menit.`,
     serviceUnavailable: "Layanan sementara tidak tersedia. Coba lagi beberapa saat.",
     signingOutMessage: "Mengeluarkan semua perangkat…",
+    refusals: {
+      password_not_set: "Akun ini masuk dengan Google dan tidak memiliki password.",
+    },
   },
   en: {
     newPasswordLabel: "New password",
@@ -120,5 +124,8 @@ export const PASSWORD_WORDS: WordsByLanguage<PasswordWords> = {
       `You entered the wrong current password too many times. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
     serviceUnavailable: "The service is temporarily unavailable. Try again in a moment.",
     signingOutMessage: "Signing out of all devices…",
+    refusals: {
+      password_not_set: "This account signs in with Google and has no password.",
+    },
   },
 };

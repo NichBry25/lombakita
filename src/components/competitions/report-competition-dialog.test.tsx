@@ -340,3 +340,40 @@ describe("the report dialog in English", () => {
     expect(within(dialog).getByRole("button", { name: "Send" })).toBeTruthy();
   });
 });
+
+describe("the failures of a report in English", () => {
+  const sendInEnglish = (): HTMLElement => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <ReportCompetitionButton
+            competitionId="comp_1"
+            expectedUserId="user_1"
+            initialReported={false}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Report" }));
+    const dialog = screen.getByRole("dialog", { name: "Report this competition" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Fraud" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    return dialog;
+  };
+
+  it("says a refusal that any route can send", async () => {
+    answer = () => jsonResponse({ error: { code: "unauthenticated" } }, 401);
+
+    const dialog = sendInEnglish();
+
+    await within(dialog).findByText("Your session has ended. Sign in again, then try again.");
+  });
+
+  it("says that the request was not sent", async () => {
+    answer = () => Promise.reject(new TypeError("network down"));
+
+    const dialog = sendInEnglish();
+
+    await within(dialog).findByText("Could not send the request because of a connection problem.");
+  });
+});

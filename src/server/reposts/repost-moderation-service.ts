@@ -32,6 +32,7 @@ import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
 import { readRepostRow } from "@/server/reposts/repost-claim-approval";
 import { canStillUndoClaimTakedown, isTakenDownByClaim } from "@/server/reposts/repost-claim-undo";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
@@ -152,17 +153,13 @@ export type ModerationContext = {
   repost: RepostRow;
 };
 
-const notNullOrInvalid = (value: string | null, field: string, message: string): string => {
-  if (value === null) throw invalidRepostValue(field, message);
-  return value;
+export const readRequiredNote = (body: Body): string => {
+  const note = readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
+  if (note !== null) return note;
+  throw invalidRepostValue("note", REPOST_VALUE_WORDS.id.fixed.note_missing, {
+    reason: "note_missing",
+  });
 };
-
-export const readRequiredNote = (body: Body): string =>
-  notNullOrInvalid(
-    readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH),
-    "note",
-    "Catatan wajib diisi.",
-  );
 
 export const readOptionalNote = (body: Body): string | null =>
   readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
@@ -439,10 +436,9 @@ const decideTakeDown = async (
   });
   const isConversion = isTakenDownByStaff(context.repost);
   if (isConversion && request.scope !== "whole_listing") {
-    throw invalidRepostValue(
-      "action",
-      "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
-    );
+    throw invalidRepostValue("action", REPOST_VALUE_WORDS.id.fixed.takedown_only_dismiss, {
+      reason: "takedown_only_dismiss",
+    });
   }
   if (isConversion) {
     await convertStaffTakedownToOrganizerRequest(context, decision, now);

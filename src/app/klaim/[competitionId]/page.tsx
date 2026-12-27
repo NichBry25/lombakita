@@ -2,10 +2,12 @@ import { notFound } from "next/navigation";
 import { ButtonLink, Feedback, PageHeader } from "@/components/ui";
 import { RepostClaimForm } from "@/components/reposts/repost-claim-form";
 import { absoluteSiteUrl } from "@/config/site-url";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
@@ -24,13 +26,20 @@ const NOT_CLAIMABLE_CODES: readonly string[] = [
   "repost_not_claimable",
 ];
 
-const loadAccountRefusalMessage = async (userId: string): Promise<string | null> => {
+const loadAccountRefusalMessage = async (
+  userId: string,
+  language: AppLanguage,
+): Promise<string | null> => {
   try {
     await assertAccountMayActOnReposts(userId, getDb());
     return null;
   } catch (error) {
-    if (error instanceof RepostError) return error.message;
-    throw error;
+    if (!(error instanceof RepostError)) throw error;
+    const sentences: Partial<Record<string, string>> = wordsIn(
+      REPOST_REFUSAL_WORDS,
+      language,
+    ).accountRefusals;
+    return sentences[error.code] ?? error.message;
   }
 };
 
@@ -58,7 +67,7 @@ export default async function RepostClaimPage({
   const language = await readRequestLanguage();
   const pageTitle = wordsIn(COMPETITION_REPOST_WORDS, language).claim;
 
-  const refusalMessage = await loadAccountRefusalMessage(userId);
+  const refusalMessage = await loadAccountRefusalMessage(userId, language);
   if (refusalMessage !== null) {
     const { seeCompetitionList } = wordsIn(REPOST_FORM_WORDS, language).page;
     return (

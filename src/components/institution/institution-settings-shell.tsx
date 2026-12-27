@@ -112,9 +112,11 @@ export const InstitutionSettingsShell = ({
   // The two reads run once for each institution and take their sentences from this ref, so that a
   // change of the page's language does not read again over what the owner has typed.
   const wordsRef = useRef(words);
+  const languageRef = useRef(language);
   useEffect(() => {
     wordsRef.current = words;
-  }, [words]);
+    languageRef.current = language;
+  }, [words, language]);
   const [activeSlug, setActiveSlug] = useState(institutionSlug);
 
   // Identity — the page's primary form, saved from the sticky action bar.
@@ -175,7 +177,7 @@ export const InstitutionSettingsShell = ({
       const { refusals, fallbacks } = wordsRef.current;
       addToast({
         type: "error",
-        message: errorMessageFor(code, refusals.load, fallbacks.load),
+        message: errorMessageFor(code, refusals.load, fallbacks.load, languageRef.current),
       });
       setIsLoading(false);
       return;
@@ -296,7 +298,7 @@ export const InstitutionSettingsShell = ({
       const code = await readErrorCode(response);
       return {
         ok: false,
-        message: errorMessageFor(code, words.refusals.identity, words.fallbacks.identity),
+        message: errorMessageFor(code, words.refusals.identity, words.fallbacks.identity, language),
       };
     }
 
@@ -332,7 +334,7 @@ export const InstitutionSettingsShell = ({
       }
       addToast({
         type: "error",
-        message: errorMessageFor(code, words.refusals.identity, words.fallbacks.identity),
+        message: errorMessageFor(code, words.refusals.identity, words.fallbacks.identity, language),
       });
       return "stopped";
     }
@@ -380,7 +382,7 @@ export const InstitutionSettingsShell = ({
       const code = await readErrorCode(response);
       return {
         ok: false,
-        message: errorMessageFor(code, words.refusals.profile, words.fallbacks.profile),
+        message: errorMessageFor(code, words.refusals.profile, words.fallbacks.profile, language),
       };
     }
 
@@ -408,7 +410,7 @@ export const InstitutionSettingsShell = ({
         }
         addToast({
           type: "error",
-          message: errorMessageFor(code, words.refusals.profile, words.fallbacks.profile),
+          message: errorMessageFor(code, words.refusals.profile, words.fallbacks.profile, language),
         });
         return "stopped";
       }

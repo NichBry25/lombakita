@@ -252,7 +252,7 @@ describe("every refusal in both languages", () => {
       "payment_proof_own_place",
       "verify",
       "Anda tidak dapat memeriksa bukti transfer untuk pendaftaran Anda sendiri. Minta pemilik atau staf lain untuk memeriksanya.",
-      "You cannot check the proof of transfer for your own registration. Ask another owner or staff member to check it.",
+      "You cannot check this proof of transfer because you are part of this registration or sent a proof for it. Ask another owner or staff member to check it.",
     ],
     [
       "manual_proof_payment_not_found",
@@ -307,5 +307,24 @@ describe("every refusal in both languages", () => {
     press(language, control);
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("a sentence any route can send, on the proof queue in English", () => {
+  it.each(["open", "verify"] as const)("reads in English from %s", async (control) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }),
+      ),
+    );
+    drawQueue("en");
+
+    press("en", control);
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
   });
 });

@@ -1186,6 +1186,11 @@ describeDb("the website page of a reading (real database)", () => {
     "bukan alamat",
   ];
 
+  const refusedAddressDetails = (websiteUrl: string) => ({
+    fields: ["websiteUrl"],
+    reason: websiteUrl.includes("instagram.com") ? "website_social_media" : "website_not_public",
+  });
+
   it.each(ADDRESSES_THAT_ARE_NOT_PUBLIC_WEB_ADDRESSES)(
     "refuses %s with 400 on the field websiteUrl, before the bound, the fetch and the model",
     async (websiteUrl) => {
@@ -1198,7 +1203,7 @@ describeDb("the website page of a reading (real database)", () => {
 
         expect(answer.status).toBe(400);
         expect(answer.body.error.code).toBe("repost_invalid_value");
-        expect(answer.body.error.details).toEqual({ fields: ["websiteUrl"] });
+        expect(answer.body.error.details).toEqual(refusedAddressDetails(websiteUrl));
         expect(state.create).not.toHaveBeenCalled();
         expect(state.fetchPage).not.toHaveBeenCalled();
         expect(state.windowCounts.size).toBe(0);
@@ -1217,7 +1222,7 @@ describeDb("the website page of a reading (real database)", () => {
         const answer = await readStaff(competitionId, { caption: CAPTION, websiteUrl });
 
         expect(answer.status).toBe(400);
-        expect(answer.body.error.details).toEqual({ fields: ["websiteUrl"] });
+        expect(answer.body.error.details).toEqual(refusedAddressDetails(websiteUrl));
       }
       expect(state.create).not.toHaveBeenCalled();
       expect(state.fetchPage).not.toHaveBeenCalled();

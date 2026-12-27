@@ -102,6 +102,43 @@ describe("a change of the language on the removal log", () => {
   });
 });
 
+describe("a deleted account on the removal log", () => {
+  const presentAccounts: ParticipantRemovalLogItem = {
+    ...removal,
+    teamName: "Tim Biru",
+    newCaptainName: "Citra Dewi",
+  };
+  const deletedAccounts: ParticipantRemovalLogItem = {
+    ...presentAccounts,
+    id: "rem_4",
+    participantName: "Akun dihapus",
+    hostName: "Akun dihapus",
+    newCaptainName: "Akun dihapus",
+  };
+
+  // The participant, the organizer and the new captain of each card.
+  const namesOfCards = async (): Promise<(string | null | undefined)[][]> => {
+    const headings = await screen.findAllByRole("heading", { level: 3 });
+    return headings.map((heading) => {
+      const facts = heading.closest("li")!.querySelectorAll("dd");
+      return [heading.textContent, facts[0]?.textContent, facts[3]?.textContent];
+    });
+  };
+
+  it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("is worded in %s beside a present one", async (language, deleted) => {
+    answer = pageOf([presentAccounts, deletedAccounts]);
+    render(logIn(language));
+
+    expect(await namesOfCards()).toEqual([
+      ["Rina Wulandari", "Budi Santoso", "Citra Dewi"],
+      [deleted, deleted, deleted],
+    ]);
+  });
+});
+
 describe("the removal log on an English page", () => {
   it("names the loading state", () => {
     answer = () => new Promise<Response>(() => {});

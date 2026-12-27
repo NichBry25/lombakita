@@ -169,7 +169,7 @@ export const CompetitionRoundsEditor = ({
         const code = await readErrorCode(response);
         return {
           ok: false,
-          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback),
+          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback, language),
         };
       }
       setRows(sentRows);

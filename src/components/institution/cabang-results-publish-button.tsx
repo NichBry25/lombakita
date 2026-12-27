@@ -2,18 +2,16 @@
 
 import { useId } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
 const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
 const ACTOR_IS_ENTRANT_CODE = "result_actor_is_entrant";
-const REFUSAL_CODES_WITH_OWN_MESSAGE = [
-  CATEGORY_NOT_FOUND_CODE,
-  BEFORE_EVENT_END_CODE,
-  ACTOR_IS_ENTRANT_CODE,
-];
 
 type PublishAllCounts = { publishedCount: number; skippedWithoutLabelCount: number };
 
@@ -29,15 +27,26 @@ const publishedToastFor = (
   return `${published} ${words.skipped(skippedWithoutLabelCount)}`;
 };
 
-const refusalMessageFrom = async (response: Response, words: ResultsWords): Promise<string> => {
+export const refusalMessageFrom = async (
+  response: Response,
+  words: ResultsWords,
+  language: AppLanguage,
+): Promise<string> => {
   try {
-    const body = (await response.json()) as { error?: { code?: string; message?: string } };
+    const body = (await response.json()) as {
+      error?: { code?: string; message?: string; details?: { eventEndAt?: string | null } };
+    };
     const code = body.error?.code;
-    const speaksForItself = code !== undefined && REFUSAL_CODES_WITH_OWN_MESSAGE.includes(code);
+    if (code === CATEGORY_NOT_FOUND_CODE) return words.categoryNotFound;
+    if (code === BEFORE_EVENT_END_CODE) {
+      const eventEndAt = body.error?.details?.eventEndAt ?? null;
+      return bulkPublishWaitMessageOf(eventEndAt, language);
+    }
     const routeSentence = body.error?.message;
-    if (!speaksForItself || typeof routeSentence !== "string") return words.publishFailed;
-    if (code === ACTOR_IS_ENTRANT_CODE) return words.actorIsEntrant(routeSentence);
-    return routeSentence;
+    if (code === ACTOR_IS_ENTRANT_CODE && typeof routeSentence === "string") {
+      return words.actorIsEntrant(routeSentence);
+    }
+    return words.publishFailed;
   } catch {
     return words.publishFailed;
   }
@@ -66,6 +75,7 @@ export function CabangResultsPublishButton({
   const waitMessageId = useId();
   const pageWords = useWords(ORGANIZER_COMPETITION_PAGE_WORDS);
   const words = pageWords.results;
+  const language = useLanguage();
 
   // Plain fetch: the route acts on other people's results and reads no expected-user header.
   const requestPublishAll = async (): Promise<ModalOutcome> => {
@@ -76,7 +86,10 @@ export function CabangResultsPublishButton({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ categoryId }),
       });
-      if (!response.ok) return { ok: false, message: await refusalMessageFrom(response, words) };
+      if (!response.ok) {
+        const message = await refusalMessageFrom(response, words, language);
+        return { ok: false, message };
+      }
       const counts = (await response.json()) as PublishAllCounts;
       addToast({ type: "success", message: publishedToastFor(counts, words) });
       router.refresh();

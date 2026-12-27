@@ -26,7 +26,9 @@ type AuditEventCode =
   | "repost.image_attached"
   | "repost.image_removed"
   | "repost.images_reordered"
-  | "repost.guidebook_attached";
+  | "repost.guidebook_attached"
+  | "repost.claimed"
+  | "host_check.withdrawn";
 
 type AuditLogWords = {
   eventNames: Record<AuditEventCode, string>;
@@ -36,6 +38,9 @@ type AuditLogWords = {
   removedRole: (roleName: string) => string;
   publishedResult: (resultLabel: string) => string;
   notesUpdated: string;
+  // The summaries of the two events whose metadata holds ids only.
+  repostClaimed: string;
+  checkRequestWithdrawn: string;
   newReviewStatus: (statusName: string) => string;
   fileVersion: (fileName: string, version: number) => string;
   proofAttempt: (attemptNumber: number) => string;
@@ -96,6 +101,8 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
       "repost.image_removed": "Gambar repost dihapus",
       "repost.images_reordered": "Urutan gambar repost diubah",
       "repost.guidebook_attached": "Buku panduan repost ditambahkan",
+      "repost.claimed": "Repost diklaim",
+      "host_check.withdrawn": "Permintaan pemeriksaan ditarik",
     },
     documentVerdicts: { accept: "Diterima", reject: "Ditolak" },
     reviewStatuses: REVIEW_STATUS_LABELS,
@@ -103,6 +110,8 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
     removedRole: (roleName) => `Peran saat dihapus: ${roleName}`,
     publishedResult: (resultLabel) => `Hasil: ${resultLabel}`,
     notesUpdated: "Catatan diperbarui",
+    repostClaimed: "Klaim penyelenggara atas repost ini disetujui.",
+    checkRequestWithdrawn: "Draf lomba bisa diubah lagi.",
     newReviewStatus: (statusName) => `Status baru: ${statusName}`,
     fileVersion: (fileName, version) => `${fileName}, versi ${version}`,
     proofAttempt: (attemptNumber) => `Percobaan ${attemptNumber}`,
@@ -168,6 +177,8 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
       "repost.image_removed": "Repost image deleted",
       "repost.images_reordered": "Order of repost images changed",
       "repost.guidebook_attached": "Repost guidebook added",
+      "repost.claimed": "Repost claimed",
+      "host_check.withdrawn": "Check request withdrawn",
     },
     documentVerdicts: { accept: "Accepted", reject: "Rejected" },
     reviewStatuses: {
@@ -180,6 +191,8 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
     removedRole: (roleName) => `Role when removed: ${roleName}`,
     publishedResult: (resultLabel) => `Result: ${resultLabel}`,
     notesUpdated: "Notes updated",
+    repostClaimed: "The organizer's claim on this repost was approved.",
+    checkRequestWithdrawn: "The competition draft can be edited again.",
     newReviewStatus: (statusName) => `New status: ${statusName}`,
     fileVersion: (fileName, version) => `${fileName}, version ${version}`,
     proofAttempt: (attemptNumber) => `Attempt ${attemptNumber}`,

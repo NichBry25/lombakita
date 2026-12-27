@@ -28,7 +28,7 @@ import {
   findRulesExposedByCancel,
   listInstitutionsAskedByRule,
 } from "@/server/finance/fee-rule-audience";
-import { FeeRuleError } from "@/server/finance/fee-rule-service";
+import { FeeRuleError, type FeeRuleErrorDetails } from "@/server/finance/fee-rule-service";
 
 const FEE_RULE_CANCELLED_EVENT = "finance_fee_rule_cancelled";
 
@@ -86,6 +86,18 @@ const exposedRuleMessageOf = (exposedRule: FinanceFeeRuleRecord): string => {
   return `Membatalkan aturan ini membuat aturan ${scope} ${describeFeeTerms(exposedRule, "id")} yang mulai ${start} berlaku untuk institusi ini kurang dari ${FEE_RULE_NOTICE_DAYS} hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.`;
 };
 
+const exposedRuleDetailsOf = (exposedRule: FinanceFeeRuleRecord): FeeRuleErrorDetails => {
+  const { basisPoints, flatAmount, minimumFeeAmount, maximumFeeAmount, currency } = exposedRule;
+
+  return {
+    exposedRule: {
+      scope: exposedRule.institutionId === null ? "global" : "institution",
+      terms: { basisPoints, flatAmount, minimumFeeAmount, maximumFeeAmount, currency },
+      effectiveFrom: exposedRule.effectiveFrom.toISOString(),
+    },
+  };
+};
+
 const assertNoTakeoverWithShortNotice = async (
   tx: OperatorActorTransaction,
   takeovers: FeeRuleCancellation["takeovers"],
@@ -105,6 +117,7 @@ const assertNoTakeoverWithShortNotice = async (
         "fee_rule_cancel_exposes_rule",
         exposedRuleMessageOf(exposedRule),
         409,
+        exposedRuleDetailsOf(exposedRule),
       );
     }
   }

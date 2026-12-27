@@ -214,6 +214,9 @@ const REFUSALS: [string, string, string][] = [
 const SERVER_START_REFUSAL =
   "Aturan biaya baru berlaku paling cepat 14 hari setelah disimpan, agar penyelenggara sempat menyetujui.";
 
+const ENGLISH_START_REFUSAL =
+  "A new fee rule starts no earlier than 14 days after you save it, so that organizers have time to approve it.";
+
 describe("every refusal in both languages", () => {
   const driveInBothLanguages = async (
     error: { code: string; message?: string },
@@ -245,13 +248,13 @@ describe("every refusal in both languages", () => {
     await driveInBothLanguages({ code, message: "server prose" }, indonesian, english);
   });
 
-  it("fee_rule_start_too_early shows the words of the server", async () => {
+  it("fee_rule_start_too_early without its date is worded in English", async () => {
     const serverWords = `${SERVER_START_REFUSAL} Paling cepat sekarang 3 Januari 2027 pukul 15.01 WIB.`;
 
     await driveInBothLanguages(
       { code: "fee_rule_start_too_early", message: serverWords },
       serverWords,
-      serverWords,
+      ENGLISH_START_REFUSAL,
     );
   });
 
@@ -259,7 +262,7 @@ describe("every refusal in both languages", () => {
     await driveInBothLanguages(
       { code: "fee_rule_start_too_early" },
       SERVER_START_REFUSAL,
-      SERVER_START_REFUSAL,
+      ENGLISH_START_REFUSAL,
     );
   });
 
@@ -282,5 +285,21 @@ describe("the fee rules page in English", () => {
     expect(markup).toContain(
       "The commission rate of the platform, in force from the set date and time (WIB). A new rate is recorded as a new rule that replaces the old rule from its start time.",
     );
+  });
+});
+
+describe("a refusal that any route can send, on a new fee rule", () => {
+  it.each([
+    ["id", "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi."],
+    ["en", "Your session has ended. Sign in again, then try again."],
+  ] as const)("is said in %s", async (language, sentence) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }),
+    );
+    openForm(language);
+
+    saveForm(language);
+
+    expect(await within(screen.getByRole("dialog")).findByText(sentence)).toBeTruthy();
   });
 });

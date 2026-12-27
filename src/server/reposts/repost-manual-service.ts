@@ -4,6 +4,7 @@ assertServerOnly("server/reposts/repost-manual-service");
 
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   SOURCE_FIELDS_LOCKED_BY_CLAIM,
   SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
@@ -21,7 +22,7 @@ import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
-import { RepostError, invalidRepostValue } from "@/server/reposts/repost-error";
+import { RepostError, invalidRepostValue, withRefusalReason } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import {
   deleteGuidebookObjectsAfterCommit,
@@ -64,6 +65,9 @@ import {
 const WITHOUT_HOST_TRUST_CHECK = { requireHostTrust: false } as const;
 
 const ORGANIZER_NAME_FIELD = "organizerDisplayName";
+
+const staffOnlyFieldsError = (fields: string[]): RepostError =>
+  withRefusalReason(fieldLockedError(fields), { reason: "field_staff_only" });
 
 export type PostAsWorkspace = { institutionId: string; displayName: string };
 
@@ -133,7 +137,7 @@ const resolveDraftTarget = async (
 const assertOrganizerNameMatchesWorkspace = (input: RepostInput, workspaceName: string): void => {
   const given = input.organizerDisplayName;
   if (given === undefined || given === null || given === "") return;
-  if (given !== workspaceName) throw fieldLockedError([ORGANIZER_NAME_FIELD]);
+  if (given !== workspaceName) throw staffOnlyFieldsError([ORGANIZER_NAME_FIELD]);
 };
 
 const insertEmptyManualDraft = async (
@@ -216,7 +220,7 @@ const assertOrganizerNameNotChangedInWorkspace = (
   isHouseWorkspace: boolean,
 ): void => {
   if (isHouseWorkspace || !changedFields.includes(ORGANIZER_NAME_FIELD)) return;
-  throw fieldLockedError([ORGANIZER_NAME_FIELD]);
+  throw staffOnlyFieldsError([ORGANIZER_NAME_FIELD]);
 };
 
 const assertSourceFieldsNotChangedUnderClaim = async (
@@ -229,7 +233,10 @@ const assertSourceFieldsNotChangedUnderClaim = async (
   );
   if (changedSourceFields.length === 0) return;
   if (!(await areSourceFieldsLockedByClaim(tx, repost))) return;
-  throw fieldLockedError(changedSourceFields, SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE);
+  throw withRefusalReason(
+    fieldLockedError(changedSourceFields, SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE),
+    { reason: "field_locked_by_claim" },
+  );
 };
 
 const sameJson = (left: unknown, right: unknown): boolean =>
@@ -286,11 +293,18 @@ const assertSaveKeepsWhatStaffRemoved = async (
 ): Promise<void> => {
   if (!(await isLockedByContactRemoval(tx, repost.id))) return;
   const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input);
-  if (locked.length > 0) throw fieldLockedError(locked);
+  if (locked.length > 0) throw staffOnlyFieldsError(locked);
 };
 
-const POST_AS_FIXED_MESSAGE = "Posting sebagai tidak bisa diubah setelah repost tayang.";
-const ADDRESS_RACE_MESSAGE = "Alamat repost ini baru saja dipakai. Coba simpan lagi.";
+const postAsFixedError = (): RepostError =>
+  invalidRepostValue("postAsInstitutionId", REPOST_VALUE_WORDS.id.fixed.post_as_fixed, {
+    reason: "post_as_fixed",
+  });
+
+const addressJustTakenError = (): RepostError =>
+  invalidRepostValue("postAsInstitutionId", REPOST_VALUE_WORDS.id.fixed.address_just_taken, {
+    reason: "address_just_taken",
+  });
 
 /**
  * Moves a draft to the institution its poster now posts as, or back to the house workspace, under a
@@ -305,7 +319,7 @@ const moveDraftToPostAsTarget = async (
 ): Promise<RepostRow> => {
   if (target.institutionId === repost.institutionId) return repost;
   if (repost.status !== "draft") {
-    throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
+    throw postAsFixedError();
   }
   if (repost.createdByUserId !== poster.userId) throw postAsRefusedError();
   const slug = await findFreeDraftAddressIn(tx, repost, target.institutionId);
@@ -322,11 +336,10 @@ const moveDraftToPostAsTarget = async (
       .returning();
   } catch (error) {
     // Another draft took the same free address at the same moment.
-    if (isSlugCollision(error))
-      throw invalidRepostValue("postAsInstitutionId", ADDRESS_RACE_MESSAGE);
+    if (isSlugCollision(error)) throw addressJustTakenError();
     throw error;
   }
-  if (!moved) throw invalidRepostValue("postAsInstitutionId", POST_AS_FIXED_MESSAGE);
+  if (!moved) throw postAsFixedError();
   return moved;
 };
 

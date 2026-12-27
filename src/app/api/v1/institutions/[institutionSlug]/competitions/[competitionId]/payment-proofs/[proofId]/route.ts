@@ -78,7 +78,7 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
   } catch (error) {
     if (error instanceof ManualProofError) {
       return NextResponse.json(
-        { error: { code: error.code, message: error.message } },
+        { error: { code: error.code, message: error.message, details: error.details } },
         { status: error.status },
       );
     }

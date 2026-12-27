@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { HOST_CHECK_WORDS } from "@/lib/language/words/host-check-words";
@@ -27,6 +28,7 @@ export const WithdrawHostCheckButton = ({
   const { openModal } = useModal();
   const { addToast } = useToast();
   const words = useWords(HOST_CHECK_WORDS);
+  const language = useLanguage();
 
   const withdrawHostCheck = async (): Promise<ModalOutcome> => {
     const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/host-check`;
@@ -36,7 +38,7 @@ export const WithdrawHostCheckButton = ({
         const code = await readErrorCode(response);
         return {
           ok: false,
-          message: errorMessageFor(code, words.refusals, words.failed),
+          message: errorMessageFor(code, words.refusals, words.failed, language),
         };
       }
     } catch {

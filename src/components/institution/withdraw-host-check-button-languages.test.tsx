@@ -117,3 +117,15 @@ describe("every refusal in both languages", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the withdrawal in English", () => {
+  it("reads in English", async () => {
+    answerWith(401, { error: { code: "unauthenticated" } });
+
+    withdraw("en");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

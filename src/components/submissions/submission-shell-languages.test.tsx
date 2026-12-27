@@ -422,3 +422,19 @@ describe("what a candidate does on the submission card in English", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the submission card in English", () => {
+  it.each(["upload address", "record", "description", "open"] as const)(
+    "reads in English from the %s request",
+    async (request) => {
+      refuseRequest(request, "unauthenticated");
+      renderShell("en");
+
+      ACTIONS[request]("en");
+
+      expect(
+        await screen.findByText("Your session has ended. Sign in again, then try again."),
+      ).toBeTruthy();
+    },
+  );
+});

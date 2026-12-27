@@ -4,6 +4,7 @@ assertServerOnly("server/reposts/repost-write-steps");
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { logger } from "@/lib/logger";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
@@ -93,7 +94,12 @@ export const isSlugCollision = (error: unknown): boolean =>
   isCompetitionSlugUniqueViolation(error) ||
   (error instanceof Error && isCompetitionSlugUniqueViolation(error.cause));
 
-const TITLE_ADDRESS_TAKEN_MESSAGE = "Judul ini sudah dipakai. Ubah judul lalu coba lagi.";
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
+const titleAddressTakenError = (): RepostError =>
+  invalidRepostValue("title", SENTENCES.fixed.title_address_taken, {
+    reason: "title_address_taken",
+  });
 
 // A draft without a usable title gets an address of its own, so untitled drafts never share the few
 // numbered addresses of one fallback word. The address follows the title once the draft has one.
@@ -124,7 +130,7 @@ export const createDraftWithFreeSlug = async <T>(
     }
   }
 
-  throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  throw titleAddressTakenError();
 };
 
 const findFreeSlugOfTitle = async (
@@ -152,7 +158,7 @@ export const findFreeDraftAddressIn = async (
     slugBaseOfDraftTitle(repost.title),
     institutionId,
   );
-  if (slug === null) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  if (slug === null) throw titleAddressTakenError();
   return slug;
 };
 
@@ -169,7 +175,7 @@ const addressPatchOfRetitledDraft = async (
   if (titleSlugBase === null) return {};
 
   const slug = await findFreeSlugOfTitle(tx, repost, titleSlugBase);
-  if (slug === null) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  if (slug === null) throw titleAddressTakenError();
   return { slug };
 };
 
@@ -189,7 +195,7 @@ const updateRepostRow = async (
     if (!updated) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
     return updated;
   } catch (error) {
-    if (isSlugCollision(error)) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+    if (isSlugCollision(error)) throw titleAddressTakenError();
     throw error;
   }
 };
@@ -433,7 +439,7 @@ type SaveResult = {
 // retention purge. A repost that has a name never loses it.
 const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): void => {
   if (repost.title === "" || patch.title === undefined || patch.title !== "") return;
-  throw invalidRepostValue("title", "Judul wajib diisi.");
+  throw invalidRepostValue("title", SENTENCES.fixed.title_missing, { reason: "title_missing" });
 };
 
 export const writeRepostInput = async (

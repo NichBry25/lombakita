@@ -467,3 +467,49 @@ describe("every refusal in both languages", () => {
     );
   });
 });
+
+describe("a sentence any route can send, on the settings page in English", () => {
+  const SENTENCE = "Your session has ended. Sign in again, then try again.";
+
+  it("reads in English when the settings cannot load", async () => {
+    readSettings = refused("unauthenticated");
+
+    render(pageIn("en"));
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+    await screen.findByLabelText(NAMES.en.contactName);
+  });
+
+  it.each([
+    ["identity", rename],
+    ["profile", changeContact],
+  ] as const)("reads in English when the %s save is refused", async (_form, edit) => {
+    writeSettings = refused("unauthenticated");
+    writeProfile = refused("unauthenticated");
+    await renderLoaded();
+
+    edit("en");
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+  });
+
+  it.each([
+    ["identity", rename, NAMES.en.renameAnyway],
+    ["profile", changeContact, NAMES.en.saveAnyway],
+  ] as const)(
+    "reads in English when the confirmed %s save is refused",
+    async (_form, edit, confirm) => {
+      writeSettings = refused("institution_tick_removal_unconfirmed");
+      writeProfile = refused("institution_tick_removal_unconfirmed");
+      await renderLoaded("en", "domain");
+      edit("en");
+      const dialog = await screen.findByRole("alertdialog");
+      writeSettings = refused("unauthenticated");
+      writeProfile = refused("unauthenticated");
+
+      fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
+
+      await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain(SENTENCE));
+    },
+  );
+});

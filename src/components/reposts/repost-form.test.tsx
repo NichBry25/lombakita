@@ -761,7 +761,7 @@ describe("the refusal a forbidden save shows", () => {
       { status: 403 },
     );
 
-    const refusal = await toRefusal(response, "Gagal menyimpan.", undefined, "id");
+    const refusal = await toRefusal(response, "Gagal menyimpan.", "id");
 
     expect(refusal.message).toBe("Anda tidak punya akses untuk mengubah repost ini.");
   });
@@ -1055,18 +1055,13 @@ describe("the copy of every reading and upload address refusal", () => {
   ];
 
   it.each(COPY_OF_CODE)("writes %s as its own Indonesian sentence", async (code, status, copy) => {
-    const refusal = await toRefusal(refusalResponse(status, code), "fallback", undefined, "id");
+    const refusal = await toRefusal(refusalResponse(status, code), "fallback", "id");
 
     expect(refusal.message).toBe(copy);
   });
 
   it("falls back to the server's own sentence for a code with no copy of its own", async () => {
-    const refusal = await toRefusal(
-      refusalResponse(400, "repost_invalid_value"),
-      "fallback",
-      undefined,
-      "id",
-    );
+    const refusal = await toRefusal(refusalResponse(400, "repost_invalid_value"), "fallback", "id");
 
     expect(refusal.message).toBe("server text");
   });
@@ -1081,7 +1076,6 @@ describe("the copy of every reading and upload address refusal", () => {
       const refusal = await toRefusal(
         refusalResponse(429, "repost_reading_rate_limited", header),
         "fallback",
-        undefined,
         "id",
       );
 

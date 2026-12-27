@@ -70,7 +70,7 @@ const requirePaymentView = async (registrationId: string, userId: string) => {
 const toErrorResponse = (error: unknown): Response => {
   if (error instanceof ManualProofError) {
     return NextResponse.json(
-      { error: { code: error.code, message: error.message } },
+      { error: { code: error.code, message: error.message, details: error.details } },
       { status: error.status },
     );
   }

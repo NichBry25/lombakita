@@ -151,10 +151,18 @@ describe("parseReadingBody", () => {
   it("refuses a website address that is not text, too long or malformed, on the field websiteUrl", () => {
     const tooLong = `https://lomba.example.org/${"a".repeat(MAX_READING_WEBSITE_URL_CHARACTERS)}`;
 
-    for (const websiteUrl of [5, tooLong, "bukan alamat", "lomba.example.org"]) {
+    const notPublic = { reason: "website_not_public" };
+    const refusals = [
+      { websiteUrl: 5, detail: {} },
+      { websiteUrl: tooLong, detail: { reason: "over_character_limit", limit: 2048 } },
+      { websiteUrl: "bukan alamat", detail: notPublic },
+      { websiteUrl: "lomba.example.org", detail: notPublic },
+    ];
+
+    for (const { websiteUrl, detail } of refusals) {
       const refusal = refusalOf(() => parseReadingBody({ websiteUrl }));
       expect(refusal?.code).toBe("repost_invalid_value");
-      expect(refusal?.details).toEqual({ fields: ["websiteUrl"] });
+      expect(refusal?.details).toEqual({ fields: ["websiteUrl"], ...detail });
     }
   });
 
@@ -175,7 +183,10 @@ describe("parseReadingBody", () => {
       const refusal = refusalOf(() => parseReadingBody({ websiteUrl }));
       expect(refusal?.code).toBe("repost_invalid_value");
       expect(refusal?.httpStatus).toBe(400);
-      expect(refusal?.details).toEqual({ fields: ["websiteUrl"] });
+      const reason = websiteUrl.includes("instagram.com")
+        ? "website_social_media"
+        : "website_not_public";
+      expect(refusal?.details).toEqual({ fields: ["websiteUrl"], reason });
       expect(refusal?.message).not.toContain("secret");
       expect(refusal?.message).not.toContain("127.0.0.1");
     }

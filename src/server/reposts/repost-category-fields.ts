@@ -7,6 +7,7 @@ import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
 import { COMPETITION_MODE_VALUES } from "@/lib/competitions/modes";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   categoryFieldKey,
   feeWaveFieldKey,
@@ -54,6 +55,8 @@ const MAX_CATEGORY_TITLE_LENGTH = 200;
 const MAX_CABANG_SHORT_TEXT_LENGTH = 200;
 const MAX_MONEY_AMOUNT = 9_999_999_999;
 const MAX_TEAM_SIZE = 1000;
+
+const SENTENCES = REPOST_VALUE_WORDS.id;
 
 export type RepostFeeWaveInput = { amount: number; endsOn: string | null };
 
@@ -134,11 +137,14 @@ const readTopics = (source: Body, position: number): CompetitionTopic[] => {
     return parseCompetitionTopicsInput(source.topics ?? []);
   } catch (error) {
     if (!(error instanceof CompetitionTopicsInputError)) throw error;
-    const message =
-      error.code === "competition_topics_too_many"
-        ? `${ref.label} maksimal ${MAX_COMPETITION_TOPICS}.`
-        : `${ref.label} bukan pilihan yang tersedia.`;
-    throw invalidRepostValue(ref.key, message);
+    if (error.code !== "competition_topics_too_many") {
+      throw invalidRepostValue(ref.key, `${ref.label} bukan pilihan yang tersedia.`);
+    }
+    const sentence = SENTENCES.limited.too_many_topics(ref.label, MAX_COMPETITION_TOPICS);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "too_many_topics",
+      limit: MAX_COMPETITION_TOPICS,
+    });
   }
 };
 
@@ -156,7 +162,11 @@ const readAudience = (source: Body, position: number): CompetitionAudience[] => 
 const readPositiveAmount = (source: Body, position: number, field: CategoryField) => {
   const ref = fieldRef(position, field);
   const amount = readWholeNumber(source, field, ref, MAX_MONEY_AMOUNT);
-  if (amount === 0) throw invalidRepostValue(ref.key, `${ref.label} harus lebih dari nol.`);
+  if (amount === 0) {
+    throw invalidRepostValue(ref.key, SENTENCES.named.not_above_zero(ref.label), {
+      reason: "not_above_zero",
+    });
+  }
   return amount;
 };
 
@@ -166,10 +176,17 @@ const readDescription = (source: Body, position: number, maxLength: number): str
   const ref = fieldRef(position, "description");
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
   if (raw.length > maxLength) {
-    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${maxLength} karakter.`);
+    const sentence = SENTENCES.limited.over_character_limit(ref.label, maxLength);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "over_character_limit",
+      limit: maxLength,
+    });
   }
   return raw.trim() === "" ? null : raw;
 };
+
+const belowOneError = (ref: FieldRef) =>
+  invalidRepostValue(ref.key, SENTENCES.named.below_one(ref.label), { reason: "below_one" });
 
 const readTeamSizes = (
   source: Body,
@@ -181,13 +198,12 @@ const readTeamSizes = (
   const maxRef = fieldRef(position, "maxTeamSize");
   const minTeamSize = readWholeNumber(source, "minTeamSize", minRef, MAX_TEAM_SIZE);
   const maxTeamSize = readWholeNumber(source, "maxTeamSize", maxRef, MAX_TEAM_SIZE);
-  if (minTeamSize === 0) throw invalidRepostValue(minRef.key, `${minRef.label} minimal 1.`);
-  if (maxTeamSize === 0) throw invalidRepostValue(maxRef.key, `${maxRef.label} minimal 1.`);
+  if (minTeamSize === 0) throw belowOneError(minRef);
+  if (maxTeamSize === 0) throw belowOneError(maxRef);
   if (minTeamSize !== null && maxTeamSize !== null && minTeamSize > maxTeamSize) {
-    throw invalidRepostValue(
-      minRef.key,
-      `${minRef.label} tidak boleh melebihi ${maxRef.label.toLowerCase()}.`,
-    );
+    throw invalidRepostValue(minRef.key, SENTENCES.named.min_members_above_max(minRef.label), {
+      reason: "min_members_above_max",
+    });
   }
   return { minTeamSize, maxTeamSize };
 };
@@ -208,7 +224,11 @@ const readFeeWave = (raw: unknown, position: number, wave: number): RepostFeeWav
     );
   }
   const amount = readWholeNumber(raw, "amount", amountRef, MAX_MONEY_AMOUNT);
-  if (amount === null) throw invalidRepostValue(amountRef.key, `${amountRef.label} wajib diisi.`);
+  if (amount === null) {
+    throw invalidRepostValue(amountRef.key, SENTENCES.named.fee_amount_missing(amountRef.label), {
+      reason: "fee_amount_missing",
+    });
+  }
   return { amount, endsOn: readDate(raw, "endsOn", endsOnRef) };
 };
 
@@ -230,21 +250,21 @@ const assertFeeWavesInOrder = (
     }
     if (wave.endsOn === null) {
       if (index !== waves.length - 1) {
-        throw invalidRepostValue(
-          endKey,
-          "Hanya gelombang terakhir yang boleh tanpa tanggal akhir.",
-        );
+        throw invalidRepostValue(endKey, SENTENCES.fixed.wave_end_date_missing, {
+          reason: "wave_end_date_missing",
+        });
       }
       return;
     }
     if (previousEnd !== null && wave.endsOn <= previousEnd) {
-      throw invalidRepostValue(endKey, "Tanggal akhir gelombang harus makin lambat.");
+      throw invalidRepostValue(endKey, SENTENCES.fixed.wave_end_dates_not_rising, {
+        reason: "wave_end_dates_not_rising",
+      });
     }
     if (closeDate !== null && wave.endsOn > closeDate) {
-      throw invalidRepostValue(
-        endKey,
-        "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
-      );
+      throw invalidRepostValue(endKey, SENTENCES.fixed.wave_end_after_close, {
+        reason: "wave_end_after_close",
+      });
     }
     previousEnd = wave.endsOn;
   });
@@ -261,10 +281,14 @@ const readFeeWaves = (
   const raw = source.feeWaves ?? [];
   if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, `${ref.label} harus berupa daftar.`);
   if (raw.length === 0) {
-    throw invalidRepostValue(ref.key, "Isi minimal satu biaya.");
+    throw invalidRepostValue(ref.key, SENTENCES.fixed.fee_missing, { reason: "fee_missing" });
   }
   if (raw.length > MAX_REPOST_FEE_WAVES) {
-    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_REPOST_FEE_WAVES}.`);
+    const sentence = SENTENCES.limited.too_many_fee_waves(ref.label, MAX_REPOST_FEE_WAVES);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "too_many_fee_waves",
+      limit: MAX_REPOST_FEE_WAVES,
+    });
   }
   const waves = raw.map((wave, index) => readFeeWave(wave, position, index));
   assertFeeWavesInOrder(waves, position, closeDate);
@@ -282,10 +306,10 @@ const readPrizes = (
     prizeFirstAmount !== null &&
     prizeFirstAmount > prizeTotalAmount
   ) {
-    throw invalidRepostValue(
-      fieldRef(position, "prizeFirstAmount").key,
-      `${REPOST_CATEGORY_FIELD_LABELS.prizeFirstAmount} tidak boleh melebihi total hadiah.`,
-    );
+    const ref = fieldRef(position, "prizeFirstAmount");
+    throw invalidRepostValue(ref.key, SENTENCES.named.first_prize_above_total(ref.label), {
+      reason: "first_prize_above_total",
+    });
   }
   return { prizeTotalAmount, prizeFirstAmount };
 };
@@ -450,7 +474,9 @@ export const readRepostCategory = (raw: unknown, position: number): RepostCabang
   const audienceRef = fieldRef(position, "audience");
   const audienceNotStated = readAudienceNotStated(source, audienceRef);
   if (audienceNotStated && category.audience.length > 0) {
-    throw invalidRepostValue(audienceRef.key, "Pilih audiens atau Tidak disebut, bukan keduanya.");
+    throw invalidRepostValue(audienceRef.key, SENTENCES.fixed.audience_and_not_stated, {
+      reason: "audience_and_not_stated",
+    });
   }
   return {
     ...category,
@@ -466,7 +492,11 @@ export const readCategories = (raw: unknown): RepostCabangInput[] => {
     throw invalidRepostValue("categories", "Daftar lomba tidak valid.");
   }
   if (raw.length > MAX_REPOST_CATEGORIES) {
-    throw invalidRepostValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`);
+    const sentence = SENTENCES.limited.too_many_branches("categories", MAX_REPOST_CATEGORIES);
+    throw invalidRepostValue("categories", sentence, {
+      reason: "too_many_branches",
+      limit: MAX_REPOST_CATEGORIES,
+    });
   }
   return raw.map(readRepostCategory);
 };

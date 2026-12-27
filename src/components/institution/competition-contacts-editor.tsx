@@ -114,7 +114,7 @@ const readRefusal = async (
       return { message, fieldErrors: { [isListRefusal ? "contacts" : field]: message } };
     }
   }
-  const message = errorMessageFor(code, words.saveRefusals, words.saveFallback);
+  const message = errorMessageFor(code, words.saveRefusals, words.saveFallback, language);
   const isListRefusal = code === "competition_contacts_required";
   return { message, fieldErrors: isListRefusal ? { contacts: message } : {} };
 };

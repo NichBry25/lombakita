@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
@@ -33,15 +34,18 @@ export type ReadingBody = {
   websiteUrl: string | null;
 };
 
+const overLimitError = (field: "caption" | "websiteUrl", limit: number) => {
+  const { fieldNames, limited } = REPOST_VALUE_WORDS.id;
+  const sentence = limited.over_character_limit(fieldNames[field], limit);
+  return invalidRepostValue(field, sentence, { reason: "over_character_limit", limit });
+};
+
 const readCaption = (value: unknown): string => {
   if (value === undefined || value === null) return "";
   if (typeof value !== "string") throw invalidRepostValue("caption", "Teks postingan harus teks.");
   const caption = value.trim();
   if (caption.length > MAX_READING_CAPTION_CHARACTERS) {
-    throw invalidRepostValue(
-      "caption",
-      `Teks postingan maksimal ${MAX_READING_CAPTION_CHARACTERS} karakter.`,
-    );
+    throw overLimitError("caption", MAX_READING_CAPTION_CHARACTERS);
   }
   return caption;
 };
@@ -100,10 +104,7 @@ const readWebsiteUrl = (value: unknown): string | null => {
   const websiteUrl = value.trim();
   if (websiteUrl === "") return null;
   if (websiteUrl.length > MAX_READING_WEBSITE_URL_CHARACTERS) {
-    throw invalidRepostValue(
-      "websiteUrl",
-      `Tautan situs maksimal ${MAX_READING_WEBSITE_URL_CHARACTERS} karakter.`,
-    );
+    throw overLimitError("websiteUrl", MAX_READING_WEBSITE_URL_CHARACTERS);
   }
   assertWebsiteAddressIsPublic(websiteUrl);
   return websiteUrl;

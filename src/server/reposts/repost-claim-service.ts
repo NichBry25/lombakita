@@ -34,6 +34,7 @@ import {
   organizationEmailMatch,
   organizationEmailPassesAtOnce,
 } from "@/server/reposts/repost-claim-proof";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { storageUnavailableError } from "@/server/competitions/competition-image-service";
@@ -250,14 +251,24 @@ type ParsedFiling = {
 
 const parseFiling = (input: ClaimFilingInput): ParsedFiling => {
   const method = repostClaimMethodEnum.enumValues.find((value) => value === input.method);
-  if (method === undefined) throw invalidRepostValue("method", "Pilih cara bukti.");
+  if (method === undefined) {
+    throw invalidRepostValue("method", SENTENCES.fixed.proof_type_missing, {
+      reason: "proof_type_missing",
+    });
+  }
   const claimAction = repostClaimActionEnum.enumValues.find((value) => value === input.claimAction);
-  if (claimAction === undefined) throw invalidRepostValue("claimAction", "Pilih tindakan.");
+  if (claimAction === undefined) {
+    throw invalidRepostValue("claimAction", SENTENCES.fixed.claim_action_missing, {
+      reason: "claim_action_missing",
+    });
+  }
   if (claimAction === "take_down") return { method, claimAction, targetInstitutionId: null };
 
   const target = input.targetInstitutionId;
   if (typeof target !== "string" || target === "") {
-    throw invalidRepostValue("targetInstitutionId", "Pilih institusi tujuan.");
+    throw invalidRepostValue("targetInstitutionId", SENTENCES.fixed.claim_target_missing, {
+      reason: "claim_target_missing",
+    });
   }
   return { method, claimAction, targetInstitutionId: target };
 };
@@ -518,6 +529,16 @@ const readOwnOpenClaim = async (
   return claim;
 };
 
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
+const documentTypeError = (field: string): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.claim_document_wrong_type, {
+    reason: "claim_document_wrong_type",
+  });
+
+const documentTooLargeError = (field: string): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.document_too_large, { reason: "document_too_large" });
+
 const assertDocumentFileAllowed = (file: {
   contentType: unknown;
   sizeBytes: unknown;
@@ -525,13 +546,15 @@ const assertDocumentFileAllowed = (file: {
   const { contentType, sizeBytes } = file;
   const allowedTypes: readonly unknown[] = CLAIM_DOCUMENT_RULES.mimeTypes;
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
-    throw invalidRepostValue("mimeType", "Dokumen harus berupa PDF, JPEG, atau PNG.");
+    throw documentTypeError("mimeType");
   }
   if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
-    throw invalidRepostValue("sizeBytes", "Ukuran dokumen tidak valid.");
+    throw invalidRepostValue("sizeBytes", SENTENCES.fixed.document_size_not_valid, {
+      reason: "document_size_not_valid",
+    });
   }
   if (sizeBytes > CLAIM_DOCUMENT_RULES.maxBytes) {
-    throw invalidRepostValue("sizeBytes", "Ukuran dokumen melebihi 10 MB.");
+    throw documentTooLargeError("sizeBytes");
   }
   return { contentType, sizeBytes };
 };
@@ -580,23 +603,26 @@ const assertKeyBelongsToClaim = (userId: string, claimId: string, fileKey: unkno
 const assertDocumentWasStoredRecently = (storedAt: Date | null): void => {
   if (!storedAt) return;
   if (Date.now() - storedAt.getTime() <= ATTACHABLE_CLAIM_DOCUMENT_MAX_AGE_MS) return;
-  throw invalidRepostValue(
-    "fileKey",
-    "Dokumen ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
-  );
+  throw invalidRepostValue("fileKey", SENTENCES.fixed.document_upload_expired, {
+    reason: "document_upload_expired",
+  });
 };
 
 const assertObjectIsAnAllowedDocument = async (fileKey: string): Promise<void> => {
   if (!isR2Available()) throw storageUnavailableError();
   const object = await headObject(fileKey);
-  if (object === null) throw invalidRepostValue("fileKey", "Dokumen belum selesai diunggah.");
+  if (object === null) {
+    throw invalidRepostValue("fileKey", SENTENCES.fixed.document_not_uploaded, {
+      reason: "document_not_uploaded",
+    });
+  }
   assertDocumentWasStoredRecently(object.lastModified);
   if (object.sizeBytes > CLAIM_DOCUMENT_RULES.maxBytes) {
-    throw invalidRepostValue("fileKey", "Ukuran dokumen melebihi 10 MB.");
+    throw documentTooLargeError("fileKey");
   }
   const allowedTypes: readonly unknown[] = CLAIM_DOCUMENT_RULES.mimeTypes;
   if (object.contentType !== null && !allowedTypes.includes(object.contentType)) {
-    throw invalidRepostValue("fileKey", "Dokumen harus berupa PDF, JPEG, atau PNG.");
+    throw documentTypeError("fileKey");
   }
 };
 
@@ -624,7 +650,9 @@ export const attachClaimDocument = async (
       throw documentLimitError();
     }
     if (claim.documentR2Keys.includes(fileKey)) {
-      throw invalidRepostValue("fileKey", "Dokumen ini sudah dilampirkan.");
+      throw invalidRepostValue("fileKey", SENTENCES.fixed.document_already_attached, {
+        reason: "document_already_attached",
+      });
     }
 
     const documentR2Keys = [...claim.documentR2Keys, fileKey];

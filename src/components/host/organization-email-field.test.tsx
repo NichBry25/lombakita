@@ -42,7 +42,8 @@ const sentCode = () =>
   });
 
 const refusal =
-  (status: number, code: string, message: string, details?: Record<string, number>) => () =>
+  (status: number, code: string, message: string, details?: Record<string, number | string>) =>
+  () =>
     jsonResponse(status, { error: { code, message, details } });
 
 const requestTo = (url: string): RequestInit | undefined => {
@@ -261,7 +262,7 @@ describe("the Email organisasi field", () => {
   });
 
   it("shows every refusal in the sentence the server sends for it", async () => {
-    type SendRow = [number, string, Record<string, number> | undefined, string];
+    type SendRow = [number, string, Record<string, number | string> | undefined, string];
     const sendRows: SendRow[] = [
       [400, "organization_email_invalid", undefined, INVALID_EMAIL_MESSAGE],
       [422, "organization_email_free_domain", undefined, FREE_DOMAIN_MESSAGE],
@@ -286,9 +287,19 @@ describe("the Email organisasi field", () => {
       [422, "organization_email_code_expired", undefined, CODE_EXPIRED_MESSAGE],
       [404, "organization_email_no_code", undefined, NO_CODE_MESSAGE],
       [409, "organization_email_taken", undefined, EMAIL_TAKEN_MESSAGE],
-      [422, "organization_email_code_locked", undefined, CODE_LOCKED_MESSAGE],
-      [422, "organization_email_code_locked", undefined, DOMAIN_TRY_LIMIT_MESSAGE],
-      [422, "organization_email_code_locked", undefined, CODE_CHECK_UNAVAILABLE_MESSAGE],
+      [
+        422,
+        "organization_email_code_locked",
+        { reason: "too_many_wrong_codes" },
+        CODE_LOCKED_MESSAGE,
+      ],
+      [422, "organization_email_code_locked", { reason: "domain_limit" }, DOMAIN_TRY_LIMIT_MESSAGE],
+      [
+        422,
+        "organization_email_code_locked",
+        { reason: "check_unavailable" },
+        CODE_CHECK_UNAVAILABLE_MESSAGE,
+      ],
     ];
     for (const [status, code, details, expected] of confirmRows) {
       answerFor[CODE_URL] = sentCode;
@@ -307,6 +318,7 @@ describe("the Email organisasi field", () => {
       422,
       "organization_email_code_locked",
       "Terlalu banyak percobaan kode untuk domain email ini hari ini. Coba lagi besok.",
+      { reason: "domain_limit" },
     );
     renderField();
 
@@ -326,6 +338,7 @@ describe("the Email organisasi field", () => {
       422,
       "organization_email_code_locked",
       "Kode belum dapat diperiksa saat ini. Tunggu beberapa menit sebelum mencoba lagi, atau minta kode baru.",
+      { reason: "check_unavailable" },
     );
     renderField();
 
@@ -494,6 +507,7 @@ describe("the organization email field in English", () => {
       422,
       "organization_email_code_locked",
       DOMAIN_TRY_LIMIT_MESSAGE,
+      { reason: "domain_limit" },
     );
     renderEnglishField();
     sendEnglishCode();
@@ -514,6 +528,7 @@ describe("the organization email field in English", () => {
       422,
       "organization_email_code_locked",
       CODE_CHECK_UNAVAILABLE_MESSAGE,
+      { reason: "check_unavailable" },
     );
     await confirmEnglishCode();
 
@@ -657,5 +672,18 @@ describe.each(["id", "en"] as const)("every refusal in both languages, %s", (lan
 
     expect(await screen.findByText(row[language])).toBeTruthy();
     expect(screen.queryByText("raw server text")).toBeNull();
+  });
+});
+
+describe("a refusal that any route can send, on the email field", () => {
+  it("is said in English", async () => {
+    answerFor[CODE_URL] = refusal(401, "unauthenticated", "raw server text");
+    renderEnglishField();
+
+    sendEnglishCode();
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
   });
 });

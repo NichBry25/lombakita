@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { removedLinkMessageOf } from "@/components/reposts/repost-form-refusal";
 import {
   Button,
   ButtonLink,
@@ -121,13 +122,13 @@ const queueStateOf = (loaded: TakedownQueuePage | null, url: string): QueueState
 type DecisionRefusal = {
   code?: string;
   message?: string;
-  details?: { fields?: string[] };
+  details?: { fields?: string[]; reason?: unknown };
 };
 
-// The server chooses or builds these sentences at the refusal, so they are shown as it wrote them:
-// repost_link_removed has one of four, and a refused correction of a cabang names what is wrong.
+// The server builds these sentences at the refusal, so an Indonesian page shows them as it wrote
+// them: a refused correction of a cabang names what is wrong.
 const isServerSentence = ({ code, details }: DecisionRefusal): boolean => {
-  if (code === "repost_link_removed" || code === "repost_cabang_link_required") return true;
+  if (code === "repost_cabang_link_required") return true;
   const field = details?.fields?.[0];
   return code === "repost_invalid_value" && field !== undefined && field.startsWith("categories");
 };
@@ -136,11 +137,16 @@ export const refusalOfDecisionResponse = async (
   response: Response,
   surfaceCopy: Partial<Record<string, string>>,
   fallback: string,
+  language: AppLanguage,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as { error?: DecisionRefusal } | null;
   const refusal = payload?.error ?? {};
-  if (isServerSentence(refusal)) return refusal.message ?? fallback;
-  return errorMessageFor(refusal.code, surfaceCopy, fallback);
+  const { code, message } = refusal;
+  const reason = refusal.details?.reason;
+  const removedLinkMessage = removedLinkMessageOf({ code, reason, message }, fallback, language);
+  if (removedLinkMessage !== null) return removedLinkMessage;
+  if (language === "id" && isServerSentence(refusal)) return message ?? fallback;
+  return errorMessageFor(code, surfaceCopy, fallback, language);
 };
 
 const decisionRefusalOf = (
@@ -148,7 +154,7 @@ const decisionRefusalOf = (
   fallback: string,
   language: AppLanguage,
 ): Promise<string> =>
-  refusalOfDecisionResponse(response, takedownWordsIn(language).refusals, fallback);
+  refusalOfDecisionResponse(response, takedownWordsIn(language).refusals, fallback, language);
 
 type TakedownNoteFormProps = {
   formId: string;

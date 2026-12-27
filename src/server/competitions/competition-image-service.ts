@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-image-service");
 
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { randomUUID } from "node:crypto";
 import { asc, count, eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
@@ -15,7 +16,7 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitionImages, competitions } from "@/server/db/schema";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import type { RepostEditor } from "@/server/reposts/repost-access";
-import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import { invalidRepostValue, RepostError, withRefusalReason } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
   assertAccountMayActOnReposts,
@@ -83,6 +84,14 @@ const imageNotFoundError = (): RepostError =>
 const imageExtensionOf = (contentType: string): string | undefined =>
   (REPOST_IMAGE_EXTENSIONS as Record<string, string>)[contentType];
 
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
+const imageTypeError = (field: string): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.image_wrong_type, { reason: "image_wrong_type" });
+
+const imageTooLargeError = (field: string): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.image_too_large, { reason: "image_too_large" });
+
 const assertImageFileAllowed = (file: {
   contentType: unknown;
   sizeBytes: unknown;
@@ -90,13 +99,15 @@ const assertImageFileAllowed = (file: {
   const { contentType, sizeBytes } = file;
   const allowedTypes: readonly unknown[] = REPOST_IMAGE_RULES.mimeTypes;
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
-    throw invalidRepostValue("mimeType", "Gambar harus berupa JPEG, PNG, atau WebP.");
+    throw imageTypeError("mimeType");
   }
   if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
-    throw invalidRepostValue("sizeBytes", "Ukuran gambar tidak valid.");
+    throw invalidRepostValue("sizeBytes", SENTENCES.fixed.image_size_not_valid, {
+      reason: "image_size_not_valid",
+    });
   }
   if (sizeBytes > REPOST_IMAGE_RULES.maxBytes) {
-    throw invalidRepostValue("sizeBytes", "Ukuran gambar melebihi 8 MB.");
+    throw imageTooLargeError("sizeBytes");
   }
   return { contentType, sizeBytes };
 };
@@ -233,23 +244,26 @@ const assertKeyBelongsToCompetition = (competitionId: string, fileKey: unknown):
 const assertImageWasStoredRecently = (storedAt: Date | null): void => {
   if (!storedAt) return;
   if (Date.now() - storedAt.getTime() <= ATTACHABLE_IMAGE_MAX_AGE_MS) return;
-  throw invalidRepostValue(
-    "fileKey",
-    "Gambar ini sudah terlalu lama diunggah. Unggah gambarnya lagi.",
-  );
+  throw invalidRepostValue("fileKey", SENTENCES.fixed.image_upload_expired, {
+    reason: "image_upload_expired",
+  });
 };
 
 const assertObjectIsAnAllowedImage = async (fileKey: string): Promise<void> => {
   if (!isR2Available()) throw storageUnavailableError();
   const object = await headObject(fileKey);
-  if (object === null) throw invalidRepostValue("fileKey", "Gambar belum selesai diunggah.");
+  if (object === null) {
+    throw invalidRepostValue("fileKey", SENTENCES.fixed.image_not_uploaded, {
+      reason: "image_not_uploaded",
+    });
+  }
   assertImageWasStoredRecently(object.lastModified);
   if (object.sizeBytes > REPOST_IMAGE_RULES.maxBytes) {
-    throw invalidRepostValue("fileKey", "Ukuran gambar melebihi 8 MB.");
+    throw imageTooLargeError("fileKey");
   }
   const allowedTypes: readonly unknown[] = REPOST_IMAGE_RULES.mimeTypes;
   if (object.contentType !== null && !allowedTypes.includes(object.contentType)) {
-    throw invalidRepostValue("fileKey", "Gambar harus berupa JPEG, PNG, atau WebP.");
+    throw imageTypeError("fileKey");
   }
 };
 
@@ -261,7 +275,9 @@ const insertImageAtEnd = async (
   const existing = await selectImages(tx, competitionId);
   if (existing.length >= MAX_REPOST_IMAGES) throw imageLimitError();
   if (existing.some((image) => image.r2Key === fileKey)) {
-    throw invalidRepostValue("fileKey", "Gambar ini sudah dilampirkan.");
+    throw invalidRepostValue("fileKey", SENTENCES.fixed.image_already_attached, {
+      reason: "image_already_attached",
+    });
   }
   const [row] = await tx
     .insert(competitionImages)
@@ -323,7 +339,7 @@ const runImageMutation = <T>(
   }
   return runManualRepostMutation(actor.editor, competitionId, db, async (mutation) => {
     if (await isLockedByContactRemoval(mutation.tx, mutation.repost.id)) {
-      throw fieldLockedError(["images"]);
+      throw withRefusalReason(fieldLockedError(["images"]), { reason: "field_staff_only" });
     }
     return mutate(mutation, (event, metadata) =>
       writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS[event], metadata),
@@ -424,10 +440,9 @@ export const removeCompetitionImage = async (
 };
 
 const parseImageOrder = (imageIds: unknown, images: readonly ImageRow[]): ImageRow[] => {
-  const refusal = invalidRepostValue(
-    "imageIds",
-    "Urutan gambar tidak cocok dengan gambar yang ada.",
-  );
+  const refusal = invalidRepostValue("imageIds", SENTENCES.fixed.image_order_mismatch, {
+    reason: "image_order_mismatch",
+  });
   if (!Array.isArray(imageIds) || imageIds.length !== images.length) throw refusal;
   const byId = new Map(images.map((image) => [image.id, image]));
   const ordered = imageIds.map((id) => byId.get(String(id)));

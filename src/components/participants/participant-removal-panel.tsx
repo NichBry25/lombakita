@@ -21,8 +21,14 @@ import {
   type ModalOutcome,
 } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import { PARTICIPANT_REMOVAL_WORDS } from "@/lib/language/words/participant-removal-words";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import {
+  PARTICIPANT_REMOVAL_WORDS,
+  type ParticipantRemovalWords,
+} from "@/lib/language/words/participant-removal-words";
 
 export type ParticipantRemovalPanelState =
   | {
@@ -63,9 +69,30 @@ const NEEDS_WHOLE_TEAM_CODE = "team_removal_needs_whole_team";
 
 type RefusalPayload = { error?: { code?: string; message?: string } } | null;
 
-const readRefusal = async (response: Response, fallback: string) => {
+// A code of the removal has a sentence on the page, and a code that any route can send has the
+// shared one. An Indonesian page words the rest by the server's message, an English page never does.
+const refusalMessageOf = (
+  error: { code?: string; message?: string } | undefined,
+  words: ParticipantRemovalWords,
+  fallback: string,
+  language: AppLanguage,
+): string => {
+  const sentences: Partial<Record<string, string>> = words.refusals;
+  const pageSentence = error?.code === undefined ? undefined : sentences[error.code];
+  if (pageSentence !== undefined) return words.refusalSentence(pageSentence, error?.message);
+  const unlistedSentence = language === "id" ? (error?.message ?? fallback) : fallback;
+  return errorMessageFor(error?.code, {}, unlistedSentence, language);
+};
+
+const readRefusal = async (
+  response: Response,
+  words: ParticipantRemovalWords,
+  fallback: string,
+  language: AppLanguage,
+) => {
   const payload = (await response.json().catch(() => null)) as RefusalPayload;
-  return { code: payload?.error?.code ?? null, message: payload?.error?.message ?? fallback };
+  const message = refusalMessageOf(payload?.error, words, fallback, language);
+  return { code: payload?.error?.code ?? null, message };
 };
 
 function RemovalForm({
@@ -215,6 +242,7 @@ function useParticipantRemovalDialogs({
   const { addToast } = useToast();
   const { openModal } = useModal();
   const words = useWords(PARTICIPANT_REMOVAL_WORDS);
+  const language = useLanguage();
 
   const endpoint = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/removal`;
 
@@ -227,7 +255,7 @@ function useParticipantRemovalDialogs({
         body: JSON.stringify(body),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, words.removeFailed);
+        const refusal = await readRefusal(response, words, words.removeFailed, language);
         return { outcome: { ok: false, message: refusal.message }, code: refusal.code };
       }
       addToast({ type: "success", message: words.removed });
@@ -247,7 +275,7 @@ function useParticipantRemovalDialogs({
         body: JSON.stringify({}),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, words.undoFailed);
+        const refusal = await readRefusal(response, words, words.undoFailed, language);
         return { ok: false, message: refusal.message };
       }
       addToast({ type: "success", message: words.undone });

@@ -66,6 +66,16 @@ import { processTeamCaptainChangedJob } from "@/server/async/jobs/team-captain-c
 import { processCompetitionCancelledJob } from "@/server/async/jobs/competition-cancelled";
 import { processCompetitionFreezeNoticeJob } from "@/server/async/jobs/competition-freeze-notice";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
+import { POST as recordProofRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/[registrationId]/payment/proof/route";
+import { POST as uploadAddressRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/[registrationId]/payment/upload-url/route";
+import { refusalMessage } from "@/components/finance/candidate-payment-panel";
+import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+
+const routeSession = vi.hoisted(() => ({ userId: "" }));
+
+vi.mock("@/server/auth/session", () => ({
+  requireSessionRole: async () => ({ user: { id: routeSession.userId, role: "candidate" } }),
+}));
 
 const enqueueSpies = vi.hoisted(() => ({
   enqueueRegistrationConfirmed: vi.fn(),
@@ -799,6 +809,57 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
 });
 
 describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", () => {
+  it("answers the record route with the sender's name, which the panel reads", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx, { paid: true, submit: true });
+      const paymentId = await paymentIdOfTeam(tx, world);
+      const registrationId = await registrationIdOf(tx, world, world.memberBId);
+      await sendProof(tx, world, paymentId, world.memberCId);
+      routeSession.userId = world.memberBId;
+      const context = {
+        params: Promise.resolve({ competitionId: world.competitionId, registrationId }),
+      };
+      const requestWith = (body: object) =>
+        new Request("http://localhost/api/v1/payment", {
+          method: "POST",
+          headers: { "content-type": "application/json", [SESSION_USER_HEADER]: world.memberBId },
+          body: JSON.stringify(body),
+        });
+
+      await withDelivery(tx, async () => {
+        const response = await recordProofRoute(
+          requestWith({
+            r2Key: proofKey(world, paymentId, "bukti.jpg"),
+            originalFileName: "bukti.jpg",
+          }),
+          context,
+        );
+
+        expect(response.status).toBe(409);
+        const serverSentence = `Bukti transfer tim ini sudah dikirim oleh ${world.names.C}. Jika Anda juga sudah mentransfer, hubungi penyelenggara.`;
+        expect(await response.clone().json()).toEqual({
+          error: {
+            code: "team_payment_proof_already_sent",
+            message: serverSentence,
+            details: { senderName: world.names.C },
+          },
+        });
+        expect(await refusalMessage(response.clone(), {}, "fallback", "en")).toBe(
+          `${world.names.C} has already sent the proof of transfer for your team. If you have also made a transfer, contact the organizer.`,
+        );
+        expect(await refusalMessage(response, {}, "fallback", "id")).toBe(serverSentence);
+
+        // The upload address is refused before the proof service is asked about the sender.
+        const address = await uploadAddressRoute(
+          requestWith({ fileName: "bukti.jpg", sizeBytes: 2048 }),
+          context,
+        );
+        expect(address.status).toBe(409);
+        expect((await address.json()).error.code).toBe("manual_proof_resubmission_barred");
+      });
+    });
+  });
+
   it("T8 any active member sends the team's proof", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { paid: true, submit: true });
