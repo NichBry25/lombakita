@@ -209,7 +209,11 @@ beforeEach(() => {
     spy.mockResolvedValue({});
   }
   storageSpies.headObject.mockReset();
-  storageSpies.headObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  storageSpies.headObject.mockResolvedValue({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  });
   storageSpies.deleteObject.mockReset();
   storageSpies.deleteObject.mockResolvedValue(undefined);
   emailSpies.sendCompetitionCategoryCancelledEmail.mockReset();

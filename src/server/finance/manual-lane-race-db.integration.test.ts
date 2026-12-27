@@ -48,7 +48,11 @@ import postgres from "postgres";
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 // The team registration and withdrawal, and an operator's cancellation, announce themselves on the

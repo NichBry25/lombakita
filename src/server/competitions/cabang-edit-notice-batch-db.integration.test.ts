@@ -100,7 +100,11 @@ vi.mock("@/server/competitions/cabang-edit-notice-batch", async (importOriginal)
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 

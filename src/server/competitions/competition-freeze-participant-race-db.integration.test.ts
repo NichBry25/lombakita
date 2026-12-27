@@ -25,7 +25,7 @@ import postgres from "postgres";
 // The proof writer confirms the uploaded object before recording it, and there is no storage here.
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
-  headObject: vi.fn(async () => ({ sizeBytes: 1024 })),
+  headObject: vi.fn(async () => ({ sizeBytes: 1024, lastModified: new Date() })),
   readObjectHead: vi.fn(async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
   deleteObject: vi.fn(async () => undefined),
 }));

@@ -66,7 +66,11 @@ beforeEach(() => {
   mockEnqueuePaymentProofSubmitted.mockReset();
   mockEnqueuePaymentOutcome.mockReset();
   mockHeadObject.mockReset();
-  mockHeadObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  mockHeadObject.mockResolvedValue({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  });
   mockDeleteObject.mockReset();
   mockDeleteObject.mockResolvedValue(undefined);
   mockIsR2Available.mockReset();

@@ -126,7 +126,11 @@ beforeEach(() => {
   mockEnqueuePaymentProofSubmitted.mockReset();
   mockEnqueuePaymentOutcome.mockReset();
   mockHeadObject.mockReset();
-  mockHeadObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  mockHeadObject.mockResolvedValue({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  });
   mockReadObjectHead.mockReset();
   mockReadObjectHead.mockResolvedValue(new Uint8Array([0xff, 0xd8, 0xff]));
   mockDeleteObject.mockReset();
@@ -1492,7 +1496,11 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 4096, contentType: "text/html" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 4096,
+        contentType: "text/html",
+        lastModified: new Date(),
+      });
       mockReadObjectHead.mockResolvedValue(PDF_BYTES);
 
       const proof = await submit(tx, fixture, paymentId, "bukti.pdf");
@@ -1637,7 +1645,11 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 99_000_000, contentType: "image/jpeg" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 99_000_000,
+        contentType: "image/jpeg",
+        lastModified: new Date(),
+      });
 
       await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
         code: "manual_proof_file_too_large",
@@ -1655,7 +1667,11 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 0, contentType: "image/jpeg" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 0,
+        contentType: "image/jpeg",
+        lastModified: new Date(),
+      });
 
       await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
         code: "manual_proof_file_size_invalid",
@@ -1716,7 +1732,11 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 31_337, contentType: "image/jpeg" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 31_337,
+        contentType: "image/jpeg",
+        lastModified: new Date(),
+      });
 
       const proof = await submit(tx, fixture, paymentId, "bukti.jpg");
 

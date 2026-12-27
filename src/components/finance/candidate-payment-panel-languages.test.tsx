@@ -216,6 +216,12 @@ describe("every refusal in both languages", () => {
       "Too many upload requests. Try again in a few minutes.",
     ],
     [
+      "record",
+      "manual_proof_file_too_old",
+      "Bukti transfer ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
+      "This proof of transfer was uploaded more than 6 days ago. Upload it again.",
+    ],
+    [
       "upload address",
       "manual_proof_object_key_invalid",
       "Format tidak didukung. Unggah bukti transfer dalam format PDF, JPG, JPEG, PNG, WEBP.",
