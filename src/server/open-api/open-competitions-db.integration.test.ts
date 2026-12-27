@@ -15,6 +15,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { resolveSiteOrigin } from "@/config/site-url";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 
@@ -367,6 +368,25 @@ const repostFields = (overrides: Body = {}): Body => ({
   ...overrides,
 });
 
+// Each cabang holds its own sign-up link, so the values of this repost stand on its cabang.
+// "poster" stands only in the second cabang.
+const movedRepostWithContactInCabang = (): Body =>
+  repostFields({
+    title: `Lomba Uji Tersembunyi ${freshLetters()}`,
+    registrationUrl: undefined,
+    location: undefined,
+    categories: [
+      repostCabang("Cabang Rencana Bisnis", {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
+      }),
+      repostCabang("Cabang Desain", {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        description: "Kumpulkan poster tepat waktu.",
+      }),
+    ],
+  });
+
 const stageStaff = async (tx: Database): Promise<string> => {
   const staffId = await seedUser(tx, "staff", "platform_ops");
   actAs(staffId, "platform_ops");
@@ -428,6 +448,21 @@ type HiddenNumbers = {
 
 type HiddenDays = { submissionDeadline: number; resultDate: number; awarding: number };
 
+const HIDDEN_BODY_PRIZE_TOTAL = 9_876_543;
+
+// The two prize rows the open read makes from the amounts of the first hidden cabang.
+const prizeRowsOfAmounts = (firstPrize: number) =>
+  [
+    { title: "Juara 1", amount: firstPrize },
+    { title: "Total hadiah", amount: HIDDEN_BODY_PRIZE_TOTAL },
+  ].map(({ title, amount }) => ({
+    rankLabel: null,
+    title,
+    description: formatRupiah(amount, "IDR"),
+    cashAmount: null,
+    isCertificate: false,
+  }));
+
 const hiddenTexts = (label: string) => {
   const part = `${label}${freshPart()}`;
   return {
@@ -468,7 +503,7 @@ const hiddenRepostBody = (
           { amount: numbers.offDayFee, endsOn: yesterdayInWib() },
           { amount: 75000, endsOn: null },
         ],
-        prizeTotalAmount: 9_876_543,
+        prizeTotalAmount: HIDDEN_BODY_PRIZE_TOTAL,
         prizeFirstAmount: numbers.firstPrize,
       }),
       notStatedFeeCabang(),
@@ -985,14 +1020,18 @@ describeDb("the open search and single read of a repost", () => {
             "price",
             "prizeTotalAmount",
             "topics",
+            "prizes",
           ].sort(),
         );
+        expect(answer.body.cabang[0].prizeTotalAmount).toBeNull();
         expect(sortedKeys(answer.body.cabang[0].price)).toEqual(
           ["state", "basis", "amountToday", "currency"].sort(),
         );
         expect(sortedKeys(answer.body.price)).toEqual(COMPETITION_PRICE_KEYS);
       }
       expect(moved.body.institutionSlug).toBe(organizer.workspaceSlug);
+      expect(house.body.cabang[0].prizes).toEqual(prizeRowsOfAmounts(houseNumbers.firstPrize));
+      expect(moved.body.cabang[0].prizes).toEqual(prizeRowsOfAmounts(movedNumbers.firstPrize));
       const housePrivate = [
         ...Object.values(houseTexts),
         ...(await storedDatesOf(tx, houseId)),
@@ -1011,6 +1050,19 @@ describeDb("the open search and single read of a repost", () => {
         workspaceProfile.socialLinks[0]!.url,
       ];
       expectAbsent(moved.body, movedPrivate, Object.values(movedNumbers));
+    });
+  });
+
+  it("the open reads of a moved repost find words of a cabang text and no part of them", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await publishedStaffRepost(tx, movedRepostWithContactInCabang());
+      const { slug } = await competitionRowOf(tx, competitionId);
+
+      for (const q of ["0812", "panit", "rahasia"]) {
+        expect(await slugsFoundFor(tx, competitionId, q), q).toEqual([]);
+      }
+      expect(await slugsFoundFor(tx, competitionId, "panitia")).toEqual([slug]);
+      expect(await slugsFoundFor(tx, competitionId, "panitia.poster")).toEqual([]);
     });
   });
 

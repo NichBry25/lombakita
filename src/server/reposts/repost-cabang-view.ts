@@ -27,7 +27,10 @@ const cabangWithEveryOwnKey = (cabang: RepostCabangInput): RepostCabangInput => 
   };
 };
 
-const prizeRowsOfAmounts = (cabang: RepostCategoryInput): RepostPrizeRow[] => {
+/** The prize rows a cabang that holds only amounts shows. */
+export const prizeRowsOfAmounts = (
+  cabang: Pick<RepostCategoryInput, "prizeFirstAmount" | "prizeTotalAmount">,
+): RepostPrizeRow[] => {
   const rows: RepostPrizeRow[] = [];
   if (cabang.prizeFirstAmount !== null) {
     rows.push({ title: "Juara 1", description: formatRupiah(cabang.prizeFirstAmount, "IDR") });

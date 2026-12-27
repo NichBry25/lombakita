@@ -21,7 +21,7 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 import type {
   PublicRepostDetail,
   PublicRepostTeaser,
-  RepostCategoryView,
+  RepostCabangView,
 } from "@/server/reposts/repost-public-read";
 import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 import { readRequestLanguage } from "@/server/language/request-language";
@@ -184,7 +184,7 @@ const COMPETITION: PublicCompetitionDetail = {
   registrationPaused: false,
 };
 
-const CATEGORY: RepostCategoryView = {
+const CATEGORY: RepostCabangView = {
   id: "cat_1",
   title: "Cabang Satu",
   registrationEndAt: FUTURE_CLOSE,
@@ -208,6 +208,14 @@ const CATEGORY: RepostCategoryView = {
   cancelledAt: null,
   cancellationReason: null,
   prizes: [],
+  registrationUrl: REGISTRATION_URL,
+  guidebookUrl: null,
+  guidebookFile: null,
+  registrationStartAt: null,
+  eventStartAt: null,
+  eventEndAt: null,
+  location: "online",
+  locationCity: null,
 };
 
 const REPOST: PublicRepostDetail = {
@@ -249,6 +257,12 @@ const TEASER: PublicRepostTeaser = {
       todayPrice: 0,
       prizeTotalAmount: null,
       topics: ["olympiad"],
+      prizes: [],
+      registrationStartAt: null,
+      eventStartAt: null,
+      eventEndAt: null,
+      location: "online",
+      locationCity: null,
     },
   ],
 };
@@ -372,7 +386,7 @@ describe("the cabang lomba of a repost page", () => {
 });
 
 const useOnlyCabang = (
-  detailPatch: Partial<RepostCategoryView>,
+  detailPatch: Partial<RepostCabangView>,
   teaserPatch: Partial<PublicRepostTeaser["categories"][number]>,
 ): void => {
   mocks.repostDetail.mockResolvedValue({
@@ -878,7 +892,7 @@ const ddAfterLabel = (html: string, label: string): string => {
   return match?.[1] ?? "";
 };
 
-const PAID_CATEGORY: RepostCategoryView = {
+const PAID_CATEGORY: RepostCabangView = {
   ...CATEGORY,
   feeState: "stated",
   feeBasis: null,

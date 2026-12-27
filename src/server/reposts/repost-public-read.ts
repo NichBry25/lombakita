@@ -15,6 +15,7 @@ import {
   competitions,
   institutions,
   competitionContacts,
+  repostGuidebookFiles,
   type CompetitionAudience,
   type CompetitionLocation,
   type CompetitionMode,
@@ -25,10 +26,15 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import {
+  publicLocationCitySql,
+  publicLocationSql,
   repostOrganizerLineSql,
   repostTodayPriceSql,
   repostTodayWavePositionSql,
 } from "@/server/reposts/repost-public-sql";
+import { cabangDateColumns, type RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 
 type FeeState = (typeof competitionCategories.$inferSelect)["feeState"];
 type FeeBasis = (typeof competitionCategories.$inferSelect)["feeBasis"];
@@ -76,6 +82,18 @@ export type RepostCategoryView = {
   prizes: PublicPrizeView[];
 };
 
+/** A cabang of a repost with the link, guidebook, dates and place that hold for it. */
+export type RepostCabangView = RepostCategoryView & {
+  registrationUrl: string | null;
+  guidebookUrl: string | null;
+  guidebookFile: { id: string; uploadedAt: Date } | null;
+  registrationStartAt: Date | null;
+  eventStartAt: Date | null;
+  eventEndAt: Date | null;
+  location: CompetitionLocation | null;
+  locationCity: string | null;
+};
+
 export type RepostContactView = {
   id: string;
   name: string;
@@ -102,11 +120,11 @@ export type PublicRepostDetail = {
   awardingAt: Date | null;
   images: CompetitionImageView[];
   contacts: RepostContactView[];
-  categories: RepostCategoryView[];
+  categories: RepostCabangView[];
 };
 
 export type RepostTeaserCategoryView = Pick<
-  RepostCategoryView,
+  RepostCabangView,
   | "id"
   | "title"
   | "registrationEndAt"
@@ -118,6 +136,12 @@ export type RepostTeaserCategoryView = Pick<
   | "todayPrice"
   | "prizeTotalAmount"
   | "topics"
+  | "prizes"
+  | "registrationStartAt"
+  | "eventStartAt"
+  | "eventEndAt"
+  | "location"
+  | "locationCity"
 >;
 
 export type RepostTakedownContactView = Pick<RepostContactView, "id" | "name" | "roleLabel">;
@@ -125,7 +149,8 @@ export type RepostTakedownContactView = Pick<RepostContactView, "id" | "name" | 
 /**
  * What the page of a published repost shows a visitor who is not signed in. It holds no link that
  * leaves for the organiser, no phone number, no description and no poster address, so a page built
- * from it cannot show one.
+ * from it cannot show one. It does hold the Hadiah rows, in which the repost save refuses a link or
+ * a phone number.
  */
 export type PublicRepostTeaser = {
   organizerLine: string;
@@ -149,8 +174,8 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
       originalPostUrl: competitions.originalPostUrl,
       registrationUrl: competitions.registrationUrl,
       guidebookUrl: competitions.guidebookUrl,
-      location: competitions.location,
-      locationCity: competitions.locationCity,
+      location: sql<CompetitionLocation | null>`${publicLocationSql}`,
+      locationCity: sql<string | null>`${publicLocationCitySql}`,
       claimedAt: competitions.claimedAt,
       awardingAt: competitions.awardingAt,
     })
@@ -282,6 +307,64 @@ export const loadPublicCategoryViews = async (
   );
 };
 
+const selectGuidebookFiles = (db: Database, competitionId: string) =>
+  db
+    .select({ id: repostGuidebookFiles.id, uploadedAt: repostGuidebookFiles.uploadedAt })
+    .from(repostGuidebookFiles)
+    .where(eq(repostGuidebookFiles.competitionId, competitionId));
+
+// A repost keeps its prizes as text, so a row names no rank, no cash and no certificate.
+const toTextPrizeView = (prize: { title: string; description: string }): PublicPrizeView => ({
+  rankLabel: null,
+  title: prize.title,
+  description: prize.description === "" ? null : prize.description,
+  cashAmount: null,
+  isCertificate: false,
+});
+
+const toRepostCabangView = (
+  category: RepostCategoryView,
+  viewed: RepostCabangInput,
+  guidebookFile: RepostCabangView["guidebookFile"],
+): RepostCabangView => ({
+  ...category,
+  ...cabangDateColumns(viewed),
+  description: viewed.description,
+  registrationUrl: viewed.registrationUrl ?? null,
+  guidebookUrl: viewed.guidebookUrl ?? null,
+  guidebookFile,
+  location: viewed.location ?? null,
+  locationCity: viewed.locationCity ?? null,
+  prizes: (viewed.prizes ?? []).map(toTextPrizeView),
+  prizeTotalAmount: null,
+  prizeFirstAmount: null,
+});
+
+// Every cabang of a repost with the values that hold for it, whether they stand on the repost row or
+// on the cabang (repost-cabang-view.ts).
+const loadPublicRepostCabang = async (
+  db: Database,
+  competitionId: string,
+): Promise<RepostCabangView[]> => {
+  const [repost] = await db.select().from(competitions).where(eq(competitions.id, competitionId));
+  if (!repost) return [];
+
+  const [categories, storedCabang, guidebookFiles] = await Promise.all([
+    loadPublicCategoryViews(db, competitionId),
+    loadRepostCategories(db, competitionId),
+    selectGuidebookFiles(db, competitionId),
+  ]);
+  const viewedCabang = viewRepostCabang(repost, storedCabang);
+
+  // Both lists are in position order, so an index names the same cabang in each.
+  return categories.flatMap((category, position) => {
+    const viewed = viewedCabang[position];
+    if (!viewed) return [];
+    const guidebookFile = guidebookFiles.find((file) => file.id === viewed.guidebookFileId) ?? null;
+    return [toRepostCabangView(category, viewed, guidebookFile)];
+  });
+};
+
 /**
  * Everything the page of a published repost shows beyond the competition row: the shared values, the
  * images, the contacts and every cabang. The caller has already shown the repost is public, so this
@@ -297,7 +380,7 @@ export const getPublicRepostDetail = async (
   const [images, contacts, categories] = await Promise.all([
     listCompetitionImages(competitionId, db),
     selectContacts(db, competitionId),
-    loadPublicCategoryViews(db, competitionId),
+    loadPublicRepostCabang(db, competitionId),
   ]);
   return { ...row, images, contacts, categories };
 };
@@ -306,9 +389,8 @@ const selectTeaserColumns = (db: Database, competitionId: string) =>
   db
     .select({
       organizerLine: sql<string>`${repostOrganizerLineSql}`,
-      locationCity: competitions.locationCity,
+      locationCity: sql<string | null>`${publicLocationCitySql}`,
       claimedAt: competitions.claimedAt,
-      hasRegistrationLink: sql<boolean>`${competitions.registrationUrl} is not null`,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId));
@@ -338,7 +420,7 @@ const selectTakedownContacts = (
     .where(eq(competitionContacts.competitionId, competitionId))
     .orderBy(asc(competitionContacts.sortOrder));
 
-const toTeaserCategoryView = (category: RepostCategoryView): RepostTeaserCategoryView => ({
+const toTeaserCategoryView = (category: RepostCabangView): RepostTeaserCategoryView => ({
   id: category.id,
   title: category.title,
   registrationEndAt: category.registrationEndAt,
@@ -350,6 +432,12 @@ const toTeaserCategoryView = (category: RepostCategoryView): RepostTeaserCategor
   todayPrice: category.todayPrice,
   prizeTotalAmount: category.prizeTotalAmount,
   topics: category.topics,
+  prizes: category.prizes,
+  registrationStartAt: category.registrationStartAt,
+  eventStartAt: category.eventStartAt,
+  eventEndAt: category.eventEndAt,
+  location: category.location,
+  locationCity: category.locationCity,
 });
 
 /**
@@ -366,10 +454,11 @@ export const getPublicRepostTeaser = async (
   const [firstPosterId, takedownContacts, categories] = await Promise.all([
     selectFirstPosterId(db, competitionId),
     selectTakedownContacts(db, competitionId),
-    loadPublicCategoryViews(db, competitionId),
+    loadPublicRepostCabang(db, competitionId),
   ]);
   return {
     ...row,
+    hasRegistrationLink: categories.some((category) => category.registrationUrl !== null),
     firstPosterId,
     takedownContacts,
     categories: categories.map(toTeaserCategoryView),
