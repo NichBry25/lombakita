@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  REPOST_SIGN_IN_NOTE,
   toHostedCompetitionAnswer,
   toRepostCompetitionAnswer,
   toSearchItemAnswer,
@@ -182,5 +183,16 @@ describe("the texts of another person in an answer", () => {
       expect([...found.marked].sort(), kind).toEqual([...texts].sort());
       for (const text of texts) expect(found.unmarked.join("\n"), kind).not.toContain(text);
     }
+  });
+});
+
+describe("the sign-in address of a repost answer", () => {
+  it("a repost's sign-in address leads back to the repost", () => {
+    const answer = toRepostCompetitionAnswer(repostCompetition([]));
+
+    expect(answer.signInUrl).toBe(
+      "https://lombakita.example/auth/login?callbackUrl=%2Fcompetitions%2Fruang%2Flomba&sendiri=1",
+    );
+    expect(answer.signInNote).toBe(REPOST_SIGN_IN_NOTE);
   });
 });

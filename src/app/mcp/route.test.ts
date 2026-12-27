@@ -241,6 +241,7 @@ describe("the MCP address", () => {
         limit: 10,
         total: 0,
         totalPages: 0,
+        signInNote: null,
       });
       expect(JSON.parse(searched.body.result.content[0].text)).toEqual(
         searched.body.result.structuredContent,
@@ -405,7 +406,8 @@ describe("the MCP address", () => {
     expect(tools).toHaveLength(2);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
-    expect(text.length).toBeLessThan(18600);
+    expect(text).not.toContain("Contacts are never included");
+    expect(text.length).toBeLessThan(19600);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });

@@ -16,7 +16,9 @@ vi.mock("@/config/env.server", async (importOriginal) => {
 
 import { COMPETITION_AUDIENCE_VALUES } from "@/lib/competitions/audiences";
 import { logger } from "@/lib/logger";
+import { REPOST_SIGN_IN_NOTE } from "@/server/mcp/competition-answers";
 import { runToolCall } from "@/server/mcp/run-tool-call";
+import type { OpenSearchItem } from "@/server/open-api/open-competitions";
 
 const ALLOWED_FIELDS =
   "Only these fields are allowed: q, topics, audience, location, status, teamMin, teamMax, " +
@@ -24,6 +26,28 @@ const ALLOWED_FIELDS =
 
 const search = (input: Record<string, unknown>) =>
   runToolCall("search_competitions", input, "203.0.113.20");
+
+const found = (channel: "hosted" | "repost"): OpenSearchItem => ({
+  url: "https://lombakita.example/competitions/ruang/lomba",
+  institutionSlug: "ruang",
+  slug: "lomba",
+  channel,
+  title: "Lomba",
+  organizerName: "Panitia",
+  location: "online",
+  registrationStartAt: null,
+  registrationEndAt: null,
+  eventStartAt: null,
+  eventEndAt: null,
+  phase: "registration_open",
+  cancelledAt: null,
+  cabangCount: 1,
+  mode: "individual",
+  primaryTopic: "essay",
+  price: { state: "free", lowestAmount: 0, currency: "IDR", samePriceInEveryCabang: true },
+  description: null,
+  descriptionNeedsSignIn: channel === "repost",
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -111,5 +135,26 @@ describe("the input of the search tool", () => {
         },
       ],
     ]);
+  });
+});
+
+describe("the answer of the search tool", () => {
+  it("the sign-in note comes with a repost and only then", async () => {
+    const cases: [string, OpenSearchItem[], string | null][] = [
+      ["one hosted and one repost", [found("hosted"), found("repost")], REPOST_SIGN_IN_NOTE],
+      ["one hosted", [found("hosted")], null],
+      ["no result", [], null],
+    ];
+
+    for (const [name, data, signInNote] of cases) {
+      searchOpenCompetitions.mockResolvedValue({
+        data,
+        meta: { total: data.length, page: 1, limit: 10, totalPages: 1 },
+      });
+
+      const result = await search({});
+
+      expect(result.structuredContent?.signInNote, name).toBe(signInNote);
+    }
   });
 });
