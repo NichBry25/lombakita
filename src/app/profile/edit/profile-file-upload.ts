@@ -21,7 +21,7 @@ const messageFor = (
   language: AppLanguage,
 ): string => {
   const { refusals } = wordsIn(PROFILE_FILE_WORDS, language);
-  return errorMessageFor(data.error?.code, refusals, fallback);
+  return errorMessageFor(data.error?.code, refusals, fallback, language);
 };
 
 const readJson = async (

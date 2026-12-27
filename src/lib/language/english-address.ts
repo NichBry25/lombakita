@@ -23,6 +23,7 @@ export const NON_PUBLIC_FIRST_PARTS: readonly string[] = [
   "finance",
   "inbox",
   "klaim",
+  "mcp",
   "profile",
   "recruiter-dashboard",
   "repost",

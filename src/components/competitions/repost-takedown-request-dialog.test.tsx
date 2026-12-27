@@ -215,3 +215,46 @@ describe("the takedown dialog in English", () => {
     expect(within(dialog).getByRole("button", { name: "Send request" })).toBeTruthy();
   });
 });
+
+describe("the failures of a takedown request in English", () => {
+  const sendInEnglish = (): HTMLElement => {
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <RepostTakedownRequestButton competitionId="comp_1" contacts={CONTACTS} />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Request takedown" }));
+    const dialog = screen.getByRole("dialog", { name: "Request takedown" });
+    fireEvent.change(within(dialog).getByLabelText(/^Your email/), {
+      target: { value: EMAIL_TYPED },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/^Reason/), {
+      target: { value: REASON_TYPED },
+    });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Take down the whole repost" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
+    return dialog;
+  };
+
+  it("says a refusal that any route can send", async () => {
+    answer = () => jsonResponse({ error: { code: "forbidden" } }, 403);
+
+    const dialog = sendInEnglish();
+
+    expect(await within(dialog).findByText("You do not have access to this action.")).toBeTruthy();
+  });
+
+  it("says that the request was not sent", async () => {
+    answer = () => Promise.reject(new TypeError("network down"));
+
+    const dialog = sendInEnglish();
+
+    expect(
+      await within(dialog).findByText(
+        "Could not send the request because of a connection problem.",
+      ),
+    ).toBeTruthy();
+  });
+});

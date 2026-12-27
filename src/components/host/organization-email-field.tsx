@@ -8,14 +8,10 @@ import { useLanguage } from "@/components/language/language-context";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
-import {
-  CODE_CHECK_UNAVAILABLE_MESSAGE,
-  CODE_LOCKED_MESSAGE,
-  DOMAIN_TRY_LIMIT_MESSAGE,
-} from "@/lib/host-trust/organization-email-messages";
 import { wordsIn } from "@/lib/language/words";
 import { ORGANIZATION_EMAIL_WORDS } from "@/lib/language/words/organization-email-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
+import type { OrganizationEmailLockReason } from "@/server/host-trust/organization-email-service";
 
 const CODE_URL = "/api/v1/me/organization-email/code";
 const CONFIRM_URL = "/api/v1/me/organization-email/confirm";
@@ -23,23 +19,17 @@ const CONFIRM_URL = "/api/v1/me/organization-email/confirm";
 // The code route refuses a second code to the same address within 60 seconds.
 const RESEND_COOLDOWN_SECONDS = 60;
 
-// organization_email_code_locked has three causes and the server's Indonesian sentence names the one
-// that applies. Only a sentence matched here is shown, so no other server text reaches the page.
-const lockedSentenceOf = (serverMessage: string, language: AppLanguage): string | null => {
-  const words = wordsIn(ORGANIZATION_EMAIL_WORDS, language);
-  if (serverMessage === CODE_LOCKED_MESSAGE) return words.refusals.organization_email_code_locked;
-  if (serverMessage === DOMAIN_TRY_LIMIT_MESSAGE) return words.domainTryLimit;
-  if (serverMessage === CODE_CHECK_UNAVAILABLE_MESSAGE) return words.codeCheckUnavailable;
-  return null;
-};
-
 type Refusal = {
   code?: string;
   message?: string;
-  details?: { retryAfterSeconds?: number; attemptsLeft?: number };
+  details?: {
+    retryAfterSeconds?: number;
+    attemptsLeft?: number;
+    reason?: OrganizationEmailLockReason;
+  };
 };
 
-const refusalSentence = (
+export const refusalSentence = (
   refusal: Refusal | undefined,
   fallback: string,
   language: AppLanguage,
@@ -53,13 +43,11 @@ const refusalSentence = (
   if (refusal?.code === "organization_email_code_invalid" && attemptsLeft !== undefined) {
     return words.codeInvalid(attemptsLeft);
   }
-  const message = refusal?.message;
-  const isLocked = refusal?.code === "organization_email_code_locked";
-  if (isLocked && message !== undefined) {
-    const lockedSentence = lockedSentenceOf(message, language);
-    if (lockedSentence !== null) return lockedSentence;
-  }
-  return errorMessageFor(refusal?.code, words.refusals, fallback);
+  // The third cause of a locked code, and an answer without a reason, read as the code's sentence.
+  const lockReason = refusal?.details?.reason;
+  if (lockReason === "domain_limit") return words.domainTryLimit;
+  if (lockReason === "check_unavailable") return words.codeCheckUnavailable;
+  return errorMessageFor(refusal?.code, words.refusals, fallback, language);
 };
 
 const readRefusal = async (response: Response): Promise<Refusal | undefined> => {

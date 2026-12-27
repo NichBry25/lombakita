@@ -135,7 +135,7 @@ const queueStateOf = (loaded: ClaimQueuePage | null, url: string): QueueState =>
 };
 
 const refusalOf = (response: Response, fallback: string, language: AppLanguage): Promise<string> =>
-  refusalOfDecisionResponse(response, claimDecisionErrorCopyOf(language), fallback);
+  refusalOfDecisionResponse(response, claimDecisionErrorCopyOf(language), fallback, language);
 
 const claimUrlOf = (claimId: string): string => `${QUEUE_URL}/${encodeURIComponent(claimId)}`;
 

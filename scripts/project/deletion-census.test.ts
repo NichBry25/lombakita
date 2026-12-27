@@ -700,6 +700,8 @@ describe("the stores outside Postgres", () => {
       "Redis rate-limit counters",
       "Redis OAuth single-use nonce",
       "Redis MFA elevation grant",
+      "Redis MCP Claude alert key",
+      "Redis MCP answer copy",
       "BullMQ job payloads",
       "Resend message log",
       "Sentry events",

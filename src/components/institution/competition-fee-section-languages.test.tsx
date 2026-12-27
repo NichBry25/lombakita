@@ -253,3 +253,25 @@ describe("the wait for the payment window in both languages", () => {
     expect(screen.getByLabelText(name)).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the fee section in English", () => {
+  it("reads in English when the save is refused", async () => {
+    stubRoutes({ save: () => refusedWith("unauthenticated") });
+    await mountSection("en");
+
+    expect(await save()).toEqual({
+      ok: false,
+      errorMessage: "Your session has ended. Sign in again, then try again.",
+    });
+    cleanup();
+  });
+
+  it("reads in English when the section cannot load", async () => {
+    stubRoutes({ fee: () => refusedWith("unauthenticated") });
+
+    await mountSection("en");
+
+    expect(screen.getByText("Your session has ended. Sign in again, then try again.")).toBeTruthy();
+    cleanup();
+  });
+});

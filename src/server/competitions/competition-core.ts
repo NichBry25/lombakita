@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import type { BranchRefusalReason } from "@/lib/language/words/branch-editor-words";
+import type { RepostErrorDetails } from "@/server/reposts/repost-error";
 import type {
   CompetitionLocation,
   CompetitionMode,
@@ -16,6 +18,7 @@ import { cleanRepostLink } from "@/server/reposts/repost-link-key";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 import {
   validateCompetitionTimeline,
+  type CompetitionTimelineError,
   type CompetitionTimelineInput,
 } from "@/lib/competitions/competition-timeline";
 
@@ -162,8 +165,10 @@ export type CompetitionErrorDetails = {
   // The title of the draft whose host check is open, given only while the caller still runs its
   // institution as owner or staff.
   pendingCompetitionTitle?: string;
-  // Why a contact field was refused when the field alone does not say, so the editor can word it.
-  reason?: "contact_number_removed";
+  // Why a value was refused when the code and the field do not say, so a page can word it, and the
+  // limit its sentence names.
+  reason?: "contact_number_removed" | RepostErrorDetails["reason"] | BranchRefusalReason["reason"];
+  limit?: number;
   // Of competition_changed_by_other: the colleague's display name, left out when their account is
   // deactivated or gone, the time of their edit and the part they edited.
   editorName?: string;
@@ -260,12 +265,23 @@ export type CompetitionCreateInput = {
 
 export type CompetitionPatchInput = CompetitionDraftFields;
 
+// The reason of each timeline refusal, by the date that is out of order.
+const TIMELINE_REASON_OF_FIELD: Partial<
+  Record<CompetitionTimelineError["field"], CompetitionErrorDetails["reason"]>
+> = {
+  registrationEndAt: "registration_end_not_after_start",
+  eventStartAt: "event_start_not_after_registration_end",
+  eventEndAt: "event_ends_before_start",
+  resultAnnouncementAt: "results_before_event_end",
+};
+
 export const assertCompetitionTimelineChronological = (fields: CompetitionTimelineInput): void => {
   const [error] = validateCompetitionTimeline(fields, "id");
   if (!error) return;
 
   throw new CompetitionError("competition_invalid_value", 400, error.message, {
     fields: [error.relatedField, error.field],
+    reason: TIMELINE_REASON_OF_FIELD[error.field],
   });
 };
 

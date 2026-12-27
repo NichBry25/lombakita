@@ -501,12 +501,12 @@ const operatorRefusals: Array<[string, Control, string, string]> = [
     "Pemeriksaan gagal ditolak. Coba lagi.",
     "Could not reject the check. Try again.",
   ],
-  // A sentence any route can send stays Indonesian on both pages.
+  // A sentence any route can send reads in the language of the page.
   [
     "rate_limited",
     "approve",
     "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
-    "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+    "Too many requests. Try again in a few minutes.",
   ],
 ];
 

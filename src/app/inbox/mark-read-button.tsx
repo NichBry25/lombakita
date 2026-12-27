@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, IconButton } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -28,6 +29,7 @@ export function MarkReadButton({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
   const inboxWords = useWords(INBOX_WORDS);
   const refusalWords = useWords(COMPETITION_REFUSAL_WORDS);
   const words = inboxWords.notificationButtons;
@@ -49,6 +51,7 @@ export function MarkReadButton({
             code,
             markReadErrorCopyOf(inboxWords.refusals),
             words.markReadFailed,
+            language,
           ),
         });
         setPending(false);

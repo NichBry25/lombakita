@@ -7,6 +7,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 import { requireActiveSessionPage, requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { RepostError } from "@/server/reposts/repost-error";
@@ -33,13 +34,20 @@ const backOf = (
   return { href: addressInLanguage(language, CHOOSER_HREF), label: words.backToAddCompetition };
 };
 
-const loadPosterRefusalMessage = async (userId: string): Promise<string | null> => {
+const loadPosterRefusalMessage = async (
+  userId: string,
+  language: AppLanguage,
+): Promise<string | null> => {
   try {
     await assertAccountMayActOnReposts(userId, getDb());
     return null;
   } catch (error) {
-    if (error instanceof RepostError) return error.message;
-    throw error;
+    if (!(error instanceof RepostError)) throw error;
+    const sentences: Partial<Record<string, string>> = wordsIn(
+      REPOST_REFUSAL_WORDS,
+      language,
+    ).accountRefusals;
+    return sentences[error.code] ?? error.message;
   }
 };
 
@@ -79,7 +87,7 @@ export default async function NewRepostPage({
   }
 
   const userId = session.user.id;
-  const refusalMessage = await loadPosterRefusalMessage(userId);
+  const refusalMessage = await loadPosterRefusalMessage(userId, language);
   if (refusalMessage !== null) {
     return (
       <main className="page-shell app-page admin-page">

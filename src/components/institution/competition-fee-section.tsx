@@ -15,7 +15,6 @@ import {
 import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
@@ -31,7 +30,7 @@ const FeeSectionNotice = ({ code }: { code: string | null }) => {
   const tone = code === "forbidden" ? "info" : "error";
   const loadErrorCopy = { forbidden: words.feeSaveRefusals.forbidden };
   const loadFailureMessage = describePartLoadFailure("fee", language);
-  const message = errorMessageFor(code, loadErrorCopy, loadFailureMessage);
+  const message = errorMessageFor(code, loadErrorCopy, loadFailureMessage, language);
   return (
     <section className="content-section">
       <div className="section-heading">
@@ -222,7 +221,12 @@ export function CompetitionFeeSection({
         const code = await readErrorCode(response);
         return {
           ok: false,
-          errorMessage: errorMessageFor(code, words.feeSaveRefusals, words.feeSaveFallback),
+          errorMessage: errorMessageFor(
+            code,
+            words.feeSaveRefusals,
+            words.feeSaveFallback,
+            language,
+          ),
         };
       }
       // The answer holds no value, so the sent one is the saved one and the field is left as typed.

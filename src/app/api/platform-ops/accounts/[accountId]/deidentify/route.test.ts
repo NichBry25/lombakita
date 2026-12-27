@@ -173,6 +173,20 @@ describe("POST /api/platform-ops/accounts/[accountId]/deidentify", () => {
     expect(body.error.message).toBe("sentence");
   });
 
+  it("sends what the sentence of a refusal names beside its code and sentence", async () => {
+    requireSessionRole.mockResolvedValue(platformOpsSession);
+    const details = { institutionSlugs: ["seed-academy"] };
+    const refusal = new DeidentificationError("deidentify_last_owner", 409, "Kalimat.");
+    deidentifyAccount.mockRejectedValue(Object.assign(refusal, { details }));
+
+    const response = await POST(makeRequest(VALID_INPUT), makeParams("u1"));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: { code: "deidentify_last_owner", message: "Kalimat.", details },
+    });
+  });
+
   // The branch the cases above cannot reach: `OperatorActorError` comes from the platform-ops
   // module rather than from the service this file mocks. Without this case the actor branch could
   // be deleted and the suite would stay green — the error would fall through to

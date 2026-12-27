@@ -478,3 +478,19 @@ describe("what a candidate does on the document card in English", () => {
     expect(await screen.findByText("The upload failed. Try again.")).toBeTruthy();
   });
 });
+
+describe("a refusal that any route can send, on a document request", () => {
+  it.each(["open", "delete", "upload address", "finalize"] as const)(
+    "of %s is said in English",
+    async (request) => {
+      refuseRequest(request, "unauthenticated");
+      renderPanel("en");
+
+      ACTIONS[request]("en");
+
+      expect(
+        await screen.findByText("Your session has ended. Sign in again, then try again."),
+      ).toBeTruthy();
+    },
+  );
+});

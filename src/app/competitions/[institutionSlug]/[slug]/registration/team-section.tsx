@@ -125,6 +125,7 @@ const teamErrorCopyOf = (language: AppLanguage): SurfaceCopy => {
     registration_fee_changed: sharedRefusals.registration_fee_changed,
     rate_limited: sharedRefusals.rate_limited,
     registration_payment_unavailable: registrationRefusals.registration_payment_unavailable,
+    registration_removed_by_host: registrationRefusals.registration_removed_by_host,
   };
 };
 
@@ -167,9 +168,10 @@ const readRefusalMessage = async (
   res: Response,
   surfaceCopy: SurfaceCopy,
   fallback: string,
+  language: AppLanguage,
 ): Promise<string> => {
   const code = await readErrorCode(res);
-  return errorMessageFor(code, surfaceCopy, fallback);
+  return errorMessageFor(code, surfaceCopy, fallback, language);
 };
 
 export function CompetitionTeamSection(props: Props) {
@@ -220,7 +222,7 @@ function CreateTeamForm(props: Props) {
       );
       if (!res.ok) {
         const errorCopy = teamErrorCopyOf(language);
-        const message = await readRefusalMessage(res, errorCopy, words.failures.create);
+        const message = await readRefusalMessage(res, errorCopy, words.failures.create, language);
         addToast({ type: "error", message });
         return;
       }
@@ -416,7 +418,11 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       const res = await sessionFetch(props.expectedUserId, url, init);
       if (res.ok) return { ok: true };
       const code = await readErrorCode(res);
-      return { ok: false, message: errorMessageFor(code, surfaceCopy, failureSentence), code };
+      return {
+        ok: false,
+        message: errorMessageFor(code, surfaceCopy, failureSentence, language),
+        code,
+      };
     } catch {
       return { ok: false, message: failureSentence };
     }
@@ -590,6 +596,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
           res,
           { ...teamErrorCopy, ...teamCancelRefusalsOf(language) },
           words.failures.cancelRegistration,
+          language,
         );
         return { ok: false, message };
       }

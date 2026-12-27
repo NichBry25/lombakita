@@ -799,3 +799,17 @@ describe("a submission of documents refused for its payload", () => {
     expect(within(dialog).getByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the verification page in English", () => {
+  it("reads in English", async () => {
+    mockSessionFetch.mockResolvedValue(jsonAnswer(401, { error: { code: "unauthenticated" } }));
+    mountIn("en");
+
+    await press("en", "domain");
+
+    const dialog = await failureDialog("en");
+    expect(
+      within(dialog).getByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

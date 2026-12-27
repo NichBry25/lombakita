@@ -25,6 +25,7 @@ import {
 } from "@/server/platform-ops/operator-actor";
 import { isTakenDownByClaim } from "@/server/reposts/repost-claim-approval";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
@@ -124,17 +125,13 @@ export type ModerationContext = {
   repost: RepostRow;
 };
 
-const notNullOrInvalid = (value: string | null, field: string, message: string): string => {
-  if (value === null) throw invalidRepostValue(field, message);
-  return value;
+export const readRequiredNote = (body: Body): string => {
+  const note = readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
+  if (note !== null) return note;
+  throw invalidRepostValue("note", REPOST_VALUE_WORDS.id.fixed.note_missing, {
+    reason: "note_missing",
+  });
 };
-
-export const readRequiredNote = (body: Body): string =>
-  notNullOrInvalid(
-    readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH),
-    "note",
-    "Catatan wajib diisi.",
-  );
 
 export const readOptionalNote = (body: Body): string | null =>
   readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
@@ -166,10 +163,10 @@ export const readImageIds = (body: Body): string[] => {
 
 const assertDescriptionFits = (text: string, field: string): void => {
   if (text.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    throw invalidRepostValue(
-      field,
-      `Deskripsi maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
-    );
+    const { fieldNames, limited } = REPOST_VALUE_WORDS.id;
+    const limit = MAX_REPOST_DESCRIPTION_LENGTH;
+    const sentence = limited.over_character_limit(fieldNames.categoryDescriptions, limit);
+    throw invalidRepostValue(field, sentence, { reason: "over_character_limit", limit });
   }
 };
 
@@ -466,10 +463,9 @@ const decideTakeDown = async (
   });
   const isConversion = isTakenDownByStaff(context.repost);
   if (isConversion && request.scope !== "whole_listing") {
-    throw invalidRepostValue(
-      "action",
-      "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
-    );
+    throw invalidRepostValue("action", REPOST_VALUE_WORDS.id.fixed.takedown_only_dismiss, {
+      reason: "takedown_only_dismiss",
+    });
   }
   if (isConversion) {
     await convertStaffTakedownToOrganizerRequest(context, decision, now);

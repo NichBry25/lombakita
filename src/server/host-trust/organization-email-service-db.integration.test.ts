@@ -130,6 +130,7 @@ import {
   issueOrganizationEmailCode,
 } from "./organization-email-service";
 import { POST as confirmRoute } from "@/app/api/v1/me/organization-email/confirm/route";
+import { refusalSentence } from "@/components/host/organization-email-field";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
 const PASSWORD = "fresh-pass-3";
@@ -841,6 +842,82 @@ describe.skipIf(skipWithoutDatabase)("Email organisasi code (real database)", ()
         ]);
       });
     });
+  });
+
+  describe("the reason of a locked code", () => {
+    const confirmThroughRoute = (userId: string, code: string): Promise<Response> => {
+      mocks.routeSession = {
+        user: {
+          id: userId,
+          email: "peserta.1@acme.example",
+          role: "candidate",
+          verifiedRoles: ["candidate"],
+        },
+        expires: new Date(Date.now() + 60_000).toISOString(),
+      } as Session;
+      return confirmRoute(
+        new Request("http://localhost/api/v1/me/organization-email/confirm", {
+          method: "POST",
+          headers: { "content-type": "application/json", [SESSION_USER_HEADER]: userId },
+          body: JSON.stringify({ code }),
+        }) as unknown as Parameters<typeof confirmRoute>[0],
+      );
+    };
+
+    const spendEveryTry = async (tx: Database, userId: string, wrong: string) => {
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        await refusalOf(confirm(tx, userId, wrong));
+      }
+    };
+
+    // As [reason, what brings it about, the sentence of the server, the English sentence].
+    it.each([
+      [
+        "too_many_wrong_codes",
+        spendEveryTry,
+        "Kode salah 5 kali. Minta kode baru.",
+        "The code was wrong 5 times. Request a new code.",
+      ],
+      [
+        "domain_limit",
+        async () => {
+          mocks.windowCounts.set("rl:org-email-domain-try:kampus.example", 50);
+        },
+        "Terlalu banyak percobaan kode untuk domain email ini hari ini. Coba lagi besok.",
+        "Too many code attempts for this email domain today. Try again tomorrow.",
+      ],
+      [
+        "check_unavailable",
+        async () => {
+          mocks.limiterUnavailable = true;
+        },
+        "Kode belum dapat diperiksa saat ini. Tunggu beberapa menit sebelum mencoba lagi, atau minta kode baru.",
+        "The code cannot be checked right now. Wait a few minutes before you try again, or request a new code.",
+      ],
+    ] as const)(
+      "answers the route with the reason %s, which the field reads",
+      async (reason, bringAbout, serverSentence, englishSentence) => {
+        await inRollback(async (tx) => {
+          const account = await signUpParticipant(tx, "peserta.1@acme.example");
+          await issue(tx, account, "staff.1@kampus.example");
+          const code = latestOrganizationCodeFor("staff.1@kampus.example");
+          await bringAbout(tx, account, wrongCodeFor(code));
+          mocks.routeTransaction = tx;
+
+          const response = await confirmThroughRoute(account, code);
+
+          expect(response.status).toBe(422);
+          const body = await response.json();
+          expect(body.error).toMatchObject({
+            code: "organization_email_code_locked",
+            message: serverSentence,
+          });
+          expect(body.error.details).toEqual({ reason });
+          expect(refusalSentence(body.error, "fallback", "en")).toBe(englishSentence);
+          expect(refusalSentence(body.error, "fallback", "id")).toBe(serverSentence);
+        });
+      },
+    );
   });
 
   describe("account deletion", () => {

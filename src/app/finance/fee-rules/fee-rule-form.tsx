@@ -16,6 +16,7 @@ import { SUPPORTED_CURRENCIES } from "@/lib/finance/money";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { FEE_RULE_WORDS } from "@/lib/language/words/fee-rule-words";
+import type { FeeRuleErrorDetails } from "@/server/finance/fee-rule-service";
 import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
 
 // A representative sale used only to show the operator what their terms would charge. Nothing is
@@ -35,23 +36,32 @@ const scopeOptionsOf = (language: AppLanguage) => {
 
 const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: code }));
 
-type SaveErrorBody = { error?: { code?: string; message?: string } };
+type SaveErrorBody = {
+  error?: { code?: string; message?: string; details?: FeeRuleErrorDetails };
+};
 
 // The endpoint answers with a stable machine code beside an English developer message. The operator
 // reads the line keyed off that code; the developer message is never surfaced. Codes createFeeRule
 // cannot raise are deliberately absent and fall through to the generic line.
 const messageFor = (code: string | undefined, language: AppLanguage): string => {
   const words = wordsIn(FEE_RULE_WORDS, language).form;
-  return errorMessageFor(code, { ...words.refusals, ...words.operatorRefusals }, words.fallback);
+  return errorMessageFor(
+    code,
+    { ...words.refusals, ...words.operatorRefusals },
+    words.fallback,
+    language,
+  );
 };
 
 const refusalMessageOf = (body: SaveErrorBody | null, language: AppLanguage): string => {
   const code = body?.error?.code;
   const message = body?.error?.message;
 
-  // This refusal comes from the server already worded in Indonesian, with the earliest start it allows now.
-  if (code === "fee_rule_start_too_early" && typeof message === "string") {
-    return message;
+  if (code === "fee_rule_start_too_early") {
+    const words = wordsIn(FEE_RULE_WORDS, language).form;
+    const earliestStart = body?.error?.details?.earliestStart;
+    if (earliestStart) return words.startTooEarly(formatFeeRuleStart(earliestStart, language));
+    if (message) return words.startTooEarlyUndated(message);
   }
   return messageFor(code, language);
 };

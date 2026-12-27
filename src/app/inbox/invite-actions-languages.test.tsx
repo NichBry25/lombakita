@@ -65,6 +65,11 @@ const answerAndRead = async (
 };
 
 const REFUSALS: Array<[string, string, string]> = [
+  [
+    "registration_removed_by_host",
+    "Anda telah dihapus dari lomba ini oleh penyelenggara dan tidak dapat mendaftar lagi.",
+    "The organizer removed you from this competition, so you cannot register again.",
+  ],
   ["captain_offer_not_found", "Tawaran tidak ditemukan.", "The offer was not found."],
   ["captain_offer_not_open", "Tawaran ini sudah tidak berlaku.", "This offer is no longer valid."],
   [
@@ -338,5 +343,14 @@ describe("the inbox actions in English", () => {
     );
 
     await answerAndRead("en", "accept", "Something went wrong with the network. Try again.");
+  });
+});
+
+describe("a refusal that any route can send", () => {
+  it("is said in the language of the page", async () => {
+    stubRefusal("unauthenticated");
+
+    await answerAndRead("id", "accept", "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.");
+    await answerAndRead("en", "accept", "Your session has ended. Sign in again, then try again.");
   });
 });

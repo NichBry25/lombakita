@@ -159,7 +159,7 @@ export const SubmissionShell = ({
 
   const surfaceError = async (res: Response, surfaceCopy: SurfaceCopy, fallback: string) => {
     const code = await readErrorCode(res);
-    addToast({ type: "error", message: errorMessageFor(code, surfaceCopy, fallback) });
+    addToast({ type: "error", message: errorMessageFor(code, surfaceCopy, fallback, language) });
   };
 
   const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {

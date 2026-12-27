@@ -5,6 +5,7 @@ assertServerOnly("server/reposts/repost-write-steps");
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
@@ -78,7 +79,12 @@ export const isSlugCollision = (error: unknown): boolean =>
   isCompetitionSlugUniqueViolation(error) ||
   (error instanceof Error && isCompetitionSlugUniqueViolation(error.cause));
 
-const TITLE_ADDRESS_TAKEN_MESSAGE = "Judul ini sudah dipakai. Ubah judul lalu coba lagi.";
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
+const titleAddressTakenError = (): RepostError =>
+  invalidRepostValue("title", SENTENCES.fixed.title_address_taken, {
+    reason: "title_address_taken",
+  });
 
 // A draft without a usable title gets an address of its own, so untitled drafts never share the few
 // numbered addresses of one fallback word. The address follows the title once the draft has one.
@@ -109,7 +115,7 @@ export const createDraftWithFreeSlug = async <T>(
     }
   }
 
-  throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  throw titleAddressTakenError();
 };
 
 const findFreeSlugOfTitle = async (
@@ -137,7 +143,7 @@ export const findFreeDraftAddressIn = async (
     slugBaseOfDraftTitle(repost.title),
     institutionId,
   );
-  if (slug === null) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  if (slug === null) throw titleAddressTakenError();
   return slug;
 };
 
@@ -154,7 +160,7 @@ const addressPatchOfRetitledDraft = async (
   if (titleSlugBase === null) return {};
 
   const slug = await findFreeSlugOfTitle(tx, repost, titleSlugBase);
-  if (slug === null) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+  if (slug === null) throw titleAddressTakenError();
   return { slug };
 };
 
@@ -174,7 +180,7 @@ const updateRepostRow = async (
     if (!updated) throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
     return updated;
   } catch (error) {
-    if (isSlugCollision(error)) throw invalidRepostValue("title", TITLE_ADDRESS_TAKEN_MESSAGE);
+    if (isSlugCollision(error)) throw titleAddressTakenError();
     throw error;
   }
 };
@@ -320,15 +326,15 @@ type SaveResult = { saved: RepostRow; auditMetadata: Record<string, unknown> };
 // retention purge. A repost that has a name never loses it.
 const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): void => {
   if (repost.title === "" || patch.title === undefined || patch.title !== "") return;
-  throw invalidRepostValue("title", "Judul wajib diisi.");
+  throw invalidRepostValue("title", SENTENCES.fixed.title_missing, { reason: "title_missing" });
 };
 
-const AWARDING_ORDER_SENTENCES: Record<AwardingOrderBreak, string> = {
-  result: "Penganugerahan harus pada atau setelah pengumuman hasil.",
-  event_end: "Penganugerahan harus pada atau setelah acara selesai.",
-  event_start: "Penganugerahan harus pada atau setelah acara mulai.",
-  close: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-};
+const AWARDING_ORDER_REASONS = {
+  result: "awards_before_results",
+  event_end: "awards_before_event_end",
+  event_start: "awards_before_event_start",
+  close: "awards_before_close",
+} as const satisfies Record<AwardingOrderBreak, string>;
 
 // Compared as WIB calendar dates: the awards date is stored at the start of its day and the event
 // end at its last minute, so instants would refuse an awards date on the day the event ends.
@@ -349,7 +355,8 @@ const assertAwardingDateInOrder = (merged: RepostRow, lombaClose: Date | null): 
     latestCloseDate: wibStampOrNull(lombaClose),
   });
   if (orderBreak === null) return;
-  throw invalidRepostValue("awardingDate", AWARDING_ORDER_SENTENCES[orderBreak]);
+  const reason = AWARDING_ORDER_REASONS[orderBreak];
+  throw invalidRepostValue("awardingDate", SENTENCES.fixed[reason], { reason });
 };
 
 // The close this save leaves behind: the latest cabang close of the list it sends, which

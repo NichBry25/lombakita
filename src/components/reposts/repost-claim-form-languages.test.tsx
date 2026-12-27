@@ -368,10 +368,13 @@ const REFUSALS: Refused[] = [
     },
   },
   {
-    name: "a code without a sentence",
+    name: "repost_claim_email_mismatch",
     status: 422,
     error: { code: "repost_claim_email_mismatch", message: SERVER_SENTENCE },
-    shown: { id: SERVER_SENTENCE, en: SERVER_SENTENCE },
+    shown: {
+      id: SERVER_SENTENCE,
+      en: "The domain of your organization email does not match the website of the organizer.",
+    },
   },
   {
     name: "a code without a sentence and without a message",
@@ -424,4 +427,88 @@ describe("every refusal in both languages", () => {
       }
     });
   }
+});
+
+describe("a claim that a new try cannot change", () => {
+  const refused = (code: string) =>
+    jsonResponse(409, { error: { code, message: SERVER_SENTENCE } });
+
+  const SEND_REFUSALS: Array<[string, string]> = [
+    ["repost_not_hosted", "The repost was not found."],
+    ["repost_not_claimable", "This competition is already managed by its organizer."],
+    [
+      "repost_claim_method_unavailable",
+      "This type of proof is not available for this competition.",
+    ],
+    [
+      "repost_claim_email_mismatch",
+      "The domain of your organization email does not match the website of the organizer.",
+    ],
+    ["repost_claim_target_invalid", "You cannot move the competition to this institution."],
+    ["repost_claim_open_exists", "You already have a claim waiting for this competition."],
+  ];
+
+  it.each(SEND_REFUSALS)("says %s in the language of the page", async (code, english) => {
+    for (const [language, sentence] of [
+      ["id", SERVER_SENTENCE],
+      ["en", english],
+    ] as const) {
+      fetchMock.mockImplementation(async () => refused(code));
+      renderForm({ language });
+
+      sendTakeDown(language);
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  const UPLOAD_REFUSALS: Array<[string, string]> = [
+    ["repost_claim_not_open", "This claim has already been decided."],
+    ["repost_claim_document_limit", "Max. 3 documents per claim."],
+  ];
+
+  it.each(UPLOAD_REFUSALS)("says %s when a document is uploaded", async (code, english) => {
+    for (const [language, sentence] of [
+      ["id", SERVER_SENTENCE],
+      ["en", english],
+    ] as const) {
+      for (const step of ["grant", "attach"] as const) {
+        answerUpload({ [step]: refused(code) });
+        const { container } = renderForm({ language, openClaim: OPEN_CLAIM });
+
+        chooseDocument(container, pdfOf());
+
+        expect(await screen.findByText(sentence)).toBeTruthy();
+        cleanup();
+      }
+    }
+  });
+
+  it.each([
+    ["id", SERVER_SENTENCE],
+    ["en", "Could not send the claim. Try again."],
+  ] as const)("keeps a code without a sentence general in %s", async (language, sentence) => {
+    fetchMock.mockImplementation(async () => refused("repost_unknown"));
+    renderForm({ language });
+
+    sendTakeDown(language);
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", SERVER_SENTENCE],
+    ["en", "Could not upload the document. Try again."],
+  ] as const)(
+    "keeps an upload refused without a sentence general in %s",
+    async (language, sentence) => {
+      answerUpload({ grant: refused("repost_unknown") });
+      const { container } = renderForm({ language, openClaim: OPEN_CLAIM });
+
+      chooseDocument(container, pdfOf());
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+    },
+  );
 });

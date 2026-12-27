@@ -247,7 +247,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Dewi Lestari · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline the registration is canceled automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       ),
     ).toBeTruthy();
     expect(
@@ -314,6 +314,11 @@ const REFUSALS: [string, string, string][] = [
     "manual_proof_not_voidable",
     "Bukti transfer ini tidak dapat dibatalkan lagi. Muat ulang halaman untuk melihat status terbaru.",
     "This proof of transfer can no longer be voided. Reload the page to see the latest status.",
+  ],
+  [
+    "payment_proof_own_place",
+    "Anda tidak dapat membatalkan bukti transfer untuk pendaftaran Anda sendiri. Minta staf Lombakita lain untuk melakukannya.",
+    "You cannot void this proof of transfer because you are part of this registration or sent a proof for it. Ask another Lombakita staff member to do it.",
   ],
   [
     "operator_actor_is_target",
@@ -485,5 +490,21 @@ describe("the page of payments on hold in English", () => {
       description:
         "Void the proofs of transfer that hold a competition or stop a participant from sending again.",
     });
+  });
+});
+
+describe("a refusal that any route can send, on a voided proof", () => {
+  it.each([
+    ["id", "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi."],
+    ["en", "Your session has ended. Sign in again, then try again."],
+  ] as const)("is said in %s", async (language, sentence) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }),
+    );
+    openPendingVoid(language);
+
+    submitVoid(language, "Salah unggah");
+
+    expect(await within(openDialog()).findByText(sentence)).toBeTruthy();
   });
 });

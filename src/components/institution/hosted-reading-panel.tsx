@@ -322,7 +322,7 @@ const saveRefusalTextOf = async (
   language: AppLanguage,
 ): Promise<string> => {
   const code = await refusalCodeOf(response);
-  return errorMessageFor(code, saveRefusalCopyOf(language), fallback);
+  return errorMessageFor(code, saveRefusalCopyOf(language), fallback, language);
 };
 
 // The note of a saved part is a line to show after its success, for what the save left out.
@@ -512,7 +512,8 @@ const saveCabangFields = async (
     const { partLabel } = existing.length === 1 ? words.only : words.several;
     return refusedForColleague(colleagueChange, partLabel, language);
   }
-  const refusal = await toRefusal(response, fallback, undefined, language);
+  const { saveRefusals } = words;
+  const refusal = await toRefusal(response, fallback, language, { surfaceWords: saveRefusals });
   return { ok: false, message: refusal.message };
 };
 

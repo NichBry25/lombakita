@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
+import { shownAccountName } from "@/lib/accounts/shown-account-name";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AUDIT_LOG_WORDS } from "@/lib/language/words/audit-log-words";
@@ -102,7 +103,8 @@ const removedParticipantSummary = (
   language: AppLanguage,
 ): string | null => {
   if (removal === null) return null;
-  const participantNames = removal.removedNames.join(", ");
+  const shownNames = removal.removedNames.map((name) => shownAccountName(name, language));
+  const participantNames = shownNames.join(", ");
   return wordsIn(AUDIT_LOG_WORDS, language).removedFrom(participantNames, removal.competitionTitle);
 };
 
@@ -138,6 +140,10 @@ export const auditEventSummary = (
       return documentReviewSummary(metadata, language);
     case "document_request.deadline_extended":
       return extendedDeadlineSummary(metadata, language);
+    case "repost.claimed":
+      return wordsIn(AUDIT_LOG_WORDS, language).repostClaimed;
+    case "host_check.withdrawn":
+      return wordsIn(AUDIT_LOG_WORDS, language).checkRequestWithdrawn;
     default:
       return null;
   }

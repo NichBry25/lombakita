@@ -231,7 +231,11 @@ describe("CabangResultsPublishButton", () => {
   it("shows the server's line when it refuses before the event end", async () => {
     stubFetchWith(async () =>
       responseOf(409, {
-        error: { code: "result_publish_before_event_end", message: WAIT_SENTENCE },
+        error: {
+          code: "result_publish_before_event_end",
+          message: WAIT_SENTENCE,
+          details: { eventEndAt: "2027-01-02T10:00:00.000Z" },
+        },
       }),
     );
 

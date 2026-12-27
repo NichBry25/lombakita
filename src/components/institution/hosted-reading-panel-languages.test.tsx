@@ -314,8 +314,8 @@ describe("the hosted AI Fill at work on an English page", () => {
       "repost_reading_rate_limited",
       "The automatic reading has been used too many times. Try again later.",
     ],
-    ["no_such_code", "Kalimat dari server."],
-  ])("shows the refusal of a reading answered %s", async (code, sentence) => {
+    ["no_such_code", "Could not read the post. Try again or fill in the fields manually."],
+  ])("shows the refusal, or the fallback of the reading, for %s", async (code, sentence) => {
     stubFetch({ answers: { [`POST ${BASE}/reading`]: () => refusedWith(code) } });
     mount();
 
@@ -638,6 +638,29 @@ describe("every refusal in both languages", () => {
 
     expect(
       await screen.findByText("Could not send the request because of a connection problem."),
+    ).toBeTruthy();
+  });
+});
+
+describe("a sentence any route can send, on the hosted AI Fill in English", () => {
+  const titleOnly = { ...emptyProposal, competition: { title: "Olimpiade Sains Contoh" } };
+  const contactOnly = { ...emptyProposal, contacts: [rina] };
+
+  it.each([
+    ["competition", titleOnly, `PATCH ${BASE}`],
+    ["contacts", contactOnly, `PUT ${BASE}/contacts`],
+  ] as const)("reads in English when the %s save is refused", async (_part, proposal, entry) => {
+    stubFetch({
+      reading: { proposal },
+      answers: { [entry]: () => refusedWith("unauthenticated") },
+    });
+    mount("en");
+    await openResult("en");
+
+    await saveFromLastPage("en");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
     ).toBeTruthy();
   });
 });

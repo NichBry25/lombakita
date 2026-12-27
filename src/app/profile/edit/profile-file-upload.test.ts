@@ -354,3 +354,16 @@ describe("choosing an empty profile file", () => {
     expect(outcome).toEqual({ ok: false, message: "Berkas kosong. Pilih berkas lain." });
   });
 });
+
+describe("a refusal that any route can send, on a profile file", () => {
+  it("is said in the language it is handed", async () => {
+    answerInTurn(jsonResponse(401, { error: { code: "unauthenticated" } }));
+
+    const outcome = await ownerFetch("user-1", "/resume", { method: "DELETE" }, "Gagal.", "en");
+
+    expect(outcome).toEqual({
+      ok: false,
+      message: "Your session has ended. Sign in again, then try again.",
+    });
+  });
+});

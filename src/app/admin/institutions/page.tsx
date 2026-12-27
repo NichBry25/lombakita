@@ -382,7 +382,12 @@ function RenameInstitutionForm({
         const fallbackMessage = verificationRefusalIn(sentence, language);
         return {
           ok: false,
-          message: errorMessageFor(payload?.error?.code, words.rename.refusals, fallbackMessage),
+          message: errorMessageFor(
+            payload?.error?.code,
+            words.rename.refusals,
+            fallbackMessage,
+            language,
+          ),
         };
       }
       addToast({ type: "success", message: words.rename.success });

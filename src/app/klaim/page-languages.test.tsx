@@ -86,13 +86,13 @@ describe("the claim page in English", () => {
     expect(markup).toContain("What would you like to do?");
   });
 
-  it("links a refused account to the English competition list", async () => {
+  it("says the refusal in English and links the English competition list", async () => {
     refuseAccount();
 
     const markup = await drawPage("en");
 
     expect(markup).toContain("<h1>This is my competition</h1>");
-    expect(markup).toContain(REFUSAL);
+    expect(markup).toContain("Confirm your email first before you add a competition.");
     expect(markup).toContain('href="/en/competitions"');
     expect(markup).toContain("See the competition list");
   });
@@ -115,5 +115,34 @@ describe("the loading name of the claim page", () => {
       id: "Memuat klaim Anda",
       en: "Loading the claim page",
     });
+  });
+});
+
+describe("every refusal in both languages", () => {
+  // As [language, code, the server's sentence, the sentence shown].
+  const EMAIL = "Konfirmasi email Anda dulu sebelum menambahkan lomba.";
+  const TRUST = "Akun ini tidak bisa menambahkan lomba.";
+  const UNKNOWN = "Kalimat dari server.";
+  const CASES = [
+    ["id", "repost_email_not_confirmed", EMAIL, EMAIL],
+    [
+      "en",
+      "repost_email_not_confirmed",
+      EMAIL,
+      "Confirm your email first before you add a competition.",
+    ],
+    ["id", "host_trust_removed", TRUST, TRUST],
+    ["en", "host_trust_removed", TRUST, "This account cannot add competitions."],
+    ["id", "a_code_without_a_sentence", UNKNOWN, UNKNOWN],
+    ["en", "a_code_without_a_sentence", UNKNOWN, UNKNOWN],
+  ] as const;
+
+  it.each(CASES)("says in %s why, for %s", async (language, code, serverSentence, shown) => {
+    const refusal = new RepostError(code as RepostError["code"], 403, serverSentence);
+    mocks.assertAccountMayActOnReposts.mockRejectedValue(refusal);
+
+    const markup = await drawPage(language);
+
+    expect(markup).toContain(shown);
   });
 });

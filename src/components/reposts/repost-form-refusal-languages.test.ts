@@ -95,14 +95,22 @@ describe("every refusal in both languages", () => {
       "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
       "Your account is suspended by Lombakita staff.",
     ],
-    // A code without a sentence here shows what the server wrote, in either language.
-    ["repost_invalid_value", "Kalimat dari server.", "Kalimat dari server."],
   ])("writes %s", async (code, indonesian, english) => {
-    const inIndonesian = await toRefusal(refusedWith(code), "fallback", undefined, "id");
-    const inEnglish = await toRefusal(refusedWith(code), "fallback", undefined, "en");
+    const inIndonesian = await toRefusal(refusedWith(code), "fallback", "id");
+    const inEnglish = await toRefusal(refusedWith(code), "fallback", "en");
 
     expect(inIndonesian.message).toBe(indonesian);
     expect(inEnglish.message).toBe(english);
+  });
+
+  it("writes repost_invalid_value without a reason as a general sentence in English", async () => {
+    const response = () => refusedWith("repost_invalid_value");
+
+    const inIndonesian = await toRefusal(response(), "fallback", "id");
+    const inEnglish = await toRefusal(response(), "fallback", "en");
+
+    expect(inIndonesian.message).toBe("Kalimat dari server.");
+    expect(inEnglish.message).toBe("One of the values is not valid.");
   });
 });
 
@@ -118,7 +126,7 @@ describe("a refusal that names fields", () => {
     refusedWith("repost_publish_incomplete", { fields }, {}, "Lengkapi isian yang wajib diisi.");
 
   it("names them in Indonesian under the server's sentence", async () => {
-    const result = await toRefusal(refusal(), "fallback", 2, "id");
+    const result = await toRefusal(refusal(), "fallback", "id", { cabangCount: 2 });
 
     expect(result.message).toBe(
       "Lengkapi isian yang wajib diisi: Akun sumber, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
@@ -127,7 +135,7 @@ describe("a refusal that names fields", () => {
   });
 
   it("names them in English under an English sentence", async () => {
-    const result = await toRefusal(refusal(), "fallback", 2, "en");
+    const result = await toRefusal(refusal(), "fallback", "en", { cabangCount: 2 });
 
     expect(result.message).toBe(
       "Fill in the required fields: Source account, Branch 1 · Audience, Branch 2 · Topics and 2 other fields.",
@@ -138,7 +146,7 @@ describe("a refusal that names fields", () => {
   it("counts one field left over in the singular", async () => {
     const response = refusedWith("repost_publish_incomplete", { fields: fields.slice(0, 4) });
 
-    const result = await toRefusal(response, "fallback", 1, "en");
+    const result = await toRefusal(response, "fallback", "en", { cabangCount: 1 });
 
     expect(result.message).toBe(
       "Fill in the required fields: Source account, Audience, Topics and 1 other field.",
@@ -175,10 +183,20 @@ describe("a refusal that names the time to wait", () => {
   ])("writes %s after %s seconds", async (code, seconds, indonesian, english) => {
     const response = () => refusedWith(code, {}, { "Retry-After": seconds });
 
-    const inIndonesian = await toRefusal(response(), "fallback", undefined, "id");
-    const inEnglish = await toRefusal(response(), "fallback", undefined, "en");
+    const inIndonesian = await toRefusal(response(), "fallback", "id");
+    const inEnglish = await toRefusal(response(), "fallback", "en");
 
     expect(inIndonesian.message).toBe(indonesian);
     expect(inEnglish.message).toBe(english);
+  });
+});
+
+describe("a refusal that any route can send, on the repost form", () => {
+  it("is said in the language it is handed", async () => {
+    const refusal = await toRefusal(refusedWith("unauthenticated"), "Gagal.", "en", {
+      cabangCount: 1,
+    });
+
+    expect(refusal.message).toBe("Your session has ended. Sign in again, then try again.");
   });
 });

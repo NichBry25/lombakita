@@ -118,6 +118,7 @@ export class ManualProofError extends Error {
     public readonly code: ManualProofErrorCode,
     message: string,
     public readonly status: number = 422,
+    public readonly details?: { senderName: string },
   ) {
     super(message);
     this.name = "ManualProofError";
@@ -529,6 +530,7 @@ const teamProofAlreadySentError = async (
     "team_payment_proof_already_sent",
     teamProofAlreadySentMessage(senderName),
     409,
+    { senderName },
   );
 };
 

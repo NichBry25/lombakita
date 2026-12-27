@@ -269,6 +269,7 @@ export const InstitutionCompetitionDetailShell = ({
           code,
           refusalCopyOf(languageRef.current).load,
           refusalFallbackOf(languageRef.current).load,
+          languageRef.current,
         ),
       });
       // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
@@ -353,6 +354,7 @@ export const InstitutionCompetitionDetailShell = ({
               cabang.length,
               language,
             ),
+            language,
           ),
         };
       }
@@ -360,6 +362,7 @@ export const InstitutionCompetitionDetailShell = ({
         code,
         refusalCopyOf(language).unpublish,
         refusalFallbackOf(language).unpublish,
+        language,
       );
       const failureText = formatFailures(failures, language);
       return { ok: false, message: failureText ? `${message} (${failureText})` : message };
@@ -397,6 +400,7 @@ export const InstitutionCompetitionDetailShell = ({
             code,
             refusalCopyOf(language).showAgain,
             refusalFallbackOf(language).showAgain,
+            language,
           ),
         });
         return;
@@ -427,6 +431,7 @@ export const InstitutionCompetitionDetailShell = ({
           code,
           refusalCopyOf(language).decision,
           refusalFallbackOf(language).decision,
+          language,
         ),
       };
     }
@@ -455,6 +460,7 @@ export const InstitutionCompetitionDetailShell = ({
           code,
           refusalCopyOf(language).delete,
           refusalFallbackOf(language).delete,
+          language,
         ),
       };
     }

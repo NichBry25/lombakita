@@ -125,7 +125,7 @@ describe("the new repost page in English", () => {
     expect(form.back).toEqual({ href: "/admin/reposts", label: "Back to the repost list" });
   });
 
-  it("offers the English competition list to an account that may not repost", async () => {
+  it("says in English why an account may not repost and offers the English list", async () => {
     mocks.assertAccountMayActOnReposts.mockRejectedValue(
       new RepostError("host_trust_removed", 403, "Akun ini tidak bisa menambahkan lomba."),
     );
@@ -136,7 +136,7 @@ describe("the new repost page in English", () => {
     expect(html).toMatch(
       /<a [^>]*href="\/en\/competitions"[^>]*><span>See the competition list<\/span><\/a>/,
     );
-    expect(html).toContain("Akun ini tidak bisa menambahkan lomba.");
+    expect(html).toContain("This account cannot add competitions.");
   });
 });
 
@@ -182,5 +182,38 @@ describe("the loading names of the repost form pages", () => {
     expect(EditPosterLoading().props.label).toEqual(loadingNamePairOf("repost"));
     expect(loadingNamePairOf("repostForm").en).toBe("Loading repost form");
     expect(loadingNamePairOf("repost").en).toBe("Loading repost");
+  });
+});
+
+describe("every refusal in both languages", () => {
+  // As [language, code, the server's sentence, the sentence shown].
+  const EMAIL = "Konfirmasi email Anda dulu sebelum menambahkan lomba.";
+  const TRUST = "Akun ini tidak bisa menambahkan lomba.";
+  const UNKNOWN = "Kalimat dari server.";
+  const CASES = [
+    ["id", "repost_email_not_confirmed", EMAIL, EMAIL],
+    [
+      "en",
+      "repost_email_not_confirmed",
+      EMAIL,
+      "Confirm your email first before you add a competition.",
+    ],
+    ["id", "host_trust_removed", TRUST, TRUST],
+    ["en", "host_trust_removed", TRUST, "This account cannot add competitions."],
+    ["id", "a_code_without_a_sentence", UNKNOWN, UNKNOWN],
+    ["en", "a_code_without_a_sentence", UNKNOWN, UNKNOWN],
+  ] as const;
+
+  it.each(CASES)("says in %s why, for %s", async (language, code, serverSentence, shown) => {
+    vi.mocked(readRequestLanguage).mockResolvedValue(language);
+    const refusal = new RepostError(code as RepostError["code"], 403, serverSentence);
+    mocks.assertAccountMayActOnReposts.mockRejectedValue(refusal);
+
+    const page = await newPageFrom();
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language={language}>{page}</LanguageProvider>,
+    );
+    expect(html).toContain(shown);
   });
 });

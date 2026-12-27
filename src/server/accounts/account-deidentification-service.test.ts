@@ -270,5 +270,7 @@ describe("a deletion that the database aborts", () => {
     );
 
     await expect(deletion).rejects.toMatchObject({ code: "deidentify_retry", status: 503 });
+    // Nothing is deleted yet, so the answer claims no deletion.
+    await expect(deletion).rejects.not.toHaveProperty("details.filesDeleted");
   });
 });

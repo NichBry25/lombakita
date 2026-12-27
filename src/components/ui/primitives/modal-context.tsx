@@ -1,8 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import type { ButtonTone } from "@/components/ui/button";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { wordsIn } from "@/lib/language/words";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
 
 // What a main action reports when it has finished. Returning nothing means it worked.
 export type ModalOutcome = { ok: true } | { ok: false; message: string };
@@ -90,6 +92,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [mainActionLabel, setMainActionLabelState] = useState<string | null>(null);
   const [mainActionDisabled, setMainActionDisabledState] = useState(false);
+  const language = useLanguage();
   const configRef = useRef<ModalConfig | null>(null);
   const isPendingRef = useRef(false);
 
@@ -136,7 +139,8 @@ export function ModalProvider({ children }: { children: ReactNode }) {
       try {
         outcome = await task();
       } catch {
-        outcome = { ok: false, message: NETWORK_ERROR_MESSAGE };
+        const { requestNotSent } = wordsIn(SHARED_REFUSAL_WORDS, language);
+        outcome = { ok: false, message: requestNotSent };
       }
 
       isPendingRef.current = false;
@@ -148,7 +152,7 @@ export function ModalProvider({ children }: { children: ReactNode }) {
       }
       closeModal();
     },
-    [closeModal],
+    [closeModal, language],
   );
 
   return (

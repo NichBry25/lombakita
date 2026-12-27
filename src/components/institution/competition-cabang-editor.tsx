@@ -260,7 +260,10 @@ export const CompetitionCabangEditor = ({
             sendCabang(shown, sent, refusedEditedAt),
           );
         }
-        const refusal = await toRefusal(response, saveFallback, undefined, language);
+        const { saveRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
+        const refusal = await toRefusal(response, saveFallback, language, {
+          surfaceWords: saveRefusals,
+        });
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
       }

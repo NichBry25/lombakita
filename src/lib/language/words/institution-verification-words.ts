@@ -20,7 +20,17 @@ export type SystemReasonName =
   | "requestClosedByDomainTick"
   | "requestClosedByProofRequest"
   | "requestClosedByTickRemoval"
-  | "requestClosedByStaffDecision";
+  | "requestClosedByStaffDecision"
+  | "tickRemovedWebsite"
+  | "tickRemovedRename"
+  | "tickRemovedWebsiteDuringProof"
+  | "tickRemovedRenameDuringProof"
+  | "tickRemovedNameProof"
+  | "addressChanged"
+  | "tickEarnedByOrganizationEmail"
+  | "checkClosedDraftGone"
+  | "checkWithdrawnByOrganizer"
+  | "checkClosedProcessChanged";
 
 type SubmissionStatus = "pending_review" | "approved" | "rejected";
 
@@ -209,6 +219,16 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       requestClosedByProofRequest: PROOF_REQUESTED_CLOSES_PATH_B_NOTE,
       requestClosedByTickRemoval: REMOVAL_CLOSES_PATH_B_NOTE,
       requestClosedByStaffDecision: TICK_TAKEN_CLOSED_REQUEST_NOTE,
+      tickRemovedWebsite: "Situs web diubah.",
+      tickRemovedRename: "Nama institusi diubah.",
+      tickRemovedWebsiteDuringProof: "Situs web diubah selama bukti nama berjalan.",
+      tickRemovedRenameDuringProof: "Nama ruang kerja diubah selama bukti nama berjalan.",
+      tickRemovedNameProof: "Bukti nama tidak dikirim dalam 28 hari.",
+      addressChanged: "Alamat institusi diubah.",
+      tickEarnedByOrganizationEmail: "Centang didapat lewat email organisasi.",
+      checkClosedDraftGone: "Ditutup karena draf tidak lagi tersedia.",
+      checkWithdrawnByOrganizer: "Ditarik oleh penyelenggara.",
+      checkClosedProcessChanged: "Ditutup karena alur penyelenggara berubah.",
     },
   },
   en: {
@@ -318,6 +338,17 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
         "Closed because the checkmark of the institution was removed automatically. The checkmark can only be earned again through documents.",
       requestClosedByStaffDecision:
         "Closed because staff removed or turned down the checkmark of the institution. The checkmark can only be earned again through documents.",
+      tickRemovedWebsite: "The website was changed.",
+      tickRemovedRename: "The institution name was changed.",
+      tickRemovedWebsiteDuringProof: "The website was changed while a name proof was running.",
+      tickRemovedRenameDuringProof:
+        "The institution name was changed while a name proof was running.",
+      tickRemovedNameProof: "The name proof was not sent within 28 days.",
+      addressChanged: "The institution address was changed.",
+      tickEarnedByOrganizationEmail: "The checkmark was earned through an organization email.",
+      checkClosedDraftGone: "Closed because the draft is no longer available.",
+      checkWithdrawnByOrganizer: "Withdrawn by the organizer.",
+      checkClosedProcessChanged: "Closed because the process for organizers changed.",
     },
   },
 };
