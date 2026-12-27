@@ -9002,7 +9002,7 @@ input.form-input[type="file"]::file-selector-button {
   overflow-wrap: anywhere;
 }
 
-/* Repost reading: the control under the caption and the panel of values read from a post. */
+/* Repost reading: the heading row of Isian AI and the panel of values read from a post. */
 .repost-reading-control {
   min-inline-size: 0;
 }
