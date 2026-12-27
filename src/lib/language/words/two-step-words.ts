@@ -26,7 +26,8 @@ type TwoStepWords = {
   copyKeyButton: string;
   currentCodeHint: string;
   turnOnButton: string;
-  newKeyLanguageBody: string;
+  unfinishedSetupLanguageTitle: string;
+  unfinishedSetupLanguageBody: string;
   unsavedCodesLanguageTitle: string;
   unsavedCodesLanguageBody: (continueButton: string) => string;
 
@@ -84,11 +85,12 @@ export const TWO_STEP_WORDS: WordsByLanguage<TwoStepWords> = {
     copyKeyButton: "Salin kunci",
     currentCodeHint: "Masukkan kode 6 digit yang ditampilkan aplikasi autentikator Anda saat ini.",
     turnOnButton: "Aktifkan",
-    newKeyLanguageBody:
-      "Halaman ini akan membuat kode QR dan kunci baru. Jika Anda sudah menambahkan yang sekarang ke aplikasi autentikator, hapus entri itu dari aplikasi, lalu tambahkan yang baru.",
+    unfinishedSetupLanguageTitle: "Bahasa belum dapat diganti",
+    unfinishedSetupLanguageBody:
+      "Selesaikan verifikasi dua langkah dulu. Jika Anda perlu bahasa lain, buka halaman lain, ganti bahasanya, lalu kembali ke halaman ini.",
     unsavedCodesLanguageTitle: "Simpan kode pemulihan Anda dulu",
     unsavedCodesLanguageBody: (continueButton) =>
-      `Kode pemulihan hanya ditampilkan sekali. Simpan kodenya, tekan ${continueButton}, lalu ganti bahasa.`,
+      `Kode pemulihan hanya ditampilkan sekali. Simpan kodenya, centang kotak konfirmasi, tekan ${continueButton}, lalu ganti bahasa.`,
 
     recoveryCodeRequired: "Masukkan salah satu kode pemulihan Anda.",
     verifyingMessage: "Memverifikasi…",
@@ -150,11 +152,12 @@ export const TWO_STEP_WORDS: WordsByLanguage<TwoStepWords> = {
     copyKeyButton: "Copy key",
     currentCodeHint: "Enter the 6-digit code your authenticator app shows right now.",
     turnOnButton: "Turn on",
-    newKeyLanguageBody:
-      "This page will make a new QR code and a new key. If you already added the current one to your authenticator app, delete that entry from the app, then add the new one.",
+    unfinishedSetupLanguageTitle: "You cannot change the language yet",
+    unfinishedSetupLanguageBody:
+      "Finish setting up two-step verification first. If you need the other language, open another page, change it there, then come back to this page.",
     unsavedCodesLanguageTitle: "Save your recovery codes first",
     unsavedCodesLanguageBody: (continueButton) =>
-      `Recovery codes are shown only once. Save them, press ${continueButton}, then change the language.`,
+      `Recovery codes are shown only once. Save them, check the confirmation box, press ${continueButton}, then change the language.`,
 
     recoveryCodeRequired: "Enter one of your recovery codes.",
     verifyingMessage: "Verifying…",

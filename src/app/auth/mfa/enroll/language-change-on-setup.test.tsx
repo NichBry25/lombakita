@@ -39,14 +39,12 @@ const PAGE_WORDS = {
     otherOption: "English",
     markedOption: "Bahasa Indonesia",
     codeField: /^Kode verifikasi/,
-    firstTitle: "Ganti bahasa sekarang?",
-    firstBody:
-      "Halaman ini akan membuat kode QR dan kunci baru. Jika Anda sudah menambahkan yang sekarang ke aplikasi autentikator, hapus entri itu dari aplikasi, lalu tambahkan yang baru.",
+    setupTitle: "Bahasa belum dapat diganti",
+    setupBody:
+      "Selesaikan verifikasi dua langkah dulu. Jika Anda perlu bahasa lain, buka halaman lain, ganti bahasanya, lalu kembali ke halaman ini.",
     codesTitle: "Simpan kode pemulihan Anda dulu",
     codesBody:
-      "Kode pemulihan hanya ditampilkan sekali. Simpan kodenya, tekan Lanjutkan, lalu ganti bahasa.",
-    cancel: "Batal",
-    change: "Ganti bahasa",
+      "Kode pemulihan hanya ditampilkan sekali. Simpan kodenya, centang kotak konfirmasi, tekan Lanjutkan, lalu ganti bahasa.",
     gotIt: "Mengerti",
     openMenu: "Buka menu",
   },
@@ -54,14 +52,12 @@ const PAGE_WORDS = {
     otherOption: "Indonesian",
     markedOption: "English",
     codeField: /^Verification code/,
-    firstTitle: "Change the language now?",
-    firstBody:
-      "This page will make a new QR code and a new key. If you already added the current one to your authenticator app, delete that entry from the app, then add the new one.",
+    setupTitle: "You cannot change the language yet",
+    setupBody:
+      "Finish setting up two-step verification first. If you need the other language, open another page, change it there, then come back to this page.",
     codesTitle: "Save your recovery codes first",
     codesBody:
-      "Recovery codes are shown only once. Save them, press Continue, then change the language.",
-    cancel: "Cancel",
-    change: "Change the language",
+      "Recovery codes are shown only once. Save them, check the confirmation box, press Continue, then change the language.",
     gotIt: "Got it",
     openMenu: "Open menu",
   },
@@ -123,6 +119,8 @@ const popUp = () => screen.queryByRole("alertdialog");
 const titleOfPopUp = () => popUp()!.querySelector(".modal-title")?.textContent;
 const bodyOfPopUp = () => popUp()!.querySelector(".modal-body")?.textContent;
 const popUpButton = (name: string) => screen.getByRole("button", { name });
+const popUpButtonNames = () =>
+  Array.from(popUp()!.querySelectorAll("button"), (button) => button.textContent);
 const pressEscape = () => fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 const tapOutside = () => fireEvent.click(document.querySelector(".modal-backdrop")!);
 const popUpIsGone = () => waitFor(() => expect(popUp()).toBeNull());
@@ -166,48 +164,45 @@ describe.each(PAGE_LANGUAGES)("the question of the setup page in %s", (language)
   const pressTheOtherLanguage = () =>
     fireEvent.click(screen.getByRole("radio", { name: words.otherOption }));
 
-  it("asks on the first screen and lets the reader go on", async () => {
+  it.each([
+    ["on the first screen", async () => {}],
+    ["while the code is on its way", async () => sendTheCode(language)],
+    [
+      "after a refused code",
+      async () => {
+        sendTheCode(language);
+        await act(async () => answerCode(refused()));
+      },
+    ],
+    [
+      "after a lost connection",
+      async () => {
+        sendTheCode(language);
+        await act(async () => loseConnection());
+      },
+    ],
+    [
+      "after an answer of 500",
+      async () => {
+        sendTheCode(language);
+        await act(async () => answerCode(new Response(null, { status: 500 })));
+      },
+    ],
+  ])("refuses the change %s", async (_moment, reachTheMoment) => {
     drawSetupPage(language, <LanguageSwitch />);
+    await reachTheMoment();
 
     pressTheOtherLanguage();
 
-    expect(titleOfPopUp()).toBe(words.firstTitle);
-    expect(bodyOfPopUp()).toBe(words.firstBody);
-    expect(document.activeElement).toBe(popUpButton(words.cancel));
+    expect(titleOfPopUp()).toBe(words.setupTitle);
+    expect(bodyOfPopUp()).toBe(words.setupBody);
+    expect(popUpButtonNames()).toEqual([words.gotIt]);
     expectNothingChanged();
 
-    fireEvent.click(popUpButton(words.change));
+    fireEvent.click(popUpButton(words.gotIt));
 
     await popUpIsGone();
-    expect(writtenCookie).toHaveBeenCalledTimes(1);
-    expect(languageRequests()).toHaveLength(1);
-    expect(router.refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("refuses the change while the code is on its way", async () => {
-    drawSetupPage(language, <LanguageSwitch />);
-    sendTheCode(language);
-
-    pressTheOtherLanguage();
-
-    expect(titleOfPopUp()).toBe(words.codesTitle);
-    expect(bodyOfPopUp()).toBe(words.codesBody);
-    expect(screen.queryByRole("button", { name: words.change })).toBeNull();
     expectNothingChanged();
-  });
-
-  it.each([
-    ["the code is refused", () => answerCode(refused())],
-    ["the connection fails", () => loseConnection()],
-  ])("asks as on the first screen again after %s", async (_case, answer) => {
-    drawSetupPage(language, <LanguageSwitch />);
-    sendTheCode(language);
-    await act(async () => answer());
-
-    pressTheOtherLanguage();
-
-    expect(titleOfPopUp()).toBe(words.firstTitle);
-    expect(popUpButton(words.change)).not.toBeNull();
   });
 
   it("keeps every recovery code on screen after the pop-up closed", async () => {
@@ -218,6 +213,7 @@ describe.each(PAGE_LANGUAGES)("the question of the setup page in %s", (language)
 
     expect(titleOfPopUp()).toBe(words.codesTitle);
     expect(bodyOfPopUp()).toBe(words.codesBody);
+    expect(popUpButtonNames()).toEqual([words.gotIt]);
 
     fireEvent.click(popUpButton(words.gotIt));
 
@@ -308,11 +304,13 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
   }
 
   it.each([
-    ["the safe choice", () => fireEvent.click(popUpButton(words.cancel))],
+    ["its only action", () => fireEvent.click(popUpButton(words.gotIt))],
     ["a tap outside", tapOutside],
   ])("keeps the menu open on the first screen after %s", async (_way, leave) => {
     drawWithHeader();
     const menu = pressInThePhoneMenu();
+    expect(titleOfPopUp()).toBe(words.setupTitle);
+    expect(popUpButtonNames()).toEqual([words.gotIt]);
 
     leave();
 
@@ -330,7 +328,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     expect(menu.sheet.dataset.open).toBe("false");
     expect(document.body.style.overflow).toBe("hidden");
 
-    fireEvent.click(popUpButton(words.cancel));
+    fireEvent.click(popUpButton(words.gotIt));
 
     await popUpIsGone();
     expectMenuClosedWithThePageFree(menu);
@@ -342,8 +340,8 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     sendTheCode(language);
     const menu = pressInThePhoneMenu();
 
-    expect(titleOfPopUp()).toBe(words.codesTitle);
-    expect(screen.queryByRole("button", { name: words.change })).toBeNull();
+    expect(titleOfPopUp()).toBe(words.setupTitle);
+    expect(popUpButtonNames()).toEqual([words.gotIt]);
 
     fireEvent.click(popUpButton(words.gotIt));
 
@@ -352,15 +350,15 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     expectNothingChanged();
   });
 
-  it("asks as on the first screen again after the code is refused", async () => {
+  it("refuses the change after the code is refused", async () => {
     drawWithHeader();
     sendTheCode(language);
     await act(async () => answerCode(refused()));
 
     pressInThePhoneMenu();
 
-    expect(titleOfPopUp()).toBe(words.firstTitle);
-    expect(popUpButton(words.change)).not.toBeNull();
+    expect(titleOfPopUp()).toBe(words.setupTitle);
+    expect(popUpButtonNames()).toEqual([words.gotIt]);
   });
 
   it("closes the menu and frees the page after Escape on the first screen", async () => {
@@ -372,20 +370,6 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     await popUpIsGone();
     expectMenuClosedWithThePageFree(menu);
     expectNothingChanged();
-  });
-
-  it("changes the language from the menu after the main action", async () => {
-    drawWithHeader();
-    const menu = pressInThePhoneMenu();
-
-    fireEvent.click(popUpButton(words.change));
-
-    await popUpIsGone();
-    expect(menu.sheet.dataset.open).toBe("true");
-    expect(document.activeElement).toBe(menu.pressedOption);
-    expect(writtenCookie).toHaveBeenCalledTimes(1);
-    expect(languageRequests()).toHaveLength(1);
-    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([

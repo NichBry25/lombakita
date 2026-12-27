@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -40,6 +40,11 @@ const PAGE_WORDS = {
       "Halaman ini akan dimuat ulang. Isian yang belum disimpan, keterangan postingan dan hasil Isian AI yang belum dipakai akan hilang.",
     claimBody:
       "Setelah bahasa diganti, konfirmasi ini tidak dapat dibuka lagi. Klaim Anda sudah tersimpan.",
+    sendingTitle: "Klaim Anda sedang dikirim",
+    sendingBody: "Tunggu sampai klaim terkirim, lalu ganti bahasa.",
+    gotIt: "Mengerti",
+    sendFailed: "Klaim gagal dikirim. Coba lagi.",
+    networkError: "Gagal mengirim permintaan karena gangguan koneksi.",
     moveChoice: "Pindahkan ke institusi saya",
     takeDownChoice: "Turunkan sekarang",
     targetField: /Institusi tujuan/,
@@ -63,6 +68,11 @@ const PAGE_WORDS = {
       "This page will load again. Entries you have not saved, the post caption and an AI Fill result you have not used will be lost.",
     claimBody:
       "After the change, this confirmation cannot be opened again. Your claim is already saved.",
+    sendingTitle: "Your claim is being sent",
+    sendingBody: "Wait until the claim has been sent, then change the language.",
+    gotIt: "Got it",
+    sendFailed: "Could not send the claim. Try again.",
+    networkError: "Could not send the request because of a connection problem.",
     moveChoice: "Move it to my institution",
     takeDownChoice: "Take it down",
     targetField: /Destination institution/,
@@ -246,6 +256,37 @@ const drawClaimForm = (language: AppLanguage) =>
     </AppProviders>,
   );
 
+function sendTakeDownClaim(language: AppLanguage) {
+  const words = PAGE_WORDS[language];
+  fireEvent.click(screen.getByRole("radio", { name: words.takeDownChoice }));
+  fireEvent.click(screen.getByRole("radio", { name: words.staffCheck }));
+  fireEvent.click(screen.getByRole("button", { name: words.sendClaim }));
+}
+
+function holdTheClaimAnswer() {
+  let answer: (response: Response) => void = () => {};
+  let loseConnection = () => {};
+  send.mockImplementation(
+    () =>
+      new Promise<Response>((resolve, reject) => {
+        answer = resolve;
+        loseConnection = () => reject(new TypeError("Failed to fetch"));
+      }),
+  );
+  return {
+    answer: (response: Response) => act(async () => answer(response)),
+    loseConnection: () => act(async () => loseConnection()),
+  };
+}
+
+function expectTheRefusalWhileSending(language: AppLanguage) {
+  const words = PAGE_WORDS[language];
+  expect(titleOfPopUp()).toBe(words.sendingTitle);
+  expect(bodyOfPopUp()).toBe(words.sendingBody);
+  expect(popUpButtonNames()).toEqual([words.gotIt]);
+  expectNothingChanged();
+}
+
 // The server alone says what a claim did, so each outcome is what it answers.
 async function sendClaimWithOutcome(language: AppLanguage, outcome: ClaimOutcome) {
   const words = PAGE_WORDS[language];
@@ -275,6 +316,57 @@ describe.each(PAGE_LANGUAGES)("the claim of a repost in %s", (language) => {
     drawClaimForm(language);
     await sendClaimWithOutcome(language, outcome);
 
+    pressTheOtherLanguage(language);
+
+    expect(titleOfPopUp()).toBe(words.title);
+    expect(bodyOfPopUp()).toBe(words.claimBody);
+    expect(popUpButtonNames()).toEqual([words.cancel, words.change]);
+    expectNothingChanged();
+  });
+
+  it("refuses the change while the claim is being sent", () => {
+    holdTheClaimAnswer();
+    drawClaimForm(language);
+    sendTakeDownClaim(language);
+
+    pressTheOtherLanguage(language);
+
+    expectTheRefusalWhileSending(language);
+  });
+
+  it.each([
+    [
+      "a refused answer",
+      words.sendFailed,
+      (claim: ReturnType<typeof holdTheClaimAnswer>) => claim.answer(jsonResponse(500, {})),
+    ],
+    [
+      "a lost answer",
+      words.networkError,
+      (claim: ReturnType<typeof holdTheClaimAnswer>) => claim.loseConnection(),
+    ],
+  ])("asks nothing after %s", async (_case, shownError, end) => {
+    const claim = holdTheClaimAnswer();
+    drawClaimForm(language);
+    sendTakeDownClaim(language);
+    await end(claim);
+    expect(screen.getByText(shownError)).not.toBeNull();
+
+    pressTheOtherLanguage(language);
+
+    expectChangedWithoutAsking();
+  });
+
+  it("asks the present question once the claim being sent took the competition down", async () => {
+    const claim = holdTheClaimAnswer();
+    drawClaimForm(language);
+    sendTakeDownClaim(language);
+    pressTheOtherLanguage(language);
+    expectTheRefusalWhileSending(language);
+    fireEvent.click(screen.getByRole("button", { name: words.gotIt }));
+    await popUpIsGone();
+
+    await claim.answer(jsonResponse(201, { claimId: "claim-1", outcome: "taken_down" }));
     pressTheOtherLanguage(language);
 
     expect(titleOfPopUp()).toBe(words.title);

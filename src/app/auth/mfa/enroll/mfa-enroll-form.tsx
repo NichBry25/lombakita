@@ -17,7 +17,6 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { TWO_STEP_WORDS } from "@/lib/language/words/two-step-words";
 import {
@@ -48,7 +47,6 @@ export function MfaEnrollForm({
   const language = useLanguage();
   const words = useWords(TWO_STEP_WORDS);
   const signInWords = useWords(SIGN_IN_WORDS);
-  const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
   const [stage, setStage] = useState<Stage>("code");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,12 +58,16 @@ export function MfaEnrollForm({
 
   const expectedUserId = sessionData?.user?.id;
 
-  // A change of the language draws this page again from the server, which makes a new key. Once the
-  // code is sent the recovery codes may exist, and a new drawing would lose them for good.
-  const isBeforeCodeIsSent = stage === "code" && !busy;
+  // A change of the language draws this page again from the server, which makes a new key and drops
+  // the recovery codes. The server may have accepted the code although no answer arrived, so the
+  // first screen cannot allow the change either.
   useLanguageChangeQuestion(
-    isBeforeCodeIsSent
-      ? { title: pageQuestionTitle, body: words.newKeyLanguageBody, allowsChange: true }
+    stage === "code"
+      ? {
+          title: words.unfinishedSetupLanguageTitle,
+          body: words.unfinishedSetupLanguageBody,
+          allowsChange: false,
+        }
       : {
           title: words.unsavedCodesLanguageTitle,
           body: words.unsavedCodesLanguageBody(words.continueButton),

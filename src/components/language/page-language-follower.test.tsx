@@ -133,6 +133,16 @@ describe("a move inside the site", () => {
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
+  it("compares the first page of the document again on a move back to it", () => {
+    const document = openDocumentAt("/saved", "id");
+    document.moveTo("/inbox");
+    chooseInCookie("en");
+
+    document.moveTo("/saved");
+
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("does not rebuild a page that holds a question", () => {
     const document = openDocumentAt("/saved", "id");
     chooseInCookie("en");
@@ -140,6 +150,31 @@ describe("a move inside the site", () => {
     document.moveTo("/inbox", { page: <PageThatAsks /> });
 
     expect(router.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("a move to the two-step setup page", () => {
+  const SETUP_PATH = "/auth/mfa/enroll";
+
+  function moveToSetupWithTheOtherLanguageChosen() {
+    const document = openDocumentAt("/saved", "id");
+    chooseInCookie("en");
+    document.moveTo(SETUP_PATH);
+    return document;
+  }
+
+  it("does not rebuild it, also before its form is there", () => {
+    moveToSetupWithTheOtherLanguageChosen();
+
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each(["/inbox", "/saved"])("compares a later move to %s as always", (laterPath) => {
+    const document = moveToSetupWithTheOtherLanguageChosen();
+
+    document.moveTo(laterPath);
+
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });
 

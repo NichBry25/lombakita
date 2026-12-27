@@ -45,7 +45,8 @@ function useQuestionRef(): QuestionRef {
 
 // Holds the question for as long as the calling component is on screen. A layout effect sets it,
 // so it is there before the browser can answer a press on what was just drawn, and before the
-// follower of the page's language reads it after a move.
+// follower of the page's language reads it after a move. A component that arrives behind a loading
+// screen sets it too late for that follower.
 export function useLanguageChangeQuestion(question: LanguageChangeQuestion | null) {
   const questionRef = useQuestionRef();
   useLayoutEffect(() => {

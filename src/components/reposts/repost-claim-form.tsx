@@ -426,11 +426,14 @@ export function RepostClaimForm({
   // Such a claim takes this page away: drawn again, as a change of the language does, it is not
   // found.
   const hasClaimClosedThisPage = filed?.outcome === "moved" || filed?.outcome === "taken_down";
-  useLanguageChangeQuestion(
-    hasClaimClosedThisPage
-      ? { title: pageQuestionTitle, body: words.languageChangeBody, allowsChange: true }
-      : null,
-  );
+  const closedClaimQuestion = hasClaimClosedThisPage
+    ? { title: pageQuestionTitle, body: words.languageChangeBody, allowsChange: true }
+    : null;
+  // The claim on its way may be one that takes this page away, before its confirmation is shown.
+  const sendingClaimQuestion = isSending
+    ? { title: words.sendingLanguageTitle, body: words.sendingLanguageBody, allowsChange: false }
+    : null;
+  useLanguageChangeQuestion(closedClaimQuestion ?? sendingClaimQuestion);
 
   if (filed !== null) {
     return (

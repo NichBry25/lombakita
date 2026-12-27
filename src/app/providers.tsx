@@ -18,7 +18,8 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 //
 // LanguageChangeQuestionProvider holds what the page on screen asks before the language changes.
 // A page sets it with useLanguageChangeQuestion. The language switch reads it at the press, and
-// the follower of the page's language reads it after a move inside the site.
+// the follower of the page's language reads it after a move inside the site, unless the move is to
+// a page it never draws again.
 //
 // PageTransitionProvider owns the blocking full-page loading screen shown while an action
 // saves and then navigates. Surfaces consume usePageTransition from @/components/ui.
