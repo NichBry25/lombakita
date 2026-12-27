@@ -180,11 +180,20 @@ export type DeidentificationErrorCode =
   | "deidentify_storage_failed"
   | "deidentify_commit_failed";
 
+// What the sentence of a refusal names, for a page that words it in the language of its reader.
+export type DeidentificationErrorDetails = {
+  institutionSlugs?: string[];
+  teamCount?: number;
+  // Sent only with the sentence that says so, because another retry can also follow the deletion.
+  filesDeleted?: true;
+};
+
 export class DeidentificationError extends Error {
   constructor(
     public readonly code: DeidentificationErrorCode,
     public readonly status: 400 | 403 | 404 | 409 | 500 | 502 | 503,
     message: string,
+    public readonly details?: DeidentificationErrorDetails,
   ) {
     super(message);
   }
@@ -399,6 +408,7 @@ const assertNotLastActiveOwner = async (
       "deidentify_last_owner",
       409,
       `Akun ini pemilik terakhir institusi: ${slugs.join(", ")}. Pindahkan kepemilikan terlebih dahulu.`,
+      { institutionSlugs: slugs },
     );
   }
 };
@@ -514,6 +524,7 @@ const assertNoOpenInvitationInSoleOwnedInstitutions = async (
     "deidentify_sole_institution_has_open_invitation",
     409,
     `Institusi yang hanya dikelola akun ini masih punya undangan terbuka: ${slugs.join(", ")}. Batalkan undangannya dulu.`,
+    { institutionSlugs: slugs },
   );
 };
 
@@ -537,6 +548,7 @@ const assertNoTransferAwaitingReviewInSoleOwnedInstitutions = async (
     "deidentify_sole_institution_has_transfer_awaiting_review",
     409,
     `Institusi yang hanya dikelola akun ini masih punya bukti transfer yang menunggu pemeriksaan: ${slugs.join(", ")}. Periksa buktinya dulu.`,
+    { institutionSlugs: slugs },
   );
 };
 
@@ -562,6 +574,7 @@ const assertNoOpenPricedPaymentInSoleOwnedInstitutions = async (
     "deidentify_sole_institution_has_open_payment",
     409,
     `Institusi yang hanya dikelola akun ini masih punya pembayaran peserta yang belum selesai: ${slugs.join(", ")}. Tunggu sampai batas waktunya lewat atau pembayarannya selesai.`,
+    { institutionSlugs: slugs },
   );
 };
 
@@ -615,6 +628,7 @@ const assertNoInstitutionNamedAfterUsername = async (
     "deidentify_institution_named_after_username",
     409,
     `Ganti nama dan alamat institusi ${slugs.join(", ")} dulu.`,
+    { institutionSlugs: slugs },
   );
 };
 
@@ -732,6 +746,7 @@ const assertTargetIsEligible = async (
       "deidentify_team_captain",
       409,
       `Akun ini kapten dari ${formingTeams} tim yang masih dibentuk. Tim itu harus didaftarkan atau dibubarkan dulu.`,
+      { teamCount: formingTeams },
     );
   }
 
@@ -2264,7 +2279,9 @@ export const deidentifyAccount = async (
     });
 
     if (isTransientTransactionAbort(error)) {
-      throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_COMMIT_FAILED_MESSAGE);
+      throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_COMMIT_FAILED_MESSAGE, {
+        filesDeleted: true,
+      });
     }
 
     throw new DeidentificationError(

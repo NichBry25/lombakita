@@ -5,6 +5,7 @@ import type { FeeRuleChangeNoticePayload } from "@/server/async/contracts";
 import { requireSessionRole } from "@/server/auth/session";
 import { cancelFeeRule } from "@/server/finance/fee-rule-cancel";
 import { toFeeRuleErrorResponse } from "@/server/finance/fee-rule-error-response";
+import { FeeRuleError } from "@/server/finance/fee-rule-service";
 
 const OPERATIONAL_ROLES = ["finance_ops"] as const;
 
@@ -50,6 +51,10 @@ export async function DELETE(_request: Request, context: RouteContext): Promise<
 
     return NextResponse.json({ rule: cancellation.rule }, { status: 200 });
   } catch (error) {
+    if (error instanceof FeeRuleError && error.details) {
+      const { code, message, details, status } = error;
+      return NextResponse.json({ error: { code, message, details } }, { status });
+    }
     return toFeeRuleErrorResponse(error);
   }
 }

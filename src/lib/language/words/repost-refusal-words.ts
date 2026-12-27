@@ -1,4 +1,5 @@
 import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
+import type { RepostLinkRemovalReason } from "@/server/reposts/repost-error";
 import type { WordsByLanguage } from "../words";
 import { COMPETITION_EDITOR_WORDS } from "./competition-editor-words";
 
@@ -23,6 +24,8 @@ type RepostRefusalCode =
 
 type RepostRefusalWords = {
   refusals: Record<RepostRefusalCode, string>;
+  // The sentence of repost_link_removed for each reason the server names.
+  removedLinkReasons: Record<RepostLinkRemovalReason, string>;
   // What the new repost page and the claim page say to an account that may not act on reposts.
   accountRefusals: Record<"repost_email_not_confirmed" | "host_trust_removed", string>;
   // The codes that carry Retry-After, each with the sentence that opens its wait message.
@@ -71,6 +74,13 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
         "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
       operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
     },
+    removedLinkReasons: {
+      organizer_request: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+      open_request:
+        "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+      claimed: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+      staff: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+    },
     accountRefusals: {
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
       host_trust_removed: HOST_TRUST_REMOVED_ID,
@@ -113,6 +123,14 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       operator_actor_not_platform_ops:
         "Your account no longer has the role that this action needs.",
       operator_actor_suspended: "Your account is suspended by Lombakita staff.",
+    },
+    removedLinkReasons: {
+      organizer_request: "This link was taken down before at the organizer's request.",
+      open_request:
+        "This link is already used by competition information that its organizer is asking to have taken down.",
+      claimed:
+        "This link is already used by competition information that its organizer has claimed.",
+      staff: "This link is already used by competition information that Lombakita staff took down.",
     },
     accountRefusals: {
       repost_email_not_confirmed: "Confirm your email first before you add a competition.",

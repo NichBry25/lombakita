@@ -247,7 +247,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Dewi Lestari · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline the registration is canceled automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       ),
     ).toBeTruthy();
     expect(
@@ -314,6 +314,11 @@ const REFUSALS: [string, string, string][] = [
     "manual_proof_not_voidable",
     "Bukti transfer ini tidak dapat dibatalkan lagi. Muat ulang halaman untuk melihat status terbaru.",
     "This proof of transfer can no longer be voided. Reload the page to see the latest status.",
+  ],
+  [
+    "payment_proof_own_place",
+    "Anda tidak dapat membatalkan bukti transfer untuk pendaftaran Anda sendiri. Minta staf Lombakita lain untuk melakukannya.",
+    "You cannot void the proof of transfer for your own registration. Ask another Lombakita staff member to do it.",
   ],
   [
     "operator_actor_is_target",

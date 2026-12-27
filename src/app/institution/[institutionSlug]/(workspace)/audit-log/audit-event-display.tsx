@@ -138,6 +138,10 @@ export const auditEventSummary = (
       return documentReviewSummary(metadata, language);
     case "document_request.deadline_extended":
       return extendedDeadlineSummary(metadata, language);
+    case "repost.claimed":
+      return wordsIn(AUDIT_LOG_WORDS, language).repostClaimed;
+    case "host_check.withdrawn":
+      return wordsIn(AUDIT_LOG_WORDS, language).checkRequestWithdrawn;
     default:
       return null;
   }

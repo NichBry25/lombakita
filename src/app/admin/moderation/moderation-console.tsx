@@ -188,30 +188,48 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
 // this is a client component.
 const ELEVATION_TARGET_TIER = "elevated";
 
-// The codes without a fixed sentence are the ones whose sentence only the server knows, so its
-// message is shown as it arrives: those that count or name the institutions, teams or competitions
-// still standing in the way, and deidentify_retry, whose sentence says whether the files are
-// already deleted.
-const DEIDENTIFY_SERVER_MESSAGE_CODES = [
-  "deidentify_retry",
-  "deidentify_last_owner",
-  "deidentify_team_captain",
-  "deidentify_sole_institution_has_transfer_awaiting_review",
-  "deidentify_sole_institution_has_open_payment",
-  "deidentify_sole_institution_has_open_invitation",
-  "deidentify_institution_named_after_username",
-];
+// What the server adds to a refusal of the deletion, so its sentence can be worded here.
+type DeidentifyRefusalDetails = {
+  institutionSlugs?: unknown;
+  teamCount?: unknown;
+  filesDeleted?: unknown;
+};
+
+const isKeyOf = <Words extends object>(
+  words: Words,
+  key: string,
+): key is Extract<keyof Words, string> => Object.hasOwn(words, key);
+
+/** The sentence worded from the detail of a refusal, or null when the answer has no such detail. */
+const detailedDeidentifyRefusalOf = (
+  code: string,
+  details: DeidentifyRefusalDetails,
+  language: AppLanguage,
+): string | null => {
+  const words = moderationWordsIn(language).deidentify;
+  if (code === "deidentify_retry") {
+    return details.filesDeleted === true ? words.refusals.deidentify_commit_failed : null;
+  }
+  if (code === "deidentify_team_captain") {
+    const { teamCount } = details;
+    return typeof teamCount === "number" ? words.teamCaptainRefusal(teamCount) : null;
+  }
+  if (!isKeyOf(words.institutionRefusals, code)) return null;
+  const { institutionSlugs } = details;
+  if (!Array.isArray(institutionSlugs) || institutionSlugs.length === 0) return null;
+  return words.institutionRefusals[code](institutionSlugs.map(String));
+};
 
 async function readDeidentifyError(res: Response, language: AppLanguage): Promise<string> {
-  const { refusals, fallback } = moderationWordsIn(language).deidentify;
+  const { refusals, undetailedRefusals, fallback } = moderationWordsIn(language).deidentify;
   try {
     const data = await res.json();
     const code = typeof data?.error?.code === "string" ? data.error.code : "";
     const message = typeof data?.error?.message === "string" ? data.error.message : "";
 
-    if (DEIDENTIFY_SERVER_MESSAGE_CODES.includes(code)) {
-      return message;
-    }
+    const detailed = detailedDeidentifyRefusalOf(code, data?.error?.details ?? {}, language);
+    if (detailed !== null) return detailed;
+    if (isKeyOf(undetailedRefusals, code)) return undetailedRefusals[code](message || fallback);
 
     return errorMessageFor(code, refusals, fallback, language);
   } catch {

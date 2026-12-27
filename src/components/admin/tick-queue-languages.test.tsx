@@ -302,8 +302,8 @@ describe("the entries of the queue on an English page", () => {
       "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.",
       "Closed because staff removed or turned down the checkmark of the institution. The checkmark can only be earned again through documents.",
     ],
-    ["Nama institusi diubah.", "Nama institusi diubah."],
-  ])("shows the stored reason %s of a loss", async (stored, shown) => {
+    ["Nama institusi diubah.", "The institution name was changed."],
+  ])("shows the stored reason %s of a loss in English", async (stored, shown) => {
     await showQueue("en", {
       requests: [
         requestFixture({

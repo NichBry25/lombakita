@@ -271,6 +271,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
         ).rejects.toMatchObject({
           code: "fee_rule_start_too_early",
           status: 422,
+          details: { earliestStart: "2027-01-03T08:00:00.000Z" },
           message:
             "Aturan biaya baru berlaku paling cepat 14 hari setelah disimpan, agar penyelenggara sempat menyetujui. Paling cepat sekarang 3 Januari 2027 pukul 15.00 WIB.",
         });
@@ -317,6 +318,7 @@ describe.skipIf(skipWithoutDatabase)("fee-rule admin writes (real database)", ()
           message: expect.stringMatching(
             /Paling cepat sekarang 3 Januari 2027 pukul 15\.01 WIB\.$/,
           ),
+          details: { earliestStart: "2027-01-03T08:01:00.000Z" },
         });
 
         const nextMinute = new Date("2027-01-03T08:01:00.000Z");

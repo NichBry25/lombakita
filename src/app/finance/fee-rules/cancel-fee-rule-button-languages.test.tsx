@@ -79,9 +79,21 @@ describe("the cancellation of a fee rule on an English page", () => {
 const SERVER_WORDS = "Aturan ini tidak bisa dibatalkan.";
 
 const REFUSALS: [string, string, string][] = [
-  ["fee_rule_cancel_exposes_rule", SERVER_WORDS, SERVER_WORDS],
-  ["fee_rule_cancel_too_late", SERVER_WORDS, SERVER_WORDS],
-  ["fee_rule_not_cancellable", SERVER_WORDS, SERVER_WORDS],
+  [
+    "fee_rule_cancel_exposes_rule",
+    SERVER_WORDS,
+    "Canceling this rule would let another rule take effect for an institution less than 14 days after the cancellation, so the institution has no time to approve it.",
+  ],
+  [
+    "fee_rule_cancel_too_late",
+    SERVER_WORDS,
+    "This rule takes effect in less than 1 hour and cannot be canceled.",
+  ],
+  [
+    "fee_rule_not_cancellable",
+    SERVER_WORDS,
+    "This rule is already in force or has already been canceled.",
+  ],
   [
     "operator_actor_not_found",
     "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",

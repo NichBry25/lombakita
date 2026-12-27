@@ -47,12 +47,15 @@ export type RepostErrorCode =
   | "repost_reading_failed"
   | "repost_reading_timeout";
 
+// Why a link that a taken down repost holds cannot be used again.
+export type RepostLinkRemovalReason = "organizer_request" | "open_request" | "claimed" | "staff";
+
 export type RepostErrorDetails = {
   fields?: string[];
   // The public address of the listing that already holds the link, when it is live.
   listingPath?: string;
-  // Why a value was refused, and the limit its sentence names.
-  reason?: RepostValueReason["reason"];
+  // Why a value or a removed link was refused, and the limit the sentence of a value names.
+  reason?: RepostValueReason["reason"] | RepostLinkRemovalReason;
   limit?: number;
 };
 

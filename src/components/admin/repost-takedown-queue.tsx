@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { removedLinkMessageOf } from "@/components/reposts/repost-form-refusal";
 import {
   Button,
   ButtonLink,
@@ -113,8 +114,6 @@ const queueStateOf = (loaded: TakedownQueuePage | null, url: string): QueueState
   return { status: "ready", ...loaded, url };
 };
 
-// repost_link_removed has one of four sentences, chosen by the server at the refusal, so it is
-// shown as the server wrote it.
 export const refusalOfDecisionResponse = async (
   response: Response,
   surfaceCopy: Partial<Record<string, string>>,
@@ -122,11 +121,13 @@ export const refusalOfDecisionResponse = async (
   language: AppLanguage,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
-    error?: { code?: string; message?: string };
+    error?: { code?: string; message?: string; details?: { reason?: unknown } };
   } | null;
   const code = payload?.error?.code;
-  if (code === "repost_link_removed") return payload?.error?.message ?? fallback;
-  return errorMessageFor(code, surfaceCopy, fallback, language);
+  const message = payload?.error?.message;
+  const reason = payload?.error?.details?.reason;
+  const removedLinkMessage = removedLinkMessageOf({ code, reason, message }, fallback, language);
+  return removedLinkMessage ?? errorMessageFor(code, surfaceCopy, fallback, language);
 };
 
 const decisionRefusalOf = (

@@ -217,7 +217,7 @@ describe("the list of institutions on an English page", () => {
   ];
   const englishNotes = [
     "Closed because staff removed or turned down the checkmark of the institution. The checkmark can only be earned again through documents.",
-    "Nama institusi diubah.",
+    "The institution name was changed.",
     "Berkas buram",
   ];
 

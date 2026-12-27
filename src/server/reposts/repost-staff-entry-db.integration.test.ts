@@ -1446,9 +1446,78 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       expect(removed.body.error.message).toBe(
         "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
       );
+      expect(removed.body.error.details).toEqual({ reason: "organizer_request" });
       expect(afterRelease.status).toBe(200);
     });
   });
+
+  it.each([
+    {
+      reason: "open_request",
+      claimed: true,
+      requested: true,
+      sentence:
+        "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+    },
+    {
+      reason: "claimed",
+      claimed: true,
+      requested: false,
+      sentence: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+    },
+    {
+      reason: "staff",
+      claimed: false,
+      requested: false,
+      sentence: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+    },
+  ])(
+    "names the reason $reason of a removed link beside its sentence",
+    async ({ reason, claimed, requested, sentence }) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const suffix = freshPart();
+        const heldKey = `instagram.com/p/${suffix}`;
+        const holderId = await plantPublishedRepost(tx, {
+          originalKey: heldKey,
+          registrationKey: `lomba.example/lain/${suffix}`,
+        });
+        const draftId = await createCompleteDraft(tx);
+        // Planted directly: a draft that holds the link of another repost.
+        await tx
+          .update(schema.competitions)
+          .set({ registrationUrl: `https://${heldKey}`, registrationUrlKey: heldKey })
+          .where(eq(schema.competitions.id, draftId));
+        // Planted directly: the guard reads these columns whatever path wrote them.
+        await tx
+          .update(schema.competitions)
+          .set({
+            takenDownAt: new Date(),
+            takenDownKind: "staff",
+            takenDownReason: "x",
+            claimedAt: claimed ? new Date() : null,
+          })
+          .where(eq(schema.competitions.id, holderId));
+        if (requested) {
+          await tx.insert(schema.repostTakedownRequests).values({
+            competitionId: holderId,
+            requesterEmail: "penyelenggara@contoh.test",
+            reason: "x",
+            scope: "whole_listing",
+          });
+        }
+
+        const refused = await publishRepost(draftId);
+
+        expect(refused.status).toBe(409);
+        expect(refused.body.error).toEqual({
+          code: "repost_link_removed",
+          message: sentence,
+          details: { reason },
+        });
+      });
+    },
+  );
 
   it("passes after the poster's own takedown of a manual repost", async () => {
     await inRollback(async (tx) => {

@@ -571,13 +571,17 @@ describe("deleting account data on an English page", () => {
     expect(toastsOf("success")).toEqual([sentence]);
   });
 
-  it("shows a sentence only the server knows as the server wrote it", async () => {
+  it("words a refusal whose answer has no detail in English", async () => {
     answers.action = () =>
       json({ error: { code: "deidentify_team_captain", message: "Akun ini kapten tim." } }, 409);
 
     const dialog = await confirmDeletion("en");
 
-    expect(await within(dialog).findByText("Akun ini kapten tim.")).toBeTruthy();
+    expect(
+      await within(dialog).findByText(
+        "This account is the captain of a team that is still forming. The team must be registered or disbanded first.",
+      ),
+    ).toBeTruthy();
   });
 });
 
@@ -930,6 +934,12 @@ const OPERATOR_REFUSALS: RefusalRow[] = [
     "raiseLevel",
     "Akun ini belum terverifikasi sebagai rekruter, jadi tingkatnya tidak dapat dinaikkan.",
     "This account is not verified as a recruiter yet, so its level cannot be raised.",
+  ],
+  [
+    "tier_target_email_not_verified",
+    "raiseLevel",
+    "Akun ini belum memverifikasi emailnya, jadi tingkatnya tidak dapat dinaikkan.",
+    "This account has not verified its email yet, so its level cannot be raised.",
   ],
   [
     "host_trust_reason_required",

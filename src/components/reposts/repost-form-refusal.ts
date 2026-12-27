@@ -25,6 +25,7 @@ export type Refusal = {
 
 const INCOMPLETE_PUBLISH_CODE = "repost_publish_incomplete";
 const INVALID_VALUE_CODE = "repost_invalid_value";
+const REMOVED_LINK_CODE = "repost_link_removed";
 
 const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
 const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
@@ -89,6 +90,25 @@ const reasonSentenceOf = (
     return words.limited[reason](fieldName, limit);
   }
   return null;
+};
+
+/**
+ * The sentence of repost_link_removed, or null for any other code. For an answer that names no known
+ * reason, an Indonesian page shows the server's sentence and an English page shows the fallback.
+ */
+export const removedLinkMessageOf = (
+  answer: { code?: string | null; reason?: unknown; message?: string | null },
+  fallback: string,
+  language: AppLanguage,
+): string | null => {
+  if (answer.code !== REMOVED_LINK_CODE) return null;
+  const { removedLinkReasons } = wordsIn(REPOST_REFUSAL_WORDS, language);
+  const { reason } = answer;
+  if (typeof reason === "string" && isLabelKey(removedLinkReasons, reason)) {
+    return removedLinkReasons[reason];
+  }
+  if (language === "en") return fallback;
+  return answer.message ?? fallback;
 };
 
 /**
@@ -222,6 +242,7 @@ export const toRefusal = async (
   const payload = await readRefusalPayload(response);
   const serverMessage = payload.message ?? fallback;
   const message =
+    removedLinkMessageOf(payload, fallback, language) ??
     waitMessageOf(payload.code, response, language) ??
     refusedValueMessageOf(payload, cabangCount, language) ??
     errorMessageFor(payload.code, words.refusals, serverMessage, language);

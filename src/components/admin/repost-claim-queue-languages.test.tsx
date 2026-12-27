@@ -454,16 +454,27 @@ describe("the actions of the claim queue on an English page", () => {
     },
   );
 
-  it("shows the server's sentence for a removed link", async () => {
+  it("shows the sentence of the reason for a removed link", async () => {
     await showQueue("en", [disputedClaim()]);
     decisionAnswer = () =>
-      json({ error: { code: "repost_link_removed", message: "Kalimat dari server." } }, 409);
+      json(
+        {
+          error: {
+            code: "repost_link_removed",
+            message: "Kalimat dari server.",
+            details: { reason: "claimed" },
+          },
+        },
+        409,
+      );
     const dialog = openControl("en", "overturn");
 
     send("en", dialog, "overturn");
 
     await waitFor(() =>
-      expect(within(dialog).getByRole("alert").textContent).toContain("Kalimat dari server."),
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "This link is already used by competition information that its organizer has claimed.",
+      ),
     );
   });
 });
@@ -540,6 +551,18 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "approve",
     "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
     "This claim cannot be approved, because the claimant no longer runs the destination institution or that institution is suspended.",
+  ],
+  [
+    "repost_claim_restore_first",
+    "overturn",
+    "Pulihkan repost ini dulu sebelum membatalkan klaim pertama.",
+    "Restore this repost before you cancel the first claim.",
+  ],
+  [
+    "repost_claim_takedown_final",
+    "overturn",
+    "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
+    "This repost was taken down on request. The first claim can only be kept or rejected.",
   ],
   [
     "host_trust_removed",

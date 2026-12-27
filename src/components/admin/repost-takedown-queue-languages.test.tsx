@@ -441,16 +441,27 @@ describe("the actions of the takedown queue on an English page", () => {
     },
   );
 
-  it("shows the server's sentence for a removed link", async () => {
+  it("shows the sentence of the reason for a removed link", async () => {
     await showQueue("en", { takenDown: [repostFixture()] });
     decisionAnswer = () =>
-      json({ error: { code: "repost_link_removed", message: "Kalimat dari server." } }, 409);
+      json(
+        {
+          error: {
+            code: "repost_link_removed",
+            message: "Kalimat dari server.",
+            details: { reason: "claimed" },
+          },
+        },
+        409,
+      );
     const dialog = openControl("en", "restore");
 
     send("en", dialog, "restore");
 
     await waitFor(() =>
-      expect(within(dialog).getByRole("alert").textContent).toContain("Kalimat dari server."),
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "This link is already used by competition information that its organizer has claimed.",
+      ),
     );
   });
 });
