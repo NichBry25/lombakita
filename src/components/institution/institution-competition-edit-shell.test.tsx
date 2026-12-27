@@ -251,11 +251,11 @@ const openStage = async (title: string) => {
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${title}`) }));
 };
 
-// The Linimasa shows the fields of one date at a time, so a date is opened before its field is read.
 const editDescription = (value: string) => {
   fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value } });
 };
 
+// The Linimasa shows the fields of one date at a time, so a date is opened before its field is read.
 const openDateField = async (label: string): Promise<HTMLInputElement> => {
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${label}`) }));
   return screen.getByLabelText(new RegExp(`^${label}`)) as HTMLInputElement;

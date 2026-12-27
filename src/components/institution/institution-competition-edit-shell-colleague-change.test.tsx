@@ -9,7 +9,11 @@ import { formatWib } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import type { CompetitionPart } from "@/server/db/schema";
 import { CompetitionCabangEditor } from "./competition-cabang-editor";
-import { changedPartNameOf, colleagueChangeTextOf } from "./competition-colleague-change";
+import {
+  changedPartNameOf,
+  colleagueChangeTextOf,
+  type ColleagueChange,
+} from "./competition-colleague-change";
 import { CompetitionContactsEditor } from "./competition-contacts-editor";
 import { CompetitionEligibilityEditor } from "./competition-eligibility-editor";
 import { CompetitionFeeSection } from "./competition-fee-section";
@@ -638,9 +642,13 @@ describe("the words of the question", () => {
   });
 
   it("puts the date before the time of a change from another day", () => {
-    const change = { editorName: "Dewi", editedAt: "2020-01-05T03:12:00.000Z", part: "prizes" };
+    const change: ColleagueChange = {
+      editorName: "Dewi",
+      editedAt: "2020-01-05T03:12:00.000Z",
+      part: "prizes",
+    };
     const textIn = (language: AppLanguage) =>
-      colleagueChangeTextOf({ ...change, part: "prizes" }, "Hadiah", language).body;
+      colleagueChangeTextOf(change, "Hadiah", language).body;
 
     expect(textIn("id")).toBe(
       "Dewi mengubah Hadiah pada 5 Januari 2020 pukul 10.12, setelah Anda membuka halaman ini. " +
