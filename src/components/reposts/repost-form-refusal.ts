@@ -142,7 +142,7 @@ export const toRefusal = async (
   const serverMessage = payload.message ?? fallback;
   const message =
     waitMessageOf(payload.code, response, language) ??
-    errorMessageFor(payload.code, words.refusals, serverMessage);
+    errorMessageFor(payload.code, words.refusals, serverMessage, language);
   const fieldErrors = toFieldErrors(payload, message, language);
   if (payload.code !== INCOMPLETE_PUBLISH_CODE) {
     return { message, fieldErrors, listingPath: payload.listingPath };

@@ -279,3 +279,16 @@ describe("a typed draft when the language of the page changes", () => {
     expect(screen.getByText("Not saved yet")).toBeTruthy();
   });
 });
+
+describe("a refusal that any route can send, on the profile page", () => {
+  it("is said in English", async () => {
+    profileAnswer = () => jsonResponse(401, { error: { code: "unauthenticated" } });
+    render(shellIn("en"));
+
+    press("Save");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

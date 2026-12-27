@@ -397,3 +397,25 @@ describe("the role step in English", () => {
     expect(helpText()).toBe("Read how trusted status works.");
   });
 });
+
+describe("a refusal that any route can send, on the role step", () => {
+  it("says it in English", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(401, { error: { code: "unauthenticated" } }));
+    renderForm(
+      <LanguageProvider language="en">
+        <VerifyRoleForm
+          role="recruiter"
+          expectedUserId="user-42"
+          returnPath={null}
+          registeredContact={REGISTERED_CONTACT}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Start organizing" }));
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

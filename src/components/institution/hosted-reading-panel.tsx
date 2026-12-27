@@ -314,7 +314,7 @@ const saveRefusalTextOf = async (
   language: AppLanguage,
 ): Promise<string> => {
   const code = await refusalCodeOf(response);
-  return errorMessageFor(code, saveRefusalCopyOf(language), fallback);
+  return errorMessageFor(code, saveRefusalCopyOf(language), fallback, language);
 };
 
 // The note of a saved part is a line to show after its success, for what the save left out.

@@ -42,7 +42,12 @@ type SaveErrorBody = { error?: { code?: string; message?: string } };
 // cannot raise are deliberately absent and fall through to the generic line.
 const messageFor = (code: string | undefined, language: AppLanguage): string => {
   const words = wordsIn(FEE_RULE_WORDS, language).form;
-  return errorMessageFor(code, { ...words.refusals, ...words.operatorRefusals }, words.fallback);
+  return errorMessageFor(
+    code,
+    { ...words.refusals, ...words.operatorRefusals },
+    words.fallback,
+    language,
+  );
 };
 
 const refusalMessageOf = (body: SaveErrorBody | null, language: AppLanguage): string => {

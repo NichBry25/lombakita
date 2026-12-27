@@ -94,7 +94,7 @@ export function CabangParticipationPanel({
         const code = await readErrorCode(response);
         return {
           ok: false,
-          message: errorMessageFor(code, words.refusals, words.failed),
+          message: errorMessageFor(code, words.refusals, words.failed, language),
         };
       }
       const competitionCancelled = await readCompetitionCancelled(response);

@@ -266,3 +266,31 @@ describe("changing a password in English", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a changed session on an English page", () => {
+  it("is said in English", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(409, { error: { code: "session_user_mismatch" } }),
+    );
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>
+            <ChangePasswordForm expectedUserId="user-42" />
+          </PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    for (const label of [/^Current password/, /^New password/, /^Repeat new password/]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "new-password-2" } });
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(
+      await screen.findByText(
+        "The session has changed to another account. Reload the page and try again.",
+      ),
+    ).toBeTruthy();
+  });
+});

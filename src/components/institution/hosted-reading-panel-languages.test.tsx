@@ -637,3 +637,26 @@ describe("every refusal in both languages", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the hosted AI Fill in English", () => {
+  const titleOnly = { ...emptyProposal, competition: { title: "Olimpiade Sains Contoh" } };
+  const contactOnly = { ...emptyProposal, contacts: [rina] };
+
+  it.each([
+    ["competition", titleOnly, `PATCH ${BASE}`],
+    ["contacts", contactOnly, `PUT ${BASE}/contacts`],
+  ] as const)("reads in English when the %s save is refused", async (_part, proposal, entry) => {
+    stubFetch({
+      reading: { proposal },
+      answers: { [entry]: () => refusedWith("unauthenticated") },
+    });
+    mount("en");
+    await openResult("en");
+
+    await saveFromLastPage("en");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

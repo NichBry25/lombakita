@@ -988,3 +988,15 @@ describe("the pop-ups in English", () => {
     expect(await screen.findByText("Team registration canceled.")).toBeTruthy();
   });
 });
+
+describe("a refusal that any route can send", () => {
+  it.each(Object.keys(ACTIONS) as ActionName[])("%s says it in English", async (action) => {
+    answerWithCode("unauthenticated");
+
+    ACTIONS[action]("en");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

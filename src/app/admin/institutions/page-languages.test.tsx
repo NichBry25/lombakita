@@ -579,12 +579,48 @@ const verificationRefusals: Array<[string, string | undefined, string, string]> 
     "Centang gagal dicabut. Coba lagi.",
     "Could not remove the checkmark. Try again.",
   ],
-  // A sentence any route can send stays Indonesian on both pages.
+  // A sentence any route can send reads in the language of the page.
   [
     "rate_limited",
     undefined,
     "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
-    "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+    "Too many requests. Try again in a few minutes.",
+  ],
+  [
+    "unauthenticated",
+    undefined,
+    "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.",
+    "Your session has ended. Sign in again, then try again.",
+  ],
+  [
+    "account_suspended",
+    undefined,
+    "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
+    "Your account is suspended by Lombakita staff.",
+  ],
+  [
+    "account_state_unavailable",
+    undefined,
+    "Status akun Anda belum bisa diperiksa. Coba lagi beberapa saat.",
+    "The status of your account cannot be checked yet. Try again in a moment.",
+  ],
+  [
+    "forbidden",
+    undefined,
+    "Anda tidak punya akses untuk tindakan ini.",
+    "You do not have access to this action.",
+  ],
+  [
+    "mfa_enrolment_required",
+    undefined,
+    "Aktifkan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
+    "Turn on two-step verification first to continue.",
+  ],
+  [
+    "mfa_challenge_required",
+    undefined,
+    "Selesaikan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
+    "Complete two-step verification first to continue.",
   ],
 ];
 
@@ -718,5 +754,19 @@ describe("every refusal in both languages", () => {
       await waitFor(() => expect(failureOf(dialog)).toBe(sentence));
       cleanup();
     }
+  });
+});
+
+describe("a refusal that any route can send, on a rename", () => {
+  it("is said in English", async () => {
+    identityAnswer = () => json({ error: { code: "unauthenticated" } }, 401);
+    await showRows("en", [rowFixture()]);
+    const dialog = await openRenameDialog("en");
+
+    submitRename(dialog, "en");
+
+    await waitFor(() =>
+      expect(failureOf(dialog)).toBe("Your session has ended. Sign in again, then try again."),
+    );
   });
 });

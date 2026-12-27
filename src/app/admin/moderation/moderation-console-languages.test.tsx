@@ -1313,3 +1313,24 @@ describe("the heading of the moderation page", () => {
     expect(textsOf(".page-heading-description")).toEqual([description]);
   });
 });
+
+describe("a refusal that any route can send, on the moderation page", () => {
+  const ENDED = "Your session has ended. Sign in again, then try again.";
+
+  it("answers a note in English", async () => {
+    await showAccount("en");
+    answers.noteAdd = () => refused("unauthenticated", 401);
+
+    addNote("en");
+
+    await waitForToast("error", ENDED);
+  });
+
+  it("answers a deletion of account data in English", async () => {
+    answers.action = () => refused("unauthenticated", 401);
+
+    const dialog = await confirmDeletion("en");
+
+    await waitFor(() => expect(dialog.textContent).toContain(ENDED));
+  });
+});

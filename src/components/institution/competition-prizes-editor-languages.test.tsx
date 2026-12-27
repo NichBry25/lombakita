@@ -259,3 +259,16 @@ describe("every refusal in both languages", () => {
     }
   });
 });
+
+describe("a sentence any route can send, on the prizes in English", () => {
+  it("reads in English when the save is refused", async () => {
+    stubRoutes({ save: () => refusedWith("unauthenticated") });
+    await mountEditor("en");
+
+    expect(await save()).toEqual({
+      ok: false,
+      errorMessage: "Your session has ended. Sign in again, then try again.",
+    });
+    cleanup();
+  });
+});

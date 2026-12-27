@@ -88,7 +88,7 @@ const readErrorMessage = async (
 ): Promise<string> => {
   const code = await readErrorCode(response);
   const fallback = wordsIn(INBOX_WORDS, language).answer.failed[action];
-  return errorMessageFor(code, inviteErrorCopyOf(language), fallback);
+  return errorMessageFor(code, inviteErrorCopyOf(language), fallback, language);
 };
 
 export function InboxInviteActions({

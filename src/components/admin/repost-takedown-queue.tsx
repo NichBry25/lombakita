@@ -119,13 +119,14 @@ export const refusalOfDecisionResponse = async (
   response: Response,
   surfaceCopy: Partial<Record<string, string>>,
   fallback: string,
+  language: AppLanguage,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string; message?: string };
   } | null;
   const code = payload?.error?.code;
   if (code === "repost_link_removed") return payload?.error?.message ?? fallback;
-  return errorMessageFor(code, surfaceCopy, fallback);
+  return errorMessageFor(code, surfaceCopy, fallback, language);
 };
 
 const decisionRefusalOf = (
@@ -133,7 +134,7 @@ const decisionRefusalOf = (
   fallback: string,
   language: AppLanguage,
 ): Promise<string> =>
-  refusalOfDecisionResponse(response, takedownWordsIn(language).refusals, fallback);
+  refusalOfDecisionResponse(response, takedownWordsIn(language).refusals, fallback, language);
 
 // A refused submit moves focus to the first field it marks, after the render that marks it.
 export const useFocusOnRefusedSubmit = () => {

@@ -297,7 +297,10 @@ export const CompetitionPrizesEditor = ({
           if (isKeptListOutOfDate) return { ok: false, errorMessage: words.listChanged };
         }
         const copy = { ...words.saveRefusals, [PRIZES_LOCKED_CODE]: lockedMessage };
-        return { ok: false, errorMessage: errorMessageFor(code, copy, words.saveFallback) };
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, copy, words.saveFallback, language),
+        };
       }
       if (isCorrectionsOnly) {
         const answer = (await response.json().catch(() => null)) as {

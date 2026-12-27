@@ -1493,6 +1493,7 @@ export function ProfileCollectionsEditor({
 }) {
   const { addToast } = useToast();
   const words = useWords(PROFILE_COLLECTION_WORDS);
+  const language = useLanguage();
   const [experiences, setExperiences] = useState(initial.experiences);
   const [certifications, setCertifications] = useState(initial.certifications);
   const experienceInputRef = useRef<OpenInputHandle>(null);
@@ -1535,7 +1536,7 @@ export function ProfileCollectionsEditor({
           data.error?.details?.fields?.[0],
           words.refusals,
         );
-        const message = errorMessageFor(copyKey, words.refusals, words.fallbacks[method]);
+        const message = errorMessageFor(copyKey, words.refusals, words.fallbacks[method], language);
         return { ok: false, code, message };
       }
       return { ok: true, entry: data.entry, code: null, message: "" };

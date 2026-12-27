@@ -1,32 +1,10 @@
-import { HOST_CHECK_PENDING_LOCK_MESSAGE } from "@/lib/competitions/host-check-copy";
-import { SESSION_MISMATCH_CODE, SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
 
-export const RATE_LIMITED_MESSAGE = "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.";
+export const RATE_LIMITED_MESSAGE = SHARED_REFUSAL_WORDS.id.refusals.rate_limited;
 
-// What a surface says when a request was refused. The server's own message is written for a log, so a
-// surface shows its own copy for the codes it expects, this shared copy for the codes any route can
-// send, and its own fallback sentence for everything else. repost_link_removed has no entry here
-// because its server sentence is shown as written.
-const SHARED_ERROR_COPY: Partial<Record<string, string>> = {
-  [SESSION_MISMATCH_CODE]: SESSION_MISMATCH_MESSAGE,
-  unauthenticated: "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.",
-  account_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  account_state_unavailable: "Status akun Anda belum bisa diperiksa. Coba lagi beberapa saat.",
-  forbidden: "Anda tidak punya akses untuk tindakan ini.",
-  mfa_enrolment_required: "Aktifkan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
-  mfa_challenge_required: "Selesaikan verifikasi dua langkah terlebih dahulu untuk melanjutkan.",
-  rate_limited: RATE_LIMITED_MESSAGE,
-  competition_host_check_pending: HOST_CHECK_PENDING_LOCK_MESSAGE,
-  competition_not_hosted:
-    "Lomba ini dikelola di luar Lombakita. Pendaftaran dan pembayaran dilakukan lewat tautan penyelenggara.",
-  repost_link_exists: "Lomba ini sudah ada di Lombakita.",
-  repost_claimed: "Repost ini sudah diklaim penyelenggara.",
-  repost_registration_closed: "Pendaftaran lomba ini sudah ditutup.",
-  repost_image_limit: "Maksimal 10 gambar per lomba.",
-  repost_incomplete: "Data lomba belum lengkap. Periksa setiap bagian.",
-};
-
-export const NETWORK_ERROR_MESSAGE = "Gagal mengirim permintaan karena gangguan koneksi.";
+export const NETWORK_ERROR_MESSAGE = SHARED_REFUSAL_WORDS.id.requestNotSent;
 
 export const EMPTY_FILE_MESSAGE = "Berkas kosong. Pilih berkas lain.";
 
@@ -79,13 +57,22 @@ export const MEMBER_OWNER_PROTECTED_MESSAGE =
 export const MEMBER_LAST_ACTING_OWNER_MESSAGE =
   "Tunjuk pemilik lain terlebih dahulu. Jika tidak bisa, hubungi tim Lombakita.";
 
+// What a surface says when a request was refused. The server's own message is written for a log, so a
+// surface shows its own copy for the codes it expects, the shared copy for the codes any route can
+// send, and its own fallback sentence for everything else. repost_link_removed has no shared entry
+// because its server sentence is shown as written.
 export const errorMessageFor = (
   code: string | null | undefined,
   surfaceCopy: Partial<Record<string, string>>,
   fallback: string,
+  language: AppLanguage,
 ): string => {
   if (!code) return fallback;
-  return surfaceCopy[code] ?? SHARED_ERROR_COPY[code] ?? fallback;
+  const sharedCopy: Partial<Record<string, string>> = wordsIn(
+    SHARED_REFUSAL_WORDS,
+    language,
+  ).refusals;
+  return surfaceCopy[code] ?? sharedCopy[code] ?? fallback;
 };
 
 // A key "<code>.<field>" holds the sentence for a refusal about one field.

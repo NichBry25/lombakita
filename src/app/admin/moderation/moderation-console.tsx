@@ -107,7 +107,7 @@ function useLanguageRef() {
 async function readError(res: Response, fallback: string, language: AppLanguage): Promise<string> {
   const data = await res.json().catch(() => null);
   const code = typeof data?.error?.code === "string" ? data.error.code : null;
-  return errorMessageFor(code, moderationWordsIn(language).refusals, fallback);
+  return errorMessageFor(code, moderationWordsIn(language).refusals, fallback, language);
 }
 
 function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
@@ -213,7 +213,7 @@ async function readDeidentifyError(res: Response, language: AppLanguage): Promis
       return message;
     }
 
-    return errorMessageFor(code, refusals, fallback);
+    return errorMessageFor(code, refusals, fallback, language);
   } catch {
     return fallback;
   }

@@ -59,9 +59,14 @@ export const resolveVerificationRefusalMessage = (
   error: { code?: string; message?: string; details?: { cause?: unknown } } | undefined,
   fallback: string,
 ): string => {
-  const messageForCode = errorMessageFor(error?.code, VERIFICATION_REFUSAL_COPY, fallback);
+  const messageForCode = errorMessageFor(error?.code, VERIFICATION_REFUSAL_COPY, fallback, "id");
   const cause = error?.details?.cause;
   if (typeof cause !== "string") return messageForCode;
 
-  return errorMessageFor(`${error?.code}:${cause}`, VERIFICATION_REFUSAL_COPY, messageForCode);
+  return errorMessageFor(
+    `${error?.code}:${cause}`,
+    VERIFICATION_REFUSAL_COPY,
+    messageForCode,
+    "id",
+  );
 };

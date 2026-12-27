@@ -201,3 +201,23 @@ describe("every refusal in both languages", () => {
     }
   });
 });
+
+describe("a sentence any route can send, on the topic section in English", () => {
+  it("reads in English when the save is refused", async () => {
+    stubRoutes(
+      () => okJson({ topics: ["law"] }),
+      () => refusedWith("unauthenticated"),
+    );
+    await mountStored();
+
+    let result: unknown;
+    await act(async () => {
+      result = await topicsPart().save();
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errorMessage: "Your session has ended. Sign in again, then try again.",
+    });
+  });
+});

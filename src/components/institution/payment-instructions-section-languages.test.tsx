@@ -362,3 +362,20 @@ describe("a QRIS file that the page does not send", () => {
     },
   );
 });
+
+describe("a sentence any route can send, on the payment details in English", () => {
+  it.each(["grant", "save", "view"] as const)("reads in English from %s", async (control) => {
+    stubRoutes({
+      load: jsonAnswer({ instructions: SAVED_INSTRUCTIONS }),
+      [control]: refusalAnswer("unauthenticated"),
+    });
+    drawSection("en");
+    await waitForForm();
+
+    PRESSES[control]();
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

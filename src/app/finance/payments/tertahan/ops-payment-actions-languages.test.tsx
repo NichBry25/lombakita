@@ -487,3 +487,19 @@ describe("the page of payments on hold in English", () => {
     });
   });
 });
+
+describe("a refusal that any route can send, on a voided proof", () => {
+  it.each([
+    ["id", "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi."],
+    ["en", "Your session has ended. Sign in again, then try again."],
+  ] as const)("is said in %s", async (language, sentence) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }),
+    );
+    openPendingVoid(language);
+
+    submitVoid(language, "Salah unggah");
+
+    expect(await within(openDialog()).findByText(sentence)).toBeTruthy();
+  });
+});

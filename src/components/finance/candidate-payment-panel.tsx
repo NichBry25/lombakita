@@ -18,6 +18,7 @@ import { AssentNotice } from "@/components/legal/assent-notice";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import {
   CANDIDATE_PAYMENT_WORDS,
   type CandidatePaymentWords,
@@ -217,6 +218,7 @@ export function CandidatePaymentPanel({
             presign,
             uploadAddressErrorCopyOf(words, competitionFrozen),
             words.uploadAddressFailed,
+            language,
           ),
         });
         return;
@@ -257,6 +259,7 @@ export function CandidatePaymentPanel({
             record,
             recordErrorCopyOf(words, competitionFrozen),
             words.recordFailed,
+            language,
           ),
         });
         return;
@@ -450,6 +453,7 @@ const refusalMessage = async (
   response: Response,
   surfaceCopy: SurfaceCopy,
   fallback: string,
+  language: AppLanguage,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string; message?: string };
@@ -458,7 +462,7 @@ const refusalMessage = async (
   if (payload?.error?.code === "team_payment_proof_already_sent" && payload.error.message) {
     return payload.error.message;
   }
-  return errorMessageFor(payload?.error?.code, surfaceCopy, fallback);
+  return errorMessageFor(payload?.error?.code, surfaceCopy, fallback, language);
 };
 
 /**

@@ -5,31 +5,31 @@ import { errorMessageFor, refusalCopyKey } from "./error-copy";
 
 describe("errorMessageFor", () => {
   it("returns the surface copy over the shared copy for the same code", () => {
-    const message = errorMessageFor("forbidden", { forbidden: "Surface." }, "Fallback.");
+    const message = errorMessageFor("forbidden", { forbidden: "Surface." }, "Fallback.", "id");
 
     expect(message).toBe("Surface.");
   });
 
   it("returns the shared copy for a shared code the surface does not hold", () => {
-    const message = errorMessageFor("unauthenticated", {}, "Fallback.");
+    const message = errorMessageFor("unauthenticated", {}, "Fallback.", "id");
 
     expect(message).toBe("Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.");
   });
 
   it("returns the session-mismatch sentence for session_user_mismatch", () => {
-    const message = errorMessageFor("session_user_mismatch", {}, "Fallback.");
+    const message = errorMessageFor("session_user_mismatch", {}, "Fallback.", "id");
 
     expect(message).toBe(SESSION_MISMATCH_MESSAGE);
   });
 
   it("returns the fallback for a code without copy", () => {
-    const message = errorMessageFor("unmapped_refusal_code", {}, "Fallback.");
+    const message = errorMessageFor("unmapped_refusal_code", {}, "Fallback.", "id");
 
     expect(message).toBe("Fallback.");
   });
 
   it("returns the fallback when there is no code", () => {
-    const message = errorMessageFor(null, {}, "Fallback.");
+    const message = errorMessageFor(null, {}, "Fallback.", "id");
 
     expect(message).toBe("Fallback.");
   });

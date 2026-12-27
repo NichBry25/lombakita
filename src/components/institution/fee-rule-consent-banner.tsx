@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Feedback } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { useToast } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { SERVICE_FEE_WORDS, type ServiceFeeWords } from "@/lib/language/words/service-fee-words";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 
@@ -52,12 +54,12 @@ const readRefusal = async (response: Response): Promise<Refusal> => {
   };
 };
 
-const refusalMessageOf = (refusal: Refusal, words: BannerWords): string => {
+const refusalMessageOf = (refusal: Refusal, words: BannerWords, language: AppLanguage): string => {
   const serverWords =
     refusal.code === STALE_CONSENT_CODE && refusal.message !== null
       ? refusal.message
       : words.notApproved;
-  return resolveSessionMismatchMessage(refusal.code, serverWords);
+  return resolveSessionMismatchMessage(refusal.code, serverWords, language);
 };
 
 export function FeeRuleConsentBanner({
@@ -72,6 +74,7 @@ export function FeeRuleConsentBanner({
   const router = useRouter();
   const { addToast } = useToast();
   const words = useWords(SERVICE_FEE_WORDS).banner;
+  const language = useLanguage();
   const [pending, setPending] = useState(false);
 
   const giveConsent = async () => {
@@ -89,7 +92,7 @@ export function FeeRuleConsentBanner({
 
       if (!response.ok) {
         const refusal = await readRefusal(response);
-        addToast({ type: "error", message: refusalMessageOf(refusal, words) });
+        addToast({ type: "error", message: refusalMessageOf(refusal, words, language) });
         return;
       }
 

@@ -138,7 +138,7 @@ export function CompetitionImageSection({
       let count = countBefore;
       for (const file of files) {
         if (count >= MAX_REPOST_IMAGES) {
-          setError(errorMessageFor("repost_image_limit", {}, words.uploadFallback));
+          setError(errorMessageFor("repost_image_limit", {}, words.uploadFallback, language));
           return;
         }
         const refusal = fileRefusalOf(file, language);

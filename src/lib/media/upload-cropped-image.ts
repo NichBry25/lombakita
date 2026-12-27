@@ -25,7 +25,7 @@ const messageFor = (
   language: AppLanguage,
 ): string => {
   const { refusals } = wordsIn(IMAGE_UPLOAD_WORDS, language);
-  return errorMessageFor(data.error?.code, refusals, fallback);
+  return errorMessageFor(data.error?.code, refusals, fallback, language);
 };
 
 const readJson = async (

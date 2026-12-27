@@ -1076,3 +1076,37 @@ describe("the reasons beside a locked publish button in both languages", () => {
     },
   );
 });
+
+describe("a sentence any route can send, on the edit page in English", () => {
+  it("reads in English when the competition cannot load", async () => {
+    stubServer({ load: () => refusal("unauthenticated") });
+
+    render(pageOf({}));
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+
+  it("reads in English when the save is refused", async () => {
+    await open({}, { patch: () => refusal("unauthenticated") });
+
+    press("Save");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+
+  it("says a changed session in English when publishing is refused", async () => {
+    await open({}, { publish: () => refusal("session_user_mismatch") });
+
+    press("Publish");
+
+    expect(
+      await screen.findByText(
+        "The session has changed to another account. Reload the page and try again.",
+      ),
+    ).toBeTruthy();
+  });
+});

@@ -659,3 +659,16 @@ describe.each(["id", "en"] as const)("every refusal in both languages, %s", (lan
     expect(screen.queryByText("raw server text")).toBeNull();
   });
 });
+
+describe("a refusal that any route can send, on the email field", () => {
+  it("is said in English", async () => {
+    answerFor[CODE_URL] = refusal(401, "unauthenticated", "raw server text");
+    renderEnglishField();
+
+    sendEnglishCode();
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

@@ -59,7 +59,7 @@ const refusalSentence = (
     const lockedSentence = lockedSentenceOf(message, language);
     if (lockedSentence !== null) return lockedSentence;
   }
-  return errorMessageFor(refusal?.code, words.refusals, fallback);
+  return errorMessageFor(refusal?.code, words.refusals, fallback, language);
 };
 
 const readRefusal = async (response: Response): Promise<Refusal | undefined> => {

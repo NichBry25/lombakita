@@ -182,3 +182,11 @@ describe("a refusal that names the time to wait", () => {
     expect(inEnglish.message).toBe(english);
   });
 });
+
+describe("a refusal that any route can send, on the repost form", () => {
+  it("is said in the language it is handed", async () => {
+    const refusal = await toRefusal(refusedWith("unauthenticated"), "Gagal.", 1, "en");
+
+    expect(refusal.message).toBe("Your session has ended. Sign in again, then try again.");
+  });
+});

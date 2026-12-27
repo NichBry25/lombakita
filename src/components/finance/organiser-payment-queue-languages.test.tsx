@@ -309,3 +309,22 @@ describe("every refusal in both languages", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the proof queue in English", () => {
+  it.each(["open", "verify"] as const)("reads in English from %s", async (control) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }),
+      ),
+    );
+    drawQueue("en");
+
+    press("en", control);
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});
