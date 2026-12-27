@@ -7,10 +7,7 @@ import { isEnglishAddress } from "@/lib/language/english-address";
 import { languageNamedInCookies } from "@/lib/language/language-cookie";
 import { useReadLanguageChangeQuestion } from "./language-change-question";
 import { useLanguage } from "./language-context";
-
-// This page makes a new key at every drawing, and its loading screen stands before its form can set
-// a question. So it is never drawn again.
-const TWO_STEP_SETUP_PATH = "/auth/mfa/enroll";
+import { TWO_STEP_SETUP_PATH } from "./two-step-setup-path";
 
 // The rule of the proxy and of the request language, as far as the browser can ask it.
 function languageOfPageAt(path: string): AppLanguage {
@@ -34,6 +31,7 @@ export function PageLanguageFollower() {
     if (routerPath === comparedRouterPathRef.current) return;
     comparedRouterPathRef.current = routerPath;
 
+    // The loading screen of this page stands before its form can set a question.
     if (window.location.pathname === TWO_STEP_SETUP_PATH) return;
     if (languageOfPageAt(window.location.pathname) === drawnLanguage) return;
     // The page holds something that a rebuild would lose.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
@@ -41,6 +41,10 @@ const wayHeadings = () =>
   screen.getAllByRole("heading", { level: 2 }).map((wayHeading) => wayHeading.textContent);
 
 const confirmButton = () => screen.getByTestId("mfa-enroll-confirm").textContent;
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/auth/mfa/enroll");
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -30,6 +30,7 @@ import { LanguageSwitch } from "@/components/language/language-switch";
 import { ApplicationHeader } from "@/components/navigation/application-header";
 import { MAIN_CONTENT_ID } from "@/components/ui/main-content-id";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import MfaEnrollLoading from "./loading";
 import { MfaEnrollForm } from "./mfa-enroll-form";
 
 const RECOVERY_CODES = Array.from({ length: 10 }, (_, index) => `AAAA-000${index}`);
@@ -40,8 +41,8 @@ const PAGE_WORDS = {
     markedOption: "Bahasa Indonesia",
     codeField: /^Kode verifikasi/,
     setupTitle: "Bahasa belum dapat diganti",
-    setupBody:
-      "Selesaikan verifikasi dua langkah dulu. Jika Anda perlu bahasa lain, buka halaman lain, ganti bahasanya, lalu kembali ke halaman ini.",
+    setupBody: "Selesaikan verifikasi dua langkah dulu, lalu ganti bahasa.",
+    savedCookie: "lombakita-language=en; path=/; max-age=31536000; SameSite=Lax",
     codesTitle: "Simpan kode pemulihan Anda dulu",
     codesBody:
       "Kode pemulihan hanya ditampilkan sekali. Simpan kodenya, centang kotak konfirmasi, tekan Lanjutkan, lalu ganti bahasa.",
@@ -53,8 +54,8 @@ const PAGE_WORDS = {
     markedOption: "English",
     codeField: /^Verification code/,
     setupTitle: "You cannot change the language yet",
-    setupBody:
-      "Finish setting up two-step verification first. If you need the other language, open another page, change it there, then come back to this page.",
+    setupBody: "Finish setting up two-step verification first, then change the language.",
+    savedCookie: "lombakita-language=id; path=/; max-age=31536000; SameSite=Lax",
     codesTitle: "Save your recovery codes first",
     codesBody:
       "Recovery codes are shown only once. Save them, check the confirmation box, press Continue, then change the language.",
@@ -241,6 +242,45 @@ describe.each(PAGE_LANGUAGES)("the question of the setup page in %s", (language)
 
     expect(titleOfPopUp()).toBe(words.codesTitle);
     expectNothingChanged();
+  });
+});
+
+describe.each(PAGE_LANGUAGES)("a press with no form on screen in %s", (language) => {
+  const words = PAGE_WORDS[language];
+
+  function pressTheOtherLanguageDuringTheLoadingScreen() {
+    render(
+      <AppProviders language={language}>
+        <LanguageSwitch />
+        <MfaEnrollLoading />
+      </AppProviders>,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: words.otherOption }));
+  }
+
+  it("is refused on the address of the setup page", async () => {
+    pressTheOtherLanguageDuringTheLoadingScreen();
+
+    expect(titleOfPopUp()).toBe(words.setupTitle);
+    expect(bodyOfPopUp()).toBe(words.setupBody);
+    expect(popUpButtonNames()).toEqual([words.gotIt]);
+    expectNothingChanged();
+
+    fireEvent.click(popUpButton(words.gotIt));
+
+    await popUpIsGone();
+    expectNothingChanged();
+  });
+
+  it("changes the language on another address", () => {
+    window.history.replaceState(null, "", "/inbox");
+
+    pressTheOtherLanguageDuringTheLoadingScreen();
+
+    expect(popUp()).toBeNull();
+    expect(writtenCookie.mock.calls).toEqual([[words.savedCookie]]);
+    expect(languageRequests()).toHaveLength(1);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -19,6 +19,7 @@ import {
   type LanguageChangeQuestion,
 } from "./language-change-question";
 import { useLanguage } from "./language-context";
+import { TWO_STEP_SETUP_PATH } from "./two-step-setup-path";
 import { useWords } from "./use-words";
 
 const OPTION_LETTERS: Record<AppLanguage, string> = { id: "ID", en: "EN" };
@@ -138,12 +139,24 @@ export function LanguageSwitch() {
     });
   }
 
+  // The refusal of the two-step setup page while no component has set a question there. Each drawing
+  // of that page makes a new key, its loading screen stands before its form can set a question, and
+  // the server may have taken a code whose answer never arrived.
+  function readTwoStepSetupQuestion(): LanguageChangeQuestion | null {
+    if (window.location.pathname !== TWO_STEP_SETUP_PATH) return null;
+    return {
+      title: words.twoStepSetupQuestionTitle,
+      body: words.twoStepSetupQuestionBody,
+      allowsChange: false,
+    };
+  }
+
   function chooseLanguage(choice: AppLanguage) {
     if (choice === shownLanguage) return;
 
     // Asked before anything is saved: a cookie or an account written first would leave this page in
     // one language and the next one in another.
-    const question = readLanguageChangeQuestion();
+    const question = readLanguageChangeQuestion() ?? readTwoStepSetupQuestion();
     if (question !== null) {
       askBeforeChangingTo(choice, question);
       return;

@@ -58,21 +58,16 @@ export function MfaEnrollForm({
 
   const expectedUserId = sessionData?.user?.id;
 
-  // A change of the language draws this page again from the server, which makes a new key and drops
-  // the recovery codes. The server may have accepted the code although no answer arrived, so the
-  // first screen cannot allow the change either.
+  // A change of the language draws this page again from the server, which drops the recovery codes.
+  // Until they are on screen, the language switch refuses the change by the address of this page.
   useLanguageChangeQuestion(
-    stage === "code"
+    stage === "recovery-codes"
       ? {
-          title: words.unfinishedSetupLanguageTitle,
-          body: words.unfinishedSetupLanguageBody,
-          allowsChange: false,
-        }
-      : {
           title: words.unsavedCodesLanguageTitle,
           body: words.unsavedCodesLanguageBody(words.continueButton),
           allowsChange: false,
-        },
+        }
+      : null,
   );
 
   // One toast at a time, so repeated failures replace the previous notice instead of stacking over

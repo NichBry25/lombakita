@@ -26,8 +26,6 @@ type TwoStepWords = {
   copyKeyButton: string;
   currentCodeHint: string;
   turnOnButton: string;
-  unfinishedSetupLanguageTitle: string;
-  unfinishedSetupLanguageBody: string;
   unsavedCodesLanguageTitle: string;
   unsavedCodesLanguageBody: (continueButton: string) => string;
 
@@ -85,9 +83,6 @@ export const TWO_STEP_WORDS: WordsByLanguage<TwoStepWords> = {
     copyKeyButton: "Salin kunci",
     currentCodeHint: "Masukkan kode 6 digit yang ditampilkan aplikasi autentikator Anda saat ini.",
     turnOnButton: "Aktifkan",
-    unfinishedSetupLanguageTitle: "Bahasa belum dapat diganti",
-    unfinishedSetupLanguageBody:
-      "Selesaikan verifikasi dua langkah dulu. Jika Anda perlu bahasa lain, buka halaman lain, ganti bahasanya, lalu kembali ke halaman ini.",
     unsavedCodesLanguageTitle: "Simpan kode pemulihan Anda dulu",
     unsavedCodesLanguageBody: (continueButton) =>
       `Kode pemulihan hanya ditampilkan sekali. Simpan kodenya, centang kotak konfirmasi, tekan ${continueButton}, lalu ganti bahasa.`,
@@ -152,9 +147,6 @@ export const TWO_STEP_WORDS: WordsByLanguage<TwoStepWords> = {
     copyKeyButton: "Copy key",
     currentCodeHint: "Enter the 6-digit code your authenticator app shows right now.",
     turnOnButton: "Turn on",
-    unfinishedSetupLanguageTitle: "You cannot change the language yet",
-    unfinishedSetupLanguageBody:
-      "Finish setting up two-step verification first. If you need the other language, open another page, change it there, then come back to this page.",
     unsavedCodesLanguageTitle: "Save your recovery codes first",
     unsavedCodesLanguageBody: (continueButton) =>
       `Recovery codes are shown only once. Save them, check the confirmation box, press ${continueButton}, then change the language.`,
