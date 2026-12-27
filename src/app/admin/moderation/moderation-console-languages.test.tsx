@@ -696,6 +696,17 @@ describe("the notes on an English page", () => {
     expect(textsOf("button", row)).toEqual(["Save", "Cancel"]);
   });
 
+  it("saves an edited note", async () => {
+    answers.notesRead = () => json({ notes: [noteFixture] });
+    await showAccount("en");
+
+    await saveNote("en");
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit note" })).toBeNull());
+    expect(sent).toContain("PATCH /api/platform-ops/notes/note_1");
+    expect(toastsOf("error")).toEqual([]);
+  });
+
   it.each([
     ["notesRead", "Could not load the notes. Try again.", async () => {}],
     ["noteAdd", "Could not add the note. Try again.", async () => addNote("en")],
@@ -1233,6 +1244,7 @@ describe("a change of the language", () => {
     await settle();
 
     expect(sent).toHaveLength(requestsBefore);
+    expect(screen.getByRole("listbox", { name: "Email or username" })).toBeTruthy();
     expect(textsOf(".search-suggest-kind")).toEqual(["Account"]);
   });
 
