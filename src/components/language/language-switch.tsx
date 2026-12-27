@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { Icon, Spinner } from "@/components/ui";
+import { useModal, type ModalAction } from "@/components/ui/primitives";
 import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
 import {
   isPublicFamilyAddress,
@@ -13,6 +14,10 @@ import {
 import { languageCookieTextOf, languageNamedInCookies } from "@/lib/language/language-cookie";
 import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
+import {
+  useReadLanguageChangeQuestion,
+  type LanguageChangeQuestion,
+} from "./language-change-question";
 import { useLanguage } from "./language-context";
 import { useWords } from "./use-words";
 
@@ -94,9 +99,10 @@ export function LanguageSwitch() {
   ) : (
     <Icon name="check" size="sm" aria-hidden="true" />
   );
+  const { openModal } = useModal();
+  const readLanguageChangeQuestion = useReadLanguageChangeQuestion();
 
-  function chooseLanguage(choice: AppLanguage) {
-    if (choice === shownLanguage) return;
+  function changeLanguageTo(choice: AppLanguage) {
     saveLanguageCookie(choice);
     if (sessionStatus === "authenticated") saveChoiceOnAccount(session.user.id, choice);
     const otherAddress = currentPageAddressIn(choice);
@@ -110,6 +116,39 @@ export function LanguageSwitch() {
       showLanguage(choice);
       router.refresh();
     });
+  }
+
+  function askBeforeChangingTo(choice: AppLanguage, question: LanguageChangeQuestion) {
+    const goOnActions: ModalAction[] = [
+      { label: words.cancelButton },
+      {
+        label: words.changeLanguageButton,
+        variant: "primary",
+        onClick: () => changeLanguageTo(choice),
+      },
+    ];
+    const closeOnlyActions: ModalAction[] = [{ label: words.gotItButton, variant: "primary" }];
+
+    openModal({
+      title: question.title,
+      body: question.body,
+      // Puts the focus on the safe choice, or on the only action where there is none.
+      alert: true,
+      actions: question.allowsChange ? goOnActions : closeOnlyActions,
+    });
+  }
+
+  function chooseLanguage(choice: AppLanguage) {
+    if (choice === shownLanguage) return;
+
+    // Asked before anything is saved: a cookie or an account written first would leave this page in
+    // one language and the next one in another.
+    const question = readLanguageChangeQuestion();
+    if (question !== null) {
+      askBeforeChangingTo(choice, question);
+      return;
+    }
+    changeLanguageTo(choice);
   }
 
   return (

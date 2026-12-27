@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -20,14 +21,16 @@ const renderSetupPage = (language: AppLanguage) =>
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <PageTransitionProvider>
-          <MfaEnrollForm
-            secretBase32="JBSWY3DPEHPK3PXP"
-            otpauthUri="otpauth://totp/x"
-            qrDataUrl="data:image/png;base64,"
-            callbackUrl="/admin"
-          />
-        </PageTransitionProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>
+            <MfaEnrollForm
+              secretBase32="JBSWY3DPEHPK3PXP"
+              otpauthUri="otpauth://totp/x"
+              qrDataUrl="data:image/png;base64,"
+              callbackUrl="/admin"
+            />
+          </PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );

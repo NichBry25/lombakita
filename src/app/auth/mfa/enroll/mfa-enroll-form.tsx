@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
+import { useLanguageChangeQuestion } from "@/components/language/language-change-question";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -56,6 +57,19 @@ export function MfaEnrollForm({
   const lastToastIdRef = useRef<string | null>(null);
 
   const expectedUserId = sessionData?.user?.id;
+
+  // A change of the language draws this page again from the server, which makes a new key. Once the
+  // code is sent the recovery codes may exist, and a new drawing would lose them for good.
+  const isBeforeCodeIsSent = stage === "code" && !busy;
+  useLanguageChangeQuestion(
+    isBeforeCodeIsSent
+      ? { title: words.newKeyLanguageTitle, body: words.newKeyLanguageBody, allowsChange: true }
+      : {
+          title: words.unsavedCodesLanguageTitle,
+          body: words.unsavedCodesLanguageBody(words.continueButton),
+          allowsChange: false,
+        },
+  );
 
   // One toast at a time, so repeated failures replace the previous notice instead of stacking over
   // the very controls the operator needs next.

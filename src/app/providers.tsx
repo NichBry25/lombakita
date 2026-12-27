@@ -2,6 +2,7 @@
 
 import { SessionProvider } from "next-auth/react";
 import type { ReactNode } from "react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -14,6 +15,9 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 //
 // UIPrimitivesProvider mounts ModalProvider + ToastProvider once at the root.
 // All surfaces consume useModal / useToast from @/components/ui/primitives.
+//
+// LanguageChangeQuestionProvider holds what the page on screen asks before the language changes.
+// A page sets it with useLanguageChangeQuestion and the language switch reads it at the press.
 //
 // PageTransitionProvider owns the blocking full-page loading screen shown while an action
 // saves and then navigates. Surfaces consume usePageTransition from @/components/ui.
@@ -31,7 +35,9 @@ export function AppProviders({
     <LanguageProvider language={language}>
       <SessionProvider>
         <UIPrimitivesProvider>
-          <PageTransitionProvider>{children}</PageTransitionProvider>
+          <LanguageChangeQuestionProvider>
+            <PageTransitionProvider>{children}</PageTransitionProvider>
+          </LanguageChangeQuestionProvider>
         </UIPrimitivesProvider>
       </SessionProvider>
     </LanguageProvider>
