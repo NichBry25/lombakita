@@ -15,7 +15,11 @@ vi.mock("next/link", () => {
 
 import PrivacyPage from "@/app/kebijakan-privasi/page";
 import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
+import { PAYMENT_PROOF_PURGE_START } from "@/server/finance/payment-proof-age";
 import { CLAIM_DOCUMENT_PURGE_START } from "@/server/reposts/claim-document-age";
+
+const startDayOf = (start: Date): string =>
+  new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(start);
 
 function renderPage(): string {
   return renderToStaticMarkup(PrivacyPage());
@@ -66,7 +70,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.4</span>");
+    expect(html).toContain("<span>Versi 2.5</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 27 Desember 2026</span>");
   });
@@ -139,6 +143,10 @@ describe("PrivacyPage", () => {
       expect(listItemsAfter(html, "<strong>Dihapus otomatis.</strong>")).toEqual([
         "dokumen yang diminta penyelenggara pada sebuah lomba, 90 hari setelah lomba berakhir.",
         "email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.",
+        "bukti transfer yang diunggah tetapi tidak dikirim, 7 hari setelah diunggah. Yang " +
+          "diunggah sebelum 18 Januari 2027 tetap disimpan.",
+        "dokumen klaim listing yang diunggah tetapi tidak dilampirkan, 7 hari setelah diunggah. " +
+          "Yang diunggah sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.",
       ]);
     });
 
@@ -174,10 +182,10 @@ describe("PrivacyPage", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "<strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi " +
+        "<strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS bank, dan dokumen verifikasi " +
           "sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas ini " +
           "tersimpan selama institusinya ada. Jika institusi hanya dikelola satu akun dan " +
-          "akun itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS " +
+          "akun itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS bank " +
           "yang masih dirujuk catatan pembayaran.",
       );
     });
@@ -286,10 +294,10 @@ describe("PrivacyPage", () => {
 
   it("§14 names the other kinds of data that are stored", () => {
     expect(listItemsAfter(renderPage(), "Selain data di atas, kami juga menyimpan:")).toEqual([
-      "catatan, alasan, dan nama tim yang ditulis pengguna, misalnya catatan penyelenggara tentang pendaftaran, alasan penolakan dokumen, catatan hasil lomba, alasan penghapusan peserta, dan catatan peserta pada karyanya;",
+      "catatan, alasan, dan nama tim yang ditulis pengguna, semisal catatan penyelenggara tentang pendaftaran, alasan penolakan dokumen, catatan hasil lomba, alasan penghapusan peserta, dan catatan peserta pada karyanya;",
       "catatan staf Lombakita tentang sebuah akun atau institusi;",
       "nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;",
-      "nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS sebuah institusi, juga salinannya pada catatan pembayaran;",
+      "nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS bank sebuah institusi, juga salinannya pada catatan pembayaran;",
       "alasan keputusan atas bukti transfer;",
       "persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan, yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;",
       "versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;",
@@ -399,13 +407,32 @@ describe("PrivacyPage", () => {
     });
 
     it("names the day the daily deletion of claim documents starts from", () => {
-      const startDay = new Intl.DateTimeFormat("id-ID", {
-        dateStyle: "long",
-        timeZone: "Asia/Jakarta",
-      }).format(CLAIM_DOCUMENT_PURGE_START);
+      const sentence = `Yang diunggah sebelum ${startDayOf(CLAIM_DOCUMENT_PURGE_START)} disimpan sampai akun pengunggah dihapus.`;
+      const automatic = listItemsAfter(renderPage(), "<strong>Dihapus otomatis.</strong>");
 
+      expect(automatic.filter((item) => item.endsWith(sentence))).toHaveLength(1);
+      expect(renderPage()).toContain(sentence);
+    });
+
+    it("names the day the daily deletion of unsent transfer proofs starts from", () => {
+      const sentence = `Yang diunggah sebelum ${startDayOf(PAYMENT_PROOF_PURGE_START)} tetap disimpan.`;
+      const automatic = listItemsAfter(renderPage(), "<strong>Dihapus otomatis.</strong>");
+
+      expect(automatic.filter((item) => item.endsWith(sentence))).toHaveLength(1);
+    });
+
+    it("says the transfer proofs that are kept are the ones that were sent", () => {
       expect(renderPage()).toContain(
-        `Yang diunggah sebelum ${startDay} disimpan sampai akun pengunggah dihapus.`,
+        "Bukti transfer yang sudah dikirim disimpan sebagai catatan keuangan selama masih " +
+          "diperlukan untuk keperluan pembukuan dan penyelesaian sengketa pembayaran, termasuk " +
+          "bukti transfer dari percobaan sebelumnya.",
+      );
+    });
+
+    it("names the session cookie and the language cookie", () => {
+      expect(renderPage()).toContain(
+        "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai satu cookie yang " +
+          "mengingat pilihan bahasa Anda selama satu tahun.",
       );
     });
 

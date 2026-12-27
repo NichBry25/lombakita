@@ -180,7 +180,7 @@ export default function PrivacyPage() {
             <li>foto profil, sampul profil, dan CV;</li>
             <li>berkas sertifikasi pada profil Anda;</li>
             <li>logo dan sampul institusi, untuk akun penyelenggara;</li>
-            <li>gambar QRIS pembayaran yang diunggah penyelenggara;</li>
+            <li>gambar QRIS bank yang diunggah penyelenggara;</li>
             <li>karya yang dikumpulkan peserta pada sebuah lomba;</li>
             <li>dokumen yang diminta penyelenggara pada sebuah lomba;</li>
             <li>dokumen verifikasi institusi dan dokumen verifikasi penyelenggara;</li>
@@ -203,6 +203,14 @@ export default function PrivacyPage() {
             <li>
               email dalam permintaan penurunan info lomba, 30 hari setelah permintaan diputuskan.
             </li>
+            <li>
+              bukti transfer yang diunggah tetapi tidak dikirim, 7 hari setelah diunggah. Yang
+              diunggah sebelum 18 Januari 2027 tetap disimpan.
+            </li>
+            <li>
+              dokumen klaim listing yang diunggah tetapi tidak dilampirkan, 7 hari setelah diunggah.
+              Yang diunggah sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.
+            </li>
           </ul>
           <p>
             <strong>Tidak dihapus otomatis.</strong> Untuk berkas berikut tidak ada tugas
@@ -217,16 +225,16 @@ export default function PrivacyPage() {
             <li>dokumen verifikasi penyelenggara.</li>
           </ul>
           <p>
-            <strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS, dan dokumen verifikasi
-            sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas ini tersimpan
-            selama institusinya ada. Jika institusi hanya dikelola satu akun dan akun itu dihapus,
-            berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS yang masih dirujuk
-            catatan pembayaran.
+            <strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS bank, dan dokumen
+            verifikasi sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas
+            ini tersimpan selama institusinya ada. Jika institusi hanya dikelola satu akun dan akun
+            itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS bank
+            yang masih dirujuk catatan pembayaran.
           </p>
           <p>
-            Bukti transfer disimpan sebagai catatan keuangan selama masih diperlukan untuk keperluan
-            pembukuan dan penyelesaian sengketa pembayaran, termasuk bukti transfer dari percobaan
-            sebelumnya.
+            Bukti transfer yang sudah dikirim disimpan sebagai catatan keuangan selama masih
+            diperlukan untuk keperluan pembukuan dan penyelesaian sengketa pembayaran, termasuk
+            bukti transfer dari percobaan sebelumnya.
           </p>
           <p>
             <strong>Catatan penghapusan peserta.</strong> Jika penyelenggara menghapus Anda dari
@@ -306,8 +314,9 @@ export default function PrivacyPage() {
           </h2>
           <p>
             Tidak ada. Lombakita tidak memuat skrip analitik atau pelacak pihak ketiga di halaman
-            publiknya, dan tidak memasang cookie untuk keperluan iklan atau profil perilaku. Cookie
-            yang dipakai hanya cookie sesi yang dijelaskan pada bagian 7.
+            publiknya, dan tidak memasang cookie untuk keperluan iklan atau profil perilaku. Selain
+            cookie sesi yang dijelaskan pada bagian 7, kami memakai satu cookie yang mengingat
+            pilihan bahasa Anda selama satu tahun.
           </p>
         </section>
 
@@ -501,15 +510,15 @@ export default function PrivacyPage() {
           <p>Selain data di atas, kami juga menyimpan:</p>
           <ul className="document-list bullet-list">
             <li>
-              catatan, alasan, dan nama tim yang ditulis pengguna, misalnya catatan penyelenggara
+              catatan, alasan, dan nama tim yang ditulis pengguna, semisal catatan penyelenggara
               tentang pendaftaran, alasan penolakan dokumen, catatan hasil lomba, alasan penghapusan
               peserta, dan catatan peserta pada karyanya;
             </li>
             <li>catatan staf Lombakita tentang sebuah akun atau institusi;</li>
             <li>nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;</li>
             <li>
-              nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS sebuah institusi,
-              juga salinannya pada catatan pembayaran;
+              nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS bank sebuah
+              institusi, juga salinannya pada catatan pembayaran;
             </li>
             <li>alasan keputusan atas bukti transfer;</li>
             <li>
