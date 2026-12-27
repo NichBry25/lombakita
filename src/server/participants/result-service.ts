@@ -65,6 +65,7 @@ export class ResultError extends Error {
     public readonly code: ResultErrorCode,
     public readonly httpStatus: 400 | 403 | 404 | 409 | 422,
     message: string,
+    public readonly details?: { eventEndAt: string | null },
   ) {
     super(message);
     this.name = "ResultError";
@@ -73,7 +74,7 @@ export class ResultError extends Error {
 
 export const toResultErrorResponse = (error: ResultError): NextResponse =>
   NextResponse.json(
-    { error: { code: error.code, message: error.message } },
+    { error: { code: error.code, message: error.message, details: error.details } },
     { status: error.httpStatus },
   );
 
@@ -736,6 +737,7 @@ const assertCompetitionEventHasEnded = async (
     "result_publish_before_event_end",
     409,
     bulkPublishWaitMessageOf(eventEndAt, "id"),
+    { eventEndAt: eventEndAt?.toISOString() ?? null },
   );
 };
 

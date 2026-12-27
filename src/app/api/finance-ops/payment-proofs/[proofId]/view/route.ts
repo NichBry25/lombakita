@@ -28,7 +28,7 @@ export async function POST(_request: Request, { params }: RouteParams): Promise<
   } catch (error) {
     if (error instanceof ManualProofError) {
       return NextResponse.json(
-        { error: { code: error.code, message: error.message } },
+        { error: { code: error.code, message: error.message, details: error.details } },
         { status: error.status },
       );
     }

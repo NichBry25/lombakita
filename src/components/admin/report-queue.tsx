@@ -148,7 +148,12 @@ const decisionRefusalOf = async (
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string };
   } | null;
-  return errorMessageFor(payload?.error?.code, reportWordsIn(language).refusals, fallback);
+  return errorMessageFor(
+    payload?.error?.code,
+    reportWordsIn(language).refusals,
+    fallback,
+    language,
+  );
 };
 
 const decisionUrlOf = (competitionId: string, route: string): string =>

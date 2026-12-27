@@ -192,3 +192,13 @@ describe("a refusal of the server in the language of the page", () => {
     ).toBeTruthy();
   });
 });
+
+describe("the limit of pictures, which every screen words alike", () => {
+  it("is said in English for a file chosen past it", async () => {
+    mountSection(10);
+
+    chooseFile(png());
+
+    expect(await screen.findByText("Up to 10 images per competition.")).toBeTruthy();
+  });
+});

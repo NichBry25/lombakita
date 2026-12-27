@@ -146,6 +146,13 @@ const ReadOnlyPrizeList = ({ prizes }: { prizes: PrizeRow[] }) => {
   );
 };
 
+// A branch that is gone stays gone, so that refusal names its reason instead of the failed load.
+const loadRefusalMessageOf = (code: string | null, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_SECTION_WORDS, language).prizes;
+  if (code !== "competition_category_not_found") return words.loadFailed;
+  return words.saveRefusals.competition_category_not_found;
+};
+
 export const CompetitionPrizesEditor = ({
   competitionId,
   expectedUserId,
@@ -189,8 +196,8 @@ export const CompetitionPrizesEditor = ({
         },
       );
       if (!response.ok) {
-        const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).prizes;
-        addToast({ type: "error", message: loadFailed });
+        const code = await readErrorCode(response);
+        addToast({ type: "error", message: loadRefusalMessageOf(code, languageRef.current) });
         return null;
       }
       const { prizes, locked, correctionsOnly } = (await response.json()) as PrizesResponse;
@@ -297,7 +304,10 @@ export const CompetitionPrizesEditor = ({
           if (isKeptListOutOfDate) return { ok: false, errorMessage: words.listChanged };
         }
         const copy = { ...words.saveRefusals, [PRIZES_LOCKED_CODE]: lockedMessage };
-        return { ok: false, errorMessage: errorMessageFor(code, copy, words.saveFallback) };
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, copy, words.saveFallback, language),
+        };
       }
       if (isCorrectionsOnly) {
         const answer = (await response.json().catch(() => null)) as {

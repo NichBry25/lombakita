@@ -1025,7 +1025,10 @@ export const InstitutionCompetitionEditShell = ({
     if (!response.ok) {
       const { code } = await extractError(response);
       const { loadRefusals, loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
-      addToast({ type: "error", message: errorMessageFor(code, loadRefusals, loadFailed) });
+      addToast({
+        type: "error",
+        message: errorMessageFor(code, loadRefusals, loadFailed, languageRef.current),
+      });
       // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
       setReadinessIsKnown(false);
       setIsLoading(false);
@@ -1247,7 +1250,7 @@ export const InstitutionCompetitionEditShell = ({
       const invalidValueCopy =
         code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields, language) : null;
       const message =
-        invalidValueCopy ?? errorMessageFor(code, words.saveRefusals, words.saveFailed);
+        invalidValueCopy ?? errorMessageFor(code, words.saveRefusals, words.saveFailed, language);
       if (code === "competition_host_check_pending") {
         showHostCheckLockRefusal();
         return { status: "failed" };
@@ -1503,6 +1506,7 @@ export const InstitutionCompetitionEditShell = ({
               storedCabang.length,
               language,
             ),
+            language,
           ),
         });
         // The refusal may name a reason newer than the readiness on screen.

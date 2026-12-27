@@ -954,3 +954,51 @@ describe("a change of the language of a paid draft page", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the competition page in English", () => {
+  const SENTENCE = "Your session has ended. Sign in again, then try again.";
+  const write = () => refusal("unauthenticated");
+
+  it("reads in English when the competition cannot load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => refusal("unauthenticated")),
+    );
+
+    show(shell(READY, null), "en");
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+  });
+
+  it.each([
+    ["unpublishing", PUBLISHED, "Unpublish"],
+    ["deleting", DRAFT, "Delete"],
+    ["deciding", DRAFT, "Cancel competition"],
+  ] as const)("reads in English when %s is refused", async (_action, competition, name) => {
+    await mount({ competition, write });
+
+    confirmIn(await askedBy(name), name);
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+  });
+
+  it("reads in English when showing again is refused", async () => {
+    await mount({ competition: { ...PUBLISHED, dateCheckRequiredAt: daysFromNow(-1) }, write });
+
+    press("Show again");
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+  });
+
+  it("says a changed session in English when publishing is refused", async () => {
+    await mount({ write: () => refusal("session_user_mismatch") });
+
+    press("Publish");
+
+    expect(
+      await screen.findByText(
+        "The session has changed to another account. Reload the page and try again.",
+      ),
+    ).toBeTruthy();
+  });
+});

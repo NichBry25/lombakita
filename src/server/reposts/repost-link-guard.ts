@@ -5,7 +5,7 @@ assertServerOnly("server/reposts/repost-link-guard");
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { competitions, institutions } from "@/server/db/schema";
-import { RepostError } from "@/server/reposts/repost-error";
+import { RepostError, type RepostLinkRemovalReason } from "@/server/reposts/repost-error";
 import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kind";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -82,19 +82,22 @@ const findLinkHolder = async (
 
 type LinkHolder = NonNullable<Awaited<ReturnType<typeof findLinkHolder>>>;
 
-const REMOVED_BY_ORGANISER_MESSAGE = "Tautan ini pernah diturunkan atas permintaan penyelenggara.";
-const REMOVAL_REQUESTED_MESSAGE =
-  "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.";
-const CLAIMED_HOLDER_MESSAGE =
-  "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.";
-const REMOVED_BY_STAFF_MESSAGE =
-  "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.";
+const REMOVED_LINK_MESSAGES: Record<RepostLinkRemovalReason, string> = {
+  organizer_request: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+  open_request:
+    "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+  claimed: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+  staff: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+};
 
-const removedHolderMessage = async (tx: TransactionClient, holder: LinkHolder): Promise<string> => {
-  if (holder.takenDownKind === "organizer_request") return REMOVED_BY_ORGANISER_MESSAGE;
-  if (await hasOpenWholeListingRequest(tx, holder.id)) return REMOVAL_REQUESTED_MESSAGE;
-  if (holder.claimedAt !== null) return CLAIMED_HOLDER_MESSAGE;
-  return REMOVED_BY_STAFF_MESSAGE;
+const removalReasonOf = async (
+  tx: TransactionClient,
+  holder: LinkHolder,
+): Promise<RepostLinkRemovalReason> => {
+  if (holder.takenDownKind === "organizer_request") return "organizer_request";
+  if (await hasOpenWholeListingRequest(tx, holder.id)) return "open_request";
+  if (holder.claimedAt !== null) return "claimed";
+  return "staff";
 };
 
 const refusalForHolder = async (
@@ -102,8 +105,8 @@ const refusalForHolder = async (
   holder: LinkHolder,
 ): Promise<RepostError> => {
   if (holder.takenDownAt !== null) {
-    const message = await removedHolderMessage(tx, holder);
-    return new RepostError("repost_link_removed", 409, message);
+    const reason = await removalReasonOf(tx, holder);
+    return new RepostError("repost_link_removed", 409, REMOVED_LINK_MESSAGES[reason], { reason });
   }
   const isLive = holder.status === "published";
   return new RepostError("repost_link_exists", 409, "Lomba ini sudah ada di Lombakita.", {

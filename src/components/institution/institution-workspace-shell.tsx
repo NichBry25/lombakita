@@ -140,7 +140,7 @@ export const InstitutionWorkspaceShell = ({
       }
       addToast({
         type: "error",
-        message: errorMessageFor(code, words.refusals, words.failed),
+        message: errorMessageFor(code, words.refusals, words.failed, language),
       });
       return false;
     }

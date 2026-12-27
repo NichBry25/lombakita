@@ -512,6 +512,11 @@ type Refusal = [code: string, english: string, indonesian: string];
 
 const REGISTER_REFUSALS: Refusal[] = [
   [
+    "registration_removed_by_host",
+    "The organizer removed you from this competition, so you cannot register again.",
+    "Anda telah dihapus dari lomba ini oleh penyelenggara dan tidak dapat mendaftar lagi.",
+  ],
+  [
     "competition_not_published",
     "This competition is not available for registration.",
     "Lomba tidak tersedia untuk pendaftaran.",

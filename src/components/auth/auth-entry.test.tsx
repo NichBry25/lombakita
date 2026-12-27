@@ -668,3 +668,34 @@ describe("the message of an unsent verification email names the button", () => {
     expect(message.textContent).toContain(candidateWords.finishButton);
   });
 });
+
+describe("a refusal that any route can send, on the sign-up", () => {
+  it("is said in English", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith(REGISTER_URL)) {
+        return jsonResponse(401, { error: { code: "unauthenticated" } });
+      }
+      return answerByUrl(url);
+    });
+    renderEntryIn("en", false);
+    fireEvent.click(screen.getByRole("button", { name: /Continue with email/ }));
+    submitEnglishEmailStep();
+    fireEvent.change(await screen.findByLabelText(/^Confirm password/), {
+      target: { value: PASSWORD },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText(/^Full name/), {
+      target: { value: "Andi Saputra" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Phone number/), { target: { value: PHONE } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Current status (required)" }));
+    fireEvent.click(screen.getByRole("option", { name: "University student" }));
+    fireEvent.change(screen.getByLabelText(/^Date of birth/), { target: { value: "2000-01-31" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

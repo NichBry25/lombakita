@@ -507,3 +507,19 @@ describe("every refusal in both languages", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a sentence any route can send, on the members page in English", () => {
+  it.each(["role", "remove", "invite", "cancel"] as const)(
+    "reads in English from %s",
+    async (control) => {
+      writeAnswer = () => jsonResponse(401, { error: { code: "unauthenticated" } });
+      await renderTeam("en");
+
+      await CONTROLS[control]("en");
+
+      expect(
+        await screen.findByText("Your session has ended. Sign in again, then try again."),
+      ).toBeTruthy();
+    },
+  );
+});

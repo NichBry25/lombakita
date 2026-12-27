@@ -240,8 +240,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
     },
     takedownDialog: {
       title: "Take down this repost?",
-      posterBody:
-        "This competition information disappears from Lombakita and cannot be published again.",
+      posterBody: "This competition info disappears from Lombakita and cannot be published again.",
       offPublicPages: "The repost is taken off the public pages.",
       linksHelp:
         "The links of this repost can be used again right away, unless the repost has been claimed or a takedown request is still waiting.",
@@ -257,8 +256,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       confirm: "Delete draft",
     },
     fields: {
-      lockedByClaim:
-        "These fields are locked while there is a claim on this competition information.",
+      lockedByClaim: "These fields are locked while there is a claim on this competition info.",
       sourceHeading: "Original post",
       aboutHeading: "About the competition",
       scheduleHeading: "Registration and schedule",

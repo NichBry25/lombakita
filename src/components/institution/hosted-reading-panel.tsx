@@ -314,7 +314,7 @@ const saveRefusalTextOf = async (
   language: AppLanguage,
 ): Promise<string> => {
   const code = await refusalCodeOf(response);
-  return errorMessageFor(code, saveRefusalCopyOf(language), fallback);
+  return errorMessageFor(code, saveRefusalCopyOf(language), fallback, language);
 };
 
 // The note of a saved part is a line to show after its success, for what the save left out.
@@ -420,7 +420,8 @@ const saveCabangFields = async (
     jsonRequest("PUT", toHostedCategoriesRequestBody(next)),
   );
   if (response.ok) return { ok: true };
-  const refusal = await toRefusal(response, fallback, undefined, language);
+  const { saveRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const refusal = await toRefusal(response, fallback, language, { surfaceWords: saveRefusals });
   return { ok: false, message: refusal.message };
 };
 

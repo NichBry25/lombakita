@@ -191,7 +191,7 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
       manual_proof_not_pending:
         "This proof of transfer is not waiting for a review. It may have been reviewed already.",
       payment_proof_own_place:
-        "You cannot check the proof of transfer for your own registration. Ask another owner or staff member to check it.",
+        "You cannot check this proof of transfer because you are part of this registration or sent a proof for it. Ask another owner or staff member to check it.",
       manual_proof_payment_not_found: "The payment was not found.",
       manual_proof_registration_cancelled:
         CANDIDATE_PAYMENT_WORDS.en.refusals.manual_proof_registration_cancelled,

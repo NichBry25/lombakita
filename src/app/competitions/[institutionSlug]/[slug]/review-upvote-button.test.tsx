@@ -104,3 +104,40 @@ describe("the helpful button in English", () => {
     expect(screen.getByRole("button", { name: buttonName })).toBeTruthy();
   });
 });
+
+describe("the failures of the helpful button in English", () => {
+  const press = () => {
+    render(
+      <LanguageProvider language="en">
+        <ReviewUpvoteButton {...BASE} expectedUserId="user-1" writtenByMe={false} />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Helpful, 2 people" }));
+  };
+
+  it("says a refusal that any route can send", async () => {
+    mocks.sessionFetch.mockResolvedValue(jsonAnswer(401, { error: { code: "unauthenticated" } }));
+
+    press();
+
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledWith({
+        type: "error",
+        message: "Your session has ended. Sign in again, then try again.",
+      }),
+    );
+  });
+
+  it("says that the request was not sent", async () => {
+    mocks.sessionFetch.mockRejectedValue(new TypeError("network down"));
+
+    press();
+
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledWith({
+        type: "error",
+        message: "Could not send the request because of a connection problem.",
+      }),
+    );
+  });
+});

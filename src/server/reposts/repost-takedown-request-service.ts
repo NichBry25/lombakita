@@ -8,6 +8,7 @@ import { REPOST_TAKEDOWN_REQUEST_STORED_PER_COMPETITION_LIMIT } from "@/server/a
 import { getDb, type Database } from "@/server/db/client";
 import { competitionContacts, repostTakedownRequests } from "@/server/db/schema";
 import { isBody, readText } from "@/server/reposts/repost-body-readers";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { assertRepostWorkspaceNotSuspended, loadRepost } from "@/server/reposts/repost-store";
 
@@ -23,27 +24,43 @@ export type ParsedTakedownRequest = {
   contactId: string | null;
 };
 
-const EMAIL_FIELD = { key: "requesterEmail", label: "Email" };
-const REASON_FIELD = { key: "reason", label: "Alasan" };
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
+const EMAIL_FIELD = { key: "requesterEmail", label: SENTENCES.fieldNames.requesterEmail };
+const REASON_FIELD = { key: "reason", label: SENTENCES.fieldNames.reason };
 
 const readRequesterEmail = (body: Record<string, unknown>): string => {
   const text = readText(body, "requesterEmail", EMAIL_FIELD, MAX_REQUESTER_EMAIL_LENGTH);
-  if (text === null) throw invalidRepostValue("requesterEmail", "Email wajib diisi.");
+  if (text === null) {
+    throw invalidRepostValue("requesterEmail", SENTENCES.fixed.email_missing, {
+      reason: "email_missing",
+    });
+  }
   const email = normalizeEmail(text);
-  if (!EMAIL_SHAPE.test(email)) throw invalidRepostValue("requesterEmail", "Email tidak valid.");
+  if (!EMAIL_SHAPE.test(email)) {
+    throw invalidRepostValue("requesterEmail", SENTENCES.fixed.email_not_valid, {
+      reason: "email_not_valid",
+    });
+  }
   return email;
 };
 
 const readReason = (body: Record<string, unknown>): string => {
   const text = readText(body, "reason", REASON_FIELD, MAX_REQUEST_REASON_LENGTH);
-  if (text === null) throw invalidRepostValue("reason", "Alasan wajib diisi.");
+  if (text === null) {
+    throw invalidRepostValue("reason", SENTENCES.fixed.request_reason_missing, {
+      reason: "request_reason_missing",
+    });
+  }
   return text;
 };
 
 const readScope = (body: Record<string, unknown>): TakedownScope => {
   const { scope } = body;
   if (scope === "whole_listing" || scope === "own_contact_only") return scope;
-  throw invalidRepostValue("scope", "Pilih apa yang ingin diturunkan.");
+  throw invalidRepostValue("scope", SENTENCES.fixed.takedown_scope_missing, {
+    reason: "takedown_scope_missing",
+  });
 };
 
 const readContactId = (body: Record<string, unknown>): string | null => {

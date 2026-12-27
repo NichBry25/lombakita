@@ -125,6 +125,19 @@ describe("POST /api/finance-ops/fee-rules", () => {
     expect(createFeeRule).not.toHaveBeenCalled();
   });
 
+  it("sends the earliest start of a refusal beside its code and sentence", async () => {
+    const details = { earliestStart: "2027-01-03T08:00:00.000Z" };
+    const refusal = new FeeRuleError("fee_rule_start_too_early", "Kalimat.");
+    createFeeRule.mockRejectedValue(Object.assign(refusal, { details }));
+
+    const response = await POST(postBody(validBody));
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: { code: "fee_rule_start_too_early", message: "Kalimat.", details },
+    });
+  });
+
   it("passes a full-gross clamp refusal through with its code", async () => {
     createFeeRule.mockRejectedValue(
       new FeeRuleError("fee_rule_takes_entire_payment", "takes everything"),

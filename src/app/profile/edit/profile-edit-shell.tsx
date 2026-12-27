@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { OwnerProfileResponse, ProfileFieldValue } from "@/server/user-profile/profile-core";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { errorMessageFor, refusalCopyKey } from "@/lib/errors/error-copy";
 import { PROFILE_EDIT_WORDS } from "@/lib/language/words/profile-edit-words";
@@ -85,6 +86,7 @@ function FieldInput({
 export function ProfileEditShell({ profile, expectedUserId, personalData }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
   const words = useWords(PROFILE_EDIT_WORDS);
   const { media: mediaWords } = useWords(PROFILE_FILE_WORDS);
   const { backArrow } = useWords(UI_WORDS);
@@ -164,7 +166,7 @@ export function ProfileEditShell({ profile, expectedUserId, personalData }: Prop
         );
         addToast({
           type: "error",
-          message: errorMessageFor(copyKey, words.refusals, words.profileSaveFailed),
+          message: errorMessageFor(copyKey, words.refusals, words.profileSaveFailed, language),
         });
         return "stopped";
       }

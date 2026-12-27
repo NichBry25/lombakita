@@ -47,8 +47,9 @@ export async function POST(
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     if (error instanceof DeidentificationError) {
+      const details = error.details ? { details: error.details } : {};
       return NextResponse.json(
-        { error: { code: error.code, message: error.message } },
+        { error: { code: error.code, message: error.message, ...details } },
         { status: error.status },
       );
     }

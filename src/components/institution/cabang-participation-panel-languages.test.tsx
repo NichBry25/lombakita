@@ -292,3 +292,16 @@ describe("the words of a branch decision in both languages", () => {
     },
   );
 });
+
+describe("a sentence any route can send, on a branch decision in English", () => {
+  it("reads in English", async () => {
+    answerWith(async () => jsonResponse(401, { error: { code: "unauthenticated" } }));
+    show();
+
+    await decide(BUTTONS.en.cancel, "alertdialog");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

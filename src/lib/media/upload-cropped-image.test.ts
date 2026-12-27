@@ -301,3 +301,16 @@ it.each(["institution_profile_invalid_value", "profile_file_invalid_payload"])(
     });
   },
 );
+
+describe("a refusal that any route can send, on a picture", () => {
+  it("is said in the language it is handed", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(401, { error: { code: "unauthenticated" } }));
+
+    const outcome = await deleteUploadedImage("user-42", "/api/v1/users/me/profile/avatar", "en");
+
+    expect(outcome).toEqual({
+      ok: false,
+      message: "Your session has ended. Sign in again, then try again.",
+    });
+  });
+});

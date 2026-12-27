@@ -39,7 +39,7 @@ const sendPaymentWindow = async (
       const code = await readErrorCode(response);
       return {
         ok: false,
-        errorMessage: errorMessageFor(code, words.feeSaveRefusals, words.feeSaveFallback),
+        errorMessage: errorMessageFor(code, words.feeSaveRefusals, words.feeSaveFallback, language),
       };
     }
     return { ok: true };
@@ -54,7 +54,7 @@ const FeeSectionNotice = ({ code }: { code: string | null }) => {
   const tone = code === "forbidden" ? "info" : "error";
   const loadErrorCopy = { forbidden: words.feeSaveRefusals.forbidden };
   const loadFailureMessage = describePartLoadFailure("fee", language);
-  const message = errorMessageFor(code, loadErrorCopy, loadFailureMessage);
+  const message = errorMessageFor(code, loadErrorCopy, loadFailureMessage, language);
   return (
     <section className="content-section">
       <div className="section-heading">

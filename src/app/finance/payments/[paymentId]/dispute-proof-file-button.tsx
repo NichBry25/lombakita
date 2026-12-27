@@ -45,6 +45,7 @@ export function DisputeProofFileButton({ proofId }: { proofId: string }) {
             payload?.error?.code,
             failureWords.refusals,
             failureWords.fallback,
+            languageRef.current,
           ),
         });
         return;

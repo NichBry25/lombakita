@@ -353,8 +353,8 @@ const withCabangFields = (error: unknown, index: number): unknown => {
   });
 };
 
-// The editor shows this server message as it is, so the competition rule's English message must
-// not leave a cabang save.
+// An Indonesian editor shows this server message as it is, so the competition rule's English message
+// must not leave a cabang save.
 const CLOSE_NOT_AFTER_TODAY_MESSAGE = "Tanggal tutup pendaftaran harus setelah hari ini.";
 
 const assertCloseIsAfterToday = (close: Date | null): void => {
@@ -362,12 +362,10 @@ const assertCloseIsAfterToday = (close: Date | null): void => {
     validateRegistrationEndInFuture(close);
   } catch (error) {
     if (!(error instanceof CompetitionError)) throw error;
-    throw new CompetitionError(
-      error.code,
-      error.httpStatus,
-      CLOSE_NOT_AFTER_TODAY_MESSAGE,
-      error.details,
-    );
+    throw new CompetitionError(error.code, error.httpStatus, CLOSE_NOT_AFTER_TODAY_MESSAGE, {
+      ...error.details,
+      reason: "close_not_after_today",
+    });
   }
 };
 
@@ -387,7 +385,7 @@ const assertSubmissionDeadlineInsideEvent = (
     "competition_invalid_value",
     400,
     "Batas pengumpulan karya harus setelah lomba dimulai dan paling lambat saat lomba berakhir.",
-    { fields: [categoryFieldKey(index, "submissionDeadline")] },
+    { fields: [categoryFieldKey(index, "submissionDeadline")], reason: "submission_outside_event" },
   );
 };
 
@@ -611,7 +609,10 @@ const assertMinimumOnlyLoweredBeforeClose = (
     "competition_field_immutable",
     422,
     MINIMUM_LOWER_BEFORE_CLOSE_REASON,
-    { fields: [categoryFieldKey(index, "minimumParticipantEntries")] },
+    {
+      fields: [categoryFieldKey(index, "minimumParticipantEntries")],
+      reason: "minimum_only_lowered_before_close",
+    },
   );
 };
 

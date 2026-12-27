@@ -17,6 +17,10 @@
 //     body: JSON.stringify(...),
 //   });
 
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+
 export const SESSION_USER_HEADER = "X-Expected-User-Id";
 export const SESSION_MISMATCH_CODE = "session_user_mismatch";
 
@@ -42,14 +46,18 @@ export const readErrorCode = async (response: Response): Promise<string | null> 
   }
 };
 
-// Human-readable Indonesian message for the session-mismatch error. Surfaced by form
-// components when the server responds with 409 session_user_mismatch.
-export const SESSION_MISMATCH_MESSAGE =
-  "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.";
+// The Indonesian sentence for the session-mismatch error.
+export const SESSION_MISMATCH_MESSAGE = SHARED_REFUSAL_WORDS.id.refusals.session_user_mismatch;
 
 // What a surface says when a mutation was refused. The server's own message is written for a log —
 // English, and phrased for whoever reads the logs — so every surface that renders a refusal passes
 // it through here first. Exactly one code is replaced: the mismatch names a condition the user
 // resolves by reloading, and it is the one refusal the server's prose would describe wrongly.
-export const resolveSessionMismatchMessage = (code: string | null | undefined, fallback: string) =>
-  code === SESSION_MISMATCH_CODE ? SESSION_MISMATCH_MESSAGE : fallback;
+export const resolveSessionMismatchMessage = (
+  code: string | null | undefined,
+  fallback: string,
+  language: AppLanguage,
+) => {
+  if (code !== SESSION_MISMATCH_CODE) return fallback;
+  return wordsIn(SHARED_REFUSAL_WORDS, language).refusals.session_user_mismatch;
+};

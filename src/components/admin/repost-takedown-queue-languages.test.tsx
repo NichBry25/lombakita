@@ -441,16 +441,27 @@ describe("the actions of the takedown queue on an English page", () => {
     },
   );
 
-  it("shows the server's sentence for a removed link", async () => {
+  it("shows the sentence of the reason for a removed link", async () => {
     await showQueue("en", { takenDown: [repostFixture()] });
     decisionAnswer = () =>
-      json({ error: { code: "repost_link_removed", message: "Kalimat dari server." } }, 409);
+      json(
+        {
+          error: {
+            code: "repost_link_removed",
+            message: "Kalimat dari server.",
+            details: { reason: "claimed" },
+          },
+        },
+        409,
+      );
     const dialog = openControl("en", "restore");
 
     send("en", dialog, "restore");
 
     await waitFor(() =>
-      expect(within(dialog).getByRole("alert").textContent).toContain("Kalimat dari server."),
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "This link is already used by competition info that its organizer has claimed.",
+      ),
     );
   });
 });
@@ -621,6 +632,23 @@ describe("a change of the language on the takedown queue", () => {
     await waitFor(() =>
       expect(within(dialog).getByRole("alert").textContent).toContain(
         "This repost cannot be restored.",
+      ),
+    );
+  });
+});
+
+describe("a refusal that any route can send, on a decision", () => {
+  it("is said in English", async () => {
+    const [, name] = REFUSALS[0]!;
+    await showQueue("en", CONTROLS[name].items());
+    decisionAnswer = () => json({ error: { code: "unauthenticated" } }, 401);
+    const dialog = openControl("en", name);
+
+    send("en", dialog, name);
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "Your session has ended. Sign in again, then try again.",
       ),
     );
   });
