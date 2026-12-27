@@ -36,7 +36,7 @@ export const CANONICAL_SITE_ORIGIN = "https://lombakita.com";
 export const LEGAL_DOCUMENT = {
   // Written onto each registration and team membership when it is made. A public winner line names
   // a person only when the stored version is 2.0 or later, so this value is never lowered.
-  version: "2.5",
+  version: "2.6",
   // The date these documents became publicly readable. A live, operative document that claims a
   // future effective date misstates its own standing, so this never runs ahead of the deploy.
   effectiveDate: "2026-12-16",

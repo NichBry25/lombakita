@@ -15,7 +15,10 @@ vi.mock("next/link", () => {
 
 import PrivacyPage from "@/app/kebijakan-privasi/page";
 import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
-import { PAYMENT_PROOF_PURGE_START } from "@/server/finance/payment-proof-age";
+import {
+  PAYMENT_PROOF_PURGE_START,
+  UNSENT_PAYMENT_PROOF_PURGE_AGE_MS,
+} from "@/server/finance/payment-proof-age";
 import { CLAIM_DOCUMENT_PURGE_START } from "@/server/reposts/claim-document-age";
 
 const startDayOf = (start: Date): string =>
@@ -70,7 +73,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.5</span>");
+    expect(html).toContain("<span>Versi 2.6</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 27 Desember 2026</span>");
   });
@@ -258,7 +261,7 @@ describe("PrivacyPage", () => {
           "tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil " +
           "lomba, keanggotaan tim, karya yang diunggah anggota tim lain, info lomba yang Anda " +
           "bagikan beserta poster dan buku panduannya, laporan yang Anda kirim, dan catatan " +
-          "audit keamanan. Catatan keuangan, termasuk bukti transfer dan gambar QRIS yang masih " +
+          "audit keamanan. Catatan keuangan, termasuk bukti transfer dan gambar QRIS bank yang masih " +
           "dirujuknya, tetap disimpan apa adanya sebagai catatan pembayaran.",
       );
     });
@@ -442,6 +445,14 @@ describe("PrivacyPage", () => {
       expect(automatic.filter((item) => item.endsWith(sentence))).toHaveLength(1);
     });
 
+    it("names the age at which an unsent transfer proof is deleted", () => {
+      const days = UNSENT_PAYMENT_PROOF_PURGE_AGE_MS / (24 * 60 * 60 * 1000);
+      const sentence = `bukti transfer yang diunggah tetapi tidak dikirim, ${days} hari setelah diunggah.`;
+      const automatic = listItemsAfter(renderPage(), "<strong>Dihapus otomatis.</strong>");
+
+      expect(automatic.filter((item) => item.startsWith(sentence))).toHaveLength(1);
+    });
+
     it("says the transfer proofs that are kept are the ones that were sent", () => {
       expect(renderPage()).toContain(
         "termasuk bukti transfer dari percobaan sebelumnya. Yang dimaksud di sini adalah bukti " +
@@ -449,10 +460,10 @@ describe("PrivacyPage", () => {
       );
     });
 
-    it("names the session cookie and the language cookie", () => {
+    it("names the session cookie, the sign-in cookies and the language cookie", () => {
       expect(renderPage()).toContain(
-        "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai satu cookie yang " +
-          "mengingat pilihan bahasa Anda selama satu tahun.",
+        "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan " +
+          "proses masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun.",
       );
     });
 

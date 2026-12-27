@@ -316,8 +316,8 @@ export default function PrivacyPage() {
           <p>
             Tidak ada. Lombakita tidak memuat skrip analitik atau pelacak pihak ketiga di halaman
             publiknya, dan tidak memasang cookie untuk keperluan iklan atau profil perilaku. Selain
-            cookie sesi yang dijelaskan pada bagian 7, kami memakai satu cookie yang mengingat
-            pilihan bahasa Anda selama satu tahun.
+            cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan proses
+            masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun.
           </p>
         </section>
 
@@ -344,7 +344,7 @@ export default function PrivacyPage() {
             mengidentifikasi Anda: pendaftaran dan hasil lomba, keanggotaan tim, karya yang diunggah
             anggota tim lain, info lomba yang Anda bagikan beserta poster dan buku panduannya,
             laporan yang Anda kirim, dan catatan audit keamanan. Catatan keuangan, termasuk bukti
-            transfer dan gambar QRIS yang masih dirujuknya, tetap disimpan apa adanya sebagai
+            transfer dan gambar QRIS bank yang masih dirujuknya, tetap disimpan apa adanya sebagai
             catatan pembayaran.
           </p>
           <p>
