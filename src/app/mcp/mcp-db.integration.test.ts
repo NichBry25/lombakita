@@ -118,6 +118,7 @@ import {
   paidCabang,
   paramsOf,
   plantMinimumEntries,
+  prizeRowsOfAmounts,
   publishHosted,
   publishStaffRepost,
   publishedHosted,
@@ -284,6 +285,7 @@ describeDb("the MCP tools against the database", () => {
           housePosterKey,
         ],
         hiddenNumbers: Object.values(houseNumbers),
+        firstPrize: houseNumbers.firstPrize,
       };
       const moved = {
         competitionId: movedId,
@@ -298,6 +300,7 @@ describeDb("the MCP tools against the database", () => {
           workspaceProfile.socialLinks[0]!.url,
         ],
         hiddenNumbers: Object.values(movedNumbers),
+        firstPrize: movedNumbers.firstPrize,
       };
 
       for (const repost of [house, moved]) {
@@ -308,6 +311,12 @@ describeDb("the MCP tools against the database", () => {
         expect(read.isError).toBe(false);
         expect(search.isError).toBe(false);
         expect(slugsOf(search)).toContain(slug);
+        const prizes = prizeRowsOfAmounts(repost.firstPrize).map((row) => ({
+          ...row,
+          title: { listingText: row.title },
+          description: { listingText: row.description },
+        }));
+        expect(read.structuredContent.cabang[0].prizes).toEqual(prizes);
         for (const answer of [read, search]) {
           expectAbsent(answer, repost.hiddenTexts, repost.hiddenNumbers);
         }

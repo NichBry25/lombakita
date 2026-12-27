@@ -137,7 +137,7 @@ describe("repost cabang fields", () => {
       "https://a.co/x",
       "www.lomba.id",
       "daftar di lomba.com",
-      "info@kampus.ac.id",
+      "info@kampus.example",
       "081234567890",
       "+62 812-3456-7890",
       "0812.3456.7890",

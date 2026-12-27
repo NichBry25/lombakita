@@ -6,7 +6,7 @@ import { and, eq, lt, lte, notExists } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import { competitionCategories, competitions, repostGuidebookFiles } from "@/server/db/schema";
-import { CLAIM_TAKEDOWN_UNDO_WINDOW_MS } from "@/server/reposts/repost-claim-approval";
+import { CLAIM_TAKEDOWN_UNDO_WINDOW_MS } from "@/server/reposts/repost-claim-undo";
 import {
   deleteGuidebookObjectsAfterCommit,
   removeEveryGuidebookFile,

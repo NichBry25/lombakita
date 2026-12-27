@@ -21,7 +21,6 @@ import {
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import {
   approveClaimInTransaction,
-  canStillUndoClaimTakedown,
   claimNotFoundError,
   claimNotOpenError,
   moveRepostBackToHouseWorkspace,
@@ -30,6 +29,7 @@ import {
   type ApprovalChecks,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
+import { canStillUndoClaimTakedown } from "@/server/reposts/repost-claim-undo";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";

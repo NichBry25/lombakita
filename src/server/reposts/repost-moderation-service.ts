@@ -29,11 +29,8 @@ import {
   type CabangCorrections,
 } from "@/server/reposts/repost-cabang-corrections";
 import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
-import {
-  canStillUndoClaimTakedown,
-  isTakenDownByClaim,
-  readRepostRow,
-} from "@/server/reposts/repost-claim-approval";
+import { readRepostRow } from "@/server/reposts/repost-claim-approval";
+import { canStillUndoClaimTakedown, isTakenDownByClaim } from "@/server/reposts/repost-claim-undo";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";

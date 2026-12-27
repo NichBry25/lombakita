@@ -26,7 +26,7 @@ describe("a prize text that holds a way to reach the organiser", () => {
     "wa.me/62812",
     "s.id/abc",
     "https://x.y",
-    "a@b.com",
+    "a@b.example",
     "Tanya @panitia_lomba",
     "IG @panitia",
     "0812 3456 7890",
