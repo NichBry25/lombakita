@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { assertCompetitionTimelineChronological } from "@/server/competitions/competition-core";
-import { buildRepostPatch } from "@/server/reposts/repost-fields";
+import { assertCabangDatesInOrder } from "@/server/reposts/repost-category-fields";
 import { validateCompetitionTimeline } from "./competition-timeline";
 import {
   BOTH_MODE_MIN_TEAM_SIZE_REASON,
@@ -182,13 +182,9 @@ describe("the server's use of the timeline check", () => {
   });
 
   it("refuses a repost with the Indonesian sentence", () => {
-    const row = {
-      ...dates,
-      registrationStartAt: null,
-      cabangFieldsMovedAt: null,
-    } as unknown as Parameters<typeof buildRepostPatch>[0];
+    const cabangDates = { eventStartDate: "2027-02-01", eventEndDate: "2027-01-01" };
 
-    expect(() => buildRepostPatch(row, {} as Parameters<typeof buildRepostPatch>[1])).toThrow(
+    expect(() => assertCabangDatesInOrder(cabangDates, 0)).toThrow(
       "Acara berakhir harus setelah acara mulai.",
     );
   });
