@@ -4,13 +4,38 @@
 // and a "mahasiswa", which do not mean each other.
 
 // Every listing is a competition, so these words say nothing about which one is looked for.
-export const GENERAL_SEARCH_WORDS: readonly string[] = [
+const COMPETITION_SEARCH_WORDS: readonly string[] = [
   "competition",
   "competitions",
   "contest",
   "lomba",
   "kompetisi",
   "perlombaan",
+];
+
+// These words only join the words of a phrase, or announce the level that the word beside them
+// names, so a listing can answer a query without holding them.
+const FILLER_SEARCH_WORDS: readonly string[] = [
+  "tingkat",
+  "untuk",
+  "dan",
+  "di",
+  "yang",
+  "dengan",
+  "dari",
+  "pada",
+  "for",
+  "and",
+  "of",
+  "the",
+  "in",
+  "with",
+  "level",
+];
+
+export const GENERAL_SEARCH_WORDS: readonly string[] = [
+  ...COMPETITION_SEARCH_WORDS,
+  ...FILLER_SEARCH_WORDS,
 ];
 
 export const SEARCH_WORD_GROUPS: readonly (readonly string[])[] = [

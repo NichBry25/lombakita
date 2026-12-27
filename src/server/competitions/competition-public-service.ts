@@ -845,9 +845,11 @@ const buildListedWordCondition = (word: string): SQL =>
     buildRepostDescriptionCondition(word),
   );
 
-// Any of the words as a whole word.
+// Any of the words as a whole word. A text may break a term over two lines, so a space of the word
+// list matches any run of white space.
 const buildOtherWordsCondition = (otherWords: readonly string[]): SQL => {
-  const anyOfTheWords = `(?:${otherWords.join("|")})`;
+  const wordPatterns = otherWords.map((word) => word.replaceAll(" ", "\\s+"));
+  const anyOfTheWords = `(?:${wordPatterns.join("|")})`;
   return buildWordFieldsCondition(
     (column) => buildWholeWordCondition(column, anyOfTheWords),
     anyRepostDescriptionMeets((description) =>

@@ -533,6 +533,54 @@ describeDb("where in a text a listed word is found", () => {
   });
 });
 
+describeDb("filler words and terms broken over lines", () => {
+  it("lists every national essay competition for a phrase with a filler word", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const nasional = await publishedTitled(tx, host, `Lomba Esai Nasional ${mark}`);
+      const tingkatNasional = await publishedTitled(
+        tx,
+        host,
+        `Lomba Esai Tingkat Nasional ${mark}`,
+      );
+      await publishedTitled(tx, host, `Lomba Esai Daerah ${mark}`);
+
+      await expectBothToFind(tx, host.institutionSlug, "lomba essay tingkat nasional", [
+        nasional,
+        tingkatNasional,
+      ]);
+    });
+  });
+
+  it("does not ask a competition to hold an English filler word", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const debatSiswa = await publishedTitled(tx, host, `Lomba Debat Siswa ${freshLetters()}`);
+
+      await expectBothToFind(tx, host.institutionSlug, "debate for students", [debatSiswa]);
+    });
+  });
+
+  it("finds a term of several words across lines in a hosted description", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await publishedDescribed(tx, host, "Kirim karya tulis\nilmiah.");
+
+      await expectBothToFind(tx, host.institutionSlug, "kti", [competitionId]);
+    });
+  });
+
+  it("finds a term of several words across lines in a repost's hidden description", async () => {
+    await inRollback(async (tx) => {
+      const description = "Kumpulkan karya\ntulis peserta.";
+      const competitionId = await publishedRepost(tx, {}, { description });
+
+      expect(await foundBy(tx, competitionId, "kti")).toEqual(FOUND_BY_BOTH);
+    });
+  });
+});
+
 type LoggedQuery = { query: string; params: unknown[] };
 
 // The statement the listing sent, ready to be sent again behind EXPLAIN.
