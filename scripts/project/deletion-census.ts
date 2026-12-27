@@ -50,6 +50,7 @@ import {
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
   R2_PREFIX_REPOST_CLAIMS,
+  R2_PREFIX_REPOST_GUIDEBOOKS,
   R2_PREFIX_REPOST_POSTERS,
   R2_PREFIX_REPOST_READING_DOCUMENTS,
   R2_PREFIX_RESUMES,
@@ -514,6 +515,19 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   },
   {
     column: "competition_required_documents.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  // competition_part_edits
+  {
+    column: "competition_part_edits.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_part_edits.scope_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "competition_part_edits.editor_user_id",
     reason: "an app-minted id; nothing a person typed reaches it",
   },
   // competition_participant_removals
@@ -2127,6 +2141,17 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
       "a document handed to the reader; deleted after its reading, and the daily purge deletes " +
       "any left for more than an hour",
   },
+  {
+    prefix: R2_PREFIX_REPOST_GUIDEBOOKS,
+    reachedByDeletion: false,
+    scope: "competition",
+    module: "src/server/reposts/repost-guidebook-upload.ts",
+    keyColumns: ["repost_guidebook_files.r2_key"],
+    reachedBy:
+      "no user's deletion; a save that drops the file, a takedown that cannot be restored, the " +
+      "deletion of a draft and the daily retention job delete it",
+    reason: "guidebook files of a repost; keyed by the competition, not by the uploader",
+  },
 ]);
 
 /** R2-writing modules with no declared prefix, which is a refusal. */
@@ -2382,6 +2407,14 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives; nothing reaches it. `r2_key` and `file_name` are " +
       "the guidebook file of a repost and stay on the row",
+  },
+  {
+    store: "competition_part_edits",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; it holds a part name, ids and a time, and no text. " +
+      "`editor_user_id` stays through a de-identification, and a delete of the users row sets it " +
+      "NULL",
   },
   {
     store: "competition_participant_removals",

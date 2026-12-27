@@ -30,6 +30,9 @@ vi.mock("@/server/reposts/repost-takedown-email-erase", () => ({
 vi.mock("@/server/reposts/repost-poster-purge", () => ({
   purgeUnusedPosterImages: vi.fn().mockResolvedValue({}),
 }));
+vi.mock("@/server/reposts/repost-guidebook-purge", () => ({
+  purgeUnusedGuidebookFiles: vi.fn().mockResolvedValue({}),
+}));
 vi.mock("@/server/registration-documents/registration-document-service", () => ({
   listCompetitionsDueForDocumentPurge: vi.fn().mockResolvedValue([]),
   purgeDocumentsForCompetition: vi.fn(),

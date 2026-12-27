@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import type { CabangCorrectionContent } from "./repost-cabang-corrections";
 import {
   RepostTakedownQueue,
   type RepostTakedownQueueSection,
@@ -32,6 +33,19 @@ const requestFixture = (overrides: Partial<TakedownQueueRequest> = {}): Takedown
   ...overrides,
 });
 
+const cabangFixture = (
+  overrides: Partial<CabangCorrectionContent> = {},
+): CabangCorrectionContent => ({
+  id: "category_1",
+  title: "Cabang Esai",
+  description: null,
+  registrationUrl: null,
+  guidebookUrl: null,
+  guidebookFile: null,
+  prizes: [],
+  ...overrides,
+});
+
 const contactRequest = (overrides: Partial<TakedownQueueRequest> = {}): TakedownQueueRequest =>
   requestFixture({
     id: "req_2",
@@ -42,10 +56,14 @@ const contactRequest = (overrides: Partial<TakedownQueueRequest> = {}): Takedown
     contact: { id: "contact_1", name: "Sari Panitia", roleLabel: "Humas" },
     repostContent: {
       images: [{ id: "image_1", position: 0, previewUrl: "https://files.test/satu.png" }],
-      description: "Deskripsi lomba lama.",
       categories: [
-        { id: "category_1", title: "Cabang Esai", description: "Deskripsi esai." },
-        { id: "category_2", title: "Cabang Poster", description: null },
+        cabangFixture({
+          id: "category_1",
+          title: "Cabang Esai",
+          description: "Deskripsi esai.",
+          prizes: [{ title: "Juara 1", description: "Rp 1.000.000" }],
+        }),
+        cabangFixture({ id: "category_2", title: "Cabang Poster" }),
       ],
     },
     ...overrides,
@@ -160,7 +178,7 @@ const CONTROLS: Record<
     primary: { en: "Delete contact", id: "Hapus kontak" },
     title: "Delete this contact?",
     sentence:
-      "Only the requested contact is deleted. You can correct the images and the description here. From now on an uploader who is not staff can no longer change the contacts, images or descriptions.",
+      "Only the requested contact is deleted. You can correct the images, descriptions, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, guidebooks or prizes.",
     done: "Contact deleted.",
     fallback: {
       en: "Could not delete the contact. Try again.",
@@ -389,7 +407,9 @@ describe("the actions of the takedown queue on an English page", () => {
 
     expect(within(dialog).getByRole("img", { name: "Image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete image 1" })).toBeTruthy();
-    expect(within(dialog).getByLabelText("Competition description")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Guidebook link: Cabang Esai")).toBeTruthy();
+    expect(within(dialog).queryByLabelText("Registration link: Cabang Esai")).toBeNull();
+    expect(within(dialog).getByLabelText("Prize name 1: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Branch description: Cabang Poster")).toBeTruthy();
     expect(within(dialog).getByLabelText("Note")).toBeTruthy();
   });
@@ -402,8 +422,7 @@ describe("the actions of the takedown queue on an English page", () => {
           contactChoices: [{ id: "contact_9", name: "Budi Panitia", roleLabel: "Ketua" }],
           repostContent: {
             images: [],
-            description: "",
-            categories: [{ id: "category_1", title: "Cabang Esai", description: null }],
+            categories: [cabangFixture()],
           },
         }),
       ],
@@ -463,6 +482,28 @@ describe("the actions of the takedown queue on an English page", () => {
         "This link is already used by competition info that its organizer has claimed.",
       ),
     );
+  });
+
+  it.each([
+    [
+      "repost_invalid_value",
+      { fields: ["categories.0.prizes.0.description"], reason: "prize_holds_contact" },
+      "A prize row cannot hold a link, an account name or a phone number.",
+    ],
+    [
+      "repost_cabang_link_required",
+      {},
+      "A branch needs a registration link, a guidebook link or a guidebook file.",
+    ],
+  ])("words a refused correction of a branch, %s", async (code, details, sentence) => {
+    await showQueue("en", CONTROLS.removeContact.items());
+    decisionAnswer = () => json({ error: { code, message: "Kalimat dari server.", details } }, 409);
+    const dialog = openControl("en", "removeContact");
+
+    send("en", dialog, "removeContact");
+
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toContain(sentence));
+    expect(screen.queryByText("Kalimat dari server.")).toBeNull();
   });
 });
 

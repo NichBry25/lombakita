@@ -38,7 +38,17 @@ type BranchFieldKey =
   | "description"
   | "minimumParticipantEntries"
   | "groupLinks"
-  | "resultAnnouncement";
+  | "resultAnnouncement"
+  | "registrationUrl"
+  | "guidebookUrl"
+  | "guidebookFileId"
+  | "registrationStartDate"
+  | "eventStartDate"
+  | "eventEndDate"
+  | "resultAnnouncementDate"
+  | "location"
+  | "locationCity"
+  | "prizes";
 
 type RepostFieldKey =
   | "title"
@@ -123,6 +133,16 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       minimumParticipantEntries: "Minimum peserta",
       groupLinks: "Tautan grup",
       resultAnnouncement: "Tanggal pengumuman hasil",
+      registrationUrl: "Tautan pendaftaran",
+      guidebookUrl: "Tautan buku panduan",
+      guidebookFileId: "Berkas buku panduan",
+      registrationStartDate: "Pendaftaran dibuka",
+      eventStartDate: "Pelaksanaan mulai",
+      eventEndDate: "Pelaksanaan selesai",
+      resultAnnouncementDate: "Pengumuman hasil",
+      location: "Lokasi",
+      locationCity: "Kota",
+      prizes: "Hadiah",
     },
     repost: {
       title: "Judul",
@@ -131,7 +151,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       originalPostUrl: "Tautan postingan asli",
       sourcePlatform: "Platform",
       sourcePlatformOther: "Nama platform",
-      sourceAccount: "Akun sumber",
+      sourceAccount: "Akun penyelenggara",
       sourceTakenOn: "Tanggal postingan diambil",
       registrationUrl: "Tautan pendaftaran",
       guidebookUrl: "Tautan buku panduan",
@@ -204,6 +224,16 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       minimumParticipantEntries: "Minimum participants",
       groupLinks: "Group links",
       resultAnnouncement: "Results announcement date",
+      registrationUrl: "Registration link",
+      guidebookUrl: "Guidebook link",
+      guidebookFileId: "Guidebook file",
+      registrationStartDate: "Registration opens",
+      eventStartDate: "Event start",
+      eventEndDate: "Event end",
+      resultAnnouncementDate: "Results announcement",
+      location: "Location",
+      locationCity: "City",
+      prizes: "Prizes",
     },
     repost: {
       title: "Title",
@@ -212,7 +242,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       originalPostUrl: "Original post link",
       sourcePlatform: "Platform",
       sourcePlatformOther: "Platform name",
-      sourceAccount: "Source account",
+      sourceAccount: "Organizer account",
       sourceTakenOn: "Date the post was taken",
       registrationUrl: "Registration link",
       guidebookUrl: "Guidebook link",

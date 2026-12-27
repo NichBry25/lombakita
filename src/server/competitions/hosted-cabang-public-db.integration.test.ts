@@ -603,6 +603,33 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
     });
   });
 
+  it("a hosted list item carries neither cabang dates nor prize rows", async () => {
+    await inRollback(async (tx) => {
+      const pair = await publishedPair(tx);
+
+      const result = await listPublicCompetitions(
+        { institutionSlug: pair.host.institutionSlug, limit: 50 },
+        tx,
+      );
+      const item = result.data.find((entry) => entry.id === pair.competitionId);
+      const [row] = await tx
+        .select()
+        .from(competitions)
+        .where(eq(competitions.id, pair.competitionId));
+
+      expect(item).toBeDefined();
+      expect(item).not.toHaveProperty("cabangDates");
+      expect(item).not.toHaveProperty("prizeRows");
+      expect(item).toMatchObject({
+        registrationStartAt: row!.registrationStartAt,
+        eventStartAt: row!.eventStartAt,
+        eventEndAt: row!.eventEndAt,
+        resultAnnouncementAt: row!.resultAnnouncementAt,
+        location: row!.location,
+      });
+    });
+  });
+
   it("reads every cabang of a hosted competition with its own prize list", async () => {
     await inRollback(async (tx) => {
       const pair = await publishedPair(tx);
@@ -653,6 +680,29 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
 
       expect(oneCabangDetail!.cabang).toHaveLength(1);
       expect(oneCabangDetail!.cabang[0]!.title).toBe("Esai");
+    });
+  });
+
+  it("a hosted lomba keeps its description and guidebook link in the shared detail read", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const guidebookUrl = "https://panduan.example/lomba-hosted.pdf";
+      await updateCompetitionDraft(host.ownerId, competitionId, { guidebookUrl }, tx);
+      const firstId = await firstCabangIdOf(tx, competitionId);
+      await saveCabang(tx, host, competitionId, [{ id: firstId, ...newCabang("Esai") }]);
+      await publishOk(tx, host, competitionId);
+
+      const detail = await getPublicCompetitionDetail(
+        host.institutionSlug,
+        await slugOf(tx, competitionId),
+        tx,
+      );
+
+      expect(detail).toMatchObject({
+        description: "Deskripsi lomba untuk pengujian.",
+        guidebookUrl,
+      });
     });
   });
 

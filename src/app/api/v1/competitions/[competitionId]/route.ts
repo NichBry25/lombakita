@@ -9,6 +9,7 @@ import {
   parseCompetitionPatchInput,
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
+import { readPartEditedAt, readSeenEditedAt } from "@/server/competitions/competition-part-edits";
 import {
   earliestHostedCabangClose,
   getCompetitionForReader,
@@ -30,6 +31,11 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "main_fields",
+      scopeId: competitionId,
+    });
     const competition = await getCompetitionForReader(
       session.user.id,
       session.user.role,
@@ -57,6 +63,7 @@ export async function GET(
       earliestHostedCabangClose(categories) ?? competition.registrationEndAt;
     return NextResponse.json({
       competition,
+      editedAt,
       topics,
       hasActiveRegistrations,
       participation,
@@ -91,8 +98,12 @@ export async function PATCH(
         "Request body must be valid JSON",
       );
     }
+    const seenEditedAt = readSeenEditedAt(body);
     const patch = parseCompetitionPatchInput(body, { deferRegistrationEndFutureValidation: true });
-    const competition = await updateCompetitionDraft(session.user.id, competitionId, patch);
+    const competition = await updateCompetitionDraft(session.user.id, competitionId, {
+      ...patch,
+      seenEditedAt,
+    });
     return NextResponse.json({ competition });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);

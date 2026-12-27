@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+import { holdsLinkOrPhoneNumber, withoutLinksAndPhoneNumbers } from "./repost-prize-text";
+
+const EN_DASH = "\u2013";
+const ZERO_WIDTH_SPACE = "\u200B";
+
+const LEFT_TO_RIGHT_MARK = "\u200E";
+const FULL_WIDTH_ZERO = 0xff10;
+
+const enDashedNumber = ["0812", "3456", "7890"].join(EN_DASH);
+const hiddenlySplitNumber = "081234567890".replace(/\d\d/g, `$&${ZERO_WIDTH_SPACE}`);
+const markSplitNumber = ["0812", "34567890"].join(LEFT_TO_RIGHT_MARK);
+const fullWidthNumber = "0812 3456 7890".replace(/\d/g, (digit) =>
+  String.fromCharCode(FULL_WIDTH_ZERO + Number(digit)),
+);
+
+describe("a prize text that holds a way to reach the organiser", () => {
+  it.each([
+    "Info forms.gle/abc123",
+    "linktr.ee/panitia",
+    "lombaku.store",
+    "lomba.page",
+    "lombaku.online",
+    "tiny.one/abc",
+    "bit.ly/x",
+    "wa.me/62812",
+    "s.id/abc",
+    "https://x.y",
+    "a@b.example",
+    "Tanya @panitia_lomba",
+    "IG @panitia",
+    "0812 3456 7890",
+    "0812.3456.7890",
+    "0812-3456-7890",
+    enDashedNumber,
+    "0812/3456/7890",
+    "+62 812-3456-7890",
+    "8123456789",
+    "812-3456-7890",
+    "021-5551234",
+    "(021) 555 1234",
+    "0274 123456",
+    hiddenlySplitNumber,
+    "+62 21 555 1234",
+    "+62 274 123456",
+    "(+62) 274 123456",
+    "021/5551234",
+    "telp.021-5551234",
+    "WA.81234567890",
+    "812.3456.7890",
+    "0812/34567890",
+    "0812 / 3456 / 7890",
+    "0812_3456_7890",
+    fullWidthNumber,
+    markSplitNumber,
+    "lombaku.live",
+    "olimpiade.events",
+    "lombaku.academy",
+    "lombaku.website",
+    "lnk.bio",
+    "_bit.ly/abc",
+    "lombaku.com-daftar",
+    "IG olimpiade_nasional",
+    "@ panitia_lomba",
+    "3 tim @sertifikat.id",
+    "@uang_hadiah",
+    "+62.812.3456.7890",
+    "0812\u00B73456\u00B77890",
+    "0812\u20223456\u20227890",
+    "62 21 555 1234",
+    "(62) 21 5551234",
+    "Hubungi 0812 @lomba 3456 7890",
+  ])("is refused: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    const cleanedText = withoutLinksAndPhoneNumbers(text);
+    expect(holdsLinkOrPhoneNumber(cleanedText)).toBe(false);
+  });
+
+  it("holds no contact once cleaned, also when tidying brackets joins a number", () => {
+    const cleanedText = withoutLinksAndPhoneNumbers("0812 [] 3456 7890");
+
+    expect(holdsLinkOrPhoneNumber(cleanedText)).toBe(false);
+  });
+});
+
+describe("a prize text that holds none", () => {
+  it.each([
+    "Rp 5.000.000",
+    "3 pemenang @Rp500.000",
+    "3 pemenang @ Rp 500.000",
+    "@500.000",
+    "@Rp.500.000",
+    "3 pemenang @IDR 500.000",
+    "@Rp 500.000",
+    "Rp 85.000.000 + trofi",
+    "Rp850000000",
+    "Rp 8500000000",
+    "Rp812 000 000",
+    "Rp 8.500.000.000",
+    "E-sertifikat/plakat",
+    "medali.Trofi/plakat",
+    "S.Pd/S.Si",
+    "2027-01-30",
+    "Juara 1-3",
+    "Uang tunai 1.500.000/tim",
+    "Beasiswa s.d. Rp 10.000.000",
+    "Beasiswa 100% di Univ. Indonesia",
+    "Pelatihan 08/12/2027",
+    "08.00-12.00 WIB",
+    "No. 021",
+    "Rp 10.000.000,00",
+    "Voucher 250.000,-",
+    "Rp 150 000 000",
+    "PT. Maju Tbk.",
+    "a.n. pemenang",
+    "850 000 000 rupiah",
+    "Total hadiah: 850 000 000",
+    "Total hadiah 850.000.000",
+    "IDR 812 000 000",
+    "IDR 8500000000",
+    "USD 8500000000",
+    "3 tim @sertifikat",
+    "3 pemenang @masing-masing Rp500.000",
+    "2 pemenang @piala dan medali",
+    "Next.js/React workshop",
+    "Rp 850 000 000",
+    "IDR 8.500.000.000",
+    "@Rp500.000",
+    "Juara 1/2/3",
+    "08/12/2026 pukul 10.00",
+    "Periode 2026/2027",
+    "Rp1.500.000,-",
+    "Uang tunai + e-sertifikat",
+    "875.250.500 rupiah",
+    "Total 875.250.500,00",
+    "US$ 812.500.250",
+    "8500000000 rupiah",
+    "812 500 250 000 rupiah",
+    "$8500000000",
+    "Rp:8500000000",
+    "Rp : 8500000000",
+    "Rp 62.800.000.000",
+    "Rp 62 250 000 000",
+    "Juara 1: Rp 5.000.000_medali",
+    "Juara 1_Rp 5.000.000",
+  ])("is allowed: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+
+  it("keeps the amount beside a word joined to it by an underscore", () => {
+    const cleanedText = withoutLinksAndPhoneNumbers("Rp5.000.000_Trofi_Sertifikat");
+
+    expect(cleanedText).toBe("Rp5.000.000_");
+  });
+
+  it("is allowed with a run of spaces before an amount, and only that run is tidied", () => {
+    const text = "Rp  8500000000";
+
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe("Rp 8500000000");
+  });
+
+  it("keeps its own characters, also the ones the rule reads as plain ones", () => {
+    const text = "Hadiah\u2026 Rp\uFF15\u00BD juta";
+
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});

@@ -8,6 +8,14 @@ export const websiteAddressRefusedError = (refused: RefusedAddressReason): Repos
   return invalidRepostValue("websiteUrl", REPOST_VALUE_WORDS.id.fixed[reason], { reason });
 };
 
+export const guidebookFileNotFoundError = (): RepostError =>
+  new RepostError(
+    "repost_guidebook_file_not_found",
+    400,
+    "Berkas buku panduan tidak ditemukan pada repost ini.",
+    { fields: ["guidebookFiles"] },
+  );
+
 export const readingUnavailableError = (): RepostError =>
   new RepostError(
     "repost_reading_unavailable",

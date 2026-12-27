@@ -6,11 +6,14 @@ import { useWords } from "@/components/language/use-words";
 import { Feedback } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
+  ClosableFields,
   CompetitionScheduleContext,
   describePartLoadFailure,
+  useColleagueRefusal,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import {
   LinimasaEditorCard,
   type StageRow,
@@ -22,7 +25,16 @@ import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 type RoundRow = StageRow;
 
+type RoundInput = {
+  title: string;
+  platformLabel: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  description: string | null;
+};
+
 type RoundsResponse = {
+  editedAt: string | null;
   rounds: Array<{
     title: string;
     platformLabel: string | null;
@@ -100,7 +112,10 @@ export const CompetitionRoundsEditor = ({
     languageRef.current = language;
   });
 
-  const loadRounds = useCallback(async () => {
+  // When the stored stages were last edited, as of the read that filled the rows.
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+
+  const loadRounds = useCallback(async (): Promise<boolean> => {
     setIsLoading(true);
     try {
       const response = await fetch(`/api/v1/competitions/${competitionId}/rounds`, {
@@ -110,9 +125,10 @@ export const CompetitionRoundsEditor = ({
       if (!response.ok) {
         const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).rounds;
         addToast({ type: "error", message: loadFailed });
-        return;
+        return false;
       }
-      const { rounds } = (await response.json()) as RoundsResponse;
+      const loaded = (await response.json()) as RoundsResponse;
+      const { rounds } = loaded;
       const loadedRows = rounds.map((round) => ({
         key: nextStageKey(),
         title: round.title,
@@ -123,10 +139,13 @@ export const CompetitionRoundsEditor = ({
       }));
       setRows(loadedRows);
       setSavedRows(loadedRows);
+      setEditedAt(loaded.editedAt);
       setHasLoaded(true);
+      return true;
     } catch {
       const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).rounds;
       addToast({ type: "error", message: loadFailed });
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -142,19 +161,16 @@ export const CompetitionRoundsEditor = ({
 
   const isDirty = !roundRowsEqual(rows, savedRows);
 
-  const saveRounds = async (): Promise<CompetitionPartSaveResult> => {
-    const sentRows = rows.filter((row) => !isBlankRound(row));
-    if (sentRows.some((row) => row.title.trim() === "")) {
-      return { ok: false, errorMessage: words.titleMissing };
-    }
-    const rounds = sentRows.map((row) => ({
-      title: row.title.trim(),
-      platformLabel: row.platformLabel.trim() || null,
-      startsAt: toIsoOrNull(row.startsAt),
-      endsAt: toIsoOrNull(row.endsAt),
-      description: row.description.trim() || null,
-    }));
+  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(
+    loadRounds,
+    setEditedAt,
+  );
 
+  const sendRounds = async (
+    sentRows: RoundRow[],
+    rounds: RoundInput[],
+    seenEditedAt: string | null,
+  ): Promise<CompetitionPartSaveResult> => {
     try {
       const response = await sessionFetch(
         expectedUserId,
@@ -162,10 +178,16 @@ export const CompetitionRoundsEditor = ({
         {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ rounds }),
+          body: JSON.stringify({ rounds, seenEditedAt }),
         },
       );
       if (!response.ok) {
+        const colleagueChange = await readColleagueChange(response);
+        if (colleagueChange !== null) {
+          return refusedForColleague(words.saveFallback, colleagueChange, (refusedEditedAt) =>
+            sendRounds(sentRows, rounds, refusedEditedAt),
+          );
+        }
         const code = await readErrorCode(response);
         return {
           ok: false,
@@ -181,25 +203,43 @@ export const CompetitionRoundsEditor = ({
     }
   };
 
+  const saveRounds = async (): Promise<CompetitionPartSaveResult> => {
+    const sentRows = rows.filter((row) => !isBlankRound(row));
+    if (sentRows.some((row) => row.title.trim() === "")) {
+      return { ok: false, errorMessage: words.titleMissing };
+    }
+    const rounds = sentRows.map((row) => ({
+      title: row.title.trim(),
+      platformLabel: row.platformLabel.trim() || null,
+      startsAt: toIsoOrNull(row.startsAt),
+      endsAt: toIsoOrNull(row.endsAt),
+      description: row.description.trim() || null,
+    }));
+    return sendRounds(sentRows, rounds, editedAt);
+  };
+
   useCompetitionEditorPart("rounds", isDirty, saveRounds);
 
+  const showsLoadFailure = !hasLoaded || latestReadFailed;
   const stageStatus = isLoading ? (
     <p className="muted-copy">{words.loadingLine}</p>
-  ) : !hasLoaded ? (
+  ) : showsLoadFailure ? (
     <Feedback tone="error">{describePartLoadFailure("rounds", language)}</Feedback>
   ) : null;
 
   return (
-    <LinimasaEditorCard
-      schedule={schedule}
-      stages={hasLoaded ? rows : []}
-      newStageKey={nextStageKey}
-      onAddStage={(stage) => setRows((prev) => [...prev, stage])}
-      onChangeStage={updateRow}
-      onRemoveStage={(key) => setRows((prev) => prev.filter((row) => row.key !== key))}
-      nowMoment={nowMoment}
-      canAddStages={hasLoaded}
-      stageStatus={stageStatus}
-    />
+    <ClosableFields isClosed={isReadingLatest}>
+      <LinimasaEditorCard
+        schedule={schedule}
+        stages={hasLoaded ? rows : []}
+        newStageKey={nextStageKey}
+        onAddStage={(stage) => setRows((prev) => [...prev, stage])}
+        onChangeStage={updateRow}
+        onRemoveStage={(key) => setRows((prev) => prev.filter((row) => row.key !== key))}
+        nowMoment={nowMoment}
+        canAddStages={hasLoaded}
+        stageStatus={stageStatus}
+      />
+    </ClosableFields>
   );
 };

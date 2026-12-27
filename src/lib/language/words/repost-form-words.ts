@@ -62,15 +62,13 @@ type RepostFormWords = {
   };
   fields: {
     lockedByClaim: string;
-    sourceHeading: string;
     aboutHeading: string;
-    scheduleHeading: string;
     sourceAccountHelp: string;
     noPublicLinkHelp: string;
     captionLabel: string;
     captionHint: string;
     postAsLabel: string;
-    branchClosingHint: string;
+    organizerNeededHelp: string;
     contactsHint: (limit: number) => string;
     contactLimit: (limit: number) => string;
     contactLabels: ContactRowLabels;
@@ -89,6 +87,22 @@ type RepostFormWords = {
       cancel: string;
       confirm: string;
     };
+    linkOrGuidebookHint: string;
+    guidebookRow: string;
+    guidebookFile: {
+      uploadName: string;
+      rules: string;
+      viewName: string;
+      deleteName: string;
+      uploadedLead: string;
+      uploadFailed: string;
+      notKept: (fileName: string) => string;
+    };
+    placeRow: string;
+    topicsEmpty: string;
+    prizeLimit: (limit: number) => string;
+    prizeName: (position: number) => string;
+    prizeText: (position: number) => string;
   };
 };
 
@@ -158,16 +172,13 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
     },
     fields: {
       lockedByClaim: SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
-      sourceHeading: "Postingan asli",
       aboutHeading: "Tentang lomba",
-      scheduleHeading: "Pendaftaran dan jadwal",
       sourceAccountHelp: "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
       noPublicLinkHelp: "Siaran WhatsApp tidak punya tautan publik.",
       captionLabel: "Keterangan postingan",
       captionHint: "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.",
       postAsLabel: "Posting sebagai",
-      branchClosingHint:
-        "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.",
+      organizerNeededHelp: "Isi nama atau akun penyelenggara sebelum menayangkan.",
       contactsHint: (limit) => `Orang yang bisa dihubungi, sebanyak-banyaknya ${limit}.`,
       contactLimit: (limit) => `Paling banyak ${limit} kontak`,
       contactLabels: {
@@ -193,6 +204,24 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         cancel: "Batal",
         confirm: "Hapus cabang",
       },
+      linkOrGuidebookHint:
+        "Setiap cabang perlu tautan pendaftaran atau buku panduan sebelum tayang.",
+      guidebookRow: "Buku panduan",
+      guidebookFile: {
+        uploadName: "Unggah berkas buku panduan",
+        rules: "Berkas opsional. PDF atau DOCX, maksimal 10 MB.",
+        viewName: "Lihat berkas buku panduan",
+        deleteName: "Hapus berkas buku panduan",
+        uploadedLead: "Diunggah",
+        uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
+        notKept: (fileName) =>
+          `Berkas ${fileName} tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.`,
+      },
+      placeRow: "Tempat",
+      topicsEmpty: "Topik masih kosong dan akan tercatat sebagai Tidak disebut.",
+      prizeLimit: (limit) => `Paling banyak ${limit} baris hadiah`,
+      prizeName: (position) => `Nama hadiah ${position}`,
+      prizeText: (position) => `Hadiah ${position}`,
     },
   },
   en: {
@@ -262,17 +291,14 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
     },
     fields: {
       lockedByClaim: "These fields are locked while there is a claim on this competition info.",
-      sourceHeading: "Original post",
       aboutHeading: "About the competition",
-      scheduleHeading: "Registration and schedule",
       sourceAccountHelp:
         "For WhatsApp, enter the name of the group or channel, not a personal number.",
       noPublicLinkHelp: "A WhatsApp broadcast has no public link.",
       captionLabel: "Post caption",
       captionHint: "Paste the caption of the post here. This text is not saved in the listing.",
       postAsLabel: "Post as",
-      branchClosingHint:
-        "The registration closing date is filled in on each competition branch. The competition closes when the last branch closes.",
+      organizerNeededHelp: "Fill in the organizer name or account before you publish.",
       contactsHint: (limit) =>
         limit === 1
           ? "One person who can be contacted."
@@ -303,6 +329,24 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         cancel: "Go back",
         confirm: "Delete branch",
       },
+      linkOrGuidebookHint:
+        "Each branch needs a registration link or a guidebook before it goes live.",
+      guidebookRow: "Guidebook",
+      guidebookFile: {
+        uploadName: "Choose file to upload a guidebook",
+        rules: "Optional file in one of these formats: PDF or DOCX. Max. 10 MB.",
+        viewName: "View guidebook file",
+        deleteName: "Delete guidebook file",
+        uploadedLead: "Uploaded",
+        uploadFailed: "Could not upload the guidebook. Try again.",
+        notKept: (fileName) =>
+          `The file ${fileName} was not kept because its branch has changed. Upload it again on the right branch.`,
+      },
+      placeRow: "Place",
+      topicsEmpty: "Topics are still empty and will be saved as Not stated.",
+      prizeLimit: (limit) => `Up to ${limit} prize rows`,
+      prizeName: (position) => `Prize name ${position}`,
+      prizeText: (position) => `Prize ${position}`,
     },
   },
 };

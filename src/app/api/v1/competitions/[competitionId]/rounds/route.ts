@@ -16,6 +16,8 @@ import {
   getCompetitionRoundsForEditor,
   setCompetitionRoundsForEditor,
 } from "@/server/competitions/competition-rounds-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
+import { getDb } from "@/server/db/client";
 
 export async function GET(
   _request: Request,
@@ -24,8 +26,13 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "stages",
+      scopeId: competitionId,
+    });
     const rounds = await getCompetitionRoundsForEditor(session.user.id, competitionId);
-    return NextResponse.json({ rounds });
+    return NextResponse.json({ rounds, editedAt });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     if (error instanceof CompetitionRoundsInputError) {

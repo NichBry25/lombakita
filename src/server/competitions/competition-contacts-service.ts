@@ -16,6 +16,11 @@ import {
   assertHostMayEditHostedCompetition,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
+} from "@/server/competitions/competition-part-edits";
 import { COMPETITION_HOSTED_CONTACT_REMOVED_EVENT } from "@/server/competitions/competition-report-core";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { hashHostIdentifier } from "@/server/host-trust/removed-host-identity";
@@ -241,6 +246,21 @@ const assertNoRemovedNumberSubmitted = async (
   );
 };
 
+const toComparableContact = (contact: CompetitionContactInput) => [
+  contact.name,
+  contact.phone,
+  contact.roleLabel,
+];
+
+const contactListsMatch = (
+  stored: CompetitionContactInput[],
+  submitted: CompetitionContactInput[],
+): boolean => {
+  const storedKey = JSON.stringify(stored.map(toComparableContact));
+  const submittedKey = JSON.stringify(submitted.map(toComparableContact));
+  return storedKey === submittedKey;
+};
+
 // The only editor write of the contact persons, so a live competition's contacts never pass the
 // post-publish classifier and never send competition.edited. The access check runs before the lock so
 // an account that is no member never takes it. The competitions row is then locked whatever its
@@ -254,32 +274,38 @@ export const replaceCompetitionContactsForEditor = async (
 ): Promise<CompetitionContactView[]> =>
   db.transaction(async (tx) => {
     await assertHostMayEditHostedCompetition(tx, actorUserId, competitionId);
-    await tx
-      .select({ id: competitions.id })
-      .from(competitions)
-      .where(eq(competitions.id, competitionId))
-      .for("no key update");
-    const { competition } = await assertHostMayEditHostedCompetition(
-      tx,
-      actorUserId,
+    const partSave: CompetitionPartSave = {
       competitionId,
-    );
-    await assertNoPendingHostCheck(tx, competition.id);
-    const contacts = parseContactsPayload(payload);
-    await assertNoRemovedNumberSubmitted(tx, competition.id, contacts);
-    await tx
-      .delete(competitionContacts)
-      .where(eq(competitionContacts.competitionId, competition.id));
-    await tx.insert(competitionContacts).values(
-      contacts.map((contact, sortOrder) => ({
-        competitionId: competition.id,
-        name: contact.name,
-        phone: contact.phone,
-        roleLabel: contact.roleLabel,
-        sortOrder,
-      })),
-    );
-    return listCompetitionContacts(competition.id, tx);
+      part: "contacts",
+      scopeId: competitionId,
+      actorUserId,
+      seenEditedAt: readSeenEditedAt(payload),
+    };
+
+    const writeContacts = async () => {
+      await assertNoPendingHostCheck(tx, competitionId);
+      const contacts = parseContactsPayload(payload);
+      await assertNoRemovedNumberSubmitted(tx, competitionId, contacts);
+      const stored = await listCompetitionContacts(competitionId, tx);
+      await tx
+        .delete(competitionContacts)
+        .where(eq(competitionContacts.competitionId, competitionId));
+      await tx.insert(competitionContacts).values(
+        contacts.map((contact, sortOrder) => ({
+          competitionId,
+          name: contact.name,
+          phone: contact.phone,
+          roleLabel: contact.roleLabel,
+          sortOrder,
+        })),
+      );
+      const saved = await listCompetitionContacts(competitionId, tx);
+      return { result: saved, changedThePart: !contactListsMatch(stored, contacts) };
+    };
+
+    return saveUnlessColleagueChangedPart(tx, partSave, writeContacts, {
+      refusesFrozenCompetition: true,
+    });
   });
 
 const contactNotFoundError = (): CompetitionError =>

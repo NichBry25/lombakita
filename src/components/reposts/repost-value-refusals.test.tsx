@@ -52,8 +52,8 @@ const ROWS: Row[] = [
     reason: "too_long",
     field: "sourceAccount",
     limit: 200,
-    indonesian: "Akun sumber terlalu panjang. Maksimal 200 karakter.",
-    english: "Source account is too long. Max. 200 characters.",
+    indonesian: "Akun penyelenggara terlalu panjang. Maksimal 200 karakter.",
+    english: "Organizer account is too long. Max. 200 characters.",
   },
   {
     reason: "not_a_web_link",
@@ -248,10 +248,71 @@ const ROWS: Row[] = [
     english: 'Choose an audience or "Not stated", not both.',
   },
   {
-    reason: "topics_and_not_stated",
-    field: "categories.0.topics",
-    indonesian: "Pilih topik atau Tidak disebut, bukan keduanya.",
-    english: 'Choose a topic or "Not stated", not both.',
+    reason: "prize_holds_contact",
+    field: "categories.0.prizes.0.description",
+    indonesian: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
+    english: "A prize row cannot hold a link, an account name or a phone number.",
+  },
+  {
+    reason: "prize_title_missing",
+    field: "categories.0.prizes.0.title",
+    indonesian: "Isi nama hadiah.",
+    english: "Enter the name of the prize.",
+  },
+  {
+    reason: "prize_description_missing",
+    field: "categories.0.prizes.0.description",
+    indonesian: "Isi keterangan hadiah.",
+    english: "Enter what the winner gets.",
+  },
+  {
+    reason: "too_many_prize_rows",
+    field: "categories.0.prizes",
+    limit: 10,
+    indonesian: "Hadiah maksimal 10 baris.",
+    english: "Max. 10 prize rows.",
+  },
+  {
+    reason: "guidebook_wrong_type",
+    field: "mimeType",
+    indonesian: "Berkas harus berupa PDF atau DOCX.",
+    english: "The file must be a PDF or DOCX.",
+  },
+  {
+    reason: "guidebook_size_not_valid",
+    field: "sizeBytes",
+    indonesian: "Ukuran berkas tidak valid.",
+    english: "The size of the file is not valid.",
+  },
+  {
+    reason: "guidebook_too_large",
+    field: "sizeBytes",
+    indonesian: "Ukuran berkas melebihi 10 MB.",
+    english: "The file is larger than 10 MB.",
+  },
+  {
+    reason: "guidebook_not_uploaded",
+    field: "fileKey",
+    indonesian: "Berkas belum selesai diunggah.",
+    english: "The file has not finished uploading.",
+  },
+  {
+    reason: "guidebook_upload_expired",
+    field: "fileKey",
+    indonesian: "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
+    english: "This file was uploaded too long ago. Upload the file again.",
+  },
+  {
+    reason: "guidebook_already_attached",
+    field: "fileKey",
+    indonesian: "Berkas ini sudah dilampirkan.",
+    english: "This file is already attached.",
+  },
+  {
+    reason: "guidebook_not_found",
+    field: "categories.0.guidebookFileId",
+    indonesian: "Berkas buku panduan tidak ditemukan pada repost ini.",
+    english: "The guidebook file was not found on this repost.",
   },
   {
     reason: "too_many_branches",
@@ -271,30 +332,6 @@ const ROWS: Row[] = [
     field: "title",
     indonesian: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
     english: "This title is already in use. Change the title, then try again.",
-  },
-  {
-    reason: "awards_before_results",
-    field: "awardingDate",
-    indonesian: "Penganugerahan harus pada atau setelah pengumuman hasil.",
-    english: "The award ceremony must be on or after the results announcement.",
-  },
-  {
-    reason: "awards_before_event_end",
-    field: "awardingDate",
-    indonesian: "Penganugerahan harus pada atau setelah acara selesai.",
-    english: "The award ceremony must be on or after the end of the event.",
-  },
-  {
-    reason: "awards_before_event_start",
-    field: "awardingDate",
-    indonesian: "Penganugerahan harus pada atau setelah acara mulai.",
-    english: "The award ceremony must be on or after the start of the event.",
-  },
-  {
-    reason: "awards_before_close",
-    field: "awardingDate",
-    indonesian: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-    english: "The award ceremony must be on or after the close of registration.",
   },
   {
     reason: "website_social_media",
@@ -522,6 +559,7 @@ describe("every refusal in both languages", () => {
     ["too_many_branches", "categories", "Max. 1 competition branch."],
     ["too_many_topics", "categories.0.topics", "Max. 1 topic."],
     ["too_many_fee_waves", "categories.0.feeWaves", "Max. 1 fee period."],
+    ["too_many_prize_rows", "categories.0.prizes", "Max. 1 prize row."],
   ])("writes %s with a limit of one in the singular", async (reason, field, english) => {
     const response = refusedWith({ fields: [field], reason, limit: 1 }, "Kalimat dari server.");
 
@@ -536,6 +574,16 @@ describe("a refused value without a reason the page can word", () => {
       "a field of one of two branches",
       { fields: ["categories.1.feeWaves.0.amount"] },
       "The value of Branch 2 · Fee (rupiah) is not valid.",
+    ],
+    [
+      "the name of a prize row in one of two branches",
+      { fields: ["categories.1.prizes.0.title"] },
+      "The value of Branch 2 · Prize name is not valid.",
+    ],
+    [
+      "the text of a prize row in one of two branches",
+      { fields: ["categories.1.prizes.0.description"] },
+      "The value of Branch 2 · Prize is not valid.",
     ],
     ["a field with no name", { fields: ["releaseLinks"] }, "One of the values is not valid."],
     ["no field", {}, "One of the values is not valid."],

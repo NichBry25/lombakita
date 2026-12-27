@@ -26,6 +26,7 @@ type AuditEventCode =
   | "repost.image_attached"
   | "repost.image_removed"
   | "repost.images_reordered"
+  | "repost.guidebook_attached"
   | "repost.claimed"
   | "host_check.withdrawn";
 
@@ -99,6 +100,7 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
       "repost.image_attached": "Gambar repost ditambahkan",
       "repost.image_removed": "Gambar repost dihapus",
       "repost.images_reordered": "Urutan gambar repost diubah",
+      "repost.guidebook_attached": "Buku panduan repost ditambahkan",
       "repost.claimed": "Repost diklaim",
       "host_check.withdrawn": "Permintaan pemeriksaan ditarik",
     },
@@ -174,6 +176,7 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
       "repost.image_attached": "Repost image added",
       "repost.image_removed": "Repost image deleted",
       "repost.images_reordered": "Order of repost images changed",
+      "repost.guidebook_attached": "Repost guidebook added",
       "repost.claimed": "Repost claimed",
       "host_check.withdrawn": "Check request withdrawn",
     },

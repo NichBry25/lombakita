@@ -4,7 +4,7 @@ import { Card, DetailList, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { FromInstagramBadge, WorkerReviewCard } from "@/components/reposts/instagram-worker-review";
 import { RepostForm } from "@/components/reposts/repost-form";
-import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
+import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";

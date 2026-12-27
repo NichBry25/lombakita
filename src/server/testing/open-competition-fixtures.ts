@@ -20,6 +20,7 @@ import { POST as publishStaffRepostRoute } from "@/app/api/platform-ops/reposts/
 import type { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import type { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import type { AppRole } from "@/lib/access/roles";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
@@ -182,17 +183,25 @@ export const notStatedFeeCabang = (): Body => ({
   topics: ["olympiad"],
 });
 
-export const repostFields = (overrides: Body = {}): Body => ({
-  title: `Lomba Uji API ${freshPart()}`,
-  organizerDisplayName: "Himpunan Uji",
-  sourcePlatform: "instagram",
-  sourceAccount: "@himpunanuji",
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  categories: [repostCabang("Cabang Rencana Bisnis"), notStatedFeeCabang()],
-  ...overrides,
-});
+// The values of `onEachCabang` stand on every cabang, and a value a cabang holds itself is kept.
+export const repostFields = (overrides: Body = {}, onEachCabang: Body = {}): Body => {
+  const { categories = [repostCabang("Cabang Rencana Bisnis"), notStatedFeeCabang()], ...lomba } =
+    overrides;
+  const shared = {
+    registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+    location: "online",
+    ...onEachCabang,
+  };
+  return {
+    title: `Lomba Uji API ${freshPart()}`,
+    organizerDisplayName: "Himpunan Uji",
+    sourcePlatform: "instagram",
+    sourceAccount: "@himpunanuji",
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
 export const stageStaff = async (tx: Database): Promise<string> => {
   const staffId = await seedUser(tx, "staff", "platform_ops");
@@ -251,7 +260,22 @@ export type HiddenNumbers = {
   minimumEntries: number;
 };
 
-export type HiddenDays = { submissionDeadline: number; resultDate: number; awarding: number };
+export type HiddenDays = { submissionDeadline: number; resultDate: number };
+
+const HIDDEN_BODY_PRIZE_TOTAL = 9_876_543;
+
+// The two prize rows the open read makes from the amounts of the first hidden cabang.
+export const prizeRowsOfAmounts = (firstPrize: number) =>
+  [
+    { title: "Juara 1", amount: firstPrize },
+    { title: "Total hadiah", amount: HIDDEN_BODY_PRIZE_TOTAL },
+  ].map(({ title, amount }) => ({
+    rankLabel: null,
+    title,
+    description: formatRupiah(amount, "IDR"),
+    cashAmount: null,
+    isCertificate: false,
+  }));
 
 export const hiddenTexts = (label: string) => {
   const part = `${label}${freshPart()}`;
@@ -273,32 +297,37 @@ export const hiddenRepostBody = (
   days: HiddenDays,
   contactPhone: string,
 ): Body =>
-  repostFields({
-    description: texts.description,
-    registrationUrl: texts.registrationUrl,
-    organizerWebsiteUrl: texts.organizerWebsiteUrl,
-    originalPostUrl: texts.originalPostUrl,
-    guidebookUrl: texts.guidebookUrl,
-    sourceAccount: texts.sourceAccount,
-    contacts: [{ name: texts.contactName, phone: contactPhone, roleLabel: "Ketua" }],
-    resultAnnouncementDate: futureDate(days.resultDate),
-    awardingDate: futureDate(days.awarding),
-    categories: [
-      repostCabang("Cabang Rahasia", {
-        description: texts.cabangDescription,
-        submissionDeadline: { date: futureDate(days.submissionDeadline), time: null },
-        minTeamSize: numbers.minTeamSize,
-        maxTeamSize: numbers.maxTeamSize,
-        feeWaves: [
-          { amount: numbers.offDayFee, endsOn: yesterdayInWib() },
-          { amount: 75000, endsOn: null },
-        ],
-        prizeTotalAmount: 9_876_543,
-        prizeFirstAmount: numbers.firstPrize,
-      }),
-      notStatedFeeCabang(),
-    ],
-  });
+  repostFields(
+    {
+      organizerWebsiteUrl: texts.organizerWebsiteUrl,
+      originalPostUrl: texts.originalPostUrl,
+      sourceAccount: texts.sourceAccount,
+      contacts: [{ name: texts.contactName, phone: contactPhone, roleLabel: "Ketua" }],
+      categories: [
+        repostCabang("Cabang Rahasia", {
+          description: texts.cabangDescription,
+          submissionDeadline: { date: futureDate(days.submissionDeadline), time: null },
+          minTeamSize: numbers.minTeamSize,
+          maxTeamSize: numbers.maxTeamSize,
+          feeWaves: [
+            { amount: numbers.offDayFee, endsOn: yesterdayInWib() },
+            { amount: 75000, endsOn: null },
+          ],
+          prizes: [
+            { title: "Juara 1", description: formatRupiah(numbers.firstPrize, "IDR") },
+            { title: "Total hadiah", description: formatRupiah(HIDDEN_BODY_PRIZE_TOTAL, "IDR") },
+          ],
+        }),
+        notStatedFeeCabang(),
+      ],
+    },
+    {
+      description: texts.description,
+      registrationUrl: texts.registrationUrl,
+      guidebookUrl: texts.guidebookUrl,
+      resultAnnouncementDate: futureDate(days.resultDate),
+    },
+  );
 
 // Planted directly: no repost route stores a minimum of entries. A repost holds no prize title at
 // all, because the database refuses a prize row on one.
@@ -317,11 +346,7 @@ export const plantMinimumEntries = async (
 export const storedDatesOf = async (tx: Database, competitionId: string): Promise<string[]> => {
   const row = await competitionRowOf(tx, competitionId);
   const [first] = await categoryRowsOf(tx, competitionId);
-  return [
-    row.resultAnnouncementAt!.toISOString(),
-    row.awardingAt!.toISOString(),
-    first!.submissionDeadlineAt!.toISOString(),
-  ];
+  return [row.resultAnnouncementAt!.toISOString(), first!.submissionDeadlineAt!.toISOString()];
 };
 
 export const expectAbsent = (body: object, texts: string[], numbers: number[]): void => {

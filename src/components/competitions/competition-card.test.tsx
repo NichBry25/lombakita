@@ -5,6 +5,10 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LanguageProvider } from "@/components/language/language-context";
+import {
+  getCompetitionPhaseBadgeStatus,
+  getCompetitionPhaseCardLabel,
+} from "@/lib/competitions/competition-phase";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { COMPETITION_LABEL_WORDS } from "@/lib/language/words/competition-label-words";
 import { CompetitionCard, type CompetitionCardItem } from "./competition-card";
@@ -143,6 +147,77 @@ describe("the card of a repost", () => {
 
     expect(html).toContain('<p class="competition-fee">Biaya tidak disebut</p>');
   });
+
+  it("shows up to three prize lines under the title block of a repost", () => {
+    const html = render({
+      ...REPOST_ITEM,
+      prizeRows: [
+        prizeRowOf("Juara 1", "Rp 2.000.000"),
+        prizeRowOf("Juara 2", "Piala"),
+        prizeRowOf("Juara 3", ""),
+        prizeRowOf("Juara Harapan", "Sertifikat"),
+      ],
+    });
+
+    expect(html).toContain('<ul class="competition-card-prizes" aria-label="Hadiah">');
+    const lines = [...html.matchAll(/<li class="competition-prize">([^<]*)<\/li>/g)];
+    expect(lines.map((line) => line[1])).toEqual([
+      "Juara 1: Rp 2.000.000",
+      "Juara 2: Piala",
+      "Juara 3",
+    ]);
+    expect(html).not.toContain("Juara Harapan");
+    const feeAt = html.indexOf('class="competition-fee"');
+    const prizesAt = html.indexOf('class="competition-card-prizes"');
+    const footerAt = html.indexOf('class="competition-card-footer"');
+    expect(prizesAt).toBeGreaterThan(feeAt);
+    expect(footerAt).toBeGreaterThan(prizesAt);
+  });
+
+  it("shows no prize list without a row", () => {
+    const withoutRows = [REPOST_ITEM, { ...REPOST_ITEM, prizeRows: [] }, HOSTED_ITEM];
+
+    for (const item of [...withoutRows, { ...HOSTED_ITEM, prizeRows: [] }]) {
+      expect(render(item)).not.toContain("competition-card-prizes");
+    }
+  });
+
+  it("shows the phase of the cabang that is still open", () => {
+    const past = new Date("2020-01-01T00:00:00.000Z");
+    const future = new Date("2099-12-01T00:00:00.000Z");
+    const lombaInProgress = {
+      ...REPOST_ITEM,
+      registrationEndAt: past,
+      eventStartAt: past,
+      eventEndAt: future,
+    };
+
+    const html = render({
+      ...lombaInProgress,
+      cabangDates: [
+        {
+          registrationStartAt: null,
+          registrationEndAt: future,
+          eventStartAt: null,
+          eventEndAt: null,
+          resultAnnouncementAt: null,
+        },
+      ],
+    });
+
+    const label = getCompetitionPhaseCardLabel("registration_open", "id");
+    const status = getCompetitionPhaseBadgeStatus("registration_open");
+    expect(html).toContain(`data-status="${status}">${label} · <time`);
+    expect(render(lombaInProgress)).not.toContain(`data-status="${status}">${label}`);
+  });
+});
+
+const prizeRowOf = (title: string, description: string) => ({
+  rankLabel: null,
+  title,
+  description,
+  cashAmount: null,
+  isCertificate: false,
 });
 
 describe("the fee on a hosted card", () => {
@@ -229,5 +304,11 @@ describe("the card in English", () => {
     const html = renderEnglish({ ...REPOST_ITEM, categoryCount: 3 });
 
     expect(html).toContain('aria-label="Open Lomba Desain Poster, Branches: 3"');
+  });
+
+  it("names the prize list Prizes", () => {
+    const html = renderEnglish({ ...REPOST_ITEM, prizeRows: [prizeRowOf("First", "Trophy")] });
+
+    expect(html).toContain('<ul class="competition-card-prizes" aria-label="Prizes">');
   });
 });

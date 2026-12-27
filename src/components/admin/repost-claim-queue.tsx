@@ -19,18 +19,24 @@ import {
   DetailList,
   EmptyState,
   FormField,
-  FormInput,
   FormLabel,
   FormTextareaWithLimit,
   Icon,
   Skeleton,
+  useFocusOnRefusedSubmit,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import {
+  cabangCorrectionBodyOf,
+  CabangCorrectionFields,
+  hasCabangCorrectionErrors,
+  type CabangCorrectionBody,
+  type CabangCorrectionContent,
+} from "@/components/admin/repost-cabang-corrections";
+import {
   OptionalNoteForm,
   refusalOfDecisionResponse,
-  useFocusOnRefusedSubmit,
 } from "@/components/admin/repost-takedown-queue";
 import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -40,7 +46,6 @@ import { CLAIM_QUEUE_WORDS } from "@/lib/language/words/claim-queue-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
-import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
@@ -75,9 +80,7 @@ export type ClaimQueueItem = {
   approvedClaim: { id: string; claimantName: string | null; claimAction: ClaimAction } | null;
   overturnContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
-    description: string;
-    categories: { id: string; title: string; description: string | null }[];
-    registrationUrl: string | null;
+    categories: CabangCorrectionContent[];
   } | null;
 };
 
@@ -101,24 +104,19 @@ type DecisionRequest = {
 };
 
 type OverturnCorrectionsBody = {
-  registrationUrl?: string;
-  description?: string;
-  categoryDescriptions?: Record<string, string>;
+  categories?: Record<string, CabangCorrectionBody>;
   removeImageIds?: string[];
 };
 
 const QUEUE_URL = "/api/platform-ops/reposts/claims";
 
 const NOTE_MAX_LENGTH = 1000;
-const REGISTRATION_URL_MAX_LENGTH = 2048;
 
 const APPROVE_FORM_ID = "repost-claim-approve-form";
 const REFUSE_FORM_ID = "repost-claim-refuse-form";
 const KEEP_FORM_ID = "repost-claim-keep-form";
 const OVERTURN_FORM_ID = "repost-claim-overturn-form";
 const OVERTURN_NOTE_ID = "repost-claim-overturn-note";
-const REGISTRATION_URL_FIELD_ID = "repost-claim-registration-url";
-const LOMBA_DESCRIPTION_FIELD_ID = "repost-claim-lomba-description";
 
 const claimWordsIn = (language: AppLanguage) => wordsIn(CLAIM_QUEUE_WORDS, language);
 
@@ -152,19 +150,6 @@ const platformLabelOf = (platform: string | null, language: AppLanguage): string
 
 // ── The overturn pop-up ──────────────────────────────────────────────────────────────────────
 
-const changedCategoryDescriptions = (
-  categories: OverturnContent["categories"],
-  edited: Record<string, string>,
-): Record<string, string> => {
-  const changed: Record<string, string> = {};
-  for (const category of categories) {
-    const stored = category.description ?? "";
-    const next = edited[category.id] ?? stored;
-    if (next !== stored) changed[category.id] = next;
-  }
-  return changed;
-};
-
 type OverturnFormProps = {
   content: OverturnContent;
   onSubmit: (note: string, corrections: OverturnCorrectionsBody) => Promise<ModalOutcome>;
@@ -178,9 +163,7 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
   const takedownWords = useWords(TAKEDOWN_QUEUE_WORDS);
   const [note, setNote] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
-  const [registrationUrl, setRegistrationUrl] = useState(content.registrationUrl ?? "");
-  const [description, setDescription] = useState(content.description);
-  const [categoryDescriptions, setCategoryDescriptions] = useState<Record<string, string>>({});
+  const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const trimmedNote = note.trim();
@@ -193,14 +176,8 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
 
   const buildCorrections = (): OverturnCorrectionsBody => {
     const corrections: OverturnCorrectionsBody = {};
-    if (registrationUrl !== (content.registrationUrl ?? "")) {
-      corrections.registrationUrl = registrationUrl;
-    }
-    if (description !== content.description) corrections.description = description;
-    const changedCategories = changedCategoryDescriptions(content.categories, categoryDescriptions);
-    if (Object.keys(changedCategories).length > 0) {
-      corrections.categoryDescriptions = changedCategories;
-    }
+    const categories = cabangCorrectionBodyOf(content.categories, editedCabang);
+    if (Object.keys(categories).length > 0) corrections.categories = categories;
     if (removedImageIds.length > 0) corrections.removeImageIds = removedImageIds;
     return corrections;
   };
@@ -208,7 +185,8 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setHasTriedToSubmit(true);
-    if (trimmedNote.length === 0) {
+    const isNoteMissing = trimmedNote.length === 0;
+    if (isNoteMissing || hasCabangCorrectionErrors(content.categories, editedCabang)) {
       requestErrorFocus();
       return;
     }
@@ -219,16 +197,6 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
     <form id={OVERTURN_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
       <p>{words.overturn.sentence}</p>
       <p>{words.overturnNotice}</p>
-      <FormField>
-        <FormLabel htmlFor={REGISTRATION_URL_FIELD_ID}>{words.registrationLinkLabel}</FormLabel>
-        <FormInput
-          id={REGISTRATION_URL_FIELD_ID}
-          type="url"
-          value={registrationUrl}
-          maxLength={REGISTRATION_URL_MAX_LENGTH}
-          onChange={(event) => setRegistrationUrl(event.target.value)}
-        />
-      </FormField>
       {content.images.length === 0 ? null : (
         <ul className="stack-sm">
           {content.images.map((image) => (
@@ -250,39 +218,14 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
           ))}
         </ul>
       )}
-      <FormField>
-        <FormLabel htmlFor={LOMBA_DESCRIPTION_FIELD_ID}>
-          {takedownWords.content.lombaDescription}
-        </FormLabel>
-        <FormTextareaWithLimit
-          id={LOMBA_DESCRIPTION_FIELD_ID}
-          value={description}
-          maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
-          rows={4}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </FormField>
-      {content.categories.map((category) => (
-        <FormField key={category.id}>
-          <FormLabel htmlFor={`repost-claim-category-${category.id}`}>
-            {content.categories.length === 1
-              ? takedownWords.content.shortDescription
-              : takedownWords.content.branchDescription(category.title)}
-          </FormLabel>
-          <FormTextareaWithLimit
-            id={`repost-claim-category-${category.id}`}
-            value={categoryDescriptions[category.id] ?? category.description ?? ""}
-            maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
-            rows={3}
-            onChange={(event) =>
-              setCategoryDescriptions((current) => ({
-                ...current,
-                [category.id]: event.target.value,
-              }))
-            }
-          />
-        </FormField>
-      ))}
+      <CabangCorrectionFields
+        categories={content.categories}
+        edited={editedCabang}
+        onChange={setEditedCabang}
+        withRegistrationUrl
+        showsErrors={hasTriedToSubmit}
+        idPrefix="repost-claim-cabang"
+      />
       <FormField>
         <FormLabel htmlFor={OVERTURN_NOTE_ID} required>
           {takedownWords.noteLabel}

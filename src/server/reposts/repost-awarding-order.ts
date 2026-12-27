@@ -1,5 +1,5 @@
 // The order an awards date keeps against a repost's schedule, compared as WIB calendar dates
-// written YYYY-MM-DD. The save and the reading of a post both ask it.
+// written YYYY-MM-DD. The reading of a post asks it.
 
 /** The dates an awards date may not come before, each null when it is not set. */
 export type AwardingOrderDates = {
@@ -9,7 +9,7 @@ export type AwardingOrderDates = {
   latestCloseDate: string | null;
 };
 
-/** The date of the schedule an awards date comes before, in the order the save names them. */
+/** The date of the schedule an awards date comes before, in the order they are checked. */
 export type AwardingOrderBreak = "result" | "event_end" | "event_start" | "close";
 
 /** The first date the awards date comes before, or null when it is in order. The same day is. */

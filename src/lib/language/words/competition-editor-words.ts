@@ -134,6 +134,20 @@ type CompetitionEditorWords = {
   saveButton: string;
   participantsNotified: string;
   autosave: { idle: string; saving: string; saved: string; failed: string };
+  // The question a save asks when a colleague changed the same part after the page read it.
+  changedByOther: {
+    // For a colleague whose name the server does not send.
+    unnamed: string;
+    mainFields: string;
+    atTime: (time: string) => string;
+    onDateAtTime: (date: string, time: string) => string;
+    title: (name: string) => string;
+    body: (name: string, partName: string, when: string) => string;
+    saveMine: string;
+    useLatest: string;
+    back: string;
+    draftChanged: (name: string) => string;
+  };
 };
 
 const FIELD_ID = COMPETITION_FIELD_WORDS.id.competition;
@@ -289,6 +303,19 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     saveButton: "Simpan",
     participantsNotified: "Perubahan yang memengaruhi peserta akan mengirim notifikasi.",
     autosave: { idle: "", saving: "Menyimpan…", saved: "Tersimpan", failed: "Gagal menyimpan" },
+    changedByOther: {
+      unnamed: "Seseorang",
+      mainFields: "Data lomba",
+      atTime: (time) => `pukul ${time}`,
+      onDateAtTime: (date, time) => `pada ${date} pukul ${time}`,
+      title: (name) => `${name} baru saja mengubah bagian ini`,
+      body: (name, partName, when) =>
+        `${name} mengubah ${partName} ${when}, setelah Anda membuka halaman ini. Isian Anda belum disimpan.`,
+      saveMine: "Simpan versi saya",
+      useLatest: "Pakai versi terbaru",
+      back: "Kembali ke formulir",
+      draftChanged: (name) => `${name} baru saja mengubah draf ini. Isian Anda tidak disimpan.`,
+    },
   },
   en: {
     stepTitles: {
@@ -451,5 +478,18 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     participantsNotified:
       "Participants are notified of most changes, such as a new schedule, location or description.",
     autosave: { idle: "", saving: "Saving…", saved: "Saved", failed: "Could not save" },
+    changedByOther: {
+      unnamed: "Someone",
+      mainFields: "Main competition data",
+      atTime: (time) => `at ${time}`,
+      onDateAtTime: (date, time) => `on ${date} at ${time}`,
+      title: (name) => `${name} just changed this part`,
+      body: (name, partName, when) =>
+        `${name} changed ${partName} ${when}, after you opened this page. What you typed is not saved yet.`,
+      saveMine: "Save my version",
+      useLatest: "Use the latest version",
+      back: "Back to the form",
+      draftChanged: (name) => `${name} just changed this draft. What you typed was not saved.`,
+    },
   },
 };

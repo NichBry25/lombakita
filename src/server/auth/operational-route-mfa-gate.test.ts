@@ -72,6 +72,8 @@ const EXCEPTIONS: Record<string, string> = {
     "Public blurred poster of a public competition; nothing on it can be read, and the signed-out page of a repost shows it.",
   "src/app/api/v1/competitions/[competitionId]/poster/[imageId]/route.ts#GET":
     "Public poster of a public competition. A repost poster needs a signed-in viewer who is not suspended, read through getCurrentSession as the page reads it.",
+  "src/app/api/v1/competitions/[competitionId]/guidebook/[fileId]/route.ts#GET":
+    "Public guidebook file of a public repost. It needs a signed-in viewer who is not suspended, read through getCurrentSession as the page reads it.",
   "src/app/api/v1/users/[username]/profile/route.ts#GET": "Public user profile.",
   "src/app/api/v1/competitions/route.ts#GET": "Public competition directory.",
   "src/app/api/open/v1/competitions/route.ts#GET":

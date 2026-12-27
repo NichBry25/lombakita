@@ -248,8 +248,6 @@ const draftFields = (): Record<string, unknown> => ({
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
   categories: [
     {
       title: "Cabang Olimpiade",
@@ -258,6 +256,8 @@ const draftFields = (): Record<string, unknown> => ({
       mode: "individual",
       feeState: "free",
       topics: ["olympiad"],
+      registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      location: "online",
     },
   ],
 });

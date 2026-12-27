@@ -9,6 +9,7 @@ import {
   buildHostedProposal,
   type HostedProposal,
 } from "@/server/competitions/hosted-reading-proposal";
+import { buildHostedReadingParams } from "@/server/competitions/hosted-reading-request";
 import { getDb, type Database } from "@/server/db/client";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bounds";
@@ -27,6 +28,7 @@ import type { ReadingBody } from "@/server/reposts/repost-reading-request";
 import {
   askReader,
   gatherReadingMaterial,
+  readingInputsOf,
   runAndLogReading,
   sentSourcesOf,
 } from "@/server/reposts/repost-reading-service";
@@ -107,13 +109,14 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
   if (actor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(actor.userId);
 
   const material = await gatherReadingMaterial(
-    { caption: "", documentKey, websiteUrl },
+    { caption: "", documentKey, guidebooks: [], websiteUrl },
     competitionId,
     actor.userId,
     db,
     progress,
   );
-  const answer = await askReader("", material, usage);
+  const params = buildHostedReadingParams(readingInputsOf("", material));
+  const answer = await askReader(params, usage);
   const today = calendarMonthInWib(now);
   const built = buildHostedProposal(answer, today, currentDescription);
   const checked = applyHostedReadingChecks(answer, built, sentSourcesOf("", material), today);
@@ -123,7 +126,7 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
     imageCutOff: checked.imageCutOff,
     imagesSent: material.images.blocks.length,
     leftOutImagePositions: material.images.leftOutPositions,
-    documentRead: material.documentText !== "",
+    documentRead: material.documents.length > 0,
     websiteRead: material.website.websiteRead,
     websiteSkipReason: material.website.websiteSkipReason,
   };

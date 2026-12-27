@@ -67,7 +67,6 @@ type ClaimQueueWords = {
   refuseButton: string;
   openRepostLink: string;
   goBackButton: string;
-  registrationLinkLabel: string;
   popupBlocked: string;
   approve: { title: string; sentence: string };
   refuse: { title: string; sentence: string };
@@ -145,7 +144,6 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
     refuseButton: "Tolak",
     openRepostLink: TAKEDOWN_QUEUE_WORDS.id.openRepostLink,
     goBackButton: "Batal",
-    registrationLinkLabel: COMPETITION_FIELD_WORDS.id.repost.registrationUrl,
     popupBlocked: "Browser memblokir tab baru. Izinkan pop-up lalu coba lagi.",
     approve: {
       title: "Setujui klaim ini?",
@@ -246,7 +244,6 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
     refuseButton: "Reject",
     openRepostLink: TAKEDOWN_QUEUE_WORDS.en.openRepostLink,
     goBackButton: "Go back",
-    registrationLinkLabel: COMPETITION_FIELD_WORDS.en.repost.registrationUrl,
     popupBlocked: "The browser blocked the new tab. Allow pop-ups, then try again.",
     approve: {
       title: "Approve this claim?",

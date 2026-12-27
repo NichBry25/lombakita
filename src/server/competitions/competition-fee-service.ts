@@ -18,6 +18,10 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
+} from "@/server/competitions/competition-part-edits";
 import { CATEGORY_OWNED_FIELD_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import {
   hostedCompetitionHoldsCabang,
@@ -95,7 +99,21 @@ export type SetCompetitionFeeInput = {
   // price and refused when absent. A disclosure the organiser can skip is not a disclosure, and
   // the recorded acknowledgement is the platform's only evidence when a bill is later disputed.
   feeDisclosureAcknowledged?: boolean;
+  // Asked about only when paymentWindowDays moves: see CompetitionPartSave.
+  seenEditedAt?: string | null;
 };
+
+const paymentWindowSaveOf = (
+  actorUserId: string,
+  competitionId: string,
+  seenEditedAt: string | null | undefined,
+): CompetitionPartSave => ({
+  competitionId,
+  part: "payment_window",
+  scopeId: competitionId,
+  actorUserId,
+  seenEditedAt,
+});
 
 /**
  * The three gates that decide whether an institution may take money, in the order they refuse:
@@ -178,97 +196,111 @@ export const setCompetitionFee = async (
   // cancellation, and a proof upload or refile.
   await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
-    await assertNoPendingHostCheck(tx, competitionId);
-    await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
-    await assertPublishedHostedHasContact(tx, competition);
-
-    const status = await loadCompetitionStatus(competitionId, tx);
     const pricing = await loadCompetitionPricing(competitionId, tx);
-    const nextPricing: CompetitionPricing = {
-      feeAmount,
-      feeCurrency: feeAmount > 0 ? input.feeCurrency : null,
-      paymentWindowDays: input.paymentWindowDays ?? pricing.paymentWindowDays,
-    };
+    const movesPaymentWindow =
+      input.paymentWindowDays !== undefined &&
+      input.paymentWindowDays !== pricing.paymentWindowDays;
+    // A price save that leaves the window alone asks nothing about it.
+    const seenEditedAt = movesPaymentWindow ? input.seenEditedAt : undefined;
+    const windowSave = paymentWindowSaveOf(actorUserId, competitionId, seenEditedAt);
 
-    const classification = await classifyPricingChange(competition, pricing, nextPricing, tx);
-    // Both sides share every field but the price, so a blocked field is the amount or the currency.
-    const priceChanges = classification.blocked.length > 0;
-    if (priceChanges && status !== "draft") {
-      throw new CompetitionError(
-        "competition_fee_locked_after_publish",
-        409,
-        PUBLISH_LOCK_REASONS.feeAmount,
-        { fields: classification.blocked },
-      );
-    }
-    if (priceChanges) {
-      await assertDraftPriceMayChange(competitionId, classification.blocked, tx);
-    }
-    const announcedFields = status === "draft" ? [] : classification.notify;
+    const applyFeeChange = async (): Promise<void> => {
+      await assertNoPendingHostCheck(tx, competitionId);
+      await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
+      await assertPublishedHostedHasContact(tx, competition);
 
-    const isCharging = feeAmount > 0;
+      const status = await loadCompetitionStatus(competitionId, tx);
+      const nextPricing: CompetitionPricing = {
+        feeAmount,
+        feeCurrency: feeAmount > 0 ? input.feeCurrency : null,
+        paymentWindowDays: input.paymentWindowDays ?? pricing.paymentWindowDays,
+      };
 
-    if (!isCharging) {
-      // Clearing a fee needs none of the gates below. They exist to stop money being taken; none
-      // of them has anything to say about stopping.
-      await writeFee(competitionId, null, null, input.paymentWindowDays, status, tx);
+      const classification = await classifyPricingChange(competition, pricing, nextPricing, tx);
+      // Both sides share every field but the price, so a blocked field is the amount or the currency.
+      const priceChanges = classification.blocked.length > 0;
+      if (priceChanges && status !== "draft") {
+        throw new CompetitionError(
+          "competition_fee_locked_after_publish",
+          409,
+          PUBLISH_LOCK_REASONS.feeAmount,
+          { fields: classification.blocked },
+        );
+      }
+      if (priceChanges) {
+        await assertDraftPriceMayChange(competitionId, classification.blocked, tx);
+      }
+      const announcedFields = status === "draft" ? [] : classification.notify;
+
+      const isCharging = feeAmount > 0;
+
+      if (!isCharging) {
+        // Clearing a fee needs none of the gates below. They exist to stop money being taken; none
+        // of them has anything to say about stopping.
+        await writeFee(competitionId, null, null, input.paymentWindowDays, status, tx);
+        if (status === "published" && announcedFields.length > 0) {
+          await recordCompetitionWideEditNotices(tx, competitionId, announcedFields);
+        }
+        return;
+      }
+
+      if (await hostedCompetitionHoldsCabang(tx, competitionId)) {
+        throw new CompetitionError(
+          "competition_field_owned_by_category",
+          409,
+          CATEGORY_OWNED_FIELD_MESSAGE,
+          { fields: ["feeAmount"] },
+        );
+      }
+
+      const currency = input.feeCurrency;
+
+      if (currency === null || !isSupportedCurrency(currency)) {
+        throw new CompetitionError(
+          "competition_invalid_value",
+          400,
+          "Mata uang wajib diisi dan harus didukung ketika biaya pendaftaran lebih dari nol",
+          { fields: ["feeCurrency"] },
+        );
+      }
+
+      const rule = await requireInstitutionCanCharge(competition.institutionId, tx, now);
+
+      if (input.feeDisclosureAcknowledged !== true) {
+        throw new CompetitionError(
+          "competition_fee_disclosure_required",
+          422,
+          "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
+          { fields: ["feeDisclosureAcknowledged"] },
+        );
+      }
+
+      // The acknowledgement and the price land together or not at all. An acknowledgement recorded
+      // against a fee that was never written would evidence consent to a bill nobody incurred, and a
+      // price written without one is the evidence gap this whole gate exists to close.
+      await tx.insert(financeFeeDisclosureAcknowledgements).values({
+        competitionId,
+        institutionId: competition.institutionId,
+        acknowledgedByUserId: actorUserId,
+        acknowledgedByRole: membershipRole,
+        feeRuleId: rule.id,
+        feeBasisPoints: rule.basisPoints,
+        feeFlatAmount: rule.flatAmount,
+        feeAmount,
+        feeCurrency: currency,
+      });
+
+      await writeFee(competitionId, feeAmount, currency, input.paymentWindowDays, status, tx);
+
       if (status === "published" && announcedFields.length > 0) {
         await recordCompetitionWideEditNotices(tx, competitionId, announcedFields);
       }
-      return;
-    }
+    };
 
-    if (await hostedCompetitionHoldsCabang(tx, competitionId)) {
-      throw new CompetitionError(
-        "competition_field_owned_by_category",
-        409,
-        CATEGORY_OWNED_FIELD_MESSAGE,
-        { fields: ["feeAmount"] },
-      );
-    }
-
-    const currency = input.feeCurrency;
-
-    if (currency === null || !isSupportedCurrency(currency)) {
-      throw new CompetitionError(
-        "competition_invalid_value",
-        400,
-        "Mata uang wajib diisi dan harus didukung ketika biaya pendaftaran lebih dari nol",
-        { fields: ["feeCurrency"] },
-      );
-    }
-
-    const rule = await requireInstitutionCanCharge(competition.institutionId, tx, now);
-
-    if (input.feeDisclosureAcknowledged !== true) {
-      throw new CompetitionError(
-        "competition_fee_disclosure_required",
-        422,
-        "Setujui rincian biaya layanan Lombakita sebelum mengaktifkan pendaftaran berbayar",
-        { fields: ["feeDisclosureAcknowledged"] },
-      );
-    }
-
-    // The acknowledgement and the price land together or not at all. An acknowledgement recorded
-    // against a fee that was never written would evidence consent to a bill nobody incurred, and a
-    // price written without one is the evidence gap this whole gate exists to close.
-    await tx.insert(financeFeeDisclosureAcknowledgements).values({
-      competitionId,
-      institutionId: competition.institutionId,
-      acknowledgedByUserId: actorUserId,
-      acknowledgedByRole: membershipRole,
-      feeRuleId: rule.id,
-      feeBasisPoints: rule.basisPoints,
-      feeFlatAmount: rule.flatAmount,
-      feeAmount,
-      feeCurrency: currency,
+    await saveUnlessColleagueChangedPart(tx, windowSave, async () => {
+      await applyFeeChange();
+      return { result: undefined, changedThePart: movesPaymentWindow };
     });
-
-    await writeFee(competitionId, feeAmount, currency, input.paymentWindowDays, status, tx);
-
-    if (status === "published" && announcedFields.length > 0) {
-      await recordCompetitionWideEditNotices(tx, competitionId, announcedFields);
-    }
   });
 };
 
@@ -283,6 +315,7 @@ export const setCompetitionPaymentWindow = async (
   competitionId: string,
   paymentWindowDays: number,
   db: Database = getDb(),
+  seenEditedAt?: string | null,
 ): Promise<void> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
@@ -296,40 +329,46 @@ export const setCompetitionPaymentWindow = async (
     );
   }
 
+  const windowSave = paymentWindowSaveOf(actorUserId, competitionId, seenEditedAt);
+
   await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competitionId);
-    await assertNoPendingHostCheck(tx, competitionId);
-    await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
-    await assertPublishedHostedHasContact(tx, competition);
+    await saveUnlessColleagueChangedPart(tx, windowSave, async () => {
+      await assertNoPendingHostCheck(tx, competitionId);
+      await assertCompetitionNotFrozen(tx, competitionId, competitionFrozenError);
+      await assertPublishedHostedHasContact(tx, competition);
 
-    const paidCabang = await listPaidHostedCategories(tx, competitionId);
-    if (paidCabang.length === 0) {
-      throw new CompetitionError(
-        "competition_fee_not_enabled",
-        409,
-        "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
-        { fields: ["paymentWindowDays"] },
+      const paidCabang = await listPaidHostedCategories(tx, competitionId);
+      if (paidCabang.length === 0) {
+        throw new CompetitionError(
+          "competition_fee_not_enabled",
+          409,
+          "Biaya pendaftaran belum aktif. Aktifkan dulu biayanya di bagian biaya pendaftaran.",
+          { fields: ["paymentWindowDays"] },
+        );
+      }
+      const pricing = await loadCompetitionPricing(competitionId, tx);
+      const nextPricing: CompetitionPricing = { ...pricing, paymentWindowDays };
+
+      const snapshot = await loadEditClassificationSnapshot(
+        competitionId,
+        competition.dateCheckRequiredAt,
+        tx,
       );
-    }
-    const pricing = await loadCompetitionPricing(competitionId, tx);
-    const nextPricing: CompetitionPricing = { ...pricing, paymentWindowDays };
+      const classification = classifyCompetitionEdit(
+        toClassifiable(competition, pricing),
+        toClassifiable(competition, nextPricing),
+        snapshot,
+      );
 
-    const snapshot = await loadEditClassificationSnapshot(
-      competitionId,
-      competition.dateCheckRequiredAt,
-      tx,
-    );
-    const classification = classifyCompetitionEdit(
-      toClassifiable(competition, pricing),
-      toClassifiable(competition, nextPricing),
-      snapshot,
-    );
+      await writePaymentWindow(competitionId, paymentWindowDays, tx);
 
-    await writePaymentWindow(competitionId, paymentWindowDays, tx);
-
-    if (competition.status === "published" && classification.notify.length > 0) {
-      await recordCompetitionWideEditNotices(tx, competitionId, classification.notify);
-    }
+      if (competition.status === "published" && classification.notify.length > 0) {
+        await recordCompetitionWideEditNotices(tx, competitionId, classification.notify);
+      }
+      const changedThePart = paymentWindowDays !== pricing.paymentWindowDays;
+      return { result: undefined, changedThePart };
+    });
   });
 };
 

@@ -15,7 +15,7 @@ import {
   IconButton,
   IconButtonLink,
   PageHeader,
-  focusFirstInvalidField,
+  useFocusOnRefusedSubmit,
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -40,23 +40,27 @@ import {
   toRepostRequestBody,
   type RepostCabangValues,
   type RepostFormValues,
+  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import {
   EMPTY_CHECK_NOTES,
   type RepostCheckNotes,
 } from "@/components/reposts/repost-reading-check-rows";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
+import { withGuidebookFilesKept } from "@/components/reposts/repost-reading-fill";
 import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 
 export type RepostFormStatus = "new" | "draft" | "published";
 
@@ -105,7 +109,7 @@ const ERROR_FIELD_OF_CATEGORY_VALUE: Partial<Record<keyof RepostCabangValues, st
   submissionDate: "submissionDeadline",
   submissionTime: "submissionDeadline",
   audienceNotStated: "audience",
-  topicsNotStated: "topics",
+  guidebookFile: "guidebookFileId",
 };
 
 const withoutErrorsOfCategoryField = (
@@ -121,6 +125,12 @@ const withoutErrorsOfCategoryField = (
   }
   return kept;
 };
+
+const withoutError = (
+  errors: RepostFieldErrors,
+  key: string,
+  message: string,
+): RepostFieldErrors => (errors[key] === message ? { ...errors, [key]: undefined } : errors);
 
 const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => {
   const kept: RepostFieldErrors = {};
@@ -210,6 +220,31 @@ function TakedownReasonForm({
   );
 }
 
+// Drawn twice, once in the bar and once at the end of the form. The stylesheet shows one of the two
+// by the width of the screen.
+function DeleteDraftButton({
+  className,
+  onClick,
+  disabled,
+}: {
+  className: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  const words = useWords(REPOST_FORM_WORDS);
+  return (
+    <Button
+      className={className}
+      variant="outline"
+      tone="danger"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {words.form.deleteDraftButton}
+    </Button>
+  );
+}
+
 export function RepostForm({
   heading,
   competitionId,
@@ -236,7 +271,7 @@ export function RepostForm({
   const posterWords = useWords(COMPETITION_EDITOR_WORDS).poster;
   const { publicNotice } = useWords(COMPETITION_REPOST_WORDS);
   const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
-  const formRef = useRef<HTMLFormElement>(null);
+  const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const expectedUserId = poster?.expectedUserId ?? null;
   const [startValues] = useState(() =>
     withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
@@ -287,6 +322,10 @@ export function RepostForm({
   );
 
   const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
+    if (key === "sourceAccount") {
+      const { organizerNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
+      setErrors((previous) => withoutError(previous, "organizerDisplayName", organizerNeeded));
+    }
     setValues((previous) => {
       const next = { ...previous, [key]: value };
       const first = next.categories[0];
@@ -319,7 +358,47 @@ export function RepostForm({
         const errorField = ERROR_FIELD_OF_CATEGORY_VALUE[field] ?? field;
         remaining = withoutErrorsOfCategoryField(remaining, position, errorField);
       }
-      return remaining;
+      if (patch.guidebookUrl === undefined) return remaining;
+      // A guidebook answers the need of a sign-up link, and no other refusal of that field.
+      const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
+      const signUpKey = `categories.${position}.registrationUrl`;
+      return withoutError(remaining, signUpKey, branchSourceNeeded);
+    });
+  };
+
+  // An upload ends in a handler of the render that started it, so the cabang the form holds by
+  // then are read from this ref.
+  const categoriesRef = useRef(values.categories);
+  useEffect(() => {
+    categoriesRef.current = values.categories;
+  }, [values.categories]);
+
+  // A file lands when its upload ends, when its cabang may have been moved or removed, so the
+  // cabang is found by its key. Pakai gives a proposed cabang a new key.
+  const changeGuidebookFile = (
+    cabangKey: string,
+    position: number,
+    file: RepostGuidebookFileValues | null,
+  ) => {
+    const isCabangInForm = categoriesRef.current.some((category) => category.key === cabangKey);
+    if (file !== null && !isCabangInForm) {
+      const message = words.branches.guidebookFile.notKept(file.fileName);
+      addToast({ type: "error", message });
+      return;
+    }
+    setValues((previous) => ({
+      ...previous,
+      categories: previous.categories.map((category) =>
+        category.key === cabangKey ? { ...category, guidebookFile: file } : category,
+      ),
+    }));
+    setErrors((previous) => {
+      const remaining = withoutErrorsOfCategoryField(previous, position, "guidebookFileId");
+      if (file === null) return remaining;
+      // A guidebook file answers the need of a sign-up link, and no other refusal of that field.
+      const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
+      const signUpKey = `categories.${position}.registrationUrl`;
+      return withoutError(remaining, signUpKey, branchSourceNeeded);
     });
   };
 
@@ -357,7 +436,8 @@ export function RepostForm({
     if (categories) {
       // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
       const titleAfterPakai = otherValues.title ?? values.title;
-      changeCategoryStructure(withOnlyCabangFollowingTitle(categories, titleAfterPakai));
+      const categoriesWithFiles = withGuidebookFilesKept(categories, values.categories);
+      changeCategoryStructure(withOnlyCabangFollowingTitle(categoriesWithFiles, titleAfterPakai));
     }
     setCheckNotes(notes);
     addToast({ type: "success", message: words.form.readingApplied });
@@ -366,7 +446,7 @@ export function RepostForm({
   const showRefusal = (refusal: Refusal) => {
     setFormRefusal(refusal);
     setErrors(refusal.fieldErrors);
-    requestAnimationFrame(() => focusFirstInvalidField(formRef.current));
+    requestErrorFocus();
   };
 
   const clearRefusal = () => {
@@ -688,9 +768,6 @@ export function RepostForm({
             values={values}
             errors={errors}
             onChange={changeValue}
-            checkNotes={checkNotes.lomba}
-            caption={caption}
-            onCaptionChange={setCaption}
             posterPart={
               <CompetitionImageSection
                 competitionId={repostId}
@@ -701,21 +778,23 @@ export function RepostForm({
                 initialImages={initialImages}
                 expectedUserId={expectedUserId}
                 embedded
-                embeddedHeadingLevel="h4"
+                embeddedHeadingLevel="h3"
               />
             }
-            readingControl={
+            headingRowOf={(aboutHeading) => (
               <RepostReadingControl
+                heading={aboutHeading}
                 apiBasePath={apiBasePath}
                 resolveCompetitionId={ensureRepostId}
                 expectedUserId={expectedUserId}
                 caption={caption}
+                onCaptionChange={setCaption}
                 currentValues={values}
                 isOrganizerNameLocked={isOrganizerNameLocked}
                 areSourceFieldsLocked={areSourceFieldsLocked}
                 onUseValues={applyReadingValues}
               />
-            }
+            )}
             postAs={postAsControl}
             isOrganizerNameLocked={isOrganizerNameLocked}
             areSourceFieldsLocked={areSourceFieldsLocked}
@@ -723,14 +802,27 @@ export function RepostForm({
           <RepostCategoriesSection
             categories={values.categories}
             errors={errors}
-            checkNotes={checkNotes.cabang}
+            checkNotes={checkNotes}
             today={today}
             onStructureChange={changeCategoryStructure}
             onCategoryChange={changeCategory}
             isPublished={isPublished}
+            guidebookUploadRoute={{
+              apiBasePath,
+              expectedUserId,
+              resolveCompetitionId: ensureRepostId,
+            }}
+            onGuidebookFileChange={changeGuidebookFile}
           />
         </div>
         {poster !== null ? <Feedback tone="info">{publicNotice}</Feedback> : null}
+        {repostStatus === "draft" ? (
+          <DeleteDraftButton
+            className="repost-delete-draft-phone"
+            onClick={openDelete}
+            disabled={isSaving}
+          />
+        ) : null}
         <FormActionBar>
           {savesOnLeave || asksBeforeLeaving ? (
             <IconButton
@@ -752,9 +844,11 @@ export function RepostForm({
           )}
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (
-              <Button variant="outline" tone="danger" onClick={openDelete} disabled={isSaving}>
-                {words.form.deleteDraftButton}
-              </Button>
+              <DeleteDraftButton
+                className="repost-delete-draft-desktop"
+                onClick={openDelete}
+                disabled={isSaving}
+              />
             ) : null}
             {isPublished ? (
               <Button variant="outline" tone="danger" onClick={openTakedown} disabled={isSaving}>

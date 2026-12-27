@@ -41,6 +41,11 @@ const {
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
 vi.mock("@/server/db/client", () => ({ getDb }));
+// The GET carries the time of the last edit of the payment window, read from the same database.
+vi.mock("@/server/competitions/competition-part-edits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/competitions/competition-part-edits")>()),
+  readPartEditedAt: vi.fn(async () => null),
+}));
 
 vi.mock("@/server/auth/access-core", async () => {
   const actual = await vi.importActual<typeof import("@/server/auth/access-core")>(
@@ -449,6 +454,7 @@ describe("PATCH …/competitions/[competitionId]/fee", () => {
       "comp_1",
       5,
       expect.anything(),
+      undefined,
     );
     expect(setCompetitionFee).not.toHaveBeenCalled();
   });
@@ -464,6 +470,7 @@ describe("PATCH …/competitions/[competitionId]/fee", () => {
       "comp_1",
       Number.NaN,
       expect.anything(),
+      undefined,
     );
   });
 

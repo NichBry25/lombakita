@@ -1,21 +1,42 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
-import { MAX_REPOST_CATEGORIES, MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
+import {
+  MAX_REPOST_CATEGORIES,
+  MAX_REPOST_CONTACTS,
+  MAX_REPOST_PRIZE_ROWS,
+  MAX_REPOST_PRIZE_TEXT_LENGTH,
+} from "@/lib/reposts/repost-limits";
+import {
+  holdsLinkOrPhoneNumber,
+  withoutLinksAndPhoneNumbers,
+} from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { isBody } from "@/server/reposts/repost-body-readers";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
   type RepostCabangInput,
   type RepostCategoryInput,
+  type RepostPrizeRow,
 } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type JsonObject = Record<string, unknown>;
 
+// The id of the guidebook file the service found for a cabang of the answer. The key is a symbol, so
+// no text the model writes can set it.
+export const GUIDEBOOK_FILE_ID = Symbol("guidebookFileId");
+
+export type AnswerCabang = JsonObject & { [GUIDEBOOK_FILE_ID]?: string };
+
 export type CalendarMonth = { year: number; month: number };
+
+// A cabang holds no awards date. The reading keeps the one it read only until it has been compared
+// with the other dates.
+export type RepostProposal = RepostInput & { awardingDate?: string };
 
 export const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -128,10 +149,51 @@ export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject
       .filter((wave) => wave !== null);
     putIfPresent(body, "feeWaves", withLastWaveUntilClose(waves));
   }
-  putIfPresent(body, "prizeTotalAmount", positiveIntegerOf(cabang.prize_total_idr));
-  putIfPresent(body, "prizeFirstAmount", positiveIntegerOf(cabang.prize_first_idr));
   putIfPresent(body, "topics", textsOf(cabang.topics));
   putIfPresent(body, "description", textOf(cabang.description));
+  return body;
+};
+
+// The text up to its last space inside the limit, or its first characters up to the limit when
+// there is no space.
+const cutPrizeText = (text: string): string => {
+  if (text.length <= MAX_REPOST_PRIZE_TEXT_LENGTH) return text;
+  const head = text.slice(0, MAX_REPOST_PRIZE_TEXT_LENGTH);
+  const lastSpace = head.lastIndexOf(" ");
+  return lastSpace === -1 ? head : head.slice(0, lastSpace);
+};
+
+const prizeTextOf = (value: unknown): string =>
+  cutPrizeText(withoutLinksAndPhoneNumbers(textOf(value)));
+
+const isUsablePrizeRow = ({ title, description }: RepostPrizeRow): boolean => {
+  if (title === "" || description === "") return false;
+  return !holdsLinkOrPhoneNumber(title) && !holdsLinkOrPhoneNumber(description);
+};
+
+// A save refuses a cabang's whole prize list for one row it cannot take, so each row is cleaned and
+// cut here, and a row that still cannot be taken is left out.
+const prizeRowsOf = (cabang: JsonObject): RepostPrizeRow[] =>
+  objectsOf(cabang.prizes)
+    .map((row) => ({ title: prizeTextOf(row.title), description: prizeTextOf(row.text) }))
+    .filter(isUsablePrizeRow)
+    .slice(0, MAX_REPOST_PRIZE_ROWS);
+
+const repostCabangBody = (cabang: AnswerCabang, today: CalendarMonth): JsonObject => {
+  const body = cabangBody(cabang, today);
+  const registrationStartDate = completeDate(cabang.registration_open, today);
+  const eventStartDate = completeDate(cabang.event_start, today);
+  putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
+  putIfPresent(body, "guidebookUrl", withWebScheme(textOf(cabang.guidebook_link)));
+  putIfPresent(body, "registrationStartDate", registrationStartDate);
+  if (eventStartDate !== registrationStartDate)
+    putIfPresent(body, "eventStartDate", eventStartDate);
+  putIfPresent(body, "eventEndDate", completeDate(cabang.event_end, today));
+  putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, today));
+  putIfPresent(body, "location", textOf(cabang.location_type));
+  putIfPresent(body, "locationCity", textOf(cabang.city));
+  body.guidebookFileId = cabang[GUIDEBOOK_FILE_ID] ?? null;
+  body.prizes = prizeRowsOf(cabang);
   return body;
 };
 
@@ -240,24 +302,12 @@ export const datesOf = (cabangs: JsonObject[], key: string, today: CalendarMonth
     .filter((date) => date !== null)
     .sort();
 
-const lombaBody = (lomba: JsonObject, cabangs: JsonObject[], today: CalendarMonth): JsonObject => {
+const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
   putIfPresent(body, "organizerWebsiteUrl", textOf(lomba.organizer_website));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
-  putIfPresent(body, "registrationUrl", withWebScheme(firstText(cabangs, "registration_link")));
-  putIfPresent(body, "guidebookUrl", withWebScheme(firstText(cabangs, "guidebook_link")));
-  putIfPresent(body, "location", firstText(cabangs, "location_type"));
-  putIfPresent(body, "locationCity", firstText(cabangs, "city"));
-  const registrationStartDate = datesOf(cabangs, "registration_open", today).at(0);
-  const eventStartDate = datesOf(cabangs, "event_start", today).at(0);
-  putIfPresent(body, "registrationStartDate", registrationStartDate);
-  if (eventStartDate !== registrationStartDate)
-    putIfPresent(body, "eventStartDate", eventStartDate);
-  putIfPresent(body, "eventEndDate", datesOf(cabangs, "event_end", today).at(-1));
-  putIfPresent(body, "resultAnnouncementDate", datesOf(cabangs, "result_date", today).at(-1));
-  putIfPresent(body, "awardingDate", completeDate(lomba.awarding_date, today));
   return body;
 };
 
@@ -274,16 +324,33 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
 };
 
 // Every field counts, so two levels or priced categories under one label stay two cabang.
-const sameCabangKeyOf = (category: RepostCategoryInput): string =>
+export const everyCabangFieldKeyOf = (category: RepostCategoryInput): string =>
   JSON.stringify({ ...category, title: tidyText(category.title) });
 
-/** The cabang list without a cabang that repeats every field of an earlier one, the name tidied. */
+// Topics, description, guidebook link, dates, place and prizes do not tell two repost cabang apart.
+export const repostCabangKeyOf = (category: RepostCabangInput): string => {
+  const url = category.registrationUrl;
+  return JSON.stringify({
+    title: tidyText(category.title),
+    registrationEnd: category.registrationEnd,
+    signUpLink: url ? (repostLinkKey(url) ?? url) : null,
+    audience: category.audience,
+    mode: category.mode,
+    minTeamSize: category.minTeamSize,
+    maxTeamSize: category.maxTeamSize,
+    feeState: category.feeState,
+    feeWaves: category.feeWaves,
+  });
+};
+
+/** The cabang list without a cabang whose key repeats that of an earlier one. */
 export const withoutDuplicateCabang = <Category extends RepostCategoryInput>(
   categories: Category[],
+  keyOf: (category: Category) => string,
 ): Category[] => {
   const seen = new Set<string>();
   return categories.filter((category) => {
-    const key = sameCabangKeyOf(category);
+    const key = keyOf(category);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -307,51 +374,73 @@ const isBareSiteAddress = (address: string): boolean => {
   }
 };
 
-const isAcceptedRegistrationUrl = (address: string): boolean => {
-  try {
-    parseRepostInput({ registrationUrl: address });
-    return true;
-  } catch (error) {
-    if (!(error instanceof RepostError)) throw error;
-    return false;
-  }
+const withGivenSiteAsCabangLink = (
+  cabang: RepostCabangInput,
+  websiteUrl: string,
+): RepostCabangInput => {
+  const proposed = cabang.registrationUrl;
+  if (!proposed) return cabang;
+  if (!isBareSiteAddress(proposed)) return cabang;
+  if (siteHostOf(proposed) !== siteHostOf(websiteUrl)) return cabang;
+  return { ...cabang, registrationUrl: websiteUrl };
 };
 
 /**
- * The proposal with the given organiser site as its registration link when the proposal holds only
- * that site's bare address. Returns a new proposal and never changes the one it is given.
+ * The proposal with the given organiser site as the registration link of each cabang that holds only
+ * that site's bare address. Returns a new proposal, or the given one when it has no cabang to change,
+ * and never changes the one it is given.
  */
 export const withGivenSiteAsRegistrationLink = (
-  proposal: RepostInput,
+  proposal: RepostProposal,
   websiteUrl: string | null,
-): RepostInput => {
-  const proposed = proposal.registrationUrl;
-  if (websiteUrl === null || !proposed) return proposal;
-  if (!isBareSiteAddress(proposed)) return proposal;
-  if (siteHostOf(proposed) !== siteHostOf(websiteUrl)) return proposal;
-  if (!isAcceptedRegistrationUrl(websiteUrl)) return proposal;
-  return { ...proposal, registrationUrl: websiteUrl };
+): RepostProposal => {
+  if (websiteUrl === null || proposal.categories === undefined) return proposal;
+  if (acceptedLinkOf(websiteUrl) === null) return proposal;
+  const categories = proposal.categories.map((cabang) =>
+    withGivenSiteAsCabangLink(cabang, websiteUrl),
+  );
+  return { ...proposal, categories };
+};
+
+// The parse leaves out a result date before the event end, also one before the cabang's own close,
+// which the check against that close still has to see.
+const withResultBeforeCloseKept = (
+  category: RepostCabangInput,
+  cabang: JsonObject,
+  today: CalendarMonth,
+): RepostCabangInput => {
+  const resultDate = completeDate(cabang.result_date, today);
+  const closeDate = category.registrationEnd?.date;
+  if (resultDate === null || closeDate === undefined || resultDate >= closeDate) return category;
+  return { ...category, resultAnnouncementDate: resultDate };
+};
+
+const keptRepostCabang = (cabang: JsonObject, today: CalendarMonth): RepostCabangInput | null => {
+  const kept = keepAcceptedCabangFields(repostCabangBody(cabang, today));
+  return kept === null ? null : withResultBeforeCloseKept(kept, cabang, today);
 };
 
 /**
- * The proposal for the form from the model's answer. Every value passes the same parse the save of
- * the form uses, one field at a time, and a value that parse refuses is left out. A date without a
- * year is completed against `today`, and a phone number becomes the digits the contacts store.
- * Nothing is written.
+ * The proposal for the form from the model's answer. Every value the form saves passes the same
+ * parse as that save, one field at a time, and a value that parse refuses is left out. A date
+ * without a year is completed against `today`, and a phone number becomes the digits the contacts
+ * store. Nothing is written.
  */
-export const buildProposal = (answer: unknown, today: CalendarMonth): RepostInput => {
+export const buildProposal = (answer: unknown, today: CalendarMonth): RepostProposal => {
   if (!isBody(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
   const cabangs = objectsOf(answer.cabang);
 
-  const proposal = keepAcceptedLombaFields(lombaBody(answer, cabangs, today));
+  const proposal: RepostProposal = keepAcceptedLombaFields(lombaBody(answer));
+  const awardingDate = completeDate(answer.awarding_date, today);
+  if (awardingDate !== null && isCalendarDate(awardingDate)) proposal.awardingDate = awardingDate;
   const contacts = keepAcceptedContacts(collectContacts(cabangs));
   if (contacts.length > 0) proposal.contacts = contacts;
 
   const categories = cabangs
     .slice(0, MAX_REPOST_CATEGORIES)
-    .map((cabang) => keepAcceptedCabangFields(cabangBody(cabang, today)))
+    .map((cabang) => keptRepostCabang(cabang, today))
     .filter((category) => category !== null);
-  const distinctCategories = withoutDuplicateCabang(categories);
+  const distinctCategories = withoutDuplicateCabang(categories, repostCabangKeyOf);
   if (distinctCategories.length > 0) proposal.categories = distinctCategories;
   return proposal;
 };

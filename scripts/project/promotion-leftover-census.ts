@@ -158,6 +158,7 @@ export const LEFTOVER_RULINGS: readonly LeftoverRuling[] = Object.freeze([
   blocks("institutions", "institution_invitations", "invited_by_user_id"),
   blocks("institutions", "institution_invitations", "target_user_id"),
   blocks("institutions", "institution_audit_logs", "actor_user_id"),
+  blocks("institutions", "competition_part_edits", "editor_user_id"),
   blocks("institutions", "competition_participant_removals", "removed_by_user_id"),
   blocks("institutions", "competition_participant_removals", "undone_by_user_id"),
   blocks("institutions", "institution_verification_audit", "actor_user_id"),
