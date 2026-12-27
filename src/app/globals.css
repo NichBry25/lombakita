@@ -13354,12 +13354,15 @@ form.competition-edit-form {
 .ui-tablist {
   display: flex;
   gap: var(--space-7);
+  overflow-x: auto;
   border-block-end: var(--border-thin) solid var(--color-line);
+  scrollbar-width: none;
 }
 
 /* A tab row with controls at its end that act on the open tab, such as the order of the cabang. */
 .ui-tablist-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-4);
 }
@@ -13451,13 +13454,6 @@ form.competition-edit-form {
 
 .ui-tablinks[data-level="section"] .ui-tab {
   font-size: var(--text-body-sm);
-}
-
-@media (max-width: 640px) {
-  .ui-tablist {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
 }
 
 /* Kartu antrean. A header, a body and a footer bar. One divider line sets the footer off, with no

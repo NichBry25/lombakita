@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { emptyCategory } from "@/components/reposts/repost-form-values";
 import {
   checkNotesOf,
   checkRowsOf,
@@ -59,9 +60,10 @@ describe("the note of each reason of a check in both languages", () => {
     ],
   ])("notes %s", (reason, indonesian, english) => {
     const checks = [checkOf("location", reason)];
+    const cabang = emptyCategory();
 
-    expect(checkNotesOf(checks, undefined, "id").lomba.location).toBe(indonesian);
-    expect(checkNotesOf(checks, undefined, "en").lomba.location).toBe(english);
+    expect(checkNotesOf(checks, [cabang], "id")[cabang.key]?.location).toBe(indonesian);
+    expect(checkNotesOf(checks, [cabang], "en")[cabang.key]?.location).toBe(english);
   });
 });
 

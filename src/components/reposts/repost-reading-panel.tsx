@@ -5,6 +5,7 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, CheckboxField, Panel } from "@/components/ui";
 import type {
+  RepostCabangValues,
   RepostCategoryValues,
   RepostFeeWaveValues,
   RepostFormValues,
@@ -14,6 +15,7 @@ import {
   checkRowsOf,
   joinParts,
   longDateOf,
+  repostCheckFieldLabelsOf,
   type CheckRow,
   type RepostCheckNotes,
 } from "@/components/reposts/repost-reading-check-rows";
@@ -25,7 +27,6 @@ import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
-import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
@@ -43,23 +44,17 @@ export type ReadingRowDisplay = {
 
 type ReadingRow = ReadingRowDisplay & { key: FieldKey };
 
-const LINK_FIELDS: readonly FieldKey[] = [
-  "organizerWebsiteUrl",
-  "originalPostUrl",
-  "registrationUrl",
-  "guidebookUrl",
-];
+const LINK_FIELDS: readonly FieldKey[] = ["organizerWebsiteUrl", "originalPostUrl"];
 
-const DATE_FIELDS: readonly FieldKey[] = [
-  "sourceTakenOn",
-  "registrationStartDate",
-  "eventStartDate",
-  "eventEndDate",
-  "resultAnnouncementDate",
-  "awardingDate",
-];
+const DATE_FIELDS: readonly FieldKey[] = ["sourceTakenOn"];
 
-const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];
+// A cabang that holds only a guidebook file counts as empty, because Pakai keeps the file.
+const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = [
+  "key",
+  "titleEdited",
+  "title",
+  "guidebookFile",
+];
 
 const domainOf = (link: string): string | null => {
   try {
@@ -133,23 +128,51 @@ const submissionOf = (category: RepostCategoryValues, language: AppLanguage): st
 const modeOf = (category: RepostCategoryValues, language: AppLanguage): string | null =>
   getCompetitionModeLabel(category.mode, language) || null;
 
-const prizeOf = (label: string, amount: string, language: AppLanguage): string | null =>
-  amount === "" ? null : `${label} ${formatRupiah(Number(amount), "IDR", language)}`;
-
-const categoryDetailLineOf = (category: RepostCategoryValues, language: AppLanguage): string => {
-  const { totalPrizes, firstPrize } = wordsIn(COMPETITION_PAGE_WORDS, language);
+const daysLineOf = (cabang: RepostCabangValues, language: AppLanguage): string => {
+  const { branch } = wordsIn(COMPETITION_FIELD_WORDS, language);
+  const dayOf = (label: string, date: string): string | null =>
+    date === "" ? null : `${label} ${longDateOf(date, language)}`;
   return joinParts(
-    submissionOf(category, language),
-    modeOf(category, language),
-    prizeOf(totalPrizes, category.prizeTotalAmount, language),
-    prizeOf(firstPrize, category.prizeFirstAmount, language),
+    dayOf(branch.registrationStartDate, cabang.registrationStartDate),
+    dayOf(branch.eventStartDate, cabang.eventStartDate),
+    dayOf(branch.eventEndDate, cabang.eventEndDate),
+    dayOf(branch.resultAnnouncementDate, cabang.resultAnnouncementDate),
   );
 };
 
-const categoryLinesOf = (category: RepostCategoryValues, language: AppLanguage): string[] => {
-  const categoryLine = categoryLineOf(category, language);
-  const detailLine = categoryDetailLineOf(category, language);
-  return detailLine === "" ? [categoryLine] : [categoryLine, detailLine];
+const placeLineOf = (cabang: RepostCabangValues, language: AppLanguage): string =>
+  joinParts(getCompetitionLocationLabel(cabang.location, language), cabang.locationCity);
+
+const linkLineOf = (label: string, link: string, language: AppLanguage): string => {
+  if (link === "") return "";
+  return wordsIn(AI_FILL_WORDS, language).linkLine(label, link, domainOf(link));
+};
+
+const prizeLinesOf = (cabang: RepostCabangValues, language: AppLanguage): string[] => {
+  const { prizeLine } = wordsIn(AI_FILL_WORDS, language);
+  return cabang.prizes.map(({ title, description }) => prizeLine(joinParts(title, description)));
+};
+
+const categoryLinesOf = (cabang: RepostCabangValues, language: AppLanguage): string[] => {
+  const { branch } = wordsIn(COMPETITION_FIELD_WORDS, language);
+  const lines = [
+    categoryLineOf(cabang, language),
+    joinParts(submissionOf(cabang, language), modeOf(cabang, language)),
+    daysLineOf(cabang, language),
+    placeLineOf(cabang, language),
+    linkLineOf(branch.registrationUrl, cabang.registrationUrl, language),
+    linkLineOf(branch.guidebookUrl, cabang.guidebookUrl, language),
+    ...prizeLinesOf(cabang, language),
+  ];
+  return lines.filter((line) => line !== "");
+};
+
+const holdsLink = (cabang: RepostCabangValues): boolean =>
+  cabang.registrationUrl !== "" || cabang.guidebookUrl !== "";
+
+const rowNeedsCheck = (key: FieldKey, proposed: Partial<RepostFormValues>): boolean => {
+  if (key === "categories") return (proposed.categories ?? []).some(holdsLink);
+  return key === "contacts" || LINK_FIELDS.includes(key);
 };
 
 const textLinesOf = (key: FieldKey, text: string, language: AppLanguage): string[] => {
@@ -162,7 +185,6 @@ const textLinesOf = (key: FieldKey, text: string, language: AppLanguage): string
     const { sourcePlatformOptions } = wordsIn(BRANCH_EDITOR_WORDS, language);
     return [sourcePlatformOptions.find((option) => option.value === text)?.label ?? text];
   }
-  if (key === "location") return [getCompetitionLocationLabel(text, language) || text];
   return [text];
 };
 
@@ -207,7 +229,7 @@ const readingRowsOf = (
     key,
     label: rowLabelOf(key, proposed, language),
     lines: rowLinesOf(key, proposed, language),
-    needsCheck: key === "contacts" || LINK_FIELDS.includes(key),
+    needsCheck: rowNeedsCheck(key, proposed),
     replacesCurrent: fieldHoldsInput(key, current),
   }));
 
@@ -273,7 +295,7 @@ export function RepostReadingPanel({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rows = readingRowsOf(proposed, currentValues, language);
-  const checkRows = checkRowsOf(checks, language);
+  const checkRows = checkRowsOf(checks, language, repostCheckFieldLabelsOf(language));
   const hasRowsToTick = rows.length > 0;
   const websiteSkipLine = websiteSkipLineOf(websiteSkipReason, language);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});

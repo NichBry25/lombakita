@@ -30,6 +30,8 @@ type RepostRefusalWords = {
   waitHours: (hours: number) => string;
   waitMessage: (opening: string, wait: string) => string;
   requiredField: string;
+  branchSourceNeeded: string;
+  organizerNeeded: string;
   // What leads the list of missing fields. The server writes its sentence in Indonesian only.
   incompleteSentence: (serverSentence: string) => string;
   otherFields: (count: number) => string;
@@ -76,6 +78,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     waitHours: (hours) => `${hours} jam`,
     waitMessage: (opening, wait) => `${opening} Coba lagi dalam ${wait}.`,
     requiredField: "Wajib diisi.",
+    branchSourceNeeded: "Isi tautan pendaftaran atau buku panduan.",
+    organizerNeeded: "Isi nama atau akun penyelenggara.",
     incompleteSentence: (serverSentence) => serverSentence,
     otherFields: (count) => `${count} isian lain`,
     fieldOfBranch: (branchNumber, label) => `Cabang ${branchNumber} · ${label}`,
@@ -116,6 +120,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     waitHours: (hours) => (hours === 1 ? "1 hour" : `${hours} hours`),
     waitMessage: (opening, wait) => `${opening} Try again in ${wait}.`,
     requiredField: "Required.",
+    branchSourceNeeded: "Fill in a registration link or a guidebook.",
+    organizerNeeded: "Fill in the organizer name or account.",
     incompleteSentence: () => "Fill in the required fields.",
     otherFields: (count) => (count === 1 ? "1 other field" : `${count} other fields`),
     fieldOfBranch: (branchNumber, label) => `Branch ${branchNumber} · ${label}`,

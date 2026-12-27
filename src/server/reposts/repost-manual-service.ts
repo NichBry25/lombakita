@@ -26,6 +26,7 @@ import { RepostError, invalidRepostValue } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import {
   deleteGuidebookObjectsAfterCommit,
+  listGuidebookFilesOfRepost,
   removeEveryGuidebookFile,
 } from "@/server/reposts/repost-guidebook-store";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
@@ -611,6 +612,7 @@ export const getManualRepostDetail = async (
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
+    guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

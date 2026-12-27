@@ -1,4 +1,7 @@
-import { checkRowsOf } from "@/components/reposts/repost-reading-check-rows";
+import {
+  checkRowsOf,
+  repostCheckFieldLabelsOf,
+} from "@/components/reposts/repost-reading-check-rows";
 import { ReadingCheckRowView } from "@/components/reposts/repost-reading-panel";
 import { ButtonLink, Card } from "@/components/ui";
 import { TextWithLinks } from "@/components/ui/text-with-links";
@@ -77,7 +80,7 @@ export function WorkerReviewCard({
   sourcePostLink: string | null;
 }) {
   const words = wordsIn(REPOST_LIST_WORDS, language).workerReview;
-  const checkRows = checkRowsOf(review.checks, language);
+  const checkRows = checkRowsOf(review.checks, language, repostCheckFieldLabelsOf(language));
   const isEmpty =
     review.possibleDuplicate === null && checkRows.length === 0 && review.notes.length === 0;
   return (

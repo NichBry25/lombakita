@@ -11,7 +11,7 @@ import {
   type RepostPoster,
 } from "@/components/reposts/repost-form";
 import { STALE_CATEGORY_CLOSE_MESSAGE } from "@/components/reposts/repost-categories-section";
-import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
+import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
 import { toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -26,7 +26,7 @@ import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { MAX_REPOST_CABANG_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   applyRepostReadingChecks,
@@ -116,10 +116,13 @@ describe("the required and optional markers", () => {
     renderForm();
 
     expect(screen.getByLabelText(labelWithMarker("Judul", "wajib"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Akun sumber", "wajib"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Tautan postingan asli", "wajib"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Tautan pendaftaran", "wajib"))).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Platform (wajib)" })).toBeTruthy();
+    expect(screen.getByLabelText(labelWithMarker("Akun penyelenggara", "opsional"))).toBeTruthy();
+    expect(
+      screen.getByLabelText(labelWithMarker("Tautan postingan asli", "opsional")),
+    ).toBeTruthy();
+    // A link or a guidebook will do, so the sign-up link of a cabang carries no marker.
+    expect(screen.getByLabelText("Tautan pendaftaran")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Platform (opsional)" })).toBeTruthy();
 
     expect(screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Situs penyelenggara", "opsional"))).toBeTruthy();
@@ -136,15 +139,13 @@ describe("the required and optional markers", () => {
     expect(card.getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib"))).toBeTruthy();
     expect(card.getByText(/^Audiens/).textContent).toContain("(wajib)");
     expect(rowTitle("Biaya pendaftaran").textContent).toContain("(wajib)");
-    expect(rowTitle("Topik").textContent).toContain("(wajib)");
+    expect(rowTitle("Topik").textContent).toBe("Topik");
 
     expect(card.getByLabelText("Jam penutupan")).toBeTruthy();
     expect(card.getByLabelText("Batas pengumpulan karya")).toBeTruthy();
     expect(rowTitle("Deskripsi cabang").textContent).toBe("Deskripsi cabang");
     expect(card.getByRole("combobox", { name: "Individu atau tim (opsional)" })).toBeTruthy();
-    expect(
-      card.getByLabelText(labelWithMarker("Total hadiah \\(rupiah\\)", "opsional")),
-    ).toBeTruthy();
+    expect(rowTitle("Hadiah").textContent).toBe("Hadiah");
   });
 });
 
@@ -313,17 +314,20 @@ describe("the team size of a cabang", () => {
 });
 
 describe("the city field", () => {
+  const renderFormWithPlace = (location: string) =>
+    renderForm({ categories: [{ ...emptyRepostCabang(), location }] });
+
   it("appears for an offline competition and not for an online one", () => {
-    renderForm({ location: "offline" });
+    renderFormWithPlace("offline");
     expect(screen.getByLabelText(labelWithMarker("Kota", "opsional"))).toBeTruthy();
     cleanup();
 
-    renderForm({ location: "online" });
+    renderFormWithPlace("online");
     expect(screen.queryByLabelText(/^Kota/)).toBeNull();
   });
 
   it("goes away when the location is changed to online", () => {
-    renderForm({ location: "offline" });
+    renderFormWithPlace("offline");
     expect(screen.getByLabelText(labelWithMarker("Kota", "opsional"))).toBeTruthy();
 
     chooseOption(/^Lokasi/, /Online/);
@@ -335,7 +339,10 @@ describe("the city field", () => {
 describe("a WhatsApp source", () => {
   it("makes the original post link optional", () => {
     renderForm({ sourcePlatform: "instagram" });
-    expect(screen.getByLabelText(labelWithMarker("Tautan postingan asli", "wajib"))).toBeTruthy();
+    expect(
+      screen.getByLabelText(labelWithMarker("Tautan postingan asli", "opsional")),
+    ).toBeTruthy();
+    expect(screen.queryByText("Siaran WhatsApp tidak punya tautan publik.")).toBeNull();
 
     chooseOption(/^Platform/, /WhatsApp/);
 
@@ -347,24 +354,24 @@ describe("a WhatsApp source", () => {
 });
 
 describe("the descriptions", () => {
-  it("holds the Lomba description and the cabang description to 500 characters", () => {
+  it("holds the cabang description to 2000 characters and draws no Lomba description", () => {
     renderForm();
-    const lomba = screen.getByLabelText(/^Deskripsi lomba \(opsional\)/) as HTMLTextAreaElement;
     const cabang = within(categoryCards()[0]!).getByLabelText(
       /^Deskripsi cabang/,
     ) as HTMLTextAreaElement;
 
-    expect(lomba.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
-    expect(cabang.maxLength).toBe(MAX_REPOST_DESCRIPTION_LENGTH);
-    expect(MAX_REPOST_DESCRIPTION_LENGTH).toBe(500);
-    expect(screen.getAllByText("0 / 500")).toHaveLength(2);
+    expect(screen.queryByLabelText(/^Deskripsi lomba/)).toBeNull();
+    expect(cabang.maxLength).toBe(MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
+    expect(MAX_REPOST_CABANG_DESCRIPTION_LENGTH).toBe(2000);
+    expect(screen.getAllByText("0 / 2000")).toHaveLength(1);
   });
 
   it("says so when the limit is reached", () => {
-    renderForm({ description: "a".repeat(MAX_REPOST_DESCRIPTION_LENGTH) });
+    const description = "a".repeat(MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
+    renderForm({ categories: [{ ...emptyRepostCabang(), description }] });
 
-    expect(screen.getByText("500 / 500")).toBeTruthy();
-    expect(screen.getAllByText(/Batas 500 karakter tercapai\./).length).toBeGreaterThan(0);
+    expect(screen.getByText("2000 / 2000")).toBeTruthy();
+    expect(screen.getAllByText(/Batas 2000 karakter tercapai\./).length).toBeGreaterThan(0);
   });
 });
 
@@ -490,8 +497,8 @@ describe("saving a new repost", () => {
         JSON.stringify({
           error: {
             code: "repost_invalid_value",
-            message: "Hadiah juara 1 (rupiah) tidak boleh melebihi total hadiah.",
-            details: { fields: ["categories.1.prizeFirstAmount"] },
+            message: "Tautan pendaftaran harus berupa alamat web.",
+            details: { fields: ["categories.1.registrationUrl"] },
           },
         }),
         { status: 400, headers: { "content-type": "application/json" } },
@@ -505,9 +512,9 @@ describe("saving a new repost", () => {
     await waitFor(() => {
       const [first, second] = categoryCards();
       expect(within(second!).getAllByRole("alert").length).toBeGreaterThan(0);
-      const secondField = within(second!).getByLabelText(/^Hadiah juara 1/);
+      const secondField = within(second!).getByLabelText("Tautan pendaftaran");
       expect(secondField.getAttribute("aria-invalid")).toBe("true");
-      const firstField = within(first!).getByLabelText(/^Hadiah juara 1/);
+      const firstField = within(first!).getByLabelText("Tautan pendaftaran");
       expect(firstField.getAttribute("aria-invalid")).toBeNull();
     });
   });
@@ -910,16 +917,16 @@ const EXPECTED_LOCKED_SOURCE_DISPLAY = {
   "Situs penyelenggara": "https://himpunan.example",
   "Tautan postingan asli": "https://instagram.com/p/abc",
   Platform: "Instagram",
-  "Akun sumber": "@himpunanuji",
+  "Akun penyelenggara": "@himpunanuji",
 };
 
 // The five fields as the form shows them, read by their label.
 const sourceFieldValues = (): Record<string, string> => {
   const labelOf: [string, RegExp][] = [
     ["Situs penyelenggara", labelWithMarker("Situs penyelenggara", "opsional")],
-    ["Tautan postingan asli", labelWithMarker("Tautan postingan asli", "wajib")],
-    ["Platform", labelWithMarker("Platform", "wajib")],
-    ["Akun sumber", labelWithMarker("Akun sumber", "wajib")],
+    ["Tautan postingan asli", labelWithMarker("Tautan postingan asli", "opsional")],
+    ["Platform", labelWithMarker("Platform", "opsional")],
+    ["Akun penyelenggara", labelWithMarker("Akun penyelenggara", "opsional")],
   ];
   return Object.fromEntries(
     labelOf.map(([name, label]) => [
@@ -1481,7 +1488,7 @@ describe("the five source fields under a claim", () => {
 
     expect(screen.queryByText(SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE)).toBeNull();
     const account = screen.getByLabelText(
-      labelWithMarker("Akun sumber", "wajib"),
+      labelWithMarker("Akun penyelenggara", "opsional"),
     ) as HTMLInputElement;
     expect(account.disabled).toBe(false);
   });
@@ -1782,7 +1789,7 @@ describe("using what the reading found", () => {
       "Situs penyelenggara",
       "Tautan postingan asli",
       "Platform",
-      "Akun sumber",
+      "Akun penyelenggara",
     ]) {
       expect(within(panel).queryByRole("checkbox", { name }), name).toBeNull();
     }
@@ -1840,6 +1847,7 @@ describe("the repost cabang card next to the hosted one", () => {
       feeBasis: card.queryByRole("combobox", { name: /^Biaya dihitung/ }) !== null,
       prizeTotal: card.queryByLabelText(/^Total hadiah \(rupiah\)/) !== null,
       prizeFirst: card.queryByLabelText(/^Hadiah juara 1 \(rupiah\)/) !== null,
+      prizeAdd: card.queryByRole("button", { name: "Tambah hadiah" }) !== null,
       feeChoices: card.getAllByRole("radio").map((choice) => choice.textContent),
       minimumEntries: card.queryByLabelText(/^Minimum peserta/),
     }).toEqual({
@@ -1847,8 +1855,9 @@ describe("the repost cabang card next to the hosted one", () => {
       moveLater: true,
       moveWords: null,
       feeBasis: true,
-      prizeTotal: true,
-      prizeFirst: true,
+      prizeTotal: false,
+      prizeFirst: false,
+      prizeAdd: true,
       feeChoices: ["Gratis", "Berbayar", "Tidak disebutkan"],
       minimumEntries: null,
     });
@@ -1876,7 +1885,7 @@ describe("a repost with one cabang", () => {
     expect(screen.getByRole("tab", { name: "Cabang 1" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Cabang 2" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Cabang 1" })).toBeTruthy();
-    expect(screen.getByText(CABANG_DATE_HELP)).toBeTruthy();
+    expect(screen.getAllByText("Jadwal cabang")).toHaveLength(2);
   });
 
   it("saves the typed cabang name", async () => {
@@ -1909,6 +1918,10 @@ describe("a repost with one cabang", () => {
 
 const storedRepostWithOneCabang = (cabangTitle: string, repostTitle: string): RepostEditDetail => {
   const repost = {
+    id: "repost-1",
+    status: "draft",
+    takenDownAt: null,
+    cabangFieldsMovedAt: new Date("2026-12-01T00:00:00Z"),
     title: repostTitle,
     description: "",
     organizerDisplayName: null,
@@ -1946,7 +1959,7 @@ const storedRepostWithOneCabang = (cabangTitle: string, repostTitle: string): Re
     audienceNotStated: false,
     topicsNotStated: false,
   };
-  return { repost, categories: [cabang], contacts: [], images: [] };
+  return { repost, categories: [cabang], contacts: [], images: [], guidebookFiles: [] };
 };
 
 const lombaTitleField = () =>
@@ -2012,14 +2025,13 @@ describe("the name of the only cabang", () => {
 describe("the Tidak disebut chips of a cabang", () => {
   const notStatedChips = () => screen.getAllByRole("checkbox", { name: "Tidak disebut" });
 
-  it("ticks Tidak disebut under Audiens and under Topik, which empties each list and is unticked by a pick", async () => {
+  it("ticks Tidak disebut under Audiens, which empties the list and is unticked by a pick", async () => {
     answerEverySaveWithOk();
     renderForm({ title: "Lomba Desain Poster" });
     const card = within(categoryCards()[0]!);
-    const [audienceChip, topicChip] = notStatedChips() as HTMLInputElement[];
-    expect(notStatedChips()).toHaveLength(2);
+    const [audienceChip] = notStatedChips() as HTMLInputElement[];
+    expect(notStatedChips()).toHaveLength(1);
     const mahasiswa = card.getByRole("checkbox", { name: "Mahasiswa" }) as HTMLInputElement;
-    const debat = () => card.getByRole("option", { name: "Debat", hidden: true });
 
     fireEvent.click(mahasiswa);
     fireEvent.click(audienceChip!);
@@ -2028,29 +2040,12 @@ describe("the Tidak disebut chips of a cabang", () => {
     fireEvent.click(mahasiswa);
     expect(audienceChip!.checked).toBe(false);
 
-    fireEvent.click(debat());
-    expect(debat().getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(topicChip!);
-    expect(debat().getAttribute("aria-selected")).toBe("false");
-    expect(topicChip!.checked).toBe(true);
-    fireEvent.click(debat());
-    expect(topicChip!.checked).toBe(false);
-
-    fireEvent.click(mahasiswa);
-    fireEvent.click(debat());
     fireEvent.click(audienceChip!);
-    fireEvent.click(topicChip!);
     expect(audienceChip!.checked).toBe(true);
-    expect(topicChip!.checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [ticked] = bodyOf(0).categories as Array<Record<string, unknown>>;
-    expect(ticked).toMatchObject({
-      audience: [],
-      topics: [],
-      audienceNotStated: true,
-      topicsNotStated: true,
-    });
+    expect(ticked).toMatchObject({ audience: [], audienceNotStated: true });
 
     cleanup();
     fetchMock.mockClear();
@@ -2058,37 +2053,7 @@ describe("the Tidak disebut chips of a cabang", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [fresh] = bodyOf(0).categories as Array<Record<string, unknown>>;
-    expect(fresh).toMatchObject({ audienceNotStated: false, topicsNotStated: false });
-  });
-
-  it("puts the Topik Tidak disebut chip in a group named Topik, with no aria-invalid", () => {
-    renderForm({ title: "Lomba Desain Poster" });
-
-    const group = within(categoryCards()[0]!).getByRole("group", { name: /^Topik/ });
-
-    expect(within(group).getByRole("checkbox", { name: "Tidak disebut" })).toBeTruthy();
-    expect(group.hasAttribute("aria-invalid")).toBe(false);
-  });
-});
-
-describe("the Penganugerahan date", () => {
-  it("shows the Penganugerahan date after Pengumuman hasil and sends it", async () => {
-    answerEverySaveWithOk();
-    renderForm({ title: "Lomba Desain Poster" });
-    const resultField = screen.getByLabelText(labelWithMarker("Pengumuman hasil", "opsional"));
-    const awardField = screen.getByLabelText(
-      labelWithMarker("Penganugerahan", "opsional"),
-    ) as HTMLInputElement;
-    expect(resultField.compareDocumentPosition(awardField)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-
-    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(bodyOf(0).awardingDate).toBeNull();
-
-    fireEvent.change(awardField, { target: { value: "2027-03-01" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(bodyOf(1).awardingDate).toBe("2027-03-01");
+    expect(fresh).toMatchObject({ audienceNotStated: false });
   });
 });
 
@@ -2125,7 +2090,7 @@ describe("a publish the server refuses as incomplete", () => {
     await waitFor(() => {
       expect(
         screen.getByText(
-          "Lengkapi isian yang wajib diisi: Akun sumber dan Cabang 1 · Nama cabang.",
+          "Lengkapi isian yang wajib diisi: Akun penyelenggara dan Cabang 1 · Nama cabang.",
         ),
       ).toBeTruthy();
       for (const messageId of ["repost-sourceAccount-error", "repost-categories-0-title-error"]) {
@@ -2171,7 +2136,7 @@ describe("a publish the server refuses as incomplete", () => {
     return scrollIntoView.mock.contexts.at(-1);
   };
 
-  it("names Platform first and focuses it when the server names Platform and Judul", async () => {
+  it("names the fields in the server's order and focuses the Judul, which stands above Platform", async () => {
     refusePublishNaming(["sourcePlatform", "title"]);
     renderPosterForm({ status: "draft" });
 
@@ -2181,11 +2146,11 @@ describe("a publish the server refuses as incomplete", () => {
       await screen.findByText("Lengkapi isian yang wajib diisi: Platform dan Judul."),
     ).toBeTruthy();
     await waitFor(() =>
-      expect(document.activeElement).toBe(document.getElementById("repost-sourcePlatform")),
+      expect(document.activeElement).toBe(document.getElementById("repost-title")),
     );
   });
 
-  it("names Akun sumber first and focuses it when the server names it before the post link", async () => {
+  it("names Akun penyelenggara first and focuses it when the server names it before the post link", async () => {
     refusePublishNaming(["sourceAccount", "originalPostUrl"]);
     renderPosterForm({ status: "draft" });
 
@@ -2193,7 +2158,7 @@ describe("a publish the server refuses as incomplete", () => {
 
     expect(
       await screen.findByText(
-        "Lengkapi isian yang wajib diisi: Akun sumber dan Tautan postingan asli.",
+        "Lengkapi isian yang wajib diisi: Akun penyelenggara dan Tautan postingan asli.",
       ),
     ).toBeTruthy();
     await waitFor(() =>
@@ -2312,7 +2277,7 @@ describe("the help texts of the repost form's fields", () => {
   it.each([
     "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
     "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.",
-    CABANG_DATE_HELP,
+    "Isi nama atau akun penyelenggara sebelum menayangkan.",
   ])("keeps %j in an info bubble beside its label, not as a paragraph", (helpText) => {
     renderFormWithTwoCabang();
 
@@ -2324,7 +2289,7 @@ describe("the help texts of the repost form's fields", () => {
   it("names the bubble of a field as the description of its input", () => {
     renderForm();
 
-    const input = screen.getByLabelText(/Akun sumber/);
+    const input = screen.getByLabelText(/^Akun penyelenggara/);
     const bubble = screen.getByText(
       "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
     );
@@ -2429,7 +2394,9 @@ describe("a new form creates its draft when it is first needed", () => {
     renderForm({ title: "Lomba Desain Poster Nasional" });
 
     fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
-    expect(await screen.findByText("Lengkapi isian yang wajib diisi: Akun sumber.")).toBeTruthy();
+    expect(
+      await screen.findByText("Lengkapi isian yang wajib diisi: Akun penyelenggara."),
+    ).toBeTruthy();
     expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
     expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
@@ -2780,7 +2747,9 @@ describe("the back button of the repost form", () => {
 
   it("asks before dropping a new form that has no Judul, since no draft is kept without one", () => {
     renderStaffForm({ status: "new", back: CHOOSER_BACK });
-    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@panitia" } });
+    fireEvent.change(screen.getByLabelText(/^Akun penyelenggara/), {
+      target: { value: "@panitia" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
     fireEvent.click(
@@ -2793,7 +2762,9 @@ describe("the back button of the repost form", () => {
 
   it("tells the user a Judul is needed to save when the form is left without one", () => {
     renderStaffForm({ status: "new", back: CHOOSER_BACK });
-    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@panitia" } });
+    fireEvent.change(screen.getByLabelText(/^Akun penyelenggara/), {
+      target: { value: "@panitia" },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: CHOOSER_BACK.label }));
 
@@ -2892,14 +2863,14 @@ const isBefore = (first: Node, second: Node): boolean =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe("the Dokumen lomba box", () => {
-  it("draws one Dokumen lomba box inside Postingan asli, after the caption", () => {
+  it("draws one Dokumen lomba box inside Tentang lomba, after the caption", () => {
     renderForm();
 
     expect(screen.getAllByRole("region", { name: DOKUMEN_LOMBA })).toHaveLength(1);
     const box = dokumenBox();
     expect(box.classList.contains("repost-dokumen-panel")).toBe(true);
-    const sourceCard = screen.getByRole("region", { name: "Postingan asli" });
-    expect(box.parentElement?.closest("section")).toBe(sourceCard);
+    const aboutCard = screen.getByRole("region", { name: "Tentang lomba" });
+    expect(box.parentElement?.closest("section")).toBe(aboutCard);
     const caption = screen.getByLabelText(/^Keterangan postingan/);
     expect(box.contains(caption)).toBe(false);
     expect(isBefore(caption, box)).toBe(true);
@@ -2939,7 +2910,7 @@ describe("the Dokumen lomba box", () => {
     expect(within(box).getByText(POSTER_HELP_TEXT)).toBeTruthy();
   });
 
-  it("keeps the privacy line in the box before Isian AI, and the box last in Postingan asli", () => {
+  it("keeps the privacy line in the box before Isian AI, and the box before the organizer", () => {
     renderForm();
     const box = dokumenBox();
 
@@ -2947,7 +2918,7 @@ describe("the Dokumen lomba box", () => {
     const readButton = within(box).getByRole("button", { name: "Isian AI" });
 
     expect(isBefore(privacyLine, readButton)).toBe(true);
-    expect(screen.getByRole("region", { name: "Postingan asli" }).lastElementChild).toBe(box);
+    expect(isBefore(box, organizerNameInput())).toBe(true);
   });
 
   it("puts the hosted help bubble beside Dokumen lomba", () => {
@@ -2972,12 +2943,10 @@ describe("the Dokumen lomba box", () => {
 });
 
 describe("clearing a date", () => {
-  it("empties the optional Acara mulai with its clear button and saves it empty", async () => {
+  it("empties the optional Pelaksanaan mulai with its clear button and saves it empty", async () => {
     fetchMock.mockResolvedValue(okResponse());
     renderForm({ title: "Lomba Desain Poster Nasional" });
-    const eventStartInput = screen.getByLabelText(
-      labelWithMarker("Acara mulai", "opsional"),
-    ) as HTMLInputElement;
+    const eventStartInput = screen.getByLabelText("Pelaksanaan mulai") as HTMLInputElement;
     fireEvent.change(eventStartInput, { target: { value: "2027-03-01" } });
     expect(eventStartInput.value).toBe("2027-03-01");
     const eventStartField = eventStartInput.parentElement as HTMLElement;
@@ -2987,7 +2956,8 @@ describe("clearing a date", () => {
     expect(eventStartInput.value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect([null, undefined, ""]).toContain(bodyOf(0).eventStartDate);
+    const [cabang] = bodyOf(0).categories as Array<Record<string, unknown>>;
+    expect(cabang!.eventStartDate).toBeNull();
   });
 });
 
@@ -3016,9 +2986,7 @@ const startDateDiffersAnswer = () =>
   });
 
 const registrationStartInput = () =>
-  screen.getByLabelText(
-    labelWithMarker(REPOST_FIELD_LABELS.registrationStartDate, "opsional"),
-  ) as HTMLInputElement;
+  screen.getByLabelText(REPOST_CATEGORY_FIELD_LABELS.registrationStartDate) as HTMLInputElement;
 
 const categoriesSection = () =>
   document.querySelector('[aria-labelledby="repost-categories-heading"]') as HTMLElement;
@@ -3077,7 +3045,7 @@ describe("Perlu dicek from a reading", () => {
     expect(within(categoriesSection()).queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
   });
 
-  it("after Pakai, an empty lomba date shows its note linked to the input, hides it once filled and shows it again when emptied", async () => {
+  it("after Pakai, an empty cabang date shows its note linked to the input, hides it once filled and shows it again when emptied", async () => {
     answerReadingsWith([readingResultFromAnswer(startDateDiffersAnswer(), ["poster", "caption"])]);
     renderSavedStaffForm();
 
@@ -3210,7 +3178,7 @@ describe("Perlu dicek from a reading", () => {
     expect(idsAfter.some((id) => id.endsWith("-check"))).toBe(false);
   });
 
-  it("shows the note of an empty lomba date in the attention colour, and ordinary help as it was", async () => {
+  it("shows the note of an empty cabang date in the attention colour, and ordinary help as it was", async () => {
     answerReadingsWith([readingResultFromAnswer(startDateDiffersAnswer(), ["poster", "caption"])]);
     renderSavedStaffForm();
 

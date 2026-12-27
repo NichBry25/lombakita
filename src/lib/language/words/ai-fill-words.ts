@@ -41,6 +41,8 @@ type AiFillWords = {
   // The pop-up keeps the time on one line with the word before it.
   dateAndUnbrokenTime: (date: string, time: string) => string;
   linkDomain: (domain: string) => string;
+  linkLine: (label: string, link: string, domain: string | null) => string;
+  prizeLine: (prize: string) => string;
   leftOutImage: (imageNumber: number) => string;
   websiteSkips: Record<WebsiteSkipReason, string>;
   websiteSkipped: (why: string) => string;
@@ -105,6 +107,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     dateAndTime: (date, time) => `${date} pukul ${time}`,
     dateAndUnbrokenTime: (date, time) => `${date} pukul\u00a0${time}`,
     linkDomain: (domain) => `Domain ${domain}`,
+    linkLine: (label, link, domain) =>
+      domain === null ? `${label}: ${link}` : `${label} (domain ${domain}): ${link}`,
+    prizeLine: (prize) => `Hadiah: ${prize}`,
     leftOutImage: (imageNumber) =>
       `Gambar ke-${imageNumber} tidak dibaca karena ukurannya terlalu besar.`,
     websiteSkips: {
@@ -175,6 +180,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     dateAndTime: (date, time) => `${date} at ${time}`,
     dateAndUnbrokenTime: (date, time) => `${date} at\u00a0${time}`,
     linkDomain: (domain) => `Domain ${domain}`,
+    linkLine: (label, link, domain) =>
+      domain === null ? `${label}: ${link}` : `${label} (domain ${domain}): ${link}`,
+    prizeLine: (prize) => `Prize: ${prize}`,
     leftOutImage: (imageNumber) => `Image ${imageNumber} was not read because it is too large.`,
     websiteSkips: {
       website_unreachable: "the page cannot be opened.",

@@ -151,13 +151,15 @@ describe("a change of the language of the page", () => {
     fireEvent.change(screen.getByLabelText(/^Keterangan postingan/), {
       target: { value: "Keterangan yang ditempel" },
     });
-    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@himpunan" } });
+    fireEvent.change(screen.getByLabelText(/^Akun penyelenggara/), {
+      target: { value: "@himpunan" },
+    });
 
     view.rerender(formTree({ language: "en", heading: "New repost", values: {} }));
 
     expect(screen.getByRole("heading", { level: 1, name: "New repost" })).toBeTruthy();
     const caption = screen.getByLabelText(/^Post caption/) as HTMLTextAreaElement;
-    const account = screen.getByLabelText(/^Source account/) as HTMLInputElement;
+    const account = screen.getByLabelText(/^Organizer account/) as HTMLInputElement;
     expect(caption.value).toBe("Keterangan yang ditempel");
     expect(account.value).toBe("@himpunan");
   });
@@ -234,7 +236,7 @@ describe("saving and publishing in English", () => {
 
     press("Publish");
 
-    expect(await screen.findByText("Fill in the required fields: Source account.")).toBeTruthy();
+    expect(await screen.findByText("Fill in the required fields: Organizer account.")).toBeTruthy();
     expect(screen.getByText("Required.")).toBeTruthy();
   });
 
@@ -418,7 +420,7 @@ describe("taking down and deleting in English", () => {
 
 describe("leaving the form in English with a change that is not saved", () => {
   const addAccount = () =>
-    fireEvent.change(screen.getByLabelText(/^Source account/), {
+    fireEvent.change(screen.getByLabelText(/^Organizer account/), {
       target: { value: "@himpunan" },
     });
 

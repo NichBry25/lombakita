@@ -40,6 +40,7 @@ import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
   listGuidebookFileIdsNamedByCabang,
   removeUnnamedGuidebookFiles,
+  type RepostGuidebookFileRow,
   type StoredGuidebookObject,
 } from "@/server/reposts/repost-guidebook-store";
 import {
@@ -603,4 +604,5 @@ export type RepostEditDetail = {
   categories: RepostCabangInput[];
   contacts: RepostContactInput[];
   images: CompetitionImageView[];
+  guidebookFiles: RepostGuidebookFileRow[];
 };

@@ -116,16 +116,26 @@ const readRefusalPayload = async (response: Response): Promise<RefusalPayload> =
   }
 };
 
+const CABANG_SIGN_UP_KEY = /^categories\.\d+\.registrationUrl$/;
+
+// A field the publish needs together with another one says which two can fill the need.
+const missingFieldMessageOf = (field: string, language: AppLanguage): string => {
+  const words = wordsIn(REPOST_REFUSAL_WORDS, language);
+  if (CABANG_SIGN_UP_KEY.test(field)) return words.branchSourceNeeded;
+  if (field === "organizerDisplayName") return words.organizerNeeded;
+  return words.requiredField;
+};
+
 const toFieldErrors = (
   payload: RefusalPayload,
   message: string,
   language: AppLanguage,
 ): RepostFieldErrors => {
   const isIncomplete = payload.code === INCOMPLETE_PUBLISH_CODE;
-  const { requiredField } = wordsIn(REPOST_REFUSAL_WORDS, language);
-  const fieldMessage = isIncomplete ? requiredField : message;
   const errors: RepostFieldErrors = {};
-  for (const field of payload.fields) errors[field] = fieldMessage;
+  for (const field of payload.fields) {
+    errors[field] = isIncomplete ? missingFieldMessageOf(field, language) : message;
+  }
   return errors;
 };
 

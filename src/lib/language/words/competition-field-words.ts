@@ -135,7 +135,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       originalPostUrl: "Original post link",
       sourcePlatform: "Platform",
       sourcePlatformOther: "Platform name",
-      sourceAccount: "Source account",
+      sourceAccount: "Organizer account",
       sourceTakenOn: "Date the post was taken",
       registrationUrl: "Registration link",
       guidebookUrl: "Guidebook link",

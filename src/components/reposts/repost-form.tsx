@@ -40,16 +40,19 @@ import {
   type RepostCheckNotes,
 } from "@/components/reposts/repost-reading-check-rows";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
+import { withGuidebookFilesKept } from "@/components/reposts/repost-reading-fill";
 import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 
 export type RepostFormStatus = "new" | "draft" | "published";
 
@@ -98,7 +101,7 @@ const ERROR_FIELD_OF_CATEGORY_VALUE: Partial<Record<keyof RepostCabangValues, st
   submissionDate: "submissionDeadline",
   submissionTime: "submissionDeadline",
   audienceNotStated: "audience",
-  topicsNotStated: "topics",
+  guidebookFile: "guidebookFileId",
 };
 
 const withoutErrorsOfCategoryField = (
@@ -114,6 +117,12 @@ const withoutErrorsOfCategoryField = (
   }
   return kept;
 };
+
+const withoutError = (
+  errors: RepostFieldErrors,
+  key: string,
+  message: string,
+): RepostFieldErrors => (errors[key] === message ? { ...errors, [key]: undefined } : errors);
 
 const withoutCategoryErrors = (errors: RepostFieldErrors): RepostFieldErrors => {
   const kept: RepostFieldErrors = {};
@@ -270,6 +279,10 @@ export function RepostForm({
   );
 
   const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
+    if (key === "sourceAccount") {
+      const { organizerNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
+      setErrors((previous) => withoutError(previous, "organizerDisplayName", organizerNeeded));
+    }
     setValues((previous) => {
       const next = { ...previous, [key]: value };
       const first = next.categories[0];
@@ -302,7 +315,11 @@ export function RepostForm({
         const errorField = ERROR_FIELD_OF_CATEGORY_VALUE[field] ?? field;
         remaining = withoutErrorsOfCategoryField(remaining, position, errorField);
       }
-      return remaining;
+      if (patch.guidebookUrl === undefined) return remaining;
+      // A guidebook answers the need of a sign-up link, and no other refusal of that field.
+      const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
+      const signUpKey = `categories.${position}.registrationUrl`;
+      return withoutError(remaining, signUpKey, branchSourceNeeded);
     });
   };
 
@@ -340,7 +357,8 @@ export function RepostForm({
     if (categories) {
       // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
       const titleAfterPakai = otherValues.title ?? values.title;
-      changeCategoryStructure(withOnlyCabangFollowingTitle(categories, titleAfterPakai));
+      const categoriesWithFiles = withGuidebookFilesKept(categories, values.categories);
+      changeCategoryStructure(withOnlyCabangFollowingTitle(categoriesWithFiles, titleAfterPakai));
     }
     setCheckNotes(notes);
     addToast({ type: "success", message: words.form.readingApplied });
@@ -672,7 +690,6 @@ export function RepostForm({
             values={values}
             errors={errors}
             onChange={changeValue}
-            checkNotes={checkNotes.lomba}
             caption={caption}
             onCaptionChange={setCaption}
             posterPart={
@@ -707,7 +724,7 @@ export function RepostForm({
           <RepostCategoriesSection
             categories={values.categories}
             errors={errors}
-            checkNotes={checkNotes.cabang}
+            checkNotes={checkNotes}
             today={today}
             onStructureChange={changeCategoryStructure}
             onCategoryChange={changeCategory}

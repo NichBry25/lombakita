@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-guidebook-store");
 
-import { and, eq, inArray, isNotNull, notExists } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notExists } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import { competitionCategories, repostGuidebookFiles } from "@/server/db/schema";
@@ -37,6 +37,23 @@ export const findGuidebookFileKey = async (
     );
   return row?.r2Key ?? null;
 };
+
+export type RepostGuidebookFileRow = { id: string; fileName: string; uploadedAt: Date };
+
+/** Every guidebook file of one repost, oldest first, whether or not a cabang names it. */
+export const listGuidebookFilesOfRepost = async (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<RepostGuidebookFileRow[]> =>
+  db
+    .select({
+      id: repostGuidebookFiles.id,
+      fileName: repostGuidebookFiles.fileName,
+      uploadedAt: repostGuidebookFiles.uploadedAt,
+    })
+    .from(repostGuidebookFiles)
+    .where(eq(repostGuidebookFiles.competitionId, competitionId))
+    .orderBy(asc(repostGuidebookFiles.uploadedAt), asc(repostGuidebookFiles.id));
 
 /** The file ids the cabang of one repost name, whatever the marker of the repost says. */
 export const listGuidebookFileIdsNamedByCabang = async (

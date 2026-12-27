@@ -13,6 +13,7 @@ import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
   deleteGuidebookObjectsAfterCommit,
+  listGuidebookFilesOfRepost,
   removeEveryGuidebookFile,
 } from "@/server/reposts/repost-guidebook-store";
 import {
@@ -503,6 +504,7 @@ export const getStaffRepostDetail = async (
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
+    guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
     workerReview:
       repost.repostOrigin === "instagram_worker" ? await loadWorkerReview(db, repost) : null,
   };

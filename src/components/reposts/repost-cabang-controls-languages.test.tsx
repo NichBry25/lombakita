@@ -94,7 +94,6 @@ describe("the contacts of a repost in English", () => {
         onCaptionChange={vi.fn()}
         posterPart={null}
         readingControl={null}
-        checkNotes={{}}
       />,
     );
 

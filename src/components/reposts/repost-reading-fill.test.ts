@@ -88,15 +88,6 @@ describe("proposalToFormValues", () => {
       sourcePlatform: "instagram",
       sourceAccount: "@himpunan",
       sourceTakenOn: "2026-12-01",
-      registrationUrl: "https://daftar.example/esai",
-      guidebookUrl: "https://daftar.example/panduan.pdf",
-      registrationStartDate: "2026-12-05",
-      eventStartDate: "2027-02-01",
-      eventEndDate: "2027-02-03",
-      resultAnnouncementDate: "2027-02-10",
-      location: "hybrid",
-      locationCity: "Bandung",
-      description: "Esai untuk mahasiswa.",
     });
   });
 
@@ -121,12 +112,21 @@ describe("proposalToFormValues", () => {
         { amount: "150000", endsOn: "2027-01-05", untilClose: false },
         { amount: "200000", endsOn: "", untilClose: true },
       ],
-      prizeTotalAmount: "5000000",
+      prizeTotalAmount: "",
       prizeFirstAmount: "",
       topics: ["essay"],
       description: "",
       audienceNotStated: false,
-      topicsNotStated: false,
+      registrationUrl: "",
+      guidebookUrl: "",
+      registrationStartDate: "",
+      eventStartDate: "",
+      eventEndDate: "",
+      resultAnnouncementDate: "",
+      location: "",
+      locationCity: "",
+      prizes: [],
+      guidebookFile: null,
     });
   });
 
@@ -140,10 +140,8 @@ describe("proposalToFormValues", () => {
     expect(proposed?.titleEdited).toBe(true);
   });
 
-  it("carries a proposed awards date", () => {
-    expect(proposalToFormValues({ awardingDate: "2027-02-27" })).toEqual({
-      awardingDate: "2027-02-27",
-    });
+  it("reads no awards date, which the form does not hold", () => {
+    expect(proposalToFormValues({ awardingDate: "2027-02-27" })).toEqual({});
   });
 
   it("gives each cabang its own key, in the order the reading found them", () => {
@@ -176,16 +174,21 @@ describe("proposalToFormValues", () => {
   it("maps a proposal the save parse produced, so a value the parse accepts reaches the form", () => {
     const parsed = parseRepostInput({
       title: "Lomba Esai Nasional",
-      registrationUrl: "https://daftar.example/esai",
-      eventStartDate: "2027-02-01",
+      categories: [
+        {
+          ...TEAM_CABANG,
+          registrationUrl: "https://daftar.example/esai",
+          eventStartDate: "2027-02-01",
+        },
+      ],
       contacts: [{ name: "Rani", phone: "0812 3456 7890", roleLabel: "Panitia" }],
     });
 
     const filled = proposalToFormValues(parsed);
 
     expect(filled.title).toBe("Lomba Esai Nasional");
-    expect(filled.registrationUrl).toBe(parsed.registrationUrl);
-    expect(filled.eventStartDate).toBe("2027-02-01");
+    expect(filled.categories?.[0]?.registrationUrl).toBe(parsed.categories?.[0]?.registrationUrl);
+    expect(filled.categories?.[0]?.eventStartDate).toBe("2027-02-01");
     expect(filled.contacts).toEqual([
       { name: "Rani", phone: parsed.contacts?.[0]?.phone ?? "", roleLabel: "Panitia" },
     ]);

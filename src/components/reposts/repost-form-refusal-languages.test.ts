@@ -126,7 +126,7 @@ describe("a refusal that names fields", () => {
     const result = await toRefusal(refusal(), "fallback", 2, "id");
 
     expect(result.message).toBe(
-      "Lengkapi isian yang wajib diisi: Akun sumber, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
+      "Lengkapi isian yang wajib diisi: Akun penyelenggara, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
     );
     expect(result.fieldErrors.title).toBe("Wajib diisi.");
   });
@@ -135,7 +135,7 @@ describe("a refusal that names fields", () => {
     const result = await toRefusal(refusal(), "fallback", 2, "en");
 
     expect(result.message).toBe(
-      "Fill in the required fields: Source account, Branch 1 · Audience, Branch 2 · Topics and 2 other fields.",
+      "Fill in the required fields: Organizer account, Branch 1 · Audience, Branch 2 · Topics and 2 other fields.",
     );
     expect(result.fieldErrors.title).toBe("Required.");
   });
@@ -146,7 +146,7 @@ describe("a refusal that names fields", () => {
     const result = await toRefusal(response, "fallback", 1, "en");
 
     expect(result.message).toBe(
-      "Fill in the required fields: Source account, Audience, Topics and 1 other field.",
+      "Fill in the required fields: Organizer account, Audience, Topics and 1 other field.",
     );
   });
 });

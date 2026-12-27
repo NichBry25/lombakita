@@ -31,11 +31,31 @@ export type RepostCategoryValues = {
   description: string;
 };
 
-// A repost cabang may say that its post names no audience or no topic. The hosted editor shares
-// RepostCategoryValues and never holds these two flags.
+export type RepostPrizeValues = { title: string; description: string };
+
+export type RepostGuidebookFileValues = {
+  id: string;
+  fileName: string;
+  // An ISO instant.
+  uploadedAt: string;
+  // Null while the listing is not public, when the file has no address that opens it.
+  openPath: string | null;
+};
+
+// A repost cabang may say that its post names no audience, and holds its own links, dates, place,
+// prize rows and guidebook file. The hosted editor shares RepostCategoryValues and holds none of these.
 export type RepostCabangValues = RepostCategoryValues & {
   audienceNotStated: boolean;
-  topicsNotStated: boolean;
+  registrationUrl: string;
+  guidebookUrl: string;
+  registrationStartDate: string;
+  eventStartDate: string;
+  eventEndDate: string;
+  resultAnnouncementDate: string;
+  location: string;
+  locationCity: string;
+  prizes: RepostPrizeValues[];
+  guidebookFile: RepostGuidebookFileValues | null;
 };
 
 export type RepostFormValues = {
@@ -47,16 +67,6 @@ export type RepostFormValues = {
   sourcePlatformOther: string;
   sourceAccount: string;
   sourceTakenOn: string;
-  registrationUrl: string;
-  guidebookUrl: string;
-  registrationStartDate: string;
-  eventStartDate: string;
-  eventEndDate: string;
-  resultAnnouncementDate: string;
-  awardingDate: string;
-  location: string;
-  locationCity: string;
-  description: string;
   contacts: RepostContactValues[];
   categories: RepostCabangValues[];
 };
@@ -98,8 +108,41 @@ export const emptyCategory = (title = ""): RepostCategoryValues => ({
 export const emptyRepostCabang = (title = ""): RepostCabangValues => ({
   ...emptyCategory(title),
   audienceNotStated: false,
-  topicsNotStated: false,
+  registrationUrl: "",
+  guidebookUrl: "",
+  registrationStartDate: "",
+  eventStartDate: "",
+  eventEndDate: "",
+  resultAnnouncementDate: "",
+  location: "",
+  locationCity: "",
+  prizes: [],
+  guidebookFile: null,
 });
+
+/**
+ * A new cabang that starts with the links, dates and place of the first one. The guidebook file is
+ * left behind, because a file belongs to one cabang.
+ */
+export const cabangStartingFrom = (first: RepostCabangValues | undefined): RepostCabangValues => {
+  const empty = emptyRepostCabang();
+  if (first === undefined) return empty;
+  return {
+    ...empty,
+    registrationUrl: first.registrationUrl,
+    guidebookUrl: first.guidebookUrl,
+    registrationStartDate: first.registrationStartDate,
+    registrationEndDate: first.registrationEndDate,
+    registrationEndTime: first.registrationEndTime,
+    submissionDate: first.submissionDate,
+    submissionTime: first.submissionTime,
+    eventStartDate: first.eventStartDate,
+    eventEndDate: first.eventEndDate,
+    resultAnnouncementDate: first.resultAnnouncementDate,
+    location: first.location,
+    locationCity: first.locationCity,
+  };
+};
 
 export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   title: "",
@@ -110,16 +153,6 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   sourcePlatformOther: "",
   sourceAccount: "",
   sourceTakenOn: "",
-  registrationUrl: "",
-  guidebookUrl: "",
-  registrationStartDate: "",
-  eventStartDate: "",
-  eventEndDate: "",
-  resultAnnouncementDate: "",
-  awardingDate: "",
-  location: "",
-  locationCity: "",
-  description: "",
   contacts: [],
   categories: [],
 };
@@ -143,9 +176,8 @@ export const dateAndTimeOrNull = (date: string, time: string) => {
   return { date, time: textOrNull(time) };
 };
 
-// The original post link of a WhatsApp source, a broadcast, may be absent.
-export const originalPostLinkIsOptional = (sourcePlatform: string): boolean =>
-  sourcePlatform === "whatsapp";
+export const placeHasCity = (location: string): boolean =>
+  location === "offline" || location === "hybrid";
 
 export const modeHasTeamSize = (mode: string): boolean => mode === "team" || mode === "both";
 
@@ -175,12 +207,28 @@ export const toCategoryRequest = (category: RepostCategoryValues) => ({
   description: textOrNull(category.description),
 });
 
-/** The request of one repost cabang: the fields a hosted cabang shares, then the two flags. */
-export const toRepostCabangRequest = (category: RepostCabangValues) => ({
-  ...toCategoryRequest(category),
-  audienceNotStated: category.audienceNotStated,
-  topicsNotStated: category.topicsNotStated,
-});
+/**
+ * The request of one repost cabang: the fields a hosted cabang shares without the two rupiah
+ * amounts, the Audiens flag, then every value of its own. A blank prize row is sent, so the server
+ * refuses it at its place.
+ */
+export const toRepostCabangRequest = (category: RepostCabangValues) => {
+  const { prizeTotalAmount, prizeFirstAmount, ...shared } = toCategoryRequest(category);
+  return {
+    ...shared,
+    audienceNotStated: category.audienceNotStated,
+    registrationUrl: textOrNull(category.registrationUrl),
+    guidebookUrl: textOrNull(category.guidebookUrl),
+    guidebookFileId: category.guidebookFile?.id ?? null,
+    registrationStartDate: textOrNull(category.registrationStartDate),
+    eventStartDate: textOrNull(category.eventStartDate),
+    eventEndDate: textOrNull(category.eventEndDate),
+    resultAnnouncementDate: textOrNull(category.resultAnnouncementDate),
+    location: textOrNull(category.location),
+    locationCity: placeHasCity(category.location) ? textOrNull(category.locationCity) : null,
+    prizes: category.prizes.map(({ title, description }) => ({ title, description })),
+  };
+};
 
 /** The request body of a save: every field, so the saved repost mirrors the form. */
 export const toRepostRequestBody = (values: RepostFormValues) => ({
@@ -192,16 +240,6 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
   sourcePlatformOther: textOrNull(values.sourcePlatformOther),
   sourceAccount: textOrNull(values.sourceAccount),
   sourceTakenOn: textOrNull(values.sourceTakenOn),
-  registrationUrl: textOrNull(values.registrationUrl),
-  guidebookUrl: textOrNull(values.guidebookUrl),
-  registrationStartDate: textOrNull(values.registrationStartDate),
-  eventStartDate: textOrNull(values.eventStartDate),
-  eventEndDate: textOrNull(values.eventEndDate),
-  resultAnnouncementDate: textOrNull(values.resultAnnouncementDate),
-  awardingDate: textOrNull(values.awardingDate),
-  location: textOrNull(values.location),
-  locationCity: values.location === "online" ? null : textOrNull(values.locationCity),
-  description: values.description,
   contacts: values.contacts.map((contact) => ({
     name: contact.name,
     phone: textOrNull(contact.phone),
