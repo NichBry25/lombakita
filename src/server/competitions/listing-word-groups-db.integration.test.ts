@@ -2,8 +2,8 @@
 //
 // A search by a word of the other language, against real rows. The site's search is read through
 // listPublicCompetitions and the search for programs through the open route's GET. Competitions are
-// made through the production routes, and a row is planted directly only where no route can store
-// the value. Every test runs in a transaction that is rolled back.
+// made through the production routes. Rows are planted directly for a value no route can store
+// and for the many rows of the cost test. Every test runs in a transaction that is rolled back.
 
 import { TransactionRollbackError, eq, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
