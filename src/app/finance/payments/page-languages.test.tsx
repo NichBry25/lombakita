@@ -56,9 +56,7 @@ describe("the list of payment disputes on an English page", () => {
     const markup = await drawnPage();
 
     expect(textsOfTag(markup, "h1")).toEqual(["Payment disputes"]);
-    expect(markup).toContain(
-      "The history of proofs of transfer across institutions. For reading only.",
-    );
+    expect(markup).toContain("The history of proofs of transfer across institutions. Read-only.");
     expect(markup).toContain(
       "The organizer decides on a proof of transfer, and receives the money directly in their own account. This page cannot verify or reject any payment. A proof that is on hold can be voided on the Payments on hold page.",
     );

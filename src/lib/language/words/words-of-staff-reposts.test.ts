@@ -9,7 +9,7 @@ describe("the Indonesian side", () => {
     const words = REPORT_QUEUE_WORDS.id;
 
     expect(words.noReports).toBe("Tidak ada laporan yang menunggu.");
-    expect(words.close.title).toBe("Tutup laporan ini?");
+    expect(words.close.title(1)).toBe("Tutup laporan ini?");
     expect(words.freeze.done).toBe("Lomba dibekukan.");
     expect(words.fraud.title).toBe("Batalkan lomba karena penipuan?");
     expect(words.frozenWithFraudOf("Esai")).toBe("Ikut dibekukan karena penipuan pada “Esai”.");

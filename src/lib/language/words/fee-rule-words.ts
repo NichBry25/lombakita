@@ -220,16 +220,16 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
     newRule: { title: "Create a new rule", cancel: "Cancel", save: "Save" },
     form: {
       scopeLabel: "Scope",
-      scopeName: "Fee rule scope",
+      scopeName: "Scope of the fee rule",
       globalScopeOption: "Global (all institutions)",
       institutionScopeOption: "A specific institution",
       scopeHelp: "An institution rule overrides the global rule when both are in force.",
       institutionIdLabel: "Institution ID",
-      institutionIdHelp: "An institution that is not found is refused when you save.",
+      institutionIdHelp: "An ID that matches no institution is refused when you save.",
       currencyLabel: "Currency",
-      currencyName: "Fee rule currency",
+      currencyName: "Currency of the fee rule",
       rateLabel: "Rate (basis points)",
-      rateHelp: (rate) => `100 basis points = 1%. Now ${rate}.`,
+      rateHelp: (rate) => `100 basis points = 1%. The value you typed is ${rate}.`,
       flatLabel: "Flat fee",
       flatHelp: "Added on top of the percentage part.",
       minimumLabel: "Minimum fee",
@@ -246,7 +246,7 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
         fee_rule_takes_entire_payment:
           "This rate takes the whole payment. The institution receives nothing from its own sales, so this rule is refused.",
         fee_rule_terms_invalid:
-          "The values of the rule are not valid. Every amount must be a whole number and cannot be negative.",
+          "The values of the rule are not valid. Every amount must be a whole number of zero or more, the rate cannot be above 10,000 basis points and the minimum fee cannot be above the maximum fee.",
         fee_rule_effective_window_invalid:
           "The start date and time are required, and a new rule has no end date.",
         fee_rule_start_too_early: FEE_RULE_START_TOO_EARLY_MESSAGE,
@@ -269,7 +269,7 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
       button: "Cancel rule",
       title: "Cancel the scheduled rule?",
       consequence:
-        "This rule will not take effect. Institutions that have been notified will be told that this change is canceled.",
+        "This rule will not take effect. The institutions that were asked to approve it will be told that this change is canceled.",
       goBack: "Go back",
       cancelled: "Rule canceled.",
       fallback: "Could not cancel the rule. Try again.",
@@ -303,7 +303,7 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
       searchPlaceholder: "Global or institution slug",
       sortLabel: "Sort",
       fromLabel: "In force from",
-      toLabel: "To",
+      toLabel: "Until",
       rateFilterLabel: "Rate (%)",
       rateFilterPlaceholder: "Example: 2.5",
       matchLine: (activeCount, savedCount) => {

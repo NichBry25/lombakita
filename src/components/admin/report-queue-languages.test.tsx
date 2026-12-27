@@ -183,7 +183,7 @@ const CONTROLS: Record<
     title: "Freeze this competition?",
     cardButton: { en: "Freeze", id: "Bekukan" },
     primary: { en: "Freeze", id: "Bekukan" },
-    dismiss: "Cancel",
+    dismiss: "Go back",
     sentence:
       "The competition leaves the lists and the search. New registrations and new proofs of transfer are rejected. The organizer can only view the data and verify or reject proofs of transfer. Participants and the organizer are notified.",
     done: "Competition frozen.",
@@ -219,7 +219,7 @@ const CONTROLS: Record<
     primary: { en: "Lift freeze", id: "Cabut pembekuan" },
     dismiss: "Go back",
     sentence:
-      "The competition is shown again, unless the registration deadline passed during the check. Participants and the organizer are notified.",
+      "The competition is shown again, unless a registration deadline passed during the freeze and the event has not started. Participants and the organizer are notified.",
     done: "Freeze lifted. The competition is in the list again.",
     fallback: {
       en: "Could not lift the freeze. Try again.",
@@ -408,7 +408,7 @@ describe("the entries of the report queue on an English page", () => {
     expect(within(card).getAllByText("3 days left").length).toBeGreaterThan(0);
     expect(within(card).getAllByText("Name not checked yet").length).toBeGreaterThan(0);
     expect(
-      within(card).getByText("Some proofs of transfer are waiting or have already been verified."),
+      within(card).getByText("At least one proof of transfer is waiting or has been verified."),
     ).toBeTruthy();
     expect(textsOf("li p", card)).toEqual(
       expect.arrayContaining(["Reporter: rina@example.test", "Catatan pelapor"]),
@@ -465,7 +465,7 @@ describe("the actions of the report queue on an English page", () => {
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Freeze" }));
     expect(await within(dialog).findByText("Choose the guideline that was broken.")).toBeTruthy();
-    expect(within(dialog).getByText("Enter a note, maximum 1000 characters.")).toBeTruthy();
+    expect(within(dialog).getByText("Write a note, up to 1,000 characters.")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("combobox", { name: /Guideline/ }));
     expect(within(dialog).getByRole("option", { name: GUIDELINE_EN })).toBeTruthy();
     expect(within(dialog).getByLabelText(/^Note/)).toBeTruthy();
@@ -497,7 +497,7 @@ describe("the actions of the report queue on an English page", () => {
     await showQueue("en", { frozen: [frozenFixture({ transferInFlight: true })] });
     const fraud = openControl("en", "fraud");
     expect(
-      within(fraud).getByText("Some proofs of transfer are waiting or have already been verified."),
+      within(fraud).getByText("At least one proof of transfer is waiting or has been verified."),
     ).toBeTruthy();
   });
 
@@ -548,14 +548,14 @@ describe("the actions of the report queue on an English page", () => {
 const NOT_FOUND_ID = "Lomba tidak ditemukan. Muat ulang halaman lalu coba lagi.";
 const NOT_FOUND_EN = "Competition not found. Reload the page, then try again.";
 const NOTE_MISSING_ID = "Isi catatan, maksimal 1000 karakter.";
-const NOTE_MISSING_EN = "Enter a note, maximum 1000 characters.";
+const NOTE_MISSING_EN = "Write a note, up to 1,000 characters.";
 
 const REFUSALS: [string, ControlName, string, string][] = [
   [
     "report_nothing_open",
     "close",
     "Laporan ini sudah ditangani. Muat ulang halaman untuk melihat antrean terbaru.",
-    "This report has already been handled. Reload the page to see the latest queue.",
+    "There is no open report left to handle here. Reload the page to see the latest queue.",
   ],
   ["report_decision_note_required", "close", NOTE_MISSING_ID, NOTE_MISSING_EN],
   [
@@ -625,7 +625,7 @@ const REFUSALS: [string, ControlName, string, string][] = [
     "operator_actor_is_target",
     "takedown",
     "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
-    "This account cannot decide on a repost that it uploaded itself.",
+    "You cannot decide on a repost that you uploaded.",
   ],
   [
     "operator_actor_conflicted",
@@ -680,6 +680,31 @@ describe("every refusal in both languages", () => {
   });
 });
 
+describe("closing the reports of one competition", () => {
+  const oneReport = [report()];
+  const twoReports = [report(), report({ id: "rep_2", reason: "lainnya" })];
+
+  it.each([
+    ["id", "one report", oneReport, "Tutup laporan ini?", "Laporan ditutup."],
+    ["id", "two reports", twoReports, "Tutup laporan ini?", "Laporan ditutup."],
+    ["en", "one report", oneReport, "Close this report?", "Report closed."],
+    ["en", "two reports", twoReports, "Close these reports?", "Reports closed."],
+  ] as const)(
+    "names what it closes in %s with %s",
+    async (language, _count, reports, title, done) => {
+      await showQueue(language, { groups: [groupFixture({ reports: [...reports] })] });
+
+      const dialog = openControl(language, "close");
+
+      expect(within(dialog).getByRole("heading").textContent).toBe(title);
+
+      fillAndSend(language, dialog, "close");
+
+      await waitFor(() => expect(toastsOf("success")).toEqual([done]));
+    },
+  );
+});
+
 describe("a change of the language on the report queue", () => {
   it("reads nothing again, keeps the pop-up open and shows the new language", async () => {
     const view = await showQueue("id", { groups: [groupFixture()] });
@@ -732,7 +757,7 @@ describe("a change of the language on the report queue", () => {
 
     await waitFor(() =>
       expect(within(dialog).getByRole("alert").textContent).toContain(
-        "This report has already been handled. Reload the page to see the latest queue.",
+        "There is no open report left to handle here. Reload the page to see the latest queue.",
       ),
     );
   });

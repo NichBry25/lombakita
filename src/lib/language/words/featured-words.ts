@@ -98,7 +98,7 @@ export const FEATURED_WORDS: WordsByLanguage<FeaturedWords> = {
       description: "Choose which competitions appear first on the competitions page.",
       publishedCount: (count) => `${count} published`,
       emptyTitle: "No published competitions yet",
-      emptyDescription: "A competition can be chosen after its status is Published.",
+      emptyDescription: "A competition can be chosen once its status is Published.",
     },
     table: {
       name: "Featured competitions",

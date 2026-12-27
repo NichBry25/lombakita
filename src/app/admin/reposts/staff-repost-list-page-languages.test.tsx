@@ -130,7 +130,7 @@ describe("the staff list of reposts on an English page", () => {
     expect(textsOfTag(html, "a")).toEqual(
       expect.arrayContaining([
         "Takedown requests (3)",
-        "Claims waiting (0)",
+        "Pending claims (0)",
         "New repost",
         "All",
         "Needs review (4)",
@@ -151,7 +151,7 @@ describe("the staff list of reposts on an English page", () => {
       "needs review",
       AdminRepostsReviewPage,
       "No drafts need review",
-      "Drafts from the Instagram reader whose reading is enough to go live appear here until you publish or delete them.",
+      "Drafts from the Instagram reader that have enough details to go live appear here until you publish or delete them.",
     ],
     [
       "incomplete",

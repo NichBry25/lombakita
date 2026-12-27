@@ -50,7 +50,7 @@ const loadingStates: Array<[string, ComponentType, string, string]> = [
     "verification queue",
     VerificationLoading,
     "Memuat antrean verifikasi institusi",
-    "Loading institution verification queue",
+    "Loading institution checkmark queue",
   ],
   ["fee rules", FeeRulesLoading, "Memuat aturan biaya platform", "Loading platform fee rules"],
   ["finance", FinanceLoading, "Memuat Finance Operations", "Loading Finance Operations"],

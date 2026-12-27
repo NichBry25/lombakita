@@ -168,21 +168,21 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
     },
     lists: {
       noMatchTitle: "No matching competitions on hold",
-      noMatchDescription: (searchedFor) => `No payments on hold for “${searchedFor}”.`,
+      noMatchDescription: (searchedFor) => `No competitions on hold for “${searchedFor}”.`,
       clearFilters: PROOF_CHECK_WORDS.en.clearFilters,
-      queueClearTitle: "No payments on hold",
+      queueClearTitle: "No competitions on hold",
       queueClearDescription: "Payments that need a review appear here.",
       barredHeading: "Participants who cannot send again",
       barredIntro:
-        "The organizer rejected these proofs of transfer and does not allow a new one. Only Lombakita staff can reopen that chance before the deadline passes.",
+        "The organizer rejected these proofs of transfer and does not allow a new one. Only Lombakita staff can reopen that chance, and only before the deadline passes.",
       organizerReason: (reason) => `Organizer's reason: ${reason}`,
       published: "Published",
       notPublished: "Not published",
-      closeGroupName: (competitionTitle) => `Close ${competitionTitle}`,
-      openGroupName: (competitionTitle) => `Open ${competitionTitle}`,
+      closeGroupName: (competitionTitle) => `Hide the proofs of ${competitionTitle}`,
+      openGroupName: (competitionTitle) => `Show the proofs of ${competitionTitle}`,
       proofStatuses: PROOF_CHECK_WORDS.en.statuses,
       alreadyVerified:
-        "Already verified by the organizer. Voiding the proof no longer applies. A correction of a verified payment is handled separately.",
+        "Already verified by the organizer. This proof can no longer be voided. A correction of a verified payment is handled separately.",
       attempt: PAYMENT_DISPUTE_WORDS.en.detail.attempt,
       sentByLabel: PROOF_CHECK_WORDS.en.sentByLabel,
       sentAtLabel: PROOF_CHECK_WORDS.en.sentAtLabel,
@@ -192,7 +192,7 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
       button: "Void the proof of transfer",
       title: "Void the proof of transfer?",
       pendingWarning:
-        "This proof of transfer is voided without any decision about the money, and the participant can send a new proof. No financial record is written. It also lifts the block that keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof only before the deadline. If the deadline has passed, the registration is canceled automatically. No financial record is written. The organizer can unpublish the competition once no other proof of transfer holds it.",
       pendingPlaceholder:
         "Example: the proof of transfer belongs to another participant and was uploaded to the wrong registration.",
       barredWarning:

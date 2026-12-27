@@ -329,7 +329,7 @@ export const STAFF_INSTITUTION_WORDS: WordsByLanguage<StaffInstitutionWords> = {
       searchPlaceholder: "Institution name or slug",
       suggestionKind: "Institution",
       sortLabel: "Sort",
-      sortOptions: { newest: "Newest to join", name: "Name (A–Z)" },
+      sortOptions: { newest: "Newest to join", name: "Name (A to Z)" },
       filterLabel: "Filter",
       allInstitutions: "All institutions",
       countLine: (total, searchedFor) =>
@@ -346,8 +346,8 @@ export const STAFF_INSTITUTION_WORDS: WordsByLanguage<StaffInstitutionWords> = {
       statusNames: {
         pending_verification: "Waiting for verification",
         under_review: "Being reviewed",
-        verified: "Verified by admin",
-        rejected: "Rejected by admin",
+        verified: "Verified",
+        rejected: "Rejected",
       },
       shortStatusNames: {
         pending_verification: "No checkmark yet",
@@ -414,7 +414,7 @@ export const STAFF_INSTITUTION_WORDS: WordsByLanguage<StaffInstitutionWords> = {
         },
       },
       removeTickWarning:
-        "This institution will lose its verified status, and its owner can send new documents. Competitions that are already published are not removed. Use a suspension if this institution has to stop operating.",
+        "This institution will lose its verified status, and its owner can send new documents. Competitions that are already published stay published. Use a suspension if this institution has to stop operating.",
       rename: {
         title: "Change name",
         nameLabel: "Name",

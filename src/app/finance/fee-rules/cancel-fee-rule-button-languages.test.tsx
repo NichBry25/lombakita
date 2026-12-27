@@ -48,7 +48,7 @@ describe("the cancellation of a fee rule on an English page", () => {
     expect(within(dialog).getByRole("heading").textContent).toBe("Cancel the scheduled rule?");
     expect(
       within(dialog).getByText(
-        "This rule will not take effect. Institutions that have been notified will be told that this change is canceled.",
+        "This rule will not take effect. The institutions that were asked to approve it will be told that this change is canceled.",
       ),
     ).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();

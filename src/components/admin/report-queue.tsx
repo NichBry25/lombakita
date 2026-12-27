@@ -796,7 +796,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   const openClose = (group: ReportQueueGroup) => {
     openModal({
-      title: words.close.title,
+      title: words.close.title(group.reports.length),
       wide: true,
       formId: CLOSE_FORM_ID,
       body: (
@@ -810,7 +810,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
             sendDecision({
               url: decisionUrlOf(group.competitionId, "reports/close"),
               body: { reportIds: reportIdsOf(group.reports), note },
-              successMessageOf: () => words.close.done,
+              successMessageOf: () => words.close.done(group.reports.length),
               fallback: words.close.fallback,
             })
           }
@@ -843,7 +843,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         />
       ),
       actions: [
-        { label: words.cancelButton },
+        { label: words.goBackButton },
         { label: words.freezeButton, variant: "primary", tone: "danger" },
       ],
     });

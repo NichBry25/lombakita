@@ -227,7 +227,7 @@ export const TICK_QUEUE_WORDS: WordsByLanguage<TickQueueWords> = {
     statusNames: STAFF_INSTITUTION_WORDS.en.list.statusNames,
     documentNames: VERIFICATION_REFUSAL_WORDS.en.documentNames,
     verificationRefusals: STAFF_INSTITUTION_WORDS.en.list.verificationRefusals,
-    queueLoadFailed: "Could not load the verification queue.",
+    queueLoadFailed: "Could not load the checkmark queue.",
     queueConnectionFailed: "Something went wrong.",
     detailLoadFailed: "Could not load the request details.",
     detailConnectionFailed: "Something went wrong while loading the details.",
@@ -326,7 +326,7 @@ export const TICK_QUEUE_WORDS: WordsByLanguage<TickQueueWords> = {
     reloadButton: STAFF_INSTITUTION_WORDS.en.list.reloadButton,
     requestsOf: (institutionSlug) => `Checkmark request from ${institutionSlug}`,
     showAll: STAFF_INSTITUTION_WORDS.en.list.showAll,
-    loadingName: "Loading verification queue",
+    loadingName: "Loading checkmark queue",
     pagingName: "Checkmark queue pages",
   },
 };

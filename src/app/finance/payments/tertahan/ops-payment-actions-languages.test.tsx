@@ -138,7 +138,7 @@ describe("the lists of payments on hold on an English page", () => {
   it("says that nothing is on hold", () => {
     render(actionsIn("en", {}));
 
-    expect(screen.getByText("No payments on hold")).toBeTruthy();
+    expect(screen.getByText("No competitions on hold")).toBeTruthy();
     expect(screen.getByText("Payments that need a review appear here.")).toBeTruthy();
   });
 
@@ -146,7 +146,7 @@ describe("the lists of payments on hold on an English page", () => {
     render(actionsIn("en", { searchedFor: "rina" }));
 
     expect(screen.getByText("No matching competitions on hold")).toBeTruthy();
-    expect(screen.getByText("No payments on hold for “rina”.")).toBeTruthy();
+    expect(screen.getByText("No competitions on hold for “rina”.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe(PATH);
   });
 
@@ -164,9 +164,9 @@ describe("the lists of payments on hold on an English page", () => {
     render(actionsIn("en", { competitions: [competitionOf({ status: "draft" })] }));
     expect(screen.getByText("Not published")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close Lomba Robotik" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide the proofs of Lomba Robotik" }));
 
-    expect(screen.getByRole("button", { name: "Open Lomba Robotik" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show the proofs of Lomba Robotik" })).toBeTruthy();
   });
 
   it("says why a verified proof cannot be voided", () => {
@@ -181,7 +181,7 @@ describe("the lists of payments on hold on an English page", () => {
     expect(screen.getByText("Verified")).toBeTruthy();
     expect(
       screen.getByText(
-        "Already verified by the organizer. Voiding the proof no longer applies. A correction of a verified payment is handled separately.",
+        "Already verified by the organizer. This proof can no longer be voided. A correction of a verified payment is handled separately.",
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Void the proof of transfer" })).toBeNull();
@@ -195,7 +195,7 @@ describe("the lists of payments on hold on an English page", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "The organizer rejected these proofs of transfer and does not allow a new one. Only Lombakita staff can reopen that chance before the deadline passes.",
+        "The organizer rejected these proofs of transfer and does not allow a new one. Only Lombakita staff can reopen that chance, and only before the deadline passes.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("Organizer's reason: Nominal salah.")).toBeTruthy();
@@ -247,7 +247,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Dewi Lestari · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "This proof of transfer is voided without any decision about the money, and the participant can send a new proof. No financial record is written. It also lifts the block that keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof only before the deadline. If the deadline has passed, the registration is canceled automatically. No financial record is written. The organizer can unpublish the competition once no other proof of transfer holds it.",
       ),
     ).toBeTruthy();
     expect(

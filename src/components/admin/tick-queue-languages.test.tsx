@@ -276,7 +276,7 @@ describe("the entries of the queue on an English page", () => {
   it.each([
     ["pending_verification", "Waiting for verification"],
     ["under_review", "Being reviewed"],
-    ["rejected", "Rejected by admin"],
+    ["rejected", "Rejected"],
   ] as const)("names the last loss of a checkmark that led to %s", async (toStatus, status) => {
     await showQueue("en", {
       requests: [
@@ -356,13 +356,11 @@ describe("the entries of the queue on an English page", () => {
     queueAnswer = () => new Promise<Response>(() => {});
     render(queueIn("en"));
 
-    expect(screen.getByRole("status").getAttribute("aria-label")).toBe(
-      "Loading verification queue",
-    );
+    expect(screen.getByRole("status").getAttribute("aria-label")).toBe("Loading checkmark queue");
   });
 
   it.each([
-    ["a refused read", () => json({}, 500), "Could not load the verification queue."],
+    ["a refused read", () => json({}, 500), "Could not load the checkmark queue."],
     [
       "a broken connection",
       () => Promise.reject(new TypeError("Failed to fetch")),

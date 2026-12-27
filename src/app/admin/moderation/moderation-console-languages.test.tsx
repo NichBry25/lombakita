@@ -9,8 +9,12 @@ import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { MODERATION_WORDS } from "@/lib/language/words/moderation-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { ModerationConsole } from "./moderation-console";
+import AdminModerationPage from "./page";
 
+vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: vi.fn() }));
+vi.mock("@/server/language/request-language", () => ({ readRequestLanguage: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => "/admin/moderation",
@@ -343,7 +347,7 @@ describe("an account on an English page", () => {
     ]);
     expect(screen.getByRole("button", { name: "Raise to the full level" })).toBeTruthy();
     expect(
-      screen.getByText("Needs confirmation of the username and the reason for the request."),
+      screen.getByText("Confirm the username and give the reason for the request."),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete account data" }).textContent).toBe("Delete");
     expect(screen.getByRole("heading", { level: 3, name: "Internal notes" })).toBeTruthy();
@@ -370,7 +374,10 @@ describe("an account on an English page", () => {
   it("says a staff account cannot be suspended", async () => {
     await showAccount("en", { appRole: "platform_ops" });
 
-    await waitForToast("error", "An internal ops account (Platform ops) cannot be suspended.");
+    await waitForToast(
+      "error",
+      "An account of Lombakita staff (Platform ops) cannot be suspended.",
+    );
     expect(within(statusColumn()).queryByRole("button")).toBeNull();
   });
 
@@ -578,7 +585,7 @@ describe("an institution on an English page", () => {
   it("shows the institution", async () => {
     await showInstitution("en");
 
-    expect(textsOf(".moderation-meta .status-badge")).toEqual(["Verified by admin", "Active"]);
+    expect(textsOf(".moderation-meta .status-badge")).toEqual(["Verified", "Active"]);
     expect(screen.getByText("Owner: Ibu Rektor (rektor@example.test)")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 3, name: "Operating status" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Reason for suspending" })).toBeTruthy();
@@ -1038,7 +1045,7 @@ const DEIDENTIFY_REFUSALS: RefusalRow[] = [
     "deidentify_confirmation_mismatch",
     "deleteAccount",
     "Nama pengguna konfirmasi tidak cocok.",
-    "The confirmation username does not match.",
+    "The username you typed does not match.",
   ],
   [
     "deidentify_already_done",
@@ -1050,7 +1057,7 @@ const DEIDENTIFY_REFUSALS: RefusalRow[] = [
     "deidentify_target_is_operator",
     "deleteAccount",
     "Akun operator tidak dapat dihapus lewat tindakan ini.",
-    "An operator account cannot be deleted with this action.",
+    "An account of Lombakita staff cannot be deleted with this action.",
   ],
   [
     "operator_actor_is_target",
@@ -1212,7 +1219,7 @@ describe("a change of the language", () => {
     expect(sent).toHaveLength(requestsBefore);
     const field = screen.getByRole("textbox", { name: "Add an internal note" });
     expect((field as HTMLInputElement).value).toBe("Draf catatan");
-    expect(textsOf(".moderation-meta .status-badge")).toEqual(["Verified by admin", "Active"]);
+    expect(textsOf(".moderation-meta .status-badge")).toEqual(["Verified", "Active"]);
   });
 
   it("keeps the competition and its log, and reads nothing again", async () => {
@@ -1278,4 +1285,31 @@ describe("a change of the language", () => {
       await expectRefusal(dialog, sentence);
     },
   );
+});
+
+describe("the heading of the moderation page", () => {
+  it.each([
+    [
+      "id",
+      "Moderasi & dukungan",
+      "Cari pengguna atau institusi untuk menangguhkan, memulihkan, dan menambah catatan internal. Cari lomba untuk membaca log penghapusan pesertanya.",
+    ],
+    [
+      "en",
+      "Moderation & support",
+      "Search for a user or an institution to suspend, restore and add internal notes. Search for a competition to read its participant removal log.",
+    ],
+  ] as const)("holds the title and the description in %s", async (language, title, description) => {
+    vi.mocked(readRequestLanguage).mockResolvedValue(language);
+    const page = await AdminModerationPage({});
+
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>{page}</UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+    expect(textsOf(".page-heading-description")).toEqual([description]);
+  });
 });

@@ -179,7 +179,7 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
       pending_review: "Needs review",
       verified: "Verified",
       rejected: "Rejected",
-      voided: "Canceled by the platform",
+      voided: "Voided by Lombakita staff",
     },
     refusals: {
       forbidden: "Only an owner or staff member of the institution can review proofs of transfer.",

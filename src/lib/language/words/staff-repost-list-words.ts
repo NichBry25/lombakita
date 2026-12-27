@@ -105,7 +105,7 @@ export const STAFF_REPOST_LIST_WORDS: WordsByLanguage<StaffRepostListWords> = {
     description:
       "Competitions from posts on other platforms that you publish under the name Info Lomba.",
     takedownRequestsPill: STAFF_FRAME_WORDS.en.queue.tabs.takedowns.requests,
-    pendingClaimsPill: "Claims waiting",
+    pendingClaimsPill: "Pending claims",
     newRepost: REPOST_LIST_WORDS.en.list.newRepost,
     withCount: (label, count) => `${label} (${count})`,
     filterName: "Filter reposts",
@@ -138,7 +138,7 @@ export const STAFF_REPOST_LIST_WORDS: WordsByLanguage<StaffRepostListWords> = {
       awaitingReview: {
         title: "No drafts need review",
         description:
-          "Drafts from the Instagram reader whose reading is enough to go live appear here until you publish or delete them.",
+          "Drafts from the Instagram reader that have enough details to go live appear here until you publish or delete them.",
       },
       incomplete: {
         title: "No drafts are incomplete",

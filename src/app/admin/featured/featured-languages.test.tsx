@@ -127,7 +127,7 @@ describe("the featured competitions page on an English page", () => {
 
     expect(screen.getByText("No published competitions yet")).toBeTruthy();
     expect(
-      screen.getByText("A competition can be chosen after its status is Published."),
+      screen.getByText("A competition can be chosen once its status is Published."),
     ).toBeTruthy();
   });
 

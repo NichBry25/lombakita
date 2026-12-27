@@ -363,7 +363,9 @@ describe("the entries of the claim queue on an English page", () => {
 
     cleanup();
     await showQueue("en", [claimFixture({ documentCount: 2 })]);
-    const second = within(cardOf("Lomba Dasar")).getByRole("button", { name: "View document 2" });
+    const second = within(cardOf("Lomba Dasar")).getByRole("button", {
+      name: "View 2, claim document",
+    });
     expect(second.textContent).toBe("View 2");
   });
 });
@@ -429,7 +431,7 @@ describe("the actions of the claim queue on an English page", () => {
     const dialog = openControl("en", "overturn");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel the first claim" }));
 
-    expect(await within(dialog).findByText("Enter a note, maximum 1000 characters.")).toBeTruthy();
+    expect(await within(dialog).findByText("Write a note, up to 1,000 characters.")).toBeTruthy();
     expect(within(dialog).getByLabelText("Short description")).toBeTruthy();
   });
 
@@ -519,7 +521,7 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "repost_publish_incomplete",
     "overturn",
     "Tautan pendaftaran repost yang tayang tidak boleh dikosongkan.",
-    "The registration link of a live repost cannot be emptied.",
+    "The registration link of a live repost cannot be left empty.",
   ],
   [
     "repost_claim_not_open",
@@ -537,7 +539,7 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "repost_claim_target_invalid",
     "approve",
     "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
-    "The claimant no longer runs the destination institution, so this claim cannot be approved.",
+    "This claim cannot be approved, because the claimant no longer runs the destination institution or that institution is suspended.",
   ],
   [
     "host_trust_removed",
@@ -591,7 +593,7 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "operator_actor_is_target",
     "approve",
     "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
-    "This account cannot decide on a repost that it uploaded itself.",
+    "You cannot decide on a repost that you uploaded.",
   ],
   [
     "operator_actor_not_found",

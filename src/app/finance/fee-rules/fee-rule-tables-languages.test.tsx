@@ -137,7 +137,7 @@ describe("the fee rule tables on an English page", () => {
       screen.getByRole("combobox", { name: "Search scopes" }).getAttribute("placeholder"),
     ).toBe("Global or institution slug");
     expect(screen.getByLabelText("In force from")).toBeTruthy();
-    expect(screen.getByLabelText("To")).toBeTruthy();
+    expect(screen.getByLabelText("Until")).toBeTruthy();
     expect(screen.getByLabelText("Rate (%)").getAttribute("placeholder")).toBe("Example: 2.5");
 
     fireEvent.click(document.getElementById("fee-rule-sort") as HTMLElement);

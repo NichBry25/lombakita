@@ -433,7 +433,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       suggestionKind: "Account",
       fallback: "Could not search for the user. Try again.",
       opsAccountNotice: (roleLabel) =>
-        `An internal ops account (${roleLabel}) cannot be suspended.`,
+        `An account of Lombakita staff (${roleLabel}) cannot be suspended.`,
       noName: "(no name)",
       trustedMark: "Trusted",
       statusHeading: "Account status",
@@ -540,7 +540,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
     },
     deidentify: {
       rowTitle: ACCOUNT_DATA_DELETE_EN,
-      rowDescription: "Needs confirmation of the username and the reason for the request.",
+      rowDescription: "Confirm the username and give the reason for the request.",
       buttonName: ACCOUNT_DATA_DELETE_EN,
       button: "Delete",
       title: (accountName) => `Delete the account data of ${accountName}?`,
@@ -564,9 +564,10 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         operator_actor_not_found: actorRefusalsEn.operator_actor_not_found,
         operator_actor_not_platform_ops: actorRefusalsEn.operator_actor_not_platform_ops,
         operator_actor_suspended: actorRefusalsEn.operator_actor_suspended,
-        deidentify_confirmation_mismatch: "The confirmation username does not match.",
+        deidentify_confirmation_mismatch: "The username you typed does not match.",
         deidentify_already_done: "The data of this account has already been deleted.",
-        deidentify_target_is_operator: "An operator account cannot be deleted with this action.",
+        deidentify_target_is_operator:
+          "An account of Lombakita staff cannot be deleted with this action.",
         operator_actor_is_target: "You cannot delete your own account.",
         deidentify_storage_unavailable: "File storage is not available. Try again later.",
         deidentify_storage_failed: "Some files could not be deleted. Run this again to finish.",

@@ -293,7 +293,7 @@ describe("the decisions on an English page", () => {
     const dialog = openApproval("en");
     expect(screen.getByRole("alertdialog", { name: "Approve and publish?" })).toBeTruthy();
     expect(dialog.textContent).toContain(
-      `This account becomes trusted and the draft ${TITLE} goes live right away.`,
+      `This account becomes trusted. The draft ${TITLE} goes live, unless something keeps it from being published. In that case the organizer is asked to publish it.`,
     );
     expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
     confirmApproval(dialog, "en");
@@ -308,7 +308,7 @@ describe("the decisions on an English page", () => {
     const dialog = openTurnDown("en");
     expect(screen.getByRole("dialog", { name: "Reject this check?" })).toBeTruthy();
     expect(dialog.textContent).toContain(
-      `The draft ${TITLE} of Rina Pratama does not go live. The organizer reads these guidelines and this note.`,
+      `The draft ${TITLE} of Rina Pratama does not go live. The organizer reads the guideline and this note.`,
     );
     expect(within(dialog).getByText("Guideline not met")).toBeTruthy();
     expect(within(dialog).getByText("Note for the organizer")).toBeTruthy();

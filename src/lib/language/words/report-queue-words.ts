@@ -74,8 +74,12 @@ type ReportQueueWords = {
   staffNoteLabel: string;
   frozenWithFraudOf: (title: string) => string;
   goBackButton: string;
-  cancelButton: string;
-  close: { title: string; sentence: string; done: string; fallback: string };
+  close: {
+    title: (count: number) => string;
+    sentence: string;
+    done: (count: number) => string;
+    fallback: string;
+  };
   freeze: { title: string; sentence: string; done: string; fallback: string };
   lift: { title: string; sentence: string; done: string; doneWaiting: string; fallback: string };
   fraud: { title: string; sentence: string; done: string; fallback: string };
@@ -154,11 +158,10 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     staffNoteLabel: "Catatan staf",
     frozenWithFraudOf: (title) => `Ikut dibekukan karena penipuan pada “${title}”.`,
     goBackButton: "Batal",
-    cancelButton: "Batal",
     close: {
-      title: "Tutup laporan ini?",
+      title: () => "Tutup laporan ini?",
       sentence: "Laporan yang Anda lihat ditutup tanpa tindakan. Laporan baru tetap terbuka.",
-      done: "Laporan ditutup.",
+      done: () => "Laporan ditutup.",
       fallback: "Laporan gagal ditutup. Coba lagi.",
     },
     freeze: {
@@ -235,7 +238,7 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     frozenHeading: STAFF_FRAME_WORDS.en.queue.tabs.reports.frozen,
     noReports: "No reports are waiting.",
     noFrozen: "No competitions are frozen.",
-    transferInFlight: "Some proofs of transfer are waiting or have already been verified.",
+    transferInFlight: "At least one proof of transfer is waiting or has been verified.",
     nameCheckPending: "Name not checked yet",
     frozenAutomatically: "Frozen automatically",
     viewerConflicted: VIEWER_CONFLICTED_EN,
@@ -267,11 +270,10 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     staffNoteLabel: "Staff note",
     frozenWithFraudOf: (title) => `Also frozen because of fraud in “${title}”.`,
     goBackButton: "Go back",
-    cancelButton: "Cancel",
     close: {
-      title: "Close this report?",
+      title: (count) => (count === 1 ? "Close this report?" : "Close these reports?"),
       sentence: "The reports you see are closed without action. New reports stay open.",
-      done: "Report closed.",
+      done: (count) => (count === 1 ? "Report closed." : "Reports closed."),
       fallback: "Could not close the report. Try again.",
     },
     freeze: {
@@ -284,7 +286,7 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     lift: {
       title: "Lift the freeze?",
       sentence:
-        "The competition is shown again, unless the registration deadline passed during the check. Participants and the organizer are notified.",
+        "The competition is shown again, unless a registration deadline passed during the freeze and the event has not started. Participants and the organizer are notified.",
       done: "Freeze lifted. The competition is in the list again.",
       doneWaiting:
         "Freeze lifted. The competition is waiting for the organizer to update the schedule.",
@@ -309,7 +311,7 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     networkFailed: COMPETITION_REFUSAL_WORDS.en.requestNotSent,
     refusals: {
       report_nothing_open:
-        "This report has already been handled. Reload the page to see the latest queue.",
+        "There is no open report left to handle here. Reload the page to see the latest queue.",
       report_decision_note_required: TAKEDOWN_QUEUE_WORDS.en.noteMissing,
       report_guideline_required: GUIDELINE_MISSING_EN,
       report_guideline_unknown: HOST_CHECK_QUEUE_WORDS.en.refusals.host_check_guideline_unknown,

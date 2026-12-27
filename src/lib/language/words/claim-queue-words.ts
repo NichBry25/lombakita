@@ -231,7 +231,7 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
     tookDownTheRepost: "took down the repost",
     documents: {
       onlyName: "View document",
-      numberedName: (number) => `View document ${number}`,
+      numberedName: (number) => `View ${number}, claim document`,
       onlyText: "View",
       numberedText: (number) => `View ${number}`,
     },
@@ -279,11 +279,11 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
     refusals: {
       repost_invalid_value:
         "The entries are not valid. Check the note and the registration link, which must start with http:// or https://.",
-      repost_publish_incomplete: "The registration link of a live repost cannot be emptied.",
+      repost_publish_incomplete: "The registration link of a live repost cannot be left empty.",
       repost_claim_not_open: `This claim has already been decided. ${TAKEDOWN_QUEUE_WORDS.en.reloadHint}`,
       repost_claim_not_disputed: `This claim is not disputed. ${TAKEDOWN_QUEUE_WORDS.en.reloadHint}`,
       repost_claim_target_invalid:
-        "The claimant no longer runs the destination institution, so this claim cannot be approved.",
+        "This claim cannot be approved, because the claimant no longer runs the destination institution or that institution is suspended.",
       host_trust_removed:
         "The claimant's trusted organizer status has been removed, so this claim cannot be approved.",
       repost_claim_document_not_found: `Document not found. ${TAKEDOWN_QUEUE_WORDS.en.reloadHint}`,

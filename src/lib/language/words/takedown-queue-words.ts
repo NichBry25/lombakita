@@ -100,7 +100,7 @@ type TakedownQueueWords = {
 };
 
 const NOTE_MISSING_ID = "Isi catatan, maksimal 1000 karakter.";
-const NOTE_MISSING_EN = "Enter a note, maximum 1000 characters.";
+const NOTE_MISSING_EN = "Write a note, up to 1,000 characters.";
 const RELOAD_HINT_ID = "Muat ulang halaman untuk melihat antrean terbaru.";
 const RELOAD_HINT_EN = "Reload the page to see the latest queue.";
 
@@ -285,7 +285,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Delete this contact?",
       sentence:
-        "Only the requested contact is deleted. The images and the description can be corrected here and are the task of staff from now on. The uploader can no longer change them.",
+        "Only the requested contact is deleted. You can correct the images and the description here. From now on staff take care of them, and the uploader can no longer change them.",
     },
     dismiss: {
       title: "Reject this request?",
@@ -328,7 +328,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
         "A link of this repost is already used by another repost, so the repost cannot go live again.",
       operator_actor_conflicted:
         "You cannot decide on this repost because you are connected to its institution. Ask another staff member.",
-      operator_actor_is_target: "This account cannot decide on a repost that it uploaded itself.",
+      operator_actor_is_target: "You cannot decide on a repost that you uploaded.",
       operator_actor_not_found: REPOST_REFUSAL_WORDS.en.refusals.operator_actor_not_found,
       operator_actor_not_platform_ops:
         REPOST_REFUSAL_WORDS.en.refusals.operator_actor_not_platform_ops,

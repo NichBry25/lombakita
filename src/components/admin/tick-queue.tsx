@@ -38,14 +38,12 @@ import { formatRupiah } from "@/lib/finance/payment-display";
 import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
-import {
-  INSTITUTION_VERIFICATION_WORDS,
-  type SystemReasonName,
-} from "@/lib/language/words/institution-verification-words";
+import { storedVerificationReasonIn } from "@/lib/language/stored-verification-reason";
 import { TICK_QUEUE_WORDS } from "@/lib/language/words/tick-queue-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionType, InstitutionVerificationStatus } from "@/server/db/schema";
 import { QueueCard } from "./queue-card";
+import { verificationRefusalIn } from "./verification-refusal-in-language";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
@@ -173,24 +171,6 @@ const documentColumnsOf = (language: AppLanguage): readonly TableColumn[] => {
     { key: "fileName", header: columns.fileName, kind: "text" },
     { key: "format", header: columns.format, kind: "text" },
   ];
-};
-
-// The resolver answers in Indonesian, so its sentence is found again by its text.
-const verificationRefusalIn = (sentence: string, language: AppLanguage): string => {
-  const indonesian = tickWordsIn("id").verificationRefusals;
-  const key = Object.keys(indonesian).find((candidate) => indonesian[candidate] === sentence);
-  if (key === undefined) return sentence;
-  return tickWordsIn(language).verificationRefusals[key] ?? sentence;
-};
-
-// A note the server wrote itself is stored in Indonesian, so it is found by its text. Any other
-// text stays as stored.
-const storedNoteIn = (stored: string, language: AppLanguage): string => {
-  const indonesianNotes = wordsIn(INSTITUTION_VERIFICATION_WORDS, "id").systemReasons;
-  const names = Object.keys(indonesianNotes) as SystemReasonName[];
-  const name = names.find((candidate) => indonesianNotes[candidate] === stored);
-  if (name === undefined) return stored;
-  return wordsIn(INSTITUTION_VERIFICATION_WORDS, language).systemReasons[name];
 };
 
 // The moment is taken here, when the answer arrives, so the waiting days of every card agree and a
@@ -466,7 +446,7 @@ function LastLeftVerified({ entry }: { entry: NonNullable<TickRequestItem["lastL
     { label: labels.toStatus, value: words.statusNames[entry.toStatus] },
     ...(entry.reason === null
       ? []
-      : [{ label: labels.reason, value: storedNoteIn(entry.reason, language) }]),
+      : [{ label: labels.reason, value: storedVerificationReasonIn(entry.reason, language) }]),
     ...(entry.actorUserId === null ? [] : [{ label: labels.actor, value: entry.actorUserId }]),
     { label: labels.at, value: <LocalDate value={entry.createdAt} format="shortDateTimeAt" /> },
   ];

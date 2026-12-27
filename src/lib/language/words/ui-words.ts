@@ -387,7 +387,7 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       organizerChecks: "Loading organizer checks",
       staffInstitutions: "Loading institutions",
       moderation: "Loading moderation",
-      verificationQueue: "Loading institution verification queue",
+      verificationQueue: "Loading institution checkmark queue",
       platformOperations: "Loading Platform Operations",
       incompleteDrafts: "Loading incomplete drafts",
       draftsToReview: "Loading drafts to review",

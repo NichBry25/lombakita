@@ -160,7 +160,7 @@ const CONTROLS: Record<
     primary: { en: "Delete contact", id: "Hapus kontak" },
     title: "Delete this contact?",
     sentence:
-      "Only the requested contact is deleted. The images and the description can be corrected here and are the task of staff from now on. The uploader can no longer change them.",
+      "Only the requested contact is deleted. You can correct the images and the description here. From now on staff take care of them, and the uploader can no longer change them.",
     done: "Contact deleted.",
     fallback: {
       en: "Could not delete the contact. Try again.",
@@ -379,7 +379,7 @@ describe("the actions of the takedown queue on an English page", () => {
       ),
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Take down repost" }));
-    expect(await within(dialog).findByText("Enter a note, maximum 1000 characters.")).toBeTruthy();
+    expect(await within(dialog).findByText("Write a note, up to 1,000 characters.")).toBeTruthy();
   });
 
   it("names the contact removal form", async () => {
@@ -469,7 +469,7 @@ const REFUSALS: [string, ControlName, string, string][] = [
     "repost_invalid_value",
     "takeDown",
     "Isi catatan, maksimal 1000 karakter.",
-    "Enter a note, maximum 1000 characters.",
+    "Write a note, up to 1,000 characters.",
   ],
   [
     "repost_request_not_open",
@@ -523,7 +523,7 @@ const REFUSALS: [string, ControlName, string, string][] = [
     "operator_actor_is_target",
     "dismiss",
     "Akun ini tidak bisa memutuskan repost yang diunggahnya sendiri.",
-    "This account cannot decide on a repost that it uploaded itself.",
+    "You cannot decide on a repost that you uploaded.",
   ],
   [
     "operator_actor_not_found",

@@ -31,6 +31,7 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import { verificationRefusalIn } from "@/components/admin/verification-refusal-in-language";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -40,10 +41,7 @@ import { resolveVerificationRefusalMessage } from "@/lib/institutions/verificati
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
-import {
-  INSTITUTION_VERIFICATION_WORDS,
-  type SystemReasonName,
-} from "@/lib/language/words/institution-verification-words";
+import { storedVerificationReasonIn } from "@/lib/language/stored-verification-reason";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 
@@ -96,24 +94,6 @@ const institutionSuggestionsOf = (body: unknown): SearchSuggestion[] =>
     label: row.displayName,
     detail: row.slug,
   }));
-
-// The resolver answers in Indonesian, so its sentence is found again by its text.
-const verificationRefusalIn = (sentence: string, language: AppLanguage): string => {
-  const indonesian = listWordsIn("id").verificationRefusals;
-  const key = Object.keys(indonesian).find((candidate) => indonesian[candidate] === sentence);
-  if (key === undefined) return sentence;
-  return listWordsIn(language).verificationRefusals[key] ?? sentence;
-};
-
-// The server stores its own closing notes in Indonesian, so a stored note is found by its text.
-// Any other text stays as stored.
-const storedNoteIn = (stored: string, language: AppLanguage): string => {
-  const indonesianNotes = wordsIn(INSTITUTION_VERIFICATION_WORDS, "id").systemReasons;
-  const names = Object.keys(indonesianNotes) as SystemReasonName[];
-  const name = names.find((candidate) => indonesianNotes[candidate] === stored);
-  if (name === undefined) return stored;
-  return wordsIn(INSTITUTION_VERIFICATION_WORDS, language).systemReasons[name];
-};
 
 // The identity route caps a reason at 1000 characters.
 const RENAME_REASON_MAX_LENGTH = 1000;
@@ -219,7 +199,7 @@ function StatusHistory({
     cells: {
       from: words.statusNames[entry.fromStatus],
       to: words.statusNames[entry.toStatus],
-      reason: entry.reason === null ? null : storedNoteIn(entry.reason, language),
+      reason: entry.reason === null ? null : storedVerificationReasonIn(entry.reason, language),
       actor: actorLabelOf(entry, language),
       at: <LocalDate value={entry.createdAt} format="shortDateTime" />,
     },
@@ -682,7 +662,7 @@ export default function AdminInstitutionsPage() {
             </span>
             {row.rejectionReason ? (
               <div className="admin-rejection-reason">
-                <TableClamp>{storedNoteIn(row.rejectionReason, language)}</TableClamp>
+                <TableClamp>{storedVerificationReasonIn(row.rejectionReason, language)}</TableClamp>
               </div>
             ) : null}
           </>

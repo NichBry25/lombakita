@@ -155,7 +155,7 @@ export const PAYMENT_DISPUTE_WORDS: WordsByLanguage<PaymentDisputeWords> = {
       title: "Payment disputes",
       metadataDescription:
         "The history of proofs of transfer across institutions, for handling disputes.",
-      description: "The history of proofs of transfer across institutions. For reading only.",
+      description: "The history of proofs of transfer across institutions. Read-only.",
       columns: {
         payer: PROOF_CHECK_WORDS.en.participantLabel,
         competition: "Competition",
@@ -172,14 +172,14 @@ export const PAYMENT_DISPUTE_WORDS: WordsByLanguage<PaymentDisputeWords> = {
       pagingName: PROOF_CHECK_WORDS.en.pagingName,
     },
     detail: {
-      title: "Payment details",
+      title: "Payment record",
       metadataDescription: "The full history of one proof of transfer, for handling disputes.",
       moneyGoesToOrganizer:
         "The money of this payment goes to the account of the organizing institution, not to Lombakita. The decision on a proof of transfer belongs entirely to the organizer.",
       paymentHeading: CANDIDATE_PAYMENT_WORDS.en.cardTitle,
       amountLabel: CANDIDATE_PAYMENT_WORDS.en.amountLabel,
       recordedLabel: "Recorded as received",
-      ledgerStatusLabel: "Recording status",
+      ledgerStatusLabel: "Ledger status",
       institutionLabel: "Institution",
       deadlineLabel: CANDIDATE_PAYMENT_WORDS.en.deadlineLabel,
       sentByLabel: PROOF_CHECK_WORDS.en.sentByLabel,
@@ -189,8 +189,7 @@ export const PAYMENT_DISPUTE_WORDS: WordsByLanguage<PaymentDisputeWords> = {
       sentAtLabel: PROOF_CHECK_WORDS.en.sentAtLabel,
       recordedReason: (reason) => `Recorded reason: ${reason}`,
       historyHeading: "Attempt history",
-      noClosedAttempt:
-        "No attempt has been closed yet. The proof of transfer above is still the first attempt.",
+      noClosedAttempt: "No attempt has been closed yet.",
       decidedLabel: "Decided",
       reasonLabel: PROOF_CHECK_WORDS.en.reasonLabel,
     },
@@ -201,7 +200,8 @@ export const PAYMENT_DISPUTE_WORDS: WordsByLanguage<PaymentDisputeWords> = {
           PROOF_CHECK_WORDS.en.refusals.manual_proof_upload_unavailable,
         manual_proof_not_found:
           "The proof of transfer was not found. Reload the page, then try again.",
-        operator_actor_is_target: "You cannot open the proof of transfer of your own payment.",
+        operator_actor_is_target:
+          "You cannot open the proof of transfer of a payment that you made or sent a proof for.",
         operator_actor_conflicted:
           STAFF_INSTITUTION_WORDS.en.list.rename.refusals.operator_actor_conflicted,
         operator_actor_not_found: REPOST_REFUSAL_WORDS.en.refusals.operator_actor_not_found,

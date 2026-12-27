@@ -121,15 +121,13 @@ describe("one payment dispute on an English page", () => {
     expect(textsOfTag(markup, "dt")).toEqual([
       "Amount",
       "Recorded as received",
-      "Recording status",
+      "Ledger status",
       "Institution",
     ]);
     expect(markup).toContain(
       "This participant has never sent a proof of transfer for this payment.",
     );
-    expect(markup).toContain(
-      "No attempt has been closed yet. The proof of transfer above is still the first attempt.",
-    );
+    expect(markup).toContain("No attempt has been closed yet.");
   });
 
   it("draws the current proof with its amounts, its deadline and who sent it", async () => {
@@ -150,7 +148,7 @@ describe("one payment dispute on an English page", () => {
     expect(textsOfTag(markup, "dt")).toEqual([
       "Amount",
       "Recorded as received",
-      "Recording status",
+      "Ledger status",
       "Institution",
       "Deadline",
       "Sent by",
@@ -197,7 +195,7 @@ describe("one payment dispute on an English page", () => {
     vi.mocked(readRequestLanguage).mockResolvedValue("en");
 
     await expect(generateMetadata()).resolves.toEqual({
-      title: "Payment details",
+      title: "Payment record",
       description: "The full history of one proof of transfer, for handling disputes.",
     });
   });
@@ -233,7 +231,7 @@ const REFUSALS: [string, string, string][] = [
   [
     "operator_actor_is_target",
     "Anda tidak dapat membuka bukti transfer dari pembayaran Anda sendiri.",
-    "You cannot open the proof of transfer of your own payment.",
+    "You cannot open the proof of transfer of a payment that you made or sent a proof for.",
   ],
   [
     "operator_actor_conflicted",

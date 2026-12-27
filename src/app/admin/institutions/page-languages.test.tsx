@@ -194,8 +194,8 @@ describe("the list of institutions on an English page", () => {
       Array.from(history.querySelectorAll(`td[data-label="${label}"]`)).map(
         (cell) => cell.textContent,
       );
-    expect(cellsOf("From")).toEqual(["Waiting for verification", "Verified by admin"]);
-    expect(cellsOf("To")).toEqual(["Being reviewed", "Rejected by admin"]);
+    expect(cellsOf("From")).toEqual(["Waiting for verification", "Verified"]);
+    expect(cellsOf("To")).toEqual(["Being reviewed", "Rejected"]);
     expect(cellsOf("Actor")).toEqual(["System", "Rina Staf"]);
     expect(
       within(openMenu("Komunitas Lama")).getByRole("menuitem", { name: "Close log" }),
@@ -394,7 +394,7 @@ describe("the tick pop-up on an English page", () => {
     const dialog = await openTickDialog("en", "Remove checkmark");
 
     expect(dialog.textContent).toContain(
-      "This institution will lose its verified status, and its owner can send new documents. Competitions that are already published are not removed. Use a suspension if this institution has to stop operating.",
+      "This institution will lose its verified status, and its owner can send new documents. Competitions that are already published stay published. Use a suspension if this institution has to stop operating.",
     );
   });
 

@@ -240,14 +240,14 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     approval: {
       title: "Approve and publish?",
       body: (competitionTitle) =>
-        `This account becomes trusted and the draft ${competitionTitle} goes live right away.`,
+        `This account becomes trusted. The draft ${competitionTitle} goes live, unless something keeps it from being published. In that case the organizer is asked to publish it.`,
       dismissButton: "Go back",
       confirmButton: "Approve",
     },
     turnDown: {
       title: "Reject this check?",
       consequence: (competitionTitle, hostName) =>
-        `The draft ${competitionTitle} of ${hostName} does not go live. The organizer reads these guidelines and this note.`,
+        `The draft ${competitionTitle} of ${hostName} does not go live. The organizer reads the guideline and this note.`,
       guidelineLabel: "Guideline not met",
       guidelineMissing: GUIDELINE_MISSING_EN,
       noteLabel: "Note for the organizer",
