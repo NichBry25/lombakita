@@ -484,7 +484,7 @@ const ROWS: Row[] = [
 ];
 
 const messageOf = async (response: Response, language: AppLanguage, branchCount = 1) => {
-  const refusal = await toRefusal(response, "fallback", branchCount, language);
+  const refusal = await toRefusal(response, "fallback", branchCount, undefined, language);
   return refusal.message;
 };
 
@@ -494,8 +494,8 @@ describe("every refusal in both languages", () => {
     async ({ reason, field, limit, branchCount, indonesian, english }) => {
       const response = () => refusedWith({ fields: [field], reason, limit }, indonesian);
 
-      const inIndonesian = await toRefusal(response(), "fallback", branchCount, "id");
-      const inEnglish = await toRefusal(response(), "fallback", branchCount, "en");
+      const inIndonesian = await toRefusal(response(), "fallback", branchCount, undefined, "id");
+      const inEnglish = await toRefusal(response(), "fallback", branchCount, undefined, "en");
 
       expect(inIndonesian.message).toBe(indonesian);
       expect(inIndonesian.fieldErrors).toEqual({ [field]: indonesian });

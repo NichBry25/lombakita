@@ -28,6 +28,18 @@ export type Refusal = {
   code?: string | null;
 };
 
+/**
+ * The sentences a caller adds for the codes and reasons of its own surface. An Indonesian page holds
+ * none, so it keeps the server's sentence.
+ */
+export type SurfaceRefusalWords = {
+  codes: Partial<Record<string, string>>;
+  fixedReasons?: Partial<Record<string, string>>;
+  limitedReasons?: Partial<Record<string, (limit: number) => string>>;
+};
+
+const NO_SURFACE_WORDS: SurfaceRefusalWords = { codes: {} };
+
 const INCOMPLETE_PUBLISH_CODE = "repost_publish_incomplete";
 const INVALID_VALUE_CODE = "repost_invalid_value";
 const REMOVED_LINK_CODE = "repost_link_removed";
@@ -35,6 +47,7 @@ const NOT_DRAFT_CODE = "repost_not_draft";
 
 const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
 const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
+const GROUP_LINK_FIELD_KEY = /^categories\.(\d+)\.groupLinks\.\d+\.(\w+)$/;
 
 const MAX_NAMED_FIELDS = 3;
 
@@ -67,6 +80,21 @@ const feeWaveNameOf = (key: string, cabangCount: number, language: AppLanguage):
   return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
 };
 
+const groupLinkNameOf = (
+  key: string,
+  cabangCount: number,
+  language: AppLanguage,
+): string | null => {
+  const { groupLinkNames } = wordsIn(REPOST_VALUE_WORDS, language);
+  const match = GROUP_LINK_FIELD_KEY.exec(key);
+  const field = match?.[2];
+  if (match === null || field === undefined) return null;
+  if (!isLabelKey(groupLinkNames, field)) return null;
+  const label = groupLinkNames[field];
+  if (cabangCount < 2) return label;
+  return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
+};
+
 /** The name of the refused field in a sentence about its value, or null for a key with no name. */
 const valueFieldNameOf = (
   key: string,
@@ -77,6 +105,8 @@ const valueFieldNameOf = (
   if (formName !== null) return formName;
   const feeWaveName = feeWaveNameOf(key, cabangCount, language);
   if (feeWaveName !== null) return feeWaveName;
+  const groupLinkName = groupLinkNameOf(key, cabangCount, language);
+  if (groupLinkName !== null) return groupLinkName;
   const { fieldNames } = wordsIn(REPOST_VALUE_WORDS, language);
   return isLabelKey(fieldNames, key) ? fieldNames[key] : null;
 };
@@ -96,6 +126,17 @@ const reasonSentenceOf = (
     return words.limited[reason](fieldName, limit);
   }
   return null;
+};
+
+/** The sentence a caller has for a reason of its own, or null. */
+const surfaceReasonSentenceOf = (
+  { reason, limit }: RefusalPayload,
+  { fixedReasons = {}, limitedReasons = {} }: SurfaceRefusalWords,
+): string | null => {
+  if (reason === null) return null;
+  if (isLabelKey(fixedReasons, reason)) return fixedReasons[reason] ?? null;
+  if (!isLabelKey(limitedReasons, reason) || limit === null) return null;
+  return limitedReasons[reason]?.(limit) ?? null;
 };
 
 /**
@@ -124,9 +165,12 @@ export const removedLinkMessageOf = (
 const refusedValueMessageOf = (
   payload: RefusalPayload,
   cabangCount: number,
+  surfaceWords: SurfaceRefusalWords,
   language: AppLanguage,
 ): string | null => {
   if (language === "id") return null;
+  const surfaceSentence = surfaceReasonSentenceOf(payload, surfaceWords);
+  if (surfaceSentence !== null) return surfaceSentence;
   const [field] = payload.fields;
   const fieldName = field === undefined ? null : valueFieldNameOf(field, cabangCount, language);
   const reasonSentence = reasonSentenceOf(payload, fieldName, language);
@@ -188,10 +232,11 @@ const waitMessageOf = (
 const sentenceOfCode = (
   payload: RefusalPayload,
   fallback: string,
+  surfaceWords: SurfaceRefusalWords,
   language: AppLanguage,
 ): string => {
   const words = wordsIn(REPOST_REFUSAL_WORDS, language);
-  const surfaceCopy = { ...words.refusals, ...words.serverWorded };
+  const surfaceCopy = { ...words.refusals, ...words.serverWorded, ...surfaceWords.codes };
   const unlistedSentence = language === "id" ? (payload.message ?? fallback) : fallback;
   return errorMessageFor(payload.code, surfaceCopy, unlistedSentence, language);
 };
@@ -254,6 +299,7 @@ export const toRefusal = async (
   fallback: string,
   // How many cabang the form holds, so a refused publish numbers the cabang it names.
   cabangCount = 1,
+  surfaceWords = NO_SURFACE_WORDS,
   language: AppLanguage,
 ): Promise<Refusal> => {
   const words = wordsIn(REPOST_REFUSAL_WORDS, language);
@@ -262,8 +308,8 @@ export const toRefusal = async (
   const message =
     removedLinkMessageOf(payload, fallback, language) ??
     waitMessageOf(payload.code, response, language) ??
-    refusedValueMessageOf(payload, cabangCount, language) ??
-    sentenceOfCode(payload, fallback, language);
+    refusedValueMessageOf(payload, cabangCount, surfaceWords, language) ??
+    sentenceOfCode(payload, fallback, surfaceWords, language);
   const fieldErrors = toFieldErrors(payload, message, language);
   if (payload.code !== INCOMPLETE_PUBLISH_CODE) {
     return { message, fieldErrors, listingPath, code };

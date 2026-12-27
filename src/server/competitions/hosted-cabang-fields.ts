@@ -1,4 +1,6 @@
 import { validateCompetitionTimeline } from "@/lib/competitions/competition-timeline";
+import type { BranchRefusalReason } from "@/lib/language/words/branch-editor-words";
+import type { RepostValueReason } from "@/lib/language/words/repost-value-words";
 import {
   MAX_GROUP_LINK_DESCRIPTION_LENGTH,
   MAX_GROUP_LINKS_PER_CABANG,
@@ -57,13 +59,19 @@ export const CATEGORY_OWNED_FIELD_MESSAGE =
 
 const MAX_MINIMUM_PARTICIPANT_ENTRIES = 2_147_483_647;
 
-const invalidHostedValue = (field: string, message: string): CompetitionError =>
-  new CompetitionError("competition_invalid_value", 400, message, { fields: [field] });
+const invalidHostedValue = (
+  field: string,
+  message: string,
+  reason?: BranchRefusalReason | RepostValueReason,
+): CompetitionError =>
+  new CompetitionError("competition_invalid_value", 400, message, { fields: [field], ...reason });
 
 const asCompetitionError = (error: unknown): unknown => {
   if (!(error instanceof RepostError) || error.code !== "repost_invalid_value") return error;
   return new CompetitionError("competition_invalid_value", 400, error.message, {
     fields: error.details?.fields,
+    reason: error.details?.reason,
+    limit: error.details?.limit,
   });
 };
 
@@ -82,6 +90,7 @@ const assertPaidWaves = (category: RepostCategoryInput, index: number): void => 
     throw invalidHostedValue(
       feeWaveFieldKey(index, freeWave, "amount"),
       "Harga setiap gelombang harus lebih dari Rp0.",
+      { reason: "free_wave_price" },
     );
   }
 
@@ -102,6 +111,7 @@ const assertPaidWaves = (category: RepostCategoryInput, index: number): void => 
     throw invalidHostedValue(
       feeWaveFieldKey(index, lateWave, "endsOn"),
       "Tanggal akhir gelombang harus sebelum tanggal penutupan pendaftaran cabang.",
+      { reason: "wave_end_not_before_close" },
     );
   }
 };
@@ -115,6 +125,7 @@ const readHostedTeamSizes = (
     throw invalidHostedValue(
       categoryFieldKey(index, "minTeamSize"),
       `team mode requires minTeamSize >= ${TEAM_MODE_MIN_SIZE}`,
+      { reason: "team_size_below_minimum", limit: TEAM_MODE_MIN_SIZE },
     );
   }
   if (mode === "both" && minTeamSize !== null) {
@@ -136,14 +147,19 @@ const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLin
   if (!isBody(raw)) throw invalidHostedValue(urlKey, "Tautan grup tidak valid.");
 
   const url = readLink(raw, "url", { key: urlKey, label: REPOST_GROUP_LINK_FIELD_LABELS.url });
-  if (url === null) throw invalidHostedValue(urlKey, "Isi alamat tautan grup.");
+  if (url === null) {
+    throw invalidHostedValue(urlKey, "Isi alamat tautan grup.", { reason: "group_link_missing" });
+  }
   if (!HTTP_OR_HTTPS_PREFIX.test(url)) {
-    throw invalidHostedValue(urlKey, "Tautan grup harus diawali http:// atau https://.");
+    throw invalidHostedValue(urlKey, "Tautan grup harus diawali http:// atau https://.", {
+      reason: "not_a_web_link",
+    });
   }
   if (DIRECTION_MARK.test(url)) {
     throw invalidHostedValue(
       urlKey,
       "Tautan grup memuat karakter tersembunyi. Ketik ulang tautannya.",
+      { reason: "group_link_hidden_characters" },
     );
   }
 
@@ -154,12 +170,15 @@ const readGroupLink = (raw: unknown, index: number, linkIndex: number): GroupLin
     MAX_GROUP_LINK_DESCRIPTION_LENGTH,
   );
   if (description !== null && hasLineBreakOrControlCharacter(description)) {
-    throw invalidHostedValue(descriptionKey, "Keterangan tautan grup harus satu baris.");
+    throw invalidHostedValue(descriptionKey, "Keterangan tautan grup harus satu baris.", {
+      reason: "group_link_note_not_one_line",
+    });
   }
   if (description !== null && DIRECTION_MARK.test(description)) {
     throw invalidHostedValue(
       descriptionKey,
       "Keterangan tautan grup memuat karakter tersembunyi. Ketik ulang keterangannya.",
+      { reason: "group_link_note_hidden_characters" },
     );
   }
   return { url, description };
@@ -175,6 +194,7 @@ const readGroupLinks = (source: Body, index: number): GroupLink[] | null => {
     throw invalidHostedValue(
       listKey,
       `Maksimal ${MAX_GROUP_LINKS_PER_CABANG} tautan grup per cabang.`,
+      { reason: "too_many_group_links", limit: MAX_GROUP_LINKS_PER_CABANG },
     );
   }
 
@@ -186,6 +206,7 @@ const readGroupLinks = (source: Body, index: number): GroupLink[] | null => {
     throw invalidHostedValue(
       groupLinkFieldKey(index, repeatedAt, "url"),
       "Tautan grup ini sudah ada di cabang ini.",
+      { reason: "group_link_repeated" },
     );
   }
   return links;
@@ -237,10 +258,15 @@ export const readHostedCategories = (raw: unknown): HostedCabangRequest[] => {
     throw invalidHostedValue("categories", "Cabang lomba harus berupa daftar.");
   }
   if (raw.length > MAX_REPOST_CATEGORIES) {
-    throw invalidHostedValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`);
+    throw invalidHostedValue("categories", `Maksimal ${MAX_REPOST_CATEGORIES} cabang lomba.`, {
+      reason: "too_many_branches",
+      limit: MAX_REPOST_CATEGORIES,
+    });
   }
   if (raw.length === 0) {
-    throw invalidHostedValue("categories", "Lomba harus punya minimal satu cabang.");
+    throw invalidHostedValue("categories", "Lomba harus punya minimal satu cabang.", {
+      reason: "branches_missing",
+    });
   }
   try {
     return raw.map(readHostedCategory);

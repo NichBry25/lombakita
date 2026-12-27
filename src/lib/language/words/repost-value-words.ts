@@ -1,3 +1,4 @@
+import { REPOST_GROUP_LINK_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import type { WordsByLanguage } from "../words";
 import { AI_FILL_WORDS } from "./ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "./branch-editor-words";
@@ -100,6 +101,8 @@ type RepostValueWords = {
   named: Record<NamedReason, (fieldName: string) => string>;
   limited: Record<LimitedReason, (fieldName: string, limit: number) => string>;
   fieldNames: Record<UnlabelledField, string>;
+  // The fields of one group link, whose request keys also carry the place of the link.
+  groupLinkNames: Record<"url" | "description", string>;
   // A refused value whose answer gives no reason, with and without a name for its field.
   notValid: (fieldName: string) => string;
   notValidUnnamed: string;
@@ -201,6 +204,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       note: "Catatan",
       categoryDescriptions: "Deskripsi",
     },
+    groupLinkNames: REPOST_GROUP_LINK_FIELD_LABELS,
     notValid: (fieldName) => `${fieldName} tidak valid.`,
     notValidUnnamed: "Isi permintaan tidak valid.",
   },
@@ -292,6 +296,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       note: "Note",
       categoryDescriptions: "Branch description",
     },
+    groupLinkNames: { url: "Group link", description: "Group link description" },
     notValid: (fieldName) => `The value of ${fieldName} is not valid.`,
     notValidUnnamed: "One of the values is not valid.",
   },

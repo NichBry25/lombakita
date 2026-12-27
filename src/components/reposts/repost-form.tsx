@@ -382,7 +382,13 @@ export function RepostForm({
       );
       if (!response.ok) {
         showRefusal(
-          await toRefusal(response, words.form.saveFailed, values.categories.length, language),
+          await toRefusal(
+            response,
+            words.form.saveFailed,
+            values.categories.length,
+            undefined,
+            language,
+          ),
         );
         return null;
       }
@@ -478,7 +484,7 @@ export function RepostForm({
       if (!response.ok) {
         const { publishFailed } = words.form;
         const cabangCount = values.categories.length;
-        const refusal = await toRefusal(response, publishFailed, cabangCount, language);
+        const refusal = await toRefusal(response, publishFailed, cabangCount, undefined, language);
         showRefusal(withDraftOnlySentence(refusal, "publish", language));
         return false;
       }
@@ -505,8 +511,9 @@ export function RepostForm({
       if (!response.ok) {
         return {
           ok: false,
-          message: (await toRefusal(response, words.form.takedownFailed, undefined, language))
-            .message,
+          message: (
+            await toRefusal(response, words.form.takedownFailed, undefined, undefined, language)
+          ).message,
         };
       }
     } catch {
@@ -562,7 +569,13 @@ export function RepostForm({
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
-        const refusal = await toRefusal(response, words.form.deleteFailed, undefined, language);
+        const refusal = await toRefusal(
+          response,
+          words.form.deleteFailed,
+          undefined,
+          undefined,
+          language,
+        );
         return { ok: false, message: withDraftOnlySentence(refusal, "delete", language).message };
       }
     } catch {

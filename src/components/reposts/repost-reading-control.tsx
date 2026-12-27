@@ -33,6 +33,7 @@ import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repo
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
@@ -99,7 +100,14 @@ export const uploadReadingDocument = async (
     jsonRequest("POST", { mimeType, sizeBytes: file.size }),
   );
   if (!grantResponse.ok) {
-    const refusal = await toRefusal(grantResponse, documentUploadFailed, undefined, language);
+    const { hostedFileRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
+    const refusal = await toRefusal(
+      grantResponse,
+      documentUploadFailed,
+      undefined,
+      hostedFileRefusals,
+      language,
+    );
     return { refusal: refusal.message };
   }
   const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
@@ -131,7 +139,8 @@ export async function requestReading<Result>(
   );
   if (!response.ok) {
     const fallback = wordsIn(REPOST_REFUSAL_WORDS, language).refusals.repost_reading_failed;
-    const refusal = await toRefusal(response, fallback, undefined, language);
+    const { hostedFileRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
+    const refusal = await toRefusal(response, fallback, undefined, hostedFileRefusals, language);
     return { refusal: refusal.message, fieldErrors: refusal.fieldErrors };
   }
   return { value: (await response.json()) as Result };

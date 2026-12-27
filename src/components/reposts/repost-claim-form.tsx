@@ -263,7 +263,10 @@ function DocumentUpload({
       jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
     );
     if (!grantResponse.ok) {
-      setError((await toRefusal(grantResponse, words.uploadFailed, undefined, language)).message);
+      setError(
+        (await toRefusal(grantResponse, words.uploadFailed, undefined, undefined, language))
+          .message,
+      );
       return null;
     }
     const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
@@ -283,7 +286,10 @@ function DocumentUpload({
       jsonRequest("POST", { fileKey: grant.fileKey }),
     );
     if (!attachResponse.ok) {
-      setError((await toRefusal(attachResponse, words.uploadFailed, undefined, language)).message);
+      setError(
+        (await toRefusal(attachResponse, words.uploadFailed, undefined, undefined, language))
+          .message,
+      );
       return null;
     }
     const attached = (await attachResponse.json()) as { documentCount: number };
@@ -443,7 +449,9 @@ export function RepostClaimForm({
       }),
     );
     if (!response.ok) {
-      setError((await toRefusal(response, words.sendFailed, undefined, language)).message);
+      setError(
+        (await toRefusal(response, words.sendFailed, undefined, undefined, language)).message,
+      );
       return;
     }
     const body = (await response.json()) as { claimId: string; outcome: ClaimOutcome };

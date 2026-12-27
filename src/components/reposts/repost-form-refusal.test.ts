@@ -19,7 +19,7 @@ describe("the refusal of a link another repost holds", () => {
       { status: 409, headers: { "content-type": "application/json" } },
     );
 
-    const refusal = await toRefusal(response, "fallback", undefined, "id");
+    const refusal = await toRefusal(response, "fallback", undefined, undefined, "id");
 
     expect(refusal.message).toBe(
       "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
@@ -50,6 +50,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       refusalResponseOf(INCOMPLETE_CODE, INCOMPLETE_MESSAGE, fields),
       "fallback",
       2,
+      undefined,
       "id",
     );
 
@@ -66,6 +67,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
           refusalResponseOf(INCOMPLETE_CODE, INCOMPLETE_MESSAGE, fields),
           "fallback",
           1,
+          undefined,
           "id",
         )
       ).message;
@@ -86,6 +88,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       ]),
       "fallback",
       undefined,
+      undefined,
       "id",
     );
 
@@ -100,11 +103,13 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       ]),
       "fallback",
       undefined,
+      undefined,
       "id",
     );
     const withNoLabelledKey = await toRefusal(
       refusalResponseOf(INCOMPLETE_CODE, INCOMPLETE_MESSAGE, ["somethingElse"]),
       "fallback",
+      undefined,
       undefined,
       "id",
     );
@@ -120,6 +125,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       refusalResponseOf("repost_invalid_value", message, ["awardingDate"]),
       "fallback",
       2,
+      undefined,
       "id",
     );
 
@@ -132,6 +138,7 @@ describe("the wait a rate limit refusal names", () => {
     const refusal = await toRefusal(
       rateLimitedResponse("repost_reading_rate_limited", String(59 * 60)),
       "fallback",
+      undefined,
       undefined,
       "id",
     );
@@ -146,6 +153,7 @@ describe("the wait a rate limit refusal names", () => {
       rateLimitedResponse("repost_reading_rate_limited", String(60 * 60)),
       "fallback",
       undefined,
+      undefined,
       "id",
     );
 
@@ -159,6 +167,7 @@ describe("the wait a rate limit refusal names", () => {
       rateLimitedResponse("rate_limited", String(24 * 60 * 60)),
       "fallback",
       undefined,
+      undefined,
       "id",
     );
 
@@ -169,6 +178,7 @@ describe("the wait a rate limit refusal names", () => {
     const refusal = await toRefusal(
       rateLimitedResponse("repost_reading_rate_limited", String(60 * 60 + 1)),
       "fallback",
+      undefined,
       undefined,
       "id",
     );

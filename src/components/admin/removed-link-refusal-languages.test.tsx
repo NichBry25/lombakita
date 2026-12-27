@@ -136,7 +136,13 @@ const SURFACES: Record<Surface, (language: AppLanguage) => Promise<string>> = {
     }),
   repostForm: async (language) => {
     const response = json(refusalBody, 409);
-    const refusal = await toRefusal(response, FALLBACKS.repostForm[language], 1, language);
+    const refusal = await toRefusal(
+      response,
+      FALLBACKS.repostForm[language],
+      1,
+      undefined,
+      language,
+    );
     return refusal.message;
   },
 };

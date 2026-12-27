@@ -420,7 +420,8 @@ const saveCabangFields = async (
     jsonRequest("PUT", toHostedCategoriesRequestBody(next)),
   );
   if (response.ok) return { ok: true };
-  const refusal = await toRefusal(response, fallback, undefined, language);
+  const { saveRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const refusal = await toRefusal(response, fallback, undefined, saveRefusals, language);
   return { ok: false, message: refusal.message };
 };
 
