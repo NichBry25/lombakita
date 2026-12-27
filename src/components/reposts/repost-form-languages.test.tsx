@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -63,18 +64,20 @@ const formTree = ({
 }: FormSetup) => (
   <LanguageProvider language={language}>
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading={heading}
-          competitionId={status === "new" ? null : "repost-1"}
-          status={status}
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
-          apiBasePath={poster ? POSTER_PATH : STAFF_PATH}
-          listHref="/repost"
-          editHrefBase="/repost"
-          poster={poster}
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading={heading}
+            competitionId={status === "new" ? null : "repost-1"}
+            status={status}
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
+            apiBasePath={poster ? POSTER_PATH : STAFF_PATH}
+            listHref="/repost"
+            editHrefBase="/repost"
+            poster={poster}
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>
   </LanguageProvider>
 );

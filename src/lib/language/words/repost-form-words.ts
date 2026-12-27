@@ -42,6 +42,7 @@ type RepostFormWords = {
     publishing: string;
     savingDraft: string;
     leaving: string;
+    languageChangeBody: string;
   };
   takedownDialog: {
     title: string;
@@ -150,6 +151,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       publishing: "Menayangkan repost",
       savingDraft: "Menyimpan draf",
       leaving: "Keluar",
+      languageChangeBody:
+        "Halaman ini akan dimuat ulang. Isian yang belum disimpan, keterangan postingan dan hasil Isian AI yang belum dipakai akan hilang.",
     },
     takedownDialog: {
       title: "Turunkan repost ini?",
@@ -266,6 +269,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       publishing: "Publishing the repost",
       savingDraft: "Saving the draft",
       leaving: "Leaving",
+      languageChangeBody:
+        "This page will load again. Entries you have not saved, the post caption and an AI Fill result you have not used will be lost.",
     },
     takedownDialog: {
       title: "Take down this repost?",

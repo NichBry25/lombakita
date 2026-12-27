@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { PageLanguageFollower } from "@/components/language/page-language-follower";
 import { ApplicationHeader } from "@/components/navigation/application-header";
 import { SiteFooter } from "@/components/navigation/site-footer";
 import { MAIN_CONTENT_ID } from "@/components/ui/main-content-id";
@@ -60,6 +61,7 @@ export default async function RootLayout({
     >
       <body className="min-h-full">
         <AppProviders language={language}>
+          {showsLanguageSwitch ? <PageLanguageFollower /> : null}
           <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>
             {siteWords.skipLink}
           </a>
