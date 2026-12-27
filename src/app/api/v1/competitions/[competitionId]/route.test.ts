@@ -55,6 +55,11 @@ vi.mock("@/server/competitions/competition-publish-readiness", () => ({
 // The GET carries the stored topics too, read from the database the route opens.
 vi.mock("@/server/competitions/competition-topics-service", () => ({ selectTopicsByCompetition }));
 vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
+// The GET carries the time of the last edit of the main fields, read from the same database.
+vi.mock("@/server/competitions/competition-part-edits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/competitions/competition-part-edits")>()),
+  readPartEditedAt: vi.fn(async () => null),
+}));
 
 import { DELETE, GET, PATCH } from "@/app/api/v1/competitions/[competitionId]/route";
 
