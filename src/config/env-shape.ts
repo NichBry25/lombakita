@@ -30,9 +30,9 @@ type ValueRule = {
   /** Human-readable form the value is expected to take, quoted back in the failure message. */
   expectation: string;
   /**
-   * `environment` is passed because one rule is genuinely environment-dependent: a preview
-   * deployment's base URL is per-deployment and correct, while production's is a single known
-   * address. Every other rule ignores it.
+   * `environment` is passed because some rules are environment-dependent: each environment has its
+   * own bucket, and a preview deployment's base URL is per-deployment while production's is a
+   * single known address. Every other rule ignores it.
    */
   accepts: (value: string, environment: DeployEnvironment) => boolean;
 };
@@ -130,6 +130,12 @@ export const CANONICAL_DATABASE_NAME: Readonly<Record<DeployEnvironment, string>
   production: "lombakita_production",
 });
 
+/** The storage bucket each deployed environment is supposed to be using. */
+export const CANONICAL_R2_BUCKET: Readonly<Record<DeployEnvironment, string>> = Object.freeze({
+  preview: "lombakita-preview",
+  production: "lombakita-prod",
+});
+
 /**
  * The role each deployed environment's connection is supposed to be answering as.
  *
@@ -204,8 +210,8 @@ export const DEPLOY_ENV_KEY_SPECS: readonly DeployKeySpec[] = [
     key: "R2_BUCKET",
     requiredIn: BOTH,
     rule: {
-      expectation: "a lowercase bucket name, 3-63 characters",
-      accepts: (value) => /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(value),
+      expectation: `the bucket of its environment (${CANONICAL_R2_BUCKET.preview} in preview, ${CANONICAL_R2_BUCKET.production} in production)`,
+      accepts: (value, environment) => value === CANONICAL_R2_BUCKET[environment],
     },
   },
   {

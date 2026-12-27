@@ -40,6 +40,8 @@ export const PROBE_DATABASES = Object.freeze({
   protectedMigrateStaging: "lombakita_protected_staging",
   /** A name nothing protects, so the environment layer is the only thing that can refuse. */
   unprotectedTarget: "lombakita_disposable",
+  /** Neither protected nor listed as disposable, so only the guard's allow list can refuse it. */
+  unlistedTarget: "lombakita_unlisted",
   /** Reached through a non-loopback address, so the host layer is the only thing that can refuse. */
   hostProbeTarget: "lombakita_hostprobe",
   /** Watched by the harness probes to see whether this guard let it be dropped. */

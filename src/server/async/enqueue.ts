@@ -27,6 +27,7 @@ import {
   type TeamCaptainOfferAnsweredPayload,
   type TeamCaptainOfferReceivedPayload,
 } from "@/server/async/contracts";
+import { stampEnqueueEnvironment } from "@/server/async/enqueue-environment";
 import { buildAsyncJobId, sanitizeIdempotencyKey } from "@/server/async/idempotency";
 import { logEnqueueAccepted, logEnqueueRequested } from "@/server/async/observability";
 import { getAsyncQueue } from "@/server/async/queue";
@@ -70,9 +71,8 @@ export const enqueueAsyncJob = async <Name extends AsyncJobName>(
     duplicate,
   });
 
-  const acceptedJob = await queue.add(jobName, payload, {
-    jobId,
-  });
+  const jobOptions = stampEnqueueEnvironment({ jobId });
+  const acceptedJob = await queue.add(jobName, payload, jobOptions);
 
   logEnqueueAccepted({
     queueName,

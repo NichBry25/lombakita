@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { serverEnv } from "@/config/env.server";
 import { ASYNC_JOB_NAMES, ASYNC_QUEUE_NAMES } from "@/server/async/contracts";
 
 const { getAsyncQueue } = vi.hoisted(() => ({
@@ -31,6 +32,8 @@ import {
   enqueueFeeRuleNoticeAfterLombaChange,
 } from "@/server/async/enqueue";
 
+const stampedOptions = (jobId: string) => ({ jobId, enqueuedByEnvironment: serverEnv.appEnv });
+
 const makeQueue = () => ({
   getJob: vi.fn(async () => null),
   add: vi.fn(async () => ({ id: "job_1" })),
@@ -55,7 +58,7 @@ describe("enqueueRegistrationConfirmed", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.registrationConfirmed,
       expect.objectContaining({ registrationId: "reg_abc", studentId: "user_1" }),
-      { jobId: "registration.confirmed__reg_abc" },
+      stampedOptions("registration.confirmed__reg_abc"),
     );
     expect(result.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
     expect(result.jobName).toBe(ASYNC_JOB_NAMES.registrationConfirmed);
@@ -98,7 +101,7 @@ describe("enqueueRegistrationCancelled", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.registrationCancelled,
       expect.objectContaining({ registrationId: "reg_xyz", registrationType: "team" }),
-      { jobId: "registration.cancelled__reg_xyz" },
+      stampedOptions("registration.cancelled__reg_xyz"),
     );
     expect(result.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
   });
@@ -126,7 +129,7 @@ describe("enqueueResultPublished", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.resultPublished,
       expect.objectContaining({ competitionId: "comp_1", teamId: "team_1" }),
-      { jobId: expectedId },
+      stampedOptions(expectedId),
     );
   });
 
@@ -198,7 +201,7 @@ describe("enqueueSubmissionReceived", () => {
         version: 2,
         fileName: "karya.pdf",
       }),
-      { jobId: "submission.received__sub_1__2__user_4" },
+      stampedOptions("submission.received__sub_1__2__user_4"),
     );
     expect(result.queueName).toBe(ASYNC_QUEUE_NAMES.notifications);
   });
@@ -220,7 +223,7 @@ describe("enqueueRecruiterVerificationApproved", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.recruiterVerificationApproved,
       { userId: "u_1", epoch: 1700000000000 },
-      { jobId: "recruiter.verification.approved__u_1__1700000000000" },
+      stampedOptions("recruiter.verification.approved__u_1__1700000000000"),
     );
   });
 
@@ -237,7 +240,7 @@ describe("enqueueRecruiterVerificationApproved", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.recruiterVerificationApproved,
       { userId: "u_1", competitionId: "comp_1", epoch: 1700000000000 },
-      { jobId: "recruiter.verification.approved__u_1__1700000000000" },
+      stampedOptions("recruiter.verification.approved__u_1__1700000000000"),
     );
   });
 });
@@ -276,7 +279,7 @@ describe("enqueueRecruiterVerificationRejected", () => {
         guidelineItem: "kontak-nyata",
         epoch: 1700000000000,
       },
-      { jobId: "recruiter.verification.rejected__check_1__1700000000000" },
+      stampedOptions("recruiter.verification.rejected__check_1__1700000000000"),
     );
     expect(queue.add).toHaveBeenNthCalledWith(
       2,
@@ -288,7 +291,7 @@ describe("enqueueRecruiterVerificationRejected", () => {
         resubmissionAllowed: true,
         epoch: 1700000000001,
       },
-      { jobId: "recruiter.verification.rejected__sub_1__1700000000001" },
+      stampedOptions("recruiter.verification.rejected__sub_1__1700000000001"),
     );
   });
 });
@@ -309,7 +312,7 @@ describe("enqueueHostTrustRemoved", () => {
     expect(queue.add).toHaveBeenCalledWith(
       ASYNC_JOB_NAMES.hostTrustRemoved,
       { userId: "u_1", reason: "Kontak palsu di beberapa lomba.", epoch: 1700000000000 },
-      { jobId: "host.trust.removed__u_1__1700000000000" },
+      stampedOptions("host.trust.removed__u_1__1700000000000"),
     );
   });
 });
@@ -329,9 +332,11 @@ describe("enqueueCompetitionEdited", () => {
 
     await enqueueCompetitionEdited(input);
 
-    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.competitionEdited, input, {
-      jobId: "competition.edited__cat_1__1700000000000",
-    });
+    expect(queue.add).toHaveBeenCalledWith(
+      ASYNC_JOB_NAMES.competitionEdited,
+      input,
+      stampedOptions("competition.edited__cat_1__1700000000000"),
+    );
   });
 });
 
@@ -351,9 +356,11 @@ describe("enqueueOrganizerActivity", () => {
     await enqueueOrganizerActivity(input);
 
     expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
-    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.organizerActivity, input, {
-      jobId: "organizer.activity__cat_1__registration__1700000000000",
-    });
+    expect(queue.add).toHaveBeenCalledWith(
+      ASYNC_JOB_NAMES.organizerActivity,
+      input,
+      stampedOptions("organizer.activity__cat_1__registration__1700000000000"),
+    );
   });
 });
 
@@ -374,9 +381,11 @@ describe("enqueueCompetitionFreezeNotice", () => {
 
     await enqueueCompetitionFreezeNotice(payload);
 
-    expect(queue.add).toHaveBeenCalledWith(ASYNC_JOB_NAMES.competitionFreezeNotice, payload, {
-      jobId: "competition.freeze.notice__comp_1__frozen__organizer__1700000000000",
-    });
+    expect(queue.add).toHaveBeenCalledWith(
+      ASYNC_JOB_NAMES.competitionFreezeNotice,
+      payload,
+      stampedOptions("competition.freeze.notice__comp_1__frozen__organizer__1700000000000"),
+    );
   });
 });
 
@@ -419,8 +428,8 @@ describe("the manual lane's idempotency identities", () => {
 
     // The proof id is IDENTICAL across attempts (the row is reused) so the attempt is the only
     // thing separating these two jobs. Without it the second is dropped as a duplicate.
-    expect(adds[0]![2]).toEqual({ jobId: "payment.proof.submitted__proof_1__0" });
-    expect(adds[1]![2]).toEqual({ jobId: "payment.proof.submitted__proof_1__1" });
+    expect(adds[0]![2]).toEqual(stampedOptions("payment.proof.submitted__proof_1__0"));
+    expect(adds[1]![2]).toEqual(stampedOptions("payment.proof.submitted__proof_1__1"));
   });
 
   it("separates a second rejection of one payment from the first", async () => {
@@ -431,8 +440,8 @@ describe("the manual lane's idempotency identities", () => {
     await enqueuePaymentOutcome(outcome("rejected", 1));
 
     const adds = queue.add.mock.calls as unknown as unknown[][];
-    expect(adds[0]![2]).toEqual({ jobId: "payment.outcome__pay_1__rejected__0" });
-    expect(adds[1]![2]).toEqual({ jobId: "payment.outcome__pay_1__rejected__1" });
+    expect(adds[0]![2]).toEqual(stampedOptions("payment.outcome__pay_1__rejected__0"));
+    expect(adds[1]![2]).toEqual(stampedOptions("payment.outcome__pay_1__rejected__1"));
   });
 
   it("still collapses a retry of one announcement", async () => {
@@ -694,7 +703,7 @@ describe("enqueueFeeRuleChangeNotice", () => {
     expect(first.addArguments).toEqual([
       ASYNC_JOB_NAMES.feeRuleChangeNotice,
       { feeRuleId: RULE_ID, institutionId: INSTITUTION_ID, kind: "scheduled" },
-      { jobId: expectedJobId },
+      stampedOptions(expectedJobId),
     ]);
 
     const again = await lombaChangeJobIdOf({

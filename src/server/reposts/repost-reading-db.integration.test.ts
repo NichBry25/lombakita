@@ -37,6 +37,7 @@ const state = vi.hoisted(() => ({
   create: vi.fn(),
   fetchPage: vi.fn(),
   clientOptions: [] as Array<Record<string, unknown>>,
+  sentrySends: [] as Array<{ capture: (sentry: unknown) => void }>,
 }));
 
 // The address parse stays real. Only the fetch of the page is replaced, so no request leaves the test.
@@ -87,6 +88,14 @@ vi.mock("@/server/storage/r2.client", () => ({
   deleteObject: async (fileKey: string) => {
     state.deleteAttempts.push(fileKey);
     if (state.deleteFails) throw new Error("storage is down");
+  },
+}));
+
+// Keeps what would be sent to Sentry, so that a test can read it.
+vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
+  captureInSentryAfterResponse: (send: { capture: (sentry: unknown) => void }) => {
+    state.sentrySends.push(send);
   },
 }));
 
@@ -174,6 +183,7 @@ import {
   READING_INSTRUCTION,
   READING_SCHEMA,
 } from "@/server/reposts/repost-reading-schema";
+import { STAFF_READING_ALERT_MESSAGE } from "@/server/reposts/repost-reading-alert";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
 import { readPdfText } from "@/server/user-profile/pdf-text-reader";
 
@@ -241,6 +251,7 @@ beforeEach(() => {
   state.windowCounts.clear();
   state.storageReads = 0;
   state.clientOptions.length = 0;
+  state.sentrySends.length = 0;
   state.create.mockReset();
   state.fetchPage.mockReset();
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
@@ -2092,6 +2103,94 @@ describeDb("the staff routes to an operator who may edit the repost (real databa
       expect(refused.status).toBe(status);
       expect(refused.body.error.code).toBe(code);
       expect(state.presignedByteLengths).toEqual([]);
+    });
+  });
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const seedAuditRows = async (
+  tx: Database,
+  actor: SeededUser,
+  rows: { count: number; hoursAgo: number; eventType?: string },
+): Promise<void> => {
+  const createdAt = new Date(Date.now() - rows.hoursAgo * HOUR_MS);
+  const row = {
+    actorUserId: actor.id,
+    targetUserId: actor.id,
+    eventType: rows.eventType ?? REPOST_AUDIT_EVENTS.readByReader,
+    createdAt,
+  };
+  await tx
+    .insert(schema.platformOpsAuditLogs)
+    .values(Array.from({ length: rows.count }, () => row));
+};
+
+const stageStaffReader = async (tx: Database): Promise<SeededUser> => {
+  const reader = await seedUser(tx, "ops_banyak", "platform_ops");
+  stageAs(reader, "platform_ops");
+  state.create.mockResolvedValue(modelReply());
+  return reader;
+};
+
+describeDb("the alert on many staff readings (real database)", () => {
+  // The reading under test writes its own audit row, which is counted with the earlier ones.
+  it.each([
+    [98, 0],
+    [99, 1],
+    [100, 1],
+  ])("after %i earlier readings sends %i messages", async (earlierReadings, messages) => {
+    await inRollback(async (tx) => {
+      const reader = await stageStaffReader(tx);
+      const competitionId = await createStaffDraft();
+      await seedAuditRows(tx, reader, { count: earlierReadings, hoursAgo: 23 });
+
+      const answer = await readStaff(competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(state.sentrySends).toHaveLength(messages);
+    });
+  });
+
+  it("sends a constant text, the account and day as fingerprint and the account as tag", async () => {
+    await inRollback(async (tx) => {
+      const reader = await stageStaffReader(tx);
+      const competitionId = await createStaffDraft();
+      await seedAuditRows(tx, reader, { count: 99, hoursAgo: 1 });
+      const captureMessage = vi.fn();
+
+      await readStaff(competitionId);
+      state.sentrySends[0]?.capture({ captureMessage });
+
+      expect(captureMessage).toHaveBeenCalledWith(STAFF_READING_ALERT_MESSAGE, {
+        level: "warning",
+        fingerprint: [
+          STAFF_READING_ALERT_MESSAGE,
+          reader.id,
+          expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        ],
+        tags: { userId: reader.id },
+      });
+    });
+  });
+
+  it("counts neither older readings, another account's readings nor other events", async () => {
+    await inRollback(async (tx) => {
+      const otherReader = await seedUser(tx, "ops_lain", "platform_ops");
+      const reader = await stageStaffReader(tx);
+      const competitionId = await createStaffDraft();
+      await seedAuditRows(tx, reader, { count: 100, hoursAgo: 25 });
+      await seedAuditRows(tx, otherReader, { count: 100, hoursAgo: 1 });
+      await seedAuditRows(tx, reader, {
+        count: 100,
+        hoursAgo: 1,
+        eventType: REPOST_AUDIT_EVENTS.updated,
+      });
+
+      const answer = await readStaff(competitionId);
+
+      expect(answer.status).toBe(200);
+      expect(state.sentrySends).toHaveLength(0);
     });
   });
 });

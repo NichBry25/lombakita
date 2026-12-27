@@ -30,16 +30,16 @@ describe("registerPendingNoticeSchedule", () => {
     mockGetAsyncQueue.mockReturnValue({ upsertJobScheduler: mockUpsertJobScheduler });
   };
 
-  it("schedules the sweep on the infrastructure queue every minute", async () => {
+  it("schedules the sweep on the infrastructure queue every quarter of an hour", async () => {
     setup();
     await registerPendingNoticeSchedule();
 
     expect(mockGetAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.infrastructure);
     const [, repeat, template] = mockUpsertJobScheduler.mock.calls[0] ?? [];
-    expect(repeat).toEqual({ pattern: "* * * * *", tz: "Asia/Jakarta" });
+    expect(repeat).toEqual({ pattern: "0,15,30,45 * * * *", tz: "Asia/Jakarta" });
     expect(repeat).toEqual({ pattern: PENDING_NOTICE_CRON, tz: PENDING_NOTICE_TIMEZONE });
     expect(template?.name).toBe(ASYNC_JOB_NAMES.pendingNoticeSweep);
-    expect(template?.data).toEqual({ scheduledFor: "* * * * *" });
+    expect(template?.data).toEqual({ scheduledFor: "0,15,30,45 * * * *" });
   });
 
   it("names the timezone the team close check names", () => {
