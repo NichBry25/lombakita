@@ -598,7 +598,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
   const DECISION_DUE_AT = "2027-01-12T03:00:00.000Z";
   const NOTICE: OrganizerFreezeNoticeView = {
     decisionDueAt: DECISION_DUE_AT,
-    guidelineText: GUIDELINE_TEXT,
+    guidelineItem: "tanpa-kata-sandi",
     staffNote: STAFF_NOTE,
   };
   const FROZEN_PUBLISHED = { ...PUBLISHED_COMPETITION, frozenAt: "2027-01-05T03:00:00.000Z" };

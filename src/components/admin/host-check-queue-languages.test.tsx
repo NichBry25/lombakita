@@ -279,7 +279,7 @@ describe("the decisions on an English page", () => {
     [
       "approved and not published",
       { status: "approved", published: false },
-      "Approved. This account is now trusted, but its competition cannot go live yet. The organizer has been asked to publish it.",
+      "Approved. This account is now trusted, but its competition did not go live. The organizer has been asked to publish it.",
     ],
     [
       "closed because the draft is gone",

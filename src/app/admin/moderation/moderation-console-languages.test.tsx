@@ -451,7 +451,7 @@ describe("the actions on an account on an English page", () => {
     expect(within(dialog).getByRole("heading").textContent).toBe("Raise the recruiter level?");
     expect(
       within(dialog).getByText(
-        "This account will be able to create institutions and publish competitions.",
+        "This account becomes trusted and can publish competitions without a staff check.",
       ),
     ).toBeTruthy();
     expect(textsOf("button", dialog)).toEqual(["Go back", "Raise"]);
@@ -484,7 +484,7 @@ describe("the actions on an account on an English page", () => {
     );
     expect(
       within(dialog).getByText(
-        "Competitions that are live stay live. The next competitions of this account are checked by staff before they go live.",
+        "Competitions that are live stay live. The next competition of this account is checked by staff before it goes live, and an approval makes the account trusted again.",
       ),
     ).toBeTruthy();
     expect(textsOf("label", dialog)).toEqual(["Reason * (required)"]);
@@ -536,7 +536,7 @@ describe("deleting account data on an English page", () => {
     expect(textsOf("form .queue-card-meta", dialog)).toEqual(["target@example.test · Recruiter"]);
     expect(
       within(dialog).getByText(
-        "The account @bela_rahma will be deleted. Its name, email, profile and files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept without personal data. This cannot be undone.",
+        "The account @bela_rahma will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer stay with them and can still show personal data. This cannot be undone.",
       ),
     ).toBeTruthy();
     expect(textsOf("label", dialog)).toEqual([

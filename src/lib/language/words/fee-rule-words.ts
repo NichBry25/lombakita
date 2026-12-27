@@ -246,7 +246,7 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
         fee_rule_takes_entire_payment:
           "This rate takes the whole payment. The institution receives nothing from its own sales, so this rule is refused.",
         fee_rule_terms_invalid:
-          "The values of the rule are not valid. Every amount must be a whole number of zero or more, the rate cannot be above 10,000 basis points and the minimum fee cannot be above the maximum fee.",
+          "The values of the rule are not valid. The rate and every amount must be a whole number of zero or more, the rate cannot be above 10,000 basis points and the minimum fee cannot be above the maximum fee.",
         fee_rule_effective_window_invalid:
           "The start date and time are required, and a new rule has no end date.",
         fee_rule_start_too_early: FEE_RULE_START_TOO_EARLY_MESSAGE,

@@ -28,6 +28,10 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { competitionFieldLabelIn } from "@/lib/competitions/fields";
 import {
+  competitionGuidelineTextIn,
+  type CompetitionGuidelineCode,
+} from "@/lib/competitions/competition-guidelines";
+import {
   getCompetitionHeaderPillTone,
   getCompetitionStatusLabel,
 } from "@/lib/competitions/status-labels";
@@ -107,7 +111,7 @@ type ParticipationSummary = {
 
 export type OrganizerFreezeNoticeView = {
   decisionDueAt: string;
-  guidelineText: string | null;
+  guidelineItem: CompetitionGuidelineCode | null;
   staffNote: string | null;
 };
 
@@ -669,9 +673,10 @@ export const InstitutionCompetitionDetailShell = ({
               </>
             ) : null}
           </p>
-          {freezeNotice?.guidelineText ? (
+          {freezeNotice?.guidelineItem ? (
             <p>
-              <strong>{publishWords.guidelineLead}</strong> {freezeNotice.guidelineText}
+              <strong>{publishWords.guidelineLead}</strong>{" "}
+              {competitionGuidelineTextIn(freezeNotice.guidelineItem, language)}
             </p>
           ) : null}
           {freezeNotice?.staffNote ? (

@@ -219,8 +219,8 @@ const CONTROLS: Record<
     primary: { en: "Lift freeze", id: "Cabut pembekuan" },
     dismiss: "Go back",
     sentence:
-      "The competition is shown again, unless a registration deadline passed during the freeze and the event has not started. Participants and the organizer are notified.",
-    done: "Freeze lifted. The competition is in the list again.",
+      "The competition is shown again, unless it is waiting for the organizer to update the schedule. Participants and the organizer are notified.",
+    done: "Freeze lifted.",
     fallback: {
       en: "Could not lift the freeze. Try again.",
       id: "Pembekuan gagal dicabut. Coba lagi.",

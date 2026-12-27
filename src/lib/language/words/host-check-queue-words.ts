@@ -257,7 +257,7 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     },
     approvedAndPublished: "Approved. This account is now trusted and its competition is live.",
     approvedNotPublished:
-      "Approved. This account is now trusted, but its competition cannot go live yet. The organizer has been asked to publish it.",
+      "Approved. This account is now trusted, but its competition did not go live. The organizer has been asked to publish it.",
     closedDraftGone: "This draft is no longer available, so the check is closed without approval.",
     turnedDown: "Check rejected. It has left the queue.",
     approveFallback: "Could not approve the check. Try again.",

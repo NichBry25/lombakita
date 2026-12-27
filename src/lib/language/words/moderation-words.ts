@@ -516,7 +516,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       rowTitle: "Recruiter level",
       openButton: "Raise to the full level",
       title: "Raise the recruiter level?",
-      body: "This account will be able to create institutions and publish competitions.",
+      body: "This account becomes trusted and can publish competitions without a staff check.",
       dismissButton: "Go back",
       confirmButton: "Raise",
       alreadyFull: "This account is already at the full level.",
@@ -530,7 +530,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       button: "Remove",
       title: (username) => `Remove the trusted status of @${username}?`,
       sentence:
-        "Competitions that are live stay live. The next competitions of this account are checked by staff before they go live.",
+        "Competitions that are live stay live. The next competition of this account is checked by staff before it goes live, and an approval makes the account trusted again.",
       reasonLabel: "Reason",
       reasonHelp: "The organizer reads this reason in their inbox and email.",
       dismissButton: "Go back",
@@ -545,7 +545,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       button: "Delete",
       title: (accountName) => `Delete the account data of ${accountName}?`,
       warning: (username) =>
-        `The account @${username} will be deleted. Its name, email, profile and files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept without personal data. This cannot be undone.`,
+        `The account @${username} will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer stay with them and can still show personal data. This cannot be undone.`,
       confirmUsernameLabel: "Type the username of the account to confirm:",
       reasonLabel: "Reason",
       reasonPlaceholder: "for example: request by email on 28 September 2026",

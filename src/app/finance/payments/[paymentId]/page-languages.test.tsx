@@ -115,7 +115,7 @@ describe("one payment dispute on an English page", () => {
 
     expect(markup).toContain('aria-label="Back to Payment disputes"');
     expect(markup).toContain(
-      "The money of this payment goes to the account of the organizing institution, not to Lombakita. The decision on a proof of transfer belongs entirely to the organizer.",
+      "The money of this payment goes to the account of the organizing institution, not to Lombakita. Only the organizer can verify or reject a proof of transfer.",
     );
     expect(textsOfTag(markup, "h2")).toEqual(["Payment", "Attempt history"]);
     expect(textsOfTag(markup, "dt")).toEqual([

@@ -172,7 +172,7 @@ const REFUSALS: [string, string, string][] = [
   [
     "fee_rule_terms_invalid",
     "Nilai aturan tidak valid. Setiap nominal harus bilangan bulat dan tidak boleh negatif.",
-    "The values of the rule are not valid. Every amount must be a whole number of zero or more, the rate cannot be above 10,000 basis points and the minimum fee cannot be above the maximum fee.",
+    "The values of the rule are not valid. The rate and every amount must be a whole number of zero or more, the rate cannot be above 10,000 basis points and the minimum fee cannot be above the maximum fee.",
   ],
   [
     "fee_rule_effective_window_invalid",

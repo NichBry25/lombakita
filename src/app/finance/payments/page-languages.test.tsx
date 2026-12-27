@@ -58,7 +58,7 @@ describe("the list of payment disputes on an English page", () => {
     expect(textsOfTag(markup, "h1")).toEqual(["Payment disputes"]);
     expect(markup).toContain("The history of proofs of transfer across institutions. Read-only.");
     expect(markup).toContain(
-      "The organizer decides on a proof of transfer, and receives the money directly in their own account. This page cannot verify or reject any payment. A proof that is on hold can be voided on the Payments on hold page.",
+      "The organizer decides on a proof of transfer, and receives the money directly in their own account. This page cannot verify or reject any payment. A proof that is on hold and not yet verified can be voided on the Payments on hold page.",
     );
     expect(markup).toContain("No proofs of transfer yet");
     expect(markup).toContain("Proofs of transfer appear here after participants upload them.");

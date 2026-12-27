@@ -165,7 +165,7 @@ export const PAYMENT_DISPUTE_WORDS: WordsByLanguage<PaymentDisputeWords> = {
         sentAt: PROOF_CHECK_WORDS.en.sentAtLabel,
       },
       organizerDecides:
-        "The organizer decides on a proof of transfer, and receives the money directly in their own account. This page cannot verify or reject any payment. A proof that is on hold can be voided on the Payments on hold page.",
+        "The organizer decides on a proof of transfer, and receives the money directly in their own account. This page cannot verify or reject any payment. A proof that is on hold and not yet verified can be voided on the Payments on hold page.",
       emptyTitle: PROOF_CHECK_WORDS.en.emptyTitle,
       emptyDescription: PROOF_CHECK_WORDS.en.emptyDescription,
       tableName: "Proofs of transfer",
@@ -175,7 +175,7 @@ export const PAYMENT_DISPUTE_WORDS: WordsByLanguage<PaymentDisputeWords> = {
       title: "Payment record",
       metadataDescription: "The full history of one proof of transfer, for handling disputes.",
       moneyGoesToOrganizer:
-        "The money of this payment goes to the account of the organizing institution, not to Lombakita. The decision on a proof of transfer belongs entirely to the organizer.",
+        "The money of this payment goes to the account of the organizing institution, not to Lombakita. Only the organizer can verify or reject a proof of transfer.",
       paymentHeading: CANDIDATE_PAYMENT_WORDS.en.cardTitle,
       amountLabel: CANDIDATE_PAYMENT_WORDS.en.amountLabel,
       recordedLabel: "Recorded as received",

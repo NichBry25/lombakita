@@ -20,7 +20,10 @@ import {
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
-import { competitionGuidelinesIn } from "@/lib/competitions/competition-guidelines";
+import {
+  competitionGuidelinesIn,
+  competitionGuidelineTextIn,
+} from "@/lib/competitions/competition-guidelines";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
@@ -129,10 +132,8 @@ const guidelineOptionsIn = (language: AppLanguage) =>
   competitionGuidelinesIn(language).map(({ code, text }) => ({ value: code, label: text }));
 
 // A code the list does not hold is shown as it is stored.
-const guidelineTextIn = (code: string, language: AppLanguage): string => {
-  const guideline = competitionGuidelinesIn(language).find((entry) => entry.code === code);
-  return guideline?.text ?? code;
-};
+const guidelineTextIn = (code: string, language: AppLanguage): string =>
+  competitionGuidelineTextIn(code, language) ?? code;
 
 // The moment is taken here, when the answer arrives, so the waiting days and the timeline of every
 // card agree and a render stays pure.

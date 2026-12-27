@@ -160,7 +160,7 @@ const CONTROLS: Record<
     primary: { en: "Delete contact", id: "Hapus kontak" },
     title: "Delete this contact?",
     sentence:
-      "Only the requested contact is deleted. You can correct the images and the description here. From now on staff take care of them, and the uploader can no longer change them.",
+      "Only the requested contact is deleted. You can correct the images and the description here. From now on the uploader can no longer change the contacts, images or descriptions.",
     done: "Contact deleted.",
     fallback: {
       en: "Could not delete the contact. Try again.",
