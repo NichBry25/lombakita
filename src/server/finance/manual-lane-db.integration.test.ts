@@ -1655,8 +1655,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
         code: "manual_proof_file_too_large",
       });
 
-      // Nothing sweeps this prefix (the retention job is excluded from it) so an object refused
-      // here would otherwise sit in the bucket forever, unreferenced.
+      // A file refused for its size can never be sent, so it does not wait for the daily clean-up.
       expect(mockDeleteObject).toHaveBeenCalledWith(
         `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
       );
