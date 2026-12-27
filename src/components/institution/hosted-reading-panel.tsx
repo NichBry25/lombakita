@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -325,9 +326,10 @@ const saveRefusalTextOf = async (
 };
 
 // The note of a saved part is a line to show after its success, for what the save left out.
+// `savedCabangIds` names the stored cabang of each proposed one that was saved.
 // `refusedEditedAt` is the time of a colleague's change, which the next press sends.
 type PartResult =
-  | { ok: true; note?: string }
+  | { ok: true; note?: string; savedCabangIds?: ReadonlyMap<number, string> }
   | { ok: false; message: string; refusedEditedAt?: string };
 
 const refusedForColleague = (
@@ -376,12 +378,28 @@ type SaveRoute = { expectedUserId: string; competitionId: string };
 
 type SavedPart = "competition" | "cabang" | "contacts";
 
-// What the presses of one reading's pop-up share: the time each part was last seen at, and the
-// part a colleague's change stopped at, before which nothing is sent again.
+// What the presses of one reading's pop-up share: the time each part sends, what was saved of each
+// part, and the stored cabang that each proposed cabang went into.
 type SaveProgress = {
   seenEditedAt: Record<SavedPart, string | null>;
-  startAt: number;
+  savedValues: Partial<Record<SavedPart, string>>;
+  savedCabangIds: Map<number, string>;
 };
+
+// What the page shows where the panel stands. A time is absent for a part the page has not read.
+type PageBehindPanel = {
+  mainEditedAt: string | null;
+  cabangEditedAt?: string | null;
+  contactsEditedAt?: string | null;
+  // Set while a question about a colleague's change awaits an answer. It asks that question again.
+  askRestingQuestion?: () => void;
+};
+
+// The time the page shows for a part, or else the time read when the panel opened. Null is a time.
+const seenTimeOf = (
+  shownByPage: string | null | undefined,
+  readAtOpening: string | null | undefined,
+): string | null => (shownByPage === undefined ? (readAtOpening ?? null) : shownByPage);
 
 const saveCompetitionFields = async (
   route: SaveRoute,
@@ -419,32 +437,59 @@ const loadCategories = async (competitionId: string): Promise<CategoriesAnswer |
   return (await response.json()) as CategoriesAnswer;
 };
 
-// The editor's cabang list after the ticked fields: the first group fills the one existing cabang
-// when it was told to, and every other group is appended as a new cabang.
+type CabangListToSave = {
+  list: HostedCabangValues[];
+  // Where in the list each proposed cabang went.
+  listedAt: Map<number, number>;
+};
+
+// The editor's cabang list after the ticked fields. A group saved before changes the cabang it
+// went into, the first group fills the one existing cabang when it was told to, and every other
+// group is appended as a new cabang.
 const cabangListAfter = (
   existing: HostedCabangValues[],
   choices: TickedChoices,
+  savedCabangIds: ReadonlyMap<number, string>,
   language: AppLanguage,
-): HostedCabangValues[] => {
-  const next = [...existing];
+): CabangListToSave => {
+  const list = [...existing];
+  const listedAt = new Map<number, number>();
   choices.proposal.cabang.forEach((cabang, position) => {
     const fields = tickedCabangFieldsOf(choices, position, language);
     if (fields.size === 0) return;
     const patch = cabangPatchOf(cabang, fields);
-    const fillsExisting = position === 0 && choices.isFilledInto(0) && next[0] !== undefined;
-    if (fillsExisting) {
-      next[0] = { ...(next[0] as HostedCabangValues), ...patch };
-      return;
-    }
-    next.push({ ...emptyHostedCabang(), ...patch });
+    const savedId = savedCabangIds.get(position);
+    const savedAt = savedId === undefined ? -1 : list.findIndex((entry) => entry.id === savedId);
+    const fillsExisting = position === 0 && choices.isFilledInto(0) && list.length > 0;
+    const target = savedAt >= 0 ? savedAt : fillsExisting ? 0 : list.length;
+    const current = list[target] ?? emptyHostedCabang();
+    list[target] = { ...current, ...patch };
+    listedAt.set(position, target);
   });
-  return next;
+  return { list, listedAt };
+};
+
+// The id the answer gives the cabang of each proposed one.
+const savedCabangIdsOf = async (
+  response: Response,
+  listedAt: ReadonlyMap<number, number>,
+): Promise<Map<number, string>> => {
+  const answer = (await response.json().catch(() => null)) as {
+    categories?: HostedCategoryResponse[];
+  } | null;
+  const ids = new Map<number, string>();
+  for (const [position, at] of listedAt) {
+    const id = answer?.categories?.[at]?.id;
+    if (id !== undefined) ids.set(position, id);
+  }
+  return ids;
 };
 
 const saveCabangFields = async (
   route: SaveRoute,
   choices: TickedChoices,
   seenEditedAt: string | null,
+  savedCabangIds: ReadonlyMap<number, string>,
   language: AppLanguage,
 ): Promise<PartResult> => {
   const words = wordsIn(BRANCH_EDITOR_WORDS, language);
@@ -452,13 +497,15 @@ const saveCabangFields = async (
   const stored = await loadCategories(route.competitionId);
   if (stored === null) return { ok: false, message: fallback };
   const existing = stored.categories.map(fromHostedCategoryResponse);
-  const next = cabangListAfter(existing, choices, language);
+  const { list, listedAt } = cabangListAfter(existing, choices, savedCabangIds, language);
   const response = await sessionFetch(
     route.expectedUserId,
     `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}/categories`,
-    jsonRequest("PUT", { ...toHostedCategoriesRequestBody(next), seenEditedAt }),
+    jsonRequest("PUT", { ...toHostedCategoriesRequestBody(list), seenEditedAt }),
   );
-  if (response.ok) return { ok: true };
+  if (response.ok) {
+    return { ok: true, savedCabangIds: await savedCabangIdsOf(response, listedAt) };
+  }
   const colleagueChange = await readColleagueChange(response);
   if (colleagueChange !== null) {
     const { partLabel } = existing.length === 1 ? words.only : words.several;
@@ -537,6 +584,10 @@ type HostedReadingPanelProps = {
   currentValues: HostedCurrentValues;
   // When the main fields behind `currentValues` were last edited.
   mainEditedAt: string | null;
+  // When the cabang and contacts the page shows were last edited, absent while it has read none.
+  cabangEditedAt?: string | null;
+  contactsEditedAt?: string | null;
+  askRestingQuestion?: () => void;
   onSaved: () => void;
   // The posters, drawn first in the section because the reading reads them too.
   posterPart?: ReactNode;
@@ -553,6 +604,9 @@ export function HostedReadingPanel({
   isReadOnly,
   currentValues,
   mainEditedAt,
+  cabangEditedAt,
+  contactsEditedAt,
+  askRestingQuestion,
   onSaved,
   posterPart,
 }: HostedReadingPanelProps) {
@@ -570,6 +624,17 @@ export function HostedReadingPanel({
   const [isReading, setIsReading] = useState(false);
   const documentProgress = useUploadProgress();
   const readingNumber = useRef(0);
+  // A reading answers long after its press, so what the page shows then is read from here.
+  const page: PageBehindPanel = {
+    mainEditedAt,
+    cabangEditedAt,
+    contactsEditedAt,
+    askRestingQuestion,
+  };
+  const pageRef = useRef(page);
+  useLayoutEffect(() => {
+    pageRef.current = page;
+  });
 
   const route: ReadingRoute = {
     expectedUserId,
@@ -592,8 +657,7 @@ export function HostedReadingPanel({
   };
 
   // Competition, then cabang, then contacts, stopping at the first refusal, which the pop-up shows.
-  // A part with nothing ticked is skipped. After a colleague's change the next press starts at the
-  // refused part.
+  // A part with nothing ticked is skipped, and so is a part saved with the same ticked values.
   const saveTicked = async (
     reading: ReadingOpen,
     unticked: Record<string, boolean>,
@@ -607,19 +671,23 @@ export function HostedReadingPanel({
     };
     const saveRoute: SaveRoute = { expectedUserId, competitionId };
     const competitionBody = tickedCompetitionBody(choices);
-    const cabangIsTicked =
-      !isPublished &&
-      choices.proposal.cabang.some((_, at) => tickedCabangFieldsOf(choices, at, language).size > 0);
+    const cabangFields = choices.proposal.cabang.map((_, at) => [
+      ...tickedCabangFieldsOf(choices, at, language),
+    ]);
+    const cabangIsTicked = !isPublished && cabangFields.some((fields) => fields.length > 0);
+    const contacts = tickedContactsOf(choices);
     const { progress } = reading;
     const parts: Array<{
       key: SavedPart;
       isTicked: boolean;
+      values: string;
       saved: string;
       save: (seenEditedAt: string | null) => Promise<PartResult>;
     }> = [
       {
         key: "competition",
         isTicked: Object.keys(competitionBody).length > 0,
+        values: JSON.stringify(competitionBody),
         saved: words.competitionSaved,
         save: (seenEditedAt) =>
           saveCompetitionFields(saveRoute, competitionBody, seenEditedAt, language),
@@ -627,27 +695,33 @@ export function HostedReadingPanel({
       {
         key: "cabang",
         isTicked: cabangIsTicked,
+        values: JSON.stringify(cabangFields),
         saved: words.branchSaved,
-        save: (seenEditedAt) => saveCabangFields(saveRoute, choices, seenEditedAt, language),
+        save: (seenEditedAt) =>
+          saveCabangFields(saveRoute, choices, seenEditedAt, progress.savedCabangIds, language),
       },
       {
         key: "contacts",
-        isTicked: tickedContactsOf(choices).length > 0,
+        isTicked: contacts.length > 0,
+        values: JSON.stringify(contacts),
         saved: words.contactsSaved,
         save: (seenEditedAt) => saveContacts(saveRoute, choices, seenEditedAt, language),
       },
     ];
     let savedAnything = false;
     try {
-      for (const [position, part] of parts.entries()) {
-        if (!part.isTicked || position < progress.startAt) continue;
+      for (const part of parts) {
+        if (!part.isTicked || progress.savedValues[part.key] === part.values) continue;
         const result = await part.save(progress.seenEditedAt[part.key]);
         if (!result.ok) {
           if (result.refusedEditedAt !== undefined) {
             progress.seenEditedAt[part.key] = result.refusedEditedAt;
-            progress.startAt = position;
           }
           return { ok: false, message: result.message };
+        }
+        progress.savedValues[part.key] = part.values;
+        for (const [position, id] of result.savedCabangIds ?? []) {
+          progress.savedCabangIds.set(position, id);
         }
         addToast({ type: "success", message: part.saved });
         if (result.note !== undefined) addToast({ type: "info", message: result.note });
@@ -675,27 +749,36 @@ export function HostedReadingPanel({
       addToast({ type: "info", message: words.nothingFound });
       return;
     }
-    // The reads give the time of each part the pop-up may save. Without one it does not open,
-    // because a save could then replace a colleague's change unasked.
+    // The cabang are read for their count, and each read also gives the time of a part the page has
+    // not read. Without such a time the pop-up does not open, because a save could then replace a
+    // colleague's change unasked.
     const storedCabang = offersCabang ? await loadCategories(competitionId) : null;
     if (offersCabang && storedCabang === null) {
       setRefusal(describePartLoadFailure("cabang", language));
       return;
     }
-    const offersContacts = proposal.contacts.length > 0;
-    const storedContacts = offersContacts ? await loadContacts(competitionId) : null;
-    if (offersContacts && storedContacts === null) {
+    const readsContacts =
+      proposal.contacts.length > 0 && pageRef.current.contactsEditedAt === undefined;
+    const storedContacts = readsContacts ? await loadContacts(competitionId) : null;
+    if (readsContacts && storedContacts === null) {
       setRefusal(describePartLoadFailure("contact", language));
+      return;
+    }
+    const shown = pageRef.current;
+    // The pop-up's save reloads the page, which would drop what is kept beside an open question.
+    if (shown.askRestingQuestion) {
+      shown.askRestingQuestion();
       return;
     }
     const storedCabangCount = storedCabang?.categories.length ?? 0;
     const progress: SaveProgress = {
       seenEditedAt: {
-        competition: mainEditedAt,
-        cabang: storedCabang?.editedAt ?? null,
-        contacts: storedContacts?.editedAt ?? null,
+        competition: shown.mainEditedAt,
+        cabang: seenTimeOf(shown.cabangEditedAt, storedCabang?.editedAt),
+        contacts: seenTimeOf(shown.contactsEditedAt, storedContacts?.editedAt),
       },
-      startAt: 0,
+      savedValues: {},
+      savedCabangIds: new Map(),
     };
     const reading: ReadingOpen = { result, storedCabangCount, progress };
     const pages = resultPagesOf(reading, isPublished, currentValues, language);
@@ -731,6 +814,11 @@ export function HostedReadingPanel({
   };
 
   const readFiles = async () => {
+    const { askRestingQuestion: askAgain } = pageRef.current;
+    if (askAgain) {
+      askAgain();
+      return;
+    }
     setRefusal(null);
     setFieldErrors({});
     setIsReading(true);

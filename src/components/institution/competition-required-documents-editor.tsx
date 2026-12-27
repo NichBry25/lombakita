@@ -254,7 +254,10 @@ export const CompetitionRequiredDocumentsEditor = ({
 
   const isDirty = !documentRowsEqual(rows, savedRows);
 
-  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadDocuments);
+  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(
+    loadDocuments,
+    setEditedAt,
+  );
 
   const sendDocuments = async (
     documents: DocumentInput[],
@@ -318,7 +321,7 @@ export const CompetitionRequiredDocumentsEditor = ({
           </h2>
           <InfoHint text={words.hint} />
         </span>
-        {canAdd ? (
+        {canAdd && !isReadingLatest ? (
           <span className="cabang-card-actions">
             <span className="form-counter">{`${rows.length}/${MAX_DOCUMENTS}`}</span>
             <IconButton

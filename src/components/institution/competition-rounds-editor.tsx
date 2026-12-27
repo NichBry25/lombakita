@@ -6,6 +6,7 @@ import { useWords } from "@/components/language/use-words";
 import { Feedback } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import {
+  ClosableFields,
   CompetitionScheduleContext,
   describePartLoadFailure,
   useColleagueRefusal,
@@ -160,7 +161,10 @@ export const CompetitionRoundsEditor = ({
 
   const isDirty = !roundRowsEqual(rows, savedRows);
 
-  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadRounds);
+  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(
+    loadRounds,
+    setEditedAt,
+  );
 
   const sendRounds = async (
     sentRows: RoundRow[],
@@ -224,16 +228,18 @@ export const CompetitionRoundsEditor = ({
   ) : null;
 
   return (
-    <LinimasaEditorCard
-      schedule={schedule}
-      stages={hasLoaded ? rows : []}
-      newStageKey={nextStageKey}
-      onAddStage={(stage) => setRows((prev) => [...prev, stage])}
-      onChangeStage={updateRow}
-      onRemoveStage={(key) => setRows((prev) => prev.filter((row) => row.key !== key))}
-      nowMoment={nowMoment}
-      canAddStages={hasLoaded}
-      stageStatus={stageStatus}
-    />
+    <ClosableFields isClosed={isReadingLatest}>
+      <LinimasaEditorCard
+        schedule={schedule}
+        stages={hasLoaded ? rows : []}
+        newStageKey={nextStageKey}
+        onAddStage={(stage) => setRows((prev) => [...prev, stage])}
+        onChangeStage={updateRow}
+        onRemoveStage={(key) => setRows((prev) => prev.filter((row) => row.key !== key))}
+        nowMoment={nowMoment}
+        canAddStages={hasLoaded}
+        stageStatus={stageStatus}
+      />
+    </ClosableFields>
   );
 };

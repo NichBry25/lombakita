@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Feedback, FormInputWithUnit, FormLabel, InfoHint, Skeleton } from "@/components/ui";
 import {
+  ClosableFields,
   describePartLoadFailure,
   useColleagueRefusal,
   useCompetitionEditorPart,
@@ -191,7 +192,10 @@ export function CompetitionFeeSection({
 
   const isDirty = cabangArePaid === true && windowDays !== savedWindowDays;
 
-  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(loadFee);
+  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(
+    loadFee,
+    setEditedAt,
+  );
 
   // Moves the payment window alone. The fee route's PATCH reads nothing else, so no price travels
   // here.
@@ -278,11 +282,13 @@ export function CompetitionFeeSection({
       {latestReadFailed ? (
         <Feedback tone="error">{describePartLoadFailure("fee", language)}</Feedback>
       ) : null}
-      <WindowOnlyFeeFields
-        windowDays={windowDays}
-        onWindowDaysChange={setWindowDays}
-        note={isOnlyCabang ? words.paymentWindowNoteOfOnly : words.paymentWindowNoteOfSeveral}
-      />
+      <ClosableFields isClosed={isReadingLatest}>
+        <WindowOnlyFeeFields
+          windowDays={windowDays}
+          onWindowDaysChange={setWindowDays}
+          note={isOnlyCabang ? words.paymentWindowNoteOfOnly : words.paymentWindowNoteOfSeveral}
+        />
+      </ClosableFields>
     </>
   );
 }

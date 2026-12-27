@@ -76,7 +76,7 @@ export const CompetitionEligibilityEditor = ({
 
   const isDirty = note !== savedNote;
 
-  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadNote);
+  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadNote, setEditedAt);
 
   const sendNote = async (
     sentNote: string,

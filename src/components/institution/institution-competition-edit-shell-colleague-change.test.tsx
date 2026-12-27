@@ -166,9 +166,11 @@ const stubServer = (overrides: Record<string, Answer[]> = {}) => {
   return { sent };
 };
 
-const mountAt = (step: CompetitionStep, language: AppLanguage = "id") => {
+type PageOptions = { language?: AppLanguage; withReader?: boolean };
+
+const pageAt = (step: CompetitionStep, { language = "id", withReader }: PageOptions) => {
   const route = { competitionId: "comp_1", expectedUserId: "org_1" };
-  return render(
+  return (
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <PageTransitionProvider>
@@ -176,6 +178,7 @@ const mountAt = (step: CompetitionStep, language: AppLanguage = "id") => {
             institutionSlug="institusi-contoh"
             {...route}
             initialPublishReadiness={{ canPublish: true, blockers: [] }}
+            initialImages={withReader ? [] : undefined}
             step={step}
             contactEditor={<CompetitionContactsEditor {...route} />}
             stepChildren={{
@@ -197,8 +200,17 @@ const mountAt = (step: CompetitionStep, language: AppLanguage = "id") => {
           />
         </PageTransitionProvider>
       </UIPrimitivesProvider>
-    </LanguageProvider>,
+    </LanguageProvider>
   );
+};
+
+const mountAt = (step: CompetitionStep, language: AppLanguage = "id") =>
+  render(pageAt(step, { language }));
+
+const mountWithReader = (step: CompetitionStep) => {
+  const view = render(pageAt(step, { withReader: true }));
+  const goTo = (next: CompetitionStep) => view.rerender(pageAt(next, { withReader: true }));
+  return { goTo };
 };
 
 const field = async (label: RegExp) => (await screen.findByLabelText(label)) as HTMLInputElement;
@@ -690,5 +702,411 @@ describe("the words of the question", () => {
     press("Lanjut");
 
     expect(await question("Seseorang baru saja mengubah bagian ini")).toBeTruthy();
+  });
+});
+
+const readingOf = (proposal: Partial<Record<"competition" | "contacts" | "cabang", unknown>>) =>
+  answered({
+    proposal: { competition: {}, contacts: [], cabang: [], ...proposal },
+    checks: [],
+    imageCutOff: false,
+    imagesSent: 1,
+    leftOutImagePositions: [],
+    documentRead: false,
+    websiteRead: false,
+    websiteSkipReason: null,
+  });
+
+const PROPOSED_CONTACT = { name: "Rina", phone: "6281234567890", roleLabel: "Ketua" };
+const PROPOSED_CABANG = {
+  id: null,
+  title: "Cabang Esai",
+  registrationEnd: null,
+  submissionDeadline: null,
+  audience: [],
+  mode: "individual",
+  minTeamSize: null,
+  maxTeamSize: null,
+  feeState: null,
+  feeBasis: null,
+  feeWaves: [],
+  prizeTotalAmount: null,
+  prizeFirstAmount: null,
+  topics: [],
+  description: null,
+  minimumParticipantEntries: null,
+  resultAnnouncement: null,
+};
+
+const readAt = (key: string, editedAt: string): Answer =>
+  answered({ ...(ANSWERS[key] as object), editedAt });
+
+const pressReader = () => press("Isian AI");
+const saveFromReader = async () => {
+  await screen.findByText(/^Halaman 1 dari/);
+  while (screen.queryByRole("button", { name: "Berikutnya" }) !== null) press("Berikutnya");
+  fireEvent.click(await screen.findByRole("button", { name: "Simpan yang dipilih" }));
+};
+
+// The draft's cabang fields have shown once the minimum can be typed in.
+const seeCabangFields = () => field(/^Minimum peserta/);
+// The step's Linimasa has drawn once the shell's own read of the cabang is back.
+const seeTimeline = () => act(async () => {});
+
+describe("the time the reader panel sends for a part the page has shown", () => {
+  it.each([
+    ["the cabang fields of step 2", 2],
+    ["the Linimasa of step 3", 3],
+  ] as const)("is the time of %s, not of the reader's own read", async (_name, shownStep) => {
+    const server = stubServer({
+      "GET /categories": [
+        answered(ANSWERS["GET /categories"]),
+        readAt("GET /categories", CHANGED_AT),
+      ],
+      "POST /reading": [readingOf({ cabang: [PROPOSED_CABANG] })],
+    });
+    const { goTo } = mountWithReader(shownStep);
+    if (shownStep === 2) await seeCabangFields();
+    await seeTimeline();
+
+    goTo(1);
+    await field(DESCRIPTION);
+    pressReader();
+    await saveFromReader();
+
+    await waitFor(() => expect(server.sent("PUT /categories")).toHaveLength(1));
+    expect(server.sent("PUT /categories")[0]?.seenEditedAt).toBe(READ_AT);
+  });
+
+  it("stays the time of the cabang fields after the Linimasa read them again", async () => {
+    const server = stubServer({
+      "GET /categories": [
+        answered(ANSWERS["GET /categories"]),
+        readAt("GET /categories", CHANGED_AT),
+      ],
+      "POST /reading": [readingOf({ cabang: [PROPOSED_CABANG] })],
+    });
+    const { goTo } = mountWithReader(2);
+    await seeCabangFields();
+
+    goTo(3);
+    await seeTimeline();
+    goTo(1);
+    await field(DESCRIPTION);
+    pressReader();
+    await saveFromReader();
+
+    await waitFor(() => expect(server.sent("PUT /categories")).toHaveLength(1));
+    expect(server.sent("PUT /categories")[0]?.seenEditedAt).toBe(READ_AT);
+  });
+
+  it("is the time of the contacts shown on step 1", async () => {
+    const server = stubServer({
+      "GET /contacts": [answered(ANSWERS["GET /contacts"]), readAt("GET /contacts", CHANGED_AT)],
+      "POST /reading": [readingOf({ contacts: [PROPOSED_CONTACT] })],
+    });
+    mountWithReader(1);
+    await screen.findByDisplayValue("Sari");
+
+    pressReader();
+    await saveFromReader();
+
+    await waitFor(() => expect(server.sent("PUT /contacts")).toHaveLength(1));
+    expect(server.sent("PUT /contacts")[0]?.seenEditedAt).toBe(READ_AT);
+  });
+
+  it("is the time of the refusal once my version of the contacts was saved", async () => {
+    const server = stubServer({
+      "PUT /contacts": [refusedFor("contacts", "Dewi"), answered(ANSWERS["PUT /contacts"])],
+      "POST /reading": [readingOf({ contacts: [PROPOSED_CONTACT] })],
+    });
+    mountWithReader(1);
+    await type(/^Nama(?: \* \(wajib\)| \(wajib\))?$/, "Budi");
+    fireEvent.blur(await field(/^Nama(?: \* \(wajib\)| \(wajib\))?$/));
+    choose(await question(), "Simpan versi saya");
+    await noPopUp();
+
+    pressReader();
+    await saveFromReader();
+
+    await waitFor(() => expect(server.sent("PUT /contacts")).toHaveLength(3));
+    expect(server.sent("PUT /contacts")[2]?.seenEditedAt).toBe(CHANGED_AT);
+  });
+});
+
+describe("a main field whose save got no answer", () => {
+  const noAnswer: Answer = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it("is sent when the old text is typed back, and not again once a save confirms it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = stubServer({ "PATCH ": [noAnswer, answered({})] });
+    mountAt(1);
+    await type(DESCRIPTION, "Deskripsi baru");
+    fireEvent.blur(await field(DESCRIPTION));
+    await waitFor(() => expect(server.sent("PATCH ")).toHaveLength(1));
+
+    await type(DESCRIPTION, DRAFT.description);
+    await passTime();
+
+    expect(server.sent("PATCH ")[1]).toEqual({
+      description: DRAFT.description,
+      seenEditedAt: READ_AT,
+    });
+    fireEvent.blur(await field(DESCRIPTION));
+    await passTime();
+    expect(server.sent("PATCH ")).toHaveLength(2);
+  });
+
+  it("no longer counts as changed once a read confirms it", async () => {
+    const server = stubServer({ "PATCH ": [noAnswer, refusedFor("main_fields", "Dewi")] });
+    mountAt(1);
+    await type(DESCRIPTION, "Deskripsi baru");
+    press("Lanjut");
+    await waitFor(() => expect(server.sent("PATCH ")).toHaveLength(1));
+    await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
+    press("Lanjut");
+    choose(await question(), "Pakai versi terbaru");
+    await waitFor(async () => expect((await field(DESCRIPTION)).value).toBe(DRAFT.description));
+
+    press("Lanjut");
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+    expect(server.sent("PATCH ")).toHaveLength(2);
+  });
+});
+
+const isClosed = (element: Element) => element.matches(":disabled");
+
+describe("the main fields while the read after my version has failed", () => {
+  const STORED = {
+    editedAt: CHANGED_AGAIN_AT,
+    competition: { ...DRAFT, title: "Judul dari Dewi", description: "Deskripsi saya" },
+    publishReadiness: READY,
+  };
+
+  const failTheReadAfterMyVersion = async () => {
+    const server = stubServer({
+      "GET ": [answered(ANSWERS["GET "]), () => jsonResponse(500, {}), answered(STORED)],
+      "PATCH ": [refusedFor("main_fields", "Dewi"), answered({})],
+    });
+    const view = mountWithReader(1);
+    await type(DESCRIPTION, "Deskripsi saya");
+    press("Lanjut");
+    choose(await question(), "Simpan versi saya");
+    await screen.findByRole("button", { name: "Coba lagi" });
+    return { server, ...view };
+  };
+
+  it("take no typing and offer a retry that opens them with the stored values", async () => {
+    await failTheReadAfterMyVersion();
+    expect(isClosed(await field(/^Judul/))).toBe(true);
+    expect(isClosed(await field(DESCRIPTION))).toBe(true);
+
+    press("Coba lagi");
+
+    await waitFor(async () => expect((await field(/^Judul/)).value).toBe("Judul dari Dewi"));
+    expect(isClosed(await field(/^Judul/))).toBe(false);
+    expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+  });
+
+  it("stay closed on another step, the dates of the Linimasa included", async () => {
+    const { goTo } = await failTheReadAfterMyVersion();
+
+    goTo(3);
+
+    const date = await field(/Tanggal dan jam$/);
+    expect(isClosed(date)).toBe(true);
+    press("Coba lagi");
+    await waitFor(async () => expect(isClosed(await field(/Tanggal dan jam$/))).toBe(false));
+  });
+});
+
+describe("the reader button while a question rests", () => {
+  const restTheMainFields = async (overrides: Record<string, Answer[]> = {}) => {
+    const server = stubServer({
+      "PATCH ": [refusedFor("main_fields", "Dewi"), answered({})],
+      "POST /reading": [readingOf({ contacts: [PROPOSED_CONTACT] })],
+      ...overrides,
+    });
+    mountWithReader(1);
+    await type(DESCRIPTION, "Deskripsi saya");
+    press("Lanjut");
+    choose(await question(), "Kembali ke formulir");
+    await noPopUp();
+    return server;
+  };
+
+  it("asks the question again and starts no reading", async () => {
+    const server = await restTheMainFields();
+
+    pressReader();
+
+    expect(await question()).toBeTruthy();
+    expect(server.sent("POST /reading")).toHaveLength(0);
+  });
+
+  it("reads again once the question is answered", async () => {
+    const server = await restTheMainFields();
+    pressReader();
+    choose(await question(), "Simpan versi saya");
+    await noPopUp();
+
+    pressReader();
+
+    expect(await screen.findByText(/^Halaman 1 dari/)).toBeTruthy();
+    expect(server.sent("POST /reading")).toHaveLength(1);
+  });
+
+  it("asks instead of opening the panel when the reading answers after the refusal", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const held = heldAnswer();
+    stubServer({
+      "PATCH ": [refusedFor("main_fields", "Dewi")],
+      "POST /reading": [held.answer],
+    });
+    mountWithReader(1);
+    await field(DESCRIPTION);
+    pressReader();
+    await type(DESCRIPTION, "Deskripsi saya");
+    fireEvent.blur(await field(DESCRIPTION));
+    choose(await question(), "Kembali ke formulir");
+    await noPopUp();
+
+    const reading = await readingOf({ contacts: [PROPOSED_CONTACT] })();
+    await act(async () => {
+      held.release(reading);
+    });
+
+    expect(await question()).toBeTruthy();
+    expect(screen.queryByText(/^Halaman 1 dari/)).toBeNull();
+    expect((await field(DESCRIPTION)).value).toBe("Deskripsi saya");
+  });
+});
+
+describe("the saved line while a part rests", () => {
+  it("does not say that everything is saved until the question is answered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = stubServer({
+      "PATCH /fee": [
+        refusedFor("payment_window", "Dewi"),
+        refusedFor("payment_window", "Dewi"),
+        answered({}),
+      ],
+    });
+    mountAt(4);
+    await type(WINDOW, "5");
+    fireEvent.blur(await field(WINDOW));
+    choose(await question(), "Kembali ke formulir");
+
+    await addPrize("Medali");
+    await passTime();
+
+    expect(server.sent("PUT /prizes")).toHaveLength(1);
+    expect(screen.queryByText("Tersimpan")).toBeNull();
+    press("Lanjut");
+    choose(await question(), "Simpan versi saya");
+    await noPopUp();
+    await type(WINDOW, "6");
+    await passTime();
+    expect(screen.getByText("Tersimpan")).toBeTruthy();
+  });
+});
+
+describe("an answered question", () => {
+  const refusedForAnotherReason: Answer = () =>
+    jsonResponse(409, { error: { code: "no_such_code" } });
+
+  it.each(PART_CASES)(
+    "leaves the refusal's time for $part when my version is refused for another reason",
+    async ({ part, step, write, edit }) => {
+      const server = stubServer({
+        [write]: [
+          refusedFor(part, "Dewi"),
+          refusedForAnotherReason,
+          answered(ANSWERS[write] ?? {}),
+        ],
+      });
+      mountAt(step);
+      await edit();
+      press("Lanjut");
+      choose(await question(), "Simpan versi saya");
+      await waitFor(() => expect(server.sent(write)).toHaveLength(2));
+      await noPopUp();
+
+      press("Lanjut");
+
+      await waitFor(() => expect(server.sent(write)).toHaveLength(3));
+      expect(server.sent(write)[2]?.seenEditedAt).toBe(CHANGED_AT);
+    },
+  );
+});
+
+describe("a part while the latest version is read", () => {
+  it.each([
+    ["cabang", 2, "PUT /categories", "GET /categories", /^Minimum peserta/],
+    ["payment_window", 4, "PATCH /fee", "GET /fee", WINDOW],
+    ["eligibility", 2, "PUT /eligibility", "GET /eligibility", NOTE],
+  ] as const)("takes no typing in %s", async (part, step, write, read, label) => {
+    const held = heldAnswer();
+    stubServer({
+      [write]: [refusedFor(part, "Dewi")],
+      [read]: [answered(ANSWERS[read]), held.answer],
+    });
+    mountAt(step);
+    const editCase = PART_CASES.find((each) => each.part === part)!;
+    await editCase.edit();
+    press("Lanjut");
+
+    choose(await question(), "Pakai versi terbaru");
+
+    await waitFor(() => {
+      const input = screen.queryByLabelText(label);
+      expect(input === null || isClosed(input)).toBe(true);
+    });
+    await act(async () => {
+      held.release(jsonResponse(200, ANSWERS[read]));
+    });
+    await waitFor(async () => expect(isClosed(await field(label))).toBe(false));
+  });
+
+  it("takes no typing in the stages and no new document", async () => {
+    const stages = heldAnswer();
+    stubServer({
+      "PUT /rounds": [refusedFor("stages", "Dewi")],
+      "GET /rounds": [answered(ANSWERS["GET /rounds"]), stages.answer],
+    });
+    mountAt(3);
+    await addStage("Penyisihan");
+    press("Lanjut");
+
+    choose(await question(), "Pakai versi terbaru");
+
+    await waitFor(async () => expect(isClosed(await field(/^Nama tahapan/))).toBe(true));
+    await act(async () => {
+      stages.release(jsonResponse(200, ANSWERS["GET /rounds"]));
+    });
+  });
+
+  it("offers no new document while the documents are read", async () => {
+    const documents = heldAnswer();
+    stubServer({
+      "PUT /required-documents": [refusedFor("required_documents", "Dewi")],
+      "GET /required-documents": [answered(ANSWERS["GET /required-documents"]), documents.answer],
+    });
+    mountAt(2);
+    await addDocument("Kartu pelajar");
+    press("Lanjut");
+
+    choose(await question(), "Pakai versi terbaru");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Tambah dokumen" })).toBeNull(),
+    );
+    await act(async () => {
+      documents.release(jsonResponse(200, ANSWERS["GET /required-documents"]));
+    });
+    expect(await screen.findByRole("button", { name: "Tambah dokumen" })).toBeTruthy();
   });
 });

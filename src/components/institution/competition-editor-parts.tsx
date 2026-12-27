@@ -46,11 +46,49 @@ export type PartColleagueChange = ColleagueChange & {
   readLatest: () => Promise<void>;
 };
 
+/** The parts that the page shows and the reader panel saves too. */
+export type ReaderPartKey = "cabang" | "contacts";
+
+type ReportReadTime = (part: ReaderPartKey, editedAt: string | null) => void;
+
+export const CompetitionReadTimeContext = createContext<ReportReadTime>(() => {});
+
+/** The time a part sends with its save. The shell is told it too, for the reader panel. */
+export const useSharedEditedAt = (part: ReaderPartKey) => {
+  const reportReadTime = useContext(CompetitionReadTimeContext);
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+  const keepEditedAt = useCallback(
+    (next: string | null) => {
+      setEditedAt(next);
+      reportReadTime(part, next);
+    },
+    [part, reportReadTime],
+  );
+  return [editedAt, keepEditedAt] as const;
+};
+
+/** Closes the fields of a part for typing while its latest version is read. */
+export const ClosableFields = ({
+  isClosed,
+  children,
+}: {
+  isClosed: boolean;
+  children: ReactNode;
+}) => (
+  <fieldset className="competition-editor-part-fields" role="none" disabled={isClosed}>
+    {children}
+  </fieldset>
+);
+
 /**
  * What a part needs to answer a save refused for a colleague's change. `readAgain` replaces what is
- * typed with what is stored, resolves to false when it cannot, and never throws.
+ * typed with what is stored, resolves to false when it cannot, and never throws. `keepEditedAt`
+ * takes the time of the refusal once the author saves their own version.
  */
-export const useColleagueRefusal = (readAgain: () => Promise<boolean>) => {
+export const useColleagueRefusal = (
+  readAgain: () => Promise<boolean>,
+  keepEditedAt: (editedAt: string) => void,
+) => {
   const [isReadingLatest, setIsReadingLatest] = useState(false);
   const [latestReadFailed, setLatestReadFailed] = useState(false);
 
@@ -68,7 +106,10 @@ export const useColleagueRefusal = (readAgain: () => Promise<boolean>) => {
     saveAgain: (seenEditedAt: string) => Promise<CompetitionPartSaveResult>,
   ): CompetitionPartSaveResult => {
     setLatestReadFailed(false);
-    const saveMine = () => saveAgain(change.editedAt);
+    const saveMine = () => {
+      keepEditedAt(change.editedAt);
+      return saveAgain(change.editedAt);
+    };
     return { ok: false, errorMessage, colleagueChange: { ...change, saveMine, readLatest } };
   };
 
@@ -123,6 +164,8 @@ export type ScheduleCabangDate = { cabangTitle: string; date: string; time: stri
 
 export type CompetitionSchedule = {
   mainPoints: ScheduleMainPoint[];
+  // True while the dates of the competition itself are not to be typed in.
+  mainDatesAreClosed?: boolean;
   registrationCloses: ScheduleCabangDate[];
   resultAnnouncements: ScheduleCabangDate[];
   // Where the cabang dates are changed.

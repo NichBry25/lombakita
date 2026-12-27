@@ -13,6 +13,7 @@ import {
   describePartLoadFailure,
   useColleagueRefusal,
   useCompetitionEditorPart,
+  useSharedEditedAt,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
 import { readColleagueChange } from "@/components/institution/competition-colleague-change";
@@ -152,7 +153,7 @@ export const CompetitionContactsEditor = ({
   }, []);
 
   // When the stored list was last edited, as of the read that filled the rows.
-  const [editedAt, setEditedAt] = useState<string | null>(null);
+  const [editedAt, keepEditedAt] = useSharedEditedAt("contacts");
 
   const loadContacts = useCallback(async (): Promise<boolean> => {
     setIsLoading(true);
@@ -162,7 +163,7 @@ export const CompetitionContactsEditor = ({
       const loaded = (await response.json()) as ContactsLoad;
       setIsDraft(loaded.isDraft);
       showRows(initialRowsOf(loaded));
-      setEditedAt(loaded.editedAt);
+      keepEditedAt(loaded.editedAt);
       setHasLoaded(true);
       return true;
     } catch {
@@ -171,7 +172,7 @@ export const CompetitionContactsEditor = ({
     } finally {
       setIsLoading(false);
     }
-  }, [contactsUrl, showRows]);
+  }, [contactsUrl, showRows, keepEditedAt]);
 
   useEffect(() => {
     void loadContacts();
@@ -202,7 +203,7 @@ export const CompetitionContactsEditor = ({
     setErrors({});
   };
 
-  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadContacts);
+  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadContacts, keepEditedAt);
 
   const sendContacts = async (
     sentRows: ContactRowValues[],

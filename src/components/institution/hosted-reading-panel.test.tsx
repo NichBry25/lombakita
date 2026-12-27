@@ -522,6 +522,106 @@ describe("the hosted reading panel beside a colleague", () => {
     expect(requestLog.filter((line) => line === `PATCH ${BASE}`)).toHaveLength(1);
   });
 
+  const colleagueRefusal = () =>
+    jsonResponse(409, {
+      error: {
+        code: "competition_changed_by_other",
+        details: { editorName: "Dewi", editedAt: CHANGED_AT, part: "contacts" },
+      },
+    });
+  const otherRefusal = () => jsonResponse(409, { error: { code: "no_such_code" } });
+  const writesTo = (entry: string) => requestLog.filter((line) => line === entry);
+  const previousPage = () => fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }));
+  const pressSave = () => saveFromLastPage();
+
+  it.each([
+    ["a colleague's change", colleagueRefusal],
+    ["another reason", otherRefusal],
+  ])("sends a saved part again only when its ticks changed, after %s", async (_name, refusal) => {
+    stubAnswersOnce({ [`PUT ${BASE}/contacts`]: [refusal()] });
+    mountPanel();
+    await readFiles();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Kota" }));
+    await pressSave();
+    await waitFor(() => expect(writesTo(`PUT ${BASE}/contacts`)).toHaveLength(1));
+    await screen.findByText("Cabang tersimpan.");
+
+    previousPage();
+    previousPage();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Kota" }));
+    await pressSave();
+
+    await screen.findByText("Kontak tersimpan.");
+    expect(writesTo(`PATCH ${BASE}`)).toHaveLength(2);
+    expect(requestBodies[`PATCH ${BASE}`]).toMatchObject({ locationCity: "Bandung" });
+    expect(writesTo(`PUT ${BASE}/categories`)).toHaveLength(1);
+  });
+
+  it("changes the cabang it added when that cabang's ticks changed, and adds no second one", async () => {
+    const added = { ...storedCabang, id: "cat_new", position: 1, title: "Cabang Esai" };
+    const withAdded = () => cabangRead([storedCabang, added]);
+    stubAnswersOnce({
+      [`GET ${BASE}/categories`]: [
+        cabangRead([storedCabang]),
+        cabangRead([storedCabang]),
+        withAdded(),
+      ],
+      [`PUT ${BASE}/categories`]: [withAdded(), withAdded()],
+      [`PUT ${BASE}/contacts`]: [otherRefusal()],
+    });
+    mountPanel({ startsOpen: false });
+    await readFiles();
+    pressNext();
+    pressNext();
+    const topicBox = () => screen.getByRole("checkbox", { name: "Topik" });
+    fireEvent.click(topicBox());
+    await pressSave();
+    await waitFor(() => expect(writesTo(`PUT ${BASE}/contacts`)).toHaveLength(1));
+
+    fireEvent.click(topicBox());
+    await pressSave();
+
+    await screen.findByText("Kontak tersimpan.");
+    expect(writesTo(`PUT ${BASE}/categories`)).toHaveLength(2);
+    const sent = requestBodies[`PUT ${BASE}/categories`] as {
+      categories: { id: string | null; title: string; topics: string[] }[];
+    };
+    expect(sent.categories.map((cabang) => cabang.id)).toEqual(["cat_1", "cat_new"]);
+    expect(sent.categories[1]?.topics).toEqual(["essay"]);
+  });
+
+  it("sends the times the page shows and reads no contacts when it has shown them", async () => {
+    stubAnswersOnce({
+      [`GET ${BASE}/categories`]: [cabangRead([storedCabang])],
+    });
+    render(
+      <UIPrimitivesProvider>
+        <HostedReadingPanel
+          competitionId={COMPETITION_ID}
+          expectedUserId="user_host"
+          isPublished={false}
+          startsOpen
+          isReadOnly={false}
+          currentValues={CURRENT_VALUES}
+          mainEditedAt={MAIN_READ_AT}
+          cabangEditedAt={null}
+          contactsEditedAt={CONTACTS_READ_AT}
+          onSaved={onSaved}
+        />
+      </UIPrimitivesProvider>,
+    );
+    await readFiles();
+    expect(writesTo(`GET ${BASE}/contacts`)).toEqual([]);
+
+    await pressSave();
+
+    await screen.findByText("Kontak tersimpan.");
+    expect(requestBodies[`PUT ${BASE}/categories`]).toMatchObject({ seenEditedAt: null });
+    expect(requestBodies[`PUT ${BASE}/contacts`]).toMatchObject({
+      seenEditedAt: CONTACTS_READ_AT,
+    });
+  });
+
   it.each([
     ["categories", "cabang"],
     ["contacts", "contact"],

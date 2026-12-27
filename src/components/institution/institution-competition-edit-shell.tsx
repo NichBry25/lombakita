@@ -52,6 +52,7 @@ import {
   type CompetitionPartSaveResult,
   type PartColleagueChange,
   CompetitionEditorPartsContext,
+  CompetitionReadTimeContext,
   CompetitionScheduleContext,
   CompetitionTitleContext,
   describePartLoadFailure,
@@ -61,6 +62,7 @@ import {
   type CompetitionSchedule,
   type ScheduleMainPoint,
   type CompetitionEditorPartKey,
+  type ReaderPartKey,
   type ReportCompetitionEditorPart,
 } from "@/components/institution/competition-editor-parts";
 import {
@@ -145,6 +147,7 @@ import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-sect
 import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
 import { SERVICE_FEE_WORDS } from "@/lib/language/words/service-fee-words";
+import { SYSTEM_PAGE_WORDS } from "@/lib/language/words/system-page-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { CompetitionLocation } from "@/server/db/schema";
@@ -207,6 +210,13 @@ type StoredCabang = {
   registrationEnd: HostedCategoryResponse["registrationEnd"];
   resultAnnouncement: HostedCategoryResponse["resultAnnouncement"];
 };
+
+// The stored cabang as read, with the time the list was last edited.
+type StoredCabangRead = { editedAt: string | null; cabang: StoredCabang[] };
+
+// When each part the reader panel saves was last edited, as of the read the page shows. A part the
+// page has not read has no entry.
+type PageReadTimes = Partial<Record<ReaderPartKey, string | null>>;
 
 type RefusedPartSave = Extract<CompetitionPartSaveResult, { ok: false }>;
 
@@ -489,15 +499,18 @@ const PublishLockError = ({ id, field, brokenLocks, reason }: PublishLockProps) 
 
 // A cabang the shell could not read leaves the last answer in place, so a failed read never hides
 // a paid cabang the viewer already saw.
-const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] | null> => {
+const readStoredCabang = async (competitionId: string): Promise<StoredCabangRead | null> => {
   try {
     const response = await fetch(
       `/api/v1/competitions/${encodeURIComponent(competitionId)}/categories`,
       { cache: "no-store", credentials: "include" },
     );
     if (!response.ok) return null;
-    const answer = (await response.json()) as { categories: HostedCategoryResponse[] };
-    return answer.categories.map((cabang) => ({
+    const answer = (await response.json()) as {
+      editedAt: string | null;
+      categories: HostedCategoryResponse[];
+    };
+    const cabangList = answer.categories.map((cabang) => ({
       id: cabang.id,
       title: cabang.title,
       position: cabang.position,
@@ -509,6 +522,7 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
       registrationEnd: cabang.registrationEnd,
       resultAnnouncement: cabang.resultAnnouncement,
     }));
+    return { editedAt: answer.editedAt, cabang: cabangList };
   } catch {
     return null;
   }
@@ -791,6 +805,7 @@ export const InstitutionCompetitionEditShell = ({
   const publishWords = useWords(PUBLISH_WORDS);
   const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
   const uiWords = useWords(UI_WORDS);
+  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
   const sectionLoadingLine = useWords(COMPETITION_SECTION_WORDS).loading;
   // The reads of the competition take their sentences from here and not from their dependencies,
   // so a change of language reads nothing again and keeps what is typed.
@@ -879,8 +894,20 @@ export const InstitutionCompetitionEditShell = ({
   const { forgetQuestions } = questions;
   // When the main fields were last edited, as of the read that filled them.
   const [mainEditedAt, setMainEditedAt] = useState<string | null>(null);
-  // The read of "Pakai versi terbaru", which shows no skeleton.
+  // A read of the main fields in place, which shows no skeleton.
   const [mainRead, setMainRead] = useState<"idle" | "reading" | "failed">("idle");
+  // What was sent by the author's own save while the read after it has not succeeded. Until it
+  // does, the other main fields may hold less than what is stored, so they take no typing.
+  const [unreadSave, setUnreadSave] = useState<FormSnapshot | null>(null);
+  const mainFieldsAreClosed = mainRead === "reading" || unreadSave !== null;
+  const showsMainReadFailure =
+    mainRead !== "reading" && (mainRead === "failed" || unreadSave !== null);
+  // Main fields whose save got no answer. Each counts as changed until a save or a read confirms it.
+  const [unansweredFields, setUnansweredFields] = useState<ReadonlySet<string>>(new Set());
+  const [pageReadTimes, setPageReadTimes] = useState<PageReadTimes>({});
+  const reportReadTime = useCallback((part: ReaderPartKey, editedAt: string | null) => {
+    setPageReadTimes((previous) => ({ ...previous, [part]: editedAt }));
+  }, []);
 
   // A save that stops on fields in error says how many, in a line only screen readers get, and
   // moves focus to the first of them. The focus waits for the render that enables the form again,
@@ -908,7 +935,9 @@ export const InstitutionCompetitionEditShell = ({
     }
   }
 
-  const isDirty = savedSnapshot !== null && !snapshotEquals(currentSnapshot(), savedSnapshot);
+  const isDirty =
+    savedSnapshot !== null &&
+    (unansweredFields.size > 0 || !snapshotEquals(currentSnapshot(), savedSnapshot));
 
   // The saved contacts, read for the summary of step 5 once the competition has loaded. Null until
   // read and when the read fails.
@@ -1069,7 +1098,9 @@ export const InstitutionCompetitionEditShell = ({
   // A host check sentence is too long for the fixed action bar, so it sits in the page flow
   // (showsHostCheckNote) and the bar says nothing beside the button.
   let editorStatusMessage: string | null =
-    publishIsBlocked || publishControl.note !== null ? null : words.readyStatus;
+    publishIsBlocked || publishControl.note !== null || questions.hasRestingPart
+      ? null
+      : words.readyStatus;
   if (timelineIsInvalid) {
     editorStatusMessage = words.fixScheduleOrder(timelineErrors[0]?.message ?? "");
   } else if (hasUnsavedChanges) {
@@ -1097,7 +1128,6 @@ export const InstitutionCompetitionEditShell = ({
     setIsLoading(true);
     // The parts mount again, so a question about what they sent has nothing left to answer.
     forgetQuestions();
-    setMainRead("idle");
     const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
       cache: "no-store",
       credentials: "include",
@@ -1117,6 +1147,9 @@ export const InstitutionCompetitionEditShell = ({
     restoreFormValues(stored);
     setSavedSnapshot(stored);
     setMainEditedAt(data.editedAt);
+    setMainRead("idle");
+    setUnreadSave(null);
+    setUnansweredFields(new Set());
     setIsLoading(false);
   }, [competitionId, addToast, forgetQuestions, showCompetitionRead, restoreFormValues]);
 
@@ -1134,7 +1167,12 @@ export const InstitutionCompetitionEditShell = ({
         addToast({ type: "error", message });
         return;
       }
-      setStoredCabang(read);
+      setStoredCabang(read.cabang);
+      // These are dates and names to look at, so they do not replace the time of a read that
+      // filled the cabang fields.
+      setPageReadTimes((previous) =>
+        previous.cabang === undefined ? { ...previous, cabang: read.editedAt } : previous,
+      );
     });
     return () => {
       isCurrent = false;
@@ -1218,16 +1256,28 @@ export const InstitutionCompetitionEditShell = ({
     patch: Record<string, unknown>,
     seenEditedAt: string | null,
   ): Promise<MainFieldsSendOutcome> => {
-    const response = await sessionFetch(
-      expectedUserId,
-      `/api/v1/competitions/${encodeURIComponent(competitionId)}`,
-      {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...patch, seenEditedAt }),
-      },
-    );
-    if (response.ok) return { ok: true };
+    let response: Response;
+    try {
+      response = await sessionFetch(
+        expectedUserId,
+        `/api/v1/competitions/${encodeURIComponent(competitionId)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...patch, seenEditedAt }),
+        },
+      );
+    } catch (error) {
+      setUnansweredFields((previous) => new Set([...previous, ...Object.keys(patch)]));
+      throw error;
+    }
+    if (response.ok) {
+      setUnansweredFields((previous) => {
+        const unconfirmed = [...previous].filter((field) => !(field in patch));
+        return new Set(unconfirmed);
+      });
+      return { ok: true };
+    }
     const colleagueChange = await readColleagueChange(response);
     if (colleagueChange !== null) return { ok: false, colleagueChange };
 
@@ -1289,13 +1339,17 @@ export const InstitutionCompetitionEditShell = ({
   // in the parts. With `sentSnapshot`, a field typed since that send keeps what was typed.
   const showStoredMainFields = async (sentSnapshot?: FormSnapshot): Promise<void> => {
     setMainRead("reading");
+    const failRead = () => {
+      setMainRead("failed");
+      if (sentSnapshot) setUnreadSave(sentSnapshot);
+    };
     try {
       const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
         cache: "no-store",
         credentials: "include",
       });
       if (!response.ok) {
-        setMainRead("failed");
+        failRead();
         return;
       }
       const data = (await response.json()) as CompetitionRead;
@@ -1307,9 +1361,11 @@ export const InstitutionCompetitionEditShell = ({
       setSavedSnapshot(stored);
       // The time moves only when every field shows what this read answered.
       if (snapshotEquals(shown, sent)) setMainEditedAt(data.editedAt);
+      setUnreadSave(null);
+      setUnansweredFields(new Set());
       setMainRead("idle");
     } catch {
-      setMainRead("failed");
+      failRead();
     }
   };
 
@@ -1344,7 +1400,12 @@ export const InstitutionCompetitionEditShell = ({
       key: "main_fields",
       change,
       partName: changedPartNameOf(change.part, "", language),
-      saveMine: () => saveMyMainFields(patch, sentSnapshot, change.editedAt),
+      saveMine: () => {
+        // Answered: from here on the refusal's time is the time of the main fields, also when
+        // this save is refused for another reason.
+        setMainEditedAt(change.editedAt);
+        return saveMyMainFields(patch, sentSnapshot, change.editedAt);
+      },
       readLatest: () => showStoredMainFields(),
     });
   };
@@ -1403,7 +1464,7 @@ export const InstitutionCompetitionEditShell = ({
         cancellationCutoffDays: isSameCancellation,
       };
       for (const [field, unchanged] of Object.entries(unchangedFields)) {
-        if (unchanged) delete patch[field];
+        if (unchanged && !unansweredFields.has(field)) delete patch[field];
       }
     }
     if (Object.keys(patch).length === 0) return { status: "saved", sentSnapshot };
@@ -2058,7 +2119,12 @@ export const InstitutionCompetitionEditShell = ({
           loading={pendingStepAction === "exit"}
           disabled={isSubmitting || isHostCheckPending}
         />
-        {autosaveIsOn ? <AutosaveStatus state={autosave.state} /> : null}
+        {autosaveIsOn ? (
+          // A resting part is not saved, so the bar does not say that it is.
+          <AutosaveStatus
+            state={questions.hasRestingPart && autosave.state === "saved" ? "idle" : autosave.state}
+          />
+        ) : null}
       </>
     );
   const withdrawHostCheckButton = publishControl.withdrawable ? (
@@ -2246,6 +2312,7 @@ export const InstitutionCompetitionEditShell = ({
     });
   const schedule: CompetitionSchedule = {
     mainPoints: scheduleMainPoints,
+    mainDatesAreClosed: mainFieldsAreClosed,
     registrationCloses: cabangDatesOf((cabang) => cabang.registrationEnd),
     resultAnnouncements: cabangDatesOf((cabang) => cabang.resultAnnouncement),
     cabangStepHref: getCompetitionStepHref(institutionSlug, savedCompetitionSlug, 2),
@@ -2312,7 +2379,24 @@ export const InstitutionCompetitionEditShell = ({
               {sectionLoadingLine}
             </p>
           ) : null}
-          {mainRead === "failed" ? <Feedback tone="error">{words.loadFailed}</Feedback> : null}
+          {showsMainReadFailure ? (
+            <Feedback
+              tone="error"
+              action={
+                unreadSave ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void showStoredMainFields(unreadSave)}
+                  >
+                    {retryButton}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {words.loadFailed}
+            </Feedback>
+          ) : null}
           <p role="status" className="sr-only">
             {invalidFieldsMessage}
           </p>
@@ -2375,7 +2459,7 @@ export const InstitutionCompetitionEditShell = ({
               <fieldset
                 className="competition-edit-form-fields"
                 role="none"
-                disabled={isSubmitting || isFrozen || isHostCheckPending || mainRead === "reading"}
+                disabled={isSubmitting || isFrozen || isHostCheckPending || mainFieldsAreClosed}
               >
                 {showsStep(1) ? (
                   <section className="content-section" id="informasi-utama">
@@ -2411,6 +2495,9 @@ export const InstitutionCompetitionEditShell = ({
                       startsOpen={readerStartsOpen}
                       isReadOnly={isFrozen || isHostCheckPending}
                       mainEditedAt={mainEditedAt}
+                      cabangEditedAt={pageReadTimes.cabang}
+                      contactsEditedAt={pageReadTimes.contacts}
+                      askRestingQuestion={questions.askAgain}
                       currentValues={{
                         title,
                         description,
@@ -2564,19 +2651,21 @@ export const InstitutionCompetitionEditShell = ({
           ) : null}
 
           <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
-            <CompetitionScheduleContext.Provider value={schedule}>
-              <CompetitionTitleContext.Provider value={title}>
-                {editorPartsNode === null || editorPartsNode === undefined ? null : (
-                  <fieldset
-                    className="competition-editor-parts"
-                    role="none"
-                    disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
-                  >
-                    <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
-                  </fieldset>
-                )}
-              </CompetitionTitleContext.Provider>
-            </CompetitionScheduleContext.Provider>
+            <CompetitionReadTimeContext.Provider value={reportReadTime}>
+              <CompetitionScheduleContext.Provider value={schedule}>
+                <CompetitionTitleContext.Provider value={title}>
+                  {editorPartsNode === null || editorPartsNode === undefined ? null : (
+                    <fieldset
+                      className="competition-editor-parts"
+                      role="none"
+                      disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
+                    >
+                      <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
+                    </fieldset>
+                  )}
+                </CompetitionTitleContext.Provider>
+              </CompetitionScheduleContext.Provider>
+            </CompetitionReadTimeContext.Provider>
           </CompetitionEditorPartsContext.Provider>
 
           {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (

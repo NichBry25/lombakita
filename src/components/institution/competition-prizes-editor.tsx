@@ -285,7 +285,7 @@ export const CompetitionPrizesEditor = ({
 
   const isDirty = !prizeRowsEqual(rows, savedRows);
 
-  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadPrizes);
+  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadPrizes, setEditedAt);
 
   const sendPrizes = async (
     sentRows: PrizeRow[],
