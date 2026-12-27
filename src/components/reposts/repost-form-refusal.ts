@@ -48,6 +48,7 @@ const NOT_DRAFT_CODE = "repost_not_draft";
 const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
 const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
 const GROUP_LINK_FIELD_KEY = /^categories\.(\d+)\.groupLinks\.\d+\.(\w+)$/;
+const PRIZE_ROW_FIELD_KEY = /^categories\.(\d+)\.prizes\.\d+\.(\w+)$/;
 
 const MAX_NAMED_FIELDS = 3;
 
@@ -69,30 +70,26 @@ const fieldNameOf = (key: string, cabangCount: number, language: AppLanguage): s
   return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
 };
 
-const feeWaveNameOf = (key: string, cabangCount: number, language: AppLanguage): string | null => {
-  const feeWaveLabels = wordsIn(COMPETITION_FIELD_WORDS, language).feeWave;
-  const match = FEE_WAVE_FIELD_KEY.exec(key);
-  const field = match?.[2];
-  if (match === null || field === undefined) return null;
-  if (!isLabelKey(feeWaveLabels, field)) return null;
-  const label = feeWaveLabels[field];
-  if (cabangCount < 2) return label;
-  return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
-};
-
-const groupLinkNameOf = (
-  key: string,
-  cabangCount: number,
-  language: AppLanguage,
-): string | null => {
-  const { groupLinkNames } = wordsIn(REPOST_VALUE_WORDS, language);
-  const match = GROUP_LINK_FIELD_KEY.exec(key);
-  const field = match?.[2];
-  if (match === null || field === undefined) return null;
-  if (!isLabelKey(groupLinkNames, field)) return null;
-  const label = groupLinkNames[field];
-  if (cabangCount < 2) return label;
-  return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
+// A field of one row inside a cabang: a fee wave, a group link or a prize row.
+const rowFieldNameOf = (key: string, cabangCount: number, language: AppLanguage): string | null => {
+  const { feeWave } = wordsIn(COMPETITION_FIELD_WORDS, language);
+  const { groupLinkNames, prizeRowNames } = wordsIn(REPOST_VALUE_WORDS, language);
+  const rowKinds: [RegExp, Partial<Record<string, string>>][] = [
+    [FEE_WAVE_FIELD_KEY, feeWave],
+    [GROUP_LINK_FIELD_KEY, groupLinkNames],
+    [PRIZE_ROW_FIELD_KEY, prizeRowNames],
+  ];
+  for (const [pattern, labels] of rowKinds) {
+    const match = pattern.exec(key);
+    const field = match?.[2];
+    if (match === null || field === undefined) continue;
+    if (!isLabelKey(labels, field)) return null;
+    const label = labels[field];
+    if (label === undefined) return null;
+    if (cabangCount < 2) return label;
+    return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
+  }
+  return null;
 };
 
 /** The name of the refused field in a sentence about its value, or null for a key with no name. */
@@ -103,10 +100,8 @@ const valueFieldNameOf = (
 ): string | null => {
   const formName = fieldNameOf(key, cabangCount, language);
   if (formName !== null) return formName;
-  const feeWaveName = feeWaveNameOf(key, cabangCount, language);
-  if (feeWaveName !== null) return feeWaveName;
-  const groupLinkName = groupLinkNameOf(key, cabangCount, language);
-  if (groupLinkName !== null) return groupLinkName;
+  const rowFieldName = rowFieldNameOf(key, cabangCount, language);
+  if (rowFieldName !== null) return rowFieldName;
   const { fieldNames } = wordsIn(REPOST_VALUE_WORDS, language);
   return isLabelKey(fieldNames, key) ? fieldNames[key] : null;
 };
@@ -142,20 +137,31 @@ const surfaceReasonSentenceOf = (
 /**
  * The sentence of repost_link_removed, or null for any other code. For an answer that names no known
  * reason, an Indonesian page shows the server's sentence and an English page shows the fallback.
+ * When the refused field is one of a cabang, the sentence says which cabang.
  */
 export const removedLinkMessageOf = (
-  answer: { code?: string | null; reason?: unknown; message?: string | null },
+  answer: {
+    code?: string | null;
+    reason?: unknown;
+    message?: string | null;
+    fields?: readonly string[];
+  },
   fallback: string,
   language: AppLanguage,
 ): string | null => {
   if (answer.code !== REMOVED_LINK_CODE) return null;
-  const { removedLinkReasons } = wordsIn(REPOST_REFUSAL_WORDS, language);
-  const { reason } = answer;
+  const { removedLinkReasons, removedLinkOfBranch } = wordsIn(REPOST_REFUSAL_WORDS, language);
+  const { reason, fields = [] } = answer;
+  const serverSentence = answer.message ?? fallback;
   if (typeof reason === "string" && isLabelKey(removedLinkReasons, reason)) {
-    return removedLinkReasons[reason];
+    const sentence = removedLinkReasons[reason];
+    const cabangField = CABANG_FIELD_KEY.exec(fields[0] ?? "");
+    if (cabangField === null) return sentence;
+    const branchNumber = Number(cabangField[1]) + 1;
+    return removedLinkOfBranch(branchNumber, sentence, serverSentence);
   }
   if (language === "en") return fallback;
-  return answer.message ?? fallback;
+  return serverSentence;
 };
 
 /**

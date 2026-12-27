@@ -15,6 +15,11 @@ export const REPOST_GROUP_LINK_FIELD_LABELS = {
   description: "Keterangan tautan grup",
 } as const;
 
+export const REPOST_PRIZE_ROW_FIELD_LABELS = {
+  title: "Nama",
+  description: "Hadiah",
+} as const;
+
 const CATEGORY_MISSING_KEY = /^categories\.(\d+)\.(\w+)$/;
 
 const isKeyOf = <T extends object>(labels: T, key: string): key is Extract<keyof T, string> =>

@@ -720,7 +720,7 @@ describe("a refusal that a new try cannot change", () => {
   const deleteAgainst = async (language: AppLanguage, code: string) => {
     fetchMock.mockImplementation(async () => refused(code)());
     renderForm({ language, status: "draft" });
-    press(NAMES[language].deleteDraft);
+    pressInBar(NAMES[language].deleteDraft);
     pressInDialog(NAMES[language].confirmDelete);
   };
 

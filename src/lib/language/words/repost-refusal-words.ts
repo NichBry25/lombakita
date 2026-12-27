@@ -36,7 +36,8 @@ type ServerWordedCode =
   | "repost_claim_target_invalid"
   | "repost_claim_open_exists"
   | "repost_claim_not_open"
-  | "repost_claim_document_limit";
+  | "repost_claim_document_limit"
+  | "repost_cabang_link_required";
 
 // The actions that can meet repost_not_draft.
 export type DraftOnlyAction = "delete" | "publish";
@@ -49,6 +50,12 @@ type RepostRefusalWords = {
   draftOnly: Partial<Record<DraftOnlyAction, string>>;
   // The sentence of repost_link_removed for each reason the server names.
   removedLinkReasons: Record<RepostLinkRemovalReason, string>;
+  // That sentence for one cabang. The server's own Indonesian sentence already names the cabang.
+  removedLinkOfBranch: (
+    branchNumber: number,
+    reasonSentence: string,
+    serverSentence: string,
+  ) => string;
   // What the new repost page and the claim page say to an account that may not act on reposts.
   accountRefusals: Record<"repost_email_not_confirmed" | "host_trust_removed", string>;
   // The codes that carry Retry-After, each with the sentence that opens its wait message.
@@ -110,6 +117,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       claimed: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
       staff: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
     },
+    removedLinkOfBranch: (_branchNumber, _reasonSentence, serverSentence) => serverSentence,
     accountRefusals: {
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
       host_trust_removed: HOST_TRUST_REMOVED_ID,
@@ -170,6 +178,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_claim_open_exists: "You already have a claim waiting for this competition.",
       repost_claim_not_open: "This claim has already been decided.",
       repost_claim_document_limit: "Max. 3 documents per claim.",
+      repost_cabang_link_required:
+        "A branch needs a registration link, a guidebook link or a guidebook file.",
     },
     draftOnly: {
       delete: "Only a draft can be deleted.",
@@ -182,6 +192,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       claimed: "This link is already used by competition info that its organizer has claimed.",
       staff: "This link is already used by competition info that Lombakita staff took down.",
     },
+    removedLinkOfBranch: (branchNumber, reasonSentence) =>
+      `Branch ${branchNumber}: ${reasonSentence}`,
     accountRefusals: {
       repost_email_not_confirmed: "Confirm your email first before you add a competition.",
       host_trust_removed: HOST_TRUST_REMOVED_EN,

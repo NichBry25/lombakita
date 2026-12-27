@@ -14,6 +14,7 @@ import {
   prizeRowFieldKey,
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FEE_WAVE_FIELD_LABELS,
+  REPOST_PRIZE_ROW_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
@@ -365,6 +366,14 @@ const CABANG_DATE_FIELDS: Partial<Record<CompetitionTimelineField, keyof CabangD
   resultAnnouncementAt: "resultAnnouncementDate",
 };
 
+// The only two orders a request can break, because a cabang is checked without its close.
+const CABANG_DATE_ORDER_REASONS: Partial<
+  Record<CompetitionTimelineField, "event_ends_before_start" | "results_before_event_end">
+> = {
+  eventEndAt: "event_ends_before_start",
+  resultAnnouncementAt: "results_before_event_end",
+};
+
 // The cabang's close is left out of the order check. The result is checked as the end of its day,
 // so results may be announced on the day the event ends.
 export const assertCabangDatesInOrder = (dates: Partial<CabangDates>, position: number): void => {
@@ -378,7 +387,8 @@ export const assertCabangDatesInOrder = (dates: Partial<CabangDates>, position: 
   );
   if (!error) return;
   const field = CABANG_DATE_FIELDS[error.field] ?? "eventStartDate";
-  throw invalidRepostValue(categoryFieldKey(position, field), error.message);
+  const reason = CABANG_DATE_ORDER_REASONS[error.field];
+  throw invalidRepostValue(categoryFieldKey(position, field), error.message, reason && { reason });
 };
 
 const readCabangDates = (source: Body, position: number): CabangDates => {
@@ -396,22 +406,30 @@ const isBlankPrizeText = (raw: unknown): boolean =>
 
 const assertNoContactInPrizeText = (text: string, ref: FieldRef): void => {
   if (!holdsLinkOrPhoneNumber(text)) return;
-  throw invalidRepostValue(
-    ref.key,
-    "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
-  );
+  throw invalidRepostValue(ref.key, SENTENCES.fixed.prize_holds_contact, {
+    reason: "prize_holds_contact",
+  });
 };
 
 const readPrizeRow = (raw: unknown, position: number, row: number): RepostPrizeRow => {
-  const titleRef: FieldRef = { key: prizeRowFieldKey(position, row, "title"), label: "Nama" };
+  const titleRef: FieldRef = {
+    key: prizeRowFieldKey(position, row, "title"),
+    label: REPOST_PRIZE_ROW_FIELD_LABELS.title,
+  };
   const descriptionRef: FieldRef = {
     key: prizeRowFieldKey(position, row, "description"),
-    label: "Hadiah",
+    label: REPOST_PRIZE_ROW_FIELD_LABELS.description,
   };
   if (!isBody(raw)) throw invalidRepostValue(titleRef.key, "Baris hadiah tidak valid.");
-  if (isBlankPrizeText(raw.title)) throw invalidRepostValue(titleRef.key, "Isi nama hadiah.");
+  if (isBlankPrizeText(raw.title)) {
+    throw invalidRepostValue(titleRef.key, SENTENCES.fixed.prize_title_missing, {
+      reason: "prize_title_missing",
+    });
+  }
   if (isBlankPrizeText(raw.description)) {
-    throw invalidRepostValue(descriptionRef.key, "Isi keterangan hadiah.");
+    throw invalidRepostValue(descriptionRef.key, SENTENCES.fixed.prize_description_missing, {
+      reason: "prize_description_missing",
+    });
   }
   const title = readText(raw, "title", titleRef, MAX_REPOST_PRIZE_TEXT_LENGTH) ?? "";
   const description =
@@ -426,7 +444,11 @@ const readPrizeRows = (source: Body, position: number): RepostPrizeRow[] => {
   const raw = source.prizes ?? [];
   if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, `${ref.label} harus berupa daftar.`);
   if (raw.length > MAX_REPOST_PRIZE_ROWS) {
-    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_REPOST_PRIZE_ROWS} baris.`);
+    const sentence = SENTENCES.limited.too_many_prize_rows(ref.label, MAX_REPOST_PRIZE_ROWS);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "too_many_prize_rows",
+      limit: MAX_REPOST_PRIZE_ROWS,
+    });
   }
   return raw.map((row, index) => readPrizeRow(row, position, index));
 };

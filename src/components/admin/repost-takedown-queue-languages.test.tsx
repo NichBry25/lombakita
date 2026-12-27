@@ -483,6 +483,28 @@ describe("the actions of the takedown queue on an English page", () => {
       ),
     );
   });
+
+  it.each([
+    [
+      "repost_invalid_value",
+      { fields: ["categories.0.prizes.0.description"], reason: "prize_holds_contact" },
+      "A prize row cannot hold a link, an account name or a phone number.",
+    ],
+    [
+      "repost_cabang_link_required",
+      {},
+      "A branch needs a registration link, a guidebook link or a guidebook file.",
+    ],
+  ])("words a refused correction of a branch, %s", async (code, details, sentence) => {
+    await showQueue("en", CONTROLS.removeContact.items());
+    decisionAnswer = () => json({ error: { code, message: "Kalimat dari server.", details } }, 409);
+    const dialog = openControl("en", "removeContact");
+
+    send("en", dialog, "removeContact");
+
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toContain(sentence));
+    expect(screen.queryByText("Kalimat dari server.")).toBeNull();
+  });
 });
 
 const RELOAD_ID = "Muat ulang halaman untuk melihat antrean terbaru.";

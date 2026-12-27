@@ -163,6 +163,7 @@ const assertNoCabangLinkWasRemoved = async (
     const message = `${cabangNameOf(title, position)}: ${REMOVED_LINK_MESSAGES[reason]}`;
     throw new RepostError("repost_link_removed", 409, message, {
       fields: [categoryFieldKey(position, "registrationUrl")],
+      reason,
     });
   }
 };

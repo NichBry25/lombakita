@@ -146,7 +146,7 @@ describe("AI Fill of a repost on an English page", () => {
     read();
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Organizer website: Kalimat dari server.",
+      "Organizer website: The value of Competition website link is not valid.",
     );
   });
 

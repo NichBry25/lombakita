@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import { removedLinkMessageOf } from "@/components/reposts/repost-form-refusal";
+import { removedLinkMessageOf, toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   Button,
   ButtonLink,
@@ -125,9 +125,9 @@ type DecisionRefusal = {
   details?: { fields?: string[]; reason?: unknown };
 };
 
-// The server builds these sentences at the refusal, so an Indonesian page shows them as it wrote
-// them: a refused correction of a cabang names what is wrong.
-const isServerSentence = ({ code, details }: DecisionRefusal): boolean => {
+// A refused correction of a cabang names what is wrong. An Indonesian page shows the sentence the
+// server wrote, an English page words the refusal as the repost form does.
+const isRefusedCorrection = ({ code, details }: DecisionRefusal): boolean => {
   if (code === "repost_cabang_link_required") return true;
   const field = details?.fields?.[0];
   return code === "repost_invalid_value" && field !== undefined && field.startsWith("categories");
@@ -139,14 +139,20 @@ export const refusalOfDecisionResponse = async (
   fallback: string,
   language: AppLanguage,
 ): Promise<string> => {
+  const unreadCopy = response.clone();
   const payload = (await response.json().catch(() => null)) as { error?: DecisionRefusal } | null;
   const refusal = payload?.error ?? {};
   const { code, message } = refusal;
-  const reason = refusal.details?.reason;
-  const removedLinkMessage = removedLinkMessageOf({ code, reason, message }, fallback, language);
+  const { fields, reason } = refusal.details ?? {};
+  const removedLink = { code, reason, message, fields };
+  const removedLinkMessage = removedLinkMessageOf(removedLink, fallback, language);
   if (removedLinkMessage !== null) return removedLinkMessage;
-  if (language === "id" && isServerSentence(refusal)) return message ?? fallback;
-  return errorMessageFor(code, surfaceCopy, fallback, language);
+  if (!isRefusedCorrection(refusal)) {
+    return errorMessageFor(code, surfaceCopy, fallback, language);
+  }
+  if (language === "id") return message ?? fallback;
+  const worded = await toRefusal(unreadCopy, fallback, language);
+  return worded.message;
 };
 
 const decisionRefusalOf = (

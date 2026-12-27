@@ -254,7 +254,8 @@ const assertGuidebookFilesBelongToRepost = async (
   if (!foreignFile) return;
   throw invalidRepostValue(
     categoryFieldKey(foreignFile.position, "guidebookFileId"),
-    "Berkas buku panduan tidak ditemukan pada repost ini.",
+    SENTENCES.fixed.guidebook_not_found,
+    { reason: "guidebook_not_found" },
   );
 };
 

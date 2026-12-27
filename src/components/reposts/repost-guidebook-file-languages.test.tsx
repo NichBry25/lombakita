@@ -189,13 +189,17 @@ describe("the guidebook file of a cabang in both languages", () => {
     },
   );
 
-  it.each(LANGUAGES)(
-    "shows the sentence of the server for a code without words, in %s",
-    async (language) => {
-      const sentence = "Kolom ini hanya bisa diubah oleh tim Lombakita.";
+  const SERVER_SENTENCE = "Kolom ini hanya bisa diubah oleh tim Lombakita.";
+
+  it.each([
+    ["id", SERVER_SENTENCE],
+    ["en", "Could not upload the guidebook. Try again."],
+  ] as const)(
+    "answers a code without words with the server's sentence or the fallback, in %s",
+    async (language, sentence) => {
       answerByUrl({
         [GRANT_URL]: UPLOAD,
-        [ATTACH_URL]: () => refusal(409, "repost_field_locked", sentence),
+        [ATTACH_URL]: () => refusal(409, "repost_field_locked", SERVER_SENTENCE),
       });
       renderForm(language);
 

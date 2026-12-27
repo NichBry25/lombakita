@@ -4,10 +4,11 @@ assertServerOnly("server/reposts/repost-guidebook-upload");
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import { getDb, type Database } from "@/server/db/client";
 import { repostGuidebookFiles } from "@/server/db/schema";
-import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import { invalidRepostValue, RepostError, withRefusalReason } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { guidebookKeyPrefix } from "@/server/reposts/repost-guidebook-store";
 import { hasLineBreakOrControlCharacter } from "@/server/reposts/repost-link-key";
@@ -49,6 +50,8 @@ import {
 export const ATTACHABLE_GUIDEBOOK_MAX_AGE_MS = 23 * 60 * 60 * 1000;
 export const MAX_GUIDEBOOK_FILE_NAME_LENGTH = 255;
 
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
 const SIGNATURE_BYTES = 16;
 // A zip that holds at least one entry. An empty archive starts with other bytes.
 const ZIP_ENTRY_SIGNATURE = [0x50, 0x4b, 0x03, 0x04] as const;
@@ -70,6 +73,23 @@ const storageUnavailableError = (): RepostError =>
     "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
   );
 
+type GuidebookFileRequestKey = "mimeType" | "sizeBytes" | "fileKey";
+
+const wrongTypeError = (field: GuidebookFileRequestKey): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.guidebook_wrong_type, {
+    reason: "guidebook_wrong_type",
+  });
+
+const sizeNotValidError = (field: GuidebookFileRequestKey): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.guidebook_size_not_valid, {
+    reason: "guidebook_size_not_valid",
+  });
+
+const tooLargeError = (field: GuidebookFileRequestKey): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.guidebook_too_large, {
+    reason: "guidebook_too_large",
+  });
+
 const assertGuidebookFileAllowed = (file: {
   contentType: unknown;
   sizeBytes: unknown;
@@ -77,14 +97,12 @@ const assertGuidebookFileAllowed = (file: {
   const { contentType, sizeBytes } = file;
   const allowedTypes = Object.keys(READING_DOCUMENT_RULES.extensions);
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
-    throw invalidRepostValue("mimeType", "Berkas harus berupa PDF atau DOCX.");
+    throw wrongTypeError("mimeType");
   }
   if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
-    throw invalidRepostValue("sizeBytes", "Ukuran berkas tidak valid.");
+    throw sizeNotValidError("sizeBytes");
   }
-  if (sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
-    throw invalidRepostValue("sizeBytes", "Ukuran berkas melebihi 10 MB.");
-  }
+  if (sizeBytes > READING_DOCUMENT_RULES.maxBytes) throw tooLargeError("sizeBytes");
   return { contentType, sizeBytes };
 };
 
@@ -175,10 +193,9 @@ export const detectStoredGuidebookType = async (r2Key: string): Promise<string |
 const assertFileWasStoredRecently = (storedAt: Date | null): void => {
   if (!storedAt) return;
   if (Date.now() - storedAt.getTime() <= ATTACHABLE_GUIDEBOOK_MAX_AGE_MS) return;
-  throw invalidRepostValue(
-    "fileKey",
-    "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
-  );
+  throw invalidRepostValue("fileKey", SENTENCES.fixed.guidebook_upload_expired, {
+    reason: "guidebook_upload_expired",
+  });
 };
 
 // The size and the type are what storage says. Nothing the uploader declared is read.
@@ -187,16 +204,16 @@ const readAllowedStoredGuidebook = async (
 ): Promise<{ contentType: string; byteSize: number }> => {
   if (!isR2Available()) throw storageUnavailableError();
   const object = await headObject(fileKey);
-  if (object === null) throw invalidRepostValue("fileKey", "Berkas belum selesai diunggah.");
+  if (object === null) {
+    throw invalidRepostValue("fileKey", SENTENCES.fixed.guidebook_not_uploaded, {
+      reason: "guidebook_not_uploaded",
+    });
+  }
   assertFileWasStoredRecently(object.lastModified);
-  if (object.sizeBytes <= 0) throw invalidRepostValue("fileKey", "Ukuran berkas tidak valid.");
-  if (object.sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
-    throw invalidRepostValue("fileKey", "Ukuran berkas melebihi 10 MB.");
-  }
+  if (object.sizeBytes <= 0) throw sizeNotValidError("fileKey");
+  if (object.sizeBytes > READING_DOCUMENT_RULES.maxBytes) throw tooLargeError("fileKey");
   const contentType = await detectStoredGuidebookType(fileKey);
-  if (contentType === null) {
-    throw invalidRepostValue("fileKey", "Berkas harus berupa PDF atau DOCX.");
-  }
+  if (contentType === null) throw wrongTypeError("fileKey");
   return { contentType, byteSize: object.sizeBytes };
 };
 
@@ -221,7 +238,8 @@ const runGuidebookMutation = <T>(
   }
   return runManualRepostMutation(actor.editor, competitionId, db, async (mutation) => {
     if (await isLockedByContactRemoval(mutation.tx, mutation.repost.id)) {
-      throw fieldLockedError(["guidebookFileId"]);
+      const refusal = fieldLockedError(["guidebookFileId"]);
+      throw withRefusalReason(refusal, { reason: "field_staff_only" });
     }
     return mutate(mutation, (metadata) =>
       writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.guidebookAttached, metadata),
@@ -235,7 +253,10 @@ const assertKeyNotAttached = async (tx: TransactionClient, fileKey: string): Pro
     .from(repostGuidebookFiles)
     .where(eq(repostGuidebookFiles.r2Key, fileKey))
     .limit(1);
-  if (held) throw invalidRepostValue("fileKey", "Berkas ini sudah dilampirkan.");
+  if (!held) return;
+  throw invalidRepostValue("fileKey", SENTENCES.fixed.guidebook_already_attached, {
+    reason: "guidebook_already_attached",
+  });
 };
 
 /**

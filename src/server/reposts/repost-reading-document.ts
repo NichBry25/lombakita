@@ -139,7 +139,11 @@ const readStoredDocumentText = async (fileKey: string, userId: string): Promise<
 /** The text of the stored document, empty when it holds none the reader can use. */
 export const readReadingDocumentText = async (fileKey: string, userId: string): Promise<string> => {
   const text = await readStoredDocumentText(fileKey, userId);
-  if (text === null) throw invalidRepostValue("documentKey", "Dokumen belum selesai diunggah.");
+  if (text === null) {
+    throw invalidRepostValue("documentKey", SENTENCES.fixed.document_not_uploaded, {
+      reason: "document_not_uploaded",
+    });
+  }
   return text;
 };
 
