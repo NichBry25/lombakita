@@ -1923,8 +1923,14 @@ const NARROWS_NOTHING: AuditLogQuery = {
   eventTypesNamedByText: [],
 };
 
-const auditLogPageOf = (tx: Tx, institutionId: string) =>
-  listAuditLogPage(institutionId, NARROWS_NOTHING, { limit: 50, offset: 0 }, tx as never);
+const auditLogPageOf = (tx: Tx, world: World) =>
+  listAuditLogPage(
+    world.institutionId,
+    world.hostId,
+    NARROWS_NOTHING,
+    { limit: 50, offset: 0 },
+    tx as never,
+  );
 
 const competitionTitleOf = async (tx: Tx, competitionId: string): Promise<string> => {
   const [row] = await tx
@@ -1943,7 +1949,7 @@ describe.skipIf(skipWithoutDatabase)("the audit log names the removed participan
       await removeParticipant(removeRequest(world, person.registrationId), tx as never);
       await undoParticipantRemoval(undoRequest(world, person.registrationId), tx as never);
 
-      const { rows } = await auditLogPageOf(tx, world.institutionId);
+      const { rows } = await auditLogPageOf(tx, world);
 
       const title = await competitionTitleOf(tx, world.competitionId);
       expect(rows.map((row) => [row.eventType, row.participantRemoval]).sort()).toEqual([
@@ -1967,7 +1973,7 @@ describe.skipIf(skipWithoutDatabase)("the audit log names the removed participan
         tx as never,
       );
 
-      const { rows, total } = await auditLogPageOf(tx, world.institutionId);
+      const { rows, total } = await auditLogPageOf(tx, world);
 
       expect({ rowCount: rows.length, total }).toEqual({ rowCount: 1, total: 1 });
       expect(rows[0]?.participantRemoval?.removedNames).toEqual(["Andi", "Bela", "Citra"]);
@@ -1994,7 +2000,7 @@ describe.skipIf(skipWithoutDatabase)("the audit log names the removed participan
         },
       });
 
-      const { rows } = await auditLogPageOf(tx, world.institutionId);
+      const { rows } = await auditLogPageOf(tx, world);
 
       expect(rows.map((row) => row.participantRemoval)).toEqual([null]);
     });

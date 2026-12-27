@@ -89,6 +89,9 @@ export default function PrivacyPage() {
               <a href="#info-lomba-pihak-lain">Info lomba dari pihak lain</a>
             </li>
             <li>
+              <a href="#catatan-dan-data-lain">Catatan dan data lain yang kami simpan</a>
+            </li>
+            <li>
               <a href="#perubahan-kebijakan">Perubahan kebijakan</a>
             </li>
           </ol>
@@ -112,7 +115,18 @@ export default function PrivacyPage() {
           <ul className="document-list bullet-list">
             <li>alamat email dan status verifikasi email;</li>
             <li>nama dan nama pengguna;</li>
+            <li>bahasa akun, Indonesia atau Inggris;</li>
             <li>foto dari akun Google, jika Anda mendaftar dengan Google;</li>
+            <li>pengenal akun Google yang ditautkan, jika Anda masuk dengan Google;</li>
+            <li>token yang diberikan Google, jika Anda menautkan Google ke akun yang sudah ada;</li>
+            <li>
+              kode untuk mengonfirmasi alamat email, membuat password baru, dan menerima undangan,
+              dalam bentuk teracak;
+            </li>
+            <li>
+              untuk akun staf, data verifikasi dua faktor dalam bentuk terenkripsi dan kode
+              pemulihan dalam bentuk teracak;
+            </li>
             <li>
               peran akun, status akun, serta waktu verifikasi peran kandidat dan penyelenggara;
             </li>
@@ -167,6 +181,7 @@ export default function PrivacyPage() {
             <li>berkas sertifikasi pada profil Anda;</li>
             <li>logo dan sampul institusi, untuk akun penyelenggara;</li>
             <li>gambar QRIS pembayaran yang diunggah penyelenggara;</li>
+            <li>karya yang dikumpulkan peserta pada sebuah lomba;</li>
             <li>dokumen yang diminta penyelenggara pada sebuah lomba;</li>
             <li>dokumen verifikasi institusi dan dokumen verifikasi penyelenggara;</li>
             <li>bukti transfer, termasuk bukti transfer yang pernah Anda kirim sebelumnya.</li>
@@ -256,7 +271,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
-              alamat email, dan status verifikasi email Anda dari Google.
+              alamat email, status verifikasi email, foto, dan pengenal akun Anda dari Google, serta
+              token jika Anda menautkan Google ke akun yang sudah ada.
             </li>
           </ul>
           <p>
@@ -479,8 +495,45 @@ export default function PrivacyPage() {
         </section>
 
         <section className="stack-md document-clause">
+          <h2 id="catatan-dan-data-lain" className="section-title">
+            14. Catatan dan data lain yang kami simpan
+          </h2>
+          <p>Selain data di atas, kami juga menyimpan:</p>
+          <ul className="document-list bullet-list">
+            <li>
+              catatan, alasan, dan nama tim yang ditulis pengguna, misalnya catatan penyelenggara
+              tentang pendaftaran, alasan penolakan dokumen, catatan hasil lomba, alasan penghapusan
+              peserta, dan catatan peserta pada karyanya;
+            </li>
+            <li>catatan staf Lombakita tentang sebuah akun atau institusi;</li>
+            <li>nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;</li>
+            <li>
+              nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS sebuah institusi,
+              juga salinannya pada catatan pembayaran;
+            </li>
+            <li>alasan keputusan atas bukti transfer;</li>
+            <li>
+              persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan,
+              yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;
+            </li>
+            <li>
+              versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;
+            </li>
+            <li>
+              alamat email orang yang diundang ke institusi atau tim, termasuk yang belum punya
+              akun;
+            </li>
+            <li>judul dan isi pemberitahuan di kotak masuk;</li>
+            <li>catatan tindakan pada akun, institusi, dan lomba, beserta alasannya jika ada;</li>
+            <li>nama berkas yang diunggah;</li>
+            <li>ulasan lomba, nilainya, dan suara pada ulasan;</li>
+            <li>daftar lomba yang Anda simpan.</li>
+          </ul>
+        </section>
+
+        <section className="stack-md document-clause">
           <h2 id="perubahan-kebijakan" className="section-title">
-            14. Perubahan kebijakan
+            15. Perubahan kebijakan
           </h2>
           <p>
             Kebijakan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku

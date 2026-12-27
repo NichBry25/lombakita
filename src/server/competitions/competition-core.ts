@@ -13,6 +13,7 @@ import {
 } from "@/server/competitions/competition-topics-core";
 import { COMPETITION_LOCATION_VALUES, isCompetitionLocation } from "@/lib/competitions/locations";
 import { cleanRepostLink } from "@/server/reposts/repost-link-key";
+import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 import {
   validateCompetitionTimeline,
   type CompetitionTimelineInput,
@@ -60,6 +61,7 @@ export const isAllowedStatusTransition = (
 ): boolean => ALLOWED_TRANSITIONS.has(transitionKey(from, to));
 
 type CompetitionErrorCode =
+  | typeof HOST_IS_ENTRANT_CODE
   | "competition_invalid_payload"
   | "competition_invalid_value"
   | "competition_not_found"

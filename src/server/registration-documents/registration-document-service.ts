@@ -51,6 +51,7 @@ import {
   enqueueRegistrationDocumentsRequested,
 } from "@/server/async/enqueue";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
+import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import {
   allowedSourceStatesForVerdict,
   candidateMayModifyFiles,
@@ -369,15 +370,30 @@ const loadRequestForCandidate = async (
   return found ?? null;
 };
 
+const assertDocumentHostHoldsNoEntry = (
+  db: Database,
+  actorUserId: string,
+  competitionId: string,
+): Promise<void> =>
+  assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new RegistrationDocumentError(code, 403, message),
+  );
+
 // Organizer-side read. Scoped to one competition the institution owns, and optionally narrowed to
-// a single participant for their detail page or to one cabang.
+// a single participant for their detail page or to one cabang. Refuses a reader who holds an entry
+// in the competition.
 export const listDocumentRequestsForCompetition = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   options: { registrationId?: string; categoryId?: string } = {},
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<DocumentRequestView[]> => {
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, competitionId);
   const rows = await db
     .select(REQUEST_COLUMNS)
     .from(competitionDocumentRequests)
@@ -767,6 +783,7 @@ export const createDocumentRequestsForRegistrations = async (
 ): Promise<BatchRequestOutcome> => {
   const context = await loadCompetitionContext(institutionId, competitionId, db);
   if (!context) return notFound();
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, competitionId);
   assertCompetitionIsHosted(
     context,
     (code, message) => new RegistrationDocumentError(code, 409, message),
@@ -945,6 +962,7 @@ export const reviewDocumentRequest = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, found.competitionId);
   await assertCompetitionNotFrozen(
     db,
     found.competitionId,
@@ -1059,6 +1077,7 @@ export const extendDocumentRequestDeadline = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, found.competitionId);
   await assertCompetitionNotFrozen(
     db,
     found.competitionId,
@@ -1118,6 +1137,7 @@ export const cancelDocumentRequest = async (
 ): Promise<DocumentRequestView> => {
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, found.competitionId);
   await assertCompetitionNotFrozen(
     db,
     found.competitionId,
@@ -1222,12 +1242,12 @@ export const resolveRequestFileUrlForInstitution = async (
   disposition: "inline" | "attachment",
   db: Database = getDb(),
 ): Promise<{ url: string }> => {
-  assertStorageAvailable();
-
   const found = await loadRequestForInstitution(institutionId, requestId, db);
   if (!found) return notFound();
 
   const file = await findRequestFile(requestId, fileId, db);
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, found.competitionId);
+  assertStorageAvailable();
 
   await db.insert(institutionAuditLogs).values({
     institutionId,

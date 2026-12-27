@@ -29,7 +29,13 @@ export async function GET(request: Request, context: RouteContext): Promise<Resp
     if (resolution.kind === "refused") return resolution.response;
     const { cabang } = resolution;
 
-    const csv = await exportSubmissionsAsCsv(institutionId, competitionId, db, cabang);
+    const csv = await exportSubmissionsAsCsv(
+      institutionId,
+      session.user.id,
+      competitionId,
+      db,
+      cabang,
+    );
     const date = formatWibDateStamp(new Date());
     const cabangPart = cabang && !cabang.isOnlyCabang ? `-cabang-${cabang.position + 1}` : "";
 

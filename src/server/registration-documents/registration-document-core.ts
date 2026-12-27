@@ -2,6 +2,7 @@
 // every function here takes a payload and returns a parsed value or throws.
 
 import { NextResponse } from "next/server";
+import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 
 export const MAX_REQUEST_TITLE_LENGTH = 160;
 export const MAX_REQUEST_INSTRUCTIONS_LENGTH = 2000;
@@ -33,12 +34,13 @@ export type RegistrationDocumentErrorCode =
   | "document_due_after_event_start"
   | "document_request_closed_until_start"
   | "competition_frozen"
-  | "competition_not_hosted";
+  | "competition_not_hosted"
+  | typeof HOST_IS_ENTRANT_CODE;
 
 export class RegistrationDocumentError extends Error {
   constructor(
     public readonly code: RegistrationDocumentErrorCode,
-    public readonly httpStatus: 400 | 404 | 409 | 422 | 503,
+    public readonly httpStatus: 400 | 403 | 404 | 409 | 422 | 503,
     message: string,
     public readonly details?: Record<string, unknown>,
   ) {

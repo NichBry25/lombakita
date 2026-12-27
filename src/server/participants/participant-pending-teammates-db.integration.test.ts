@@ -175,7 +175,13 @@ const seedInvitation = async (
 };
 
 const listFor = (tx: Tx, institutionId: string, competitionId: string) =>
-  listCompetitionParticipants(institutionId, competitionId, {}, tx as unknown as Database);
+  listCompetitionParticipants(
+    institutionId,
+    "reader-with-no-entry",
+    competitionId,
+    {},
+    tx as unknown as Database,
+  );
 
 const OPEN_UNTIL = () => new Date(Date.now() + 14 * DAY_MS);
 

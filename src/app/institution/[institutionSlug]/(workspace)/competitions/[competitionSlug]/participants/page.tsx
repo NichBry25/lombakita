@@ -31,8 +31,9 @@ import { CabangResultsPublishButton } from "@/components/institution/cabang-resu
 import {
   listCompetitionParticipants,
   PARTICIPANTS_PAGE_SIZE,
-  type ParticipantRecord,
+  type ListedParticipant,
 } from "@/server/participants/participant-service";
+import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
 import {
   listDocumentRequestsForCompetition,
   listDocumentRequestTargets,
@@ -51,6 +52,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
+import { HOST_IS_ENTRANT_WORDS } from "@/lib/language/words/host-is-entrant-words";
 import { BatchDocumentRequestForm } from "./batch-document-request-form";
 import { UnmetDocumentsSection } from "./unmet-documents-section";
 import { reviewStatusFilterOf } from "./review-status-labels";
@@ -58,6 +60,7 @@ import { ParticipantTeamMembers } from "./participant-team-members";
 import {
   ButtonLink,
   EmptyState,
+  Feedback,
   Icon,
   SideScrollRow,
   Table,
@@ -87,18 +90,18 @@ const getRegistrationStatusLabel = (status: string, language: AppLanguage): stri
   return names[status] ?? formatDisplayToken(status);
 };
 
-const registrationStatusTone = (status: ParticipantRecord["status"]): string => {
+const registrationStatusTone = (status: ListedParticipant["status"]): string => {
   if (status === "confirmed") return "open";
   if (status === "cancelled") return "closed";
   return "awaiting";
 };
 
 const describeSubmission = (
-  submission: ParticipantRecord["submission"],
+  submission: ListedParticipant["submission"],
   language: AppLanguage,
 ): string => {
   const { submissionStates } = wordsIn(PARTICIPANT_LIST_WORDS, language);
-  if (submission === null) return submissionStates.none;
+  if (!submission) return submissionStates.none;
   return submissionStates.uploaded;
 };
 
@@ -124,11 +127,14 @@ const paidCabangColumnsOf = (language: AppLanguage): readonly TableColumn[] => {
   );
 };
 
+// The columns a host who holds an entry in the competition does not get.
+const JUDGING_COLUMN_KEYS: readonly string[] = ["submission", "review", "documents"];
+
 function PaymentStateBadge({
   paymentState,
   language,
 }: {
-  paymentState: ParticipantRecord["paymentState"];
+  paymentState: ListedParticipant["paymentState"];
   language: AppLanguage;
 }) {
   if (paymentState === "not_required") return null;
@@ -202,6 +208,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     throw error;
   }
 
+  // Asked before any participant read, so this page never meets a refusal of its own services.
+  const readerIsEntrant = await holdsEntryInCompetition(db, session.user.id, competitionId);
+
   const competitionPath = `/institution/${institutionSlug}/competitions/${competitionSlug}`;
   const requestedCabang = Array.isArray(sp.cabang) ? sp.cabang[0] : sp.cabang;
   const categories = await loadHostedCategories(db, competitionId);
@@ -237,8 +246,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const bayarParam = resolveParam(sp.bayar, "all");
   const payment =
     cabangIsPaid && (bayarParam === "paid" || bayarParam === "unpaid") ? bayarParam : "all";
-  const documents = resolveParam(sp.dokumen, "all") === "missing" ? "missing" : "all";
-  const reviewStatus = reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
+  const asksForMissingDocuments = resolveParam(sp.dokumen, "all") === "missing";
+  const documents = !readerIsEntrant && asksForMissingDocuments ? "missing" : "all";
+  const reviewStatus = readerIsEntrant
+    ? "all"
+    : reviewStatusFilterOf(resolveParam(sp.catatan, "all"));
   const page = parsePageParam(sp[PAGE_KEY]) ?? 1;
   const limit = pageSizeOf(sp[ROWS_KEY], PARTICIPANTS_PAGE_SIZE);
   const hasActiveFilter =
@@ -251,6 +263,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
 
   const result = await listCompetitionParticipants(
     institutionId,
+    session.user.id,
     competitionId,
     {
       status: status as "all" | "confirmed" | "cancelled",
@@ -281,11 +294,21 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   // One query for the whole competition, indexed by registration, so the table can show each
   // participant's document state without a per-row lookup. Only the newest request per participant
   // is displayed — the list is already ordered newest-first.
-  const [documentRequests, batchTargets, unmetDocumentEntries] = await Promise.all([
-    listDocumentRequestsForCompetition(institutionId, competitionId, { categoryId }, db),
-    listDocumentRequestTargets(institutionId, competitionId, db, categoryId),
-    listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
-  ]);
+  const loadDocumentOverview = () =>
+    Promise.all([
+      listDocumentRequestsForCompetition(
+        institutionId,
+        session.user.id,
+        competitionId,
+        { categoryId },
+        db,
+      ),
+      listDocumentRequestTargets(institutionId, competitionId, db, categoryId),
+      listUnmetDocumentRegistrations(institutionId, competitionId, db, categoryId),
+    ]);
+  const [documentRequests, batchTargets, unmetDocumentEntries]: Awaited<
+    ReturnType<typeof loadDocumentOverview>
+  > = readerIsEntrant ? [[], [], []] : await loadDocumentOverview();
   const language = await readRequestLanguage();
   const words = wordsIn(PARTICIPANT_LIST_WORDS, language);
   const { reviewStatuses } = wordsIn(RESULT_FORM_WORDS, language);
@@ -310,7 +333,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     }
   }
 
-  const participantLabel = (participant: ParticipantRecord): string => {
+  const participantLabel = (participant: ListedParticipant): string => {
     if (participant.registrationType === "team" && participant.team) {
       return participant.team.teamName;
     }
@@ -321,7 +344,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     );
   };
 
-  const buildParticipantRow = (participant: ParticipantRecord): TableRowData => {
+  const buildParticipantRow = (participant: ListedParticipant): TableRowData => {
     const name = participantLabel(participant);
     const team = participant.registrationType === "team" ? participant.team : null;
     const latestRequest = latestRequestByRegistration.get(participant.registrationId);
@@ -355,9 +378,9 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           </TableExpandToggle>
         ) : null,
         submission: describeSubmission(participant.submission, language),
-        review: (
+        review: participant.internalReviewStatus ? (
           <span className="status-badge">{reviewStatuses[participant.internalReviewStatus]}</span>
-        ),
+        ) : null,
         documents: latestRequest ? (
           <span
             className="status-badge"
@@ -397,8 +420,44 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     cabangSummary.minimumParticipantEntries !== null &&
     cabangSummary.minimumParticipantEntries >= 1;
   const showsPublishAll =
-    cabang !== null && (cabangSummary === null || cabangSummary.state !== "cancelled");
+    !readerIsEntrant &&
+    cabang !== null &&
+    (cabangSummary === null || cabangSummary.state !== "cancelled");
   const paymentsHref = `${competitionPath}/payments${cabangParam ? `?cabang=${encodeURIComponent(cabangParam)}` : ""}`;
+  const shownColumns = cabangIsPaid
+    ? paidCabangColumnsOf(language)
+    : participantColumnsOf(language);
+  const columns = readerIsEntrant
+    ? shownColumns.filter((column) => !JUDGING_COLUMN_KEYS.includes(column.key))
+    : shownColumns;
+
+  // A host with an entry gets no export area, so only the payments link is left for the block.
+  const showsSummaryActions = !readerIsEntrant || isPaid;
+
+  const exportArea = exportsWithheld ? (
+    <p className="participant-summary-withheld">
+      <Icon name="lock" size="sm" aria-hidden="true" />
+      {words.exports.withheld}
+    </p>
+  ) : (
+    <SideScrollRow as="nav" className="participant-summary-exports" aria-label={words.exports.name}>
+      <ExportDownloadLink
+        href={`${exportBasePath}/registrants${exportQuery}`}
+        label={words.exports.registrants}
+        fallbackFileName="pendaftar.csv"
+      />
+      <ExportDownloadLink
+        href={`${exportBasePath}/submissions${exportQuery}`}
+        label={words.exports.submissions}
+        fallbackFileName="karya.csv"
+      />
+      <ExportDownloadLink
+        href={`${exportBasePath}/results${exportQuery}`}
+        label={words.exports.results}
+        fallbackFileName="hasil.csv"
+      />
+    </SideScrollRow>
+  );
 
   return (
     <main className="page-shell app-page card-stack-page participants-page">
@@ -406,7 +465,11 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
         <TileHeader
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           title={truncateText(cabang.title, 38)}
-          subLine={words.branchSubLine(cabang.title, competitionTitle)}
+          subLine={
+            readerIsEntrant
+              ? words.entrantBranchSubLine(cabang.title, competitionTitle)
+              : words.branchSubLine(cabang.title, competitionTitle)
+          }
           backHref={competitionPath}
           backName={competitionTitle}
           language={language}
@@ -416,12 +479,16 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           tile={<CompetitionTopicTile topic={primaryTopic} />}
           // The name is capped so a long title cannot push the heading across the whole page.
           title={words.heading(truncateText(competitionTitle, 38))}
-          subLine={words.subLine}
+          subLine={readerIsEntrant ? undefined : words.subLine}
           backHref={competitionPath}
           backName={competitionTitle}
           language={language}
         />
       )}
+
+      {readerIsEntrant ? (
+        <Feedback tone="info">{wordsIn(HOST_IS_ENTRANT_WORDS, language).notice}</Feedback>
+      ) : null}
 
       {showsParticipationDecision && cabang && cabangSummary ? (
         <CabangParticipationPanel
@@ -468,71 +535,50 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             <dd>{result.counts.withSubmissions}</dd>
           </div>
         </dl>
-        <div className="participant-summary-actions">
-          {exportsWithheld ? (
-            <p className="participant-summary-withheld">
-              <Icon name="lock" size="sm" aria-hidden="true" />
-              {words.exports.withheld}
-            </p>
-          ) : (
-            <SideScrollRow
-              as="nav"
-              className="participant-summary-exports"
-              aria-label={words.exports.name}
-            >
-              <ExportDownloadLink
-                href={`${exportBasePath}/registrants${exportQuery}`}
-                label={words.exports.registrants}
-                fallbackFileName="pendaftar.csv"
-              />
-              <ExportDownloadLink
-                href={`${exportBasePath}/submissions${exportQuery}`}
-                label={words.exports.submissions}
-                fallbackFileName="karya.csv"
-              />
-              <ExportDownloadLink
-                href={`${exportBasePath}/results${exportQuery}`}
-                label={words.exports.results}
-                fallbackFileName="hasil.csv"
-              />
-            </SideScrollRow>
-          )}
-          <div className="participant-summary-buttons">
-            {/* Shown only on a PAID competition. A free one has no bukti transfer and never will,
-                so the link would lead every organiser who tried it to a permanently empty queue. */}
-            {isPaid ? (
-              <ButtonLink href={paymentsHref} variant="outline">
-                {words.paymentsLink}
-              </ButtonLink>
-            ) : null}
-            {showsPublishAll && cabang ? (
-              <CabangResultsPublishButton
-                institutionSlug={institutionSlug}
-                competitionId={competitionId}
-                categoryId={cabang.id}
-                categoryTitle={cabang.title}
-                isOnlyCabang={categories.length === 1}
-                publishWaitMessage={publishWaitMessage}
-              />
-            ) : null}
+        {showsSummaryActions ? (
+          <div className="participant-summary-actions">
+            {readerIsEntrant ? null : exportArea}
+            <div className="participant-summary-buttons">
+              {/* Shown only on a PAID competition. A free one has no bukti transfer and never will,
+                  so the link would lead every organiser who tried it to a permanently empty queue. */}
+              {isPaid ? (
+                <ButtonLink href={paymentsHref} variant="outline">
+                  {words.paymentsLink}
+                </ButtonLink>
+              ) : null}
+              {showsPublishAll && cabang ? (
+                <CabangResultsPublishButton
+                  institutionSlug={institutionSlug}
+                  competitionId={competitionId}
+                  categoryId={cabang.id}
+                  categoryTitle={cabang.title}
+                  isOnlyCabang={categories.length === 1}
+                  publishWaitMessage={publishWaitMessage}
+                />
+              ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
       </section>
 
-      <UnmetDocumentsSection
-        entries={unmetDocumentEntries}
-        eventHasStarted={eventHasStarted}
-        participantsPath={path}
-        language={language}
-      />
+      {readerIsEntrant ? null : (
+        <>
+          <UnmetDocumentsSection
+            entries={unmetDocumentEntries}
+            eventHasStarted={eventHasStarted}
+            participantsPath={path}
+            language={language}
+          />
 
-      <BatchDocumentRequestForm
-        institutionSlug={institutionSlug}
-        competitionId={competitionId}
-        targets={batchTargets}
-        maxBatchSize={MAX_BATCH_REGISTRATIONS}
-        askingPausedUntilStart={askingPausedUntilStart}
-      />
+          <BatchDocumentRequestForm
+            institutionSlug={institutionSlug}
+            competitionId={competitionId}
+            targets={batchTargets}
+            maxBatchSize={MAX_BATCH_REGISTRATIONS}
+            askingPausedUntilStart={askingPausedUntilStart}
+          />
+        </>
+      )}
 
       <section className="ui-page-section participants-card" aria-label={words.listName}>
         <ParticipantsFilterForm
@@ -546,6 +592,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           reviewStatus={reviewStatus}
           rows={chosenRows}
           cabangIsPaid={cabangIsPaid}
+          offersJudgingFilters={!readerIsEntrant}
         />
 
         {/* The one node that is already on the page when the filter changes, so a screen reader
@@ -571,12 +618,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             action={{ label: words.clearFilters, href: clearFiltersHref }}
           />
         ) : (
-          <Table
-            label={words.tableName}
-            columns={cabangIsPaid ? paidCabangColumnsOf(language) : participantColumnsOf(language)}
-            rows={participantRows}
-            stacked
-          />
+          <Table label={words.tableName} columns={columns} rows={participantRows} stacked />
         )}
 
         <TablePaging

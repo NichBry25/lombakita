@@ -7,6 +7,7 @@ import {
   OrganiserDocumentRequestPanel,
   type OrganiserDocumentRequest,
 } from "./organiser-document-request-panel";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -323,5 +324,68 @@ describe("the create form between the registration close and the event start", (
 
     expect(screen.getByRole("button", { name: "Minta" })).toBeTruthy();
     expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+  });
+});
+
+const stubRefusal = (code: string) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ error: { code } }), { status: 403 })),
+  );
+
+const renderPanelWithFile = () =>
+  render(
+    <UIPrimitivesProvider>
+      <OrganiserDocumentRequestPanel
+        institutionSlug="inst-1"
+        competitionId="comp-1"
+        registrationId="reg-1"
+        requests={[
+          {
+            ...REQUEST,
+            files: [
+              {
+                id: "file-1",
+                originalFileName: "kartu.pdf",
+                fileSizeBytes: 100,
+                createdAt: "2026-12-01T03:00:00.000Z",
+                uploaderName: null,
+              },
+            ],
+          },
+        ]}
+      />
+    </UIPrimitivesProvider>,
+  );
+
+describe("the document section on a page that was left open", () => {
+  it("shows the notice when a verdict is refused because the host holds an entry", async () => {
+    stubRefusal(HOST_IS_ENTRANT_CODE);
+    renderPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+
+    expect(await screen.findByText(HOST_IS_ENTRANT_MESSAGE)).toBeTruthy();
+  });
+
+  it.each(["Lihat kartu.pdf", "Unduh kartu.pdf"])(
+    "%s shows the notice for a host who now holds an entry",
+    async (buttonName) => {
+      stubRefusal(HOST_IS_ENTRANT_CODE);
+      renderPanelWithFile();
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      expect(await screen.findByText(HOST_IS_ENTRANT_MESSAGE)).toBeTruthy();
+    },
+  );
+
+  it("keeps a file button's own sentence for every other refusal", async () => {
+    stubRefusal("document_request_not_found");
+    renderPanelWithFile();
+
+    fireEvent.click(screen.getByRole("button", { name: "Unduh kartu.pdf" }));
+
+    expect(await screen.findByText("Gagal membuka dokumen. Coba lagi.")).toBeTruthy();
   });
 });

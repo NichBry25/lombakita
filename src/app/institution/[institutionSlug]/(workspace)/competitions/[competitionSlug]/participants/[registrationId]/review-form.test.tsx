@@ -15,6 +15,7 @@ vi.mock("@/components/ui/primitives", async (importActual) => {
 });
 
 import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 import { REVIEW_STATUS_ORDER } from "../review-status-labels";
 import { ReviewForm } from "./review-form";
 
@@ -55,6 +56,16 @@ describe("ReviewForm refusals", () => {
       message: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
     });
     expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it("shows the notice when the review is refused because the host holds an entry", async () => {
+    vi.stubGlobal("fetch", refuseWith(HOST_IS_ENTRANT_CODE, 403));
+    renderForm();
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
+    expect(mockAddToast).toHaveBeenCalledWith({ type: "error", message: HOST_IS_ENTRANT_MESSAGE });
   });
 
   it("keeps the fallback for a refusal the form has no copy for", async () => {

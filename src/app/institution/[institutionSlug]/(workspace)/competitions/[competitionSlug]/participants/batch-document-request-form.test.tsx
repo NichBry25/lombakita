@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { BatchDocumentRequestForm, type BatchTarget } from "./batch-document-request-form";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
@@ -152,6 +153,28 @@ describe("the participant list of the Minta dokumen panel", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body)).registrationIds).toEqual(["reg-1", "reg-1b"]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("the batch document panel on a page that was left open", () => {
+  it("shows the notice when the request is refused because the host holds an entry", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: HOST_IS_ENTRANT_CODE } }), { status: 403 }),
+      ),
+    );
+    renderList([target(1, { label: "Rina" })]);
+
+    fireEvent.click(screen.getByLabelText("Rina"));
+    fireEvent.change(screen.getByLabelText(/Dokumen yang diminta/), {
+      target: { value: "Kartu pelajar" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Minta" }));
+
+    expect(await screen.findByText(HOST_IS_ENTRANT_MESSAGE)).toBeTruthy();
     vi.unstubAllGlobals();
   });
 });
