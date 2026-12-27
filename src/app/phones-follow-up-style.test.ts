@@ -136,6 +136,22 @@ describe("the timeline arrows on a phone", () => {
   });
 });
 
+describe("Hapus Draf of the repost form", () => {
+  it("leaves the bar on a phone and stands at the left where the form ends", () => {
+    const [bar] = bodiesOf(".repost-delete-draft-desktop", [PHONE_QUERY]);
+    const [end] = bodiesOf(".repost-delete-draft-phone", [PHONE_QUERY]);
+
+    expect(declarationOf(bar ?? "", "display")).toBe("none");
+    expect(declarationOf(end ?? "", "justify-self")).toBe("start");
+  });
+
+  it("stands in the bar alone on a wider screen", () => {
+    const [end] = bodiesOf(".repost-delete-draft-phone", ["@media (min-width: 641px)"]);
+
+    expect(declarationOf(end ?? "", "display")).toBe("none");
+  });
+});
+
 describe("a pinned table cell that holds an open menu", () => {
   it("rises to var(--z-dropdown) above the pinned cells of the rows below", () => {
     const selector =

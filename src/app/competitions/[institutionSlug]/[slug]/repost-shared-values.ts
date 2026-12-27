@@ -1,9 +1,14 @@
 // What the cabang of a repost have in common, which decides whether the page names it once or in
-// each cabang. A plain module.
+// each cabang, and the places they name between them. A plain module.
 
+import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { RepostCabangView } from "@/server/reposts/repost-public-read";
 
 type SharedValue<Value> = { kind: "same"; value: Value | null } | { kind: "different" };
+
+type CabangPlace = Pick<RepostCabangView, "location" | "locationCity">;
 
 /** The sign-up link of every cabang, or null when one has none or the links differ. */
 export const sharedRegistrationUrlOf = (
@@ -39,6 +44,24 @@ export const sharedLocationOf = (cabang: readonly Pick<RepostCabangView, "locati
 
 export const sharedCityOf = (cabang: readonly Pick<RepostCabangView, "locationCity">[]) =>
   sharedValueOf(cabang.map((entry) => entry.locationCity));
+
+// A hybrid cabang keeps its label beside the city, because a city alone reads as offline.
+const placeNameOf = ({ location, locationCity }: CabangPlace, language: AppLanguage): string => {
+  const label = getCompetitionLocationLabel(location, language);
+  if (!isPhysicalLocation(location) || !locationCity) return label;
+  return location === "hybrid" ? `${locationCity} (${label})` : locationCity;
+};
+
+const statedOnceOf = (names: readonly string[]): string[] =>
+  Array.from(new Set(names.filter(Boolean)));
+
+/** The place of each cabang as one name each, none repeated, in the order of the cabang. */
+export const placeNamesOf = (cabang: readonly CabangPlace[], language: AppLanguage): string[] =>
+  statedOnceOf(cabang.map((entry) => placeNameOf(entry, language)));
+
+/** The city of each cabang, none repeated, in the order of the cabang. */
+export const cityNamesOf = (cabang: readonly Pick<RepostCabangView, "locationCity">[]): string[] =>
+  statedOnceOf(cabang.map((entry) => entry.locationCity ?? ""));
 
 export const isRegistrationOpenIn = (
   cabang: Pick<RepostCabangView, "registrationEndAt">,

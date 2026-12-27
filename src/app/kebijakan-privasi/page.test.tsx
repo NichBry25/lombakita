@@ -66,7 +66,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.3</span>");
+    expect(html).toContain("<span>Versi 2.4</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 27 Desember 2026</span>");
   });
@@ -79,10 +79,27 @@ describe("PrivacyPage", () => {
         "ketika Anda memakai tombol Isian AI;",
     );
     expect(html).toContain(
-      "Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, dokumen yang " +
-        "Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic untuk " +
-        "dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut. Dokumen dihapus " +
-        "setelah dibaca, atau paling lambat 2 hari setelah diunggah.",
+      "Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, berkas " +
+        "buku panduan, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic untuk " +
+        "dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut.</li>",
+    );
+  });
+
+  it("lists the guidebook of a repost as a stored file and says who reads it and when it goes", () => {
+    const html = renderPage();
+
+    expect(listItemsAfter(html, "Jenis berkas yang kami simpan:").at(-2)).toBe(
+      "buku panduan pada info lomba yang Anda bagikan;",
+    );
+    expect(html).toContain(
+      "<li>Berkas buku panduan yang Anda unggah disimpan bersama info lomba itu. Selama info " +
+        "lomba itu tayang, setiap pengguna yang sudah masuk dapat membukanya. Berkas dihapus " +
+        "saat Anda menghapus atau menggantinya lalu menyimpan, atau saat drafnya dihapus. Jika " +
+        "Anda sendiri yang menurunkan info lomba itu, berkas langsung dihapus. Jika info lomba " +
+        "itu diturunkan atas permintaan penyelenggara, berkas langsung disembunyikan dan " +
+        "dihapus paling lambat 31 hari kemudian. Jika tim Lombakita yang menurunkannya karena " +
+        "alasan lain, berkas disembunyikan tetapi tetap disimpan. Berkas yang diunggah tetapi " +
+        "tidak disimpan pada info lomba dihapus paling lambat 3 hari setelah diunggah.</li>",
     );
   });
 

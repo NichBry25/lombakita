@@ -59,7 +59,8 @@ type CompetitionPageWords = {
   eventDates: string;
   // Stands between the first and the last day of a range.
   dateRangeJoin: string;
-  differsByCabang: string;
+  // Stands for the places a list is too long to name.
+  otherPlaces: (count: number) => string;
   contact: string;
   notFilledIn: string;
   notStated: string;
@@ -157,7 +158,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     uploadedOn: (dateText) => `diunggah ${dateText}`,
     eventDates: "Pelaksanaan",
     dateRangeJoin: " sampai ",
-    differsByCabang: "Berbeda tiap cabang",
+    otherPlaces: (count) => `${count} tempat lain`,
     contact: "Kontak",
     notFilledIn: "Belum diisi",
     notStated: "Tidak disebut",
@@ -254,7 +255,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     uploadedOn: (dateText) => `uploaded ${dateText}`,
     eventDates: "Competition dates",
     dateRangeJoin: " to ",
-    differsByCabang: "Differs by branch",
+    otherPlaces: (count) => `${count} other places`,
     contact: "Contact",
     notFilledIn: "Not filled in",
     notStated: "Not stated",

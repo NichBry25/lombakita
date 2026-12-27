@@ -130,7 +130,8 @@ const UNKNOWN_CABANG_MESSAGE =
   "Cabang tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.";
 const INVALID_CORRECTION_MESSAGE = "Koreksi tidak valid.";
 const STALE_PAGE_MESSAGE = "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.";
-const PRIZE_CONTACT_MESSAGE = "Baris hadiah tidak boleh berisi tautan atau nomor telepon.";
+const PRIZE_CONTACT_MESSAGE =
+  "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;

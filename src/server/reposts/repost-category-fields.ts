@@ -372,7 +372,10 @@ const isBlankPrizeText = (raw: unknown): boolean =>
 
 const assertNoContactInPrizeText = (text: string, ref: FieldRef): void => {
   if (!holdsLinkOrPhoneNumber(text)) return;
-  throw invalidRepostValue(ref.key, "Baris hadiah tidak boleh berisi tautan atau nomor telepon.");
+  throw invalidRepostValue(
+    ref.key,
+    "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
+  );
 };
 
 const readPrizeRow = (raw: unknown, position: number, row: number): RepostPrizeRow => {

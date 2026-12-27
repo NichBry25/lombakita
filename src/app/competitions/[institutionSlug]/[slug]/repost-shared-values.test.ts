@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  cityNamesOf,
   isGuidebookShared,
   isRegistrationOpenIn,
+  placeNamesOf,
   sharedCityOf,
   sharedLocationOf,
   sharedRegistrationUrlOf,
@@ -53,6 +55,32 @@ describe("what the cabang of a repost share", () => {
     expect(sharedCityOf([bandung, bandung])).toEqual({ kind: "same", value: "Bandung" });
     expect(sharedCityOf([{ locationCity: null }])).toEqual({ kind: "same", value: null });
     expect(sharedCityOf([bandung, { locationCity: "Medan" }])).toEqual({ kind: "different" });
+  });
+
+  it("names each place by its city or its label, once, in the order of the cabang", () => {
+    const cabang = [
+      { location: "offline", locationCity: "Bandung" },
+      { location: "online", locationCity: null },
+      { location: "offline", locationCity: null },
+      { location: "hybrid", locationCity: "Medan" },
+      { location: "hybrid", locationCity: null },
+      { location: null, locationCity: null },
+      { location: "offline", locationCity: "Bandung" },
+    ] as const;
+
+    expect(placeNamesOf(cabang, "id")).toEqual([
+      "Bandung",
+      "Online",
+      "Offline",
+      "Medan (Hybrid)",
+      "Hybrid",
+    ]);
+  });
+
+  it("names each stated city once, in the order of the cabang", () => {
+    const cabang = ["Medan", null, "Bandung", "Medan"].map((locationCity) => ({ locationCity }));
+
+    expect(cityNamesOf(cabang)).toEqual(["Medan", "Bandung"]);
   });
 
   it("keeps a cabang open with no close and until its close has passed", () => {

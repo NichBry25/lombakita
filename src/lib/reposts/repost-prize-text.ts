@@ -13,7 +13,7 @@ const DOMAIN_NAME = String.raw`(?<![\w.-])(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})(?
 // Any ending of two to four letters counts once a path follows it.
 const DOTTED_NAME_WITH_PATH = String.raw`(?<![\w.-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.[a-z]{2,4}\/(?!\/)(?=\S)${LINK_TAIL}*`;
 // An @ before an amount means "each", as in a number of winners at so many rupiah.
-const ACCOUNT_NAME = String.raw`(?<![a-z0-9.])@(?!(?:rp|idr)\.?\d)[a-z_][a-z0-9_.]{2,}`;
+const ACCOUNT_NAME = String.raw`(?<![a-z0-9.])@(?!(?:rp|idr)\.?\s?\d)[a-z_][a-z0-9_.]{2,}`;
 
 const MOBILE_NUMBER = String.raw`(?<!\d)(?<!\d[.,])(?:\+?62|0)[\s()${DASHES}]*8(?:[\s.()${DASHES}]*\d){7,11}(?!\d)`;
 const SLASHED_MOBILE_NUMBER = String.raw`(?<![\d.,])08\d\d\/\d{3,4}\/\d{3,5}(?!\d)`;

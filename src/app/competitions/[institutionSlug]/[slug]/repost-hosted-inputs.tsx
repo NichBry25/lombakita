@@ -14,6 +14,7 @@ import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-wo
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { separatorBefore } from "@/lib/text/indonesian-list";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
@@ -40,7 +41,13 @@ import {
   formatCalendarDate,
 } from "./repost-category-section";
 import { ExternalLink, GuidebookValue, lombaCloseHasTime } from "./repost-page-parts";
-import { isGuidebookShared, sharedCityOf, sharedLocationOf } from "./repost-shared-values";
+import {
+  cityNamesOf,
+  isGuidebookShared,
+  placeNamesOf,
+  sharedCityOf,
+  sharedLocationOf,
+} from "./repost-shared-values";
 import type { RepostTeaserCompetition } from "./repost-teaser";
 import { repostTimelineNodesOf } from "./repost-timeline";
 import { SignInPlaceholder } from "./sign-in-placeholder";
@@ -156,20 +163,33 @@ const locationTextOf = (
   getCompetitionLocationLabel(location, language) ||
   wordsIn(COMPETITION_PAGE_WORDS, language).notStated;
 
-const sharedLocationTextOf = (
-  place: ReturnType<typeof sharedLocationOf>,
-  language: AppLanguage,
-): string => {
+const PLACES_LISTED_AT_MOST = 3;
+
+// A longer list ends on an entry that counts the places it does not name.
+const placeListTextOf = (names: string[], language: AppLanguage): string => {
+  const { otherPlaces } = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const namedBeforeCount = PLACES_LISTED_AT_MOST - 1;
+  const listed =
+    names.length > PLACES_LISTED_AT_MOST
+      ? [...names.slice(0, namedBeforeCount), otherPlaces(names.length - namedBeforeCount)]
+      : names;
+  return listed
+    .map((name, index) => `${separatorBefore(index, listed.length, language)}${name}`)
+    .join("");
+};
+
+const sharedLocationTextOf = (cabang: FactParts["cabang"], language: AppLanguage): string => {
+  const place = sharedLocationOf(cabang);
   if (place.kind === "different") {
-    return wordsIn(COMPETITION_PAGE_WORDS, language).differsByCabang;
+    return placeListTextOf(placeNamesOf(cabang, language), language);
   }
   return locationTextOf(place.value, language);
 };
 
-const sharedCityTextOf = (city: ReturnType<typeof sharedCityOf>, language: AppLanguage): string => {
-  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  if (city.kind === "different") return words.differsByCabang;
-  return city.value || words.notStated;
+const sharedCityTextOf = (cabang: FactParts["cabang"], language: AppLanguage): string => {
+  const city = sharedCityOf(cabang);
+  if (city.kind === "different") return placeListTextOf(cityNamesOf(cabang), language);
+  return city.value || wordsIn(COMPETITION_PAGE_WORDS, language).notStated;
 };
 
 const factCellsOf = (
@@ -180,15 +200,14 @@ const factCellsOf = (
   const place = sharedLocationOf(parts.cabang);
   const main: FactCell[] = [
     { label: words.registrationFee, value: parts.feeCell },
-    { label: words.location, value: sharedLocationTextOf(place, language) },
+    { label: words.location, value: sharedLocationTextOf(parts.cabang, language) },
   ];
   const more: FactCell[] = [];
   if (parts.teamSizeValue !== null) {
     more.push({ label: words.teamSizeLabel, value: parts.teamSizeValue });
   }
   if (place.kind === "same" && isPhysicalLocation(place.value)) {
-    const city = sharedCityOf(parts.cabang);
-    more.push({ label: words.city, value: sharedCityTextOf(city, language) });
+    more.push({ label: words.city, value: sharedCityTextOf(parts.cabang, language) });
   }
   return { main, more };
 };
@@ -261,13 +280,30 @@ export const signedInLinimasaNodesOf = (
 ): LinimasaNode[] =>
   repostTimelineNodesOf(repost.categories, { now, phase: competition.phase }, language);
 
+// The lomba's own opening is the earliest of all its cabang, so it has passed while a later cabang
+// is still to open.
+const earliestOpeningAhead = (
+  categories: readonly Pick<RepostTeaserCategoryView, "registrationStartAt">[],
+  now: Date,
+): Date | null => {
+  const openingsAhead = categories.flatMap(({ registrationStartAt }) =>
+    registrationStartAt !== null && registrationStartAt.getTime() > now.getTime()
+      ? [registrationStartAt.getTime()]
+      : [],
+  );
+  if (openingsAhead.length === 0) return null;
+  return new Date(Math.min(...openingsAhead));
+};
+
 export const signedInSideDateOf = (
   competition: Detail,
   repost: PublicRepostDetail,
   now: Date,
   language: AppLanguage,
 ) => {
-  const withCabang = { ...competition, cabang: repost.categories };
+  const nextOpening = earliestOpeningAhead(repost.categories, now);
+  const registrationStartAt = nextOpening ?? competition.registrationStartAt;
+  const withCabang = { ...competition, registrationStartAt, cabang: repost.categories };
   const phaseDate = getCompetitionPhaseDate(competition.phase, withCabang, now);
   const hasSeveralCloses = holdsCabangWithDifferentCloses(repost.categories);
   const sideDate = sideDateOf(withCabang, competition.phase, phaseDate, hasSeveralCloses, language);
@@ -281,11 +317,12 @@ const sourceLineOf = (repost: PublicRepostDetail, language: AppLanguage): string
   );
   const platformLabel =
     repost.sourcePlatform === "other" ? repost.sourcePlatformOther : platformOption?.label;
-  if (!platformLabel || !repost.sourceAccount || !repost.sourceTakenOn) {
+  if (!platformLabel || !repost.sourceTakenOn) {
     return wordsIn(COMPETITION_PAGE_WORDS, language).notStated;
   }
   const takenOn = formatCalendarDate(repost.sourceTakenOn, language);
   const words = wordsIn(COMPETITION_REPOST_WORDS, language);
+  if (!repost.sourceAccount) return words.sourceLineWithoutAccount(platformLabel, takenOn);
   return words.sourceLine(platformLabel, repost.sourceAccount, takenOn);
 };
 
@@ -428,8 +465,9 @@ export const signedOutSideDateOf = (
   now: Date,
   language: AppLanguage,
 ) => {
+  const nextOpening = earliestOpeningAhead(teaser.categories, now);
   const datesOnly = {
-    registrationStartAt: competition.registrationStartAt,
+    registrationStartAt: nextOpening ?? competition.registrationStartAt,
     registrationEndAt: competition.registrationEndAt,
     eventStartAt: competition.eventStartAt,
     eventEndAt: competition.eventEndAt,

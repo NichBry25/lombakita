@@ -17228,7 +17228,8 @@ time {
 
 /* Organiser and finance pages on a phone. */
 @media (min-width: 641px) {
-  .repost-image-move-phone {
+  .repost-image-move-phone,
+  .repost-delete-draft-phone {
     display: none;
   }
 }
@@ -17250,6 +17251,15 @@ time {
      arrows. */
   .repost-image-move-desktop {
     display: none;
+  }
+
+  /* Hapus Draf of the repost form ends the form, at the left, and leaves the bar. */
+  .repost-delete-draft-desktop {
+    display: none;
+  }
+
+  .repost-delete-draft-phone {
+    justify-self: start;
   }
 
   .repost-image-tile-actions {

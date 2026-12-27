@@ -1,6 +1,9 @@
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { CompetitionPhase } from "@/lib/competitions/competition-phase";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { DetailLinimasa } from "./detail-linimasa";
 import { repostTimelineNodesOf, type TimelineCabang } from "./repost-timeline";
 
 const NOW = new Date("2099-06-01T00:00:00.000Z");
@@ -29,6 +32,16 @@ const nodesOf = (
 
 const nodeOf = (cabang: TimelineCabang[], key: string, phase?: CompetitionPhase) =>
   nodesOf(cabang, phase).find((node) => node.key === key);
+
+// The state each point is drawn in, as the Linimasa on the page shows it.
+const drawnStatesOf = (cabang: TimelineCabang[], now: Date): (string | null)[] => {
+  const nodes = nodesOf(cabang, "registration_open", "id", now);
+  const { container } = render(createElement(DetailLinimasa, { nodes, nowIso: now.toISOString() }));
+  const drawn = Array.from(container.querySelectorAll(".detail-linimasa-node"));
+  const states = drawn.map((node) => node.getAttribute("data-state"));
+  cleanup();
+  return states;
+};
 
 describe("the timeline of a repost", () => {
   it("shows one date where the cabang agree and the earliest and the latest where they differ", () => {
@@ -97,6 +110,33 @@ describe("the timeline of a repost", () => {
     const announced = [{ ...NO_DATES, resultAnnouncementAt: startOf("2099-05-01") }];
     expect(nodeOf(announced, "results", "results_overdue")?.isLate).toBe(true);
     expect(nodeOf(announced, "results", "awaiting_results")?.isLate).toBe(false);
+  });
+
+  it.each([
+    [
+      "two cabang that close on one day at different hours",
+      [
+        { ...NO_DATES, registrationEndAt: new Date("2099-12-20T12:00:00+07:00") },
+        { ...NO_DATES, registrationEndAt: endOf("2099-12-20") },
+      ],
+      "key",
+    ],
+    [
+      "an event of one day",
+      [{ ...NO_DATES, eventStartAt: startOf("2099-12-20"), eventEndAt: endOf("2099-12-20") }],
+      "next",
+    ],
+    [
+      "an event that states a first day and no last one",
+      [{ ...NO_DATES, eventStartAt: startOf("2099-12-20") }],
+      "next",
+    ],
+  ])("draws %s as ahead during that day and as done after it", (_case, cabang, stateAhead) => {
+    const thatAfternoon = new Date("2099-12-20T15:00:00+07:00");
+    const theNextDay = new Date("2099-12-21T00:30:00+07:00");
+
+    expect(drawnStatesOf(cabang, thatAfternoon)).toEqual([stateAhead]);
+    expect(drawnStatesOf(cabang, theNextDay)).toEqual(["done"]);
   });
 
   it("sorts the points by their earliest date and names them in both languages", () => {

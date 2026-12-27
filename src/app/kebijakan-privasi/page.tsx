@@ -169,6 +169,7 @@ export default function PrivacyPage() {
             <li>gambar QRIS pembayaran yang diunggah penyelenggara;</li>
             <li>dokumen yang diminta penyelenggara pada sebuah lomba;</li>
             <li>dokumen verifikasi institusi dan dokumen verifikasi penyelenggara;</li>
+            <li>buku panduan pada info lomba yang Anda bagikan;</li>
             <li>bukti transfer, termasuk bukti transfer yang pernah Anda kirim sebelumnya.</li>
           </ul>
         </section>
@@ -471,9 +472,18 @@ export default function PrivacyPage() {
             </li>
             <li>
               Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster,
-              dokumen yang Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke
-              Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut.
-              Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah.
+              berkas buku panduan, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic
+              untuk dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut.
+            </li>
+            <li>
+              Berkas buku panduan yang Anda unggah disimpan bersama info lomba itu. Selama info
+              lomba itu tayang, setiap pengguna yang sudah masuk dapat membukanya. Berkas dihapus
+              saat Anda menghapus atau menggantinya lalu menyimpan, atau saat drafnya dihapus. Jika
+              Anda sendiri yang menurunkan info lomba itu, berkas langsung dihapus. Jika info lomba
+              itu diturunkan atas permintaan penyelenggara, berkas langsung disembunyikan dan
+              dihapus paling lambat 31 hari kemudian. Jika tim Lombakita yang menurunkannya karena
+              alasan lain, berkas disembunyikan tetapi tetap disimpan. Berkas yang diunggah tetapi
+              tidak disimpan pada info lomba dihapus paling lambat 3 hari setelah diunggah.
             </li>
           </ul>
         </section>

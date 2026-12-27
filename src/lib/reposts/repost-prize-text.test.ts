@@ -48,6 +48,8 @@ describe("a prize text that holds none", () => {
     "3 pemenang @ Rp 500.000",
     "@500.000",
     "@Rp.500.000",
+    "3 pemenang @IDR 500.000",
+    "@Rp 500.000",
     "Rp 85.000.000 + trofi",
     "Rp850000000",
     "Rp 8500000000",

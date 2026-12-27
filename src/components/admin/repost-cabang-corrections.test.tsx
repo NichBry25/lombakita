@@ -16,7 +16,7 @@ import {
 const FILE_OPEN_PATH = "/api/v1/competitions/comp_one/guidebook/file_1";
 const EMPTY_TITLE_MESSAGE = "Isi nama hadiah.";
 const EMPTY_DESCRIPTION_MESSAGE = "Isi keterangan hadiah.";
-const CONTACT_MESSAGE = "Baris hadiah tidak boleh berisi tautan atau nomor telepon.";
+const CONTACT_MESSAGE = "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.";
 
 const ESSAY: CabangCorrectionContent = {
   id: "category_1",
@@ -253,6 +253,8 @@ describe("the correction fields of a cabang", () => {
     clickButton("Kirim");
 
     expect(screen.getByText("Enter the name of the prize.")).toBeTruthy();
-    expect(screen.getByText("A prize row cannot contain a link or a phone number.")).toBeTruthy();
+    expect(
+      screen.getByText("A prize row cannot contain a link, an account name or a phone number."),
+    ).toBeTruthy();
   });
 });

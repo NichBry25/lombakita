@@ -150,7 +150,7 @@ describe("repost cabang fields", () => {
       "08.00-12.00 WIB",
       "Beasiswa S.Kom. di Univ.",
     ];
-    const message = "Baris hadiah tidak boleh berisi tautan atau nomor telepon.";
+    const message = "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.";
 
     for (const contact of contacts) {
       expect(refusalOf({ prizes: [prizeRow({ title: contact })] }), contact).toEqual({

@@ -1002,8 +1002,8 @@ describe("the values each cabang of a repost shows", () => {
       "Deskripsi",
       "Buku panduan",
     ]);
-    expect(countOf(html, "<dt>Lokasi</dt><dd>Berbeda tiap cabang</dd>")).toBe(1);
-    expect(countOf(html, "Berbeda tiap cabang")).toBe(1);
+    expect(countOf(html, "<dt>Lokasi</dt><dd>Online dan Bandung</dd>")).toBe(1);
+    expect(countOf(html, "Online dan Bandung")).toBe(1);
     expect(second).toContain("<dt>Kota</dt><dd>Bandung</dd>");
     expect(first).not.toContain("<dt>Kota</dt>");
   });
@@ -1153,12 +1153,130 @@ describe("the values each cabang of a repost shows", () => {
     const html = await renderEnglishPage(SIGNED_IN);
 
     expect(html).toContain("Competition dates");
-    expect(html).toContain("<dt>Location</dt><dd>Differs by branch</dd>");
+    expect(html).toContain("<dt>Location</dt><dd>Online and Bandung</dd>");
     expect(html).toContain("Guidebook copy</a> · uploaded 5 December 2026");
     expect(anchorTagsNamed(html, "Choose a branch")).toHaveLength(1);
     expect(panelsOf(html)[0]).toMatch(
       />10 December 2099<\/time> to <time [^>]*>12 December 2099<\/time>/,
     );
+  });
+});
+
+describe("the side card of a repost between two openings", () => {
+  const firstOpening = new Date("2020-09-30T17:00:00.000Z");
+  const secondOpening = new Date("2099-10-09T17:00:00.000Z");
+
+  it("shows the next opening and not the one that passed, signed in and signed out", async () => {
+    mocks.competition.mockResolvedValue({
+      ...COMPETITION,
+      phase: "upcoming",
+      registrationStartAt: firstOpening,
+    });
+    stageCabang([
+      { ...FIRST_CABANG, registrationStartAt: firstOpening, registrationEndAt: PAST_CLOSE },
+      { ...SECOND_CABANG, registrationStartAt: secondOpening },
+    ]);
+
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      const sideDate = html.match(/class="detail-side-date">([\s\S]*?)<\/div>/)?.[1] ?? "";
+      expect(sideDate).toContain("Pendaftaran dibuka");
+      expect(sideDate).toContain(`dateTime="${secondOpening.toISOString()}"`);
+      expect(sideDate).not.toContain(`dateTime="${firstOpening.toISOString()}"`);
+    }
+  });
+});
+
+const cabangAt = (
+  location: RepostCabangView["location"],
+  locationCity: string | null,
+  position: number,
+): RepostCabangView => ({
+  ...CATEGORY,
+  id: `cat_${position}`,
+  title: `Cabang ${position}`,
+  location,
+  locationCity,
+});
+
+const stagePlaces = (places: [RepostCabangView["location"], string | null][]): void => {
+  stageCabang(places.map(([location, city], index) => cabangAt(location, city, index + 1)));
+};
+
+describe("the places a repost page names", () => {
+  const FIVE_PLACES: [RepostCabangView["location"], string | null][] = [
+    ["offline", "Bandung"],
+    ["offline", "Medan"],
+    ["online", null],
+    ["offline", "Surabaya"],
+    ["offline", "Solo"],
+  ];
+
+  it.each([
+    [
+      "a city and online",
+      [
+        ["offline", "Bandung"],
+        ["online", null],
+      ],
+      "Bandung dan Online",
+    ],
+    [
+      "a cabang that states no place",
+      [
+        ["offline", "Bandung"],
+        [null, null],
+        ["online", null],
+      ],
+      "Bandung dan Online",
+    ],
+    [
+      "one city twice",
+      [
+        ["offline", "Bandung"],
+        ["offline", "Bandung"],
+        ["online", null],
+      ],
+      "Bandung dan Online",
+    ],
+    [
+      "a hybrid cabang in a city",
+      [
+        ["hybrid", "Bandung"],
+        ["online", null],
+      ],
+      "Bandung (Hybrid) dan Online",
+    ],
+    ["three places", FIVE_PLACES.slice(0, 3), "Bandung, Medan, dan Online"],
+    ["five places", FIVE_PLACES, "Bandung, Medan, dan 3 tempat lain"],
+  ] as const)("names %s, signed in and signed out", async (_case, places, expected) => {
+    stagePlaces(places.map(([location, city]) => [location, city]));
+
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      expect(html).toContain(`<dt>Lokasi</dt><dd>${expected}</dd>`);
+      expect(html).not.toContain("Berbeda tiap cabang");
+    }
+  });
+
+  it("names the cities when only they differ, signed in and signed out", async () => {
+    stagePlaces([
+      ["offline", "Bandung"],
+      ["offline", "Medan"],
+      ["offline", null],
+      ["offline", "Bandung"],
+    ]);
+
+    for (const html of [await renderPage(), await renderPage(null)]) {
+      expect(html).toContain("<dt>Lokasi</dt><dd>Offline</dd>");
+      expect(html).toContain("<dt>Kota</dt><dd>Bandung dan Medan</dd>");
+    }
+  });
+
+  it("counts the places it does not name in English", async () => {
+    stagePlaces(FIVE_PLACES);
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html).toContain("<dt>Location</dt><dd>Bandung, Medan and 3 other places</dd>");
   });
 });
 
@@ -1285,6 +1403,31 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
     expect(html.indexOf(NOTICE)).toBeGreaterThan(ketentuanAt);
     expect(html).not.toContain("<dt>Penyelenggara</dt>");
     expect(html).not.toContain("<dt>Deskripsi</dt>");
+  });
+
+  it("names the platform and the date of a source with no account", async () => {
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      sourceAccount: null,
+      sourceTakenOn: "2027-01-03",
+    });
+
+    const html = await renderPage();
+
+    expect(html).toContain(
+      "<dt>Sumber info</dt><dd>Info dari Instagram, diambil 3 Januari 2027</dd>",
+    );
+  });
+
+  it.each([
+    ["no platform", { sourcePlatform: null }],
+    ["no date", { sourceTakenOn: null }],
+  ])("states no source for a repost with %s", async (_case, missing) => {
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, sourceAccount: null, ...missing });
+
+    const html = await renderPage();
+
+    expect(html).toContain("<dt>Sumber info</dt><dd>Tidak disebut</dd>");
   });
 
   it("shows the facts of the only cabang: fee and place, and no prize total", async () => {
@@ -1845,6 +1988,20 @@ describe("the repost page in English", () => {
     expect(html).toContain('<h2 class="section-title">More from Himpunan Uji</h2>');
     expect(html).toContain(
       "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes. Always check the organizer&#x27;s official links.</p>",
+    );
+  });
+
+  it("names the platform and the date of a source with no account in English", async () => {
+    mocks.repostDetail.mockResolvedValue({
+      ...REPOST,
+      sourceAccount: null,
+      sourceTakenOn: "2027-01-03",
+    });
+
+    const html = await renderEnglishPage(SIGNED_IN);
+
+    expect(html).toContain(
+      "<dt>Info source</dt><dd>Info from Instagram, retrieved on 3 January 2027</dd>",
     );
   });
 

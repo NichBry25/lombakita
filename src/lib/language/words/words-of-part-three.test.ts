@@ -54,7 +54,12 @@ describe("the Indonesian side", () => {
     ["the days left", timeline.daysLeft(5), "5 hari lagi"],
     ["the event dates row", page.eventDates, "Pelaksanaan"],
     ["the join of a date range", page.dateRangeJoin, " sampai "],
-    ["the value that differs by cabang", page.differsByCabang, "Berbeda tiap cabang"],
+    ["the places a list does not name", page.otherPlaces(3), "3 tempat lain"],
+    [
+      "the source line of a repost with no account",
+      repost.sourceLineWithoutAccount("Instagram", "3 Januari 2027"),
+      "Info dari Instagram, diambil 3 Januari 2027",
+    ],
     ["the uploaded guidebook link", page.guidebookCopy, "Salinan buku panduan"],
     [
       "the upload date of a guidebook",
@@ -81,5 +86,15 @@ describe("the Indonesian side", () => {
     ["the repost notice with the link reminder", repost.publicNotice, REPOST_PUBLIC_NOTICE],
   ])("keeps %s", (_name, actualText, expectedText) => {
     expect(actualText).toBe(expectedText);
+  });
+});
+
+describe("the English side", () => {
+  it("keeps the source line of a repost with no account", () => {
+    const words = COMPETITION_REPOST_WORDS.en;
+
+    expect(words.sourceLineWithoutAccount("Instagram", "3 January 2027")).toBe(
+      "Info from Instagram, retrieved on 3 January 2027",
+    );
   });
 });

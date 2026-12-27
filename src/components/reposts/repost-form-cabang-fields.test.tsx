@@ -372,7 +372,7 @@ describe("the fields of one cabang of a repost", () => {
   });
 
   it("marks the prize text the server refuses", async () => {
-    const sentence = "Baris hadiah tidak boleh berisi tautan atau nomor telepon.";
+    const sentence = "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.";
     fetchMock.mockImplementation(async () =>
       refusalOf(400, "repost_invalid_value", sentence, ["categories.1.prizes.0.description"]),
     );

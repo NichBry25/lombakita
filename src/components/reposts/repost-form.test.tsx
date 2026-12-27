@@ -96,6 +96,10 @@ const chooseOption = (comboboxName: RegExp, optionName: RegExp) => {
   fireEvent.click(screen.getByRole("option", { name: optionName }));
 };
 
+const actionBarElement = () => document.querySelector<HTMLElement>(".form-action-bar")!;
+
+const actionBar = () => within(actionBarElement());
+
 // One group per cabang. From the second cabang each is a tab panel, and only the open one shows.
 const categoryCards = () =>
   screen.getAllByRole("group", { name: /^(Detail lomba|Cabang \d+)$/, hidden: true });
@@ -620,7 +624,7 @@ describe("the session match header", () => {
     fetchMock.mockClear();
 
     renderPosterForm({ status: "draft" });
-    fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+    fireEvent.click(actionBar().getByRole("button", { name: "Hapus Draf" }));
     expect(screen.getByRole("alertdialog", { name: "Hapus draf ini?" })).toBeTruthy();
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Hapus Draf" }),
@@ -2013,7 +2017,7 @@ describe("a new form creates its draft when it is first needed", () => {
       await screen.findByText("Lengkapi isian yang wajib diisi: Akun penyelenggara."),
     ).toBeTruthy();
     expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
-    expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
+    expect(actionBar().getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
@@ -2040,7 +2044,7 @@ describe("a new form creates its draft when it is first needed", () => {
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "POST" });
     expect(replaceState).toHaveBeenCalledWith(null, "", EDIT_ADDRESS);
     expect(routerReplace).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
+    expect(actionBar().getByRole("button", { name: "Hapus Draf" })).toBeTruthy();
   });
 
   it("lets Isian AI start before a Judul and keeps the page titled Repost baru", async () => {
@@ -2891,5 +2895,36 @@ describe("the marks of a worker draft", () => {
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Repost tersimpan");
     expect(screen.queryByRole("region", { name: "Catatan uji" })).toBeNull();
+  });
+});
+
+describe("the Hapus Draf button of the repost form", () => {
+  const deleteButtons = () => screen.queryAllByRole("button", { name: "Hapus Draf" });
+
+  it("stands once at the end of the form and once in the bar of a draft", () => {
+    renderStaffForm({ status: "draft" });
+
+    const [atTheEnd, inTheBar] = deleteButtons();
+
+    expect(deleteButtons()).toHaveLength(2);
+    expect(atTheEnd!.classList.contains("repost-delete-draft-phone")).toBe(true);
+    expect(atTheEnd!.nextElementSibling).toBe(actionBarElement());
+    expect(inTheBar!.classList.contains("repost-delete-draft-desktop")).toBe(true);
+    expect(actionBarElement().contains(inTheBar!)).toBe(true);
+  });
+
+  it.each([0, 1])("opens the same dialog from place %i", (place) => {
+    renderStaffForm({ status: "draft" });
+
+    fireEvent.click(deleteButtons()[place]!);
+
+    expect(screen.getByRole("alertdialog", { name: "Hapus draf ini?" })).toBeTruthy();
+  });
+
+  it("is not on a published repost, whose Turunkan stays in the bar", () => {
+    renderStaffForm({ status: "published" });
+
+    expect(deleteButtons()).toHaveLength(0);
+    expect(actionBar().getByRole("button", { name: "Turunkan" })).toBeTruthy();
   });
 });

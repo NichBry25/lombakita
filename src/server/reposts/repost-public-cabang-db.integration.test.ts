@@ -9,8 +9,10 @@ import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
@@ -23,6 +25,7 @@ const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
   actorUserId: null as string | null,
   actorRole: "platform_ops" as string,
+  viewer: null as { user: { id: string; role: string; verifiedRoles: string[] } } | null,
 }));
 
 // after() needs the request scope of the framework, so its task runs at once here.
@@ -85,8 +88,9 @@ vi.mock("@/components/competitions/repost-takedown-request-dialog", async () => 
 
 vi.mock("@/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/auth/session")>()),
-  // The page is read with no session. The staff routes below read requireSessionRole.
-  getCurrentSession: async () => null,
+  // The page is read with no session unless a test stages a viewer. The staff routes below read
+  // requireSessionRole.
+  getCurrentSession: async () => routeState.viewer,
   requireSessionRole: async (allowedRoles: readonly AppRole[]) => {
     if (!routeState.actorUserId) throw new Error("a route ran with no session staged");
     const session = {
@@ -153,6 +157,7 @@ beforeEach(() => {
   routeState.transaction = null;
   routeState.actorUserId = null;
   routeState.actorRole = "platform_ops";
+  routeState.viewer = null;
 });
 
 const freshPart = (): string => randomUUID().slice(0, 8);
@@ -413,7 +418,8 @@ const pageHtmlOf = async (tx: Database, competitionId: string): Promise<string> 
   const page = await CompetitionDetailPage({
     params: Promise.resolve({ institutionSlug: house.slug, slug }),
   });
-  return renderToStaticMarkup(page).replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  const markup = renderToStaticMarkup(createElement(UIPrimitivesProvider, null, page));
+  return markup.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 };
 
 // Every answer a caller with no session can read about one repost.
@@ -776,6 +782,55 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
     });
   });
 
+  it("a repost stays open after one cabang closed and closes after the last one", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const first = posterCabang();
+      const second = debateCabang({ registrationEnd: { date: futureDate(10), time: null } });
+      const competitionId = await publishLomba(movedRepostBody([first, second]));
+      const viewerId = await seedUser(tx, "candidate_reader", "candidate");
+      routeState.viewer = {
+        user: { id: viewerId, role: "candidate", verifiedRoles: ["candidate"] },
+      };
+      const passedClose = wibLastMinute(futureDate(-1));
+      // Planted directly after the publish, because a publish refuses a passed close.
+      const closeCabang = (position: number) =>
+        tx
+          .update(schema.competitionCategories)
+          .set({ registrationEndAt: passedClose })
+          .where(
+            and(
+              eq(schema.competitionCategories.competitionId, competitionId),
+              eq(schema.competitionCategories.position, position),
+            ),
+          );
+      const badge = '<span class="status-badge">Pendaftaran ditutup</span>';
+
+      await closeCabang(0);
+      const openHtml = await pageHtmlOf(tx, competitionId);
+
+      expect(await listedIds(tx, { status: "open" })).toContain(competitionId);
+      expect(await listedIds(tx, { status: "closed" })).not.toContain(competitionId);
+      expect(openHtml).toContain(`href="${second.registrationUrl as string}"`);
+      expect(openHtml).not.toContain(`href="${first.registrationUrl as string}"`);
+      expect(openHtml.split(badge)).toHaveLength(2);
+      expect(openHtml.split('role="tabpanel"')[1]).toContain(badge);
+
+      await closeCabang(1);
+      // The save keeps the Lomba close equal to the latest cabang close.
+      await tx
+        .update(schema.competitions)
+        .set({ registrationEndAt: passedClose })
+        .where(eq(schema.competitions.id, competitionId));
+      const closedHtml = await pageHtmlOf(tx, competitionId);
+
+      expect(await listedIds(tx, { status: "open" })).not.toContain(competitionId);
+      expect(await listedIds(tx, { status: "closed" })).toContain(competitionId);
+      expect(closedHtml).toMatch(/<button [^>]*disabled[^>]*>(<[^>]*>)*Pendaftaran ditutup/);
+      expect(closedHtml).not.toContain(`href="${second.registrationUrl as string}"`);
+    });
+  });
+
   it("a saved moved repost sits in the phase of its open cabang", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
@@ -818,7 +873,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       const html = await pageHtmlOf(tx, moved);
 
       expect(html).toContain("Pelaksanaan");
-      expect(html).toContain("Berbeda tiap cabang");
+      expect(html).toContain("Bandung dan Surabaya");
       for (const row of FOUR_PRIZE_ROWS) expect(html).toContain(row.description);
       const links = [
         first.registrationUrl,

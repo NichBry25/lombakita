@@ -19,6 +19,7 @@ type CompetitionRepostWords = {
   originalPostLink: string;
   openOriginalPost: string;
   sourceLine: (platform: string, account: string, takenOn: string) => string;
+  sourceLineWithoutAccount: (platform: string, takenOn: string) => string;
   signInToRegister: string;
   signInToSeeLink: string;
   seenAfterSignInWithRegistrationLink: string;
@@ -51,6 +52,7 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     openOriginalPost: "Buka unggahan asli",
     sourceLine: (platform, account, takenOn) =>
       `Info dari ${platform} ${account}, diambil ${takenOn}`,
+    sourceLineWithoutAccount: (platform, takenOn) => `Info dari ${platform}, diambil ${takenOn}`,
     signInToRegister: "Masuk untuk mendaftar",
     signInToSeeLink: "Masuk untuk melihat",
     seenAfterSignInWithRegistrationLink:
@@ -79,6 +81,8 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     openOriginalPost: "Open the original post",
     sourceLine: (platform, account, takenOn) =>
       `Info from ${platform} ${account}, retrieved on ${takenOn}`,
+    sourceLineWithoutAccount: (platform, takenOn) =>
+      `Info from ${platform}, retrieved on ${takenOn}`,
     signInToRegister: "Sign in to register",
     signInToSeeLink: "Sign in to see",
     seenAfterSignInWithRegistrationLink:

@@ -213,6 +213,31 @@ function TakedownReasonForm({
   );
 }
 
+// Drawn twice, once in the bar and once at the end of the form. The stylesheet shows one of the two
+// by the width of the screen.
+function DeleteDraftButton({
+  className,
+  onClick,
+  disabled,
+}: {
+  className: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  const words = useWords(REPOST_FORM_WORDS);
+  return (
+    <Button
+      className={className}
+      variant="outline"
+      tone="danger"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {words.form.deleteDraftButton}
+    </Button>
+  );
+}
+
 export function RepostForm({
   heading,
   competitionId,
@@ -762,6 +787,13 @@ export function RepostForm({
           />
         </div>
         {poster !== null ? <Feedback tone="info">{publicNotice}</Feedback> : null}
+        {repostStatus === "draft" ? (
+          <DeleteDraftButton
+            className="repost-delete-draft-phone"
+            onClick={openDelete}
+            disabled={isSaving}
+          />
+        ) : null}
         <FormActionBar>
           {savesOnLeave || asksBeforeLeaving ? (
             <IconButton
@@ -783,9 +815,11 @@ export function RepostForm({
           )}
           <div className="form-action-bar-end">
             {repostStatus === "draft" ? (
-              <Button variant="outline" tone="danger" onClick={openDelete} disabled={isSaving}>
-                {words.form.deleteDraftButton}
-              </Button>
+              <DeleteDraftButton
+                className="repost-delete-draft-desktop"
+                onClick={openDelete}
+                disabled={isSaving}
+              />
             ) : null}
             {isPublished ? (
               <Button variant="outline" tone="danger" onClick={openTakedown} disabled={isSaving}>
