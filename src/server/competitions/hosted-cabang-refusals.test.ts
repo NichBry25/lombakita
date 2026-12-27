@@ -453,13 +453,14 @@ const save = async (
   actorUserId: string,
   competitionId: string,
   body: unknown,
+  expectedUserId: string = actorUserId,
 ): Promise<Answer> => {
   routeState.transaction = tx;
   routeState.actorUserId = actorUserId;
   const response = await putCategoriesRoute(
     new Request(`https://lombakita.test/api/v1/competitions/${competitionId}/categories`, {
       method: "PUT",
-      headers: { "content-type": "application/json", "X-Expected-User-Id": actorUserId },
+      headers: { "content-type": "application/json", "X-Expected-User-Id": expectedUserId },
       body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ competitionId }) },
@@ -629,13 +630,61 @@ const changingFisika = (fixture: Fixture, change: Record<string, unknown>) => ({
 
 const PAID = { feeState: "stated", feeWaves: [{ amount: 50_000, endsOn: null }] };
 
+// A database on which `write` runs once, before the first statement of the save's own transaction, as
+// a change committed while the save waits for the participation lock would.
+const withWriteBeforeTheLock = (tx: Database, write: () => Promise<unknown>): Database => {
+  let hasWritten = false;
+  const writingFirst = (inner: Database): Database =>
+    new Proxy(inner, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        if (property !== "execute") return value.bind(target);
+        return async (...args: unknown[]) => {
+          if (!hasWritten) {
+            hasWritten = true;
+            await write();
+          }
+          return Reflect.apply(value, target, args);
+        };
+      },
+    });
+  return new Proxy(tx, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property !== "transaction") return value.bind(target);
+      return (callback: (inner: Database) => Promise<unknown>) =>
+        Reflect.apply(value, target, [(inner: Database) => callback(writingFirst(inner))]);
+    },
+  });
+};
+
+const plantRepost = async (tx: Database, institutionId: string): Promise<string> => {
+  const [row] = await tx
+    .insert(schema.competitions)
+    .values({
+      institutionId,
+      slug: `repost-${randomUUID()}`,
+      title: "Lomba Repost",
+      status: "draft",
+      channel: "manual_repost",
+    })
+    .returning({ id: schema.competitions.id });
+  return row!.id;
+};
+
 type SaveCase = {
   name: string;
   host?: HostOptions;
   published?: boolean;
   arrange?: (tx: Database, fixture: Fixture) => Promise<unknown>;
   actor?: (tx: Database, fixture: Fixture) => Promise<string>;
-  competitionId?: string;
+  // The competition the save names, when it is not the seeded one.
+  target?: (tx: Database, fixture: Fixture) => Promise<string>;
+  expectedUserId?: string;
+  // The database the save runs on, when the case changes a row while it runs.
+  database?: (tx: Database, fixture: Fixture) => Database;
   body?: (fixture: Fixture) => unknown;
   expected: Refusal;
 };
@@ -645,7 +694,7 @@ const unchanged = (fixture: Fixture) => ({ categories: [fixture.biologi, fixture
 const SAVE_CASES: SaveCase[] = [
   {
     name: "a competition that does not exist",
-    competitionId: "00000000-0000-4000-8000-000000000000",
+    target: async () => "00000000-0000-4000-8000-000000000000",
     expected: {
       code: "competition_not_found",
       status: 404,
@@ -659,6 +708,53 @@ const SAVE_CASES: SaveCase[] = [
       code: "forbidden",
       status: 403,
       message: "Institution owner/staff access required",
+    },
+  },
+  {
+    name: "a page that holds another account",
+    expectedUserId: "00000000-0000-4000-8000-000000000002",
+    expected: {
+      code: "session_user_mismatch",
+      status: 409,
+      message: "Session changed since this page was rendered — reload the page and try again",
+    },
+  },
+  {
+    name: "a repost",
+    target: (tx, { institutionId }) => plantRepost(tx, institutionId),
+    expected: {
+      code: "competition_not_hosted",
+      status: 409,
+      message: "This competition is a repost, so the hosted flow does not apply to it",
+    },
+  },
+  {
+    name: "a competition archived while the save waits",
+    database: (tx, { competitionId }) =>
+      withWriteBeforeTheLock(tx, () => setCompetition(tx, competitionId, { status: "archived" })),
+    expected: {
+      code: "competition_changed_during_edit",
+      status: 409,
+      message: COMPETITION_CHANGED_DURING_EDIT_REASON,
+    },
+  },
+  {
+    name: "an event that ends before it starts",
+    arrange: (tx, { competitionId }) =>
+      setCompetition(tx, competitionId, { eventEndAt: wibInstantOf(4, "10:00") }),
+    body: ({ biologi, fisika }) => ({
+      categories: [
+        { ...biologi, submissionDeadline: null },
+        { ...fisika, submissionDeadline: null },
+      ],
+    }),
+    expected: {
+      ...invalid(
+        "categories.0.eventStartAt",
+        "Acara berakhir harus setelah acara mulai.",
+        "event_ends_before_start",
+      ),
+      fields: ["categories.0.eventStartAt", "categories.0.submissionDeadline"],
     },
   },
   {
@@ -1017,10 +1113,11 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
       const body = (saveCase.body ?? unchanged)(fixture);
 
       const answer = await save(
-        tx,
+        saveCase.database?.(tx, fixture) ?? tx,
         actorUserId,
-        saveCase.competitionId ?? fixture.competitionId,
+        (await saveCase.target?.(tx, fixture)) ?? fixture.competitionId,
         body,
+        saveCase.expectedUserId,
       );
 
       expect(answeredRefusalOf(answer)).toEqual(saveCase.expected);
