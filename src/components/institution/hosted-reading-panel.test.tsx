@@ -590,6 +590,20 @@ describe("the hosted reading panel beside a colleague", () => {
     expect(sent.categories[1]?.topics).toEqual(["essay"]);
   });
 
+  it("sends the cabang again when only the choice between new and existing changed", async () => {
+    stubAnswersOnce({ [`PUT ${BASE}/contacts`]: [otherRefusal()] });
+    mountPanel();
+    await readFiles();
+    await pressSave();
+    await waitFor(() => expect(writesTo(`PUT ${BASE}/contacts`)).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("radio", { name: "Tambahkan sebagai cabang baru" }));
+    await pressSave();
+
+    await screen.findByText("Kontak tersimpan.");
+    expect(writesTo(`PUT ${BASE}/categories`)).toHaveLength(2);
+  });
+
   it("sends the times the page shows and reads no contacts when it has shown them", async () => {
     stubAnswersOnce({
       [`GET ${BASE}/categories`]: [cabangRead([storedCabang])],

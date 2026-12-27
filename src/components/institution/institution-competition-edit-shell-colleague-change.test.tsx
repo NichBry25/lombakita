@@ -864,6 +864,24 @@ describe("a main field whose save got no answer", () => {
     expect(server.sent("PATCH ")).toHaveLength(2);
   });
 
+  it("counts a server error as no answer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const serverError: Answer = () => jsonResponse(500, {});
+    const server = stubServer({ "PATCH ": [serverError, answered({})] });
+    mountAt(1);
+    await type(DESCRIPTION, "Deskripsi baru");
+    fireEvent.blur(await field(DESCRIPTION));
+    await waitFor(() => expect(server.sent("PATCH ")).toHaveLength(1));
+
+    await type(DESCRIPTION, DRAFT.description);
+    await passTime();
+
+    expect(server.sent("PATCH ")[1]).toEqual({
+      description: DRAFT.description,
+      seenEditedAt: READ_AT,
+    });
+  });
+
   it("no longer counts as changed once a read confirms it", async () => {
     const server = stubServer({ "PATCH ": [noAnswer, refusedFor("main_fields", "Dewi")] });
     mountAt(1);
@@ -987,6 +1005,64 @@ describe("the reader button while a question rests", () => {
     expect(await question()).toBeTruthy();
     expect(screen.queryByText(/^Halaman 1 dari/)).toBeNull();
     expect((await field(DESCRIPTION)).value).toBe("Deskripsi saya");
+  });
+});
+
+describe("a question that arrives while the reader panel is open", () => {
+  it("is asked after the panel has saved, and what was typed for it is kept", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const held = heldAnswer();
+    const server = stubServer({
+      "PATCH ": [held.answer, answered({})],
+      "POST /reading": [readingOf({ contacts: [PROPOSED_CONTACT] })],
+    });
+    mountWithReader(1);
+    await type(DESCRIPTION, "Deskripsi saya");
+    fireEvent.blur(await field(DESCRIPTION));
+    await waitFor(() => expect(server.sent("PATCH ")).toHaveLength(1));
+    pressReader();
+    await screen.findByText(/^Halaman 1 dari/);
+    await act(async () => {
+      held.release(await refusedFor("main_fields", "Dewi")());
+    });
+
+    await saveFromReader();
+
+    const dialog = await question();
+    expect(server.sent("PUT /contacts")).toHaveLength(1);
+    expect((await field(DESCRIPTION)).value).toBe("Deskripsi saya");
+    choose(dialog, "Simpan versi saya");
+    await waitFor(() => expect(server.sent("PATCH ")).toHaveLength(2));
+    expect(server.sent("PATCH ")[1]).toEqual({
+      description: "Deskripsi saya",
+      seenEditedAt: CHANGED_AT,
+    });
+  });
+});
+
+describe("a question about the contacts that arrives while the reader panel is open", () => {
+  it("is asked after the panel has saved, and the typed contact is kept", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const held = heldAnswer();
+    const server = stubServer({
+      "PUT /contacts": [held.answer],
+      "POST /reading": [readingOf({ cabang: [PROPOSED_CABANG] })],
+    });
+    mountWithReader(1);
+    await type(/^Nama(?: \* \(wajib\)| \(wajib\))?$/, "Budi");
+    fireEvent.blur(await field(/^Nama(?: \* \(wajib\)| \(wajib\))?$/));
+    await waitFor(() => expect(server.sent("PUT /contacts")).toHaveLength(1));
+    pressReader();
+    await screen.findByText(/^Halaman 1 dari/);
+    await act(async () => {
+      held.release(await refusedFor("contacts", "Dewi")());
+    });
+
+    await saveFromReader();
+
+    expect(await question()).toBeTruthy();
+    expect(server.sent("PUT /categories")).toHaveLength(1);
+    expect((await field(/^Nama(?: \* \(wajib\)| \(wajib\))?$/)).value).toBe("Budi");
   });
 });
 
