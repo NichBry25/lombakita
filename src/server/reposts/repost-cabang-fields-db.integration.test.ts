@@ -14,6 +14,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost, requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -641,9 +642,8 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
   it("a cabang with no topic is stored as not stated and publishes", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const oldShapeId = await createDraft(
-        lombaFields([oldShapeCabang({ topics: [] })], { registrationUrl: freshSignUpUrl() }),
-      );
+      const unmovedId = await createDraft(lombaFields([newShapeCabang({ topics: [] })]));
+      await plantUnmovedRepost(tx, unmovedId, { registrationUrl: freshSignUpUrl() });
       const newShapeId = await createDraft(lombaFields([newShapeCabang({ topics: [] })]));
       const unflaggedId = await createDraft(lombaFields([newShapeCabang()]));
       const [unflagged] = await cabangRowsOf(tx, unflaggedId);
@@ -652,7 +652,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
         .delete(schema.competitionCategoryTopics)
         .where(eq(schema.competitionCategoryTopics.categoryId, unflagged.id));
 
-      for (const competitionId of [oldShapeId, newShapeId]) {
+      for (const competitionId of [unmovedId, newShapeId]) {
         expect((await cabangRowsOf(tx, competitionId))[0]?.topicsNotStated).toBe(true);
         expect((await publishRepost(competitionId)).status).toBe(200);
       }
@@ -666,21 +666,20 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
   it("a save names the changed cabang fields", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await createDraft(
-        lombaFields([oldShapeCabang()], {
-          registrationUrl: freshSignUpUrl(),
-          guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
-          registrationStartDate: futureDate(1),
-          eventStartDate: futureDate(30),
-          location: "offline",
-          locationCity: "Bandung",
-          description: "Deskripsi umum lomba",
-        }),
-      );
+      const competitionId = await createDraft(lombaFields([newShapeCabang()]));
+      await plantUnmovedRepost(tx, competitionId, {
+        registrationUrl: freshSignUpUrl(),
+        guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
+        registrationStartDate: futureDate(1),
+        eventStartDate: futureDate(30),
+        location: "offline",
+        locationCity: "Bandung",
+        description: "Deskripsi umum lomba",
+      });
       const stored = await loadRepostCategories(tx, competitionId);
       const viewed = viewRepostCabang(await rowOf(tx, competitionId), stored);
       const categories = viewed.map((cabang) => ({
-        ...cabang,
+        ...requestCabangOf(cabang),
         registrationUrl: freshSignUpUrl(),
       }));
 
@@ -915,20 +914,20 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const lastDay = futureDate(32);
-      const competitionId = await createDraft(
-        lombaFields([oldShapeCabang()], {
-          registrationUrl: freshSignUpUrl(),
-          eventStartDate: futureDate(30),
-          eventEndDate: lastDay,
-          awardingDate: lastDay,
-        }),
-      );
+      const competitionId = await createDraft(lombaFields([newShapeCabang()]));
+      await plantUnmovedRepost(tx, competitionId, {
+        registrationUrl: freshSignUpUrl(),
+        eventStartDate: futureDate(30),
+        eventEndDate: lastDay,
+        awardingDate: lastDay,
+      });
       expect(await rowOf(tx, competitionId)).toMatchObject({
         awardingAt: wibMidnight(lastDay),
         resultAnnouncementAt: null,
       });
       const stored = await loadRepostCategories(tx, competitionId);
-      const categories = viewRepostCabang(await rowOf(tx, competitionId), stored);
+      const viewed = viewRepostCabang(await rowOf(tx, competitionId), stored);
+      const categories = viewed.map(requestCabangOf);
 
       const saved = await patchRepost(competitionId, { categories });
 

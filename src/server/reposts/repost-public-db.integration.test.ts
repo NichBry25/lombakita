@@ -21,6 +21,7 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { FEE_LOWEST } from "@/lib/competitions/fee-range";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost, type UnmovedRepostValues } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -294,17 +295,28 @@ const THREE_CABANG_B_TITLE = "Cabang Rencana Bisnis";
 
 const threeCabang = (): Body[] => [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC()];
 
-const lombaFields = (overrides: Body = {}): Body => ({
-  title: "Lomba Uji Cabang",
-  organizerDisplayName: "Himpunan Uji",
-  sourcePlatform: "instagram",
-  sourceAccount: "@himpunanuji",
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  categories: threeCabang(),
-  ...overrides,
-});
+// The links, the place and the description stand on each cabang, and a value a cabang holds itself is
+// kept.
+const lombaFields = (overrides: Body = {}): Body => {
+  const {
+    categories = threeCabang(),
+    registrationUrl = `https://lomba.example/daftar/${freshPart()}`,
+    guidebookUrl,
+    location = "online",
+    description,
+    ...lomba
+  } = overrides;
+  const shared = { registrationUrl, guidebookUrl, location, description };
+  return {
+    title: "Lomba Uji Cabang",
+    organizerDisplayName: "Himpunan Uji",
+    sourcePlatform: "instagram",
+    sourceAccount: "@himpunanuji",
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
 // The staff session is staged by the caller. The repost is written by the create route and
 // published by the publish route.
@@ -314,6 +326,14 @@ const publishLomba = async (overrides: Body = {}): Promise<string> => {
   const competitionId = created.body.repost.id;
   const published = await publishRepost(competitionId);
   expect(published.status).toBe(200);
+  return competitionId;
+};
+
+// A published repost whose link, place, dates and description stand on its row.
+const publishUnmovedLomba = async (tx: Database, values: UnmovedRepostValues): Promise<string> => {
+  const competitionId = await publishLomba();
+  const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+  await plantUnmovedRepost(tx, competitionId, { registrationUrl, location: "online", ...values });
   return competitionId;
 };
 
@@ -352,9 +372,9 @@ describeDb("the public list of a repost with several cabang lomba", () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await publishLomba();
-      const changed = await patchRepost(competitionId, {
-        categories: [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC({ audience: ["smp"] })],
-      });
+      const cabang = [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC({ audience: ["smp"] })];
+      const { categories } = lombaFields({ categories: cabang });
+      const changed = await patchRepost(competitionId, { categories });
       expect(changed.status).toBe(200);
 
       expect(await listedIds(tx, { audience: "tk" })).not.toContain(competitionId);
@@ -558,7 +578,7 @@ describeDb("what the public reads return for a published repost", () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const wordOnlyInDescription = `kataunik${freshPart()}`;
-      const competitionId = await publishLomba({
+      const competitionId = await publishUnmovedLomba(tx, {
         description: `Deskripsi dengan ${wordOnlyInDescription} di dalamnya.`,
       });
       const house = await houseWorkspaceOf(tx);
@@ -586,7 +606,7 @@ describeDb("what the public reads return for a published repost", () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const word = `kataunik${freshPart()}`;
-      const competitionId = await publishLomba({
+      const competitionId = await publishUnmovedLomba(tx, {
         description: `Deskripsi dengan ${word} di dalamnya.`,
       });
       const house = await houseWorkspaceOf(tx);
@@ -802,7 +822,6 @@ const NOT_STATED: Body = {
   audience: [],
   topics: [],
   audienceNotStated: true,
-  topicsNotStated: true,
 };
 
 const wibMidnightOf = (date: string): Date => new Date(`${date}T00:00:00+07:00`);
@@ -899,7 +918,7 @@ describeDb("a repost cabang that does not state its audience or topic", () => {
   it("neither read of a repost carries the awards date beside a result date", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await publishLomba({
+      const competitionId = await publishUnmovedLomba(tx, {
         resultAnnouncementDate: futureDate(40),
         awardingDate: futureDate(41),
       });

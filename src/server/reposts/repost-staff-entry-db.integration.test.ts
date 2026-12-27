@@ -18,6 +18,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = { sizeBytes: number; contentType: string | null };
 
@@ -314,6 +315,16 @@ const completeCabang = (overrides: CabangBody = {}): CabangBody => ({
   mode: "individual",
   feeState: "free",
   topics: ["design", "digital_art"],
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+  ...overrides,
+});
+
+// A body whose sign-up link and place stand on the repost row and on no cabang.
+const unmovedBody = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+  categories: [completeCabang({ registrationUrl: undefined, location: undefined })],
   ...overrides,
 });
 
@@ -323,9 +334,7 @@ const completeFields = (suffix: string, overrides: Record<string, unknown> = {})
   sourcePlatform: "instagram",
   sourceAccount: "@himpunancontoh",
   originalPostUrl: `https://instagram.com/p/${suffix}`,
-  registrationUrl: `https://lomba.example/daftar/${suffix}`,
-  location: "online",
-  categories: [completeCabang()],
+  categories: [completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}` })],
   ...overrides,
 });
 
@@ -747,7 +756,9 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       const house = await houseWorkspaceIdOf(tx);
 
       const publishedId = await createCompleteDraft(tx);
-      await patchRepost(publishedId, { description: "Deskripsi singkat." });
+      await patchRepost(publishedId, {
+        categories: [completeCabang({ description: "Deskripsi singkat." })],
+      });
       await publishRepost(publishedId);
       await takedownRepost(publishedId, { reason: "Penyelenggara minta turun lewat surel." });
       const draftId = (await postDraft({})).body.repost.id as string;
@@ -777,8 +788,10 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       await stageStaff(tx);
       const competitionId = await createCompleteDraft(tx);
 
-      await patchRepost(competitionId, { categories: [completeCabang(), completeCabang()] });
-      await patchRepost(competitionId, { categories: [completeCabang(), completeCabang()] });
+      const twoCabang = [completeCabang(), completeCabang()];
+
+      await patchRepost(competitionId, { categories: twoCabang });
+      await patchRepost(competitionId, { categories: twoCabang });
 
       const updates = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.updated);
       const metadata = updates.map((audit) => audit.metadata as Record<string, unknown>);
@@ -857,7 +870,10 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
         expect((await publishRepost(competitionId)).status).toBe(200);
         expect(await categoryRowsOf(tx, competitionId)).toHaveLength(count);
       }
+      // An unmoved draft holds its link on the row, so only the cabang are missing.
       const empty = await createCompleteDraft(tx, { categories: [] });
+      const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+      await plantUnmovedRepost(tx, empty, { registrationUrl, location: "online" });
 
       const refused = await publishRepost(empty);
 
@@ -1019,13 +1035,16 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = (await postDraft({})).body.repost.id as string;
+      const withAmounts = (prizeFirstAmount: number) =>
+        completeCabang({
+          registrationUrl: undefined,
+          location: undefined,
+          prizeTotalAmount: 5000000,
+          prizeFirstAmount,
+        });
 
-      const refused = await patchRepost(competitionId, {
-        categories: [completeCabang({ prizeTotalAmount: 5000000, prizeFirstAmount: 6000000 })],
-      });
-      const accepted = await patchRepost(competitionId, {
-        categories: [completeCabang({ prizeTotalAmount: 5000000, prizeFirstAmount: 2000000 })],
-      });
+      const refused = await patchRepost(competitionId, { categories: [withAmounts(6000000)] });
+      const accepted = await patchRepost(competitionId, { categories: [withAmounts(2000000)] });
 
       expect(refused.status).toBe(400);
       expect(refused.body.error.details.fields).toEqual(["categories.0.prizeFirstAmount"]);
@@ -1183,7 +1202,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
 const BLANKED_LOMBA_FIELDS: Array<[string, Record<string, unknown>]> = [
   ["title", { title: "Uji" }],
   ["organizerDisplayName", { organizerDisplayName: null, sourceAccount: null }],
-  ["registrationUrl", { registrationUrl: null }],
+  ["categories.0.registrationUrl", { categories: [completeCabang({ registrationUrl: null })] }],
 ];
 
 describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)", () => {
@@ -1316,19 +1335,21 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const firstId = await createCompleteDraft(tx, {
-        registrationUrl: `https://lomba.example/daftar/${suffix}`,
+        categories: [completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}` })],
       });
       const secondId = (await postDraft({})).body.repost.id as string;
 
       const saved = await patchRepost(secondId, {
-        registrationUrl: `https://lomba.example/daftar/${suffix}/`,
+        categories: [
+          completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}/` }),
+        ],
       });
 
       expect(saved.status).toBe(200);
-      const first = await rowOf(tx, firstId);
-      const second = await rowOf(tx, secondId);
-      expect(first.registrationUrlKey).toBe(`lomba.example/daftar/${suffix}`);
-      expect(second.registrationUrlKey).toBe(first.registrationUrlKey);
+      const [first] = await categoryRowsOf(tx, firstId);
+      const [second] = await categoryRowsOf(tx, secondId);
+      expect(first?.registrationUrlKey).toBe(`lomba.example/daftar/${suffix}`);
+      expect(second?.registrationUrlKey).toBe(first?.registrationUrlKey);
     });
   });
 
@@ -1336,8 +1357,9 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const link = `https://lomba.example/daftar/${freshPart()}`;
-      const firstId = await createCompleteDraft(tx, { registrationUrl: link });
-      const secondId = await createCompleteDraft(tx, { registrationUrl: link });
+      const linked = { categories: [completeCabang({ registrationUrl: link })] };
+      const firstId = await createCompleteDraft(tx, linked);
+      const secondId = await createCompleteDraft(tx, linked);
       const firstPublish = await publishRepost(firstId);
 
       const refused = await publishRepost(secondId);
@@ -1356,7 +1378,7 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const firstId = await createCompleteDraft(tx, {
-        registrationUrl: `https://lomba.example/daftar/${suffix}`,
+        categories: [completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}` })],
       });
       await publishRepost(firstId);
       const secondId = (await postDraft({})).body.repost.id as string;
@@ -1375,10 +1397,11 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const link = `https://lomba.example/daftar/${suffix}`;
-      const firstId = (await postDraft({ registrationUrl: link })).body.repost.id as string;
+      const linked = { categories: [completeCabang({ registrationUrl: link })] };
+      const firstId = (await postDraft(linked)).body.repost.id as string;
       await deleteRepost(firstId);
 
-      const second = await postDraft({ registrationUrl: link });
+      const second = await postDraft(linked);
 
       expect(second.status).toBe(201);
     });
@@ -1978,7 +2001,6 @@ const NOT_STATED_CABANG: CabangBody = {
   audience: [],
   topics: [],
   audienceNotStated: true,
-  topicsNotStated: true,
 };
 
 const onlyCabangOf = async (tx: Database, competitionId: string) => {
@@ -2026,10 +2048,10 @@ describe.skipIf(skipWithoutDatabase)(
           categories: [completeCabang({ audience: [], audienceNotStated: true })],
         });
         const topicsOnlyId = await createCompleteDraft(tx, {
-          categories: [completeCabang({ topics: [], topicsNotStated: true })],
+          categories: [completeCabang({ topics: [] })],
         });
         const topicFlagForAudienceId = await createCompleteDraft(tx, {
-          categories: [completeCabang({ audience: [], topics: [], topicsNotStated: true })],
+          categories: [completeCabang({ audience: [], topics: [] })],
         });
         const audienceFlagForTopicsId = await createCompleteDraft(tx, {
           categories: [completeCabang({ audience: [], topics: [], audienceNotStated: true })],
@@ -2132,9 +2154,8 @@ describe.skipIf(skipWithoutDatabase)(
     it("records no cabang change when a not-stated cabang is saved again unchanged", async () => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
-        const competitionId = await createCompleteDraft(tx, {
-          categories: [completeCabang(NOT_STATED_CABANG)],
-        });
+        const notStated = completeCabang(NOT_STATED_CABANG);
+        const competitionId = await createCompleteDraft(tx, { categories: [notStated] });
         const cabangChangesOf = async (): Promise<Record<string, unknown>[]> => {
           const updates = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.updated);
           return updates
@@ -2142,11 +2163,12 @@ describe.skipIf(skipWithoutDatabase)(
             .filter((entry) => "cabang" in entry);
         };
 
-        await patchRepost(competitionId, { categories: [completeCabang(NOT_STATED_CABANG)] });
-        await patchRepost(competitionId, { categories: [completeCabang(NOT_STATED_CABANG)] });
+        await patchRepost(competitionId, { categories: [notStated] });
+        await patchRepost(competitionId, { categories: [notStated] });
         expect(await cabangChangesOf()).toEqual([]);
 
-        await patchRepost(competitionId, { categories: [completeCabang()] });
+        const stated = completeCabang({ registrationUrl: notStated.registrationUrl });
+        await patchRepost(competitionId, { categories: [stated] });
         expect(await cabangChangesOf()).toEqual([
           expect.objectContaining({ cabang: { before: 1, after: 1 } }),
         ]);
@@ -2178,7 +2200,10 @@ describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database
   it("stores the awards date at the start of its WIB day and clears it with null", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, { awardingDate: futureDate(31) });
+      const competitionId = await createCompleteDraft(
+        tx,
+        unmovedBody({ awardingDate: futureDate(31) }),
+      );
 
       expect((await rowOf(tx, competitionId)).awardingAt).toEqual(wibMidnightOf(futureDate(31)));
 
@@ -2192,11 +2217,14 @@ describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database
   it("refuses an awards date before the result announcement, the event end or the close, and saves one on the same day", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, {
-        resultAnnouncementDate: futureDate(30),
-        eventEndDate: futureDate(28),
-        awardingDate: futureDate(31),
-      });
+      const competitionId = await createCompleteDraft(
+        tx,
+        unmovedBody({
+          resultAnnouncementDate: futureDate(30),
+          eventEndDate: futureDate(28),
+          awardingDate: futureDate(31),
+        }),
+      );
       const created = await rowOf(tx, competitionId);
 
       const beforeResult = await patchRepost(competitionId, { awardingDate: futureDate(29) });
@@ -2252,10 +2280,10 @@ describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database
   it("refuses an awards date before the event start, or an event start moved past it, and saves both on the same day", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, {
-        eventStartDate: futureDate(26),
-        awardingDate: futureDate(31),
-      });
+      const competitionId = await createCompleteDraft(
+        tx,
+        unmovedBody({ eventStartDate: futureDate(26), awardingDate: futureDate(31) }),
+      );
       const created = await rowOf(tx, competitionId);
 
       const beforeStart = await patchRepost(competitionId, { awardingDate: futureDate(25) });
@@ -2296,10 +2324,17 @@ describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database
   it("refuses a save that moves the only cabang close past the stored awards date and keeps the close", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, { awardingDate: futureDate(25) });
+      const competitionId = await createCompleteDraft(
+        tx,
+        unmovedBody({ awardingDate: futureDate(25) }),
+      );
       const before = await rowOf(tx, competitionId);
       const cabangBefore = await onlyCabangOf(tx, competitionId);
-      const laterCabang = completeCabang({ registrationEnd: { date: futureDate(30), time: null } });
+      const laterCabang = completeCabang({
+        registrationEnd: { date: futureDate(30), time: null },
+        registrationUrl: undefined,
+        location: undefined,
+      });
 
       const refused = await patchRepost(competitionId, { categories: [laterCabang] });
 
@@ -2349,7 +2384,12 @@ const SEARCH_WRITES = [
     needsDraft: false,
     action: "upsert",
     send: (id: string) =>
-      patchRoute(jsonRequest("PATCH", { description: "Deskripsi baru." }), paramsOf(id)),
+      patchRoute(
+        jsonRequest("PATCH", {
+          categories: [completeCabang({ description: "Deskripsi baru." })],
+        }),
+        paramsOf(id),
+      ),
   },
   {
     name: "a staff publish",

@@ -19,6 +19,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -433,28 +434,28 @@ const attachOneDocument = async (
 const futureDate = (days: number): string =>
   new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
 
-const lombaFields = (overrides: Body = {}): Body => ({
-  title: BASE_TITLE,
-  organizerDisplayName: "Himpunan Uji",
-  organizerWebsiteUrl: ORGANIZER_SITE,
-  sourcePlatform: "instagram",
-  sourceAccount: `@${INSTAGRAM_HANDLE}`,
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  contacts: [{ name: CONTACT_NAME, phone: "081234567890", roleLabel: "Ketua" }],
-  categories: [
-    {
-      title: "Cabang Olimpiade",
-      registrationEnd: { date: futureDate(10), time: null },
-      audience: ["sma_smk"],
-      mode: "individual",
-      feeState: "free",
-      topics: ["olympiad"],
-    },
-  ],
-  ...overrides,
-});
+// The sign-up link, the place and the description stand on each cabang, and a value a cabang holds
+// itself is kept.
+const lombaFields = (overrides: Body = {}): Body => {
+  const {
+    categories = [oneCabang("Cabang Olimpiade")],
+    signUpUrl = `https://lomba.example/daftar/${freshPart()}`,
+    description,
+    ...lomba
+  } = overrides;
+  const shared = { registrationUrl: signUpUrl, location: "online", description };
+  return {
+    title: BASE_TITLE,
+    organizerDisplayName: "Himpunan Uji",
+    organizerWebsiteUrl: ORGANIZER_SITE,
+    sourcePlatform: "instagram",
+    sourceAccount: `@${INSTAGRAM_HANDLE}`,
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    contacts: [{ name: CONTACT_NAME, phone: "081234567890", roleLabel: "Ketua" }],
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
 
@@ -539,11 +540,10 @@ const oneCabang = (title: string, overrides: Body = {}): Body => ({
 // A repost saved with its values on the cabang, so the row holds no sign-up link of its own.
 const movedListingFields = (): Body =>
   lombaFields({
-    registrationUrl: undefined,
-    location: undefined,
     categories: [
       oneCabang("Cabang Olimpiade", {
         registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        location: undefined,
         guidebookFileId: null,
       }),
     ],
@@ -552,10 +552,11 @@ const movedListingFields = (): Body =>
 // A published manual repost. The session is left on the poster.
 const createManualRepost = async (
   tx: Database,
+  fields: Body = lombaFields(),
 ): Promise<{ competitionId: string; poster: SeededUser }> => {
   const poster = await seedUser(tx, "pengunggah");
   actAs(poster);
-  return { competitionId: await createPublished(manualLane), poster };
+  return { competitionId: await createPublished(manualLane, fields), poster };
 };
 
 // Moves the repost.updated audit rows of a repost to the given time, except the rows already at
@@ -964,11 +965,22 @@ describeDb("the decision of a dispute (real database)", () => {
 
   it("an overturn corrects the sign-up link of one cabang and leaves an old listing with no correction unmoved", async () => {
     await inRollback(async (tx) => {
-      const fields = lombaFields({
-        description: LOMBA_DESCRIPTION,
-        categories: [oneCabang("Cabang Olimpiade"), oneCabang("Cabang Debat")],
-      });
-      const corrected = await buildMovedThenDisputed(tx, fields);
+      const buildUnmovedThenDisputed = async (): Promise<Dispute> => {
+        const values = {
+          registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+          location: "online" as const,
+          description: LOMBA_DESCRIPTION,
+        };
+        const fields = lombaFields({
+          signUpUrl: values.registrationUrl,
+          description: values.description,
+          categories: [oneCabang("Cabang Olimpiade"), oneCabang("Cabang Debat")],
+        });
+        const dispute = await buildMovedThenDisputed(tx, fields);
+        await plantUnmovedRepost(tx, dispute.competitionId, values);
+        return dispute;
+      };
+      const corrected = await buildUnmovedThenDisputed();
       const storedUrl = (await rowOf(tx, corrected.competitionId)).registrationUrl;
       const secondCabangId = await cabangIdAt(tx, corrected.competitionId, 1);
       actAs(await seedStaff(tx), "platform_ops");
@@ -986,11 +998,7 @@ describeDb("the decision of a dispute (real database)", () => {
       const cabang = await categoryRowsOf(tx, corrected.competitionId);
       expect(cabang.map((row) => row.registrationUrl)).toEqual([storedUrl, NEW_REGISTRATION_URL]);
 
-      const untouched = await buildMovedThenDisputed(tx, {
-        ...fields,
-        originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-      });
+      const untouched = await buildUnmovedThenDisputed();
       actAs(await seedStaff(tx), "platform_ops");
 
       const overturnedWithNone = await decideClaim(untouched.secondClaimId, {
@@ -1450,7 +1458,8 @@ describeDb("the decision of a dispute (real database)", () => {
 
   it("a restored take down claim leaves the repost unclaimed, so its poster can edit it again", async () => {
     await inRollback(async (tx) => {
-      const { competitionId, poster } = await createManualRepost(tx);
+      const fields = lombaFields();
+      const { competitionId, poster } = await createManualRepost(tx, fields);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
       const filed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
@@ -1470,14 +1479,17 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(live.claimedAt).toBeNull();
       expect(live.claimedByUserId).toBeNull();
       actAs(poster);
+      const description = "Deskripsi setelah dipulihkan.";
+      const categories = (fields.categories as Body[]).map((cabang) => ({
+        ...cabang,
+        description,
+      }));
       const edited = await reply(
-        await manualPatchRoute(
-          jsonRequest("PATCH", { description: "Deskripsi setelah dipulihkan." }),
-          paramsOf(competitionId),
-        ),
+        await manualPatchRoute(jsonRequest("PATCH", { categories }), paramsOf(competitionId)),
       );
       expect(edited.status).toBe(200);
-      expect((await rowOf(tx, competitionId)).description).toBe("Deskripsi setelah dipulihkan.");
+      const saved = await categoryRowsOf(tx, competitionId);
+      expect(saved.map((row) => row.description)).toEqual([description]);
     });
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import { requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const TEAM_CABANG: RepostCabangInput = {
   title: "Esai tim",
@@ -176,7 +177,7 @@ describe("proposalToFormValues", () => {
       title: "Lomba Esai Nasional",
       categories: [
         {
-          ...TEAM_CABANG,
+          ...requestCabangOf(TEAM_CABANG),
           registrationUrl: "https://daftar.example/esai",
           eventStartDate: "2027-02-01",
         },

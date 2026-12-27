@@ -88,6 +88,8 @@ const completeCabang = (title: string) => ({
   mode: "individual",
   feeState: "free",
   topics: ["design"],
+  registrationUrl: `https://lomba.example/${MARKER}/${randomUUID().slice(0, 8)}`,
+  location: "online",
 });
 
 const seedStaff = async (): Promise<string> => {
@@ -116,8 +118,6 @@ const publishCommittedRepost = async (staffId: string): Promise<string> => {
       sourceAccount: "@komit",
       sourceTakenOn: "2026-12-01",
       originalPostUrl: `https://instagram.com/p/${MARKER}${id}`,
-      registrationUrl: `https://lomba.example/${MARKER}/${id}`,
-      location: "online",
       categories: [
         {
           title: "Cabang utama",
@@ -136,6 +136,8 @@ const publishCommittedRepost = async (staffId: string): Promise<string> => {
           description: null,
           audienceNotStated: false,
           topicsNotStated: false,
+          registrationUrl: `https://lomba.example/${MARKER}/${id}`,
+          location: "online",
         },
       ],
     },

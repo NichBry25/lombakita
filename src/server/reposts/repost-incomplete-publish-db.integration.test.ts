@@ -211,6 +211,11 @@ const yesterdayInWib = (): string =>
 
 type Body = Record<string, unknown>;
 
+const signUpAndPlace = (): Body => ({
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
+});
+
 const cabangA = (): Body => ({
   title: "Cabang Olimpiade",
   registrationEnd: { date: futureDate(10), time: null },
@@ -218,6 +223,7 @@ const cabangA = (): Body => ({
   mode: "individual",
   feeState: "free",
   topics: ["olympiad"],
+  ...signUpAndPlace(),
 });
 
 const cabangB = (): Body => ({
@@ -234,6 +240,7 @@ const cabangB = (): Body => ({
     { amount: 75000, endsOn: null },
   ],
   topics: ["business"],
+  ...signUpAndPlace(),
 });
 
 const lombaFields = (): Body => ({
@@ -243,8 +250,6 @@ const lombaFields = (): Body => ({
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
   contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
   categories: [cabangA(), cabangB()],
 });

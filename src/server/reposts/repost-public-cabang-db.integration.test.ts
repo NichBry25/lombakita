@@ -17,6 +17,7 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost, type UnmovedCabangAmounts } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -262,14 +263,16 @@ const cabang = (title: string, closeDays: number, overrides: Body = {}): Body =>
   ...overrides,
 });
 
-const oldCabang = (): Body[] => [
+const unmovedCabang = (): Body[] => [
   cabang("Cabang Pertama", 10),
-  cabang("Cabang Kedua", 20, {
-    description: "Uraian cabang kedua.",
-    prizeFirstAmount: 1_000_000,
-    prizeTotalAmount: 3_000_000,
-  }),
+  cabang("Cabang Kedua", 20, { description: "Uraian cabang kedua." }),
   cabang("Cabang Ketiga", 3),
+];
+
+// By position, the amounts the cabang above hold while their repost is unmoved.
+const UNMOVED_AMOUNTS: UnmovedCabangAmounts[] = [
+  { prizeFirstAmount: null, prizeTotalAmount: null },
+  { prizeFirstAmount: 1_000_000, prizeTotalAmount: 3_000_000 },
 ];
 
 const lombaFields = (overrides: Body = {}): Body => ({
@@ -281,21 +284,17 @@ const lombaFields = (overrides: Body = {}): Body => ({
   ...overrides,
 });
 
-// The values of this body stand on the repost row.
-const oldRepostBody = (overrides: Body = {}): Body =>
-  lombaFields({
-    description: "Keterangan umum lomba uji.",
-    registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-    guidebookUrl: `https://panduan.example/${freshPart()}`,
-    registrationStartDate: futureDate(-2),
-    eventStartDate: futureDate(30),
-    eventEndDate: futureDate(32),
-    awardingDate: futureDate(41),
-    location: "offline",
-    locationCity: "Bandung",
-    categories: oldCabang(),
-    ...overrides,
-  });
+const unmovedValues = () => ({
+  description: "Keterangan umum lomba uji.",
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  guidebookUrl: `https://panduan.example/${freshPart()}`,
+  registrationStartDate: futureDate(-2),
+  eventStartDate: futureDate(30),
+  eventEndDate: futureDate(32),
+  awardingDate: futureDate(41),
+  location: "offline" as const,
+  locationCity: "Bandung",
+});
 
 const ownValues = (overrides: Body): Body => ({
   registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
@@ -353,6 +352,23 @@ const publishLomba = async (body: Body): Promise<string> => {
   const published = await publishRepost(competitionId);
   expect(published.status).toBe(200);
   return competitionId;
+};
+
+// A published repost whose link, dates, place and general description stand on its row.
+const publishUnmovedLomba = async (
+  tx: Database,
+  body: Body = {},
+  categories: Body[] = unmovedCabang(),
+  amounts: UnmovedCabangAmounts[] = UNMOVED_AMOUNTS,
+) => {
+  const linked = categories.map((entry) => ({
+    ...entry,
+    registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  }));
+  const competitionId = await publishLomba(lombaFields({ ...body, categories: linked }));
+  const values = unmovedValues();
+  await plantUnmovedRepost(tx, competitionId, values, amounts);
+  return { competitionId, values };
 };
 
 const saveCabang = async (competitionId: string, categories: Body[]): Promise<void> => {
@@ -454,7 +470,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const moved = await publishLomba(movedRepostBody([posterCabang(), debateCabang()]));
-      const old = await publishLomba(oldRepostBody());
+      const { competitionId: old } = await publishUnmovedLomba(tx);
 
       const item = await listItemOf(tx, moved);
       const oldItem = await listItemOf(tx, old);
@@ -476,9 +492,12 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
   it("the list item of an old repost makes its prize rows from the amounts", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const withAmounts = await publishLomba(oldRepostBody());
-      const withoutAmounts = await publishLomba(
-        oldRepostBody({ categories: [cabang("Cabang Pertama", 10)] }),
+      const { competitionId: withAmounts } = await publishUnmovedLomba(tx);
+      const { competitionId: withoutAmounts } = await publishUnmovedLomba(
+        tx,
+        {},
+        [cabang("Cabang Pertama", 10)],
+        [],
       );
 
       expect((await listItemOf(tx, withAmounts)).prizeRows).toEqual(AMOUNT_ROWS);
@@ -500,7 +519,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
         ownValues({ registrationStartDate: futureDate(5), locationCity: "Bandung" }),
       );
       const moved = await publishLomba(movedRepostBody([openOnline, laterOffline]));
-      const old = await publishLomba(oldRepostBody());
+      const { competitionId: old } = await publishUnmovedLomba(tx);
 
       expect(await listedIds(tx, { status: "closing" })).toContain(moved);
       expect(await listedIds(tx, { status: "upcoming" })).toContain(moved);
@@ -518,7 +537,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
   it("the search finds a moved repost by the text of a cabang and not by the general text of its row", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await publishLomba(oldRepostBody());
+      const { competitionId } = await publishUnmovedLomba(tx);
       await saveCabang(competitionId, [posterCabang(), debateCabang()]);
 
       expect(await listedIds(tx, { status: "all", q: "poster." })).toContain(competitionId);
@@ -534,8 +553,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       const first = posterCabang();
       const second = debateCabang();
       const moved = await publishLomba(movedRepostBody([first, second]));
-      const oldBody = oldRepostBody();
-      const old = await publishLomba(oldBody);
+      const { competitionId: old, values } = await publishUnmovedLomba(tx);
 
       const movedCabang = await fullCabangOf(tx, moved);
       const oldCabangViews = await fullCabangOf(tx, old);
@@ -571,8 +589,8 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       expect(oldCabangViews).toHaveLength(3);
       for (const view of oldCabangViews) {
         expect(view).toMatchObject({
-          registrationUrl: oldBody.registrationUrl,
-          guidebookUrl: oldBody.guidebookUrl,
+          registrationUrl: values.registrationUrl,
+          guidebookUrl: values.guidebookUrl,
           registrationStartAt: wibMidnight(futureDate(-2)),
           eventStartAt: wibMidnight(futureDate(30)),
           eventEndAt: wibLastMinute(futureDate(32)),
@@ -625,16 +643,15 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       const moved = await publishLomba(movedRepostBody([first, second], movedShared));
       const file = await plantGuidebookFile(tx, moved);
       await saveCabang(moved, [{ ...first, guidebookFileId: file.id }, second]);
-      const oldBody = oldRepostBody(shared);
-      const old = await publishLomba(oldBody);
+      const { competitionId: old, values } = await publishUnmovedLomba(tx, shared);
 
       const hidden = [
         first.registrationUrl,
         first.guidebookUrl,
         second.registrationUrl,
         second.guidebookUrl,
-        oldBody.registrationUrl,
-        oldBody.guidebookUrl,
+        values.registrationUrl,
+        values.guidebookUrl,
         file.id,
         "panduan.pdf",
         "repost-guidebooks/",
@@ -743,7 +760,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
   it("the shared detail read of a repost carries no description and no guidebook link", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const old = await publishLomba(oldRepostBody());
+      const { competitionId: old } = await publishUnmovedLomba(tx);
       const moved = await publishLomba(movedRepostBody([posterCabang(), debateCabang()]));
       const house = await houseWorkspaceOf(tx);
 

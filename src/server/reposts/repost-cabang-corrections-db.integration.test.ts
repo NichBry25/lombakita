@@ -17,6 +17,12 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  plantUnmovedRepost,
+  requestCabangOf,
+  type UnmovedCabangAmounts,
+  type UnmovedRepostValues,
+} from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = {
   sizeBytes: number;
@@ -334,19 +340,17 @@ const futureDate = (days: number): string =>
 
 const freshSignUpUrl = (): string => `https://lomba.example/daftar/${freshPart()}`;
 
-// A cabang as the old form sends it, with none of the values of its own.
-const oldCabang = (title: string, overrides: Body = {}): Body => ({
+const movedCabang = (title: string, overrides: Body = {}): Body => ({
   title,
   registrationEnd: { date: futureDate(20), time: null },
   audience: ["umum"],
   mode: "individual",
   feeState: "free",
   topics: ["design"],
+  registrationUrl: freshSignUpUrl(),
+  guidebookFileId: null,
   ...overrides,
 });
-
-const movedCabang = (title: string, overrides: Body = {}): Body =>
-  oldCabang(title, { registrationUrl: freshSignUpUrl(), guidebookFileId: null, ...overrides });
 
 const lombaFields = (categories: Body[], overrides: Body = {}): Body => ({
   title: `Lomba Uji Koreksi ${freshPart()}`,
@@ -419,7 +423,10 @@ const saveChanging = async (
   changes: Record<number, Body>,
 ): Promise<Reply> => {
   const stored = await viewOf(tx, competitionId);
-  const categories = stored.map((cabang, position) => ({ ...cabang, ...changes[position] }));
+  const categories = stored.map((cabang, position) => ({
+    ...requestCabangOf(cabang),
+    ...changes[position],
+  }));
   return patch(lane, competitionId, { categories });
 };
 
@@ -497,6 +504,19 @@ const publishedRequest = async (tx: Database, fields: Body): Promise<ContactRequ
   return requestContactRemoval(tx, competitionId);
 };
 
+// A published repost whose link, dates, place and description stand on its row.
+const unmovedRequest = async (
+  tx: Database,
+  fields: Body,
+  values: UnmovedRepostValues,
+  amounts: UnmovedCabangAmounts[] = [],
+): Promise<ContactRequest> => {
+  await seedStaff(tx);
+  const competitionId = await createPublished(staffLane, fields);
+  await plantUnmovedRepost(tx, competitionId, values, amounts);
+  return requestContactRemoval(tx, competitionId);
+};
+
 const refusalOf = ({ status, body }: Reply) => ({
   status,
   message: body.error?.message,
@@ -558,20 +578,18 @@ describe.skipIf(skipWithoutDatabase)(
     it("a contact removal moves an old listing and empties its general text", async () => {
       await inRollback(async (tx) => {
         const guidebookUrl = "https://lomba.example/panduan/umum";
-        const request = await publishedRequest(
+        const request = await unmovedRequest(
           tx,
-          lombaFields(
-            [
-              oldCabang("Cabang Satu", { description: "Deskripsi cabang satu." }),
-              oldCabang("Cabang Dua", { description: "Deskripsi cabang dua." }),
-              oldCabang("Cabang Tiga"),
-            ],
-            {
-              registrationUrl: freshSignUpUrl(),
-              guidebookUrl,
-              description: GENERAL_DESCRIPTION,
-            },
-          ),
+          lombaFields([
+            movedCabang("Cabang Satu", { description: "Deskripsi cabang satu." }),
+            movedCabang("Cabang Dua", { description: "Deskripsi cabang dua." }),
+            movedCabang("Cabang Tiga"),
+          ]),
+          {
+            registrationUrl: freshSignUpUrl(),
+            guidebookUrl,
+            description: GENERAL_DESCRIPTION,
+          },
         );
         expect((await rowOf(tx, request.competitionId)).cabangFieldsMovedAt).toBeNull();
 
@@ -599,13 +617,14 @@ describe.skipIf(skipWithoutDatabase)(
 
     it("a removed number does not come back when an old version saves the repost", async () => {
       await inRollback(async (tx) => {
-        const request = await publishedRequest(
+        const request = await unmovedRequest(
           tx,
-          lombaFields([oldCabang("Cabang Satu"), oldCabang("Cabang Dua")], {
+          lombaFields([movedCabang("Cabang Satu"), movedCabang("Cabang Dua")]),
+          {
             registrationUrl: freshSignUpUrl(),
             guidebookUrl: "https://example.test/panduan-081234567890",
             description: "Hubungi panitia di 081234567890.",
-          }),
+          },
         );
         const emptied = { description: "", guidebookUrl: "" };
         const corrections = Object.fromEntries(
@@ -862,19 +881,14 @@ describe.skipIf(skipWithoutDatabase)(
     it("the queue shows what each cabang holds", async () => {
       await inRollback(async (tx) => {
         const registrationUrl = freshSignUpUrl();
-        const oldRequest = await publishedRequest(
+        const oldRequest = await unmovedRequest(
           tx,
-          lombaFields(
-            [
-              oldCabang("Cabang Satu", {
-                description: "Deskripsi cabang satu.",
-                prizeFirstAmount: 1000000,
-                prizeTotalAmount: 5000000,
-              }),
-              oldCabang("Cabang Dua"),
-            ],
-            { registrationUrl, description: GENERAL_DESCRIPTION },
-          ),
+          lombaFields([
+            movedCabang("Cabang Satu", { description: "Deskripsi cabang satu." }),
+            movedCabang("Cabang Dua"),
+          ]),
+          { registrationUrl, description: GENERAL_DESCRIPTION },
+          [{ prizeFirstAmount: 1000000, prizeTotalAmount: 5000000 }],
         );
         await seedStaff(tx);
         const movedId = await createDraft(staffLane, movedFields());

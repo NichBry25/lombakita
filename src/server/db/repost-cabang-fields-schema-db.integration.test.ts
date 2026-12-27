@@ -27,6 +27,7 @@ import {
   updateRepost,
 } from "@/server/reposts/repost-staff-service";
 import { TEST_DDL_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 const client = TEST_DDL_DATABASE_URL ? postgres(TEST_DDL_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -891,19 +892,23 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
     });
   });
 
-  it("the live save and publish of a repost still work with the marker null", async () => {
+  it("a save of the title leaves an unmoved repost where its values are", async () => {
     await inRollback(async (tx) => {
       const database = tx as unknown as Database;
       const staffId = await seedStaff(tx);
-      const fields = completeFields(freshPart());
+      const { registrationUrl, location, categories, ...fields } = completeFields(freshPart());
       const titleOnly = parseRepostInput({ title: fields.title });
-      const completeInput = parseRepostInput(fields);
-      const newDescription = parseRepostInput({ description: "Ringkasan baru" });
+      const completeInput = parseRepostInput({
+        ...fields,
+        categories: categories.map((cabang) => ({ ...cabang, registrationUrl, location })),
+      });
+      const newTitle = parseRepostInput({ title: "Judul Baru" });
 
       const draft = await createStaffRepostDraft(staffId, titleOnly, database);
       await updateRepost(staffId, draft.id, completeInput, database);
       await publishStaffRepost(staffId, draft.id, database);
-      await updateRepost(staffId, draft.id, newDescription, database);
+      await plantUnmovedRepost(database, draft.id, { registrationUrl, location: "online" });
+      await updateRepost(staffId, draft.id, newTitle, database);
       await tx.execute(sql`set constraints all immediate`);
 
       const stored = await readRepost(tx, draft.id);
@@ -914,7 +919,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
 
       expect(stored.status).toBe("published");
       expect(stored.cabang_fields_moved_at).toBeNull();
-      expect(stored.registration_url).toBe(fields.registrationUrl);
+      expect(stored.registration_url).toBe(registrationUrl);
       expect(cabang).toHaveLength(1);
       expect(cabang[0]!.registrationUrl).toBeNull();
     });

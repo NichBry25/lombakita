@@ -471,8 +471,6 @@ const completeInputOf = (fields: ListingFields) =>
     sourcePlatform: "instagram",
     sourceAccount: "@penerbitlain",
     originalPostUrl: `https://instagram.com/p/LIST${freshPart()}`,
-    registrationUrl: fields.registrationUrl,
-    location: "online",
     categories: [
       {
         title: "Cabang Poster",
@@ -481,6 +479,8 @@ const completeInputOf = (fields: ListingFields) =>
         mode: "individual",
         feeState: "free",
         topics: ["design", "digital_art"],
+        registrationUrl: fields.registrationUrl,
+        location: "online",
       },
     ],
   });

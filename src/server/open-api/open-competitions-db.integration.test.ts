@@ -356,36 +356,44 @@ const notStatedFeeCabang = (): Body => ({
   topics: ["olympiad"],
 });
 
-const repostFields = (overrides: Body = {}): Body => ({
-  title: `Lomba Uji API ${freshPart()}`,
-  organizerDisplayName: "Himpunan Uji",
-  sourcePlatform: "instagram",
-  sourceAccount: "@himpunanuji",
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  categories: [repostCabang("Cabang Rencana Bisnis"), notStatedFeeCabang()],
-  ...overrides,
-});
+// The values of `onEachCabang` stand on every cabang, and a value a cabang holds itself is kept.
+const repostFields = (overrides: Body = {}, onEachCabang: Body = {}): Body => {
+  const { categories = [repostCabang("Cabang Rencana Bisnis"), notStatedFeeCabang()], ...lomba } =
+    overrides;
+  const shared = {
+    registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+    location: "online",
+    ...onEachCabang,
+  };
+  return {
+    title: `Lomba Uji API ${freshPart()}`,
+    organizerDisplayName: "Himpunan Uji",
+    sourcePlatform: "instagram",
+    sourceAccount: "@himpunanuji",
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
-// Each cabang holds its own sign-up link, so the values of this repost stand on its cabang.
-// "poster" stands only in the second cabang.
+// Each cabang holds a sign-up link of its own. "poster" stands only in the second cabang.
 const movedRepostWithContactInCabang = (): Body =>
-  repostFields({
-    title: `Lomba Uji Tersembunyi ${freshLetters()}`,
-    registrationUrl: undefined,
-    location: undefined,
-    categories: [
-      repostCabang("Cabang Rencana Bisnis", {
-        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-        description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
-      }),
-      repostCabang("Cabang Desain", {
-        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-        description: "Kumpulkan poster tepat waktu.",
-      }),
-    ],
-  });
+  repostFields(
+    {
+      title: `Lomba Uji Tersembunyi ${freshLetters()}`,
+      categories: [
+        repostCabang("Cabang Rencana Bisnis", {
+          registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+          description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
+        }),
+        repostCabang("Cabang Desain", {
+          registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+          description: "Kumpulkan poster tepat waktu.",
+        }),
+      ],
+    },
+    { location: undefined },
+  );
 
 const stageStaff = async (tx: Database): Promise<string> => {
   const staffId = await seedUser(tx, "staff", "platform_ops");
@@ -446,7 +454,7 @@ type HiddenNumbers = {
   minimumEntries: number;
 };
 
-type HiddenDays = { submissionDeadline: number; resultDate: number; awarding: number };
+type HiddenDays = { submissionDeadline: number; resultDate: number };
 
 const HIDDEN_BODY_PRIZE_TOTAL = 9_876_543;
 
@@ -483,32 +491,37 @@ const hiddenRepostBody = (
   days: HiddenDays,
   contactPhone: string,
 ): Body =>
-  repostFields({
-    description: texts.description,
-    registrationUrl: texts.registrationUrl,
-    organizerWebsiteUrl: texts.organizerWebsiteUrl,
-    originalPostUrl: texts.originalPostUrl,
-    guidebookUrl: texts.guidebookUrl,
-    sourceAccount: texts.sourceAccount,
-    contacts: [{ name: texts.contactName, phone: contactPhone, roleLabel: "Ketua" }],
-    resultAnnouncementDate: futureDate(days.resultDate),
-    awardingDate: futureDate(days.awarding),
-    categories: [
-      repostCabang("Cabang Rahasia", {
-        description: texts.cabangDescription,
-        submissionDeadline: { date: futureDate(days.submissionDeadline), time: null },
-        minTeamSize: numbers.minTeamSize,
-        maxTeamSize: numbers.maxTeamSize,
-        feeWaves: [
-          { amount: numbers.offDayFee, endsOn: yesterdayInWib() },
-          { amount: 75000, endsOn: null },
-        ],
-        prizeTotalAmount: HIDDEN_BODY_PRIZE_TOTAL,
-        prizeFirstAmount: numbers.firstPrize,
-      }),
-      notStatedFeeCabang(),
-    ],
-  });
+  repostFields(
+    {
+      organizerWebsiteUrl: texts.organizerWebsiteUrl,
+      originalPostUrl: texts.originalPostUrl,
+      sourceAccount: texts.sourceAccount,
+      contacts: [{ name: texts.contactName, phone: contactPhone, roleLabel: "Ketua" }],
+      categories: [
+        repostCabang("Cabang Rahasia", {
+          description: texts.cabangDescription,
+          submissionDeadline: { date: futureDate(days.submissionDeadline), time: null },
+          minTeamSize: numbers.minTeamSize,
+          maxTeamSize: numbers.maxTeamSize,
+          feeWaves: [
+            { amount: numbers.offDayFee, endsOn: yesterdayInWib() },
+            { amount: 75000, endsOn: null },
+          ],
+          prizes: [
+            { title: "Juara 1", description: formatRupiah(numbers.firstPrize, "IDR") },
+            { title: "Total hadiah", description: formatRupiah(HIDDEN_BODY_PRIZE_TOTAL, "IDR") },
+          ],
+        }),
+        notStatedFeeCabang(),
+      ],
+    },
+    {
+      description: texts.description,
+      registrationUrl: texts.registrationUrl,
+      guidebookUrl: texts.guidebookUrl,
+      resultAnnouncementDate: futureDate(days.resultDate),
+    },
+  );
 
 // Planted directly: no repost route stores a minimum of entries. A repost holds no prize title at
 // all, because the database refuses a prize row on one.
@@ -527,11 +540,7 @@ const plantMinimumEntries = async (
 const storedDatesOf = async (tx: Database, competitionId: string): Promise<string[]> => {
   const row = await competitionRowOf(tx, competitionId);
   const [first] = await categoryRowsOf(tx, competitionId);
-  return [
-    row.resultAnnouncementAt!.toISOString(),
-    row.awardingAt!.toISOString(),
-    first!.submissionDeadlineAt!.toISOString(),
-  ];
+  return [row.resultAnnouncementAt!.toISOString(), first!.submissionDeadlineAt!.toISOString()];
 };
 
 const expectAbsent = (body: object, texts: string[], numbers: number[]): void => {
@@ -811,7 +820,7 @@ describeDb("the open search and single read of a repost", () => {
     await inRollback(async (tx) => {
       const competitionId = await publishedStaffRepost(
         tx,
-        repostFields({ description: "Deskripsi yang hanya untuk pembaca yang masuk." }),
+        repostFields({}, { description: "Deskripsi yang hanya untuk pembaca yang masuk." }),
       );
 
       const item = await searchItemOf(tx, competitionId);
@@ -827,7 +836,7 @@ describeDb("the open search and single read of a repost", () => {
       const word = `kataunik${freshLetters()}`;
       const competitionId = await publishedStaffRepost(
         tx,
-        repostFields({ description: `Deskripsi dengan ${word} di dalamnya.` }),
+        repostFields({}, { description: `Deskripsi dengan ${word} di dalamnya.` }),
       );
 
       const answer = await openSearchOfWorkspaceOf(tx, competitionId, { q: word });
@@ -839,10 +848,10 @@ describeDb("the open search and single read of a repost", () => {
   });
 
   const repostWithContactInDescription = (): Body =>
-    repostFields({
-      title: `Lomba Uji Tersembunyi ${freshLetters()}`,
-      description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
-    });
+    repostFields(
+      { title: `Lomba Uji Tersembunyi ${freshLetters()}` },
+      { description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang." },
+    );
 
   it("a repost's hidden description answers no digit and no part of a word", async () => {
     await inRollback(async (tx) => {
@@ -930,7 +939,7 @@ describeDb("the open search and single read of a repost", () => {
         hiddenRepostBody(
           houseTexts,
           houseNumbers,
-          { submissionDeadline: 53, resultDate: 61, awarding: 67 },
+          { submissionDeadline: 53, resultDate: 61 },
           "081377700011",
         ),
       );
@@ -950,7 +959,7 @@ describeDb("the open search and single read of a repost", () => {
             hiddenRepostBody(
               movedTexts,
               movedNumbers,
-              { submissionDeadline: 57, resultDate: 71, awarding: 73 },
+              { submissionDeadline: 57, resultDate: 71 },
               "081377700022",
             ),
           ),

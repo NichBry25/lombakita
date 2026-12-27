@@ -14,6 +14,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -244,18 +245,16 @@ const futureDate = (days: number): string =>
 
 const freshSignUpUrl = (): string => `https://lomba.example/daftar/${freshPart()}`;
 
-const oldShapeCabang = (overrides: Body = {}): Body => ({
+const newShapeCabang = (overrides: Body = {}): Body => ({
   title: "Cabang Poster",
   registrationEnd: { date: futureDate(20), time: null },
   audience: ["umum"],
   mode: "individual",
   feeState: "free",
   topics: ["design"],
+  registrationUrl: freshSignUpUrl(),
   ...overrides,
 });
-
-const newShapeCabang = (overrides: Body = {}): Body =>
-  oldShapeCabang({ registrationUrl: freshSignUpUrl(), ...overrides });
 
 const lombaFields = (categories: Body[], overrides: Body = {}): Body => ({
   title: `Lomba Desain Poster ${freshPart()}`,
@@ -295,24 +294,26 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
         registrationStartDate: futureDate(1),
         eventStartDate: futureDate(30),
         eventEndDate: futureDate(31),
-        location: "offline",
+        location: "offline" as const,
         locationCity: "Bandung",
       };
       const awardingDate = futureDate(45);
       const competitionId = await createDraft(
-        lombaFields(
-          [
-            oldShapeCabang({ description: "Deskripsi cabang poster." }),
-            oldShapeCabang({
-              title: "Cabang Debat",
-              prizeFirstAmount: 1_000_000,
-              prizeTotalAmount: 3_000_000,
-            }),
-          ],
-          { ...lombaValues, awardingDate, description: "Deskripsi umum lomba." },
-        ),
+        lombaFields([
+          newShapeCabang({ description: "Deskripsi cabang poster." }),
+          newShapeCabang({ title: "Cabang Debat" }),
+        ]),
       );
       expect((await publishRepost(competitionId)).status).toBe(200);
+      await plantUnmovedRepost(
+        tx,
+        competitionId,
+        { ...lombaValues, awardingDate, description: "Deskripsi umum lomba." },
+        [
+          { prizeFirstAmount: null, prizeTotalAmount: null },
+          { prizeFirstAmount: 1_000_000, prizeTotalAmount: 3_000_000 },
+        ],
+      );
       expect((await rowOf(tx, competitionId)).cabangFieldsMovedAt).toBeNull();
 
       const opened = await openedValues(tx, competitionId);

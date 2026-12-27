@@ -362,8 +362,6 @@ const lombaFields = (overrides: Body = {}): Body => ({
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
   contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
   categories: [
     {
@@ -373,6 +371,8 @@ const lombaFields = (overrides: Body = {}): Body => ({
       mode: "individual",
       feeState: "free",
       topics: ["olympiad"],
+      registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      location: "online",
     },
   ],
   ...overrides,
