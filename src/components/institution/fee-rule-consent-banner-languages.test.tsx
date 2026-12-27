@@ -116,9 +116,11 @@ describe("every refusal in both languages", () => {
     ["id", "a_code_without_a_sentence", "Persetujuan gagal disimpan. Coba lagi."],
     ["en", "a_code_without_a_sentence", "Could not save the approval. Try again."],
     ["id", "fee_rule_consent_stale", STALE_MESSAGE],
-    // The server's own sentence stays Indonesian. The shared one of a changed session reads in the
-    // language of the page.
-    ["en", "fee_rule_consent_stale", STALE_MESSAGE],
+    [
+      "en",
+      "fee_rule_consent_stale",
+      "The service fee has just changed. Reload the page, then check again.",
+    ],
     [
       "id",
       "session_user_mismatch",

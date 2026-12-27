@@ -22,7 +22,10 @@ import {
 } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { useWords } from "@/components/language/use-words";
-import { PARTICIPANT_REMOVAL_WORDS } from "@/lib/language/words/participant-removal-words";
+import {
+  PARTICIPANT_REMOVAL_WORDS,
+  type ParticipantRemovalWords,
+} from "@/lib/language/words/participant-removal-words";
 
 export type ParticipantRemovalPanelState =
   | {
@@ -63,9 +66,26 @@ const NEEDS_WHOLE_TEAM_CODE = "team_removal_needs_whole_team";
 
 type RefusalPayload = { error?: { code?: string; message?: string } } | null;
 
-const readRefusal = async (response: Response, fallback: string) => {
+// A code of the removal has a sentence on the page. Any other code keeps the server's own.
+const refusalMessageOf = (
+  error: { code?: string; message?: string } | undefined,
+  words: ParticipantRemovalWords,
+  fallback: string,
+): string => {
+  const sentences: Partial<Record<string, string>> = words.refusals;
+  const pageSentence = error?.code === undefined ? undefined : sentences[error.code];
+  if (pageSentence === undefined) return error?.message ?? fallback;
+  return words.refusalSentence(pageSentence, error?.message);
+};
+
+const readRefusal = async (
+  response: Response,
+  words: ParticipantRemovalWords,
+  fallback: string,
+) => {
   const payload = (await response.json().catch(() => null)) as RefusalPayload;
-  return { code: payload?.error?.code ?? null, message: payload?.error?.message ?? fallback };
+  const message = refusalMessageOf(payload?.error, words, fallback);
+  return { code: payload?.error?.code ?? null, message };
 };
 
 function RemovalForm({
@@ -227,7 +247,7 @@ function useParticipantRemovalDialogs({
         body: JSON.stringify(body),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, words.removeFailed);
+        const refusal = await readRefusal(response, words, words.removeFailed);
         return { outcome: { ok: false, message: refusal.message }, code: refusal.code };
       }
       addToast({ type: "success", message: words.removed });
@@ -247,7 +267,7 @@ function useParticipantRemovalDialogs({
         body: JSON.stringify({}),
       });
       if (!response.ok) {
-        const refusal = await readRefusal(response, words.undoFailed);
+        const refusal = await readRefusal(response, words, words.undoFailed);
         return { ok: false, message: refusal.message };
       }
       addToast({ type: "success", message: words.undone });

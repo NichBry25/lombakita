@@ -43,23 +43,20 @@ const bodyOf = (view: FeeConsentBannerView, words: BannerWords): string => {
   return `${previousTerms}${newTerms} ${words.receivedUnchanged} ${scope}`;
 };
 
-type Refusal = { code: string | null; message: string | null };
-
-const readRefusal = async (response: Response): Promise<Refusal> => {
+const readRefusalCode = async (response: Response): Promise<string | null> => {
   const body: unknown = await response.json().catch(() => null);
-  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
-  return {
-    code: typeof error?.code === "string" ? error.code : null,
-    message: typeof error?.message === "string" ? error.message : null,
-  };
+  const error = (body as { error?: { code?: unknown } } | null)?.error;
+  return typeof error?.code === "string" ? error.code : null;
 };
 
-const refusalMessageOf = (refusal: Refusal, words: BannerWords, language: AppLanguage): string => {
-  const serverWords =
-    refusal.code === STALE_CONSENT_CODE && refusal.message !== null
-      ? refusal.message
-      : words.notApproved;
-  return resolveSessionMismatchMessage(refusal.code, serverWords, language);
+const refusalMessageOf = (
+  code: string | null,
+  words: BannerWords,
+  language: AppLanguage,
+): string => {
+  const sentence =
+    code === STALE_CONSENT_CODE ? words.refusals.fee_rule_consent_stale : words.notApproved;
+  return resolveSessionMismatchMessage(code, sentence, language);
 };
 
 export function FeeRuleConsentBanner({
@@ -91,8 +88,8 @@ export function FeeRuleConsentBanner({
       );
 
       if (!response.ok) {
-        const refusal = await readRefusal(response);
-        addToast({ type: "error", message: refusalMessageOf(refusal, words, language) });
+        const code = await readRefusalCode(response);
+        addToast({ type: "error", message: refusalMessageOf(code, words, language) });
         return;
       }
 

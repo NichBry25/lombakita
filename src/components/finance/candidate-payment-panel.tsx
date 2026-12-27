@@ -19,6 +19,7 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
 import {
   CANDIDATE_PAYMENT_WORDS,
   type CandidatePaymentWords,
@@ -449,20 +450,23 @@ function WithdrawnRegistrationNotice({ step, headingId }: { step: number; headin
 }
 
 /** This panel's sentence for the refusal's code, or the action's fallback. */
-const refusalMessage = async (
+export const refusalMessage = async (
   response: Response,
   surfaceCopy: SurfaceCopy,
   fallback: string,
   language: AppLanguage,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
-    error?: { code?: string; message?: string };
+    error?: { code?: string; message?: string; details?: { senderName?: string } };
   } | null;
-  // The sentence names the member who sent the proof, so the server's own message is the copy.
-  if (payload?.error?.code === "team_payment_proof_already_sent" && payload.error.message) {
-    return payload.error.message;
+  const error = payload?.error;
+  if (error?.code === "team_payment_proof_already_sent") {
+    const words = wordsIn(CANDIDATE_PAYMENT_WORDS, language);
+    const senderName = error.details?.senderName;
+    if (senderName) return words.teamProofRefused(senderName);
+    return words.teamProofRefusedUnnamed(error.message || fallback);
   }
-  return errorMessageFor(payload?.error?.code, surfaceCopy, fallback, language);
+  return errorMessageFor(error?.code, surfaceCopy, fallback, language);
 };
 
 /**

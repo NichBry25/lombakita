@@ -41,7 +41,8 @@ export type PublicReviewRecord = {
   id: string;
   stars: number;
   body: string | null;
-  authorName: string;
+  // Null for a writer with neither a display name nor a username.
+  authorName: string | null;
   createdAt: Date;
   upvoteCount: number;
   upvotedByMe: boolean;
@@ -235,7 +236,7 @@ export const upsertMyReview = async (
   return review;
 };
 
-const authorNameSql = sql<string>`COALESCE(${userProfiles.displayName}, ${users.username}, 'Peserta')`;
+const authorNameSql = sql<string | null>`COALESCE(${userProfiles.displayName}, ${users.username})`;
 
 const upvoteCountSql = sql<number>`(
   SELECT count(*)::int FROM ${competitionReviewUpvotes}

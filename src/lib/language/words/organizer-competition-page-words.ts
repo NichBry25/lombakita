@@ -8,6 +8,7 @@ import { COMPETITION_TIMELINE_WORDS } from "./competition-timeline-words";
 import { INSTITUTION_FRAME_WORDS } from "./institution-frame-words";
 import { PROOF_CHECK_WORDS } from "./proof-check-words";
 import { PUBLISH_WORDS } from "./publish-words";
+import { REGISTRATION_PAGE_WORDS } from "./registration-page-words";
 
 type LoadRefusalCode = "competition_not_found" | "forbidden";
 
@@ -97,6 +98,7 @@ type OrganizerCompetitionPageWords = {
     cancelBranchDialog: { title: string; body: (branchTitle: string) => string };
   };
   results: {
+    categoryNotFound: string;
     publishFailed: string;
     nothingToPublish: string;
     published: (count: number) => string;
@@ -230,6 +232,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
     },
     results: {
+      categoryNotFound: REGISTRATION_PAGE_WORDS.id.refusals.registration_category_not_found,
       publishFailed: "Hasil gagal diterbitkan. Coba lagi.",
       nothingToPublish: "Belum ada hasil draf untuk diterbitkan.",
       published: (count) => `${count} hasil diterbitkan.`,
@@ -365,6 +368,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
     },
     results: {
+      categoryNotFound: REGISTRATION_PAGE_WORDS.en.refusals.registration_category_not_found,
       publishFailed: "Could not publish the results. Try again.",
       nothingToPublish: "There are no draft results to publish yet.",
       published: (count) => (count === 1 ? "1 result published." : `${count} results published.`),

@@ -23,6 +23,8 @@ type RepostRefusalCode =
 
 type RepostRefusalWords = {
   refusals: Record<RepostRefusalCode, string>;
+  // What the new repost page and the claim page say to an account that may not act on reposts.
+  accountRefusals: Record<"repost_email_not_confirmed" | "host_trust_removed", string>;
   // The codes that carry Retry-After, each with the sentence that opens its wait message.
   waitOpenings: Record<"rate_limited" | "repost_reading_rate_limited", string>;
   waitMinutes: (minutes: number) => string;
@@ -38,6 +40,9 @@ type RepostRefusalWords = {
 const READING_TOO_OFTEN_ID = "Pembacaan postingan sudah terlalu sering.";
 const READING_TOO_OFTEN_EN = "The automatic reading has been used too many times.";
 
+const HOST_TRUST_REMOVED_ID = "Akun ini tidak bisa menambahkan lomba.";
+const HOST_TRUST_REMOVED_EN = "This account cannot add competitions.";
+
 export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
   id: {
     refusals: {
@@ -46,7 +51,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       repost_already_taken_down: "Repost ini sudah diturunkan.",
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum melanjutkan.",
-      host_trust_removed: "Akun ini tidak bisa menambahkan lomba.",
+      host_trust_removed: HOST_TRUST_REMOVED_ID,
       competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
       repost_reading_unavailable:
         "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
@@ -65,6 +70,10 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       operator_actor_not_platform_ops:
         "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
       operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
+    },
+    accountRefusals: {
+      repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
+      host_trust_removed: HOST_TRUST_REMOVED_ID,
     },
     waitOpenings: {
       rate_limited: "Terlalu banyak permintaan.",
@@ -85,7 +94,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_storage_unavailable: "File upload is not available right now. Try again later.",
       repost_already_taken_down: "This repost has already been taken down.",
       repost_email_not_confirmed: "Confirm your email first before you continue.",
-      host_trust_removed: "This account cannot add competitions.",
+      host_trust_removed: HOST_TRUST_REMOVED_EN,
       competition_organizer_contact_missing:
         COMPETITION_EDITOR_WORDS.en.saveRefusals.competition_organizer_contact_missing,
       repost_reading_unavailable:
@@ -104,6 +113,10 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       operator_actor_not_platform_ops:
         "Your account no longer has the role that this action needs.",
       operator_actor_suspended: "Your account is suspended by Lombakita staff.",
+    },
+    accountRefusals: {
+      repost_email_not_confirmed: "Confirm your email first before you add a competition.",
+      host_trust_removed: HOST_TRUST_REMOVED_EN,
     },
     waitOpenings: {
       rate_limited: "Too many requests.",

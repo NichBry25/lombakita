@@ -58,12 +58,22 @@ export type OrganizationEmailErrorCode =
   | "organization_email_code_invalid"
   | "organization_email_taken";
 
+// organization_email_code_locked has three causes, and the reason names the one that applies.
+export type OrganizationEmailLockReason =
+  | "too_many_wrong_codes"
+  | "domain_limit"
+  | "check_unavailable";
+
 export class OrganizationEmailError extends Error {
   constructor(
     public readonly code: OrganizationEmailErrorCode,
     public readonly status: 400 | 404 | 409 | 422 | 429,
     message: string,
-    public readonly details?: { retryAfterSeconds?: number; attemptsLeft?: number },
+    public readonly details?: {
+      retryAfterSeconds?: number;
+      attemptsLeft?: number;
+      reason?: OrganizationEmailLockReason;
+    },
   ) {
     super(message);
   }
@@ -188,9 +198,10 @@ const countDomainTryOrRefuse = async (challengeEmail: string): Promise<void> => 
   });
   if (decision.decision === "allowed") return;
 
-  const message =
-    decision.decision === "throttled" ? DOMAIN_TRY_LIMIT_MESSAGE : CODE_CHECK_UNAVAILABLE_MESSAGE;
-  throw new OrganizationEmailError("organization_email_code_locked", 422, message);
+  const isThrottled = decision.decision === "throttled";
+  const message = isThrottled ? DOMAIN_TRY_LIMIT_MESSAGE : CODE_CHECK_UNAVAILABLE_MESSAGE;
+  const reason = isThrottled ? "domain_limit" : "check_unavailable";
+  throw new OrganizationEmailError("organization_email_code_locked", 422, message, { reason });
 };
 
 const claimCodeAttempt = async (
@@ -229,7 +240,9 @@ const refuseUnclaimedAttempt = async (db: Database, challengeId: string): Promis
     throw new OrganizationEmailError("organization_email_no_code", 404, NO_CODE_MESSAGE);
   }
   if (challenge.failedAttempts >= ORGANIZATION_EMAIL_CODE_ATTEMPT_LIMIT) {
-    throw new OrganizationEmailError("organization_email_code_locked", 422, CODE_LOCKED_MESSAGE);
+    throw new OrganizationEmailError("organization_email_code_locked", 422, CODE_LOCKED_MESSAGE, {
+      reason: "too_many_wrong_codes",
+    });
   }
   throw new OrganizationEmailError("organization_email_code_expired", 422, CODE_EXPIRED_MESSAGE);
 };

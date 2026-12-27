@@ -31,8 +31,9 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     return NextResponse.json({ proof }, { status: 200 });
   } catch (error) {
     if (error instanceof OpsPaymentError || error instanceof ManualProofError) {
+      const details = error instanceof ManualProofError ? error.details : undefined;
       return NextResponse.json(
-        { error: { code: error.code, message: error.message } },
+        { error: { code: error.code, message: error.message, details } },
         { status: error.status },
       );
     }
