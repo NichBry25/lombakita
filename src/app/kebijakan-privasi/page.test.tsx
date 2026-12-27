@@ -423,9 +423,8 @@ describe("PrivacyPage", () => {
 
     it("says the transfer proofs that are kept are the ones that were sent", () => {
       expect(renderPage()).toContain(
-        "Bukti transfer yang sudah dikirim disimpan sebagai catatan keuangan selama masih " +
-          "diperlukan untuk keperluan pembukuan dan penyelesaian sengketa pembayaran, termasuk " +
-          "bukti transfer dari percobaan sebelumnya.",
+        "termasuk bukti transfer dari percobaan sebelumnya. Yang dimaksud di sini adalah bukti " +
+          "transfer yang sudah dikirim.",
       );
     });
 

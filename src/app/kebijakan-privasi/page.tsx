@@ -232,9 +232,9 @@ export default function PrivacyPage() {
             yang masih dirujuk catatan pembayaran.
           </p>
           <p>
-            Bukti transfer yang sudah dikirim disimpan sebagai catatan keuangan selama masih
-            diperlukan untuk keperluan pembukuan dan penyelesaian sengketa pembayaran, termasuk
-            bukti transfer dari percobaan sebelumnya.
+            Bukti transfer disimpan sebagai catatan keuangan selama masih diperlukan untuk keperluan
+            pembukuan dan penyelesaian sengketa pembayaran, termasuk bukti transfer dari percobaan
+            sebelumnya. Yang dimaksud di sini adalah bukti transfer yang sudah dikirim.
           </p>
           <p>
             <strong>Catatan penghapusan peserta.</strong> Jika penyelenggara menghapus Anda dari
