@@ -22,8 +22,8 @@ type QuestionRef = RefObject<LanguageChangeQuestion | null>;
 
 const LanguageChangeQuestionContext = createContext<QuestionRef | null>(null);
 
-// Holds at most one question. It sits in a ref because only a press reads it, so setting one has
-// nothing to draw.
+// Holds at most one question. It sits in a ref because nothing reads it while drawing, so setting
+// one has nothing to draw.
 export function LanguageChangeQuestionProvider({ children }: { children: ReactNode }) {
   const questionRef = useRef<LanguageChangeQuestion | null>(null);
   return (
@@ -44,7 +44,8 @@ function useQuestionRef(): QuestionRef {
 }
 
 // Holds the question for as long as the calling component is on screen. A layout effect sets it,
-// so it is there before the browser can answer a press on what was just drawn.
+// so it is there before the browser can answer a press on what was just drawn, and before the
+// follower of the page's language reads it after a move.
 export function useLanguageChangeQuestion(question: LanguageChangeQuestion | null) {
   const questionRef = useQuestionRef();
   useLayoutEffect(() => {

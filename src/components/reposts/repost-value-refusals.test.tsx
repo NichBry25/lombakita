@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -579,22 +580,24 @@ const renderForm = (language: AppLanguage) =>
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <PageTransitionProvider>
-          <RepostForm
-            heading="Repost"
-            competitionId="repost-1"
-            status="draft"
-            initialValues={{
-              ...EMPTY_REPOST_FORM_VALUES,
-              title: "Lomba Uji",
-              sourceAccount: "@himpunan",
-            }}
-            apiBasePath="/api/platform-ops/reposts"
-            listHref="/repost"
-            editHrefBase="/repost"
-            poster={null}
-          />
-        </PageTransitionProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>
+            <RepostForm
+              heading="Repost"
+              competitionId="repost-1"
+              status="draft"
+              initialValues={{
+                ...EMPTY_REPOST_FORM_VALUES,
+                title: "Lomba Uji",
+                sourceAccount: "@himpunan",
+              }}
+              apiBasePath="/api/platform-ops/reposts"
+              listHref="/repost"
+              editHrefBase="/repost"
+              poster={null}
+            />
+          </PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );

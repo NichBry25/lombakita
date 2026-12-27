@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -55,23 +56,25 @@ const renderForm = (options: FormOptions = {}) => {
   return render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <PageTransitionProvider>
-          <RepostClaimForm
-            competitionId="competition-1"
-            expectedUserId="claimant-1"
-            targets={targets}
-            repostPath={REPOST_PATH}
-            repostUrl={`https://lombakita.test${REPOST_PATH}`}
-            offersOrganizationEmail
-            offersInstagramBio
-            openClaim={openClaim}
-            documentRules={{
-              maxDocuments,
-              maxBytes: 10 * MEGABYTE,
-              mimeTypes: ["application/pdf"],
-            }}
-          />
-        </PageTransitionProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>
+            <RepostClaimForm
+              competitionId="competition-1"
+              expectedUserId="claimant-1"
+              targets={targets}
+              repostPath={REPOST_PATH}
+              repostUrl={`https://lombakita.test${REPOST_PATH}`}
+              offersOrganizationEmail
+              offersInstagramBio
+              openClaim={openClaim}
+              documentRules={{
+                maxDocuments,
+                maxBytes: 10 * MEGABYTE,
+                mimeTypes: ["application/pdf"],
+              }}
+            />
+          </PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );

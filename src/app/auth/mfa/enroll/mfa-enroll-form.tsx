@@ -17,6 +17,7 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
 import { TWO_STEP_WORDS } from "@/lib/language/words/two-step-words";
 import {
@@ -47,6 +48,7 @@ export function MfaEnrollForm({
   const language = useLanguage();
   const words = useWords(TWO_STEP_WORDS);
   const signInWords = useWords(SIGN_IN_WORDS);
+  const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
   const [stage, setStage] = useState<Stage>("code");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,7 @@ export function MfaEnrollForm({
   const isBeforeCodeIsSent = stage === "code" && !busy;
   useLanguageChangeQuestion(
     isBeforeCodeIsSent
-      ? { title: words.newKeyLanguageTitle, body: words.newKeyLanguageBody, allowsChange: true }
+      ? { title: pageQuestionTitle, body: words.newKeyLanguageBody, allowsChange: true }
       : {
           title: words.unsavedCodesLanguageTitle,
           body: words.unsavedCodesLanguageBody(words.continueButton),

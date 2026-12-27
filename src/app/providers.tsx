@@ -17,7 +17,8 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 // All surfaces consume useModal / useToast from @/components/ui/primitives.
 //
 // LanguageChangeQuestionProvider holds what the page on screen asks before the language changes.
-// A page sets it with useLanguageChangeQuestion and the language switch reads it at the press.
+// A page sets it with useLanguageChangeQuestion. The language switch reads it at the press, and
+// the follower of the page's language reads it after a move inside the site.
 //
 // PageTransitionProvider owns the blocking full-page loading screen shown while an action
 // saves and then navigates. Surfaces consume usePageTransition from @/components/ui.

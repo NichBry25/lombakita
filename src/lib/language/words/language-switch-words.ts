@@ -7,6 +7,8 @@ type LanguageSwitchWords = {
   cancelButton: string;
   changeLanguageButton: string;
   gotItButton: string;
+  // The title of the question that a page asks before the language changes.
+  pageQuestionTitle: string;
 };
 
 export const LANGUAGE_SWITCH_WORDS: WordsByLanguage<LanguageSwitchWords> = {
@@ -16,6 +18,7 @@ export const LANGUAGE_SWITCH_WORDS: WordsByLanguage<LanguageSwitchWords> = {
     cancelButton: "Batal",
     changeLanguageButton: "Ganti bahasa",
     gotItButton: "Mengerti",
+    pageQuestionTitle: "Ganti bahasa sekarang?",
   },
   en: {
     controlName: "Language",
@@ -23,5 +26,6 @@ export const LANGUAGE_SWITCH_WORDS: WordsByLanguage<LanguageSwitchWords> = {
     cancelButton: "Cancel",
     changeLanguageButton: "Change the language",
     gotItButton: "Got it",
+    pageQuestionTitle: "Change the language now?",
   },
 };
