@@ -33,4 +33,26 @@ describe("the placeholder and side stack styles of a repost page", () => {
     expect(cardBody, "globals.css has no rule for the card inside the stack").not.toBeNull();
     expect(cardBody).toMatch(/position:\s*static;/);
   });
+
+  it("gives two facts two columns with the weight of the rule it follows", () => {
+    const stylesheet = readStylesheet();
+    const selector = ".detail-facts-main:where(:has(> :nth-child(2):last-child))";
+
+    const ruleBody = findRuleBody(stylesheet, selector);
+
+    expect(ruleBody, `globals.css has no rule for ${selector}`).not.toBeNull();
+    expect(ruleBody).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+    const phoneRuleAt = stylesheet.indexOf("\n  .detail-facts-main {");
+    expect(phoneRuleAt).toBeGreaterThan(-1);
+    expect(stylesheet.indexOf(`\n${selector} {`)).toBeLessThan(phoneRuleAt);
+  });
+
+  it("keeps each prize line of a card on one line", () => {
+    const ruleBody = findRuleBody(readStylesheet(), ".competition-prize");
+
+    expect(ruleBody, "globals.css has no rule for .competition-prize").not.toBeNull();
+    expect(ruleBody).toMatch(/overflow:\s*hidden;/);
+    expect(ruleBody).toMatch(/text-overflow:\s*ellipsis;/);
+    expect(ruleBody).toMatch(/white-space:\s*nowrap;/);
+  });
 });

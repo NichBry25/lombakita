@@ -19,29 +19,25 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 import type {
   PublicRepostDetail,
   PublicRepostTeaser,
+  RepostCabangView,
   RepostCategoryView,
   RepostTeaserCategoryView,
 } from "@/server/reposts/repost-public-read";
-import { END_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 import type { HeroPoster } from "./detail-hero-poster";
 import { posterViewPathOf } from "./poster-view-path";
 import {
-  detailLinimasaNodes,
   getCompetitionPhaseDate,
   holdsCabangWithDifferentCloses,
   sideDateOf,
   singleCabangKetentuanRows,
   type FactCell,
 } from "./detail-hosted-parts";
-import { fixedDateLinimasaNodes, type LinimasaNode } from "./linimasa-nodes";
-import {
-  DateOrNotStated,
-  FeeValue,
-  formatCalendarDate,
-  moneyOrNotStated,
-} from "./repost-category-section";
-import { ExternalLink, lombaCloseHasTime } from "./repost-page-parts";
+import type { LinimasaNode } from "./linimasa-nodes";
+import { DateOrNotStated, FeeValue, formatCalendarDate } from "./repost-category-section";
+import { ExternalLink, GuidebookValue, lombaCloseHasTime } from "./repost-page-parts";
+import { isGuidebookShared, sharedCityOf, sharedLocationOf } from "./repost-shared-values";
 import type { RepostTeaserCompetition } from "./repost-teaser";
+import { repostTimelineNodesOf } from "./repost-timeline";
 import { SignInPlaceholder } from "./sign-in-placeholder";
 import { formatTeamSizeText } from "./team-size-utils";
 
@@ -76,40 +72,6 @@ const topicsTextOf = (topics: RepostTeaserCategoryView["topics"], language: AppL
   topics.map((topic) => getCompetitionTopicLabel(topic, language)).join(", ") ||
   wordsIn(COMPETITION_PAGE_WORDS, language).notStated;
 
-const AWARDING_NODE_KEY = "awarding";
-
-// The awards date is stored at the start of its WIB day, the event end and the close at its last
-// minute. So the awards point is ordered by the last minute of its WIB day, and the stable sort
-// keeps it after a point of that same minute, because it is appended last.
-const orderInstantOf = (node: LinimasaNode, at: string): number => {
-  if (node.key !== AWARDING_NODE_KEY) return Date.parse(at);
-  const day = formatWibDateStamp(new Date(at));
-  return wibInstant(day, END_OF_DAY_WIB).getTime();
-};
-
-// The order of the shared Linimasa, with a point that has no date last.
-const byNodeDate = (first: LinimasaNode, second: LinimasaNode): number => {
-  if (first.at === null || second.at === null) return first.at === null ? 1 : -1;
-  return orderInstantOf(first, first.at) - orderInstantOf(second, second.at);
-};
-
-const awardingNodesOf = (awardingAt: Date | null, language: AppLanguage): LinimasaNode[] => {
-  if (awardingAt === null) return [];
-  return [
-    {
-      key: AWARDING_NODE_KEY,
-      label: wordsIn(COMPETITION_TIMELINE_WORDS, language).nodes.awarding,
-      at: awardingAt.toISOString(),
-      endsAt: null,
-      hasTime: false,
-      badge: null,
-      note: null,
-      isKeyDate: false,
-      isLate: false,
-    },
-  ];
-};
-
 // ------------------------------------------------------------------------------------ Shared
 
 const sharedModeOf = (categories: readonly Pick<RepostTeaserCategoryView, "mode">[]) => {
@@ -141,16 +103,6 @@ export const bandTagsOf = (
 export const bandLogoUrlOf = (
   organizer: Pick<Detail["organizer"], "isHouseWorkspace" | "logoUrl">,
 ) => (organizer.isHouseWorkspace ? null : organizer.logoUrl);
-
-const prizeTotalOf = (
-  categories: readonly Pick<RepostTeaserCategoryView, "prizeTotalAmount">[],
-): number | null => {
-  const stated = categories.flatMap((category) =>
-    category.prizeTotalAmount === null ? [] : [category.prizeTotalAmount],
-  );
-  if (stated.length === 0) return null;
-  return stated.reduce((sum, amount) => sum + amount, 0);
-};
 
 const feeHeadlineOf = (
   facts: Detail["cabangFeeFacts"],
@@ -188,10 +140,31 @@ function FeeCell({
 
 type FactParts = {
   feeCell: ReactNode;
-  prizeTotal: number | null;
-  location: Detail["location"];
-  locationCity: string | null;
+  cabang: readonly Pick<RepostTeaserCategoryView, "location" | "locationCity">[];
   teamSizeValue: ReactNode | null;
+};
+
+const locationTextOf = (
+  location: RepostTeaserCategoryView["location"],
+  language: AppLanguage,
+): string =>
+  getCompetitionLocationLabel(location, language) ||
+  wordsIn(COMPETITION_PAGE_WORDS, language).notStated;
+
+const sharedLocationTextOf = (
+  place: ReturnType<typeof sharedLocationOf>,
+  language: AppLanguage,
+): string => {
+  if (place.kind === "different") {
+    return wordsIn(COMPETITION_PAGE_WORDS, language).differsByCabang;
+  }
+  return locationTextOf(place.value, language);
+};
+
+const sharedCityTextOf = (city: ReturnType<typeof sharedCityOf>, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  if (city.kind === "different") return words.differsByCabang;
+  return city.value || words.notStated;
 };
 
 const factCellsOf = (
@@ -199,18 +172,18 @@ const factCellsOf = (
   language: AppLanguage,
 ): { main: FactCell[]; more: FactCell[] } => {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const locationLabel = getCompetitionLocationLabel(parts.location, language);
+  const place = sharedLocationOf(parts.cabang);
   const main: FactCell[] = [
     { label: words.registrationFee, value: parts.feeCell },
-    { label: words.totalPrizes, value: moneyOrNotStated(parts.prizeTotal, language) },
-    { label: words.location, value: locationLabel || words.notStated },
+    { label: words.location, value: sharedLocationTextOf(place, language) },
   ];
   const more: FactCell[] = [];
   if (parts.teamSizeValue !== null) {
     more.push({ label: words.teamSizeLabel, value: parts.teamSizeValue });
   }
-  if (isPhysicalLocation(parts.location)) {
-    more.push({ label: words.city, value: parts.locationCity || words.notStated });
+  if (place.kind === "same" && isPhysicalLocation(place.value)) {
+    const city = sharedCityOf(parts.cabang);
+    more.push({ label: words.city, value: sharedCityTextOf(city, language) });
   }
   return { main, more };
 };
@@ -222,16 +195,7 @@ const placeholderRow = (label: string, language: AppLanguage): Row => ({
 
 // A repost stores its start and a date-only close as a date at a fixed hour, so the hosted parts
 // would print an hour the organiser never gave. Only a close with a stated time keeps its hour.
-const nodesWithStatedClockTimesOnly = (
-  nodes: LinimasaNode[],
-  categories: CabangCloses,
-): LinimasaNode[] =>
-  nodes.map((node) => {
-    if (node.key === "registration-start") return { ...node, hasTime: false };
-    if (node.key !== "registration-close" || node.at === null) return node;
-    return { ...node, hasTime: lombaCloseHasTime(new Date(node.at), categories) };
-  });
-
+// The close of a lomba with one close is also named as the Linimasa of a repost names it.
 const sideDateWithStatedClockTimeOnly = (
   date: SideDate,
   categories: CabangCloses,
@@ -239,9 +203,11 @@ const sideDateWithStatedClockTimeOnly = (
 ): SideDate => {
   const { nodes } = wordsIn(COMPETITION_TIMELINE_WORDS, language);
   if (date.label === nodes.registrationStart) return { ...date, hasTime: false };
-  const isClose = closeLabelsIn(language).includes(date.label);
-  if (!isClose || date.at === null) return date;
-  return { ...date, hasTime: lombaCloseHasTime(date.at, categories) };
+  if (!closeLabelsIn(language).includes(date.label)) return date;
+  const hasTime = date.at === null ? date.hasTime : lombaCloseHasTime(date.at, categories);
+  if (date.label !== nodes.registrationClose) return { ...date, hasTime };
+  const { registrationCloses } = wordsIn(COMPETITION_PAGE_WORDS, language);
+  return { ...date, label: registrationCloses, hasTime };
 };
 
 const shareImagePathOf = (competitionId: string, imageId: string): string =>
@@ -275,9 +241,7 @@ export const signedInFactCellsOf = (
   return factCellsOf(
     {
       feeCell: <FeeCell headline={headline} waves={waves} language={language} />,
-      prizeTotal: prizeTotalOf(repost.categories),
-      location: competition.location,
-      locationCity: repost.locationCity,
+      cabang: repost.categories,
       teamSizeValue: onlyCabang && isTeamMode(onlyCabang) ? teamSizeText || words.notStated : null,
     },
     language,
@@ -289,12 +253,8 @@ export const signedInLinimasaNodesOf = (
   repost: PublicRepostDetail,
   now: Date,
   language: AppLanguage,
-): LinimasaNode[] => {
-  const nodes = detailLinimasaNodes({ ...competition, cabang: repost.categories }, now, language);
-  const awardingNodes = awardingNodesOf(repost.awardingAt, language);
-  const withAwarding = [...nodes, ...awardingNodes].sort(byNodeDate);
-  return nodesWithStatedClockTimesOnly(withAwarding, repost.categories);
-};
+): LinimasaNode[] =>
+  repostTimelineNodesOf(repost.categories, { now, phase: competition.phase }, language);
 
 export const signedInSideDateOf = (
   competition: Detail,
@@ -345,7 +305,21 @@ function ContactsValue({
   );
 }
 
+const guidebookValueOf = (
+  competitionId: string,
+  cabang: RepostCabangView | undefined,
+  language: AppLanguage,
+): ReactNode => (
+  <GuidebookValue
+    competitionId={competitionId}
+    guidebookUrl={cabang?.guidebookUrl ?? null}
+    guidebookFile={cabang?.guidebookFile ?? null}
+    language={language}
+  />
+);
+
 export const signedInKetentuanRowsOf = (
+  competitionId: string,
   repost: PublicRepostDetail,
   language: AppLanguage,
 ): Row[] => {
@@ -358,9 +332,6 @@ export const signedInKetentuanRowsOf = (
       label: words.topic,
       value: topicsTextOf(onlyCabang.topics, language),
     });
-    if (onlyCabang.description) {
-      rows.push({ label: repostWords.competitionDetails, value: onlyCabang.description });
-    }
   }
   rows.push(
     {
@@ -380,19 +351,15 @@ export const signedInKetentuanRowsOf = (
         </ExternalLink>
       ),
     },
-    {
-      label: words.guidebook,
-      value: (
-        <ExternalLink href={repost.guidebookUrl} language={language}>
-          {words.openGuidebook}
-        </ExternalLink>
-      ),
-    },
-    {
-      label: words.contact,
-      value: <ContactsValue contacts={repost.contacts} language={language} />,
-    },
   );
+  if (isGuidebookShared(repost.categories)) {
+    const value = guidebookValueOf(competitionId, repost.categories[0], language);
+    rows.push({ label: words.guidebook, value });
+  }
+  rows.push({
+    label: words.contact,
+    value: <ContactsValue contacts={repost.contacts} language={language} />,
+  });
   return rows;
 };
 
@@ -426,16 +393,12 @@ export const signedOutFactCellsOf = (
   return factCellsOf(
     {
       feeCell: <FeeCell headline={headline} waves={waves} language={language} />,
-      prizeTotal: prizeTotalOf(teaser.categories),
-      location: competition.location,
-      locationCity: teaser.locationCity,
+      cabang: teaser.categories,
       teamSizeValue,
     },
     language,
   );
 };
-
-const isoOf = (date: Date | null): string | null => (date ? date.toISOString() : null);
 
 export const signedOutLinimasaNodesOf = (
   competition: RepostTeaserCompetition,
@@ -443,18 +406,15 @@ export const signedOutLinimasaNodesOf = (
   now: Date,
   language: AppLanguage,
 ): LinimasaNode[] => {
-  const nodes = fixedDateLinimasaNodes(
-    {
-      registrationStartAt: isoOf(competition.registrationStartAt),
-      registrationEndAt: isoOf(competition.registrationEndAt),
-      eventStartAt: isoOf(competition.eventStartAt),
-      eventEndAt: isoOf(competition.eventEndAt),
-      resultAnnouncementAt: null,
-    },
-    now.toISOString(),
-    language,
-  );
-  return nodesWithStatedClockTimesOnly(nodes, teaser.categories);
+  // Built key by key, so a submission deadline or a result date the read carries is never handed on.
+  const openingDates = teaser.categories.map((category) => ({
+    registrationStartAt: category.registrationStartAt,
+    registrationEndAt: category.registrationEndAt,
+    registrationEndHasTime: category.registrationEndHasTime,
+    eventStartAt: category.eventStartAt,
+    eventEndAt: category.eventEndAt,
+  }));
+  return repostTimelineNodesOf(openingDates, { now, phase: competition.phase }, language);
 };
 
 export const signedOutSideDateOf = (
@@ -511,44 +471,151 @@ const todayFeeText = (category: RepostTeaserCategoryView, language: AppLanguage)
   return category.feeBasis ? `${priceText} ${words.feeBasis[category.feeBasis]}` : priceText;
 };
 
-/** The rows of one cabang tab for a visitor who is not signed in, as the repost rows with places blurred. */
-export const signedOutCabangTabRowsOf = (
-  category: RepostTeaserCategoryView,
+// --------------------------------------------------------------------------------- Cabang tabs
+
+// One date for an event of one WIB day or with one date stated, else its first and last day.
+function EventDates({
+  startAt,
+  endAt,
+  language,
+}: {
+  startAt: Date | null;
+  endAt: Date | null;
+  language: AppLanguage;
+}) {
+  const firstDay = startAt ?? endAt;
+  const lastDay = endAt ?? startAt;
+  const isOneDay =
+    firstDay === null ||
+    lastDay === null ||
+    formatWibDateStamp(firstDay) === formatWibDateStamp(lastDay);
+  if (isOneDay) return <DateOrNotStated at={firstDay} hasTime={false} language={language} />;
+  return (
+    <>
+      <DateOrNotStated at={firstDay} hasTime={false} language={language} />
+      {wordsIn(COMPETITION_PAGE_WORDS, language).dateRangeJoin}
+      <DateOrNotStated at={lastDay} hasTime={false} language={language} />
+    </>
+  );
+}
+
+// What differs by who reads a cabang tab: the places that wait behind sign in and how the fee is
+// written. A null guidebook leaves the tab without that row.
+type ViewerValues = {
+  submissionDeadline: ReactNode;
+  results: ReactNode;
+  teamSize: ReactNode;
+  fee: ReactNode;
+  description: ReactNode;
+  guidebook: ReactNode | null;
+};
+
+const cabangTabRowsOf = (
+  cabang: RepostTeaserCategoryView,
   closeBadge: ReactNode,
+  values: ViewerValues,
   language: AppLanguage,
 ): Row[] => {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const audienceText = formatAudienceLabels(category.audience, language);
+  const { nodes } = wordsIn(COMPETITION_TIMELINE_WORDS, language);
+  const audienceText = formatAudienceLabels(cabang.audience, language);
   const rows: Row[] = [
+    {
+      label: nodes.registrationStart,
+      value: (
+        <DateOrNotStated at={cabang.registrationStartAt} hasTime={false} language={language} />
+      ),
+    },
     {
       label: words.registrationCloses,
       value: (
         <>
           <DateOrNotStated
-            at={category.registrationEndAt}
-            hasTime={category.registrationEndHasTime}
+            at={cabang.registrationEndAt}
+            hasTime={cabang.registrationEndHasTime}
             language={language}
           />
           {closeBadge}
         </>
       ),
     },
-    placeholderRow(words.submissionDeadline, language),
+    { label: words.submissionDeadline, value: values.submissionDeadline },
+    {
+      label: words.eventDates,
+      value: (
+        <EventDates startAt={cabang.eventStartAt} endAt={cabang.eventEndAt} language={language} />
+      ),
+    },
+    { label: words.resultsAnnouncement, value: values.results },
+    { label: words.location, value: locationTextOf(cabang.location, language) },
+  ];
+  if (isPhysicalLocation(cabang.location)) {
+    rows.push({ label: words.city, value: cabang.locationCity || words.notStated });
+  }
+  rows.push(
     { label: words.participants, value: audienceText || words.notStated },
     {
       label: words.type,
-      value: category.mode ? getCompetitionModeLabel(category.mode, language) : words.notStated,
+      value: cabang.mode ? getCompetitionModeLabel(cabang.mode, language) : words.notStated,
     },
-  ];
-  if (isTeamMode(category)) rows.push(placeholderRow(words.teamSizeLabel, language));
-  rows.push(
-    { label: words.fee, value: todayFeeText(category, language) },
-    { label: words.totalPrizes, value: moneyOrNotStated(category.prizeTotalAmount, language) },
-    placeholderRow(words.firstPrize, language),
-    { label: words.topic, value: topicsTextOf(category.topics, language) },
-    placeholderRow(words.description, language),
   );
+  if (isTeamMode(cabang)) rows.push({ label: words.teamSizeLabel, value: values.teamSize });
+  rows.push(
+    { label: words.fee, value: values.fee },
+    { label: words.topic, value: topicsTextOf(cabang.topics, language) },
+    { label: words.description, value: values.description },
+  );
+  if (values.guidebook !== null) {
+    rows.push({ label: words.guidebook, value: values.guidebook });
+  }
   return rows;
+};
+
+/** The rows of one cabang tab for a signed-in viewer. */
+export const signedInCabangTabRowsOf = (
+  cabang: RepostCabangView,
+  options: { competitionId: string; closeBadge: ReactNode; showsGuidebook: boolean },
+  language: AppLanguage,
+): Row[] => {
+  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
+  const teamSizeText = formatTeamSizeText(cabang.minTeamSize, cabang.maxTeamSize, language);
+  const values: ViewerValues = {
+    submissionDeadline: (
+      <DateOrNotStated
+        at={cabang.submissionDeadlineAt}
+        hasTime={cabang.submissionDeadlineHasTime}
+        language={language}
+      />
+    ),
+    results: (
+      <DateOrNotStated at={cabang.resultAnnouncementAt} hasTime={false} language={language} />
+    ),
+    teamSize: teamSizeText || words.notStated,
+    fee: <FeeValue category={cabang} kind="repost" language={language} />,
+    description: cabang.description || words.notStated,
+    guidebook: options.showsGuidebook
+      ? guidebookValueOf(options.competitionId, cabang, language)
+      : null,
+  };
+  return cabangTabRowsOf(cabang, options.closeBadge, values, language);
+};
+
+/** The rows of one cabang tab for a visitor who is not signed in, with the hidden places blurred. */
+export const signedOutCabangTabRowsOf = (
+  category: RepostTeaserCategoryView,
+  closeBadge: ReactNode,
+  language: AppLanguage,
+): Row[] => {
+  const placeholder = <SignInPlaceholder language={language} />;
+  const values: ViewerValues = {
+    submissionDeadline: placeholder,
+    results: placeholder,
+    teamSize: placeholder,
+    fee: todayFeeText(category, language),
+    description: placeholder,
+    guidebook: null,
+  };
+  return cabangTabRowsOf(category, closeBadge, values, language);
 };
 
 export const signedOutHeroPostersOf = (

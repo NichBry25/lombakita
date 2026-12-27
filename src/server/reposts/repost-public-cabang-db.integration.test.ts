@@ -656,6 +656,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
         expect(answers.listItem).toContain("Juara 1");
         expect(answers.shortRead).toContain("Juara 1");
         expect(answers.apiRead).toContain("Juara 1");
+        expect(answers.pageHtml).toContain("Juara 1");
         expect(hasRegistrationLink).toBe(true);
       }
     });
@@ -678,7 +679,6 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
         "location",
         "locationCity",
         "mode",
-        "prizeTotalAmount",
         "prizes",
         "registrationEndAt",
         "registrationEndHasTime",
@@ -737,6 +737,58 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       const saved = await listSavedCompetitions(candidateId, { registrationWindow: "open" }, tx);
 
       expect(saved.data.map((entry) => entry.competitionId)).toContain(competitionId);
+    });
+  });
+
+  it("the shared detail read of a repost carries no description and no guidebook link", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const old = await publishLomba(oldRepostBody());
+      const moved = await publishLomba(movedRepostBody([posterCabang(), debateCabang()]));
+      const house = await houseWorkspaceOf(tx);
+
+      for (const competitionId of [old, moved]) {
+        const slug = await slugOf(tx, competitionId);
+
+        const detail = await getPublicCompetitionDetail(house.slug, slug, tx);
+
+        expect(detail).toMatchObject({ description: "", guidebookUrl: null });
+      }
+    });
+  });
+
+  it("the signed-out page of a moved repost shows its places, dates and prizes and none of its hidden values", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const posterDeadline = futureDate(26);
+      const debateDeadline = futureDate(27);
+      const first = posterCabang({ submissionDeadline: { date: posterDeadline, time: null } });
+      const second = debateCabang({ submissionDeadline: { date: debateDeadline, time: null } });
+      const moved = await publishLomba(movedRepostBody([first, second]));
+
+      const html = await pageHtmlOf(tx, moved);
+
+      expect(html).toContain("Pelaksanaan");
+      expect(html).toContain("Berbeda tiap cabang");
+      for (const row of FOUR_PRIZE_ROWS) expect(html).toContain(row.description);
+      const links = [
+        first.registrationUrl,
+        first.guidebookUrl,
+        second.registrationUrl,
+        second.guidebookUrl,
+      ] as string[];
+      for (const link of links) expect(html).not.toContain(link);
+      // A card of another lomba in the rail may carry its own dates.
+      const withoutRail = html.replace(/<article data-card-props=[\s\S]*?<\/article>/g, "");
+      const hiddenInstants = [
+        wibLastMinute(posterDeadline),
+        wibLastMinute(debateDeadline),
+        wibMidnight(futureDate(40)),
+        wibMidnight(futureDate(39)),
+      ];
+      for (const instant of hiddenInstants) {
+        expect(withoutRail).not.toContain(instant.toISOString());
+      }
     });
   });
 });

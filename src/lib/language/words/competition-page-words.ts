@@ -54,6 +54,12 @@ type CompetitionPageWords = {
   cabangDescription: string;
   guidebook: string;
   openGuidebook: string;
+  guidebookCopy: string;
+  uploadedOn: (dateText: string) => string;
+  eventDates: string;
+  // Stands between the first and the last day of a range.
+  dateRangeJoin: string;
+  differsByCabang: string;
   contact: string;
   notFilledIn: string;
   notStated: string;
@@ -147,6 +153,11 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     cabangDescription: "Deskripsi cabang",
     guidebook: "Buku panduan",
     openGuidebook: "Buka buku panduan",
+    guidebookCopy: "Salinan buku panduan",
+    uploadedOn: (dateText) => `diunggah ${dateText}`,
+    eventDates: "Pelaksanaan",
+    dateRangeJoin: " sampai ",
+    differsByCabang: "Berbeda tiap cabang",
     contact: "Kontak",
     notFilledIn: "Belum diisi",
     notStated: "Tidak disebut",
@@ -239,6 +250,11 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     cabangDescription: "Branch description",
     guidebook: "Guidebook",
     openGuidebook: "Open guidebook",
+    guidebookCopy: "Guidebook copy",
+    uploadedOn: (dateText) => `uploaded ${dateText}`,
+    eventDates: "Competition dates",
+    dateRangeJoin: " to ",
+    differsByCabang: "Differs by branch",
     contact: "Contact",
     notFilledIn: "Not filled in",
     notStated: "Not stated",

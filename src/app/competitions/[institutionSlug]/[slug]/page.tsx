@@ -601,7 +601,6 @@ const teaserCompetitionOf = (competition: PublicCompetitionDetail): RepostTeaser
   registrationEndAt: competition.registrationEndAt,
   eventStartAt: competition.eventStartAt,
   eventEndAt: competition.eventEndAt,
-  location: competition.location,
   phase: competition.phase,
   underReview: competition.underReview,
   cabangFeeFacts: competition.cabangFeeFacts,

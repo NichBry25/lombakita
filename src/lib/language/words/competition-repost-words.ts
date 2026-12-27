@@ -8,11 +8,11 @@ type CompetitionRepostWords = {
   repostTag: string;
   paymentOutside: string;
   registerWithOrganizer: string;
+  chooseCabang: string;
   noRegistrationLink: string;
   claim: string;
   removedHeading: string;
   seeOtherCompetitions: string;
-  competitionDetails: string;
   organizerWebsite: string;
   openOrganizerWebsite: string;
   infoSource: string;
@@ -38,12 +38,12 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     repostTag: "Repost",
     paymentOutside: "Pembayaran dilakukan di luar Lombakita.",
     registerWithOrganizer: "Daftar di Penyelenggara",
+    chooseCabang: "Pilih cabang",
     noRegistrationLink:
       "Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.",
     claim: "Ini lomba saya",
     removedHeading: "Info lomba ini sudah diturunkan.",
     seeOtherCompetitions: "Lihat lomba lain",
-    competitionDetails: "Rincian lomba",
     organizerWebsite: "Situs penyelenggara",
     openOrganizerWebsite: "Buka situs penyelenggara",
     infoSource: "Sumber info",
@@ -66,12 +66,12 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     repostTag: "Repost",
     paymentOutside: "Payment is made outside Lombakita.",
     registerWithOrganizer: "Register with the organizer",
+    chooseCabang: "Choose a branch",
     noRegistrationLink:
       "No registration link is available. Ask the organizer directly how to register.",
     claim: "This is my competition",
     removedHeading: "This competition info has been taken down.",
     seeOtherCompetitions: "See other competitions",
-    competitionDetails: "Competition details",
     organizerWebsite: "Organizer's website",
     openOrganizerWebsite: "Open the organizer's website",
     infoSource: "Info source",

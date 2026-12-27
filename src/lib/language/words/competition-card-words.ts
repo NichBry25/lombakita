@@ -10,6 +10,7 @@ type CompetitionCardWords = {
   free: string;
   feeNotStated: string;
   lowestPrice: (priceText: string) => string;
+  prizes: string;
 };
 
 export const COMPETITION_CARD_WORDS: WordsByLanguage<CompetitionCardWords> = {
@@ -23,6 +24,7 @@ export const COMPETITION_CARD_WORDS: WordsByLanguage<CompetitionCardWords> = {
     free: "Gratis",
     feeNotStated: "Biaya tidak disebut",
     lowestPrice: (priceText) => `Mulai ${priceText}`,
+    prizes: "Hadiah",
   },
   en: {
     topicFallback: "Competition",
@@ -34,5 +36,6 @@ export const COMPETITION_CARD_WORDS: WordsByLanguage<CompetitionCardWords> = {
     free: "Free",
     feeNotStated: "Fee not stated",
     lowestPrice: (priceText) => `From ${priceText}`,
+    prizes: "Prizes",
   },
 };

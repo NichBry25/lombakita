@@ -1058,7 +1058,9 @@ const PUBLIC_DETAIL_COLUMNS = {
   id: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  description: competitions.description,
+  // The description and the guidebook link of a repost wait behind sign in, and this read takes no
+  // session.
+  description: channelValueSql<string>(competitions.description, sql`''`),
   channel: competitions.channel,
   mode: repostSharedModeSql,
   categoryCount: repostCategoryCountSql,
@@ -1068,7 +1070,7 @@ const PUBLIC_DETAIL_COLUMNS = {
   cabangPricesAllEqual: repostStatedPricesAllEqualSql,
   location: publicLocationSql,
   locationCity: publicLocationCitySql,
-  guidebookUrl: competitions.guidebookUrl,
+  guidebookUrl: channelValueSql<string | null>(competitions.guidebookUrl, sql`null`),
   audience: sql<CompetitionAudience[] | null>`null`.mapWith(competitions.audience),
   minTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
   maxTeamSize: sql<number | null>`null`.mapWith(numberOrNull),

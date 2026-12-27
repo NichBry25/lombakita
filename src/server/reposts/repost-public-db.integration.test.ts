@@ -687,7 +687,7 @@ describeDb("what the public reads return for a published repost", () => {
         contacts: [{ name: "Panitia Uji", phone: "081299990000", roleLabel: "Ketua" }],
       });
       const full = await getPublicRepostDetail(competitionId, tx);
-      expect(full?.registrationUrl).toBe(hidden.registrationUrl);
+      expect(full?.categories[0]?.registrationUrl).toBe(hidden.registrationUrl);
       expect(full?.contacts[0]?.phone).toBe("6281299990000");
 
       const teaser = await getPublicRepostTeaser(competitionId, tx);
@@ -709,7 +709,6 @@ describeDb("what the public reads return for a published repost", () => {
         "location",
         "locationCity",
         "mode",
-        "prizeTotalAmount",
         "prizes",
         "registrationEndAt",
         "registrationEndHasTime",
@@ -897,7 +896,7 @@ describeDb("a repost cabang that does not state its audience or topic", () => {
     });
   });
 
-  it("the signed-in read carries the awards date and the teaser does not", async () => {
+  it("neither read of a repost carries the awards date beside a result date", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await publishLomba({
@@ -909,9 +908,11 @@ describeDb("a repost cabang that does not state its audience or topic", () => {
       const teaser = await getPublicRepostTeaser(competitionId, tx);
 
       const awardingAt = wibMidnightOf(futureDate(41));
-      expect(detail?.awardingAt).toEqual(awardingAt);
-      expect(Object.keys(teaser ?? {})).not.toContain("awardingAt");
-      expect(JSON.stringify(teaser)).not.toContain(awardingAt.toISOString());
+      for (const read of [detail, teaser]) {
+        expect(read).not.toBeNull();
+        expect(Object.keys(read ?? {})).not.toContain("awardingAt");
+        expect(JSON.stringify(read)).not.toContain(awardingAt.toISOString());
+      }
     });
   });
 });

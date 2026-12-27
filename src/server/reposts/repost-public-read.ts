@@ -27,7 +27,6 @@ import {
 } from "@/server/competitions/competition-image-service";
 import {
   publicLocationCitySql,
-  publicLocationSql,
   repostOrganizerLineSql,
   repostTodayPriceSql,
   repostTodayWavePositionSql,
@@ -110,14 +109,8 @@ export type PublicRepostDetail = {
   // The day the source was read, as YYYY-MM-DD.
   sourceTakenOn: string | null;
   originalPostUrl: string | null;
-  registrationUrl: string | null;
-  guidebookUrl: string | null;
-  location: CompetitionLocation | null;
-  locationCity: string | null;
   // Set once an organiser claimed the repost and it moved into their workspace.
   claimedAt: Date | null;
-  // The awarding ceremony, at the start of its WIB day. The teaser never carries it.
-  awardingAt: Date | null;
   images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCabangView[];
@@ -134,7 +127,6 @@ export type RepostTeaserCategoryView = Pick<
   | "feeState"
   | "feeBasis"
   | "todayPrice"
-  | "prizeTotalAmount"
   | "topics"
   | "prizes"
   | "registrationStartAt"
@@ -172,12 +164,7 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
       sourceAccount: competitions.sourceAccount,
       sourceTakenOn: competitions.sourceTakenOn,
       originalPostUrl: competitions.originalPostUrl,
-      registrationUrl: competitions.registrationUrl,
-      guidebookUrl: competitions.guidebookUrl,
-      location: sql<CompetitionLocation | null>`${publicLocationSql}`,
-      locationCity: sql<string | null>`${publicLocationCitySql}`,
       claimedAt: competitions.claimedAt,
-      awardingAt: competitions.awardingAt,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId));
@@ -430,7 +417,6 @@ const toTeaserCategoryView = (category: RepostCabangView): RepostTeaserCategoryV
   feeState: category.feeState,
   feeBasis: category.feeBasis,
   todayPrice: category.todayPrice,
-  prizeTotalAmount: category.prizeTotalAmount,
   topics: category.topics,
   prizes: category.prizes,
   registrationStartAt: category.registrationStartAt,

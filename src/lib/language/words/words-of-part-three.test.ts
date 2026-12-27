@@ -52,7 +52,16 @@ describe("the Indonesian side", () => {
     ["the team size maximum", page.teamSize.atMost(5), "Maks. 5 orang"],
     ["the unverified mark", page.organizerUnverified, "· Belum terverifikasi"],
     ["the days left", timeline.daysLeft(5), "5 hari lagi"],
-    ["the awards node", timeline.nodes.awarding, "Penganugerahan"],
+    ["the event dates row", page.eventDates, "Pelaksanaan"],
+    ["the join of a date range", page.dateRangeJoin, " sampai "],
+    ["the value that differs by cabang", page.differsByCabang, "Berbeda tiap cabang"],
+    ["the uploaded guidebook link", page.guidebookCopy, "Salinan buku panduan"],
+    [
+      "the upload date of a guidebook",
+      page.uploadedOn("5 Desember 2026"),
+      "diunggah 5 Desember 2026",
+    ],
+    ["the link to the cabang", repost.chooseCabang, "Pilih cabang"],
     ["the submission deadline node", timeline.submissionDeadline, "Batas karya"],
     [
       "the fraud reason",

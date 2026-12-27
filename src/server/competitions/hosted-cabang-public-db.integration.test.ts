@@ -683,6 +683,29 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
     });
   });
 
+  it("a hosted lomba keeps its description and guidebook link in the shared detail read", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const guidebookUrl = "https://panduan.example/lomba-hosted.pdf";
+      await updateCompetitionDraft(host.ownerId, competitionId, { guidebookUrl }, tx);
+      const firstId = await firstCabangIdOf(tx, competitionId);
+      await saveCabang(tx, host, competitionId, [{ id: firstId, ...newCabang("Esai") }]);
+      await publishOk(tx, host, competitionId);
+
+      const detail = await getPublicCompetitionDetail(
+        host.institutionSlug,
+        await slugOf(tx, competitionId),
+        tx,
+      );
+
+      expect(detail).toMatchObject({
+        description: "Deskripsi lomba untuk pengujian.",
+        guidebookUrl,
+      });
+    });
+  });
+
   it("reads no competition-level audience, team sizes or fee for a competition with cabang", async () => {
     await inRollback(async (tx) => {
       const pair = await publishedPair(tx);
