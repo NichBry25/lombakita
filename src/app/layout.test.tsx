@@ -34,6 +34,11 @@ vi.mock("next/link", () => {
   };
 });
 
+// The follower draws nothing of its own, so a mark stands in to show where the layout draws it.
+vi.mock("@/components/language/page-language-follower", () => ({
+  PageLanguageFollower: () => <span data-page-language-follower />,
+}));
+
 import RootLayout, { generateMetadata } from "./layout";
 
 const radioGroupCountOf = (markup: string): number => markup.split('role="radiogroup"').length - 1;
@@ -86,6 +91,22 @@ describe("the root layout", () => {
     const html = await renderRootLayout();
 
     expect(radioGroupCountOf(barMarkupOf(html))).toBe(1);
+  });
+
+  it("draws the follower of the page language with the switch", async () => {
+    vi.stubEnv("APP_ENV", "preview");
+
+    const html = await renderRootLayout();
+
+    expect(html).toContain("data-page-language-follower");
+  });
+
+  it("draws no follower of the page language in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
+
+    const html = await renderRootLayout();
+
+    expect(html).not.toContain("data-page-language-follower");
   });
 
   it("hands the language of the cookie to client components", async () => {

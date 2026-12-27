@@ -2,6 +2,7 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CompetitionReviewForm } from "./competition-review-form";
@@ -16,11 +17,13 @@ describe("CompetitionReviewForm", () => {
     render(
       <LanguageProvider language={language}>
         <UIPrimitivesProvider>
-          <CompetitionReviewForm
-            competitionId="comp_1"
-            expectedUserId="user_1"
-            initialReview={null}
-          />
+          <LanguageChangeQuestionProvider>
+            <CompetitionReviewForm
+              competitionId="comp_1"
+              expectedUserId="user_1"
+              initialReview={null}
+            />
+          </LanguageChangeQuestionProvider>
         </UIPrimitivesProvider>
       </LanguageProvider>,
     );
@@ -42,11 +45,13 @@ describe("a refusal that any route can send, on the review form", () => {
     render(
       <LanguageProvider language="en">
         <UIPrimitivesProvider>
-          <CompetitionReviewForm
-            competitionId="comp_1"
-            expectedUserId="user_1"
-            initialReview={null}
-          />
+          <LanguageChangeQuestionProvider>
+            <CompetitionReviewForm
+              competitionId="comp_1"
+              expectedUserId="user_1"
+              initialReview={null}
+            />
+          </LanguageChangeQuestionProvider>
         </UIPrimitivesProvider>
       </LanguageProvider>,
     );

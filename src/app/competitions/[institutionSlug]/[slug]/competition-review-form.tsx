@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguageChangeQuestion } from "@/components/language/language-change-question";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, FormLabel, FormLabelText, FormTextarea, StarRatingInput } from "@/components/ui";
@@ -11,6 +12,7 @@ import {
   COMPETITION_ACTION_WORDS,
   type ReviewFormWords,
 } from "@/lib/language/words/competition-action-words";
+import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 // A key "<code>.<field>" holds the sentence for a refusal about one field.
@@ -35,9 +37,18 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
   const { addToast } = useToast();
   const language = useLanguage();
   const words = useWords(COMPETITION_ACTION_WORDS).reviewForm;
-  const [stars, setStars] = useState(initialReview?.stars ?? 5);
-  const [body, setBody] = useState(initialReview?.body ?? "");
+  const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
+  const storedStars = initialReview?.stars ?? 5;
+  const storedBody = initialReview?.body ?? "";
+  const [stars, setStars] = useState(storedStars);
+  const [body, setBody] = useState(storedBody);
   const [isSaving, setIsSaving] = useState(false);
+  const hasUnsentReview = stars !== storedStars || body.trim() !== storedBody.trim();
+  useLanguageChangeQuestion(
+    hasUnsentReview
+      ? { title: pageQuestionTitle, body: words.languageChangeBody, allowsChange: true }
+      : null,
+  );
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
