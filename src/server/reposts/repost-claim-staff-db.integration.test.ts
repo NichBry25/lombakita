@@ -1024,7 +1024,7 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(overturnedWithNone.status).toBe(200);
       const row = await rowOf(tx, untouched.competitionId);
       expect(row.cabangFieldsMovedAt).toBeNull();
-      expect(row.description).toBe(LOMBA_DESCRIPTION);
+      expect(row.description).toBe("");
     });
   });
 
@@ -1068,8 +1068,51 @@ describeDb("the decision of a dispute (real database)", () => {
 
       expect(overturnedWithNone.status).toBe(200);
       const kept = await rowOf(tx, untouched.competitionId);
-      expect(kept.description).toBe(LOMBA_DESCRIPTION);
+      expect(kept.description).toBe("");
       expect(kept.guidebookUrl).toBe(guidebookUrl);
+    });
+  });
+
+  // An unmoved repost of two cabang, overturned with no correction. Each cabang holds the
+  // description given for it.
+  const overturnUnmovedRepost = async (tx: Database, cabangDescriptions: string[]) => {
+    const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+    const fields = lombaFields({
+      signUpUrl: registrationUrl,
+      categories: cabangDescriptions.map((description, at) =>
+        oneCabang(`Cabang ${at}`, { description }),
+      ),
+    });
+    const dispute = await buildMovedThenDisputed(tx, fields);
+    await plantUnmovedRepost(tx, dispute.competitionId, {
+      registrationUrl,
+      location: "online",
+      description: LOMBA_DESCRIPTION,
+    });
+    actAs(await seedStaff(tx), "platform_ops");
+    const overturned = await decideClaim(dispute.secondClaimId, {
+      action: "overturn",
+      note: STAFF_NOTE,
+    });
+    expect(overturned.status).toBe(200);
+    return rowOf(tx, dispute.competitionId);
+  };
+
+  it("an overturn empties the general description once every cabang has its own", async () => {
+    await inRollback(async (tx) => {
+      const row = await overturnUnmovedRepost(tx, ["Uraian olimpiade.", "Uraian debat."]);
+
+      expect(row.description).toBe("");
+      expect(row.cabangFieldsMovedAt).toBeNull();
+      expect(row.location).toBe("online");
+    });
+  });
+
+  it("an overturn keeps the general description while one cabang has none of its own", async () => {
+    await inRollback(async (tx) => {
+      const row = await overturnUnmovedRepost(tx, ["Uraian olimpiade.", "   "]);
+
+      expect(row.description).toBe(LOMBA_DESCRIPTION);
     });
   });
 

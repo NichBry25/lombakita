@@ -5,6 +5,7 @@ import {
   buildProposal,
   calendarMonthInWib,
   completeDate,
+  GUIDEBOOK_FILE_ID,
 } from "@/server/reposts/repost-reading-proposal";
 
 // 2026-12-03 in WIB.
@@ -445,6 +446,23 @@ describe("the own values of a cabang", () => {
     const proposal = buildProposal(answer({}, [cabang({ prizes })]), TODAY);
     return (proposal.categories?.[0]?.prizes ?? []).map((row) => row.description);
   };
+
+  it("gives a cabang the guidebook file the service found for it", () => {
+    const named = { ...cabang(), [GUIDEBOOK_FILE_ID]: "berkas-1" };
+
+    const proposal = buildProposal(answer({}, [named]), TODAY);
+
+    expect(proposal.categories?.[0]?.guidebookFileId).toBe("berkas-1");
+  });
+
+  it("takes no guidebook file from anything the model writes", () => {
+    const written = cabang({ guidebookFileId: "berkas-1", guidebook_file_id: "berkas-1" });
+    const parsedAnswer: unknown = JSON.parse(JSON.stringify(answer({}, [written])));
+
+    const proposal = buildProposal(parsedAnswer, TODAY);
+
+    expect(proposal.categories?.[0]?.guidebookFileId).toBeNull();
+  });
 
   it("gives each cabang its own link, guidebook link, dates, place and city", () => {
     const proposal = buildProposal(

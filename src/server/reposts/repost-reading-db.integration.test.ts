@@ -188,6 +188,7 @@ import {
 } from "@/server/auth/rate-limit-constants";
 import { readingDocumentKeyPrefix } from "@/server/reposts/repost-reading-document";
 import {
+  GUIDEBOOK_READING_SCHEMA,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
   READING_SCHEMA,
@@ -2307,6 +2308,16 @@ const sentGuidebookSectionsOf = (callIndex: number): string[] => {
 const DEBATE_TEXT = "Buku panduan lomba debat dengan biaya pendaftaran seratus ribu rupiah";
 const ESSAY_TEXT = "Buku panduan lomba esai dengan batas pengumpulan naskah bulan depan";
 const SCANNED_TEXT = "";
+const UNREAD_TEXT = "(This file could not be read.)";
+
+const sectionTextOf = (number: number, cabangName: string, text: string): string =>
+  `Guidebook number: ${number}\nCabang in the form: ${cabangName}\n\n${text}`;
+
+// The guidebook file the proposal names for each of its cabang, in the order of the cabang.
+const namedFileIdsOf = (answer: Reply): Array<string | null> =>
+  (answer.body.proposal.categories as Array<{ guidebookFileId: string | null }>).map(
+    (category) => category.guidebookFileId,
+  );
 
 describe("the repost reading route limits", () => {
   it("each repost reading route allows 180 seconds", async () => {
@@ -2336,8 +2347,8 @@ describeDb("the guidebook files of several cabang (real database)", () => {
       expect(answer.body.documentRead).toBe(true);
       expect(answer.body.unreadGuidebooks).toEqual([]);
       expect(sentGuidebookSectionsOf(0)).toEqual([
-        `Cabang in the form: Esai\n\n${ESSAY_TEXT}`,
-        `Cabang in the form: Debat\n\n${DEBATE_TEXT}`,
+        sectionTextOf(1, "Esai", ESSAY_TEXT),
+        sectionTextOf(2, "Debat", DEBATE_TEXT),
       ]);
     });
   });
@@ -2382,8 +2393,9 @@ describeDb("the guidebook files of several cabang (real database)", () => {
       expect(answer.status).toBe(200);
       expect(answer.body.unreadGuidebooks).toEqual([{ position: 1, title: "" }]);
       expect(sentGuidebookSectionsOf(0)).toEqual([
-        `Cabang in the form: Debat\n\n${"d".repeat(100_000)}`,
-        `Cabang in the form: Esai\n\n${"e".repeat(100_000)}`,
+        sectionTextOf(1, "Debat", "d".repeat(100_000)),
+        sectionTextOf(2, "(no name yet)", UNREAD_TEXT),
+        sectionTextOf(3, "Esai", "e".repeat(100_000)),
       ]);
     });
   });
@@ -2408,10 +2420,124 @@ describeDb("the guidebook files of several cabang (real database)", () => {
 
       expect(answer.status).toBe(200);
       expect(sentGuidebookSectionsOf(0)).toEqual([
-        `Cabang in the form: Debat\n\n${"d".repeat(66_666)}`,
-        `Cabang in the form: Esai\n\n${"e".repeat(66_666)}`,
-        `Cabang in the form: Poster\n\n${DEBATE_TEXT}`,
+        sectionTextOf(1, "Debat", "d".repeat(66_666)),
+        sectionTextOf(2, "Esai", "e".repeat(66_666)),
+        sectionTextOf(3, "Poster", DEBATE_TEXT),
       ]);
+    });
+  });
+
+  it("asks for the guidebook number of each cabang and names that file in the proposal", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const scanned = await saveGuidebookWithText(tx, competitionId, SCANNED_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      const cabang = [
+        { competition_title: "Lomba Esai", guidebook_number: 2 },
+        { competition_title: "Lomba Debat", guidebook_number: 1 },
+      ];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([scanned.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Debat", UNREAD_TEXT),
+        sectionTextOf(2, "Esai", ESSAY_TEXT),
+      ]);
+      expect(sentRequestOf(0).output_config.format.schema).toEqual(GUIDEBOOK_READING_SCHEMA);
+      expect(namedFileIdsOf(answer)).toEqual([essay.fileId, scanned.fileId]);
+      expect(answer.body.unreadGuidebooks).toEqual([{ position: 0, title: "Debat" }]);
+    });
+  });
+
+  it("names no file for a number given twice or one outside the guidebooks", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      const numbers = [1, 1, 0, 7, -1, 1.5, 2];
+      const cabang = numbers.map((guidebook_number, at) => ({
+        competition_title: `Lomba ${at}`,
+        guidebook_number,
+      }));
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(namedFileIdsOf(answer)).toEqual([
+        debate.fileId,
+        null,
+        null,
+        null,
+        null,
+        null,
+        essay.fileId,
+      ]);
+    });
+  });
+
+  it("reads the other files when one is not in storage, and names the missing one", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      state.storedObjects.delete(debate.r2Key);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.unreadGuidebooks).toEqual([{ position: 0, title: "Debat" }]);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Debat", UNREAD_TEXT),
+        sectionTextOf(2, "Esai", ESSAY_TEXT),
+      ]);
+    });
+  });
+
+  it("refuses a reading whose only source is a guidebook that could not be read", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const scanned = await saveGuidebookWithText(tx, competitionId, SCANNED_TEXT);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId, guidebookFilesBody([scanned.fileId, "Debat"]));
+
+      expect(answer.body.error.code).toBe("repost_reading_nothing_to_read");
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it("never cuts a text between the two halves of one character", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debateText = `${"d".repeat(99_999)}\u{1F3C6}${"d".repeat(100)}`;
+      const debate = await saveGuidebookWithText(tx, competitionId, debateText);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      state.create.mockResolvedValue(modelReply());
+
+      await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(sentGuidebookSectionsOf(0)[0]).toBe(sectionTextOf(1, "Debat", "d".repeat(99_999)));
     });
   });
 
@@ -2436,7 +2562,10 @@ describeDb("the guidebook files of several cabang (real database)", () => {
 
         expect(answer.body.unreadGuidebooks).toEqual([{ position: 1, title: "Esai" }]);
         expect(state.bytesReadKeys).toEqual([debate.r2Key]);
-        expect(sentGuidebookSectionsOf(0)).toEqual([`Cabang in the form: Debat\n\n${DEBATE_TEXT}`]);
+        expect(sentGuidebookSectionsOf(0)).toEqual([
+          sectionTextOf(1, "Debat", DEBATE_TEXT),
+          sectionTextOf(2, "Esai", UNREAD_TEXT),
+        ]);
       } finally {
         clock.mockRestore();
       }

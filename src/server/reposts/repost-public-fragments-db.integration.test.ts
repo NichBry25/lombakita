@@ -558,6 +558,19 @@ describeDb("the public fragments of a repost, real database", () => {
     });
   });
 
+  it("the search text of a repost keeps words with a slash, an ellipsis or square brackets", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const found = "UI/UX SMA/SMK [GRATIS] pendaftaran\u2026";
+      const linkAndNumber = "bit.ly/abc \u0660\u0668\u0661\u0662";
+      const competitionId = await publishLomba(
+        movedRepostBody([posterCabang({ description: `${found} ${linkAndNumber}` })]),
+      );
+
+      expect(await readBothWays(tx, publicSearchDescriptionSql, competitionId)).toBe(found);
+    });
+  });
+
   it("the search text of a hosted lomba is its description", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createHostedDraft(tx);

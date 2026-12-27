@@ -63,6 +63,7 @@ export function RepostReadingDialogForm({
   // The pop-up keeps the body it was opened with, so the field holds its own copy of the caption.
   const [caption, setCaption] = useState(initialCaption);
   const [isReading, setIsReading] = useState(false);
+  const readsGuidebook = sources.guidebookFileNames.length > 0;
 
   const changeCaption = (typed: string) => {
     setCaption(typed);
@@ -112,7 +113,7 @@ export function RepostReadingDialogForm({
       {isReading ? (
         <p className="repost-reading-pending" role="status">
           <Spinner size="sm" />
-          {words.readingPost}
+          {readsGuidebook ? words.readingPostAndGuidebooks : words.readingPost}
         </p>
       ) : null}
     </form>

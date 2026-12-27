@@ -5,6 +5,7 @@ import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { RepostCabangView } from "@/server/reposts/repost-public-read";
+import { tidyText } from "@/server/reposts/repost-reading-proposal";
 
 type SharedValue<Value> = { kind: "same"; value: Value | null } | { kind: "different" };
 
@@ -52,8 +53,15 @@ const placeNameOf = ({ location, locationCity }: CabangPlace, language: AppLangu
   return location === "hybrid" ? `${locationCity} (${label})` : locationCity;
 };
 
-const statedOnceOf = (names: readonly string[]): string[] =>
-  Array.from(new Set(names.filter(Boolean)));
+// Two names that differ only in capitals or spaces are one, kept as the first of them is written.
+const statedOnceOf = (names: readonly string[]): string[] => {
+  const firstSpellings = new Map<string, string>();
+  for (const name of names.filter(Boolean)) {
+    const comparableName = tidyText(name);
+    if (!firstSpellings.has(comparableName)) firstSpellings.set(comparableName, name);
+  }
+  return Array.from(firstSpellings.values());
+};
 
 /** The place of each cabang as one name each, none repeated, in the order of the cabang. */
 export const placeNamesOf = (cabang: readonly CabangPlace[], language: AppLanguage): string[] =>

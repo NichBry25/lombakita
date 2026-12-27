@@ -79,9 +79,10 @@ describe("PrivacyPage", () => {
         "ketika Anda memakai tombol Isian AI;",
     );
     expect(html).toContain(
-      "Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, berkas " +
-        "buku panduan, dan teks halaman situs yang Anda tautkan dikirim ke Anthropic untuk " +
-        "dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut.</li>",
+      "Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, teks " +
+        "dari berkas buku panduan beserta nama cabangnya, dan teks halaman situs yang Anda " +
+        "tautkan dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan " +
+        "teks situs tersebut.</li>",
     );
   });
 
@@ -242,8 +243,9 @@ describe("PrivacyPage", () => {
       const html = renderPage();
 
       expect(html).toContain(
-        "Jika kami menghapus akun Anda, nama, email, profil, dan semua berkas Anda dihapus, dan " +
-          "akun tidak dapat digunakan untuk masuk lagi. Catatan yang juga menyangkut orang lain " +
+        "Jika kami menghapus akun Anda, nama, email, profil, dan berkas Anda dihapus, kecuali " +
+          "berkas yang disebut di bawah ini, dan akun tidak dapat digunakan untuk masuk lagi. " +
+          "Catatan yang juga menyangkut orang lain " +
           "tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil " +
           "lomba, keanggotaan tim, karya yang diunggah anggota tim lain, info lomba yang Anda " +
           "bagikan beserta poster dan buku panduannya, laporan yang Anda kirim, dan catatan " +

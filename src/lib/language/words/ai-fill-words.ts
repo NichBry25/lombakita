@@ -25,6 +25,7 @@ type AiFillWords = {
   privacyNote: string;
   privacyLink: string;
   readingPost: string;
+  readingPostAndGuidebooks: string;
   startButton: string;
   alsoRead: (list: string) => string;
   uploadedPosters: string;
@@ -90,6 +91,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
       "Keterangan, gambar poster, buku panduan, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
     privacyLink: "Baca kebijakan privasi",
     readingPost: "Membaca postingan. Ini bisa sampai satu menit.",
+    readingPostAndGuidebooks: "Membaca postingan dan buku panduan. Ini bisa sampai tiga menit.",
     startButton: "Baca postingan",
     alsoRead: (list) => `Ikut dibaca: ${list}.`,
     uploadedPosters: "gambar poster yang sudah diunggah",
@@ -170,6 +172,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
       "The caption, poster images, guidebook and website text are sent to Anthropic to be read. The caption and website text are not stored.",
     privacyLink: "Read the privacy policy",
     readingPost: "Reading the post. This can take up to one minute.",
+    readingPostAndGuidebooks:
+      "Reading the post and the guidebooks. This can take up to three minutes.",
     startButton: "Read post",
     alsoRead: (list) => `Also read: ${list}.`,
     uploadedPosters: "the poster images already uploaded",

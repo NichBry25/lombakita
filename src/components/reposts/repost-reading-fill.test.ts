@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
+import {
+  emptyRepostCabang,
+  type RepostCabangValues,
+  type RepostGuidebookFileValues,
+} from "@/components/reposts/repost-form-values";
+import {
+  proposalToFormValues,
+  withGuidebookFilesKept,
+} from "@/components/reposts/repost-reading-fill";
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostProposal } from "@/server/reposts/repost-reading-proposal";
@@ -187,5 +196,97 @@ describe("proposalToFormValues", () => {
     expect(filled.contacts).toEqual([
       { name: "Rani", phone: parsed.contacts?.[0]?.phone ?? "", roleLabel: "Panitia" },
     ]);
+  });
+});
+
+const guidebookFileNamed = (fileName: string): RepostGuidebookFileValues => ({
+  id: `id-of-${fileName}`,
+  fileName,
+  uploadedAt: "2026-12-27T03:00:00.000Z",
+  openPath: null,
+});
+
+const DEBATE_FILE = guidebookFileNamed("debat.pdf");
+const ESSAY_FILE = guidebookFileNamed("esai.pdf");
+
+const cabangOf = (
+  title: string,
+  guidebookFile: RepostGuidebookFileValues | null = null,
+): RepostCabangValues => ({ ...emptyRepostCabang(title), guidebookFile });
+
+const titlesAndFilesOf = (cabang: RepostCabangValues[]) =>
+  cabang.map((entry) => [entry.title, entry.guidebookFile?.fileName ?? null]);
+
+describe("withGuidebookFilesKept", () => {
+  const debate = cabangOf("Debat", DEBATE_FILE);
+  const essay = cabangOf("Esai", ESSAY_FILE);
+  const form = [debate, essay];
+
+  it.each<[string, RepostCabangValues]>([
+    ["another name with the file named", cabangOf("Lomba Esai Nasional", ESSAY_FILE)],
+    ["the same name and no file named", cabangOf("Esai")],
+  ])("keeps a cabang the answer leaves out whole, after one with %s", (_name, proposed) => {
+    const kept = withGuidebookFilesKept([proposed], form);
+
+    expect(kept[0]?.guidebookFile).toEqual(ESSAY_FILE);
+    expect(kept.slice(1)).toEqual([debate]);
+  });
+
+  it("gives each new name the file named for it, in whatever order the answer lists them", () => {
+    const proposed = [cabangOf("Esai Baru", ESSAY_FILE), cabangOf("Debat Baru", DEBATE_FILE)];
+
+    expect(titlesAndFilesOf(withGuidebookFilesKept(proposed, form))).toEqual([
+      ["Esai Baru", "esai.pdf"],
+      ["Debat Baru", "debat.pdf"],
+    ]);
+  });
+
+  it("keeps both cabang of the form when two new names come with no file named", () => {
+    const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], form);
+
+    expect(titlesAndFilesOf(kept.slice(0, 2))).toEqual([
+      ["Puisi", null],
+      ["Cerpen", null],
+    ]);
+    expect(kept.slice(2)).toEqual(form);
+  });
+
+  it("gives the file of the form's only cabang to the first proposed one", () => {
+    const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], [debate]);
+
+    expect(titlesAndFilesOf(kept)).toEqual([
+      ["Puisi", "debat.pdf"],
+      ["Cerpen", null],
+    ]);
+  });
+
+  it("leaves out a named file that the form no longer holds", () => {
+    const kept = withGuidebookFilesKept([cabangOf("Esai Baru", ESSAY_FILE)], [cabangOf("Esai")]);
+
+    expect(titlesAndFilesOf(kept)).toEqual([["Esai Baru", null]]);
+  });
+
+  it("keeps the list at its limit and gives the file to a proposed cabang without one", () => {
+    const proposed = Array.from({ length: MAX_REPOST_CATEGORIES }, (_, at) =>
+      cabangOf(`Baru ${at}`),
+    );
+
+    const kept = withGuidebookFilesKept(proposed, form);
+
+    expect(kept).toHaveLength(MAX_REPOST_CATEGORIES);
+    expect(kept.map((entry) => entry.guidebookFile?.fileName).filter(Boolean)).toEqual([
+      "debat.pdf",
+      "esai.pdf",
+    ]);
+  });
+
+  it("changes neither list it is given", () => {
+    const proposed = [cabangOf("Puisi")];
+    const current = [debate, essay];
+    const before = structuredClone({ proposed, current });
+
+    withGuidebookFilesKept(proposed, current);
+
+    expect({ proposed, current }).toEqual(before);
   });
 });

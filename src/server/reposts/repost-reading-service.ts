@@ -18,6 +18,7 @@ import { assertReadingWithinBounds } from "@/server/reposts/repost-reading-bound
 import {
   assertReadingDocumentKeyBelongsToCompetition,
   deleteReadingDocument,
+  readGuidebookText,
   readReadingDocumentText,
 } from "@/server/reposts/repost-reading-document";
 import {
@@ -50,10 +51,12 @@ import {
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
-import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import { isBody } from "@/server/reposts/repost-body-readers";
+import { calendarMonthInWib, GUIDEBOOK_FILE_ID } from "@/server/reposts/repost-reading-proposal";
 import {
   buildReadingParams,
   buildWorkerReadingParams,
+  cutToWholeCharacters,
   type ReadingBody,
   type ReadingDocument,
   type ReadingGuidebookFile,
@@ -108,7 +111,7 @@ const readStoredImages = async (db: Database, competitionId: string): Promise<Re
   return readReadingImages(rows.map((row) => ({ position: row.position, r2Key: row.r2Key })));
 };
 
-type GuidebookToRead = { key: string; cabangTitle: string };
+type GuidebookToRead = { fileId: string; key: string; cabangTitle: string };
 
 export type ReadingSources = {
   caption: string;
@@ -133,9 +136,16 @@ const readPlainDocument = async (
   return text === "" ? [] : [{ cabangTitle: null, text }];
 };
 
+// A guidebook that was not read stands in the request without text and counts as no document.
+const readDocumentsOf = (documents: ReadingDocument[]): ReadingDocument[] =>
+  documents.filter((document) => document.text !== "");
+
 const cutToEqualShares = (guidebooks: ReadingDocument[]): ReadingDocument[] => {
-  const share = Math.floor(MAX_GUIDEBOOK_TEXT_CHARACTERS / guidebooks.length);
-  return guidebooks.map((guidebook) => ({ ...guidebook, text: guidebook.text.slice(0, share) }));
+  const share = Math.floor(MAX_GUIDEBOOK_TEXT_CHARACTERS / readDocumentsOf(guidebooks).length);
+  return guidebooks.map((guidebook) => ({
+    ...guidebook,
+    text: cutToWholeCharacters(guidebook.text, share),
+  }));
 };
 
 // One file is fetched and read at a time, because the PDF reader takes one file of an account at
@@ -149,9 +159,9 @@ const readGuidebooks = async (
   const unreadGuidebooks: UnreadGuidebook[] = [];
   for (const [position, { key, cabangTitle }] of guidebooks.entries()) {
     const isTimeLeft = Date.now() < deadline;
-    const text = isTimeLeft ? await readReadingDocumentText(key, userId) : "";
+    const text = isTimeLeft ? await readGuidebookText(key, userId) : "";
     if (text === "") unreadGuidebooks.push({ position, title: cabangTitle });
-    else documents.push({ cabangTitle, text });
+    documents.push({ cabangTitle, text });
   }
   return { documents: cutToEqualShares(documents), unreadGuidebooks };
 };
@@ -180,7 +190,7 @@ export const gatherReadingMaterial = async (
   const images = await readStoredImages(db, competitionId);
   if (
     caption === "" &&
-    documents.length === 0 &&
+    readDocumentsOf(documents).length === 0 &&
     website.text === "" &&
     images.blocks.length === 0
   ) {
@@ -194,7 +204,7 @@ export const sentSourcesOf = (caption: string, material: ReadingMaterial): Readi
   const sources: ReadingSource[] = [];
   if (material.images.blocks.length > 0) sources.push("poster");
   if (caption !== "") sources.push("caption");
-  if (material.documents.length > 0) sources.push("document");
+  if (readDocumentsOf(material.documents).length > 0) sources.push("document");
   if (material.website.text !== "") sources.push("website");
   return sources;
 };
@@ -277,6 +287,21 @@ type ReadingRun = {
   progress: ReadingProgress;
 };
 
+// The answer with the guidebook_number of each cabang turned into the id of that file of the request.
+// A number that names no file, or one an earlier cabang has given, names none.
+const withGuidebookFileIds = (answer: unknown, fileIds: string[]): unknown => {
+  if (!isBody(answer) || !Array.isArray(answer.cabang)) return answer;
+  const givenIds = new Set<string>();
+  const cabang = answer.cabang.map((entry: unknown) => {
+    if (!isBody(entry) || typeof entry.guidebook_number !== "number") return entry;
+    const fileId = fileIds[entry.guidebook_number - 1];
+    if (fileId === undefined || givenIds.has(fileId)) return entry;
+    givenIds.add(fileId);
+    return { ...entry, [GUIDEBOOK_FILE_ID]: fileId };
+  });
+  return { ...answer, cabang };
+};
+
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const { actor, repost, caption, documentKey, guidebooks, websiteUrl } = run;
   const { db, now, usage, progress } = run;
@@ -296,7 +321,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   );
   const { website, images } = material;
 
-  const documentsSent = material.documents.length;
+  const documentsSent = readDocumentsOf(material.documents).length;
   if (actor.kind === "staff") {
     const websitesSent = website.websiteRead ? 1 : 0;
     const counts = { imagesSent: images.blocks.length, documentsSent, websitesSent };
@@ -306,7 +331,9 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
 
   const params = buildReadingParams(readingInputsOf(caption, material));
   const parsedAnswer = await askReader(params, usage);
-  const answer = withCabangDescriptionsCut(parsedAnswer);
+  const cutAnswer = withCabangDescriptionsCut(parsedAnswer);
+  const guidebookFileIds = guidebooks.map((guidebook) => guidebook.fileId);
+  const answer = withGuidebookFileIds(cutAnswer, guidebookFileIds);
   const sentSources = sentSourcesOf(caption, material);
   const today = calendarMonthInWib(now);
   const reading = checkedReadingOfAnswer(answer, sentSources, today, websiteUrl);
@@ -353,7 +380,7 @@ const loadGuidebooks = async (
   const guidebooks: GuidebookToRead[] = [];
   for (const { fileId, cabangTitle } of guidebookFiles) {
     const key = await loadGuidebookKey(db, competitionId, fileId);
-    guidebooks.push({ key, cabangTitle });
+    guidebooks.push({ fileId, key, cabangTitle });
   }
   return guidebooks;
 };

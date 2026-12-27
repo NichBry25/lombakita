@@ -42,11 +42,11 @@ const PRIZE_ROW = {
 };
 
 /**
- * The answer schema of a reading. The given prize properties stand in each cabang between fee_basis
- * and topics, and every property of the answer and of a cabang is required.
+ * The answer schema of a reading. The given properties stand in each cabang between fee_basis and
+ * topics, and every property of the answer and of a cabang is required.
  */
-export const readingSchemaWith = <PrizeProperties extends Record<string, object>>(
-  prizeProperties: PrizeProperties,
+export const readingSchemaWith = <GivenProperties extends Record<string, object>>(
+  givenProperties: GivenProperties,
   checksDescription: string,
 ) => {
   const cabangProperties = {
@@ -70,7 +70,7 @@ export const readingSchemaWith = <PrizeProperties extends Record<string, object>
     fee_state: { type: "string", enum: ["free", "stated", "not_stated"] },
     fee_waves: { type: "array", items: FEE_WAVE },
     fee_basis: { type: "string", enum: ["per_person", "per_team", ""] },
-    ...prizeProperties,
+    ...givenProperties,
     topics: { type: "array", items: { type: "string", enum: [...COMPETITION_TOPIC_VALUES] } },
     description: TEXT,
   };
@@ -119,8 +119,14 @@ export const READING_CHECKS_DESCRIPTION =
   "A source that does not state the field is not listed. " +
   "Leave the array empty when there is nothing to list.";
 
-export const READING_SCHEMA = readingSchemaWith(
-  { prizes: { type: "array", items: PRIZE_ROW } },
+const PRIZE_ROWS = { type: "array", items: PRIZE_ROW };
+
+export const READING_SCHEMA = readingSchemaWith({ prizes: PRIZE_ROWS }, READING_CHECKS_DESCRIPTION);
+
+// The schema of a request that holds the guidebook of at least one cabang. guidebook_number is 0 for
+// a cabang that no guidebook of the request belongs to.
+export const GUIDEBOOK_READING_SCHEMA = readingSchemaWith(
+  { prizes: PRIZE_ROWS, guidebook_number: INTEGER_OR_ZERO },
   READING_CHECKS_DESCRIPTION,
 );
 
@@ -193,5 +199,8 @@ export const GUIDEBOOK_SECTIONS_INSTRUCTION =
   "guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a " +
   "date, a prize, a fee or a link of one cabang to another one that the section does not name. " +
   "Keep one cabang for each guidebook section, and use the name in the form as its title when " +
-  "the source prints no other label for it. A guidebook section is an attached document, so in " +
-  "reading_checks its source is document.";
+  "the source prints no other label for it. Give guidebook_number as the number of the guidebook " +
+  "section whose cabang this is, each number in one cabang only, and 0 for a cabang without a " +
+  "guidebook section. A section that says the file could not be read still names its cabang: give " +
+  "that cabang what the other sources state for it. A guidebook section is an attached document, " +
+  "so in reading_checks its source is document.";

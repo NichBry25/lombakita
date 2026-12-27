@@ -10,6 +10,7 @@ import {
 } from "@/server/reposts/repost-reading-error";
 import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
+  GUIDEBOOK_READING_SCHEMA,
   GUIDEBOOK_SECTIONS_INSTRUCTION,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
@@ -54,16 +55,17 @@ const readDocumentKey = (value: unknown): string | null => {
 const invalidGuidebookFiles = () =>
   invalidRepostValue("guidebookFiles", "Isi permintaan tidak valid.");
 
-// A title over the limit is cut, and the cut drops a first half of a two-unit character.
-const cutCabangTitle = (title: string): string =>
-  title.slice(0, MAX_READING_CABANG_TITLE_CHARACTERS).replace(/[\uD800-\uDBFF]$/, "");
+/** The text up to the limit, without a first half of a two-unit character at its end. */
+export const cutToWholeCharacters = (text: string, limit: number): string =>
+  text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
 
 const readGuidebookFile = (entry: unknown): ReadingGuidebookFile => {
   if (!isBody(entry)) throw invalidGuidebookFiles();
   const { fileId, cabangTitle } = entry;
   if (typeof fileId !== "string" || fileId.trim() === "") throw guidebookFileNotFoundError();
   if (typeof cabangTitle !== "string") throw invalidGuidebookFiles();
-  return { fileId: fileId.trim(), cabangTitle: cutCabangTitle(cabangTitle.trim()) };
+  const title = cutToWholeCharacters(cabangTitle.trim(), MAX_READING_CABANG_TITLE_CHARACTERS);
+  return { fileId: fileId.trim(), cabangTitle: title };
 };
 
 const readGuidebookFiles = (value: unknown): ReadingGuidebookFile[] => {
@@ -120,7 +122,8 @@ export const parseReadingBody = (raw: unknown): ReadingBody => {
   return { caption, documentKey, guidebookFiles, websiteUrl: readWebsiteUrl(raw.websiteUrl) };
 };
 
-// The text of one file. The title is the cabang's for a guidebook, and null for a plain document.
+// The text of one file. The title is the cabang's for a guidebook, and null for a plain document. A
+// guidebook that was not read has no text.
 export type ReadingDocument = { text: string; cabangTitle: string | null };
 
 export type ReadingInputs = {
@@ -147,11 +150,23 @@ const cabangLineOf = (cabangTitle: string): string => {
   return `Cabang in the form: ${title === "" ? "(no name yet)" : title}`;
 };
 
-const documentSectionOf = ({ text, cabangTitle }: ReadingDocument, tag: string): string => {
-  if (cabangTitle === null) return markedSection("ATTACHED DOCUMENT", tag, text);
-  const sectionText = `${cabangLineOf(cabangTitle)}\n\n${text}`;
-  return markedSection("GUIDEBOOK OF ONE CABANG", tag, sectionText);
+const UNREAD_GUIDEBOOK_TEXT = "(This file could not be read.)";
+
+// A guidebook is numbered by its place among the guidebooks of the request, counted from 1.
+const documentSectionsOf = (documents: ReadingDocument[], tag: string): string[] => {
+  let guidebookNumber = 0;
+  return documents.map(({ text, cabangTitle }) => {
+    if (cabangTitle === null) return markedSection("ATTACHED DOCUMENT", tag, text);
+    guidebookNumber += 1;
+    const numberLine = `Guidebook number: ${guidebookNumber}`;
+    const guidebookText = text === "" ? UNREAD_GUIDEBOOK_TEXT : text;
+    const sectionText = `${numberLine}\n${cabangLineOf(cabangTitle)}\n\n${guidebookText}`;
+    return markedSection("GUIDEBOOK OF ONE CABANG", tag, sectionText);
+  });
 };
+
+const holdsGuidebook = (documents: ReadingDocument[]): boolean =>
+  documents.some((document) => document.cabangTitle !== null);
 
 const textBlockOf = (
   { caption, documents, websiteText }: ReadingInputs,
@@ -160,7 +175,7 @@ const textBlockOf = (
   const tag = newMarkerTag();
   const sections: string[] = [];
   if (caption !== "") sections.push(markedSection("CAPTION OF THE POST", tag, caption));
-  sections.push(...documents.map((document) => documentSectionOf(document, tag)));
+  sections.push(...documentSectionsOf(documents, tag));
   if (websiteText !== "") sections.push(markedSection("ORGANISER WEBSITE PAGE", tag, websiteText));
   if (sections.length === 0) {
     sections.push("The post has no caption. Read the images.");
@@ -168,8 +183,7 @@ const textBlockOf = (
     sections.unshift(markedTextNotice(tag));
   }
   const passages = [...sections, instruction];
-  const holdsGuidebook = documents.some((document) => document.cabangTitle !== null);
-  if (holdsGuidebook) passages.push(GUIDEBOOK_SECTIONS_INSTRUCTION);
+  if (holdsGuidebook(documents)) passages.push(GUIDEBOOK_SECTIONS_INSTRUCTION);
   return { type: "text", text: passages.join("\n\n") };
 };
 
@@ -193,8 +207,10 @@ export const readingParamsFrom = (
 
 export const buildReadingParams = (
   inputs: ReadingInputs,
-): Anthropic.MessageCreateParamsNonStreaming =>
-  readingParamsFrom(inputs, READING_INSTRUCTION, READING_SCHEMA);
+): Anthropic.MessageCreateParamsNonStreaming => {
+  const schema = holdsGuidebook(inputs.documents) ? GUIDEBOOK_READING_SCHEMA : READING_SCHEMA;
+  return readingParamsFrom(inputs, READING_INSTRUCTION, schema);
+};
 
 const labelledImageBlocksOf = (
   imageBlocks: Anthropic.ImageBlockParam[],

@@ -19,7 +19,10 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
-import type { RepostFormValues } from "@/components/reposts/repost-form-values";
+import type {
+  RepostFormValues,
+  RepostGuidebookFileValues,
+} from "@/components/reposts/repost-form-values";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import {
   READING_DIALOG_FORM_ID,
@@ -252,15 +255,18 @@ type RepostReadingControlProps = {
 
 // What the reading request takes from the form as it stands when the dialog opens.
 type ReadingSources = {
-  guidebooks: (ReadingGuidebookFile & { fileName: string; cabangPosition: number })[];
+  guidebooks: (ReadingGuidebookFile & {
+    file: RepostGuidebookFileValues;
+    cabangPosition: number;
+  })[];
   websiteUrl: string | undefined;
 };
 
 const guidebooksOf = (categories: RepostFormValues["categories"]): ReadingSources["guidebooks"] =>
   categories.flatMap(({ title, guidebookFile }, cabangPosition) => {
     if (guidebookFile === null) return [];
-    const { id, fileName } = guidebookFile;
-    return [{ fileId: id, fileName, cabangTitle: title, cabangPosition }];
+    const fileId = guidebookFile.id;
+    return [{ fileId, file: guidebookFile, cabangTitle: title, cabangPosition }];
   });
 
 const readingSourcesOf = (values: RepostFormValues): ReadingSources => {
@@ -333,7 +339,9 @@ export function RepostReadingControl({
 
   const keepResult = (result: RepostReadingResult, sources: ReadingSources) => {
     const unreadGuidebooks = unreadGuidebooksByCabang(result.unreadGuidebooks, sources.guidebooks);
-    const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
+    const guidebookFiles = sources.guidebooks.map((guidebook) => guidebook.file);
+    const options = { areSourceFieldsLocked, guidebookFiles };
+    const proposed = proposalToFormValues(result.proposal, options);
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
     const holdsNothingToShow =
       Object.keys(proposed).length === 0 && result.checks.length === 0 && !result.imageCutOff;
@@ -397,7 +405,7 @@ export function RepostReadingControl({
           initialCaption={caption}
           onCaptionChange={onCaptionChange}
           sources={{
-            guidebookFileNames: sources.guidebooks.map((guidebook) => guidebook.fileName),
+            guidebookFileNames: sources.guidebooks.map((guidebook) => guidebook.file.fileName),
             hasOrganizerWebsite: sources.websiteUrl !== undefined,
           }}
           onRead={(typedCaption) => readPost(typedCaption, sources)}

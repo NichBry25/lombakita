@@ -39,6 +39,7 @@ import {
   storeCabangCorrections,
   type CabangCorrections,
 } from "@/server/reposts/repost-cabang-corrections";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
@@ -541,8 +542,29 @@ const approveDisputeAfterTakeDown = async (
   return approveDisputeOnClearedRow(context, now);
 };
 
+const everyCabangHasItsOwnDescription = async (
+  tx: TransactionClient,
+  repostId: string,
+): Promise<boolean> => {
+  const cabang = await loadRepostCategories(tx, repostId);
+  if (cabang.length === 0) return false;
+  return cabang.every((entry) => (entry.description ?? "").trim() !== "");
+};
+
+const emptyDescriptionOfRow = async (
+  tx: TransactionClient,
+  repostId: string,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ description: "", updatedAt: now })
+    .where(eq(competitions.id, repostId));
+};
+
 // A repost whose cabang staff correct nothing of is not moved. While its values stand on the row,
-// the page shows them from there, so the row keeps them.
+// the page shows them from there, so the row keeps them. The general description is the exception:
+// the page shows it only for a cabang without one, so it is emptied once every cabang has its own.
 const applyOverturnCorrections = async (
   context: ClaimContext,
   corrections: OverturnCorrections,
@@ -563,6 +585,8 @@ const applyOverturnCorrections = async (
   const afterCorrections = await readRepostRow(tx, repost.id);
   if (afterCorrections.cabangFieldsMovedAt !== null) {
     await clearGeneralValuesOfRow(currentContext, now);
+  } else if (await everyCabangHasItsOwnDescription(tx, repost.id)) {
+    await emptyDescriptionOfRow(tx, repost.id, now);
   }
   return { removedImageKeys: images.removedKeys, ...corrected };
 };

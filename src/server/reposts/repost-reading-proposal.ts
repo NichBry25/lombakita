@@ -26,6 +26,12 @@ import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type JsonObject = Record<string, unknown>;
 
+// The id of the guidebook file the service found for a cabang of the answer. The key is a symbol, so
+// no text the model writes can set it.
+export const GUIDEBOOK_FILE_ID = Symbol("guidebookFileId");
+
+export type AnswerCabang = JsonObject & { [GUIDEBOOK_FILE_ID]?: string };
+
 export type CalendarMonth = { year: number; month: number };
 
 // A cabang holds no awards date. The reading keeps the one it read only until it has been compared
@@ -173,7 +179,7 @@ const prizeRowsOf = (cabang: JsonObject): RepostPrizeRow[] =>
     .filter(isUsablePrizeRow)
     .slice(0, MAX_REPOST_PRIZE_ROWS);
 
-const repostCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
+const repostCabangBody = (cabang: AnswerCabang, today: CalendarMonth): JsonObject => {
   const body = cabangBody(cabang, today);
   const registrationStartDate = completeDate(cabang.registration_open, today);
   const eventStartDate = completeDate(cabang.event_start, today);
@@ -186,7 +192,7 @@ const repostCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject 
   putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, today));
   putIfPresent(body, "location", textOf(cabang.location_type));
   putIfPresent(body, "locationCity", textOf(cabang.city));
-  body.guidebookFileId = null;
+  body.guidebookFileId = cabang[GUIDEBOOK_FILE_ID] ?? null;
   body.prizes = prizeRowsOf(cabang);
   return body;
 };

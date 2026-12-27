@@ -83,6 +83,16 @@ describe("what the cabang of a repost share", () => {
     expect(cityNamesOf(cabang)).toEqual(["Medan", "Bandung"]);
   });
 
+  it("names a place written with other capitals or spaces once, as the first cabang writes it", () => {
+    const cabang = ["Banda Aceh", "banda  aceh", " BANDA ACEH "].map((locationCity) => ({
+      location: "offline" as const,
+      locationCity,
+    }));
+
+    expect(placeNamesOf(cabang, "id")).toEqual(["Banda Aceh"]);
+    expect(cityNamesOf(cabang)).toEqual(["Banda Aceh"]);
+  });
+
   it("keeps a cabang open with no close and until its close has passed", () => {
     const now = new Date("2099-06-01T00:00:00.000Z");
     const passed = new Date("2099-05-31T00:00:00.000Z");

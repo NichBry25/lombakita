@@ -19,6 +19,11 @@ describe("the Indonesian side", () => {
       "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.",
     ],
     ["the waiting line", words.readingPost, "Membaca postingan. Ini bisa sampai satu menit."],
+    [
+      "the waiting line with a guidebook",
+      words.readingPostAndGuidebooks,
+      "Membaca postingan dan buku panduan. Ini bisa sampai tiga menit.",
+    ],
     ["the caption source", words.sources.caption, "Keterangan"],
     ["the badge", words.checkBadge, "Perlu dicek"],
     ["a check note", words.checkNotes.sources_differ, "Perlu dicek: sumber berbeda"],
@@ -83,6 +88,11 @@ describe("the English side", () => {
   const english = AI_FILL_WORDS.en;
 
   it.each([
+    [
+      "the waiting line with a guidebook",
+      english.readingPostAndGuidebooks,
+      "Reading the post and the guidebooks. This can take up to three minutes.",
+    ],
     ["the count of guidebooks also read", english.guidebookCount(4), "4 guidebooks"],
     [
       "the unread guidebooks",

@@ -16,6 +16,7 @@ import {
   parseReadingBody,
 } from "@/server/reposts/repost-reading-request";
 import {
+  GUIDEBOOK_READING_SCHEMA,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
   READING_SCHEMA,
@@ -607,7 +608,7 @@ describe("buildWorkerReadingParams", () => {
 });
 
 const GUIDEBOOK_PASSAGE =
-  "Each guidebook section names the cabang whose form field holds it. Give the values of a section to that cabang. When a section states a value for another cabang by its name, or for the whole competition, give it there too. When two sources disagree on a cabang, its own guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a date, a prize, a fee or a link of one cabang to another one that the section does not name. Keep one cabang for each guidebook section, and use the name in the form as its title when the source prints no other label for it. A guidebook section is an attached document, so in reading_checks its source is document.";
+  "Each guidebook section names the cabang whose form field holds it. Give the values of a section to that cabang. When a section states a value for another cabang by its name, or for the whole competition, give it there too. When two sources disagree on a cabang, its own guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a date, a prize, a fee or a link of one cabang to another one that the section does not name. Keep one cabang for each guidebook section, and use the name in the form as its title when the source prints no other label for it. Give guidebook_number as the number of the guidebook section whose cabang this is, each number in one cabang only, and 0 for a cabang without a guidebook section. A section that says the file could not be read still names its cabang: give that cabang what the other sources state for it. A guidebook section is an attached document, so in reading_checks its source is document.";
 
 const textWithTagReplaced = (params: Anthropic.MessageCreateParamsNonStreaming): string => {
   const text = textOfFirstBlock(params);
@@ -638,10 +639,13 @@ describe("the guidebook sections of a reading request", () => {
       [
         NOTICE,
         sectionOf("CAPTION OF THE POST", "Isi caption"),
-        sectionOf("GUIDEBOOK OF ONE CABANG", "Cabang in the form: Debat\n\nIsi buku debat"),
         sectionOf(
           "GUIDEBOOK OF ONE CABANG",
-          "Cabang in the form: (no name yet)\n\nIsi buku tanpa nama",
+          "Guidebook number: 1\nCabang in the form: Debat\n\nIsi buku debat",
+        ),
+        sectionOf(
+          "GUIDEBOOK OF ONE CABANG",
+          "Guidebook number: 2\nCabang in the form: (no name yet)\n\nIsi buku tanpa nama",
         ),
         READING_INSTRUCTION,
         GUIDEBOOK_PASSAGE,
@@ -666,13 +670,59 @@ describe("the guidebook sections of a reading request", () => {
     expect(text).toBe(
       [
         NOTICE,
-        sectionOf("GUIDEBOOK OF ONE CABANG", `Cabang in the form: ${oneLine}\n\nIsi buku`),
+        sectionOf(
+          "GUIDEBOOK OF ONE CABANG",
+          `Guidebook number: 1\nCabang in the form: ${oneLine}\n\nIsi buku`,
+        ),
         READING_INSTRUCTION,
         GUIDEBOOK_PASSAGE,
       ].join("\n\n"),
     );
     expect(text.split("[GUIDEBOOK OF ONE CABANG START TAG]")).toHaveLength(2);
     expect(text.split("[GUIDEBOOK OF ONE CABANG END TAG]")).toHaveLength(2);
+  });
+
+  it("gives a guidebook that was not read a section of its own that says so", () => {
+    const documents = [
+      { text: "", cabangTitle: "Debat" },
+      { text: "Isi buku esai", cabangTitle: "Esai" },
+    ];
+
+    const text = textWithTagReplaced(
+      buildReadingParams({ ...inputsOfTwoGuidebooks, caption: "", documents }),
+    );
+
+    expect(text).toBe(
+      [
+        NOTICE,
+        sectionOf(
+          "GUIDEBOOK OF ONE CABANG",
+          "Guidebook number: 1\nCabang in the form: Debat\n\n(This file could not be read.)",
+        ),
+        sectionOf(
+          "GUIDEBOOK OF ONE CABANG",
+          "Guidebook number: 2\nCabang in the form: Esai\n\nIsi buku esai",
+        ),
+        READING_INSTRUCTION,
+        GUIDEBOOK_PASSAGE,
+      ].join("\n\n"),
+    );
+  });
+
+  it("asks for the guidebook number of each cabang only when a guidebook is in the request", () => {
+    const schemaOf = (params: Anthropic.MessageCreateParamsNonStreaming) =>
+      params.output_config?.format?.schema;
+
+    expect(schemaOf(buildReadingParams(inputsOfTwoGuidebooks))).toBe(GUIDEBOOK_READING_SCHEMA);
+    expect(schemaOf(buildReadingParams({ ...inputsOfTwoGuidebooks, documents: [] }))).toBe(
+      READING_SCHEMA,
+    );
+    const cabang = GUIDEBOOK_READING_SCHEMA.properties.cabang.items;
+    expect(cabang.properties).toHaveProperty("guidebook_number", { type: "integer" });
+    expect(cabang.required).toContain("guidebook_number");
+    expect(READING_SCHEMA.properties.cabang.items.properties).not.toHaveProperty(
+      "guidebook_number",
+    );
   });
 });
 

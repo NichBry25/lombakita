@@ -4,7 +4,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
-import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import {
+  buildProposal,
+  calendarMonthInWib,
+  GUIDEBOOK_FILE_ID,
+} from "@/server/reposts/repost-reading-proposal";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import { RepostForm, type RepostFormStatus, type RepostPoster } from "./repost-form";
 import {
@@ -28,6 +32,7 @@ const READING_URL = `${REPOST_PATH}/reading`;
 const EXPECTED_USER_HEADER = "x-expected-user-id";
 const WEBSITE = "https://lomba.example.org/info";
 const WAITING = "Membaca postingan. Ini bisa sampai satu menit.";
+const WAITING_WITH_GUIDEBOOK = "Membaca postingan dan buku panduan. Ini bisa sampai tiga menit.";
 const NOTHING_FOUND =
   "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
 
@@ -412,8 +417,9 @@ const FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG: Partial<RepostFormValues> = {
 const NOT_PRINTED = { day: 0, month: 0, year: 0 };
 
 // The proposal of a reading that found these cabang, built by the production proposal code.
-const proposalOfCabang = (names: string[]) => {
-  const cabang = names.map((name) => ({
+const proposalOfCabang = (names: string[], namedFileIds: string[] = []) => {
+  const cabang = names.map((name, at) => ({
+    [GUIDEBOOK_FILE_ID]: namedFileIds[at],
     competition_title: name,
     registration_link: "",
     guidebook_link: "",
@@ -583,5 +589,58 @@ describe("the guidebook files of several cabang", () => {
       ["Esai", "file-esai"],
       ["Debat", "file-debat"],
     ]);
+  });
+
+  const savedCabangAfterPakai = async (proposal: unknown) => {
+    answerByUrl({
+      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })),
+      [REPOST_PATH]: SAVED,
+    });
+    renderForm({ values: DEBATE_AND_ESSAY });
+    startReading();
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+    press("Simpan");
+
+    await waitFor(() => expect(callsTo(REPOST_PATH)).toHaveLength(1));
+    const { categories } = bodyOfCall(REPOST_PATH) as {
+      categories: { title: string; guidebookFileId: string | null }[];
+    };
+    return categories.map((cabang) => [cabang.title, cabang.guidebookFileId]);
+  };
+
+  it("saves each file on the cabang the answer named it for, under other names in the other order", async () => {
+    const proposal = proposalOfCabang(["Esai Baru", "Debat Baru"], ["file-esai", "file-debat"]);
+
+    expect(await savedCabangAfterPakai(proposal)).toEqual([
+      ["Esai Baru", "file-esai"],
+      ["Debat Baru", "file-debat"],
+    ]);
+  });
+
+  it("saves a cabang the answer leaves out, with its file", async () => {
+    const proposal = proposalOfCabang(["Esai"], ["file-esai"]);
+
+    expect(await savedCabangAfterPakai(proposal)).toEqual([
+      ["Esai", "file-esai"],
+      ["Debat", "file-debat"],
+    ]);
+  });
+
+  it.each<[string, Partial<RepostFormValues> | undefined, string]>([
+    ["with a guidebook", DEBATE_AND_ESSAY, WAITING_WITH_GUIDEBOOK],
+    ["without one", undefined, WAITING],
+  ])("says how long a reading %s can take", async (_name, values, waitingLine) => {
+    let answerReading: (response: Response) => void = () => {};
+    answerByUrl({
+      [READING_URL]: () => new Promise<Response>((resolve) => (answerReading = resolve)),
+    });
+    renderForm({ values });
+
+    startReading();
+
+    expect(await screen.findByText(waitingLine)).toBeTruthy();
+    await act(async () => answerReading(READ()));
   });
 });
