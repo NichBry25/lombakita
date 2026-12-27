@@ -80,8 +80,6 @@ describe("the Indonesian sentence of a refusal", () => {
   it("names the document limit of the claim rules in English", () => {
     const sentence = REPOST_REFUSAL_WORDS.en.serverWorded.repost_claim_document_limit;
 
-    expect(sentence).toBe(
-      `A claim can have at most ${CLAIM_DOCUMENT_RULES.maxDocuments} documents.`,
-    );
+    expect(sentence).toBe(`Max. ${CLAIM_DOCUMENT_RULES.maxDocuments} documents per claim.`);
   });
 });
