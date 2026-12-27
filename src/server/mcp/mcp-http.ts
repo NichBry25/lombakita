@@ -82,7 +82,9 @@ const isToolCallMessage = (message: unknown): message is { method: "tools/call";
 const toRequestId = (id: unknown): RequestId =>
   typeof id === "string" || typeof id === "number" ? id : null;
 
-// The library would answer a tool call of a wrong shape uncounted and in its own words.
+// Covers the params of a tool call, which the library would refuse uncounted and in its own words.
+// A wrong JSON-RPC envelope or a wrong header is refused by the library, runs no tool and is not
+// counted.
 const screenToolCall = async (request: Request, parsedBody: unknown): Promise<ScreenedRequest> => {
   if (!isToolCallMessage(parsedBody) || isSpecType.CallToolRequest(parsedBody)) {
     return { parsedBody };

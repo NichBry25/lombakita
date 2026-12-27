@@ -307,9 +307,10 @@ export const MCP_CLAUDE_HALF_LIMIT = {
 } as const;
 
 // The answer copies of MCP tool calls stored for all callers together. Above it nothing is stored
-// and the answer is given as usual.
+// and the answer is given as usual. A copy lives as long as the window, so two windows can overlap
+// and twice the limit can be alive at once.
 export const MCP_ANSWER_COPY_LIMIT = {
-  limit: 3000,
+  limit: 1500,
   windowSeconds: 60,
   keyPrefix: "rl:mcp-answer-copy:",
 } as const;

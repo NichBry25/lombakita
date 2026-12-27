@@ -54,12 +54,12 @@ describe("the stored copy of an answer", () => {
   });
 
   it("no copy is stored above the shared bound", async () => {
-    counts.set("rl:mcp-answer-copy:shared", 2999);
+    counts.set("rl:mcp-answer-copy:shared", 1499);
 
-    await storeAnswerCopy("mcp:answer:last", "ke3000");
-    await storeAnswerCopy("mcp:answer:above", "ke3001");
+    await storeAnswerCopy("mcp:answer:last", "ke1500");
+    await storeAnswerCopy("mcp:answer:above", "ke1501");
 
-    expect(set.mock.calls).toEqual([["mcp:answer:last", "ke3000", "EX", 60]]);
+    expect(set.mock.calls).toEqual([["mcp:answer:last", "ke1500", "EX", 60]]);
 
     counts.clear();
     await storeAnswerCopy("mcp:answer:first", "ke1");

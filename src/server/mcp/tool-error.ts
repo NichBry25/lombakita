@@ -41,16 +41,6 @@ export const toolDisabledError = (): ToolError => ({
   nextStep: `Send the person to ${absoluteSiteUrl("/competitions")}.`,
 });
 
-// A long list raises one issue for every wrong element, so only the first of each field is kept.
-const firstIssueOfEachField = (issues: z.core.$ZodIssue[]): z.core.$ZodIssue[] => {
-  const firstIssues = new Map<string, z.core.$ZodIssue>();
-  for (const issue of issues) {
-    const field = issue.path.length > 0 ? String(issue.path[0]) : issue.message;
-    if (!firstIssues.has(field)) firstIssues.set(field, issue);
-  }
-  return [...firstIssues.values()];
-};
-
 // A sentence holds only words of our own schema, never the name or the value that was sent.
 const describeIssue = (
   issue: z.core.$ZodIssue,
@@ -70,8 +60,7 @@ export const invalidInputError = (
   inputJsonSchema: z.core.JSONSchema.BaseSchema,
   inputError: z.ZodError,
 ): ToolError => {
-  const issues = firstIssueOfEachField(inputError.issues);
-  const sentences = issues.map((issue) => describeIssue(issue, inputJsonSchema));
+  const sentences = inputError.issues.map((issue) => describeIssue(issue, inputJsonSchema));
   return {
     code: "invalid_input",
     message: "The input is not valid.",
