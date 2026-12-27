@@ -3571,10 +3571,11 @@ export const financeFeeAccruals = pgTable(
 // finance_payments and finance_payment_events, which do not move. Its status changes are the one
 // mutation in the finance domain, made through an optimistic CAS on the status column.
 //
-// RETENTION: a bukti transfer is FINANCIAL EVIDENCE AND IS NEVER PURGED, at any age. The
-// competition-scoped retention sweep must never reach it. See the assertion in
-// finance-retention-exclusion.test.ts, which fails if the sweep's purge surface ever names this
-// table or its object prefix.
+// RETENTION: a sent bukti transfer is FINANCIAL EVIDENCE AND IS NEVER PURGED, at any age. The
+// competition-scoped retention sweep must never reach it. The daily job deletes only an uploaded
+// file that neither this table nor the attempts table names. See the assertion in
+// finance-retention-exclusion.test.ts, which fails if any other module of the job's purge surface
+// names the object prefix, or if any module of it deletes from a finance table.
 export const financeManualPaymentProofs = pgTable(
   "finance_manual_payment_proofs",
   {
@@ -3831,7 +3832,8 @@ export const financePaymentInstructionSnapshots = pgTable(
 // ever moving.
 //
 // The prior `r2_key` values stay referenced from here, which is also what stops them becoming
-// orphaned objects when a resubmission replaces the live pointer. Nothing deletes them.
+// orphaned objects when a resubmission replaces the live pointer. The daily clean-up leaves every
+// file a row names, so nothing deletes them.
 export const financeManualPaymentProofAttempts = pgTable(
   "finance_manual_payment_proof_attempts",
   {

@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// A BUKTI TRANSFER IS NEVER PURGED, AT ANY AGE.
+// A SENT BUKTI TRANSFER IS NEVER PURGED, AT ANY AGE.
 //
 // It is financial evidence: the record of who sent money to whom for what. The competition ending
 // is not a reason to destroy it, and "how old is it" is not a question that bears on whether it
@@ -8,11 +8,11 @@
 // sweep does purge, whose whole retention argument is that holding someone's identity document
 // after it stops being evidence is a liability.
 //
-// The risk this file exists to catch is a QUIET one. Nothing today deletes a proof, so a test that
-// merely called the sweep and checked a proof survived would pass whether or not the exclusion was
-// real, and would keep passing right up until someone adds a third sweep arm. What is asserted here
-// instead is the SHAPE of the purge surface: which modules the retention job can reach, and that
-// none of them names a finance table or the payment-proof object prefix.
+// The risk this file exists to catch is a QUIET one. A test that merely called the sweep and checked
+// a sent proof survived would keep passing right up until someone adds another sweep arm. What is
+// asserted here instead is the SHAPE of the purge surface: which modules the retention job can
+// reach, that none of them deletes from a finance table, and that none of them names an evidence
+// object prefix, save the one clean-up of proof files that were never sent.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -58,14 +58,22 @@ const collectPurgeSurface = (entry: string, seen = new Set<string>()): Set<strin
  * a scan that knows only the literal misses `buildX()` used without ever spelling the string.
  *
  * A competition ending is not a reason to destroy the record of who paid for it, or of where they
- * were told to send the money. Nothing here is purged, ever.
+ * were told to send the money. Nothing a row names here is purged, ever.
  */
 const EVIDENCE_PREFIX_MARKERS = [
   "payment-proofs/",
   "buildManualProofObjectPrefix",
+  "R2_PREFIX_PAYMENT_PROOFS",
   "payment-instructions/",
   "buildQrisObjectPrefix",
+  "R2_PREFIX_PAYMENT_INSTRUCTIONS",
 ] as const;
+
+// Declares the evidence prefixes and deletes nothing.
+const EVIDENCE_PREFIX_DEFINITIONS = "src/server/storage/r2-financial-key-prefixes.ts";
+
+// The one reach into an evidence prefix: the clean-up of proof files that no row names.
+const ALLOWED_MARKER_USE = "src/server/finance/payment-proof-purge.ts (R2_PREFIX_PAYMENT_PROOFS)";
 
 describe("retention sweep excludes financial evidence", () => {
   it("reaches no module that deletes from a finance table", () => {
@@ -102,11 +110,12 @@ describe("retention sweep excludes financial evidence", () => {
 
     const offending: string[] = [];
     for (const file of surface) {
+      const path = file.replace(`${process.cwd()}/`, "");
+      if (path === EVIDENCE_PREFIX_DEFINITIONS) continue;
       const source = readFileSync(file, "utf8");
       for (const marker of EVIDENCE_PREFIX_MARKERS) {
-        if (source.includes(marker)) {
-          offending.push(`${file.replace(`${process.cwd()}/`, "")} (${marker})`);
-        }
+        const use = `${path} (${marker})`;
+        if (source.includes(marker) && use !== ALLOWED_MARKER_USE) offending.push(use);
       }
     }
 
@@ -135,6 +144,7 @@ describe("retention sweep excludes financial evidence", () => {
     const sources = [
       readFileSync(resolve(SRC_DIR, "server/finance/manual-payment-proof-service.ts"), "utf8"),
       readFileSync(resolve(SRC_DIR, "server/institutions/payment-instructions-service.ts"), "utf8"),
+      readFileSync(resolve(process.cwd(), EVIDENCE_PREFIX_DEFINITIONS), "utf8"),
     ].join("\n");
 
     for (const marker of EVIDENCE_PREFIX_MARKERS) {

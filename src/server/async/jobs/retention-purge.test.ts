@@ -14,6 +14,7 @@ const {
   mockPurgeReadingDocuments,
   mockPurgePosterImages,
   mockPurgeClaimDocuments,
+  mockPurgeUnsentProofs,
   mockPurgeUnnamedDrafts,
   mockAlertInstagramWorkerStale,
   mockExpireWorkerDrafts,
@@ -33,6 +34,7 @@ const {
   mockPurgeReadingDocuments: vi.fn(),
   mockPurgePosterImages: vi.fn(),
   mockPurgeClaimDocuments: vi.fn(),
+  mockPurgeUnsentProofs: vi.fn(),
   mockPurgeUnnamedDrafts: vi.fn(),
   mockAlertInstagramWorkerStale: vi.fn(),
   mockExpireWorkerDrafts: vi.fn(),
@@ -72,6 +74,9 @@ vi.mock("@/server/reposts/repost-poster-purge", () => ({
 }));
 vi.mock("@/server/reposts/repost-claim-purge", () => ({
   purgeUnusedClaimDocuments: mockPurgeClaimDocuments,
+}));
+vi.mock("@/server/finance/payment-proof-purge", () => ({
+  purgeUnsentPaymentProofs: mockPurgeUnsentProofs,
 }));
 vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
   purgeAbandonedUnnamedRepostDrafts: mockPurgeUnnamedDrafts,
@@ -115,6 +120,11 @@ beforeEach(() => {
     filesUnknown: 0,
     filesKeptFromBeforeStart: 0,
   });
+  mockPurgeUnsentProofs.mockResolvedValue({
+    filesDeleted: 0,
+    filesUnknown: 0,
+    filesKeptFromBeforeStart: 0,
+  });
   mockPurgeUnnamedDrafts.mockResolvedValue(0);
   mockAlertInstagramWorkerStale.mockResolvedValue(false);
   mockExpireWorkerDrafts.mockResolvedValue(0);
@@ -132,6 +142,27 @@ describe("processRetentionPurgeJob", () => {
 
     expect(mockPurgeUnnamedDrafts).toHaveBeenCalledTimes(1);
     expect(mockPurgeUnnamedDrafts.mock.calls[0]?.[0]).toBe(JOB_DB);
+  });
+
+  it("purges the unsent transfer proofs with the job's database and logs what it did", async () => {
+    const outcome = { filesDeleted: 1, filesUnknown: 2, filesKeptFromBeforeStart: 3 };
+    mockPurgeUnsentProofs.mockResolvedValue(outcome);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeUnsentProofs.mock.calls[0]?.[0]).toBe(JOB_DB);
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.payment_proofs_completed", outcome);
+  });
+
+  it("logs a failed purge of the transfer proofs and goes on with the next step", async () => {
+    mockPurgeUnsentProofs.mockRejectedValue(new Error("list refused"));
+
+    await processRetentionPurgeJob(job);
+
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.payment_proofs_failed", {
+      error: "list refused",
+    });
+    expect(mockListDocumentsDue).toHaveBeenCalledTimes(1);
   });
 
   it("purges the unused poster images with the job's database and logs what it did", async () => {
