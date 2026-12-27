@@ -660,6 +660,20 @@ const guidebookHoldingsOf = async (tx: Database, competitionId: string) => {
   return { fileIds: files.map((row) => row.id), namedIds: cabang.map((row) => row.fileId) };
 };
 
+// Planted directly: the takedown of a take_down claim as old as the given number of days. The claim
+// stamps both columns with one time, so both move together.
+const ageClaimTakedown = async (
+  tx: Database,
+  competitionId: string,
+  days: number,
+): Promise<void> => {
+  const takenDownAt = new Date(Date.now() - days * DAY_MS);
+  await tx
+    .update(schema.competitions)
+    .set({ takenDownAt, claimedAt: takenDownAt })
+    .where(eq(schema.competitions.id, competitionId));
+};
+
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
 // ── Approval and refusal ─────────────────────────────────────────────────────────────────────
@@ -1011,6 +1025,51 @@ describeDb("the decision of a dispute (real database)", () => {
       const row = await rowOf(tx, untouched.competitionId);
       expect(row.cabangFieldsMovedAt).toBeNull();
       expect(row.description).toBe(LOMBA_DESCRIPTION);
+    });
+  });
+
+  it("an overturn empties the general description and guidebook link of the row once the cabang hold the values", async () => {
+    await inRollback(async (tx) => {
+      const guidebookUrl = `https://lomba.example/panduan/${freshPart()}`;
+      const buildUnmovedThenDisputed = async (): Promise<Dispute> => {
+        const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+        const fields = lombaFields({ signUpUrl: registrationUrl, description: LOMBA_DESCRIPTION });
+        const dispute = await buildMovedThenDisputed(tx, fields);
+        await plantUnmovedRepost(tx, dispute.competitionId, {
+          registrationUrl,
+          guidebookUrl,
+          location: "online",
+          description: LOMBA_DESCRIPTION,
+        });
+        return dispute;
+      };
+      const corrected = await buildUnmovedThenDisputed();
+      const cabangId = await cabangIdAt(tx, corrected.competitionId, 0);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturned = await decideClaim(corrected.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      const emptied = await rowOf(tx, corrected.competitionId);
+      expect(emptied.description).toBe("");
+      expect(emptied.guidebookUrl).toBeNull();
+
+      const untouched = await buildUnmovedThenDisputed();
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturnedWithNone = await decideClaim(untouched.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturnedWithNone.status).toBe(200);
+      const kept = await rowOf(tx, untouched.competitionId);
+      expect(kept.description).toBe(LOMBA_DESCRIPTION);
+      expect(kept.guidebookUrl).toBe(guidebookUrl);
     });
   });
 
@@ -1453,6 +1512,79 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(restored.status).toBe(200);
       expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
       expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(held);
+    });
+  });
+
+  const takeDownByClaimWithAFile = async (
+    tx: Database,
+  ): Promise<{ competitionId: string; claimId: string; fileId: string }> => {
+    const competitionId = await createStaffRepost(tx);
+    const fileId = await plantNamedGuidebookFile(tx, competitionId);
+    const claimant = await seedClaimant(tx, "pertama");
+    actAs(claimant.user);
+    const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+    expect(takenDown.body.outcome).toBe("taken_down");
+    return { competitionId, claimId: takenDown.body.claimId, fileId };
+  };
+
+  it("a restore 29 days after a take down claim goes through and shows the file on its cabang", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, fileId } = await takeDownByClaimWithAFile(tx);
+      await ageClaimTakedown(tx, competitionId, 29);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const restored = await restore(competitionId);
+
+      expect(restored.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual({
+        fileIds: [fileId],
+        namedIds: [fileId],
+      });
+    });
+  });
+
+  it("a restore 30 days after a take down claim is refused and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await takeDownByClaimWithAFile(tx);
+      await ageClaimTakedown(tx, competitionId, 30);
+      actAs(await seedStaff(tx), "platform_ops");
+      const before = await rowOf(tx, competitionId);
+      const heldBefore = await guidebookHoldingsOf(tx, competitionId);
+
+      const refused = await restore(competitionId);
+
+      expect(await rowOf(tx, competitionId)).toEqual(before);
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(heldBefore);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_not_restorable");
+    });
+  });
+
+  it("an overturn 30 days after a take down claim is refused and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, claimId } = await takeDownByClaimWithAFile(tx);
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(
+        competitionId,
+        moveClaimBody("staff_check", second.workspaceId),
+      );
+      expect(disputed.body.outcome).toBe("disputed");
+      await ageClaimTakedown(tx, competitionId, 30);
+      actAs(await seedStaff(tx), "platform_ops");
+      const before = await rowOf(tx, competitionId);
+
+      const refused = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(await rowOf(tx, competitionId)).toEqual(before);
+      expect((await claimRowOf(tx, claimId)).status).toBe("approved");
+      expect((await claimRowOf(tx, disputed.body.claimId)).status).toBe("disputed");
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_claim_takedown_final");
     });
   });
 

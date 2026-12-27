@@ -168,6 +168,10 @@ beforeEach(() => {
 
 const freshPart = (): string => randomUUID().slice(0, 8);
 
+// A unique part with no digit, for a word that a repost's hidden description can be searched by.
+const freshLetters = (): string =>
+  freshPart().replace(/\d/g, (digit) => "ghijklmnop".charAt(Number(digit)));
+
 // ── Planted rows ─────────────────────────────────────────────────────────────────────────────
 
 // Planted directly: no sign-up path creates a platform_ops or a candidate account here.
@@ -577,7 +581,7 @@ describeDb("what the public reads return for a published repost", () => {
   it("list item of a repost carries no description, and a search for its words still finds it", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const wordOnlyInDescription = `kataunik${freshPart()}`;
+      const wordOnlyInDescription = `kataunik${freshLetters()}`;
       const competitionId = await publishUnmovedLomba(tx, {
         description: `Deskripsi dengan ${wordOnlyInDescription} di dalamnya.`,
       });
@@ -605,7 +609,7 @@ describeDb("what the public reads return for a published repost", () => {
   it("reads a typed _ or % in a search as itself, so no hidden description is matched by a pattern", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const word = `kataunik${freshPart()}`;
+      const word = `kataunik${freshLetters()}`;
       const competitionId = await publishUnmovedLomba(tx, {
         description: `Deskripsi dengan ${word} di dalamnya.`,
       });

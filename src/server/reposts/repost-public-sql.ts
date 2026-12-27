@@ -261,12 +261,30 @@ export const publicLocationCitySql = sql<string | null>`case
   else ${cabangSharedCitySql}
 end`;
 
-// The cabang descriptions of the outer repost that hold text, in position order, one per line.
+// A word that may spell a number, a link or an account name: one with a character that is neither a
+// letter nor a sentence mark, or with a dot or a colon between two letters.
+const UNSEARCHABLE_WORD_PATTERN =
+  "[^[:alpha:].,;:!?()\"'&%+*\u2013\u2014\u2018\u2019\u201C\u201D-]|[[:alpha:]][.:][[:alpha:]]";
+
+/**
+ * A repost description as a search may read it: its words in order with single spaces, without any
+ * that a visitor could piece a way to reach the organiser from. Empty when no word is left. The
+ * Unicode collation makes a letter a Unicode letter, because the database's own one counts the
+ * digits of other scripts as letters.
+ */
+export const searchableDescriptionSql = (description: AnyColumn): SQL<string> => sql<string>`(
+  select coalesce(string_agg(search_words.word, ' ' order by search_words.place), '')
+  from regexp_split_to_table(${description}, '[[:space:]]+')
+    with ordinality as search_words(word, place)
+  where search_words.word <> ''
+    and search_words.word collate "und-x-icu" !~ ${UNSEARCHABLE_WORD_PATTERN}::text
+)`;
+
+// The searchable cabang descriptions of the outer repost, in position order, one per line.
 const cabangDescriptionLinesSql = sql`(
-  select string_agg(${competitionCategories.description}, chr(10) order by ${competitionCategories.position})
+  select string_agg(nullif(${searchableDescriptionSql(competitionCategories.description)}, ''), chr(10) order by ${competitionCategories.position})
   from ${competitionCategories}
   where ${competitionCategories.competitionId} = competitions.id
-    and ${competitionCategories.description} ~ '[^[:space:]]'
 )`;
 
 /** The text a search reads as the description of a competition, empty when there is none. */
@@ -274,7 +292,7 @@ export const publicSearchDescriptionSql = sql<string>`case
   when competitions.channel = 'hosted' then competitions.description
   when ${valuesStandOnRepostRowSql} then concat_ws(
     chr(10),
-    case when competitions.description ~ '[^[:space:]]' then competitions.description end,
+    nullif(${searchableDescriptionSql(competitions.description)}, ''),
     ${cabangDescriptionLinesSql}
   )
   else concat_ws(chr(10), ${cabangDescriptionLinesSql})

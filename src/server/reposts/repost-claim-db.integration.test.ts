@@ -859,6 +859,30 @@ describeDb("a second claim of a claimed repost (real database)", () => {
     });
   });
 
+  it("a new claim 30 days after a take_down claim gets repost_not_found", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await createStaffRepost(tx);
+      const claimant = await seedClaimant(tx, "penyelenggara");
+      actAs(claimant.user);
+      const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(filed.body.outcome).toBe("taken_down");
+      // Planted directly: the claim stamps both columns with one time, so both move together.
+      const takenDownAt = new Date(Date.now() - 30 * DAY_MS);
+      await tx
+        .update(schema.competitions)
+        .set({ takenDownAt, claimedAt: takenDownAt })
+        .where(eq(schema.competitions.id, competitionId));
+      const other = await seedClaimant(tx, "lain");
+      actAs(other.user);
+
+      const later = await fileClaim(competitionId, moveClaimBody("staff_check", other.workspaceId));
+
+      expect(later.status).toBe(404);
+      expect(later.body.error.code).toBe("repost_not_found");
+      expect(await claimRowsOf(tx, competitionId)).toHaveLength(1);
+    });
+  });
+
   it("approved claimant deleted, new passing claim is disputed", async () => {
     await inRollback(async (tx) => {
       const { competitionId } = await createStaffRepost(tx);

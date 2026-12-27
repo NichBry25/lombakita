@@ -110,6 +110,7 @@ import {
   repostStatedPricesAllEqualSql,
   repostTodayPriceSql,
   repostTopicTokensSql,
+  searchableDescriptionSql,
   valuesStandOnRepostRowSql,
   type CardPrizeAmounts,
 } from "@/server/reposts/repost-public-sql";
@@ -739,19 +740,27 @@ const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => 
 // A competition is also found by the title of any of its cabang, and a repost by the organiser it
 // names. A repost is found by the description of each cabang too, and by the one on its row only
 // while the values stand there, because a save leaves that text on the row afterwards. The list
-// hands none of these texts out.
+// hands none of these texts out, and a search reads a repost's ones without the words that could
+// piece together a way to reach the organiser.
 const buildTextCondition = (term: string): SQL => {
   const titleMatches = ilike(competitions.title, term);
-  const descriptionMatches = ilike(competitions.description, term);
   const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
+  const repostRowDescriptionMatches = ilike(
+    searchableDescriptionSql(competitions.description),
+    term,
+  );
+  const repostCabangDescriptionMatches = ilike(
+    searchableDescriptionSql(competitionCategories.description),
+    term,
+  );
   return forEitherChannel(
-    or(titleMatches, descriptionMatches, anyCabangTitleMatches)!,
+    or(titleMatches, ilike(competitions.description, term), anyCabangTitleMatches)!,
     or(
       titleMatches,
-      and(valuesStandOnRepostRowSql, descriptionMatches),
+      and(valuesStandOnRepostRowSql, repostRowDescriptionMatches),
       ilike(competitions.organizerDisplayName, term),
       anyCabangTitleMatches,
-      anyCabangMeets(ilike(competitionCategories.description, term)),
+      anyCabangMeets(repostCabangDescriptionMatches),
     )!,
   );
 };

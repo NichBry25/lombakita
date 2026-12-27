@@ -505,6 +505,38 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
     });
   });
 
+  it("a search finds no number, link or account name of a repost description", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const description =
+        "Hubungi CP 081234567890 atau bit.ly/lombauji dan @panitiauji untuk pendaftaran.";
+      const moved = await publishLomba(movedRepostBody([posterCabang({ description })]));
+      const { competitionId: old } = await publishUnmovedLomba(tx);
+      // Planted directly: a repost saved before its cabang held the values keeps this text on its row.
+      await tx
+        .update(schema.competitions)
+        .set({ description })
+        .where(eq(schema.competitions.id, old));
+      const hidden = ["0812", "081234567890", "bit.ly", "lombauji", "panitiauji"];
+
+      for (const competitionId of [moved, old]) {
+        for (const q of hidden) {
+          const found = await listedIds(tx, { status: "all", q });
+          expect(found, q).not.toContain(competitionId);
+        }
+        for (const q of ["pendaftaran", "Hubungi CP"]) {
+          const found = await listedIds(tx, { status: "all", q });
+          expect(found, q).toContain(competitionId);
+        }
+        const searchDocument = await searchDocumentOf(tx, competitionId);
+        for (const piece of hidden) {
+          expect(searchDocument.description).not.toContain(piece);
+        }
+        expect(searchDocument.description).toContain("pendaftaran");
+      }
+    });
+  });
+
   it("a filter matches a moved repost through any one cabang", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

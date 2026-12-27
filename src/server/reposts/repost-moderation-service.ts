@@ -29,7 +29,11 @@ import {
   type CabangCorrections,
 } from "@/server/reposts/repost-cabang-corrections";
 import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
-import { isTakenDownByClaim, readRepostRow } from "@/server/reposts/repost-claim-approval";
+import {
+  canStillUndoClaimTakedown,
+  isTakenDownByClaim,
+  readRepostRow,
+} from "@/server/reposts/repost-claim-approval";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
@@ -139,7 +143,7 @@ export type TakedownQueueRepost = {
   takenDownKind: NonNullable<RepostRow["takenDownKind"]>;
   takenDownAt: Date;
   linksReleasedAt: Date | null;
-  // True when an approved or overturned take_down claim stands behind an organizer_request takedown.
+  // True while a take_down claim stands behind an organizer_request takedown that can still be undone.
   takenDownByClaim: boolean;
 };
 
@@ -375,7 +379,7 @@ export const removeImagesAndCloseGap = async (
 
 // Once the values stand on the cabang, the general description and the guidebook link of the row are
 // kept nowhere, so nothing staff removed can be read from them again.
-const clearGeneralValuesOfRow = async (
+export const clearGeneralValuesOfRow = async (
   { tx, repost }: ModerationContext,
   now: Date,
 ): Promise<void> => {
@@ -671,11 +675,12 @@ export const releaseRepostLinks = async (
   });
 };
 
-// A takedown on a request is final. A takedown by staff, or by a take_down claim, can be undone.
-export const isRestorable = (repost: RepostRow): boolean => {
+// A takedown on a request is final. A takedown by staff can be undone at any time, and one by a
+// take_down claim for a limited time.
+export const isRestorable = (repost: RepostRow, now: Date): boolean => {
   if (repost.takenDownAt === null) return false;
   if (repost.takenDownKind === "staff") return true;
-  return isTakenDownByClaim(repost);
+  return canStillUndoClaimTakedown(repost, now);
 };
 
 /**
@@ -693,7 +698,7 @@ export const restoreRepost = async (
 ): Promise<SearchSync> => {
   await runModeration(actorUserId, competitionId, db, async (context) => {
     const { tx, repost } = context;
-    if (!isRestorable(repost)) {
+    if (!isRestorable(repost, now)) {
       throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
     }
     await assertRepostWorkspaceNotSuspended(tx, repost);
@@ -848,7 +853,10 @@ const toQueueRequest = async (
   };
 };
 
-const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQueueRepost[]> => {
+const selectTakenDownReposts = async (
+  tx: TransactionClient,
+  now: Date,
+): Promise<TakedownQueueRepost[]> => {
   const rows = await tx
     .select({
       competitionId: competitions.id,
@@ -881,7 +889,7 @@ const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQu
             takenDownAt: row.takenDownAt,
             takenDownKind: row.takenDownKind,
             linksReleasedAt: row.linksReleasedAt,
-            takenDownByClaim: isTakenDownByClaim(row),
+            takenDownByClaim: canStillUndoClaimTakedown(row, now),
           },
         ],
   );
@@ -902,11 +910,13 @@ export const listTakedownQueueSection = async (
   page: number,
   db: Database = getDb(),
   pageSize: number = QUEUE_PAGE_SIZE,
+  now: Date = new Date(),
 ): Promise<{ queue: TakedownQueue; total: number }> =>
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     if (section === "takenDown") {
-      const { entries, total } = sliceToQueuePage(await selectTakenDownReposts(tx), page, pageSize);
+      const takenDown = await selectTakenDownReposts(tx, now);
+      const { entries, total } = sliceToQueuePage(takenDown, page, pageSize);
       return { queue: { requests: [], takenDown: entries }, total };
     }
     const { entries: rowsOnPage, total } = sliceToQueuePage(
@@ -934,11 +944,12 @@ export const countOpenTakedownRequests = async (
 export const listTakedownQueue = async (
   actorUserId: string,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<TakedownQueue> =>
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     const openRows = await selectOpenRequests(tx);
     const requests: TakedownQueueRequest[] = [];
     for (const row of openRows) requests.push(await toQueueRequest(tx, row));
-    return { requests, takenDown: await selectTakenDownReposts(tx) };
+    return { requests, takenDown: await selectTakenDownReposts(tx, now) };
   });

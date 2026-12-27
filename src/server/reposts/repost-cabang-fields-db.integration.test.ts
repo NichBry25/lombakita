@@ -551,6 +551,27 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     expect({ refused, after }).toEqual({ refused: OUTDATED_PAGE_REPLY, after: before });
   };
 
+  it("a save refuses a prize that holds a link and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishedWithOnePrize();
+      const before = await storedRepostOf(tx, competitionId);
+
+      const refused = await patchRepost(competitionId, {
+        categories: [
+          newShapeCabang({
+            prizes: [{ title: "Juara 1", description: "Info forms.gle/abc123" }],
+          }),
+        ],
+      });
+
+      const after = await storedRepostOf(tx, competitionId);
+      expect(after).toEqual(before);
+      expect(refused.body.error.code).toBe("repost_invalid_value");
+      expect(refused.body.error.details.fields).toEqual(["categories.0.prizes.0.description"]);
+    });
+  });
+
   it.each([
     ["registrationUrl", null],
     ["guidebookUrl", null],

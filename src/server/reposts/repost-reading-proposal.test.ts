@@ -578,6 +578,12 @@ describe("the own values of a cabang", () => {
     expect(descriptions).toEqual(printedAndKept.map(([, kept]) => kept));
   });
 
+  it("takes an account name out of a prize row", () => {
+    const descriptions = prizeDescriptionsOf(rowsOf("Trofi, tanya @panitia_lomba"));
+
+    expect(descriptions).toEqual(["Trofi, tanya"]);
+  });
+
   it("drops a row that holds nothing else, and keeps the other rows of the cabang", () => {
     const rows = rowsOf("https://lomba.example/hadiah", "https://(x", "Trofi");
 

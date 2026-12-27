@@ -21,9 +21,9 @@ import {
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import {
   approveClaimInTransaction,
+  canStillUndoClaimTakedown,
   claimNotFoundError,
   claimNotOpenError,
-  isTakenDownByClaim,
   moveRepostBackToHouseWorkspace,
   readRepostRow,
   targetSlugUnavailableError,
@@ -51,6 +51,7 @@ import {
 } from "@/server/competitions/competition-image-service";
 import {
   assertOperatorDidNotPostRepost,
+  clearGeneralValuesOfRow,
   isRestorable,
   loadRepostContent,
   operatorIsPosterError,
@@ -466,11 +467,12 @@ const takedownFinalError = (): RepostError =>
     "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
   );
 
-// A takedown that is not the first claim's own is staff's to restore or is final. The overturn would
-// otherwise clear it or fail half way, and the refusal says which of the two it is.
-const assertNoTakedownOtherThanClaim = (repost: RepostRow): void => {
-  if (repost.takenDownAt === null || isTakenDownByClaim(repost)) return;
-  throw isRestorable(repost) ? restoreFirstError() : takedownFinalError();
+// A takedown that is not the first claim's own, or one that can no longer be undone, is staff's to
+// restore or is final. The overturn would otherwise clear it or fail half way, and the refusal says
+// which of the two it is.
+const assertNoTakedownOtherThanClaim = (repost: RepostRow, now: Date): void => {
+  if (repost.takenDownAt === null || canStillUndoClaimTakedown(repost, now)) return;
+  throw isRestorable(repost, now) ? restoreFirstError() : takedownFinalError();
 };
 
 // Runs the approval of the dispute on a row the first claim no longer marks, so the dispute is
@@ -539,10 +541,12 @@ const approveDisputeAfterTakeDown = async (
   return approveDisputeOnClearedRow(context, now);
 };
 
-// A repost whose cabang staff correct nothing of is not moved.
+// A repost whose cabang staff correct nothing of is not moved. While its values stand on the row,
+// the page shows them from there, so the row keeps them.
 const applyOverturnCorrections = async (
   context: ClaimContext,
   corrections: OverturnCorrections,
+  now: Date,
 ): Promise<{
   removedImageKeys: string[];
   removedGuidebookFiles: StoredGuidebookObject[];
@@ -556,6 +560,10 @@ const applyOverturnCorrections = async (
     ? await storeCabangCorrections(tx, current, corrections.categories)
     : { cabangFields: [], removedGuidebookFiles: [] };
   const images = await removeImagesAndCloseGap(currentContext, corrections.removeImageIds);
+  const afterCorrections = await readRepostRow(tx, repost.id);
+  if (afterCorrections.cabangFieldsMovedAt !== null) {
+    await clearGeneralValuesOfRow(currentContext, now);
+  }
   return { removedImageKeys: images.removedKeys, ...corrected };
 };
 
@@ -575,7 +583,7 @@ export const overturnFirstClaim = (
   runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
     const approvedClaim = await readApprovedClaimOfDispute(context);
     await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
-    assertNoTakedownOtherThanClaim(context.repost);
+    assertNoTakedownOtherThanClaim(context.repost, now);
     const previousInstitutionId = context.repost.institutionId;
     // Both claims keep the listing on air, so its links must still be free for the new owner. A
     // dispute after a takedown checks them on its own path.
@@ -591,7 +599,7 @@ export const overturnFirstClaim = (
     await context.tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
-    const corrected = await applyOverturnCorrections(context, corrections);
+    const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
       note,

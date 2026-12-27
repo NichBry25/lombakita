@@ -537,6 +537,27 @@ describeDb("the public fragments of a repost, real database", () => {
     });
   });
 
+  it("the search text of a repost drops every word that could spell a way to reach the organiser", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const fullwidthNumber = "\uFF10\uFF18\uFF11\uFF12";
+      const arabicIndicNumber = "\u0660\u0668\u0661\u0662";
+      const description =
+        "Hubungi CP 081234567890 atau bit.ly/lombauji dan @panitiauji untuk pendaftaran.";
+      const otherScripts = `Nomor ${fullwidthNumber} ${arabicIndicNumber}  panitia.uji\nWA:panitia "gratis" (baru)!`;
+      const competitionId = await publishLomba(
+        movedRepostBody([
+          posterCabang({ description }),
+          debateCabang({ description: otherScripts }),
+        ]),
+      );
+
+      expect(await readBothWays(tx, publicSearchDescriptionSql, competitionId)).toBe(
+        'Hubungi CP atau dan untuk pendaftaran.\nNomor "gratis" (baru)!',
+      );
+    });
+  });
+
   it("the search text of a hosted lomba is its description", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createHostedDraft(tx);

@@ -884,7 +884,7 @@ describeDb("the open search and single read of a repost", () => {
       const competitionId = await publishedStaffRepost(tx, repostWithContactInDescription());
       const { slug } = await competitionRowOf(tx, competitionId);
       const institutionSlug = await institutionSlugOf(tx, competitionId);
-      const query = new URLSearchParams({ q: "0812", status: "all", institutionSlug });
+      const query = new URLSearchParams({ q: "panit", status: "all", institutionSlug });
 
       const answer = await reply(
         await siteListGET(new Request(`http://localhost/api/v1/competitions?${query}`)),

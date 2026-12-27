@@ -67,6 +67,7 @@ import {
 } from "@/server/reposts/repost-staff-service";
 
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const job = { data: { scheduledFor: "0 3 * * *" } } as RetentionPurgeJob;
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -264,6 +265,83 @@ describe.skipIf(skipWithoutDatabase)("the daily purge of guidebook files, real d
         expect(await fileIdsOf(tx, competitionId)).toEqual([file.id]);
         expect(state.objects.has(file.fileKey)).toBe(true);
       }
+    });
+  });
+
+  // Planted directly: a takedown of the given kind, as old as the given number of days, on a draft
+  // that holds one named file.
+  const plantTakenDownWithAFile = async (
+    tx: Database,
+    staffId: string,
+    kind: "organizer_request" | "staff",
+    days: number,
+  ): Promise<{ competitionId: string; file: AttachedFile }> => {
+    const draft = await makeStaffDraft(tx, staffId);
+    const file = await attachAgedFile(tx, staffId, draft.id, 25 * HOUR_MS);
+    await nameOnCabang(tx, draft.id, file.id);
+    await plantStatusPublished(tx, draft.id);
+    await tx
+      .update(schema.competitions)
+      .set({ takenDownAt: new Date(Date.now() - days * DAY_MS), takenDownKind: kind })
+      .where(eq(schema.competitions.id, draft.id));
+    return { competitionId: draft.id, file };
+  };
+
+  const namedFileIdsOf = async (tx: Database, competitionId: string): Promise<unknown[]> => {
+    const rows = await tx
+      .select({ fileId: schema.competitionCategories.guidebookFileId })
+      .from(schema.competitionCategories)
+      .where(eq(schema.competitionCategories.competitionId, competitionId));
+    return rows.map((row) => row.fileId);
+  };
+
+  it("leaves the file of a takedown for the organiser at 29 days", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const { competitionId, file } = await plantTakenDownWithAFile(
+        tx,
+        staffId,
+        "organizer_request",
+        29,
+      );
+
+      await processRetentionPurgeJob(job);
+
+      expect(await fileIdsOf(tx, competitionId)).toEqual([file.id]);
+      expect(await namedFileIdsOf(tx, competitionId)).toEqual([file.id]);
+      expect(state.objects.has(file.fileKey)).toBe(true);
+      expect(guidebookPurgeOutcome()).toMatchObject({ filesOfFinalTakedownsRemoved: 0 });
+    });
+  });
+
+  it("deletes the row, the pointer and the object of a takedown for the organiser at 30 days", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const { competitionId, file } = await plantTakenDownWithAFile(
+        tx,
+        staffId,
+        "organizer_request",
+        30,
+      );
+
+      await processRetentionPurgeJob(job);
+
+      expect(await fileIdsOf(tx, competitionId)).toEqual([]);
+      expect(await namedFileIdsOf(tx, competitionId)).toEqual([null]);
+      expect(state.objects.has(file.fileKey)).toBe(false);
+      expect(guidebookPurgeOutcome()).toMatchObject({ filesOfFinalTakedownsRemoved: 1 });
+    });
+  });
+
+  it("leaves the file of a staff takedown of any age", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const { competitionId, file } = await plantTakenDownWithAFile(tx, staffId, "staff", 400);
+
+      await processRetentionPurgeJob(job);
+
+      expect(await fileIdsOf(tx, competitionId)).toEqual([file.id]);
+      expect(state.objects.has(file.fileKey)).toBe(true);
     });
   });
 

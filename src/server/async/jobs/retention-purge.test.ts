@@ -116,6 +116,7 @@ beforeEach(() => {
     filesUnknown: 0,
   });
   mockPurgeGuidebookFiles.mockResolvedValue({
+    filesOfFinalTakedownsRemoved: 0,
     fileRowsRemoved: 0,
     filesDeleted: 0,
     filesUnknown: 0,
@@ -176,7 +177,12 @@ describe("processRetentionPurgeJob", () => {
   });
 
   it("purges the unused guidebook files with the job's database and logs what it did", async () => {
-    const outcome = { fileRowsRemoved: 1, filesDeleted: 2, filesUnknown: 3 };
+    const outcome = {
+      filesOfFinalTakedownsRemoved: 4,
+      fileRowsRemoved: 1,
+      filesDeleted: 2,
+      filesUnknown: 3,
+    };
     mockPurgeGuidebookFiles.mockResolvedValue(outcome);
 
     await processRetentionPurgeJob(job);

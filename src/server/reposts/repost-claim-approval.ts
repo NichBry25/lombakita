@@ -97,6 +97,15 @@ export const isTakenDownByClaim = (repost: TakedownColumns): boolean => {
   return takenDownAt.getTime() === claimedAt.getTime();
 };
 
+const CLAIM_TAKEDOWN_UNDO_DAYS = 30;
+export const CLAIM_TAKEDOWN_UNDO_WINDOW_MS = CLAIM_TAKEDOWN_UNDO_DAYS * 24 * 60 * 60 * 1000;
+
+/** True while a takedown by a take_down claim can still be undone. From then on it is final. */
+export const canStillUndoClaimTakedown = (repost: TakedownColumns, now: Date): boolean => {
+  if (repost.takenDownAt === null || !isTakenDownByClaim(repost)) return false;
+  return now.getTime() - repost.takenDownAt.getTime() < CLAIM_TAKEDOWN_UNDO_WINDOW_MS;
+};
+
 /**
  * What an approval checks about the repost besides the claim. `currentWorkspaceMayBeSuspended` is for
  * an overturn that moves the repost out of the workspace of the claimant who lost: that workspace
@@ -106,11 +115,13 @@ export type ApprovalChecks = { currentWorkspaceMayBeSuspended?: boolean };
 
 /**
  * Refuses a repost that is deleted, in a suspended workspace, or taken down other than by a take_down
- * claim. A repost a claim took down still takes claims, and they are stored as disputed.
+ * claim that can still be undone. A repost such a claim took down still takes claims, and they are
+ * stored as disputed.
  */
 export const assertRepostStillOpenToClaims = async (
   tx: Reader,
   repost: Pick<RepostRow, "deletedAt" | "institutionId"> & TakedownColumns,
+  now: Date,
   checks: ApprovalChecks = {},
 ): Promise<void> => {
   if (repost.deletedAt !== null) throw repostNotFoundError();
@@ -118,7 +129,7 @@ export const assertRepostStillOpenToClaims = async (
     await assertRepostWorkspaceNotSuspended(tx, repost);
   }
   if (repost.takenDownAt === null) return;
-  if (!isTakenDownByClaim(repost)) throw repostNotFoundError();
+  if (!canStillUndoClaimTakedown(repost, now)) throw repostNotFoundError();
 };
 
 /** The id of the workspace when the claimant runs it and it may take a moved repost, else a refusal. */
@@ -356,7 +367,7 @@ export const approveClaimInTransaction = async (
   const claim = await readOpenClaim(tx, claimId);
   await assertClaimantStillTrusted(tx, claim.claimantUserId);
   const repost = await readRepostRow(tx, claim.competitionId);
-  await assertRepostStillOpenToClaims(tx, repost, checks);
+  await assertRepostStillOpenToClaims(tx, repost, now, checks);
   const targetInstitutionId =
     claim.claimAction === "move"
       ? await requireUsableClaimTarget(tx, claim.claimantUserId, claim.targetInstitutionId)
