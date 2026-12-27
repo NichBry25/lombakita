@@ -26,7 +26,11 @@ import {
   RepostReadingDialogForm,
 } from "@/components/reposts/repost-reading-dialog";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
-import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
+import {
+  RepostReadingPanel,
+  unreadGuidebooksLineOf,
+  websiteSkipLineOf,
+} from "@/components/reposts/repost-reading-panel";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
@@ -36,6 +40,7 @@ import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words"
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { type UploadProgress } from "@/lib/media/upload-progress";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
+import type { ReadingGuidebookFile } from "@/server/reposts/repost-reading-request";
 import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
 
 const DOCUMENT_EXTENSIONS_BY_MIME_TYPE = Object.entries(READING_DOCUMENT_RULES.extensions);
@@ -111,7 +116,7 @@ export const uploadReadingDocument = async (
 export type ReadingRequestBody = {
   caption?: string;
   documentKey?: string;
-  guidebookFileId?: string;
+  guidebookFiles?: ReadingGuidebookFile[];
   websiteUrl?: string;
 };
 
@@ -223,6 +228,7 @@ export function ReadingStartRow({ children }: { children: ReactNode }) {
 type OpenReading = {
   proposed: Partial<RepostFormValues>;
   leftOutImagePositions: number[];
+  unreadGuidebooks: RepostReadingResult["unreadGuidebooks"];
   websiteSkipReason: RepostReadingResult["websiteSkipReason"];
   checks: RepostReadingResult["checks"];
   imageCutOff: boolean;
@@ -246,17 +252,30 @@ type RepostReadingControlProps = {
 
 // What the reading request takes from the form as it stands when the dialog opens.
 type ReadingSources = {
-  guidebookFile: { id: string; fileName: string } | null;
+  guidebooks: (ReadingGuidebookFile & { fileName: string })[];
   websiteUrl: string | undefined;
 };
 
+const guidebooksOf = (categories: RepostFormValues["categories"]): ReadingSources["guidebooks"] =>
+  categories.flatMap(({ title, guidebookFile }) => {
+    if (guidebookFile === null) return [];
+    const { id, fileName } = guidebookFile;
+    return [{ fileId: id, fileName, cabangTitle: title }];
+  });
+
 const readingSourcesOf = (values: RepostFormValues): ReadingSources => {
-  const cabangWithFile = values.categories.find((category) => category.guidebookFile !== null);
   const trimmedWebsiteUrl = values.organizerWebsiteUrl.trim();
   return {
-    guidebookFile: cabangWithFile?.guidebookFile ?? null,
+    guidebooks: guidebooksOf(values.categories),
     websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
   };
+};
+
+const guidebookFilesToSend = (
+  guidebooks: ReadingSources["guidebooks"],
+): ReadingGuidebookFile[] | undefined => {
+  if (guidebooks.length === 0) return undefined;
+  return guidebooks.map(({ fileId, cabangTitle }) => ({ fileId, cabangTitle }));
 };
 
 // The dialog names one sentence for the whole request, so a refused website says which field it is.
@@ -269,7 +288,7 @@ const dialogRefusalOf = (
   return `${organizerWebsiteUrl}: ${outcome.refusal}`;
 };
 
-// Reads the caption typed in the Isian AI dialog, the stored poster images, the guidebook file and
+// Reads the caption typed in the Isian AI dialog, the stored poster images, the guidebook files and
 // the organiser website, and offers what was read in a panel. The form is filled only by Pakai, and
 // nothing is saved.
 export function RepostReadingControl({
@@ -308,16 +327,18 @@ export function RepostReadingControl({
     const holdsNothingToShow =
       Object.keys(proposed).length === 0 && result.checks.length === 0 && !result.imageCutOff;
     if (holdsNothingToShow) {
-      const skipLine = websiteSkipLineOf(result.websiteSkipReason, language);
-      addToast({
-        type: "info",
-        message: skipLine === null ? words.nothingFound : `${words.nothingFound} ${skipLine}`,
-      });
+      const lines = [
+        words.nothingFound,
+        unreadGuidebooksLineOf(result.unreadGuidebooks, language),
+        websiteSkipLineOf(result.websiteSkipReason, language),
+      ];
+      addToast({ type: "info", message: lines.filter((line) => line !== null).join(" ") });
       return;
     }
     finishedReadingRef.current = {
       proposed,
       leftOutImagePositions: result.leftOutImagePositions,
+      unreadGuidebooks: result.unreadGuidebooks,
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
       imageCutOff: result.imageCutOff,
@@ -331,7 +352,7 @@ export function RepostReadingControl({
       const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
       const body = {
         caption: typedCaption,
-        guidebookFileId: sources.guidebookFile?.id,
+        guidebookFiles: guidebookFilesToSend(sources.guidebooks),
         websiteUrl: sources.websiteUrl,
       };
       const reading = await requestReading<RepostReadingResult>(route, body, language);
@@ -365,7 +386,7 @@ export function RepostReadingControl({
           initialCaption={caption}
           onCaptionChange={onCaptionChange}
           sources={{
-            guidebookFileName: sources.guidebookFile?.fileName ?? null,
+            guidebookFileNames: sources.guidebooks.map((guidebook) => guidebook.fileName),
             hasOrganizerWebsite: sources.websiteUrl !== undefined,
           }}
           onRead={(typedCaption) => readPost(typedCaption, sources)}
@@ -402,6 +423,7 @@ export function RepostReadingControl({
           proposed={openReading.proposed}
           currentValues={currentValues}
           leftOutImagePositions={openReading.leftOutImagePositions}
+          unreadGuidebooks={openReading.unreadGuidebooks}
           websiteSkipReason={openReading.websiteSkipReason}
           checks={openReading.checks}
           imageCutOff={openReading.imageCutOff}

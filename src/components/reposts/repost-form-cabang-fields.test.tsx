@@ -172,6 +172,7 @@ const readingResultOfCabang = (names: string[]) => {
     imagesSent: 0,
     leftOutImagePositions: [],
     documentRead: false,
+    unreadGuidebooks: [],
     websiteRead: false,
     websiteSkipReason: null,
   };

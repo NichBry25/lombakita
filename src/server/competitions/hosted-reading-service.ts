@@ -109,7 +109,7 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
   if (actor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(actor.userId);
 
   const material = await gatherReadingMaterial(
-    { caption: "", documentKey, websiteUrl },
+    { caption: "", documentKey, guidebooks: [], websiteUrl },
     competitionId,
     actor.userId,
     db,
@@ -126,7 +126,7 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
     imageCutOff: checked.imageCutOff,
     imagesSent: material.images.blocks.length,
     leftOutImagePositions: material.images.leftOutPositions,
-    documentRead: material.documentText !== "",
+    documentRead: material.documents.length > 0,
     websiteRead: material.website.websiteRead,
     websiteSkipReason: material.website.websiteSkipReason,
   };

@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import { RepostForm, type RepostFormStatus, type RepostPoster } from "./repost-form";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -60,6 +62,7 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
+  unreadGuidebooks: [],
   websiteRead: false,
   websiteSkipReason: null,
   ...patch,
@@ -183,7 +186,7 @@ describe("the Isian AI dialog", () => {
     ["staff", undefined],
     ["a poster", { expectedUserId: POSTER_ID, postAsOptions: [], lockedOrganizerName: null }],
   ])(
-    "sends the caption, the first guidebook file and the website of the form: %s",
+    "sends the caption, the guidebook file of a cabang and the website of the form: %s",
     async (_name, poster) => {
       const url = `${poster ? POSTER_API : STAFF_API}/repost-1/reading`;
       answerByUrl({ [url]: READ });
@@ -196,7 +199,7 @@ describe("the Isian AI dialog", () => {
 
       expect(bodyOfCall(url)).toEqual({
         caption: "Lomba esai untuk mahasiswa",
-        guidebookFileId: "file-1",
+        guidebookFiles: [{ fileId: "file-1", cabangTitle: "Dua" }],
         websiteUrl: WEBSITE,
       });
       const headers = new Headers(initOfCall(url).headers);
@@ -376,5 +379,177 @@ describe("the Isian AI dialog", () => {
     await readingPanel();
 
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([READING_URL]);
+  });
+});
+
+const fileNamed = (id: string, fileName: string): RepostGuidebookFileValues => ({
+  ...storedFile,
+  id,
+  fileName,
+});
+
+const cabangWithFiles = (fileNames: string[]): Partial<RepostFormValues> => ({
+  categories: fileNames.map((fileName, at) => ({
+    ...emptyRepostCabang(`Cabang lomba ${at}`),
+    guidebookFile: fileNamed(`file-${at}`, fileName),
+  })),
+});
+
+const DEBATE_AND_ESSAY: Partial<RepostFormValues> = {
+  categories: [
+    { ...emptyRepostCabang("Debat"), guidebookFile: fileNamed("file-debat", "debat.pdf") },
+    { ...emptyRepostCabang("Esai"), guidebookFile: fileNamed("file-esai", "esai.pdf") },
+  ],
+};
+
+const NOT_PRINTED = { day: 0, month: 0, year: 0 };
+
+// The proposal of a reading that found these cabang, built by the production proposal code.
+const proposalOfCabang = (names: string[]) => {
+  const cabang = names.map((name) => ({
+    competition_title: name,
+    registration_link: "",
+    guidebook_link: "",
+    contacts: [],
+    location_type: "online",
+    city: "",
+    registration_open: NOT_PRINTED,
+    registration_close: NOT_PRINTED,
+    registration_close_time: "",
+    event_start: NOT_PRINTED,
+    event_end: NOT_PRINTED,
+    result_date: NOT_PRINTED,
+    audience: [],
+    mode: "",
+    team_min: null,
+    team_max: null,
+    fee_state: "",
+    fee_waves: [],
+    fee_basis: "",
+    prize_total_idr: null,
+    prize_first_idr: null,
+    topics: [],
+    description: "",
+  }));
+  const answer = {
+    competition_name: "Lomba Contoh Nasional",
+    organizer_name: "",
+    source_account: "",
+    organizer_website: "",
+    cabang,
+    reading_checks: [],
+  };
+  return buildProposal(answer, calendarMonthInWib(new Date()));
+};
+
+const unreadResult = (unreadGuidebooks: UnreadGuidebook[], patch: Record<string, unknown> = {}) =>
+  jsonResponse(200, readingResultOf({ unreadGuidebooks, ...patch }));
+
+describe("the guidebook files of several cabang", () => {
+  it("sends every cabang's file with the title its field holds now, in the order of the cabang", async () => {
+    answerByUrl({ [READING_URL]: READ });
+    renderForm({ values: DEBATE_AND_ESSAY });
+    fireEvent.change(document.getElementById("repost-categories-0-title")!, {
+      target: { value: "Debat Bahasa" },
+    });
+
+    startReading();
+    await readingPanel();
+
+    expect(bodyOfCall(READING_URL)).toEqual({
+      caption: "",
+      guidebookFiles: [
+        { fileId: "file-debat", cabangTitle: "Debat Bahasa" },
+        { fileId: "file-esai", cabangTitle: "Esai" },
+      ],
+    });
+  });
+
+  it.each<[string, string[], string]>([
+    ["one file", ["a.pdf"], "gambar poster yang sudah diunggah dan buku panduan a.pdf"],
+    [
+      "two files",
+      ["a.pdf", "b.pdf"],
+      "gambar poster yang sudah diunggah, buku panduan a.pdf, dan buku panduan b.pdf",
+    ],
+    [
+      "three files",
+      ["a.pdf", "b.pdf", "c.pdf"],
+      "gambar poster yang sudah diunggah, buku panduan a.pdf, buku panduan b.pdf, dan buku panduan c.pdf",
+    ],
+    [
+      "four files",
+      ["a.pdf", "b.pdf", "c.pdf", "d.pdf"],
+      "gambar poster yang sudah diunggah dan 4 buku panduan",
+    ],
+  ])("names what else is read with %s", (_name, fileNames, list) => {
+    renderForm({ values: cabangWithFiles(fileNames) });
+
+    openDialog();
+
+    expect(alsoReadLine()).toBe(`Ikut dibaca: ${list}.`);
+  });
+
+  it("names the guidebooks that were not read in the panel, a blank title by its position", async () => {
+    const unread = [
+      { position: 0, title: "Debat" },
+      { position: 1, title: "" },
+    ];
+    answerByUrl({ [READING_URL]: () => unreadResult(unread) });
+    renderForm({ values: DEBATE_AND_ESSAY });
+
+    startReading();
+    const panel = await readingPanel();
+
+    const line = within(panel).getByText(/^Buku panduan yang tidak terbaca:/);
+    expect(line.textContent).toBe(
+      "Buku panduan yang tidak terbaca: Debat dan Cabang 2. Isi datanya sendiri.",
+    );
+    expect(line.className).toBe("form-help");
+  });
+
+  it("shows no such line when every guidebook was read", async () => {
+    answerByUrl({ [READING_URL]: READ });
+    renderForm({ values: DEBATE_AND_ESSAY });
+
+    startReading();
+    const panel = await readingPanel();
+
+    expect(within(panel).queryByText(/tidak terbaca/)).toBeNull();
+  });
+
+  it("names them in the notice when nothing else was found", async () => {
+    const unread = [{ position: 0, title: "Debat" }];
+    const patch = { proposal: {}, websiteSkipReason: "website_unreachable" };
+    answerByUrl({ [READING_URL]: () => unreadResult(unread, patch) });
+    renderForm({ values: DEBATE_AND_ESSAY });
+
+    startReading();
+
+    const notice = `${NOTHING_FOUND} Buku panduan yang tidak terbaca: Debat. Isi datanya sendiri. Situs tidak terbaca: halaman tidak bisa dibuka.`;
+    expect(await screen.findByText(notice)).toBeTruthy();
+  });
+
+  it("keeps each cabang's own file after Pakai", async () => {
+    const proposal = proposalOfCabang(["Esai", "Debat"]);
+    answerByUrl({
+      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })),
+      [REPOST_PATH]: SAVED,
+    });
+    renderForm({ values: DEBATE_AND_ESSAY });
+    startReading();
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+    press("Simpan");
+
+    await waitFor(() => expect(callsTo(REPOST_PATH)).toHaveLength(1));
+    const { categories } = bodyOfCall(REPOST_PATH) as {
+      categories: { title: string; guidebookFileId: string | null }[];
+    };
+    expect(categories.map((cabang) => [cabang.title, cabang.guidebookFileId])).toEqual([
+      ["Esai", "file-esai"],
+      ["Debat", "file-debat"],
+    ]);
   });
 });

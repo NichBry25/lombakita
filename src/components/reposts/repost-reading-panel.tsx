@@ -27,7 +27,9 @@ import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { separatorBefore } from "@/lib/text/indonesian-list";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
@@ -266,11 +268,28 @@ export const websiteSkipLineOf = (
   return words.websiteSkipped(words.websiteSkips[reason]);
 };
 
+/** The line that names the guidebook files that were not read, or null when there is none. */
+export const unreadGuidebooksLineOf = (
+  unreadGuidebooks: UnreadGuidebook[],
+  language: AppLanguage,
+): string | null => {
+  if (unreadGuidebooks.length === 0) return null;
+  const { branchName } = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const names = unreadGuidebooks.map(({ position, title }) =>
+    title.trim() === "" ? branchName(position + 1) : title,
+  );
+  const list = names
+    .map((name, index) => `${separatorBefore(index, names.length, language)}${name}`)
+    .join("");
+  return wordsIn(AI_FILL_WORDS, language).unreadGuidebooks(list);
+};
+
 type RepostReadingPanelProps = {
   proposed: Partial<RepostFormValues>;
   currentValues: RepostFormValues;
   // Stored positions, counted from 0, of the poster images the reading left out.
   leftOutImagePositions: number[];
+  unreadGuidebooks: UnreadGuidebook[];
   websiteSkipReason: WebsiteSkipReason | null;
   checks: ReadingCheck[];
   imageCutOff: boolean;
@@ -284,6 +303,7 @@ export function RepostReadingPanel({
   proposed,
   currentValues,
   leftOutImagePositions,
+  unreadGuidebooks,
   websiteSkipReason,
   checks,
   imageCutOff,
@@ -298,6 +318,7 @@ export function RepostReadingPanel({
   const checkRows = checkRowsOf(checks, language, repostCheckFieldLabelsOf(language));
   const hasRowsToTick = rows.length > 0;
   const websiteSkipLine = websiteSkipLineOf(websiteSkipReason, language);
+  const unreadGuidebooksLine = unreadGuidebooksLineOf(unreadGuidebooks, language);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const checked = checkedRowsOf(rows, toggled);
   const nothingChecked = rows.every((row) => !checked[row.key]);
@@ -335,6 +356,7 @@ export function RepostReadingPanel({
           {leftOutImageLineOf(position, language)}
         </p>
       ))}
+      {unreadGuidebooksLine === null ? null : <p className="form-help">{unreadGuidebooksLine}</p>}
       {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
       {imageCutOff ? <p className="form-help">{words.imageCutOff}</p> : null}
       <div className="pf-editor-form-actions">

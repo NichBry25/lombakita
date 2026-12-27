@@ -184,3 +184,13 @@ export const READING_INSTRUCTION =
   "value. " +
   "In reading_checks also list every link the post shows only as a QR code and a poster image " +
   "that is visibly cut off.";
+
+// Follows the instruction of a request that holds the guidebook of at least one cabang.
+export const GUIDEBOOK_SECTIONS_INSTRUCTION =
+  "Each guidebook section names the cabang whose form field holds it. Give the values of a " +
+  "section to that cabang. When a section states a value for another cabang by its name, or for " +
+  "the whole competition, give it there too. When two sources disagree on a cabang, its own " +
+  "guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a " +
+  "date, a prize, a fee or a link of one cabang to another one that the section does not name. " +
+  "Keep one cabang for each guidebook section, and use the name in the form as its title when " +
+  "the source prints no other label for it.";

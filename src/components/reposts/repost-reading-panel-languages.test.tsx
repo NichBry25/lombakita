@@ -72,6 +72,7 @@ type PanelParts = {
   proposed?: Partial<RepostFormValues>;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
+  unreadGuidebooks?: { position: number; title: string }[];
   websiteSkipReason?: WebsiteSkipReason | null;
   checks?: ReadingCheck[];
   imageCutOff?: boolean;
@@ -86,6 +87,7 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           proposed={parts.proposed ?? fullProposed}
           currentValues={parts.current ?? currentValuesOf()}
           leftOutImagePositions={parts.leftOutImagePositions ?? []}
+          unreadGuidebooks={parts.unreadGuidebooks ?? []}
           websiteSkipReason={parts.websiteSkipReason ?? null}
           checks={parts.checks ?? []}
           imageCutOff={parts.imageCutOff ?? false}
@@ -156,6 +158,20 @@ describe("the panel of a repost reading on an English page", () => {
     ]);
     expect(screen.getByRole("button", { name: "Use" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+  });
+
+  it("names the unread guidebooks in English, a blank title as its branch number", () => {
+    renderEnglishPanel({
+      proposed: {},
+      unreadGuidebooks: [
+        { position: 0, title: "" },
+        { position: 1, title: "Essay" },
+      ],
+    });
+
+    expect(linesBelowRows()).toEqual([
+      "Guidebooks that could not be read: Branch 1 and Essay. Fill in their details yourself.",
+    ]);
   });
 
   it("says that one field has to be checked before the values can be used", () => {

@@ -29,6 +29,8 @@ type AiFillWords = {
   alsoRead: (list: string) => string;
   uploadedPosters: string;
   namedGuidebook: (fileName: string) => string;
+  guidebookCount: (count: number) => string;
+  unreadGuidebooks: (list: string) => string;
   draftNotCreated: string;
   sources: Record<ReadingSource, string>;
   checkBadge: string;
@@ -92,6 +94,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     alsoRead: (list) => `Ikut dibaca: ${list}.`,
     uploadedPosters: "gambar poster yang sudah diunggah",
     namedGuidebook: (fileName) => `buku panduan ${fileName}`,
+    guidebookCount: (count) => `${count} buku panduan`,
+    unreadGuidebooks: (list) => `Buku panduan yang tidak terbaca: ${list}. Isi datanya sendiri.`,
     draftNotCreated: "Draf repost belum bisa dibuat. Tekan Batal, lalu lihat pesan di formulir.",
     sources: { poster: "Poster", caption: "Keterangan", document: "Dokumen", website: "Situs" },
     checkBadge: CHECK_BADGE_LABEL,
@@ -170,6 +174,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     alsoRead: (list) => `Also read: ${list}.`,
     uploadedPosters: "the poster images already uploaded",
     namedGuidebook: (fileName) => `the guidebook ${fileName}`,
+    guidebookCount: (count) => `${count} guidebooks`,
+    unreadGuidebooks: (list) =>
+      `Guidebooks that could not be read: ${list}. Fill in their details yourself.`,
     draftNotCreated:
       "The repost draft could not be created. Press Cancel, then read the message in the form.",
     sources: { poster: "Poster", caption: "Caption", document: "Document", website: "Website" },

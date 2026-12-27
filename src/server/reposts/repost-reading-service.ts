@@ -55,6 +55,8 @@ import {
   buildReadingParams,
   buildWorkerReadingParams,
   type ReadingBody,
+  type ReadingDocument,
+  type ReadingGuidebookFile,
   type ReadingInputs,
 } from "@/server/reposts/repost-reading-request";
 import {
@@ -76,6 +78,14 @@ import {
 } from "@/server/reposts/repost-store";
 import { isR2Available } from "@/server/storage/r2.client";
 
+// The route has 120 seconds and the model request may take 60, so the guidebook files of one
+// reading together get 40: a file whose turn comes after that is not read.
+const GUIDEBOOK_READING_TIME_MS = 40_000;
+const MAX_GUIDEBOOK_TEXT_CHARACTERS = 200_000;
+
+// A guidebook file the reading sent no text of. The position counts over the files of the request.
+export type UnreadGuidebook = { position: number; title: string };
+
 export type RepostReadingResult = {
   proposal: RepostInput;
   checks: ReadingCheck[];
@@ -84,6 +94,7 @@ export type RepostReadingResult = {
   // Stored positions of the images that were not sent.
   leftOutImagePositions: number[];
   documentRead: boolean;
+  unreadGuidebooks: UnreadGuidebook[];
   websiteRead: boolean;
   websiteSkipReason: WebsiteSkipReason | null;
 };
@@ -97,21 +108,58 @@ const readStoredImages = async (db: Database, competitionId: string): Promise<Re
   return readReadingImages(rows.map((row) => ({ position: row.position, r2Key: row.r2Key })));
 };
 
+type GuidebookToRead = { key: string; cabangTitle: string };
+
 export type ReadingSources = {
   caption: string;
   documentKey: string | null;
+  guidebooks: GuidebookToRead[];
   websiteUrl: string | null;
 };
 
 export type ReadingMaterial = {
-  documentText: string;
+  documents: ReadingDocument[];
+  unreadGuidebooks: UnreadGuidebook[];
   website: WebsiteReading;
   images: ReadingImages;
 };
 
+const readPlainDocument = async (
+  documentKey: string | null,
+  userId: string,
+): Promise<ReadingDocument[]> => {
+  if (documentKey === null) return [];
+  const text = await readReadingDocumentText(documentKey, userId);
+  return text === "" ? [] : [{ cabangTitle: null, text }];
+};
+
+const cutToEqualShares = (guidebooks: ReadingDocument[]): ReadingDocument[] => {
+  const share = Math.floor(MAX_GUIDEBOOK_TEXT_CHARACTERS / guidebooks.length);
+  return guidebooks.map((guidebook) => ({ ...guidebook, text: guidebook.text.slice(0, share) }));
+};
+
+// One file is fetched and read at a time, because the PDF reader takes one file of an account at
+// once.
+const readGuidebooks = async (
+  guidebooks: GuidebookToRead[],
+  userId: string,
+): Promise<Pick<ReadingMaterial, "documents" | "unreadGuidebooks">> => {
+  const deadline = Date.now() + GUIDEBOOK_READING_TIME_MS;
+  const documents: ReadingDocument[] = [];
+  const unreadGuidebooks: UnreadGuidebook[] = [];
+  for (const [position, { key, cabangTitle }] of guidebooks.entries()) {
+    const isTimeLeft = Date.now() < deadline;
+    const text = isTimeLeft ? await readReadingDocumentText(key, userId) : "";
+    if (text === "") unreadGuidebooks.push({ position, title: cabangTitle });
+    else documents.push({ cabangTitle, text });
+  }
+  return { documents: cutToEqualShares(documents), unreadGuidebooks };
+};
+
 /**
- * Reads everything one reading hands to the model: the document, the website page and the stored
- * poster images of the competition. It refuses a reading that holds nothing to read.
+ * Reads everything one reading hands to the model: the document or the guidebook files, the website
+ * page and the stored poster images of the competition. It refuses a reading that holds nothing to
+ * read.
  */
 export const gatherReadingMaterial = async (
   sources: ReadingSources,
@@ -120,16 +168,25 @@ export const gatherReadingMaterial = async (
   db: Database,
   progress: ReadingProgress,
 ): Promise<ReadingMaterial> => {
-  const { caption, documentKey, websiteUrl } = sources;
-  const documentText =
-    documentKey === null ? "" : await readReadingDocumentText(documentKey, userId);
+  const { caption, documentKey, guidebooks, websiteUrl } = sources;
+  const plainDocuments = await readPlainDocument(documentKey, userId);
+  const { documents: guidebookDocuments, unreadGuidebooks } = await readGuidebooks(
+    guidebooks,
+    userId,
+  );
+  const documents = [...plainDocuments, ...guidebookDocuments];
   const website = await readWebsitePage(websiteUrl);
   progress.websiteRead = website.websiteRead;
   const images = await readStoredImages(db, competitionId);
-  if (caption === "" && documentText === "" && website.text === "" && images.blocks.length === 0) {
+  if (
+    caption === "" &&
+    documents.length === 0 &&
+    website.text === "" &&
+    images.blocks.length === 0
+  ) {
     throw nothingToReadError();
   }
-  return { documentText, website, images };
+  return { documents, unreadGuidebooks, website, images };
 };
 
 /** The sources one reading hands to the model, in the order the model names them. */
@@ -137,7 +194,7 @@ export const sentSourcesOf = (caption: string, material: ReadingMaterial): Readi
   const sources: ReadingSource[] = [];
   if (material.images.blocks.length > 0) sources.push("poster");
   if (caption !== "") sources.push("caption");
-  if (material.documentText !== "") sources.push("document");
+  if (material.documents.length > 0) sources.push("document");
   if (material.website.text !== "") sources.push("website");
   return sources;
 };
@@ -145,7 +202,7 @@ export const sentSourcesOf = (caption: string, material: ReadingMaterial): Readi
 /** What the one model request of a reading is built from. */
 export const readingInputsOf = (caption: string, material: ReadingMaterial): ReadingInputs => ({
   caption,
-  documentText: material.documentText,
+  documents: material.documents,
   websiteText: material.website.text,
   imageBlocks: material.images.blocks,
 });
@@ -212,7 +269,7 @@ type ReadingRun = {
   repost: RepostRow;
   caption: string;
   documentKey: string | null;
-  guidebookKey: string | null;
+  guidebooks: GuidebookToRead[];
   websiteUrl: string | null;
   db: Database;
   now: Date;
@@ -221,7 +278,7 @@ type ReadingRun = {
 };
 
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
-  const { actor, repost, caption, documentKey, guidebookKey, websiteUrl } = run;
+  const { actor, repost, caption, documentKey, guidebooks, websiteUrl } = run;
   const { db, now, usage, progress } = run;
   await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
@@ -231,7 +288,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   if (editor.role !== STAFF_EDITOR_ROLE) await assertReadingWithinBounds(editor.userId);
 
   const material = await gatherReadingMaterial(
-    { caption, documentKey: documentKey ?? guidebookKey, websiteUrl },
+    { caption, documentKey, guidebooks, websiteUrl },
     repost.id,
     editor.userId,
     db,
@@ -239,7 +296,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   );
   const { website, images } = material;
 
-  const documentsSent = material.documentText === "" ? 0 : 1;
+  const documentsSent = material.documents.length;
   if (actor.kind === "staff") {
     const websitesSent = website.websiteRead ? 1 : 0;
     const counts = { imagesSent: images.blocks.length, documentsSent, websitesSent };
@@ -259,7 +316,8 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     imageCutOff: reading.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
-    documentRead: documentsSent === 1,
+    documentRead: documentsSent > 0,
+    unreadGuidebooks: material.unreadGuidebooks,
     websiteRead: website.websiteRead,
     websiteSkipReason: website.websiteSkipReason,
   };
@@ -286,11 +344,26 @@ const loadGuidebookKey = async (
   return guidebookKey;
 };
 
+// Looks every file up in this repost before any of them is read.
+const loadGuidebooks = async (
+  db: Database,
+  competitionId: string,
+  guidebookFiles: ReadingGuidebookFile[],
+): Promise<GuidebookToRead[]> => {
+  const guidebooks: GuidebookToRead[] = [];
+  for (const { fileId, cabangTitle } of guidebookFiles) {
+    const key = await loadGuidebookKey(db, competitionId, fileId);
+    guidebooks.push({ key, cabangTitle });
+  }
+  return guidebooks;
+};
+
 /**
- * Reads the caption, the stored poster images and an optional file of a repost the caller may edit,
- * and returns the proposal for the form. The file is an uploaded document or a saved guidebook file.
- * It writes nothing to the repost and keeps neither the caption nor the document: the document is
- * deleted once the reading ends, whatever its outcome. A saved guidebook file is read and stays.
+ * Reads the caption, the stored poster images and the optional files of a repost the caller may
+ * edit, and returns the proposal for the form. The files are one uploaded document or the saved
+ * guidebook files of the cabang. It writes nothing to the repost and keeps neither the caption nor
+ * the document: the document is deleted once the reading ends, whatever its outcome. A saved
+ * guidebook file is read and stays.
  */
 export const readRepostForProposal = async (
   actor: RepostReadingActor,
@@ -306,10 +379,7 @@ export const readRepostForProposal = async (
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
-  const guidebookKey =
-    body.guidebookFileId === null
-      ? null
-      : await loadGuidebookKey(db, competitionId, body.guidebookFileId);
+  const guidebooks = await loadGuidebooks(db, competitionId, body.guidebookFiles);
 
   try {
     const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
@@ -319,7 +389,7 @@ export const readRepostForProposal = async (
       repost,
       caption: body.caption,
       documentKey,
-      guidebookKey,
+      guidebooks,
       websiteUrl: body.websiteUrl,
       db,
       now,
@@ -376,7 +446,7 @@ const readPromoPost = async (
 
   const params = buildWorkerReadingParams({
     caption,
-    documentText: "",
+    documents: [],
     websiteText: "",
     imageBlocks,
   });
@@ -389,7 +459,8 @@ const readPromoPost = async (
   const answer = withCabangDescriptionsCut(parsedAnswer);
 
   const material: ReadingMaterial = {
-    documentText: "",
+    documents: [],
+    unreadGuidebooks: [],
     website: NO_WEBSITE_PAGE,
     images: { blocks: imageBlocks, leftOutPositions: [] },
   };

@@ -10,7 +10,7 @@ import {
 
 const FORMAT_CHECK_INPUTS: ReadingInputs = {
   caption: "Lomba uji format jawaban. Pendaftaran ditutup 31 Januari 2027.",
-  documentText: "",
+  documents: [],
   websiteText: "",
   imageBlocks: [],
 };

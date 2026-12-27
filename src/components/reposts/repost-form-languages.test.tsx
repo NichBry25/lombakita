@@ -519,6 +519,7 @@ describe("using what AI Fill read, in English", () => {
         imagesSent: 0,
         leftOutImagePositions: [],
         documentRead: false,
+        unreadGuidebooks: [],
         websiteRead: false,
         websiteSkipReason: null,
       }),

@@ -778,6 +778,7 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
+  unreadGuidebooks: [],
   websiteRead: false,
   websiteSkipReason: null,
   ...patch,
@@ -843,6 +844,7 @@ const readingResultFromAnswer = (answer: unknown, sentSources: ReadingSource[]) 
     imagesSent: 0,
     leftOutImagePositions: [],
     documentRead: false,
+    unreadGuidebooks: [],
     websiteRead: false,
     websiteSkipReason: null,
   };

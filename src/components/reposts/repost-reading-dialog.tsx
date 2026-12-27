@@ -17,18 +17,24 @@ export const READING_DIALOG_FORM_ID = "repost-reading-dialog-form";
 
 const PRIVACY_PAGE_SECTION = "/kebijakan-privasi#info-lomba-pihak-lain";
 
+const MOST_GUIDEBOOKS_NAMED = 3;
+
 // What a reading takes from the form besides the caption and the stored poster images.
 export type ReadingFormSources = {
-  guidebookFileName: string | null;
+  guidebookFileNames: string[];
   hasOrganizerWebsite: boolean;
+};
+
+const guidebookNamesOf = (fileNames: string[], language: AppLanguage): string[] => {
+  const words = wordsIn(AI_FILL_WORDS, language);
+  if (fileNames.length > MOST_GUIDEBOOKS_NAMED) return [words.guidebookCount(fileNames.length)];
+  return fileNames.map((fileName) => words.namedGuidebook(fileName));
 };
 
 const alsoReadLineOf = (sources: ReadingFormSources, language: AppLanguage): string => {
   const words = wordsIn(AI_FILL_WORDS, language);
-  const names = [words.uploadedPosters];
-  if (sources.guidebookFileName !== null) {
-    names.push(words.namedGuidebook(sources.guidebookFileName));
-  }
+  const guidebookNames = guidebookNamesOf(sources.guidebookFileNames, language);
+  const names = [words.uploadedPosters, ...guidebookNames];
   if (sources.hasOrganizerWebsite) {
     names.push(wordsIn(COMPETITION_FIELD_WORDS, language).repost.organizerWebsiteUrl);
   }

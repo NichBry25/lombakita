@@ -30,6 +30,7 @@ const emptyReading = {
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
+  unreadGuidebooks: [],
   websiteRead: false,
   websiteSkipReason: null,
 };

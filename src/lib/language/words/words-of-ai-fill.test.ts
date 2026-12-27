@@ -58,6 +58,12 @@ describe("the Indonesian side", () => {
     ],
     ["the posters also read", words.uploadedPosters, "gambar poster yang sudah diunggah"],
     ["the guidebook also read", words.namedGuidebook("panduan.pdf"), "buku panduan panduan.pdf"],
+    ["the count of guidebooks also read", words.guidebookCount(4), "4 buku panduan"],
+    [
+      "the unread guidebooks",
+      words.unreadGuidebooks("Debat dan Esai"),
+      "Buku panduan yang tidak terbaca: Debat dan Esai. Isi datanya sendiri.",
+    ],
     [
       "the draft that cannot be made",
       words.draftNotCreated,
@@ -67,6 +73,21 @@ describe("the Indonesian side", () => {
       "the privacy note",
       words.privacyNote,
       "Keterangan, gambar poster, buku panduan, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
+    ],
+  ])("keeps %s", (_name, actual, expected) => {
+    expect(actual).toBe(expected);
+  });
+});
+
+describe("the English side", () => {
+  const english = AI_FILL_WORDS.en;
+
+  it.each([
+    ["the count of guidebooks also read", english.guidebookCount(4), "4 guidebooks"],
+    [
+      "the unread guidebooks",
+      english.unreadGuidebooks("Debat and Esai"),
+      "Guidebooks that could not be read: Debat and Esai. Fill in their details yourself.",
     ],
   ])("keeps %s", (_name, actual, expected) => {
     expect(actual).toBe(expected);
