@@ -275,7 +275,7 @@ describe.skipIf(skipWithoutDatabase)("the move of the repost values to their cab
 });
 
 // Nothing listens on port 1.
-const CLOSED_PORT_DATABASE_URL = "postgres://role_x:s3cret@localhost:1/db";
+const CLOSED_PORT_DATABASE_URL = "postgres://role_x@localhost:1/db";
 
 describe("the move of the repost values when its database cannot be read", () => {
   it("prints one sentence with the error code when the database cannot be read", async () => {
