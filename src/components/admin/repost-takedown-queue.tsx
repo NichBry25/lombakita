@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
   ButtonLink,
@@ -15,7 +15,7 @@ import {
   FormError,
   SelectField,
   Skeleton,
-  focusFirstInvalidField,
+  useFocusOnRefusedSubmit,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -203,18 +203,6 @@ export const refusalOfDecisionResponse = async (
 
 const decisionRefusalOf = (response: Response, fallback: string): Promise<string> =>
   refusalOfDecisionResponse(response, TAKEDOWN_DECISION_ERROR_COPY, fallback);
-
-// A refused submit moves focus to the first field it marks, after the render that marks it.
-export const useFocusOnRefusedSubmit = () => {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [errorFocusRequest, setErrorFocusRequest] = useState(0);
-  useEffect(() => {
-    if (errorFocusRequest === 0) return;
-    focusFirstInvalidField(formRef.current);
-  }, [errorFocusRequest]);
-  const requestErrorFocus = () => setErrorFocusRequest((request) => request + 1);
-  return { formRef, requestErrorFocus };
-};
 
 type TakedownNoteFormProps = {
   formId: string;

@@ -13,6 +13,7 @@ import {
   FormTextareaWithLimit,
   Icon,
   Skeleton,
+  useFocusOnRefusedSubmit,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
@@ -27,7 +28,6 @@ import {
   OptionalNoteForm,
   refusalOfDecisionResponse,
   TAKEDOWN_DECISION_ERROR_COPY,
-  useFocusOnRefusedSubmit,
 } from "@/components/admin/repost-takedown-queue";
 import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";

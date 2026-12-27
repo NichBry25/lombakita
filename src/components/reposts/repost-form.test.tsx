@@ -2282,6 +2282,30 @@ describe("a publish the server refuses as incomplete", () => {
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tambah gelombang" })),
     );
   });
+
+  it("moves the cursor once the marks are on the page, however early a frame comes", async () => {
+    const frameAtOnce = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callback(0);
+      return 0;
+    });
+    try {
+      refusePublishNaming(["categories.0.audience", "categories.0.topics"]);
+      renderPosterForm({ status: "draft" });
+
+      pressTayangkan();
+
+      expect(
+        await screen.findByText("Lengkapi isian yang wajib diisi: Audiens dan Topik."),
+      ).toBeTruthy();
+      const group = document.querySelector(
+        '[aria-labelledby="repost-categories-0-audience-label"]',
+      ) as HTMLElement;
+      const firstChip = group.querySelector('input[type="checkbox"]');
+      await waitFor(() => expect(document.activeElement).toBe(firstChip));
+    } finally {
+      frameAtOnce.mockRestore();
+    }
+  });
 });
 
 describe("the help texts of the repost form's fields", () => {

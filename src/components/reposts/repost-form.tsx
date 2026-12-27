@@ -14,7 +14,7 @@ import {
   IconButton,
   IconButtonLink,
   PageHeader,
-  focusFirstInvalidField,
+  useFocusOnRefusedSubmit,
   usePageTransition,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -228,7 +228,7 @@ export function RepostForm({
   const { requestNotSent } = useWords(COMPETITION_REFUSAL_WORDS);
   const posterWords = useWords(COMPETITION_EDITOR_WORDS).poster;
   const { publicNotice } = useWords(COMPETITION_REPOST_WORDS);
-  const formRef = useRef<HTMLFormElement>(null);
+  const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const expectedUserId = poster?.expectedUserId ?? null;
   const [startValues] = useState(() =>
     withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
@@ -349,7 +349,7 @@ export function RepostForm({
   const showRefusal = (refusal: Refusal) => {
     setFormRefusal(refusal);
     setErrors(refusal.fieldErrors);
-    requestAnimationFrame(() => focusFirstInvalidField(formRef.current));
+    requestErrorFocus();
   };
 
   const clearRefusal = () => {
