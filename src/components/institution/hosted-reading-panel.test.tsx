@@ -500,7 +500,15 @@ describe("the hosted reading panel beside a colleague", () => {
     mountPanel();
     await readFiles();
 
+    const sentCabang = () =>
+      requestBodies[`PUT ${BASE}/categories`] as
+        | { seenEditedAt: string; categories: { title: string }[] }
+        | undefined;
+    const sentTitles = () => sentCabang()?.categories.map((cabang) => cabang.title);
+
     await saveFromLastPage();
+    await waitFor(() => expect(sentCabang()).toBeDefined());
+    expect(sentTitles()).toContain("Cabang Dewi");
     expect(
       await screen.findByText(/^Dewi mengubah Cabang lomba .*setelah Anda membuka halaman ini/),
     ).toBeTruthy();
@@ -509,12 +517,8 @@ describe("the hosted reading panel beside a colleague", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
 
     await screen.findByText("Kontak tersimpan.");
-    const sent = requestBodies[`PUT ${BASE}/categories`] as {
-      seenEditedAt: string;
-      categories: { title: string }[];
-    };
-    expect(sent.seenEditedAt).toBe(CHANGED_AT);
-    expect(sent.categories.map((cabang) => cabang.title)).toContain("Cabang Dewi");
+    expect(sentCabang()?.seenEditedAt).toBe(CHANGED_AT);
+    expect(sentTitles()).toContain("Cabang Dewi");
     expect(requestLog.filter((line) => line === `PATCH ${BASE}`)).toHaveLength(1);
   });
 
