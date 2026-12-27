@@ -242,6 +242,57 @@ const READER_REFUSALS: Array<[string, unknown, Refusal]> = [
   ],
   // The reasons the shared reader gives, which a hosted refusal hands on.
   [
+    "a description that is too long",
+    [rawCabang({ description: "a".repeat(501) })],
+    invalid(
+      "categories.0.description",
+      "Deskripsi cabang maksimal 500 karakter.",
+      "over_character_limit",
+      500,
+    ),
+  ],
+  [
+    "too many topics",
+    [
+      rawCabang({
+        topics: ["hackathon", "scientific_writing", "essay", "debate", "olympiad", "business"],
+      }),
+    ],
+    invalid("categories.0.topics", "Topik maksimal 5.", "too_many_topics", 5),
+  ],
+  [
+    "a prize of zero",
+    [rawCabang({ prizeTotalAmount: 0 })],
+    invalid(
+      "categories.0.prizeTotalAmount",
+      "Total hadiah (rupiah) harus lebih dari nol.",
+      "not_above_zero",
+    ),
+  ],
+  [
+    "a first prize above the total",
+    [rawCabang({ prizeTotalAmount: 100_000, prizeFirstAmount: 200_000 })],
+    invalid(
+      "categories.0.prizeFirstAmount",
+      "Hadiah juara 1 (rupiah) tidak boleh melebihi total hadiah.",
+      "first_prize_above_total",
+    ),
+  ],
+  [
+    "too many fee periods",
+    [
+      paidCabang(
+        wave(10_000, "2027-02-01"),
+        wave(20_000, "2027-02-02"),
+        wave(30_000, "2027-02-03"),
+        wave(40_000, "2027-02-04"),
+        wave(50_000, "2027-02-05"),
+        wave(60_000),
+      ),
+    ],
+    invalid("categories.0.feeWaves", "Gelombang biaya maksimal 5.", "too_many_fee_waves", 5),
+  ],
+  [
     "a title that is too long",
     [rawCabang({ title: "a".repeat(201) })],
     invalid(

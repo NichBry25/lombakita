@@ -232,6 +232,23 @@ const CODE_ROWS: CodeRow[] = [
     "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.",
     "The session has changed to another account. Reload the page and try again.",
   ],
+  [
+    "unauthenticated",
+    "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.",
+    "Your session has ended. Sign in again, then try again.",
+  ],
+  [
+    "account_suspended",
+    "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
+    "Your account is suspended by Lombakita staff.",
+  ],
+  [
+    "account_state_unavailable",
+    "Status akun Anda belum bisa diperiksa. Coba lagi beberapa saat.",
+    "The status of your account cannot be checked yet. Try again in a moment.",
+  ],
+  // The guard failed, so the page has only its general sentence.
+  ["access_guard_failed", SERVER_SENTENCE, "Could not save the competition details. Try again."],
   // A code with no sentence.
   ["no_such_code", SERVER_SENTENCE, "Could not save the competition details. Try again."],
 ];
@@ -577,6 +594,18 @@ describe("every refusal in both languages of the branches the AI Fill saves", ()
       { fields: ["categories.0.registrationEnd"], reason: "close_not_after_today" },
       "en",
       "The registration close date must be after today.",
+    ],
+    [
+      INVALID,
+      { fields: ["categories.0.prizeTotalAmount"], reason: "not_above_zero" },
+      "en",
+      "Total prizes (rupiah) must be more than zero.",
+    ],
+    [
+      INVALID,
+      { fields: ["categories.0.prizeFirstAmount"], reason: "first_prize_above_total" },
+      "en",
+      "First place prize (rupiah) cannot be more than the total prizes.",
     ],
     ["no_such_code", undefined, "en", "Could not save the competition branches. Try again."],
   ])("words %s %o in %s", async (code, details, language, sentence) => {
