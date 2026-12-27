@@ -1,6 +1,7 @@
 // The words a competition search reads as meaning the same in Indonesian and English. The words of a
 // group are written in small letters and hold letters and spaces only, because a database search
-// matches them as a pattern.
+// matches them as a pattern. A term may stand in more than one group: "student" means both a "siswa"
+// and a "mahasiswa", which do not mean each other.
 
 // Every listing is a competition, so these words say nothing about which one is looked for.
 export const GENERAL_SEARCH_WORDS: readonly string[] = [
@@ -19,16 +20,16 @@ export const SEARCH_WORD_GROUPS: readonly (readonly string[])[] = [
   ["olympiad", "olimpiade"],
   ["quiz", "quizzes", "quiz bowl", "kuis", "cerdas cermat"],
   ["speech", "public speaking", "pidato"],
-  ["storytelling", "bercerita", "mendongeng"],
+  ["storytelling", "story telling", "bercerita", "mendongeng", "dongeng"],
   ["poetry", "poem", "puisi"],
   ["short story", "cerpen", "cerita pendek"],
   ["writing", "menulis", "penulisan"],
-  ["singing", "menyanyi"],
+  ["singing", "menyanyi", "nyanyi"],
   ["dance", "dancing", "tari", "menari"],
   ["music", "musik"],
   ["photography", "photo", "fotografi", "foto"],
   ["drawing", "menggambar"],
-  ["painting", "melukis"],
+  ["painting", "melukis", "lukis"],
   ["animation", "animasi"],
   ["design", "desain"],
   ["digital art", "seni digital"],
@@ -44,7 +45,7 @@ export const SEARCH_WORD_GROUPS: readonly (readonly string[])[] = [
   ["economics", "ekonomi"],
   ["law", "hukum"],
   ["engineering", "teknik"],
-  ["programming", "pemrograman"],
+  ["programming", "coding", "pemrograman"],
   ["product management", "manajemen produk"],
   ["research", "riset", "penelitian"],
   ["innovation", "inovasi"],
@@ -59,37 +60,56 @@ export const SEARCH_WORD_GROUPS: readonly (readonly string[])[] = [
   ["chess", "catur"],
   ["religious", "keagamaan"],
   ["presentation", "presentasi"],
-  ["student", "students", "siswa", "pelajar", "mahasiswa"],
+  ["student", "students", "siswa", "pelajar"],
+  ["student", "students", "mahasiswa"],
   ["school", "sekolah"],
   ["university", "universitas", "kampus"],
   ["national", "nasional"],
   ["international", "internasional"],
   ["free", "gratis"],
   ["online", "daring"],
+  ["coloring", "colouring", "mewarnai"],
+  ["english", "bahasa inggris", "inggris"],
+  ["art", "arts", "seni"],
+  ["fine arts", "fine art", "seni rupa"],
+  ["creative writing", "penulisan kreatif", "menulis kreatif"],
+  ["technology", "teknologi"],
+  ["education", "pendidikan"],
+  ["environment", "lingkungan"],
+  ["high school", "sma"],
+  ["cooking", "memasak"],
 ];
 
 export type SearchTerm = {
   typed: string;
-  // The words of the term's group that differ from the typed text, none when it stands in no group.
+  // The words of the term's groups that differ from the typed text, none when it stands in no group.
   otherWords: readonly string[];
   isGeneral: boolean;
 };
 
 // Each term adds conditions to the database query, and the search of the site takes any number of
 // words.
-const MAX_EXPANDED_WORD_COUNT = 8;
+const MAX_EXPANDED_WORD_COUNT = 4;
 
 // A control character separates words too, because Postgres text cannot hold a NUL.
 const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;
 
 const SIGNS_AT_WORD_ENDS_PATTERN = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 
-const groupByListedTerm = new Map(
-  SEARCH_WORD_GROUPS.flatMap((group) => group.map((listedTerm) => [listedTerm, group] as const)),
+// The words of every group that holds the term, each once.
+const readWordsOfGroupsHolding = (listedTerm: string): readonly string[] => {
+  const groupsHoldingTerm = SEARCH_WORD_GROUPS.filter((group) => group.includes(listedTerm));
+  return [...new Set(groupsHoldingTerm.flat())];
+};
+
+const groupWordsByListedTerm = new Map(
+  SEARCH_WORD_GROUPS.flat().map(
+    (listedTerm) => [listedTerm, readWordsOfGroupsHolding(listedTerm)] as const,
+  ),
 );
 
 const LONGEST_LISTED_TERM_WORD_COUNT = Math.max(
-  ...[...groupByListedTerm.keys()].map((listedTerm) => listedTerm.split(" ").length),
+  ...[...groupWordsByListedTerm.keys()].map((listedTerm) => listedTerm.split(" ").length),
 );
 
 // A query with no letters or digits (e.g. only punctuation like ";") carries no searchable
@@ -112,7 +132,7 @@ const readTermWordCount = (comparedWords: readonly string[], start: number): num
   const longestPossible = Math.min(LONGEST_LISTED_TERM_WORD_COUNT, wordsLeft);
   for (let wordCount = longestPossible; wordCount > 1; wordCount -= 1) {
     const candidate = comparedWords.slice(start, start + wordCount).join(" ");
-    if (groupByListedTerm.has(candidate)) return wordCount;
+    if (groupWordsByListedTerm.has(candidate)) return wordCount;
   }
   return 1;
 };
@@ -132,8 +152,8 @@ export const readSearchTerms = (query: string): SearchTerm[] => {
     const wordCount = isExpandable ? readTermWordCount(comparedWords, start) : 1;
     const typed = typedWords.slice(start, start + wordCount).join(" ");
     const compared = comparedWords.slice(start, start + wordCount).join(" ");
-    const group = isExpandable ? (groupByListedTerm.get(compared) ?? []) : [];
-    const otherWords = group.filter((word) => word !== typed.toLowerCase());
+    const groupWords = isExpandable ? (groupWordsByListedTerm.get(compared) ?? []) : [];
+    const otherWords = groupWords.filter((word) => word !== typed.toLowerCase());
     const isGeneral = GENERAL_SEARCH_WORDS.includes(compared);
     terms.push({ typed, otherWords, isGeneral });
     start += wordCount;
@@ -141,7 +161,7 @@ export const readSearchTerms = (query: string): SearchTerm[] => {
   return terms;
 };
 
-/** True when a term of the query is also found by the other words of its group. */
+/** True when a term of the query is also found by the other words of its groups. */
 export const isExpandedQuery = (query: string): boolean =>
   readSearchTerms(query).some((term) => term.otherWords.length > 0);
 

@@ -390,6 +390,124 @@ describe("listPublicCompetitions — Meilisearch happy path", () => {
   });
 });
 
+// DB mock for a search that reads the database before it asks the search server: the listing query,
+// the count query, then the hydration of the search server's hits.
+const makeDbThenMeiliMock = (
+  dbRows: RawListingRow[],
+  total: number,
+  hydrationRows: RawListingRow[],
+): Database => {
+  const rowsChain = {
+    from: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    offset: vi.fn().mockResolvedValue(dbRows),
+  };
+  const countChain = {
+    from: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockResolvedValue([{ count: total }]),
+  };
+  const hydrationChain = {
+    from: vi.fn().mockReturnThis(),
+    innerJoin: vi.fn().mockReturnThis(),
+    where: vi.fn().mockResolvedValue(hydrationRows),
+  };
+  const chains = [rowsChain, countChain, hydrationChain];
+  let idx = 0;
+  return { select: vi.fn(() => chains[idx++]) } as unknown as Database;
+};
+
+const useSearchServer = async (search: ReturnType<typeof vi.fn>) => {
+  const { isMeilisearchAvailable } = await import("@/server/search/availability");
+  vi.mocked(isMeilisearchAvailable).mockReturnValue(true);
+  const { getMeilisearchClient } = await import("@/server/search/client");
+  vi.mocked(getMeilisearchClient).mockReturnValue({
+    index: () => ({ search }),
+  } as unknown as ReturnType<typeof getMeilisearchClient>);
+};
+
+describe("listPublicCompetitions — a search with a listed word", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("answers from the database and does not ask the search server", async () => {
+    const search = vi.fn();
+    await useSearchServer(search);
+
+    const result = await listPublicCompetitions({ q: "debate" }, makeDb([makeRow()], 1));
+
+    expect(result.meta.searchEngine).toBe("db");
+    expect(result.data.map((item) => item.id)).toEqual(["comp_1"]);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("keeps the database answer on a page after the last one", async () => {
+    const search = vi.fn();
+    await useSearchServer(search);
+
+    const result = await listPublicCompetitions({ q: "debate", page: 2 }, makeDb([], 5));
+
+    expect(result.meta.searchEngine).toBe("db");
+    expect(result.meta.total).toBe(5);
+    expect(result.data).toEqual([]);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("asks the search server when the database total is 0, and hands back its rows", async () => {
+    const search = vi.fn().mockResolvedValue({ hits: [{ id: "comp_1" }], estimatedTotalHits: 1 });
+    await useSearchServer(search);
+
+    const result = await listPublicCompetitions(
+      { q: "debate" },
+      makeDbThenMeiliMock([], 0, [makeRow()]),
+    );
+
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(result.meta.searchEngine).toBe("meilisearch");
+    expect(result.data.map((item) => item.id)).toEqual(["comp_1"]);
+  });
+
+  it("answers empty with one database search when the search server hydrates no row", async () => {
+    const search = vi.fn().mockResolvedValue({ hits: [{ id: "stale" }], estimatedTotalHits: 1 });
+    await useSearchServer(search);
+    const db = makeDbThenMeiliMock([], 0, []);
+
+    const result = await listPublicCompetitions({ q: "debate" }, db);
+
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(result.meta).toMatchObject({ searchEngine: "db", total: 0 });
+    expect(result.data).toEqual([]);
+    // The listing query, the count query and the hydration.
+    expect(db.select).toHaveBeenCalledTimes(3);
+  });
+
+  it("answers empty with one database search when the search server throws", async () => {
+    const search = vi.fn().mockRejectedValue(new Error("connection refused"));
+    await useSearchServer(search);
+    const db = makeDbThenMeiliMock([], 0, []);
+
+    const result = await listPublicCompetitions({ q: "debate" }, db);
+
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(result.meta).toMatchObject({ searchEngine: "db", total: 0 });
+    expect(result.data).toEqual([]);
+    // The listing query and the count query.
+    expect(db.select).toHaveBeenCalledTimes(2);
+  });
+
+  it("never asks the search server with a status filter", async () => {
+    const search = vi.fn();
+    await useSearchServer(search);
+
+    const result = await listPublicCompetitions({ q: "debate", status: "closed" }, makeDb([], 0));
+
+    expect(result.meta.searchEngine).toBe("db");
+    expect(search).not.toHaveBeenCalled();
+  });
+});
+
 describe("resolveUseSearch — Meili routing (spec §6)", () => {
   it("is false for a word by word search with the engine available", () => {
     expect(resolveUseSearch({ q: "lomba", textMatch: "by_word" }, true)).toBe(false);
@@ -425,9 +543,9 @@ describe("resolveUseSearch — Meili routing (spec §6)", () => {
     expect(resolveUseSearch({ q: "!@#$" }, true)).toBe(false);
   });
 
-  it("forces DB path for a query with a listed word", () => {
-    expect(resolveUseSearch({ q: "debate" }, true)).toBe(false);
-    expect(resolveUseSearch({ q: "lomba debat" }, true)).toBe(false);
+  it("uses search for a query with a listed word", () => {
+    expect(resolveUseSearch({ q: "debate" }, true)).toBe(true);
+    expect(resolveUseSearch({ q: "lomba debat" }, true)).toBe(true);
   });
 
   it("uses search for general words and for words that are not listed", () => {
@@ -435,10 +553,10 @@ describe("resolveUseSearch — Meili routing (spec §6)", () => {
     expect(resolveUseSearch({ q: "lomba robot" }, true)).toBe(true);
   });
 
-  it("uses search for a listed word in a query of 9 words", () => {
-    const nineWords = "debate satu dua tiga empat lima enam tujuh delapan";
+  it("uses search for a listed word in a query of 5 words", () => {
+    const fiveWords = "debate satu dua tiga empat";
 
-    expect(resolveUseSearch({ q: nineWords }, true)).toBe(true);
+    expect(resolveUseSearch({ q: fiveWords }, true)).toBe(true);
   });
 
   it("uses search for a query that has at least one letter or digit", () => {

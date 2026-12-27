@@ -35,6 +35,11 @@ describe("readSearchTerms", () => {
     ]);
   });
 
+  it("gives a term in two groups the words of both, each once", () => {
+    expect(otherWordsOf("student")).toEqual([["students", "siswa", "pelajar", "mahasiswa"]]);
+    expect(otherWordsOf("siswa")).toEqual([["student", "students", "pelajar"]]);
+  });
+
   it("keeps a listed term of two words as one term", () => {
     expect(readSearchTerms("digital art")).toEqual([
       { typed: "digital art", otherWords: ["seni digital"], isGeneral: false },
@@ -74,20 +79,20 @@ describe("readSearchTerms", () => {
     expect(isExpandedQuery("robot arm")).toBe(false);
   });
 
-  it("expands a query of 8 words, a sign alone not counted", () => {
-    const eightWords = "debate ; satu dua tiga empat lima enam tujuh";
+  it("expands a query of 4 words, a sign alone not counted", () => {
+    const fourWords = "debate ; satu dua tiga";
 
-    expect(splitSearchWords(eightWords)).toHaveLength(8);
-    expect(isExpandedQuery(eightWords)).toBe(true);
+    expect(splitSearchWords(fourWords)).toHaveLength(4);
+    expect(isExpandedQuery(fourWords)).toBe(true);
   });
 
-  it("gives no word of a query of 9 words another word, and joins none", () => {
-    const nineWords = "business plan satu dua tiga empat lima enam tujuh";
+  it("gives no word of a query of 5 words another word, and joins none", () => {
+    const fiveWords = "business plan satu dua tiga";
 
-    expect(splitSearchWords(nineWords)).toHaveLength(9);
-    expect(isExpandedQuery(nineWords)).toBe(false);
-    expect(readSearchTerms(nineWords).map((term) => term.typed)).toEqual(
-      splitSearchWords(nineWords),
+    expect(splitSearchWords(fiveWords)).toHaveLength(5);
+    expect(isExpandedQuery(fiveWords)).toBe(false);
+    expect(readSearchTerms(fiveWords).map((term) => term.typed)).toEqual(
+      splitSearchWords(fiveWords),
     );
   });
 });
@@ -110,8 +115,13 @@ describe("requiredSearchTerms", () => {
 describe("the word list", () => {
   const listedTerms = [...GENERAL_SEARCH_WORDS, ...SEARCH_WORD_GROUPS.flat()];
 
-  it("holds no term twice", () => {
-    expect(new Set(listedTerms).size).toBe(listedTerms.length);
+  it("holds no term twice in one group and no general word in a group", () => {
+    for (const group of SEARCH_WORD_GROUPS) {
+      expect(new Set(group).size, group.join(", ")).toBe(group.length);
+      for (const term of group) {
+        expect(GENERAL_SEARCH_WORDS).not.toContain(term);
+      }
+    }
   });
 
   it("holds small letters and single spaces only", () => {
@@ -121,14 +131,14 @@ describe("the word list", () => {
   });
 
   // Nobody searches by the name of the topic "other".
-  it("joins the two names of every topic whose names are one differing word each", () => {
-    const singleWordPattern = /^\p{L}+$/u;
+  it("joins the two differing names of every topic whose names hold letters and spaces only", () => {
+    const wordsPattern = /^\p{L}+( \p{L}+)*$/u;
     const namePairs = COMPETITION_TOPIC_VALUES.filter((topic) => topic !== "other")
       .map((topic) => [
         COMPETITION_LABEL_WORDS.id.topic[topic].toLowerCase(),
         COMPETITION_LABEL_WORDS.en.topic[topic].toLowerCase(),
       ])
-      .filter((names) => names.every((name) => singleWordPattern.test(name)))
+      .filter((names) => names.every((name) => wordsPattern.test(name)))
       .filter(([indonesian, english]) => indonesian !== english);
 
     expect(namePairs.length).toBeGreaterThan(0);

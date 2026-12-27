@@ -323,6 +323,100 @@ describeDb("a search by a word of the other language", () => {
   });
 });
 
+// The title of the reposts below holds no part of these, and neither does their cabang or organiser.
+const CONTACT_DESCRIPTION =
+  "Tanya budi@example.com, daftar di https://portal.example.org/formulir, ikuti @debat.resmi. " +
+  "Bawa laptop.";
+
+const CONTACT_PARTS = ["budi", "example", "com", "https", "portal", "org", "formulir", "resmi"];
+
+const renameInstitution = async (
+  tx: Database,
+  institutionId: string,
+  displayName: string,
+): Promise<void> => {
+  await tx
+    .update(schema.institutions)
+    .set({ displayName })
+    .where(eq(schema.institutions.id, institutionId));
+};
+
+describeDb("what a search with a listed word reads", () => {
+  it("finds no part of a contact in a repost's hidden description", async () => {
+    await inRollback(async (tx) => {
+      // Without a "c", the letters of a title never spell "com".
+      const title = () => `Lomba Esai Terbuka ${freshLetters().replaceAll("c", "q")}`;
+      const onRowId = await publishedRepost(tx, { title: title() });
+      await plantUnmovedRepost(tx, onRowId, {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        description: CONTACT_DESCRIPTION,
+      });
+      const onCabangId = await publishedRepost(
+        tx,
+        { title: title() },
+        { description: CONTACT_DESCRIPTION },
+      );
+
+      for (const competitionId of [onRowId, onCabangId]) {
+        expect(await foundBy(tx, competitionId, "essay laptop")).toEqual(FOUND_BY_BOTH);
+        for (const part of CONTACT_PARTS) {
+          const q = `essay ${part}`;
+          expect(await foundBy(tx, competitionId, q), q).toEqual(FOUND_BY_NEITHER);
+        }
+        expect(await foundBy(tx, competitionId, "debate")).toEqual(FOUND_BY_NEITHER);
+      }
+    });
+  });
+
+  it("finds a hosted competition by the name of its institution", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      await renameInstitution(tx, host.institutionId, `Universitas Nusantara ${freshLetters()}`);
+      const competitionId = await publishedTitled(tx, host, `Ajang ${freshLetters()}`);
+
+      expect(await foundBy(tx, competitionId, "universitas nusantara")).toEqual(FOUND_BY_BOTH);
+      expect(await foundBy(tx, competitionId, "university nusantara")).toEqual(FOUND_BY_BOTH);
+    });
+  });
+
+  it("does not find a repost by the name of the institution on its row", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await publishedRepost(tx);
+      const { institutionId } = await competitionRowOf(tx, competitionId);
+      await renameInstitution(tx, institutionId, "Universitas Nusantara");
+
+      expect(await foundBy(tx, competitionId, "himpunan")).toEqual(FOUND_BY_BOTH);
+      expect(await foundBy(tx, competitionId, "universitas nusantara")).toEqual(FOUND_BY_NEITHER);
+      expect(await foundBy(tx, competitionId, "university nusantara")).toEqual(FOUND_BY_NEITHER);
+    });
+  });
+
+  it("answers a listed word followed by a NUL character", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await publishedTitled(tx, host, `Lomba Debat ${freshLetters()}`);
+
+      expect(await siteFoundIds(tx, host.institutionSlug, "debate\u0000")).toEqual([competitionId]);
+    });
+  });
+
+  it("finds the words of every group of a term", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const mark = freshLetters();
+      const mahasiswa = await publishedTitled(tx, host, `Lomba Mahasiswa ${mark}`);
+      const siswa = await publishedTitled(tx, host, `Lomba Siswa ${mark}`);
+      const english = await publishedTitled(tx, host, `Lomba Debat Bahasa Inggris ${mark}`);
+      const found = (q: string) => siteFoundIds(tx, host.institutionSlug, q);
+
+      expect(await found("student")).toEqual([mahasiswa, siswa].sort());
+      // The typed word also matches inside a word, and "Mahasiswa" holds "siswa".
+      expect(await found("siswa")).toEqual([mahasiswa, siswa].sort());
+      expect(await found("english debate")).toEqual([english]);
+    });
+  });
+});
+
 type LoggedQuery = { query: string; params: unknown[] };
 
 // The statement the listing sent, ready to be sent again behind EXPLAIN.
@@ -370,29 +464,25 @@ const seedCompetitionsForCost = async (tx: Database, description: string): Promi
 };
 
 describeDb("the cost of a search with many listed words", () => {
-  it("prints the plan of the listing query over 2000 more competitions", async () => {
+  it("prints the times of the listing query over 2000 more competitions", async () => {
     const loggedQueries: LoggedQuery[] = [];
     const client = postgres(TEST_DATABASE_URL!, { max: 1 });
     const loggingDb = drizzle(client, {
       schema,
       logger: { logQuery: (query, params) => loggedQueries.push({ query, params }) },
     });
-    // As many words as a query is expanded for, from the groups with the most words. Each row holds
+    // As many words as a query is expanded for, from groups of several words. Each row holds
     // only the last word of each group, at the end of its descriptions, so no row lets a term or a
     // word of its group be skipped.
-    const q = "paper quiz student dance math photography speech university";
+    const q = "paper quiz student dance";
     const filler = "Peserta mengirim naskah sesuai ketentuan panitia. ".repeat(8);
     const description = `${filler}KTI, cerdas cermat, mahasiswa, menari, matematika, foto, pidato, kampus.`;
-    expect(splitSearchWords(q)).toHaveLength(8);
+    expect(splitSearchWords(q)).toHaveLength(4);
     expect(readSearchTerms(q).map((term) => term.otherWords.at(-1))).toEqual([
       "kti",
       "cerdas cermat",
       "mahasiswa",
       "menari",
-      "matematika",
-      "foto",
-      "pidato",
-      "kampus",
     ]);
 
     try {
@@ -412,10 +502,11 @@ describeDb("the cost of a search with many listed words", () => {
         ] as const) {
           const statement = toStatement(loggedQuery);
           const planRows = await tx.execute(sql`explain analyze ${statement}`);
-          const plan = Array.from(planRows as unknown as Iterable<Record<string, string>>)
-            .map((row) => row["QUERY PLAN"])
+          const times = Array.from(planRows as unknown as Iterable<Record<string, string>>)
+            .map((row) => row["QUERY PLAN"]!)
+            .filter((line) => /^(Planning|Execution) Time/.test(line))
             .join("\n");
-          console.log(`PLAN OF THE ${label.toUpperCase()} QUERY\n${plan}`);
+          console.log(`TIMES OF THE ${label.toUpperCase()} QUERY\n${times}`);
         }
         transaction.rollback();
       });

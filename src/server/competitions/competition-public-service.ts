@@ -710,13 +710,11 @@ const buildListingAudienceCondition = (filters: PublicListingFilters): SQL | und
 // Meili routing (spec §6): the index lacks registrationStartAt, team-size, location, audience and
 // fee fields, so an active status, a narrowed team range, a location, a narrowing audience or a fee
 // filter forces the DB path to avoid partial filtering + count drift.
-// A token-less query is also kept off the search path (it would placeholder-match everything), and
-// so is a query with a listed word, because the index holds no word list.
+// A token-less query is also kept off the search path (it would placeholder-match everything).
 export const resolveUseSearch = (filters: PublicListingFilters, meiliAvailable: boolean): boolean =>
   // The search engine also matches the beginning of a word in a repost's description.
   filters.textMatch !== "by_word" &&
   hasSearchableQuery(filters.q) &&
-  !isExpandedQuery(filters.q ?? "") &&
   meiliAvailable &&
   !filters.status &&
   !isTeamRangeNarrowed(readTeamRange(filters)) &&
@@ -776,8 +774,17 @@ const LETTERS_ONLY_PATTERN = /^\p{L}+$/u;
 
 // The pattern is a word of letters only, or a choice between words of the word list, so no typed
 // text reaches it as regular expression syntax.
-const buildWholeWordCondition = (column: AnyColumn, pattern: string): SQL =>
-  sql`${column} ~* ${`\\m${pattern}\\M`}`;
+const buildWholeWordCondition = (text: AnyColumn | SQL, pattern: string): SQL =>
+  sql`${text} ~* ${`\\m${pattern}\\M`}`;
+
+// A whole word of a hidden description, read without the words searchableDescriptionSql takes out.
+// Cleaning a text is slow, so the column is asked first and only a text that holds the pattern is
+// cleaned.
+const buildHiddenWordCondition = (description: AnyColumn, pattern: string): SQL =>
+  and(
+    buildWholeWordCondition(description, pattern),
+    buildWholeWordCondition(searchableDescriptionSql(description), pattern),
+  )!;
 
 // True when one hidden description of a repost meets the condition: the row's while the values stand
 // there, or one cabang's.
@@ -793,16 +800,23 @@ const buildRepostDescriptionCondition = (word: string): SQL | undefined => {
   const parts = word.split(WORD_PART_SEPARATOR_PATTERN).filter(Boolean);
   if (!parts.every((part) => LETTERS_ONLY_PATTERN.test(part))) return undefined;
   const everyPartStandsIn = (column: AnyColumn): SQL =>
-    and(...parts.map((part) => buildWholeWordCondition(column, part)))!;
+    and(...parts.map((part) => buildHiddenWordCondition(column, part)))!;
   return anyRepostDescriptionMeets(everyPartStandsIn);
 };
 
+// A hosted competition is found by the name of its institution, as a repost is by the organiser it
+// names. The institution on a repost's row is not its organiser, so it is not read there.
 const buildWordCondition = (word: string): SQL => {
   const term = containsPattern(word);
   const titleMatches = ilike(competitions.title, term);
   const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
   return forEitherChannel(
-    or(titleMatches, anyCabangTitleMatches, ilike(competitions.description, term))!,
+    or(
+      titleMatches,
+      anyCabangTitleMatches,
+      ilike(competitions.description, term),
+      ilike(institutions.displayName, term),
+    )!,
     or(
       titleMatches,
       anyCabangTitleMatches,
@@ -816,15 +830,22 @@ const buildWordCondition = (word: string): SQL => {
 const buildOtherWordsCondition = (otherWords: readonly string[]): SQL => {
   const anyOfTheWords = `(?:${otherWords.join("|")})`;
   const standsIn = (column: AnyColumn): SQL => buildWholeWordCondition(column, anyOfTheWords);
+  const standsInHidden = (column: AnyColumn): SQL =>
+    buildHiddenWordCondition(column, anyOfTheWords);
   const titleMatches = standsIn(competitions.title);
   const anyCabangTitleMatches = anyCabangMeets(standsIn(competitionCategories.title));
   return forEitherChannel(
-    or(titleMatches, anyCabangTitleMatches, standsIn(competitions.description))!,
+    or(
+      titleMatches,
+      anyCabangTitleMatches,
+      standsIn(competitions.description),
+      standsIn(institutions.displayName),
+    )!,
     or(
       titleMatches,
       anyCabangTitleMatches,
       standsIn(competitions.organizerDisplayName),
-      anyRepostDescriptionMeets(standsIn),
+      anyRepostDescriptionMeets(standsInHidden),
     )!,
   );
 };
@@ -843,11 +864,13 @@ const buildEveryTermCondition = (q: string): SQL => {
 };
 
 // The search for programs asks for every term. The search of the site asks for the whole typed
-// text, and a query with a listed word is also matched term by term.
+// text, and a query with a listed word is also matched term by term. The whole text of such a query
+// is its words joined by one space, because Postgres refuses a text with a NUL.
 const buildQueryCondition = (q: string, textMatch: PublicListingFilters["textMatch"]): SQL => {
   if (textMatch === "by_word") return buildEveryTermCondition(q);
-  const wholeTextMatches = buildTextCondition(containsPattern(q.trim()));
-  if (!isExpandedQuery(q)) return wholeTextMatches;
+  if (!isExpandedQuery(q)) return buildTextCondition(containsPattern(q.trim()));
+  const joinedWords = splitSearchWords(q).join(" ");
+  const wholeTextMatches = buildTextCondition(containsPattern(joinedWords));
   return or(wholeTextMatches, buildEveryTermCondition(q))!;
 };
 
@@ -1027,6 +1050,12 @@ export const listPublicCompetitions = async (
   db: Database = getDb(),
 ): Promise<PublicListingResult> => {
   const useSearch = resolveUseSearch(filters, isMeilisearchAvailable());
+  // The index holds no word list, so a search with a listed word reads the database first.
+  const wordListResult =
+    useSearch && isExpandedQuery(filters.q ?? "") ? await listFromDb(filters, db) : undefined;
+  // The total decides and not the rows of the page, so an empty page of a search the database answers
+  // never comes from the search server.
+  if (wordListResult && wordListResult.meta.total > 0) return wordListResult;
 
   if (useSearch) {
     try {
@@ -1051,7 +1080,7 @@ export const listPublicCompetitions = async (
     });
   }
 
-  return listFromDb(filters, db);
+  return wordListResult ?? listFromDb(filters, db);
 };
 
 // Featured competitions for the homepage. Same listing condition + live-deadline guards as the
