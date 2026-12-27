@@ -94,6 +94,8 @@ import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitio
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
 import { POST as suspendRoute } from "@/app/api/platform-ops/institutions/[institutionId]/suspend/route";
 import { logger } from "@/lib/logger";
+import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 import {
   actAs,
   attachPoster,
@@ -113,6 +115,7 @@ import {
   institutionSlugOf,
   jsonRequest,
   moveIntoWorkspace,
+  paidCabang,
   paramsOf,
   plantMinimumEntries,
   publishHosted,
@@ -122,11 +125,13 @@ import {
   reply,
   repostCabang,
   repostFields,
+  saveRoundsAndPrizes,
   seedHost,
   seedOrganizer,
   seedUser,
   stageStaff,
   storedDatesOf,
+  wibInstantOf,
   writeWorkspaceProfile,
   type Body,
 } from "@/server/testing/open-competition-fixtures";
@@ -148,8 +153,11 @@ beforeEach(() => {
 
 type ToolReply = {
   isError: boolean;
+  content: [{ type: "text"; text: string }];
   structuredContent: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 };
+
+const errorCodeOf = (answer: ToolReply): string => JSON.parse(answer.content[0].text).error.code;
 
 const callTool = async (name: string, input: Body): Promise<ToolReply> => {
   const meta = {
@@ -189,6 +197,18 @@ const searchToolFor = async (tx: Database, competitionId: string) => {
   const institutionSlug = await institutionSlugOf(tx, competitionId);
   const { title } = await competitionRowOf(tx, competitionId);
   return searchTool({ institutionSlug, q: title, status: "all", limit: 20 });
+};
+
+const listingTextsIn = (value: unknown): string[] => {
+  if (typeof value !== "object" || value === null) return [];
+  if ("listingText" in value) return [String(value.listingText)];
+  return Object.values(value).flatMap(listingTextsIn);
+};
+
+const stringsOutsideListingText = (value: unknown): string[] => {
+  if (typeof value === "string") return [value];
+  if (typeof value !== "object" || value === null || "listingText" in value) return [];
+  return Object.values(value).flatMap(stringsOutsideListingText);
 };
 
 const slugsOf = (answer: ToolReply): string[] =>
@@ -318,6 +338,95 @@ describeDb("the MCP tools against the database", () => {
     });
   });
 
+  it("a hosted competition with everything passes the output check", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const organizerTexts = {
+        title: `Olimpiade Lengkap ${part}`,
+        city: `Kota ${part}`,
+        guidebookUrl: `https://panduan.example/${part}`,
+        eligibilityNote: `Catatan peserta ${part}`,
+        cabangTitle: `Cabang ${part}`,
+        cabangDescription: `Uraian cabang ${part}`,
+        rankLabel: `Juara ${part}`,
+        prizeTitle: `Piala ${part}`,
+        prizeDescription: `Uraian hadiah ${part}`,
+        roundTitle: `Babak ${part}`,
+        roundDescription: `Uraian babak ${part}`,
+        platformLabel: `Ruang ${part}`,
+        about: `Tentang ${part}`,
+        websiteUrl: `https://situs.example/${part}`,
+        socialUrl: `https://instagram.com/${part}`,
+        // As the database gives it back.
+        cashAmount: "7654321.00",
+      };
+
+      const host = await seedHost(tx);
+      const competitionId = await createHostedDraft(
+        tx,
+        host,
+        undefined,
+        null,
+        organizerTexts.title,
+      );
+      const place = {
+        location: "offline" as const,
+        locationCity: organizerTexts.city,
+        guidebookUrl: organizerTexts.guidebookUrl,
+      };
+      await updateCompetitionDraft(host.ownerId, competitionId, place, tx);
+      const eligibility = { audience: ["umum"], eligibilityNote: organizerTexts.eligibilityNote };
+      await setCompetitionEligibilityForEditor(host.ownerId, competitionId, eligibility, tx);
+      const cabang = paidCabang(organizerTexts.cabangTitle, {
+        description: organizerTexts.cabangDescription,
+      });
+      await publishHosted(tx, host, competitionId, [cabang]);
+      const round = {
+        title: organizerTexts.roundTitle,
+        description: organizerTexts.roundDescription,
+        startsAt: wibInstantOf(18, "10:00").toISOString(),
+        endsAt: wibInstantOf(19, "10:00").toISOString(),
+        platformLabel: organizerTexts.platformLabel,
+      };
+      const prize = {
+        rankLabel: organizerTexts.rankLabel,
+        title: organizerTexts.prizeTitle,
+        description: organizerTexts.prizeDescription,
+        cashAmount: organizerTexts.cashAmount,
+        isCertificate: true,
+      };
+      await saveRoundsAndPrizes(tx, host, competitionId, [round], [prize]);
+      const profile = {
+        about: organizerTexts.about,
+        websiteUrl: organizerTexts.websiteUrl,
+        socialLinks: [{ platform: "instagram", url: organizerTexts.socialUrl }],
+      };
+      const owner = { userId: host.ownerId, workspaceSlug: host.institutionSlug };
+      await writeWorkspaceProfile(owner, profile);
+
+      const read = await readToolOf(tx, competitionId);
+      const search = await searchToolFor(tx, competitionId);
+
+      expect(read.isError, read.content[0].text).toBe(false);
+      expect(search.isError, search.content[0].text).toBe(false);
+      const { structuredContent } = read;
+      expect(structuredContent.rounds).toHaveLength(1);
+      expect(structuredContent.cabang[0].prizes).toHaveLength(1);
+      expect(structuredContent.cabang[0].price.waves).toHaveLength(1);
+      expect(structuredContent.organizer.socialLinks).toHaveLength(1);
+      const listingTexts = listingTextsIn(structuredContent);
+      for (const text of Object.values(organizerTexts)) {
+        expect(listingTexts).toContain(text);
+      }
+      for (const answer of [read, search]) {
+        const ownStrings = stringsOutsideListingText(answer.structuredContent);
+        for (const text of Object.values(organizerTexts)) {
+          expect(ownStrings.filter((own) => own.includes(text))).toEqual([]);
+        }
+      }
+    });
+  });
+
   it("a draft, a deleted, a taken-down one and one of a suspended institution cannot be read or found", async () => {
     await inRollback(async (tx) => {
       const draftHost = await seedHost(tx);
@@ -355,7 +464,7 @@ describeDb("the MCP tools against the database", () => {
         const read = await readToolOf(tx, competitionId);
         const search = await searchToolFor(tx, competitionId);
 
-        expect(read.structuredContent.error.code).toBe("competition_not_found");
+        expect(errorCodeOf(read)).toBe("competition_not_found");
         expect(search.isError).toBe(false);
         expect(slugsOf(search)).not.toContain(slug);
       }
@@ -419,7 +528,7 @@ describeDb("the MCP tools against the database", () => {
       const read = await callTool("read_competition", { institutionSlug: "ruang", slug: "lomba" });
 
       for (const answer of [search, read]) {
-        expect(answer.structuredContent.error.code).toBe("temporarily_unavailable");
+        expect(errorCodeOf(answer)).toBe("temporarily_unavailable");
         expect(JSON.stringify(answer)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1|select|query/i);
       }
     } finally {

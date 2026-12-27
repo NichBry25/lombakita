@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/mcp/tool-error");
 
-import { z } from "zod";
+import type { z } from "zod";
 import { absoluteSiteUrl } from "@/config/site-url";
 
 export type ToolErrorCode =
@@ -41,11 +41,24 @@ export const toolDisabledError = (): ToolError => ({
   nextStep: `Send the person to ${absoluteSiteUrl("/competitions")}.`,
 });
 
+// A long list raises one issue for every wrong element, so only the first of each field is kept.
+const firstIssueOfEachField = (issues: z.core.$ZodIssue[]): z.core.$ZodIssue[] => {
+  const firstIssues = new Map<string, z.core.$ZodIssue>();
+  for (const issue of issues) {
+    const field = issue.path.length > 0 ? String(issue.path[0]) : issue.message;
+    if (!firstIssues.has(field)) firstIssues.set(field, issue);
+  }
+  return [...firstIssues.values()];
+};
+
 // A sentence holds only words of our own schema, never the name or the value that was sent.
-const describeIssue = (issue: z.core.$ZodIssue, inputSchema: z.ZodType): string => {
+const describeIssue = (
+  issue: z.core.$ZodIssue,
+  inputJsonSchema: z.core.JSONSchema.BaseSchema,
+): string => {
   if (issue.code === "custom") return issue.message;
 
-  const { properties = {} } = z.toJSONSchema(inputSchema, { io: "input" });
+  const { properties = {} } = inputJsonSchema;
   const field = String(issue.path[0] ?? "");
   if (!Object.hasOwn(properties, field)) {
     return `Only these fields are allowed: ${Object.keys(properties).join(", ")}.`;
@@ -53,8 +66,12 @@ const describeIssue = (issue: z.core.$ZodIssue, inputSchema: z.ZodType): string 
   return `${field} must match ${JSON.stringify(properties[field])}.`;
 };
 
-export const invalidInputError = (inputSchema: z.ZodType, inputError: z.ZodError): ToolError => {
-  const sentences = inputError.issues.map((issue) => describeIssue(issue, inputSchema));
+export const invalidInputError = (
+  inputJsonSchema: z.core.JSONSchema.BaseSchema,
+  inputError: z.ZodError,
+): ToolError => {
+  const issues = firstIssueOfEachField(inputError.issues);
+  const sentences = issues.map((issue) => describeIssue(issue, inputJsonSchema));
   return {
     code: "invalid_input",
     message: "The input is not valid.",

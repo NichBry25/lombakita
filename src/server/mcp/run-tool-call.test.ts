@@ -47,8 +47,8 @@ vi.mock("@/server/open-api/open-competitions", async (importOriginal) => ({
   readOpenCompetition,
 }));
 
-vi.mock("@/server/mcp/listing-text", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/mcp/listing-text")>();
+vi.mock("@/server/mcp/competition-answers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/mcp/competition-answers")>();
   toSearchItemAnswer.mockImplementation(actual.toSearchItemAnswer);
   return { ...actual, toSearchItemAnswer };
 });
@@ -61,7 +61,7 @@ vi.mock("@/server/observability/report-unexpected-error", async (importOriginal)
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { runToolCall } from "@/server/mcp/run-tool-call";
-import type { OpenSearchItem } from "@/server/open-api/open-competitions";
+import type { OpenRepostCompetition, OpenSearchItem } from "@/server/open-api/open-competitions";
 
 const ADDRESS = "203.0.113.30";
 
@@ -96,8 +96,35 @@ const answerWithTitleOfQuery = async ({ q }: { q?: string }) => ({
 const search = (input: Record<string, unknown>) =>
   runToolCall("search_competitions", input, ADDRESS);
 
+const textOf = (result: Awaited<ReturnType<typeof runToolCall>>): string =>
+  (result.content[0] as { text: string }).text;
+
 const errorCodeOf = (result: Awaited<ReturnType<typeof runToolCall>>): string | undefined =>
-  (result.structuredContent as { error?: { code: string } }).error?.code;
+  (JSON.parse(textOf(result)) as { error?: { code: string } }).error?.code;
+
+const readOne = () =>
+  runToolCall("read_competition", { institutionSlug: "ruang", slug: "lomba" }, ADDRESS);
+
+const repost: OpenRepostCompetition = {
+  url: "https://lombakita.example/competitions/ruang/lomba",
+  institutionSlug: "ruang",
+  slug: "lomba",
+  channel: "repost",
+  title: "Lomba",
+  organizerName: "Panitia",
+  location: "online",
+  city: null,
+  registrationStartAt: null,
+  registrationEndAt: new Date("2027-02-01T00:00:00.000Z"),
+  eventStartAt: null,
+  eventEndAt: null,
+  phase: "registration_open",
+  cancelledAt: null,
+  price: { state: "free", lowestAmount: 0, currency: "IDR", samePriceInEveryCabang: true },
+  description: null,
+  descriptionNeedsSignIn: true,
+  cabang: [],
+};
 
 const setDisabledTools = (value: string | undefined): void => {
   (serverEnv as { mcpDisabledTools?: string }).mcpDisabledTools = value;
@@ -135,8 +162,8 @@ describe("one tool call", () => {
 
   it("an answer with an extra field is not sent", async () => {
     const { toSearchItemAnswer: buildItem } = await vi.importActual<
-      typeof import("@/server/mcp/listing-text")
-    >("@/server/mcp/listing-text");
+      typeof import("@/server/mcp/competition-answers")
+    >("@/server/mcp/competition-answers");
     toSearchItemAnswer.mockImplementationOnce((found: OpenSearchItem) => ({
       ...buildItem(found),
       contactPhone: "KATARAHASIA",
@@ -169,8 +196,7 @@ describe("one tool call", () => {
     expect(second).toEqual(first);
     expect(JSON.stringify(other)).not.toContain("robot");
     expect(searchOpenCompetitions).toHaveBeenCalledTimes(2);
-    const text = (first.content[0] as { text: string }).text;
-    expect(JSON.parse(text)).toEqual(first.structuredContent);
+    expect(JSON.parse(textOf(first))).toEqual(first.structuredContent);
 
     for (const wrongCopy of ['{"results":"salah"}', "bukan json"]) {
       for (const key of redisState.texts.keys()) redisState.texts.set(key, wrongCopy);
@@ -212,14 +238,61 @@ describe("one tool call", () => {
     ]);
   });
 
+  it.each([
+    [
+      "rate_limited",
+      () => {
+        redisState.counts.set(`rl:public-competition-read:${ADDRESS}`, 60);
+        return search({});
+      },
+    ],
+    ["unknown_tool", () => runToolCall("delete_competition", {}, ADDRESS)],
+    [
+      "tool_disabled",
+      () => {
+        setDisabledTools("search_competitions");
+        return search({});
+      },
+    ],
+    ["invalid_input", () => search({ mode: "team" })],
+    [
+      "competition_not_found",
+      () => {
+        readOpenCompetition.mockResolvedValue(null);
+        return readOne();
+      },
+    ],
+    [
+      "temporarily_unavailable",
+      () => {
+        searchOpenCompetitions.mockRejectedValue(new Error("gagal"));
+        return search({});
+      },
+    ],
+  ])("an error has no structured content: %s", async (code, callInError) => {
+    const result = await callInError();
+
+    expect(result).not.toHaveProperty("structuredContent");
+    expect(result.isError).toBe(true);
+    expect(errorCodeOf(result)).toBe(code);
+  });
+
+  it("a read is never answered from a copy", async () => {
+    readOpenCompetition.mockResolvedValue(repost);
+
+    const first = await readOne();
+    const second = await readOne();
+
+    expect(readOpenCompetition).toHaveBeenCalledTimes(2);
+    expect(first.isError).toBe(false);
+    expect(second).toEqual(first);
+    expect(redisState.texts.size).toBe(0);
+  });
+
   it("a competition that is not public answers competition_not_found", async () => {
     readOpenCompetition.mockResolvedValue(null);
 
-    const result = await runToolCall(
-      "read_competition",
-      { institutionSlug: "ruang", slug: "lomba" },
-      ADDRESS,
-    );
+    const result = await readOne();
 
     expect(errorCodeOf(result)).toBe("competition_not_found");
     expect(readOpenCompetition.mock.calls).toEqual([["ruang", "lomba"]]);

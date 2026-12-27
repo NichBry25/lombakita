@@ -14,6 +14,7 @@ vi.mock("@/config/env.server", async (importOriginal) => {
   return { ...actual, serverEnv: { ...actual.serverEnv, redisUrl: undefined } };
 });
 
+import { COMPETITION_AUDIENCE_VALUES } from "@/lib/competitions/audiences";
 import { logger } from "@/lib/logger";
 import { runToolCall } from "@/server/mcp/run-tool-call";
 
@@ -47,7 +48,18 @@ describe("the input of the search tool", () => {
     ["crossed team bounds", { teamMin: 5, teamMax: 2 }, "teamMin must not be above teamMax.", "5"],
     ["a filter that is not offered", { mode: "team" }, ALLOWED_FIELDS, "mode"],
     ["an unknown topic", { topics: ["astrologi"] }, "topics must match ", "astrologi"],
-    ["a line break in q", { q: "robot\nbaris" }, "q must match ", "baris"],
+    [
+      "a line break in q",
+      { q: "robot\nbaris" },
+      "q must be one line of text without control characters.",
+      "baris",
+    ],
+    [
+      "more audiences than there are",
+      { audience: Array(COMPETITION_AUDIENCE_VALUES.length + 1).fill("umum") },
+      "audience must match ",
+      '\\"umum\\",\\"umum',
+    ],
   ])(
     "a bound that the site would drop is refused: %s",
     async (_name, input, nextStepStart, sentValue) => {
@@ -55,9 +67,8 @@ describe("the input of the search tool", () => {
 
       expect(searchOpenCompetitions).not.toHaveBeenCalled();
 
-      const { error } = result.structuredContent as {
-        error: { code: string; nextStep: string };
-      };
+      const { text } = result.content[0] as { text: string };
+      const { error } = JSON.parse(text) as { error: { code: string; nextStep: string } };
       expect(result.isError).toBe(true);
       expect(error.code).toBe("invalid_input");
       expect(error.nextStep.startsWith(nextStepStart), error.nextStep).toBe(true);

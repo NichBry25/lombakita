@@ -5,7 +5,7 @@ import {
   toHostedCompetitionAnswer,
   toRepostCompetitionAnswer,
   toSearchItemAnswer,
-} from "@/server/mcp/listing-text";
+} from "@/server/mcp/competition-answers";
 import type {
   OpenHostedCompetition,
   OpenRepostCompetition,

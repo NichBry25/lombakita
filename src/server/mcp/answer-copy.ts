@@ -5,15 +5,21 @@ assertServerOnly("server/mcp/answer-copy");
 import { createHash } from "node:crypto";
 import type { z } from "zod";
 import { serverEnv } from "@/config/env.server";
+import { resolveSiteOrigin } from "@/config/site-url";
 import { logger } from "@/lib/logger";
+import { MCP_ANSWER_COPY_LIMIT } from "@/server/auth/rate-limit-constants";
+import { checkOptionalBound } from "@/server/auth/rate-limit-response";
 import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import { runRedisCommand } from "@/server/redis/rate-limit";
 
-// A short-lived copy of an answer, so a repeated search does not read the database again. The size
-// bound keeps the whole store small however many different inputs arrive.
+// A short-lived copy of an answer, so a repeated search does not read the database again. One copy
+// has a bound on its size and all callers together have a bound on new copies, so the store stays
+// small however many different inputs arrive.
 const ANSWER_COPY_KEY_PREFIX = "mcp:answer:";
 const ANSWER_COPY_SECONDS = 60;
 const ANSWER_COPY_MAX_BYTES = 32768;
+// The one subject every stored copy is counted under.
+const ANSWER_COPY_SUBJECT = "shared";
 
 const READ_FAILED_EVENT = "mcp.answer_copy.read_failed";
 const STORE_FAILED_EVENT = "mcp.answer_copy.store_failed";
@@ -24,9 +30,10 @@ const toSortedKeys = (_key: string, value: unknown): unknown => {
   return Object.fromEntries(entries);
 };
 
+// The site origin is hashed with the input, because an answer holds addresses of its own site.
 export const answerCopyKey = (toolName: string, input: unknown): string => {
-  const inputText = JSON.stringify(input, toSortedKeys);
-  const inputHash = createHash("sha256").update(inputText).digest("hex");
+  const hashedText = JSON.stringify([resolveSiteOrigin(), input], toSortedKeys);
+  const inputHash = createHash("sha256").update(hashedText).digest("hex");
   return `${ANSWER_COPY_KEY_PREFIX}${toolName}:${inputHash}`;
 };
 
@@ -59,6 +66,9 @@ export const storeAnswerCopy = async (key: string, text: string): Promise<void> 
     logger.warn(STORE_FAILED_EVENT, { detail: "REDIS_URL not configured" });
     return;
   }
+
+  const bound = await checkOptionalBound(ANSWER_COPY_SUBJECT, MCP_ANSWER_COPY_LIMIT);
+  if (!bound.allowed) return;
 
   try {
     await runRedisCommand((redis) => redis.set(key, text, "EX", ANSWER_COPY_SECONDS));

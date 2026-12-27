@@ -306,6 +306,14 @@ export const MCP_CLAUDE_HALF_LIMIT = {
   keyPrefix: "rl:mcp-claude-half:",
 } as const;
 
+// The answer copies of MCP tool calls stored for all callers together. Above it nothing is stored
+// and the answer is given as usual.
+export const MCP_ANSWER_COPY_LIMIT = {
+  limit: 3000,
+  windowSeconds: 60,
+  keyPrefix: "rl:mcp-answer-copy:",
+} as const;
+
 // The single-use key that holds the alert to one an hour.
 export const MCP_CLAUDE_ALERT = {
   windowSeconds: 3600,

@@ -85,8 +85,6 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
 import { GET as searchGET } from "@/app/api/open/v1/competitions/route";
 import { GET as singleGET } from "@/app/api/open/v1/competitions/[institutionSlug]/[slug]/route";
 import { GET as siteListGET } from "@/app/api/v1/competitions/route";
-import { PUT as putPrizesRoute } from "@/app/api/v1/competitions/[competitionId]/prizes/route";
-import { PUT as putRoundsRoute } from "@/app/api/v1/competitions/[competitionId]/rounds/route";
 import { POST as takedownStaffRepostRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
@@ -105,7 +103,6 @@ import {
   actAs,
   attachPoster,
   bindRouteState,
-  categoryRowsOf,
   closeFixtureDatabase,
   competitionRowOf,
   createHostedDraft,
@@ -129,6 +126,7 @@ import {
   publishedStaffRepost,
   reply,
   repostFields,
+  saveRoundsAndPrizes,
   seedHost,
   seedOrganizer,
   seedUser,
@@ -251,21 +249,11 @@ const addRoundPrizeAndSocialLink = async (
   host: Host,
   competitionId: string,
 ): Promise<void> => {
-  actAs(host.ownerId, "recruiter");
-  const rounds = { rounds: [{ title: "Babak penyisihan" }] };
-  const savedRounds = await reply(
-    await putRoundsRoute(jsonRequest("PUT", rounds), paramsOf(competitionId)),
-  );
-  expect(savedRounds.status).toBe(200);
-  const [first] = await categoryRowsOf(tx, competitionId);
-  const prizes = {
-    categoryId: first!.id,
-    prizes: [{ rankLabel: "Juara 1", title: "Piala", cashAmount: "1000000", isCertificate: false }],
-  };
-  const savedPrizes = await reply(
-    await putPrizesRoute(jsonRequest("PUT", prizes), paramsOf(competitionId)),
-  );
-  expect(savedPrizes.status).toBe(200);
+  const rounds = [{ title: "Babak penyisihan" }];
+  const prizes = [
+    { rankLabel: "Juara 1", title: "Piala", cashAmount: "1000000", isCertificate: false },
+  ];
+  await saveRoundsAndPrizes(tx, host, competitionId, rounds, prizes);
   await writeWorkspaceProfile(
     { userId: host.ownerId, workspaceSlug: host.institutionSlug },
     { socialLinks: [{ platform: "instagram", url: "https://instagram.com/penyelenggarauji" }] },

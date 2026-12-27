@@ -11,6 +11,8 @@ import { expect } from "vitest";
 import { PATCH as workspaceProfileRoute } from "@/app/api/v1/institutions/[institutionSlug]/profile/route";
 import { POST as publishHostedRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import { PUT as putPrizesRoute } from "@/app/api/v1/competitions/[competitionId]/prizes/route";
+import { PUT as putRoundsRoute } from "@/app/api/v1/competitions/[competitionId]/rounds/route";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as createStaffRepostRoute } from "@/app/api/platform-ops/reposts/route";
@@ -523,6 +525,29 @@ export const publishHosted = async (
     ),
   );
   expect(published.status).toBe(200);
+};
+
+// Saves the rounds of a hosted competition and the prizes of its first cabang through the routes.
+export const saveRoundsAndPrizes = async (
+  tx: Database,
+  host: Host,
+  competitionId: string,
+  rounds: Body[],
+  prizes: Body[],
+): Promise<void> => {
+  actAs(host.ownerId, "recruiter");
+  const savedRounds = await reply(
+    await putRoundsRoute(jsonRequest("PUT", { rounds }), paramsOf(competitionId)),
+  );
+  expect(savedRounds.status).toBe(200);
+  const [first] = await categoryRowsOf(tx, competitionId);
+  const savedPrizes = await reply(
+    await putPrizesRoute(
+      jsonRequest("PUT", { categoryId: first!.id, prizes }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(savedPrizes.status).toBe(200);
 };
 
 export const publishedHosted = async (

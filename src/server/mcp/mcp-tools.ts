@@ -15,7 +15,11 @@ export type McpTool<Input = unknown> = {
   title: string;
   description: string;
   inputSchema: z.ZodType<Input>;
+  // inputSchema as the listing and the input errors show it.
+  inputJsonSchema: z.core.JSONSchema.BaseSchema;
   outputSchema: z.ZodType;
+  // Whether an answer is kept for a short time and given again to the same input.
+  isAnswerCopied: boolean;
   // `input` has passed inputSchema.
   run(input: Input): Promise<ToolRunResult>;
 };
@@ -31,14 +35,18 @@ const READ_ONLY_ANNOTATIONS = {
   openWorldHint: false,
 };
 
+// The long pattern written for a date tells a reader no more than the format beside it.
+const dropDatePattern = ({ jsonSchema }: { jsonSchema: z.core.JSONSchema.BaseSchema }): void => {
+  if (jsonSchema.format === "date-time") delete jsonSchema.pattern;
+};
+
 const toToolListing = (tool: McpTool): Tool => {
-  const inputJsonSchema = z.toJSONSchema(tool.inputSchema, { io: "input" });
-  const outputJsonSchema = z.toJSONSchema(tool.outputSchema);
+  const outputJsonSchema = z.toJSONSchema(tool.outputSchema, { override: dropDatePattern });
   return {
     name: tool.name,
     title: tool.title,
     description: tool.description,
-    inputSchema: inputJsonSchema as Tool["inputSchema"],
+    inputSchema: tool.inputJsonSchema as Tool["inputSchema"],
     // Clients of the older protocol need "object" at the root, also on a union of shapes.
     outputSchema: { ...outputJsonSchema, type: "object" } as Tool["outputSchema"],
     annotations: READ_ONLY_ANNOTATIONS,

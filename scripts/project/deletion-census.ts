@@ -2162,7 +2162,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
       "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
       "rl:public-competition-read: · rl:registration: · rl:team-invitation: · rl:mcp-claude: · " +
-      "rl:mcp-claude-half:",
+      "rl:mcp-claude-half: · rl:mcp-answer-copy:",
     scope: "user",
     reached: false,
     reason:
@@ -2177,6 +2177,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "(rl:org-email-domain-try:). " +
       "rl:mcp-claude: and rl:mcp-claude-half: are each one counter shared by all Claude callers, " +
       "with no personal data, and expire in 60 seconds. " +
+      "rl:mcp-answer-copy: is one counter of the stored MCP answers of all callers, with no " +
+      "personal data, and expires in 60 seconds. " +
       "rl:repost-reading-platform-day is one counter for every account. The longest expiry is 24 " +
       "hours. It is set by a second command after the first count. Where that command is lost, the " +
       "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +

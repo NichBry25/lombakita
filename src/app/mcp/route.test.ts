@@ -139,8 +139,12 @@ const callTool = async (
 const search = (address: string, input: Message = {}, headers: Record<string, string> = {}) =>
   callTool(address, "search_competitions", input, headers);
 
-const errorCodeOf = (reply: Reply): string | undefined =>
-  reply.body.result?.structuredContent?.error?.code;
+const errorOf = (reply: Reply): { code: string; nextStep: string } | undefined => {
+  const result = reply.body.result;
+  return result?.isError ? JSON.parse(result.content[0].text).error : undefined;
+};
+
+const errorCodeOf = (reply: Reply): string | undefined => errorOf(reply)?.code;
 
 const isAnswered = (reply: Reply): boolean => reply.body.result?.isError === false;
 
@@ -252,9 +256,7 @@ describe("the MCP address", () => {
 
     expect(replies.slice(0, 60).every(isAnswered)).toBe(true);
     expect(errorCodeOf(replies[60]!)).toBe("rate_limited");
-    expect(replies[60]!.body.result.structuredContent.error.nextStep).toBe(
-      "Wait 60 seconds, then try again.",
-    );
+    expect(errorOf(replies[60]!)!.nextStep).toBe("Wait 60 seconds, then try again.");
     expect(searchOpenCompetitions).toHaveBeenCalledTimes(60);
 
     // The same with the copy of the 61st input already stored by another caller.
@@ -314,6 +316,99 @@ describe("the MCP address", () => {
 
     expect(errorCodeOf(refused)).toBe("rate_limited");
     expect(searchOpenCompetitions).not.toHaveBeenCalled();
+  });
+
+  it("a malformed tool call is counted and answered in our words", async () => {
+    const name = "search_competitions";
+    const malformed = [
+      { name, arguments: "robot" },
+      { name, arguments: [1] },
+      { name, arguments: null },
+      { name: 5, arguments: {} },
+      undefined,
+    ];
+    const legacyCall = (params: Message | undefined): Message => ({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params,
+    });
+    const calls = malformed.flatMap((params) => [
+      {
+        message: legacyCall(params),
+        headers: { "MCP-Protocol-Version": LEGACY_VERSION },
+      },
+      {
+        message: params === undefined ? legacyCall(params) : modernMessage("tools/call", params),
+        headers: modernHeaders("tools/call", name),
+      },
+    ]);
+    const send = async (address: string, message: Message, headers: Record<string, string>) =>
+      readReply(await POST(postRequest(JSON.stringify(message), address, headers)));
+    const refusalOf = (id: unknown, code: number, message: string) => ({
+      status: 200,
+      body: { jsonrpc: "2.0", id, error: { code, message } },
+    });
+    const wrongShape = "A tool call needs a tool name and an object of arguments.";
+
+    for (let round = 0; round < 6; round += 1) {
+      for (const { message, headers } of calls) {
+        const reply = await send("203.0.113.52", message, headers);
+
+        expect(JSON.stringify(reply.body)).not.toContain("invalid_type");
+        expect(reply).toEqual(refusalOf(1, -32602, wrongShape));
+      }
+    }
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.info).mock.calls).toHaveLength(60);
+    expect(vi.mocked(logger.info).mock.calls[0]).toEqual([
+      "mcp.tool_call",
+      {
+        tool: "unknown",
+        outcome: "malformed_call",
+        durationMs: expect.any(Number),
+        fromCopy: false,
+        callerGroup: "other",
+      },
+    ]);
+
+    expect(errorCodeOf(await search("203.0.113.52"))).toBe("rate_limited");
+    const over = await send("203.0.113.52", calls[0]!.message, calls[0]!.headers);
+    expect(over).toEqual(
+      refusalOf(1, -32000, "Too many requests right now. Wait 60 seconds, then try again."),
+    );
+    expect(vi.mocked(logger.info).mock.calls.at(-1)![1]).toMatchObject({
+      tool: "unknown",
+      outcome: "rate_limited",
+    });
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+
+    const ids = [
+      ["abc", "abc"],
+      [{ nested: true }, null],
+      [undefined, null],
+    ];
+    for (const [sentId, answeredId] of ids) {
+      const message = { ...legacyCall(undefined), id: sentId };
+      const reply = await send("203.0.113.53", message, calls[0]!.headers);
+      expect(reply).toEqual(refusalOf(answeredId, -32602, wrongShape));
+    }
+  });
+
+  it("the tool listing is small and plain", async () => {
+    const message = JSON.stringify(modernMessage("tools/list"));
+    const request = postRequest(message, "203.0.113.54", modernHeaders("tools/list"));
+
+    const listed = await readReply(await POST(request));
+
+    const tools = listed.body.result.tools;
+    expect(tools).toHaveLength(2);
+    const text = JSON.stringify(tools);
+    expect(text).not.toContain("\\p");
+    expect(text.length).toBeLessThan(18600);
+    expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
+      anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
+    });
   });
 
   it("an array of calls is refused", async () => {

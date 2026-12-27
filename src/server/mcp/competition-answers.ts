@@ -1,6 +1,6 @@
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
-assertServerOnly("server/mcp/listing-text");
+assertServerOnly("server/mcp/competition-answers");
 
 import { z } from "zod";
 import type {
