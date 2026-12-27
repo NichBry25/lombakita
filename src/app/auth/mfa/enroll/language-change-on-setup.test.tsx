@@ -261,6 +261,7 @@ describe.each(PAGE_LANGUAGES)("a press with no form on screen in %s", (language)
   it("is refused on the address of the setup page", async () => {
     pressTheOtherLanguageDuringTheLoadingScreen();
 
+    expect(popUp()).not.toBeNull();
     expect(titleOfPopUp()).toBe(words.setupTitle);
     expect(bodyOfPopUp()).toBe(words.setupBody);
     expect(popUpButtonNames()).toEqual([words.gotIt]);
