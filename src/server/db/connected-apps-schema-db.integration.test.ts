@@ -5,7 +5,7 @@
 
 import { afterAll, describe, expect, it } from "vitest";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
   connectedAppCalls,
@@ -143,11 +143,19 @@ describe.skipIf(skipWithoutDatabase)("connected app tables (real database)", () 
     await inRollback(async (tx) => {
       const userId = await seedUser(tx);
 
-      const rejection = await expectRejection(tx, (nested) =>
+      const refused = { code: "23514", constraint: "connected_app_grants_scopes_chk" };
+
+      const noScope = await expectRejection(tx, (nested) =>
         nested.insert(connectedAppGrants).values({ ...grantValues(userId), scopes: [] }),
       );
+      const onlyNull = await expectRejection(tx, (nested) =>
+        nested
+          .insert(connectedAppGrants)
+          .values({ ...grantValues(userId), scopes: sql`ARRAY[NULL]::connected_app_scope[]` }),
+      );
 
-      expect(rejection).toEqual({ code: "23514", constraint: "connected_app_grants_scopes_chk" });
+      expect(noScope).toEqual(refused);
+      expect(onlyNull).toEqual(refused);
     });
   });
 
@@ -178,11 +186,12 @@ describe.skipIf(skipWithoutDatabase)("connected app tables (real database)", () 
   it("two codes never share a hash", async () => {
     await inRollback(async (tx) => {
       const grantId = await seedGrant(tx, await seedUser(tx));
+      const otherPersonGrantId = await seedGrant(tx, await seedUser(tx));
       const codeHash = `code_${grantId}`;
       await tx.insert(connectedAppCodes).values(codeValues(grantId, codeHash));
 
       const rejection = await expectRejection(tx, (nested) =>
-        nested.insert(connectedAppCodes).values(codeValues(grantId, codeHash)),
+        nested.insert(connectedAppCodes).values(codeValues(otherPersonGrantId, codeHash)),
       );
 
       expect(rejection).toEqual({
@@ -195,11 +204,14 @@ describe.skipIf(skipWithoutDatabase)("connected app tables (real database)", () 
   it("two tokens never share a hash", async () => {
     await inRollback(async (tx) => {
       const grantId = await seedGrant(tx, await seedUser(tx));
+      const otherPersonGrantId = await seedGrant(tx, await seedUser(tx));
       const tokenHash = `token_${grantId}`;
       await tx.insert(connectedAppTokens).values(tokenValues(grantId, "access", tokenHash));
 
       const rejection = await expectRejection(tx, (nested) =>
-        nested.insert(connectedAppTokens).values(tokenValues(grantId, "refresh", tokenHash)),
+        nested
+          .insert(connectedAppTokens)
+          .values(tokenValues(otherPersonGrantId, "refresh", tokenHash)),
       );
 
       expect(rejection).toEqual({
@@ -212,7 +224,7 @@ describe.skipIf(skipWithoutDatabase)("connected app tables (real database)", () 
   it("an access token is never marked used, given leeway or superseded", async () => {
     await inRollback(async (tx) => {
       const grantId = await seedGrant(tx, await seedUser(tx));
-      // A leeway with no first use breaks both token checks, and Postgres names the one that sorts
+      // A leeway with no first use breaks two token checks, and Postgres names the one that sorts
       // first, the leeway check.
       const marks = [
         { mark: { consumedAt: new Date() }, refusedBy: "connected_app_tokens_refresh_only_chk" },
@@ -261,6 +273,50 @@ describe.skipIf(skipWithoutDatabase)("connected app tables (real database)", () 
       );
 
       expect(rejection).toEqual({ code: "23514", constraint: "connected_app_tokens_leeway_chk" });
+    });
+  });
+
+  it("a refresh token is never both used and superseded", async () => {
+    await inRollback(async (tx) => {
+      const grantId = await seedGrant(tx, await seedUser(tx));
+
+      const rejection = await expectRejection(tx, (nested) =>
+        nested.insert(connectedAppTokens).values({
+          ...tokenValues(grantId, "refresh", `refresh_${grantId}`),
+          consumedAt: new Date(),
+          supersededAt: new Date(),
+        }),
+      );
+
+      expect(rejection).toEqual({
+        code: "23514",
+        constraint: "connected_app_tokens_used_or_superseded_chk",
+      });
+    });
+  });
+
+  it("a token keeps the id of the token it was made from after that one is deleted", async () => {
+    await inRollback(async (tx) => {
+      const grantId = await seedGrant(tx, await seedUser(tx));
+      const [first] = await tx
+        .insert(connectedAppTokens)
+        .values(tokenValues(grantId, "refresh", `first_${grantId}`))
+        .returning({ id: connectedAppTokens.id });
+      const [second] = await tx
+        .insert(connectedAppTokens)
+        .values({
+          ...tokenValues(grantId, "refresh", `second_${grantId}`),
+          rotatedFromId: first!.id,
+        })
+        .returning({ id: connectedAppTokens.id });
+
+      await tx.delete(connectedAppTokens).where(eq(connectedAppTokens.id, first!.id));
+
+      const [kept] = await tx
+        .select({ rotatedFromId: connectedAppTokens.rotatedFromId })
+        .from(connectedAppTokens)
+        .where(eq(connectedAppTokens.id, second!.id));
+      expect(kept).toEqual({ rotatedFromId: first!.id });
     });
   });
 

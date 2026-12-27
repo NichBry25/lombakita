@@ -4291,7 +4291,10 @@ export const connectedAppGrants = pgTable(
     endedReason: connectedAppEndReasonEnum("ended_reason"),
   },
   (table) => [
-    check("connected_app_grants_scopes_chk", sql`cardinality(${table.scopes}) > 0`),
+    check(
+      "connected_app_grants_scopes_chk",
+      sql`cardinality(${table.scopes}) > 0 AND array_position(${table.scopes}, NULL) IS NULL`,
+    ),
     check(
       "connected_app_grants_ended_chk",
       sql`(${table.endedAt} IS NULL) = (${table.endedReason} IS NULL)`,
@@ -4341,6 +4344,9 @@ export const connectedAppTokens = pgTable(
     consumedAt: timestamp("consumed_at", { mode: "date", withTimezone: true }),
     leewayUsedAt: timestamp("leeway_used_at", { mode: "date", withTimezone: true }),
     supersededAt: timestamp("superseded_at", { mode: "date", withTimezone: true }),
+    // The refresh token this one was made from. It references nothing, because that token is deleted at
+    // its own expiry.
+    rotatedFromId: text("rotated_from_id"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -4351,6 +4357,10 @@ export const connectedAppTokens = pgTable(
     check(
       "connected_app_tokens_leeway_chk",
       sql`${table.leewayUsedAt} IS NULL OR ${table.consumedAt} IS NOT NULL`,
+    ),
+    check(
+      "connected_app_tokens_used_or_superseded_chk",
+      sql`${table.consumedAt} IS NULL OR ${table.supersededAt} IS NULL`,
     ),
     uniqueIndex("connected_app_tokens_token_hash_unique_idx").on(table.tokenHash),
     index("connected_app_tokens_grant_id_idx").on(table.grantId),

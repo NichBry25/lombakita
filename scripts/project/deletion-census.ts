@@ -258,6 +258,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.taken_down_reason",
   "competitions.organizer_instagram_handle",
   "competitions.worker_review_notes",
+  // connected_app_codes
+  "connected_app_codes.code_challenge",
   // finance_fee_accruals
   "finance_fee_accruals.reason",
   // finance_manual_payment_proof_attempts
@@ -781,10 +783,6 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     reason: "a hash of a secret the application minted; the secret itself is never stored",
   },
   {
-    column: "connected_app_codes.code_challenge",
-    reason: "a hash of a secret the connecting app minted; it names nobody",
-  },
-  {
     column: "connected_app_codes.redirect_uri",
     reason: "one of the fixed values of an app the application lists; no other value is stored",
   },
@@ -813,6 +811,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
   {
     column: "connected_app_tokens.token_hash",
     reason: "a hash of a secret the application minted; the secret itself is never stored",
+  },
+  {
+    column: "connected_app_tokens.rotated_from_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
   },
   // finance_fee_accruals
   {

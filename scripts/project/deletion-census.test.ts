@@ -484,7 +484,6 @@ describe("the rendered enumeration", () => {
         "competition_saves",
         "competition_topics",
         "connected_app_calls",
-        "connected_app_codes",
         "connected_app_grants",
         "connected_app_tokens",
         "finance_fee_disclosure_acknowledgements",
