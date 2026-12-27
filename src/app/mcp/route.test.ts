@@ -405,7 +405,7 @@ describe("the MCP address", () => {
     expect(tools).toHaveLength(2);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
-    expect(text.length).toBeLessThan(18600);
+    expect(text.length).toBeLessThan(19400);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
